@@ -1,11 +1,12 @@
 import { type_id_u8, type_id_f64 } from "core/const"
-import { BinaryOperator, TransformKind } from "core/expression_table/kinds"
+import { BinaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 
 import { Operation } from "../../../../modules/intrinsic/model"
 import integer from "../../collections/building/integer"
 import reference from "../../collections/building/reference"
 import symbol from "../../collections/building/symbol"
+import { TransformOp } from "../../collections/model"
 import binary from "../operators/binary"
 import index from "../projections/subscript"
 import choice from "./building/choice"
@@ -111,7 +112,7 @@ export default function (in: Input): Output {
         options: {
             tuple_result: false,
             span: in.span,
-            kind: TransformKind.Reduce,
+            kind: TransformOp.Reduce,
             target: in.values[0],
             initial: initial.value,
             ignored: null,

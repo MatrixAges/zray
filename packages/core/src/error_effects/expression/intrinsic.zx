@@ -17,7 +17,8 @@ import {
     bit_index_out_of_bounds,
     bit_invalid_utf8_boundary,
     bit_out_of_memory,
-    bit_overflow
+    bit_overflow,
+    bit_table_full
 } from "../const"
 import taskErrors from "./task_errors"
 
@@ -145,9 +146,13 @@ export default function (in: Input): Output {
             }
         }
 
-        const overflows =
-            operation == CollectionKind.Push || operation == CollectionKind.Concat ||
-            operation == CollectionKind.Splice
+        const overflows = match operation {
+            CollectionKind.Push => true,
+            CollectionKind.Append => true,
+            CollectionKind.Concat => true,
+            CollectionKind.Splice => true,
+            _ => false
+        }
 
         const with_overflow = match {
             overflows => bit_out_of_memory + bit_overflow,
@@ -157,6 +162,7 @@ export default function (in: Input): Output {
         const mask = match {
             operation == CollectionKind.Splice =>
                 with_overflow + bit_index_out_of_bounds,
+            operation == CollectionKind.Append => with_overflow + bit_table_full,
             _ => with_overflow
         }
 

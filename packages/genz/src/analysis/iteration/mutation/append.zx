@@ -2,12 +2,19 @@ import bytes from "std:bytes"
 
 import evaluate from "../../../ast/body/evaluate"
 import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
+import primitive from "../../../ast/context/primitive"
 import tuple from "../../../ast/context/tuple"
 import unit from "../../../ast/context/unit"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as Primitive
+} from "../../../printer/model/expressions"
 import { items_field } from "../types/const"
 import { append_member } from "./const"
+import { Mode } from "./model"
 import view from "./view"
 
 import type { State as Input, State as Output } from "./model"
@@ -56,6 +63,42 @@ export default function (in: Input): Output {
         items: items.id,
         owned: owned.id
     })
+
+    if (in.source.mode == Mode.Append) {
+        const u32_type = primitive({
+            state: list.context,
+            value: Primitive.U32
+        })
+
+        const casted = builtin({
+            state: u32_type.state,
+            name: Builtin.IntCast,
+            arguments: [in.length]
+        })
+
+        const typed_index = builtin({
+            state: casted.state,
+            name: Builtin.As,
+            arguments: [
+                u32_type.id,
+                casted.id
+            ]
+        })
+
+        const result = tuple({
+            state: typed_index.state,
+            values: [
+                list.root,
+                typed_index.id
+            ]
+        })
+
+        return {
+            ...list,
+            context: result.state,
+            root: result.id
+        }
+    }
 
     const empty = unit(list.context)
 

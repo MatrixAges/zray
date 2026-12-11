@@ -126,8 +126,8 @@ flowchart TD
 - [ ] **RX 联合分派 + 字符/字节串字面量 + 集合查找原语（[方案](zx_union_switch_literals_find_plan.md)；前置：P0 Step B 收口；三项各为独立功能实现波，不新增 RX 标签/属性）**
     - [x] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例
     - [x] 字符字面量 `'a'`（`u8`）+ 字节串字面量 `b"..."` + 包含式区间模式 + `switch case` 常量模式 + string → `u8[]` 零拷贝视图 + 测试（语义 lint 随新 `stage0` 晋升波收口）
-    - [ ] `find`/`findIndex`/`indexOf`/`includes`（仿 `Some` 路径降级为带 `break` 循环，零分配）+ `collections/find` 测试
-    - [ ] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试
+    - [x] `find`/`findIndex`/`indexOf`/`includes`（包括 `string` 字节查找；在分析器中降级为带提前终止条件的 `Scope` + `Iteration` 循环，零分配、零新增 `core` 枚举）+ `test-collections-find-append` 测试
+    - [x] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试
     - [ ] 新 `stage0` 晋升（并入合并 Tier 2）
     - [ ] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
     - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，“`integers.narrow(xs.length)` + 追加”配对改写为 `append`，lint 升默认硬门禁

@@ -1,0 +1,71 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { table_full } from "core/error_effects/const"
+
+import bind from "../../../ast/body/bind"
+import binary from "../../../ast/context/binary"
+import integer from "../../../ast/context/integer"
+import branch from "../../../ast/statements/branch"
+import { ExpressionsBinaryOperator } from "../../../printer/model/expressions"
+import failure from "../../intrinsics/guard/failure"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const bound = bind({
+        state: {
+            context: in.context,
+            body: in.body
+        },
+        value: in.length
+    })
+
+    const limit = integer({
+        state: bound.state.context,
+        value: integers.widen(max_u32)
+    })
+
+    const condition = binary({
+        state: limit.state,
+        operator: ExpressionsBinaryOperator.Greater,
+        left: bound.id,
+        right: limit.id
+    })
+
+    const failed = failure({
+        context: condition.state,
+        name: bytes.fromText(table_full)
+    })
+
+    const selected = branch({
+        table: {
+            ...failed.context.statements,
+            ...bound.state.body
+        },
+        base: 0,
+        condition: condition.id,
+        yes_start: failed.first,
+        yes_count: failed.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        ...in,
+        context: {
+            ...failed.context,
+            statements: {
+                ...selected.table,
+                tags: failed.context.statements.tags,
+                offsets: failed.context.statements.offsets
+            },
+            valid: failed.context.valid && selected.valid
+        },
+        body: selected.table.pick([
+            "tags",
+            "offsets"
+        ]),
+        length: bound.id
+    }
+}

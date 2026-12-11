@@ -1,10 +1,10 @@
 import integers from "std:integer"
-import { max_u32, type_id_string } from "core/const"
-import { TransformKind } from "core/expression_table/kinds"
+import { max_u32, type_id_string, type_id_u8 } from "core/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import methodHint from "../../../collections/method_hint"
+import { TransformOp } from "../../../collections/model"
 import { NameKind } from "../../../source/model"
 import readName from "../../../source/name"
 import {
@@ -14,7 +14,13 @@ import {
     unsupported_code,
     clone_message
 } from "../../calls/const"
-import { method_last, method_slice, method_sort } from "../../calls/list/const"
+import {
+    method_last,
+    method_index_of,
+    method_includes,
+    method_slice,
+    method_sort
+} from "../../calls/list/const"
 import plan from "../../calls/list/plan"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection/const"
@@ -75,6 +81,10 @@ export default function (in: Input): Output {
 
     const string_slice = list == type_id_string && name.text == method_slice
 
+    const string_search =
+        list == type_id_string &&
+        (name.text == method_index_of || name.text == method_includes)
+
     const seq_target =
         target.kind == Kind.List || target.kind == Kind.Tuple || list == type_id_string
 
@@ -89,7 +99,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const unsupported_target = target.kind != Kind.List && !string_slice && !seq_last
+    const supported_string = string_slice || string_search
+
+    const unsupported_target =
+        target.kind != Kind.List && !supported_string && !seq_last
 
     if (unsupported_target) {
         const valid_text = name.text == method_pick || name.text == method_omit
@@ -129,17 +142,21 @@ export default function (in: Input): Output {
         - or name.text == "filter"
         - or name.text == "every"
         - or name.text == "some"
+        - or name.text == "find"
+        - or name.text == "findIndex"
         - or (valid_text_2)
     )
 
     if (condition_2) {
         const kind = match name.text {
-            method_map => TransformKind.Map,
-            method_reduce => TransformKind.Reduce,
-            "filter" => TransformKind.Filter,
-            "every" => TransformKind.Every,
-            method_sort => TransformKind.Sort,
-            _ => TransformKind.Some
+            method_map => TransformOp.Map,
+            method_reduce => TransformOp.Reduce,
+            "filter" => TransformOp.Filter,
+            "every" => TransformOp.Every,
+            method_sort => TransformOp.Sort,
+            "find" => TransformOp.Find,
+            "findIndex" => TransformOp.FindIndex,
+            _ => TransformOp.Some
         }
 
         const hint = methodHint({
@@ -151,10 +168,10 @@ export default function (in: Input): Output {
 
         const tuple_result = (
             match kind {
-                TransformKind.Map => true,
-                TransformKind.Filter => true,
-                TransformKind.Reduce => true,
-                TransformKind.Sort => true,
+                TransformOp.Map => true,
+                TransformOp.Filter => true,
+                TransformOp.Reduce => true,
+                TransformOp.Sort => true,
                 _ => false
             }
         )
@@ -193,7 +210,7 @@ export default function (in: Input): Output {
         name: name.text,
         count: node.count,
         list,
-        element: target.first
+        element: list == type_id_string ? type_id_u8 : target.first
     })
 
     if (planned.message != "") {
@@ -217,6 +234,8 @@ export default function (in: Input): Output {
         kind: planned.kind,
         replacement: planned.replacement,
         last_nth: planned.last_nth,
+        index_of: planned.index_of,
+        includes: planned.includes,
         arguments: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

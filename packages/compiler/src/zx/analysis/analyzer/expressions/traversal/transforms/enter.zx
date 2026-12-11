@@ -1,5 +1,4 @@
-import { TransformKind } from "core/expression_table/kinds"
-
+import { TransformOp } from "../../../collections/model"
 import payload from "../../../types/payload"
 import { Phase, Action } from "../model"
 import callback from "./callback"
@@ -12,7 +11,7 @@ export type Input = {
     tuple_result: bool,
     projection?: u64,
     node: u64,
-    kind: TransformKind,
+    kind: TransformOp,
     target: u32,
     expected?: u32,
     arguments: u64[]
@@ -25,7 +24,11 @@ export default function (in: Input): Output {
     const arguments = in.arguments
     const kind = in.kind
 
-    const valid_kind = kind == TransformKind.Sort && arguments.length != 1
+    const single_arg =
+        kind == TransformOp.Sort || kind == TransformOp.Find ||
+        kind == TransformOp.FindIndex
+
+    const valid_kind = single_arg && arguments.length != 1
 
     const invalid = (
         - arguments.length < 1
@@ -76,7 +79,7 @@ export default function (in: Input): Output {
     }
 
     const expected = match {
-        kind == TransformKind.Reduce => payload({
+        kind == TransformOp.Reduce => payload({
             types: work.state.types,
             expected: in.expected
         }),

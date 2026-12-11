@@ -41,6 +41,29 @@
             <Return value={$ctx.cast} />
         </Case>
 
+        <Case value={Mutation.Mode.Append}>
+            <Call fn="value" in={$ctx.project} />
+
+            <Call fn="table_full" />
+            <Call fn="reserve_size" />
+
+            <Call fn="detach" in={$ctx.reserve_size.state} />
+
+            <Call
+                fn="reserve"
+                in={{
+                    state: $ctx.detach,
+                    count: $ctx.reserve_size.count
+                }}
+            />
+
+            <Call fn="prepare" />
+            <Call fn="append" />
+            <Call fn="cast" />
+
+            <Return value={$ctx.cast} />
+        </Case>
+
         <Case value={Mutation.Mode.Pop}>
             <Call fn="pop" in={$ctx.project} />
 

@@ -1,11 +1,10 @@
 <Module>
     <Type from="model" as="Model" />
     <Type from="building/integer" as="Integer" />
-    <Type from="core/expression_table/kinds" as="Expression" />
 
     <Args in={Model.Options} out={Integer.Output} />
 
-    <If on={$in.kind == Expression.TransformKind.Sort}>
+    <If on={$in.kind == Model.TransformOp.Sort}>
         <Call module="sorting" in={$in} />
 
         <Return value={$ctx.sorting} />

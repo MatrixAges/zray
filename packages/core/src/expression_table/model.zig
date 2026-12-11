@@ -59,6 +59,7 @@ pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum
     SetAdd,
     SetHas,
     SetDelete,
+    Append,
 };
 
 pub const TransformKind = if (Layouts != void) Layouts.TransformKind else enum {
@@ -232,7 +233,7 @@ pub const Validation = struct {
 
             switch (kind) {
                 .Binary => if (rhs > @backingInt(BinaryOperator.LogicalOr)) return false,
-                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.SetDelete)) return false,
+                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.Append)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {

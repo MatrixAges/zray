@@ -1,0 +1,47 @@
+import empty from "core/expression_table/append/empty"
+
+import boolean from "../../boolean"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    index_of: bool,
+    result_type: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    if (!in.index_of) {
+        return boolean({
+            state: in.state,
+            value: false,
+            span: in.span
+        })
+    }
+
+    const none = empty({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: in.result_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        optional: true
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local: {
+                ...in.state.local,
+                expressions: none.table
+            }
+        },
+        value: none.id
+    }
+}

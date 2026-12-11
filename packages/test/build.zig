@@ -390,6 +390,26 @@ pub fn build(b: *std.Build) void {
     literals_patterns_step.dependOn(&b.addRunArtifact(literals_patterns_test).step);
     test_step.dependOn(literals_patterns_step);
 
+    const find_append_step = b.step("test-collections-find-append", "Validate collection find/findIndex/indexOf/includes, string search, and append with TableFull");
+
+    const find_append_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/find_append_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const find_append_test = b.addTest(.{
+        .name = "collections-find-append-tests",
+        .root_module = find_append_mod,
+    });
+
+    find_append_step.dependOn(&b.addRunArtifact(find_append_test).step);
+    test_step.dependOn(find_append_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

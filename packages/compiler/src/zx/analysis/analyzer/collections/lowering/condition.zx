@@ -1,15 +1,14 @@
+import integers from "std:integer"
 import appendBinary from "core/expression_table/append/binary"
+import empty from "core/expression_table/append/empty"
 import { ValueKind } from "core/expression_table/append/model"
 import appendUnary from "core/expression_table/append/unary"
 import appendValue from "core/expression_table/append/value"
-import {
-    BinaryOperator,
-    UnaryOperator,
-    TransformKind
-} from "core/expression_table/kinds"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 
 import field from "../../expressions/projections/field"
 import reference from "../building/reference"
+import { TransformOp } from "../model"
 
 import type { Metadata } from "core/expression_table/append/model"
 import type { Span } from "../../../../frontend/lexer/token_model"
@@ -19,7 +18,7 @@ import type { Prepared } from "../../model"
 export type Input = {
     state: Prepared,
     span: Span,
-    kind: TransformKind,
+    kind: TransformOp,
     parameter: u32
 }
 
@@ -99,7 +98,15 @@ export default function (in: Input): Output {
         diagnostic: index.diagnostic
     }
 
-    if (in.kind != TransformKind.Every && in.kind != TransformKind.Some) {
+    const early_stop = match in.kind {
+        TransformOp.Every => true,
+        TransformOp.Some => true,
+        TransformOp.Find => true,
+        TransformOp.FindIndex => true,
+        _ => false
+    }
+
+    if (!early_stop) {
         return {
             state,
             value: bound.id
@@ -123,8 +130,54 @@ export default function (in: Input): Output {
         span: in.span
     })
 
+    if (in.kind == TransformOp.Find || in.kind == TransformOp.FindIndex) {
+        const none = empty({
+            table: previous.expressions,
+            metadata: {
+                ...metadata,
+                type_id:
+                    previous.expressions.types[integers.widen(previous.value)]
+            },
+            optional: true
+        })
+
+        const is_null = appendBinary({
+            table: none.table,
+            metadata: {
+                ...metadata,
+                type_id: 1
+            },
+            operator: BinaryOperator.Equal,
+            left: previous.value,
+            right: none.id
+        })
+
+        const found_cond = appendBinary({
+            table: is_null.table,
+            metadata: {
+                ...metadata,
+                type_id: 1
+            },
+            operator: BinaryOperator.LogicalAnd,
+            left: bound.id,
+            right: is_null.id
+        })
+
+        return {
+            state: {
+                ...state,
+                local: {
+                    ...state.local,
+                    expressions: found_cond.table
+                },
+                diagnostic: previous.diagnostic
+            },
+            value: found_cond.id
+        }
+    }
+
     const continuing = match {
-        in.kind == TransformKind.Every => {
+        in.kind == TransformOp.Every => {
             table: previous.expressions,
             id: previous.value
         },

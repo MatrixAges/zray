@@ -1,10 +1,11 @@
+import empty from "core/expression_table/append/empty"
 import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
 import index from "core/expression_table/append/subscript"
-import { TransformKind } from "core/expression_table/kinds"
 
 import boolean from "../../expressions/boolean"
 import integer from "../building/integer"
+import { TransformOp } from "../model"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Result } from "../../expressions/model"
@@ -13,7 +14,7 @@ import type { Prepared } from "../../model"
 export type Input = {
     state: Prepared,
     span: Span,
-    kind: TransformKind,
+    kind: TransformOp,
     source: u32,
     initial?: u32,
     result_type: u32
@@ -22,7 +23,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.kind == TransformKind.Map || in.kind == TransformKind.Filter) {
+    if (in.kind == TransformOp.Map || in.kind == TransformOp.Filter) {
         const result = append({
             table: in.state.local.expressions,
             metadata: {
@@ -46,12 +47,35 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.kind == TransformKind.Every || in.kind == TransformKind.Some) {
+    if (in.kind == TransformOp.Every || in.kind == TransformOp.Some) {
         return boolean({
             state: in.state,
-            value: in.kind == TransformKind.Every,
+            value: in.kind == TransformOp.Every,
             span: in.span
         })
+    }
+
+    if (in.kind == TransformOp.Find || in.kind == TransformOp.FindIndex) {
+        const result = empty({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: in.result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            optional: true
+        })
+
+        return {
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id
+        }
     }
 
     const initial = in.initial

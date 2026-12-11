@@ -13,7 +13,10 @@
         }}
     />
 
-    <If on={$in.cursor.operation.kind == Flow.CollectionKind.Push}>
+    <If
+        on={$in.cursor.operation.kind == Flow.CollectionKind.Push ||
+            $in.cursor.operation.kind == Flow.CollectionKind.Append}
+    >
         <Call
             module="write_element"
             in={{

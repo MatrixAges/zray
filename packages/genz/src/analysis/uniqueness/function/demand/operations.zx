@@ -95,11 +95,13 @@ export default function (in: Input): Output {
                         ),
                     _ => CollectionKind.Pop
                 }
-                const append = kind == ExpressionKind.ListOperation &&
-                    (
-                        operation == CollectionKind.Push ||
-                            operation == CollectionKind.Concat
-                    )
+                const grows = match operation {
+                    CollectionKind.Push => true,
+                    CollectionKind.Append => true,
+                    CollectionKind.Concat => true,
+                    _ => false
+                }
+                const append = kind == ExpressionKind.ListOperation && grows
                 const is_list_update = kind == ExpressionKind.ListUpdate
 
                 const valid_kind = kind == ExpressionKind.ListOperation &&

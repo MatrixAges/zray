@@ -80,14 +80,17 @@ export default function (in: Input): Output {
 
                     const expressions = current.expressions
                     const same_field = target == expressions.extra[slot]
+                    const op_kind = decodeCollectionKind(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[operation_index]
+                            )]
+                    )
+
                     const pushed = match {
                         same_field =>
-                            decodeCollectionKind(
-                                expressions
-                                    .extra[integers.widen(
-                                        expressions.lhs[operation_index]
-                                    )]
-                            ) == CollectionKind.Push,
+                            op_kind == CollectionKind.Push ||
+                            op_kind == CollectionKind.Append,
                         _ => false
                     }
 

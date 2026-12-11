@@ -1,16 +1,16 @@
 import integers from "std:integer"
 import { type_id_bool, type_id_u64 } from "core/const"
-import { TransformKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import payload from "../types/payload"
+import { TransformOp } from "./model"
 
 import type { Prepared } from "../model"
 
 export type Input = {
     state: Prepared,
-    kind: TransformKind,
+    kind: TransformOp,
     target: u32,
     second?: u32,
     expected?: u32
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
 
     const accumulator =
         match {
-            in.kind == TransformKind.Reduce &&
+            in.kind == TransformOp.Reduce &&
                 second != null => in.state.local.expressions
                 .types[integers.widen(
                     second
@@ -57,21 +57,29 @@ export default function (in: Input): Output {
         id: hint ?? 0
     })
 
+    const is_predicate = match in.kind {
+        TransformOp.Filter => true,
+        TransformOp.Every => true,
+        TransformOp.Some => true,
+        TransformOp.Find => true,
+        TransformOp.FindIndex => true,
+        _ => false
+    }
+
     const body: u32? = match {
-        in.kind == TransformKind.Sort => null,
-        in.kind == TransformKind.Filter || in.kind == TransformKind.Every ||
-            in.kind == TransformKind.Some => type_id_bool,
-        in.kind == TransformKind.Reduce => accumulator,
+        in.kind == TransformOp.Sort => null,
+        is_predicate => type_id_bool,
+        in.kind == TransformOp.Reduce => accumulator,
         hint != null && target.kind == Kind.List => target.first,
         _ => null
     }
 
     const parameters: u32[] = match in.kind {
-        TransformKind.Sort => [
+        TransformOp.Sort => [
             element,
             element
         ],
-        TransformKind.Reduce => [
+        TransformOp.Reduce => [
             accumulator,
             element,
             type_id_u64,
@@ -88,9 +96,11 @@ export default function (in: Input): Output {
         parameters,
         body,
         result: match in.kind {
-            TransformKind.Filter => source,
-            TransformKind.Sort => source,
-            TransformKind.Reduce => accumulator,
+            TransformOp.Filter => source,
+            TransformOp.Sort => source,
+            TransformOp.Reduce => accumulator,
+            TransformOp.Find => element,
+            TransformOp.FindIndex => type_id_u64,
             _ => type_id_bool,
         }
     }

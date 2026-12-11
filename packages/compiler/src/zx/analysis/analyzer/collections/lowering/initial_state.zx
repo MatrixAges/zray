@@ -1,8 +1,7 @@
-import { TransformKind } from "core/expression_table/kinds"
-
 import integer from "../building/integer"
 import object from "../building/object"
 import tuple from "../building/tuple"
+import { TransformOp } from "../model"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Result } from "../../expressions/model"
@@ -11,7 +10,7 @@ import type { Prepared } from "../../model"
 export type Input = {
     state: Prepared,
     span: Span,
-    kind: TransformKind,
+    kind: TransformOp,
     source: u32,
     result: u32,
     initial?: u32,
@@ -23,7 +22,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const index = integer({
         state: in.state,
-        value: in.kind == TransformKind.Reduce && in.initial == null ? 1 : 0,
+        value: in.kind == TransformOp.Reduce && in.initial == null ? 1 : 0,
         span: in.span
     })
 

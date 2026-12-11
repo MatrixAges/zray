@@ -1,8 +1,8 @@
 import { type_id_void } from "core/const"
 import empty from "core/expression_table/append/empty"
-import { TransformKind } from "core/expression_table/kinds"
 
 import tuple from "../building/tuple"
+import { TransformOp } from "../model"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Result } from "../../expressions/model"
@@ -11,7 +11,7 @@ import type { Prepared } from "../../model"
 export type Input = {
     state: Prepared,
     tuple?: {
-        kind: TransformKind,
+        kind: TransformOp,
         projection?: u64,
         source: u32
     },
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         ])
     }
 
-    if (selected.kind == TransformKind.Reduce) {
+    if (selected.kind == TransformOp.Reduce) {
         if (selected.projection != null) {
             return {
                 state: in.state,

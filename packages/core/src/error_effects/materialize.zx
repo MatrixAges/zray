@@ -9,6 +9,7 @@ import {
     bit_overflow,
     bit_precondition_failed,
     bit_system_resources,
+    bit_table_full,
     bit_thread_quota_exceeded,
     bit_unexpected,
     concurrency_unavailable,
@@ -19,6 +20,7 @@ import {
     overflow,
     precondition_failed,
     system_resources,
+    table_full,
     thread_quota_exceeded,
     unexpected
 } from "./const"
@@ -62,11 +64,14 @@ export default function (in: Input): Output {
     const has_sys = integers.andBits(in.bits, bit_system_resources) != 0
     const s8 = has_sys ? s7.push(system_resources)[0] : s7
 
+    const has_tf = integers.andBits(in.bits, bit_table_full) != 0
+    const s9 = has_tf ? s8.push(table_full)[0] : s8
+
     const has_tqe = integers.andBits(in.bits, bit_thread_quota_exceeded) != 0
-    const s9 = has_tqe ? s8.push(thread_quota_exceeded)[0] : s8
+    const s10 = has_tqe ? s9.push(thread_quota_exceeded)[0] : s9
 
     const has_unx = integers.andBits(in.bits, bit_unexpected) != 0
-    const built = has_unx ? s9.push(unexpected)[0] : s9
+    const built = has_unx ? s10.push(unexpected)[0] : s10
 
     if (in.extra.length == 0) {
         return built

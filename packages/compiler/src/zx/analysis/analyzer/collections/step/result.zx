@@ -1,8 +1,10 @@
 import integers from "std:integer"
 import append from "core/expression_table/append/conditional"
-import { TransformKind } from "core/expression_table/kinds"
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
 
 import push from "../building/push"
+import { TransformOp } from "../model"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Result } from "../../expressions/model"
@@ -10,9 +12,10 @@ import type { Prepared } from "../../model"
 
 export type Input = {
     state: Prepared,
-    kind: TransformKind,
+    kind: TransformOp,
     previous: u32,
     item: u32,
+    index: u32,
     value: u32,
     span: Span
 }
@@ -20,7 +23,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.kind == TransformKind.Map) {
+    if (in.kind == TransformOp.Map) {
         return push({
             state: in.state,
             target: in.previous,
@@ -29,7 +32,46 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.kind != TransformKind.Filter) {
+    if (in.kind == TransformOp.Find || in.kind == TransformOp.FindIndex) {
+        const result_type =
+            in.state.local.expressions.types[integers.widen(in.previous)]
+
+        const wrapped = appendValue({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: ValueKind.Some,
+            value: in.kind == TransformOp.Find ? in.item : in.index
+        })
+
+        const cond = append({
+            table: wrapped.table,
+            metadata: {
+                type_id: result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            condition: in.value,
+            yes: wrapped.id,
+            no: in.previous
+        })
+
+        return {
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: cond.table
+                }
+            },
+            value: cond.id
+        }
+    }
+
+    if (in.kind != TransformOp.Filter) {
         return {
             state: in.state,
             value: in.value

@@ -7,6 +7,7 @@ import { Ownership } from "core/symbol_table/model"
 import reference from "../building/reference"
 import symbol from "../building/symbol"
 import resultValue from "../lowering/result"
+import { TransformOp } from "../model"
 import { result_name } from "./const"
 
 import type { Result } from "../../expressions/model"
@@ -66,7 +67,7 @@ export default function (in: Input): Output {
     const selected = resultValue({
         state: value.state,
         tuple: {
-            kind: TransformKind.Sort,
+            kind: TransformOp.Sort,
             projection: options.projection,
             source: options.target
         },

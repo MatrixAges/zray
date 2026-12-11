@@ -1,0 +1,185 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import appendBinary from "core/expression_table/append/binary"
+import empty from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import appendUnary from "core/expression_table/append/unary"
+import appendValue from "core/expression_table/append/value"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+
+import reference from "../../../collections/building/reference"
+import field from "../../projections/field"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    parameter: u32,
+    index_of: bool,
+    result_type: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const cond_cur = reference({
+        state: in.state,
+        symbol: in.parameter,
+        span: in.span
+    })
+
+    const tables = {
+        base: cond_cur.state.types.context.base,
+        delta: cond_cur.state.types.delta
+    }
+
+    const c_src = field({
+        expressions: cond_cur.state.local.expressions,
+        tables,
+        facts: cond_cur.state.local.refinement.facts,
+        diagnostic: cond_cur.state.diagnostic,
+        target: cond_cur.value,
+        name: {
+            text: "source",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const c_len = appendValue({
+        table: c_src.expressions,
+        metadata: {
+            type_id: type_id_u64,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Length,
+        value: c_src.value
+    })
+
+    const c_idx = field({
+        expressions: c_len.table,
+        tables,
+        facts: cond_cur.state.local.refinement.facts,
+        diagnostic: c_src.diagnostic,
+        target: cond_cur.value,
+        name: {
+            text: "index",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const c_bound = appendBinary({
+        table: c_idx.expressions,
+        metadata: {
+            type_id: type_id_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: BinaryOperator.Less,
+        left: c_idx.value,
+        right: c_len.id
+    })
+
+    const c_prev = field({
+        expressions: c_bound.table,
+        tables,
+        facts: cond_cur.state.local.refinement.facts,
+        diagnostic: c_idx.diagnostic,
+        target: cond_cur.value,
+        name: {
+            text: "result",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    if (in.index_of) {
+        const none = empty({
+            table: c_prev.expressions,
+            metadata: {
+                type_id: in.result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            optional: true
+        })
+
+        const is_null = appendBinary({
+            table: none.table,
+            metadata: {
+                type_id: type_id_bool,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: BinaryOperator.Equal,
+            left: c_prev.value,
+            right: none.id
+        })
+
+        const cond_expr = appendBinary({
+            table: is_null.table,
+            metadata: {
+                type_id: type_id_bool,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: BinaryOperator.LogicalAnd,
+            left: c_bound.id,
+            right: is_null.id
+        })
+
+        return {
+            state: {
+                ...cond_cur.state,
+                local: {
+                    ...cond_cur.state.local,
+                    expressions: cond_expr.table
+                },
+                diagnostic: c_prev.diagnostic
+            },
+            value: cond_expr.id
+        }
+    }
+
+    const not_found = appendUnary({
+        table: c_prev.expressions,
+        metadata: {
+            type_id: type_id_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: UnaryOperator.Not,
+        operand: c_prev.value
+    })
+
+    const cond_expr = appendBinary({
+        table: not_found.table,
+        metadata: {
+            type_id: type_id_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: BinaryOperator.LogicalAnd,
+        left: c_bound.id,
+        right: not_found.id
+    })
+
+    return {
+        state: {
+            ...cond_cur.state,
+            local: {
+                ...cond_cur.state.local,
+                expressions: cond_expr.table
+            },
+            diagnostic: c_prev.diagnostic
+        },
+        value: cond_expr.id
+    }
+}

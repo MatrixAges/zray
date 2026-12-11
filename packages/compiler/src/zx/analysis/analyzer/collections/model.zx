@@ -1,6 +1,16 @@
-import type { TransformKind } from "core/expression_table/kinds"
 import type { Span } from "../../../frontend/lexer/token_model"
 import type { Prepared } from "../model"
+
+export enum TransformOp {
+    Map,
+    Filter,
+    Reduce,
+    Every,
+    Some,
+    Sort,
+    Find,
+    FindIndex
+}
 
 export type Captures = {
     sources: u32[],
@@ -25,7 +35,7 @@ export type Options = {
     projection?: u64,
     state: Prepared,
     span: Span,
-    kind: TransformKind,
+    kind: TransformOp,
     target: u32,
     initial?: u32,
     ignored?: u32,
@@ -37,7 +47,7 @@ export type Frame = {
     tuple_result: bool,
     projection?: u64,
     node: u64,
-    kind: TransformKind,
+    kind: TransformOp,
     target: u32,
     expected?: u32,
     second?: u32,

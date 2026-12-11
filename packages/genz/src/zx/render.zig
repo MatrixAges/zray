@@ -8,7 +8,7 @@ pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
 
 pub const loop_copy = struct {
-    pub const Kind = enum { list_push, list_concat, list_pop, list_splice, list_update, list_filter, list_map, list_sort, list_reverse, map_set, map_delete, set_add, set_delete, string_append, mutating_call };
+    pub const Kind = enum { list_push, list_append, list_concat, list_pop, list_splice, list_update, list_filter, list_map, list_sort, list_reverse, map_set, map_delete, set_add, set_delete, string_append, mutating_call };
     pub const Reason = enum { subsequent_ref, alias_binding, loop_capture, borrowed_input, shared_storage };
     pub const Warning = struct { kind: Kind, reason: Reason = .shared_storage, in_loop: bool = true, target_name: []const u8, span_start: u64, span_end: u64, alias_name: ?[]const u8 = null, alias_span_start: ?u64 = null, function_index: ?u32 = null };
     const exports = @import("generated_genz_exports");

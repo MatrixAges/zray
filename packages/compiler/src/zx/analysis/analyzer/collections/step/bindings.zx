@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import appendIndex from "core/expression_table/append/subscript"
-import { TransformKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 import row from "core/type_table/row"
 
 import field from "../../expressions/projections/field"
 import reference from "../building/reference"
 import symbol from "../building/symbol"
+import { TransformOp } from "../model"
 import captureBindings from "./capture_bindings"
 import parameterBindings from "./parameter_bindings"
 
@@ -16,7 +16,7 @@ import type { Callback, Bindings } from "../model"
 
 export type Input = {
     state: Prepared,
-    kind: TransformKind,
+    kind: TransformOp,
     parameter: u32,
     callback: Callback,
     span: Span
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const reducing = in.kind == TransformKind.Reduce
+    const reducing = in.kind == TransformOp.Reduce
 
     const values = match {
         reducing => [

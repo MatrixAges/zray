@@ -1,6 +1,5 @@
-import { TransformKind } from "core/expression_table/kinds"
-
 import finish from "../../../collections/callback/finish"
+import { TransformOp } from "../../../collections/model"
 
 import type { Options } from "../../../collections/model"
 import type { Prepared } from "../../../model"
@@ -45,8 +44,8 @@ export default function (in: Input): Output {
             span,
             kind: frame.kind,
             target: frame.target,
-            initial: frame.kind == TransformKind.Reduce ? frame.second : null,
-            ignored: frame.kind == TransformKind.Reduce ? null : frame.second,
+            initial: frame.kind == TransformOp.Reduce ? frame.second : null,
+            ignored: frame.kind == TransformOp.Reduce ? null : frame.second,
             callback: completed.callback,
             result_type: completed.result_type
         }

@@ -10,9 +10,12 @@ import {
     method_splice,
     method_slice,
     method_last,
+    method_index_of,
+    method_includes,
     method_concat,
     method_concat_text,
     method_push,
+    method_append,
     unknown_method,
     with_arity,
     method_arity,
@@ -33,6 +36,8 @@ export type Output = {
     kind: CollectionKind,
     replacement: bool,
     last_nth: bool,
+    index_of: bool,
+    includes: bool,
     hints: u32[],
     code: string,
     message: string
@@ -42,6 +47,9 @@ export default function (in: Input): Output {
     const text = in.name == method_concat_text
     const replacement = in.name == method_with
     const last_nth = in.name == method_last
+    const index_of = in.name == method_index_of
+    const includes = in.name == method_includes
+    const search = index_of || includes
 
     const kind = match in.name {
         method_pop => CollectionKind.Pop,
@@ -51,6 +59,7 @@ export default function (in: Input): Output {
         method_slice => CollectionKind.Slice,
         method_concat => CollectionKind.Concat,
         method_concat_text => CollectionKind.Concat,
+        method_append => CollectionKind.Append,
         _ => CollectionKind.Push,
     }
 
@@ -59,7 +68,9 @@ export default function (in: Input): Output {
             - text
             - or replacement
             - or last_nth
+            - or search
             - or in.name == method_push
+            - or in.name == method_append
             - or in.name == method_pop
             - or in.name == method_sort
             - or in.name == method_reverse
@@ -71,13 +82,16 @@ export default function (in: Input): Output {
     const slice_range = kind == CollectionKind.Slice &&
         (in.count == 2 || in.list == type_id_string)
 
+    const push_like = kind == CollectionKind.Push || kind == CollectionKind.Append
+
     const hints: u32[] = match {
         replacement => [
             type_id_u64,
             in.element
         ],
         last_nth => [type_id_u64],
-        kind == CollectionKind.Push => [in.element],
+        search => [in.element],
+        push_like => [in.element],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
         kind == CollectionKind.Splice => [
             type_id_u64,
@@ -109,6 +123,8 @@ export default function (in: Input): Output {
         kind,
         replacement,
         last_nth,
+        index_of,
+        includes,
         hints,
         code: !known ? name_code : type_code,
         message: message

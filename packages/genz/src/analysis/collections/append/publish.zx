@@ -1,5 +1,11 @@
 import block from "../../../ast/body/block"
+import builtin from "../../../ast/context/builtin"
+import primitive from "../../../ast/context/primitive"
 import tuple from "../../../ast/context/tuple"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as Primitive
+} from "../../../printer/model/expressions"
 import construct from "../../state/list/construct"
 import select from "./select"
 
@@ -40,6 +46,48 @@ export default function (in: Input): Output {
         original: source.value,
         value: appended
     })
+
+    if (source.append_index) {
+        const u32_type = primitive({
+            state: value.state,
+            value: Primitive.U32
+        })
+
+        const casted = builtin({
+            state: u32_type.state,
+            name: Builtin.IntCast,
+            arguments: [source.length]
+        })
+
+        const typed_index = builtin({
+            state: casted.state,
+            name: Builtin.As,
+            arguments: [
+                u32_type.id,
+                casted.id
+            ]
+        })
+
+        const result = tuple({
+            state: typed_index.state,
+            values: [
+                value.id,
+                typed_index.id
+            ]
+        })
+
+        return {
+            state: {
+                context: result.state,
+                body: outer
+            },
+            fields: wrapped.fields,
+            root: result.id,
+            serial: result.state.serial,
+            uses_allocator: true,
+            valid: result.state.valid
+        }
+    }
 
     const result = tuple({
         state: value.state,

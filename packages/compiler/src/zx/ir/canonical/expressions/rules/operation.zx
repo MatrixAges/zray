@@ -1,5 +1,11 @@
 import integers from "std:integer"
-import { type_id_u8, type_id_u64, type_id_string, type_id_void } from "core/const"
+import {
+    type_id_u8,
+    type_id_u32,
+    type_id_u64,
+    type_id_string,
+    type_id_void
+} from "core/const"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -134,6 +140,7 @@ export default function (in: Input): Output {
 
     const expected = match operation {
         CollectionKind.Push => 1,
+        CollectionKind.Append => 1,
         CollectionKind.Concat => 1,
         CollectionKind.Splice => 3,
         _ => 0
@@ -159,6 +166,7 @@ export default function (in: Input): Output {
         next: current => {
             const hint = match current.operation {
                 CollectionKind.Push => current.element,
+                CollectionKind.Append => current.element,
                 CollectionKind.Splice => current.index < 2 ? type_id_u64 : current.source,
                 _ => current.source
             }
@@ -206,6 +214,7 @@ export default function (in: Input): Output {
                 business
             )] == element,
         CollectionKind.Splice => business == source_id,
+        CollectionKind.Append => business == type_id_u32,
         CollectionKind.Sort =>
             business == type_id_void && (
                 numeric(element) != Numeric.Other || element == type_id_string

@@ -19,14 +19,19 @@ export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.index]
     const update = kind == ExpressionKind.ListUpdate
 
-    const push = kind == ExpressionKind.ListOperation &&
-        decodeCollectionKind(
+    const kind_ok =
+        kind == ExpressionKind.ListOperation &&
+        match decodeCollectionKind(
             in.expressions.extra[integers.widen(
                 in.expressions.lhs[in.index]
             )]
-        ) == CollectionKind.Push
+        ) {
+            CollectionKind.Push => true,
+            CollectionKind.Append => true,
+            _ => false
+        }
 
-    if (!update && !push) {
+    if (!update && !kind_ok) {
         return false
     }
 

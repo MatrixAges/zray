@@ -5,6 +5,7 @@
 
     <If
         on={$in.kind == Emission.CollectionKind.Push ||
+            $in.kind == Emission.CollectionKind.Append ||
             $in.kind == Emission.CollectionKind.Concat}
     >
         <Call
@@ -27,7 +28,9 @@
                     "bases"
                 ]),
                 argument: $in.first,
-                push: $in.kind == Emission.CollectionKind.Push
+                push: $in.kind == Emission.CollectionKind.Push ||
+                    $in.kind == Emission.CollectionKind.Append,
+                append_index: $in.kind == Emission.CollectionKind.Append
             }}
         />
 

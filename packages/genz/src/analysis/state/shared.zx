@@ -65,7 +65,11 @@ export default function (in: Input): Output {
                 if (
                     list_object && kind(current.types.kinds[index]) == Kind.Object
                 ) {
-                    const reused = operation != CollectionKind.Push || !fresh({
+                    const is_push =
+                        operation == CollectionKind.Push ||
+                        operation == CollectionKind.Append
+
+                    const reused = !is_push || !fresh({
                         expressions,
                         id: expressions.extra[first + 2]
                     })

@@ -33,7 +33,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.operation == CollectionKind.Push || in.operation == CollectionKind.Concat) {
+    const growing = match in.operation {
+        CollectionKind.Push => true,
+        CollectionKind.Append => true,
+        CollectionKind.Concat => true,
+        _ => false
+    }
+
+    if (growing) {
         return match {
             in.target.headered && in.target.unique => frontier_flag,
             in.target.deferred && in.target.unique => lazy_flag,

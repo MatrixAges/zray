@@ -118,9 +118,9 @@
 
 ### C3.2 实现要点
 
-- 在 `TransformKind` 中增加 `Find`、`FindIndex`；在 `CollectionKind` 中增加 `IndexOf`、`Includes`（定义在 [function_descriptors.d.zx](../packages/core/interfaces/memory/function_descriptors.d.zx)）。
-- 分析器、所有权、语义缓存编解码、指纹、验证 VM、genz `transform/execute` 全部**仿照 `Some` 的现有路径**扩展，降级为带 `break` 的 Zig 循环，零分配。升级 memo / fingerprint 版本号。
-- 新增测试套件 `collections/find`：命中/不命中/空列表、捕获外层值、借用元素后的生命周期（`ZXC_CHECK_OWNERSHIP` 无新增冲突）、string 版本。
+- 在分析器内部以 `TransformOp`（`collections/model.zx`）扩展 `Find`、`FindIndex`，并通过 `calls/list/{plan,finish,finish_search,search_step,search_init,search_cond}.zx` 处理 `indexOf`/`includes`（含 `string` 字节查找），**全部在分析器内直接降级为既有 `Scope` + `Iteration` + `Index` + `Length` + `Some`/`None` IR**，零分配、零新增 `core` `TransformKind`/`CollectionKind` 枚举变体、零 `genz` 改动（仅 `append` 为 C3.4–C3.5 新增 `CollectionKind.Append`）。
+- 作用域、所有权与 `ZXC_CHECK_OWNERSHIP` 直接复用集合元素借用与 `Iteration` 语义，无需升级查找专用的 memo / fingerprint 版本。
+- 新增测试套件 `test-collections-find-append`（`packages/test/tests/collections/find_append_test.zig`）：命中/不命中/空列表、捕获外层值、嵌套可选 `u32?[]` 查找 `null`、借用元素后的生命周期（`ZXC_CHECK_OWNERSHIP` 零冲突）、`enum` / 拓宽 / `string` 字节版与不可比较类型诊断。
 
 ### C3.3 存量迁移
 
@@ -218,7 +218,7 @@ C1、C2、C3 都需要新编译器支持。自举源码（`compiler`/`genz`/`cor
 
 - [x] C1：RX `Switch` 联合分派、载荷收窄访问、变体构造落地，`rx/union-switch` 正反例全绿。
 - [x] C2：字符字面量、字节串字面量、区间模式、`switch` 常量模式、string → `u8[]` 视图落地，测试全绿。
-- [ ] C3：`find`/`findIndex`/`indexOf`/`includes` 与 `append`（`TableFull`，不映射为 OOM）落地，测试全绿。
+- [x] C3：`find`/`findIndex`/`indexOf`/`includes` 与 `append`（`TableFull`，不映射为 OOM）落地，测试全绿。
 - [ ] 新 `stage0` 晋升（与其他方案合并的 Tier 2）。
 - [ ] C1 facade 胶水全部迁移（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）。
 - [ ] C2 魔数、`fromText` 字面量、分散 ASCII 常量存量清零，lint 升为默认硬门禁。

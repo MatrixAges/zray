@@ -1,0 +1,252 @@
+import integers from "std:integer"
+import { type_id_u64 } from "core/const"
+import appendBinary from "core/expression_table/append/binary"
+import appendConditional from "core/expression_table/append/conditional"
+import { ValueKind } from "core/expression_table/append/model"
+import appendIndex from "core/expression_table/append/subscript"
+import appendValue from "core/expression_table/append/value"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import integer from "../../../collections/building/integer"
+import object from "../../../collections/building/object"
+import reference from "../../../collections/building/reference"
+import binary from "../../operators/binary"
+import field from "../../projections/field"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    parameter: u32,
+    element: u32,
+    result_type: u32,
+    index_of: bool,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const cur = reference({
+        state: in.state,
+        symbol: in.parameter,
+        span: in.span
+    })
+
+    const source = field({
+        expressions: cur.state.local.expressions,
+        tables: {
+            base: cur.state.types.context.base,
+            delta: cur.state.types.delta
+        },
+        facts: cur.state.local.refinement.facts,
+        diagnostic: cur.state.diagnostic,
+        target: cur.value,
+        name: {
+            text: "source",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const needle = field({
+        expressions: source.expressions,
+        tables: {
+            base: cur.state.types.context.base,
+            delta: cur.state.types.delta
+        },
+        facts: cur.state.local.refinement.facts,
+        diagnostic: source.diagnostic,
+        target: cur.value,
+        name: {
+            text: "needle",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const index = field({
+        expressions: needle.expressions,
+        tables: {
+            base: cur.state.types.context.base,
+            delta: cur.state.types.delta
+        },
+        facts: cur.state.local.refinement.facts,
+        diagnostic: needle.diagnostic,
+        target: cur.value,
+        name: {
+            text: "index",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const prev = field({
+        expressions: index.expressions,
+        tables: {
+            base: cur.state.types.context.base,
+            delta: cur.state.types.delta
+        },
+        facts: cur.state.local.refinement.facts,
+        diagnostic: index.diagnostic,
+        target: cur.value,
+        name: {
+            text: "result",
+            start: in.span.start,
+            end: in.span.end
+        },
+        span: in.span
+    })
+
+    const elem = appendIndex({
+        table: prev.expressions,
+        metadata: {
+            type_id: in.element,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: source.value,
+        index: index.value
+    })
+
+    const cmp = binary({
+        state: {
+            ...cur.state,
+            local: {
+                ...cur.state.local,
+                expressions: elem.table
+            },
+            diagnostic: prev.diagnostic
+        },
+        operator: BinaryOperator.Equal,
+        left: elem.id,
+        right: needle.value,
+        span: in.span
+    })
+
+    if (cmp.state.diagnostic.message != "") {
+        return cmp
+    }
+
+    if (in.index_of) {
+        const some_idx = appendValue({
+            table: cmp.state.local.expressions,
+            metadata: {
+                type_id: in.result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: ValueKind.Some,
+            value: index.value
+        })
+
+        const cond = appendConditional({
+            table: some_idx.table,
+            metadata: {
+                type_id: in.result_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            condition: cmp.value,
+            yes: some_idx.id,
+            no: prev.value
+        })
+
+        const one = integer({
+            state: {
+                ...cmp.state,
+                local: {
+                    ...cmp.state.local,
+                    expressions: cond.table
+                }
+            },
+            value: 1,
+            span: in.span
+        })
+
+        const next_idx = appendBinary({
+            table: one.state.local.expressions,
+            metadata: {
+                type_id: type_id_u64,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: BinaryOperator.Add,
+            left: index.value,
+            right: one.value
+        })
+
+        return object({
+            state: {
+                ...one.state,
+                local: {
+                    ...one.state.local,
+                    expressions: next_idx.table
+                }
+            },
+            fields: {
+                names: [
+                    "source",
+                    "needle",
+                    "index",
+                    "result"
+                ],
+                values: [
+                    source.value,
+                    needle.value,
+                    next_idx.id,
+                    cond.id
+                ]
+            },
+            span: in.span
+        })
+    }
+
+    const one = integer({
+        state: cmp.state,
+        value: 1,
+        span: in.span
+    })
+
+    const next_idx = appendBinary({
+        table: one.state.local.expressions,
+        metadata: {
+            type_id: type_id_u64,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: BinaryOperator.Add,
+        left: index.value,
+        right: one.value
+    })
+
+    return object({
+        state: {
+            ...one.state,
+            local: {
+                ...one.state.local,
+                expressions: next_idx.table
+            }
+        },
+        fields: {
+            names: [
+                "source",
+                "needle",
+                "index",
+                "result"
+            ],
+            values: [
+                source.value,
+                needle.value,
+                next_idx.id,
+                cmp.value
+            ]
+        },
+        span: in.span
+    })
+}

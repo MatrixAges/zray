@@ -47,18 +47,27 @@ export default function (in: Input): Output {
                 )]
             )
 
-        columns.requireColumnBounds(
-            operation == CollectionKind.Push || operation == CollectionKind.Pop
+        const needs_bounds =
+            operation == CollectionKind.Push ||
+            operation == CollectionKind.Append ||
+            operation == CollectionKind.Pop
+
+        columns.requireColumnBounds(needs_bounds)
+    }
+
+    const op = match {
+        updating => CollectionKind.Pop,
+        _ => decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[row]
+            )]
         )
     }
 
     const mode = match {
         updating => Mode.Update,
-        decodeCollectionKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[row]
-            )]
-        ) == CollectionKind.Push => Mode.Push,
+        op == CollectionKind.Push => Mode.Push,
+        op == CollectionKind.Append => Mode.Append,
         _ => Mode.Pop
     }
 

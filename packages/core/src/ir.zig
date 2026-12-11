@@ -98,6 +98,7 @@ pub const ListOperation = enum {
     set_add,
     set_has,
     set_delete,
+    append,
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };
