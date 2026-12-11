@@ -66,6 +66,10 @@ pkgs/src/workspace/edges/insert_name.zx
     - `compiler/src/zx/modules/project/load/imports/claim.zx`：保留——只读查询并增量叠加 Zig Native `buckets.values` 列，返回连续新增 `slot` 列表而非重建 `Map`。
     - `compiler/src/zx/modules/source_index/probe.zx`：保留——对 `u8[]` key 的原生 Zig/ZX 共享 source index `buckets` 探测（`Set`/`Map` 仅支持 `string` / 标量键）。
     - `compiler/src/verification/call_cache/slot.zx` & `compiler/src/verification/graph/probe_slot.zx`：保留——前者键为 `Digest{ digest, target, terms }` 复合结构体，后者键为 `u8[]` 且 `buckets` 持久化回写 `verification/graph/commit.zx` 宿主状态。
+    - `genz/src/analysis/uniqueness/sites/{grow_buckets,record_frame}.zx`：已于 Wave 279（`720ef5799`）拓扑堆归约中整组物理删除，无需替换。
+    - `compiler/src/zx/analysis/semantic/types/index/rechain.zx`：保留（热路径）——侵入式多值哈希链表（`buckets` + `next_in_bucket` + `hashes`），同一 64 位结构哈希桶可挂接多个不同类型 ID，内建唯一键 `Map` 无法在不引入每桶动态列表分配的前提下表达。
+    - `genz/src/analysis/uniqueness/memo/table/{position.zx,batch/slot.zx}`：保留（热路径）——32 字节原始 SHA-256 `u8[]` 摘要键顺序平铺于 `keys: u8[]` 连续竞技场并通过零拷贝 `memory.borrowU8Range` + `bytes.equals` 探测（内建 `Map` 不支持 `u8[]` 键，在热路径复制为堆 `string` 会破坏零拷贝并抬高 RSS）。
+    - `genz/src/analysis/uniqueness/function/updates/pending/position.zx`：保留（热路径）——65+ 位复合三元组键 `(row: u64, slot: u64, output: bool)` 且内置小批量零分配快路径（`updates.length < index_threshold (8)` 时 `buckets = []` 线性扫描零分配；内建 `Map` 仅支持单标量/`string` 键）。
 
 ---
 
@@ -234,7 +238,7 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 - [ ] G1：`splice(i, 1, [v])[0]` 单元素替换全部改为 `.with(i, v)`。
 - [ ] G2：`readU16`/原生端序读取落地，6 个热点文件改写完成。
 - [x] F1：两个试点表替换完成且指标无回退。
-- [ ] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
+- [x] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
 - [ ] H5：冗余布尔写法 lint 上线并清零。
 - [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
 - [ ] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。

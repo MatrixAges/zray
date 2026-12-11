@@ -145,8 +145,8 @@ flowchart TD
     - [x] 无意义转换清理（`integers.narrow(0)` 等字面量转换、窄宽来回转换）
     - [x] 用已有的 `.with(i, v)` 替换 `splice(i, 1, [v])[0]` 单元素替换
     - [ ] `std:bytes` 新增 `readU16` 与原生端序读取，改写 6 个列/行读取热点，去掉运行时 `os.endianness() == "LE"` 字符串比较
-    - [ ] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
-    - [ ] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
+    - [x] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
+    - [x] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
     - [x] 冗余布尔写法 lint 上线并清零（只针对非可选 `bool`）
     - [ ] 模块说明符注册表改为“前缀约定 + 例外表”：`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 删除恒等映射，生成物零差异（如需生成器前缀回退解析，删除条目要等新 `stage0`）
     - [ ] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
