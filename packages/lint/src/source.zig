@@ -4,6 +4,7 @@ const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lin
 const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
 const semantic_shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
 const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
+const deep_imports_op = zx.facade.Operation(@import("lint_facade"), "LintDeepImports", "lint_deep_imports");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
@@ -74,6 +75,19 @@ pub fn checkIndexedExpression(text: []const u8, expression: anytype) ?zx.Diagnos
 
 pub fn collectSourceShortcuts(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]ShortcutWarning {
     return collectShortcutsView(allocator, text, null, null, null);
+}
+
+pub fn collectDeepRelativeImports(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const res = deep_imports_op.executeCanonical(arena.allocator(), .{ .source = text, .header = null, .tree = null }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
 }
 
 pub fn collectIndexedExpressionShortcuts(allocator: std.mem.Allocator, text: []const u8, expression: anytype) std.mem.Allocator.Error![]ShortcutWarning {

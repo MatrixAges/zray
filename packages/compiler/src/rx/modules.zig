@@ -280,7 +280,7 @@ const DependencyGraph = struct {
 pub const Text = struct {
     const SourceRow = ModuleSyntax.Source;
     const Validation = ModuleSyntax.Result;
-    pub const TextSource = struct { path: []const u8, source: []const u8, packages: []const @import("frontend").project.Package = &.{} };
+    pub const TextSource = struct { path: []const u8, source: []const u8, alias_root: []const u8 = "", packages: []const @import("frontend").project.Package = &.{} };
 
     pub const TextResult = struct {
         arena: std.heap.ArenaAllocator,
@@ -320,7 +320,7 @@ pub const Text = struct {
 
             switch (item.xml.value) {
                 .diagnostic => |issue| return .{ .arena = arena, .parsed = parsed.items, .value = .{ .diagnostic = .{ .source_index = index, .issue = issue } } },
-                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .packages = source.packages, .references = item.references },
+                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .alias_root = source.alias_root, .packages = source.packages, .references = item.references },
             }
         }
 

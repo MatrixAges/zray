@@ -472,6 +472,7 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
     for (input, catalog.modules) |*slot, doc| slot.* = .{
         .path = if (one_shot) try owned.dupe(u8, doc.path) else doc.path,
         .source = try resolveOneShotSource(owned, resident, doc.path, doc.source),
+        .alias_root = (compiler.project.Options{ .entry = "", .alias_roots = alias_roots }).aliasRoot(doc.path, ""),
         .packages = packages,
     };
 

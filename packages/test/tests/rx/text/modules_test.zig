@@ -59,3 +59,47 @@ fn checkAllocation(allocator: std.mem.Allocator, malformed: bool) !void {
         try std.testing.expect(result.value == .data);
     }
 }
+
+test "RX text resolves package-root @/ imports with alias_root" {
+    const sources = [_]rx.TextSource{
+        .{
+            .path = "genz/analysis/build.rx",
+            .source = "<Module><Import from='@/printer/render'/><Return value={$in}/></Module>",
+            .alias_root = "genz",
+        },
+        .{
+            .path = "genz/printer/render.rx",
+            .source = leaf,
+            .alias_root = "genz",
+        },
+    };
+
+    var result = try rx.parseModules(std.testing.allocator, &sources);
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .data);
+    try std.testing.expectEqual(@as(usize, 2), result.value.data.len);
+}
+
+test "RX text rejects cross-root @/ escape with alias_root" {
+    const sources = [_]rx.TextSource{
+        .{
+            .path = "genz/analysis/build.rx",
+            .source = "<Module><Import from='@/other'/><Return value={$in}/></Module>",
+            .alias_root = "genz",
+        },
+        .{
+            .path = "other.rx",
+            .source = leaf,
+            .alias_root = "",
+        },
+    };
+
+    var result = try rx.parseModules(std.testing.allocator, &sources);
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .diagnostic);
+    try std.testing.expectEqual(@as(usize, 0), result.value.diagnostic.source_index);
+}

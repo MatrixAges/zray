@@ -141,6 +141,23 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Op.LintDeepImports}>
+            <If on={$in.lint_deep_imports != null}>
+                <Call
+                    module="../imports/deep_relative/entry"
+                    in={$in.lint_deep_imports}
+                />
+
+                <Return
+                    value={{
+                        lint_deep_imports: {
+                            items: $ctx.entry
+                        }
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

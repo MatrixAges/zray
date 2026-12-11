@@ -337,3 +337,43 @@ test "E6 zero-false-positive and deduplication boundaries" {
     try std.testing.expectEqual(@as(usize, 1), dup3.len);
     try expectHasMessage(dup3, "use .last");
 }
+
+test "deep-relative-import lint flags >=3-level relative imports and ignores shallow or literal strings" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const dirty = try lint.source.collectDeepRelativeImports(alloc,
+        \\import bytes from "std:bytes"
+        \\import helper from "../../../a/b"
+        \\import two from "../../ok"
+        \\import root from "@/c/d"
+        \\
+        \\export type { Foo } from "../../../../e/f"
+        \\
+        \\export type Input = string
+        \\export type Output = string
+        \\export default function (in: Input): Output {
+        \\    const ignored = "../../../not/an/import"
+        \\    return in.length > 0 ? in : ignored
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 2), dirty.len);
+    try expectHasMessage(dirty, "prefer package-root @/ import");
+
+    const clean = try lint.source.collectDeepRelativeImports(alloc,
+        \\import a from "./a"
+        \\import b from "../b"
+        \\import c from "../../c"
+        \\import d from "@/x/y"
+        \\
+        \\export type Input = u64
+        \\export type Output = u64
+        \\export default function (in: Input): Output { return in }
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+}

@@ -154,7 +154,7 @@ flowchart TD
 - [ ] **包根别名 `@/` 替代深层相对导入（[方案](zx_package_root_imports_plan.md)；排在私有函数吸收、`walk` 迁移、重复文件合并之前；与 P0 / ABI / 性能波分离）**
     - [x] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（已完成 ZX/RX `@/` 与多根前缀解析，并随合并三阶段固定点晋升新 `stage0`）
     - [ ] `genz` → `compiler` → `cli` → `lint` 中 ≥3 层相对导入机械改写为 `@/`，生成物逐字节不变
-    - [ ] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
+    - [x] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
 - [ ] **ZX 生成器 `function*` / `yield`（[方案](zx_generators_plan.md)；G1 前置：P0 生命周期模型收口 + C3 `find`/`indexOf` 落地；G2 前置：`walk` B-1 + G2 评估通过；G1 排在 State 与 Hooks 方案 S0 之前；每阶段独立功能波；新 `stage0` 晋升前自举源码严禁使用）**
     - [ ] G0：基于编译器语义信息输出候选报告（只为一次遍历而构建的局部数组、增量产出型手写游标/状态机），warning 不阻断，不需要新 `stage0`
     - [ ] G1：融合式生成器——`function*` / `yield` / `yield*`、内建二等类型 `Seq<T>`、中间操作 `map`/`filter`/`take`/`takeWhile`/`enumerate` 与终止操作 `reduce`/`every`/`some`/`find`/`findIndex`/`collect()`；推式融合内联为现有 Iteration IR（零新 `ExpressionKind`、零分配），提前终止复用 C3 带 `break` 循环；`packages/test/tests/generators/**` 等价性、零分配、提前终止与反例套件（自举源码零使用）

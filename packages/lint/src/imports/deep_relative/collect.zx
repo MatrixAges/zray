@@ -1,0 +1,46 @@
+import bytes from "std:bytes"
+
+import { deep_relative_message, deep_relative_prefix } from "./const"
+
+import type {
+    Input,
+    Output,
+    ShortcutIssue
+} from "../../syntax/style/shortcut/model"
+
+export default function (in: Input): Output {
+    const { header, source } = in
+
+    if (header == null) {
+        return []
+    }
+
+    const prefix_len = deep_relative_prefix.length
+    const issues: ShortcutIssue[] = []
+
+    return loop({
+        row: 0,
+        issues
+    }, {
+        while: state => state.row < header.imports.length,
+        next: state => {
+            const item = header.imports[state.row]
+
+            if (item.path.end > item.path.start + 1 + prefix_len &&
+                bytes.startsWithText(
+                    source,
+                    item.path.start + 1,
+                    deep_relative_prefix
+                ))
+            {
+                state.issues = state.issues.push({
+                    span: item.path,
+                    message: deep_relative_message
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.issues
+    })
+}

@@ -41,6 +41,10 @@ pub fn run(context: Compile.Context) !Compile.Status {
                     try context.stderr.writeAll(hint);
                 }
 
+                if (context.options.linting) {
+                    try reportDeepRelativeImports(allocator, input.input_path, input.source, context.stderr);
+                }
+
                 return .success;
             }
 
@@ -48,6 +52,38 @@ pub fn run(context: Compile.Context) !Compile.Status {
         }
 
         try syntax.apply(allocator, &input, step.stage);
+    }
+}
+
+fn reportDeepRelativeImports(allocator: std.mem.Allocator, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !void {
+    if (std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".d.zx")) {
+        for (try lint.source.collectDeepRelativeImports(allocator, source)) |w| {
+            const loc = zx.source.locate(source, w.span.start);
+
+            try stderr.print("warning[deep-relative-import]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, w.message });
+        }
+    } else if (std.mem.endsWith(u8, path, ".rx")) {
+        var parsed = try rx.parseBorrowedIndexedXml(allocator, source);
+
+        defer parsed.xml.deinit();
+
+        if (parsed.xml.value != .node) return;
+
+        var stack: std.ArrayList(*const rx.ast.Node) = .empty;
+
+        try stack.append(allocator, &parsed.xml.value.node);
+
+        while (stack.pop()) |node| {
+            for (node.attributes) |attr| {
+                const is_ref = attr.kind == .string and (std.mem.eql(u8, attr.name, "from") or std.mem.eql(u8, attr.name, "module") or std.mem.eql(u8, attr.name, "fn"));
+
+                if (is_ref and std.mem.startsWith(u8, attr.value, "../../../")) {
+                    try stderr.print("warning[deep-relative-import]: {s}:{d}:{d}: prefer package-root @/ import instead of >=3-level relative path\n", .{ path, attr.value_location.line, attr.value_location.column });
+                }
+            }
+
+            for (node.children) |*child| try stack.append(allocator, child);
+        }
     }
 }
 

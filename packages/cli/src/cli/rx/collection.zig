@@ -214,7 +214,7 @@ pub const State = struct {
             const document = &documents[@intCast(row)].xml;
 
             module.* = document.module;
-            source.* = .{ .path = module.path, .source = document.bytes, .packages = module.packages };
+            source.* = .{ .path = module.path, .source = document.bytes, .alias_root = module.alias_root, .packages = module.packages };
         }
 
         for (selected.stores, stores) |row, *document| document.* = documents[@intCast(row)].xml.module;
