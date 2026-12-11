@@ -9,7 +9,7 @@ const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
 const Self = @This();
-pub const Error = std.mem.Allocator.Error || error{InvalidSourceGraph};
+pub const Error = rx.HostError || error{InvalidSourceGraph};
 
 allocator: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
@@ -60,7 +60,8 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
             .origins = origins,
             .names = options.context.nominal_types.names,
         }) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         }) orelse return error.InvalidSourceGraph;
 

@@ -15,7 +15,7 @@ pub const Result = struct {
     }
 };
 
-fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) std.mem.Allocator.Error!struct { node: @TypeOf(rx.ast.view(input)), items: zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes").Output } {
+fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) rx.HostError!struct { node: @TypeOf(rx.ast.view(input)), items: zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes").Output } {
     const node = rx.ast.view(input);
     const raw = @TypeOf(node) == rx.ast.View;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes");
@@ -27,7 +27,8 @@ fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) std.mem.Al
     const root_val: zx.facade.DerefOne(@FieldType(Input, "root")) = if (raw) .{ .rows = std.mem.asBytes(&node.node), .head = 0 } else .{ .rows = &.{}, .head = node.index + 1 };
 
     const items = rule.executeCanonical(scratch, .{ .tree = tree, .root = root_val }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -41,7 +42,7 @@ inline fn readAttribute(node: anytype, item: anytype) rx.ast.Attribute {
         node.schemaNode(@intCast(item.node - 1)).schemaAttribute(@intCast(item.attribute));
 }
 
-pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) rx.HostError!?Diagnostic {
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
@@ -55,7 +56,7 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     return null;
 }
 
-pub fn collectShortcuts(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error![]Diagnostic {
+pub fn collectShortcuts(allocator: std.mem.Allocator, input: anytype, owner: []const u8) rx.HostError![]Diagnostic {
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
@@ -84,7 +85,7 @@ pub fn collectShortcuts(allocator: std.mem.Allocator, input: anytype, owner: []c
     return out.toOwnedSlice(allocator);
 }
 
-fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!struct {
+fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) rx.HostError!struct {
     arena: std.heap.ArenaAllocator,
     source: []const u8,
     name: []const u8,
@@ -108,7 +109,8 @@ fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: [
         .value_offset = attribute.value_location.offset,
         .is_expression = true,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -129,7 +131,7 @@ fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: [
     };
 }
 
-pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) rx.HostError!?Diagnostic {
     if (attribute.kind == .string) return null;
 
     var parsed = try parseAttr(allocator, attribute, owner, true);
@@ -146,7 +148,7 @@ pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute,
     return diagnostic(attribute, try issue.clone(allocator));
 }
 
-pub fn compile(allocator: std.mem.Allocator, path: []const u8, attribute: rx.ast.Attribute, options: frontend.expressions.Options) std.mem.Allocator.Error!Result {
+pub fn compile(allocator: std.mem.Allocator, path: []const u8, attribute: rx.ast.Attribute, options: frontend.expressions.Options) rx.HostError!Result {
     var parsed = try Attribute.parse(allocator, attribute, path);
 
     defer parsed.deinit();
@@ -154,7 +156,7 @@ pub fn compile(allocator: std.mem.Allocator, path: []const u8, attribute: rx.ast
     return compileParsed(allocator, &parsed, attribute, options, false);
 }
 
-pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, options: frontend.expressions.Options, comptime linking: bool) std.mem.Allocator.Error!Result {
+pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, options: frontend.expressions.Options, comptime linking: bool) rx.HostError!Result {
     if (parsed.diagnostic()) |issue| {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -182,7 +184,7 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
     return .{ .arena = analyzed.arena, .value = .{ .ir = program } };
 }
 
-fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) std.mem.Allocator.Error!void {
+fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) rx.HostError!void {
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxRelocateExpressionSpans", "rx_relocate_expression_spans");
     const SymbolsField = @FieldType(rule.ValueInput, "symbols");
     const symbols_val: zx.facade.DerefOne(SymbolsField) = .{ .starts = program.symbols.span_start, .ends = program.symbols.span_end };
@@ -195,7 +197,8 @@ fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.
         .expressions = program.expressions.spans,
         .symbols = symbols_val,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -231,7 +234,7 @@ pub const Scope = struct {
         bindings: Bindings,
         positions: ?[]const u32 = null,
     };
-    pub fn select(allocator: std.mem.Allocator, parsed: *const ParseResult, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
+    pub fn select(allocator: std.mem.Allocator, parsed: *const ParseResult, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
         const names = bindings.names;
 
         if (names.len < 2 or parsed.diagnostic() != null) return .{ .bindings = bindings };
@@ -244,7 +247,7 @@ pub const Scope = struct {
             .indexed => |result| indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts),
         };
     }
-    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
+    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionScope", "rx_expression_scope");
 
         const request: rule.ValueInput = .{
@@ -256,7 +259,8 @@ pub const Scope = struct {
         };
 
         const selected = zx.columns.invoke(rule.executeCanonical, allocator, &request) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -295,14 +299,14 @@ pub const Scope = struct {
 };
 
 pub const Attribute = struct {
-    pub fn parse(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
+    pub fn parse(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) rx.HostError!frontend.ExpressionInput.Result {
         return parseWithOwnership(allocator, attribute, owner, false);
     }
-    pub fn parseBorrowed(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
+    pub fn parseBorrowed(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) rx.HostError!frontend.ExpressionInput.Result {
         return parseWithOwnership(allocator, attribute, owner, true);
     }
 
-    fn parseWithOwnership(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
+    fn parseWithOwnership(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) rx.HostError!frontend.ExpressionInput.Result {
         if (attribute.kind == .string) return .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) };
 
         var parsed = try parseAttr(allocator, attribute, owner, borrowed);

@@ -91,7 +91,7 @@ fn resetBindings(self: *Self) void {
 
 /// Analyzes a bounded prefix of the run and returns its module count. Runs below the parallel minimum are left to
 /// their turn; only successfully prepared modules consume the batch's parallel slots.
-pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, derived: Frame, reuse: *const Reuse, window: Window, arguments: *const Inputs) std.mem.Allocator.Error!usize {
+pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, derived: Frame, reuse: *const Reuse, window: Window, arguments: *const Inputs) @import("rx").HostError!usize {
     const owner = state.owner;
 
     defer state.owner = owner;
@@ -188,7 +188,7 @@ pub const Preparation = struct {
     }
 };
 
-fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!usize {
+fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @import("rx").HostError!usize {
     const collect_plan = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCollect", "rx_mixed_collect");
     const Input = collect_plan.ValueInput;
     const SelectionField = @FieldType(Input, "selection");
@@ -237,7 +237,8 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
     while (true) {
         const step = collect_plan.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -271,7 +272,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
         for (step.candidates) |candidate| {
             frame.prepareCandidate(@intCast(candidate.index), candidate.position, candidate.zx) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
+                error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
                 error.InvalidSourceGraph => frame.state.issue = frame.issue,
             };
         }
@@ -296,7 +297,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     }
 }
 
-fn lowerFlow(state: *const State, allocator: std.mem.Allocator, prepared: Compilation.Options) std.mem.Allocator.Error!Compilation.Value {
+fn lowerFlow(state: *const State, allocator: std.mem.Allocator, prepared: Compilation.Options) @import("rx").HostError!Compilation.Value {
     var live = prepared;
 
     live.types = state.types.items.view();

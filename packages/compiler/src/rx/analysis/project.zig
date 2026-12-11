@@ -32,7 +32,7 @@ pub const Options = struct {
 
 pub const Export = struct { name: []const u8, path: []const u8 };
 
-pub fn infer(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Module.Result {
+pub fn infer(allocator: std.mem.Allocator, options: Options) rx.HostError!Module.Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -87,7 +87,7 @@ pub fn remap(allocator: std.mem.Allocator, options: Options, issue: target.Diagn
 const InferencePhase = struct {
     const Frame = @import("project/history.zig").Frame;
     const registry = @import("store/registry.zig");
-    const Error = zx.Error;
+    const Error = zx.Error || error{InternalOverflow};
     pub const State = struct {
         allocator: std.mem.Allocator,
         backing: std.mem.Allocator,
@@ -97,13 +97,13 @@ const InferencePhase = struct {
         frame: Frame = undefined,
         result: ?Module.Value = null,
         issue: ?target.Diagnostic = null,
-        pub fn run(self: *State) std.mem.Allocator.Error!Module.Value {
+        pub fn run(self: *State) rx.HostError!Module.Value {
             var scratch_frame: ?std.heap.ArenaAllocator = if (self.options.history == null) .init(self.backing) else null;
 
             defer if (scratch_frame) |*arena| arena.deinit();
 
             self.execute(if (scratch_frame) |*arena| arena.allocator() else null) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
+                error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
                 error.InvalidSource => {
                     if (self.result) |result| return result;
 
@@ -282,7 +282,7 @@ const InferencePhase = struct {
 };
 
 pub const Derivation = struct {
-    const Error = zx.Error;
+    const Error = zx.Error || error{InternalOverflow};
     allocator: std.mem.Allocator,
     frame_allocator: std.mem.Allocator,
     call_allocator: std.mem.Allocator,
@@ -636,7 +636,7 @@ pub const Derivation = struct {
         self.prepared = result.loaded;
         self.shortcuts = zx.memory.borrowReadColumn(bool, "deferred_shortcut", result.loaded.modules);
     }
-    fn completeShortcut(self: *Derivation, row: usize) std.mem.Allocator.Error!void {
+    fn completeShortcut(self: *Derivation, row: usize) rx.HostError!void {
         const shorthand = @import("project/flow.zig").Shorthand;
         const module = &self.prepared.?.modules[row];
         const signatures = self.frame.resolved;

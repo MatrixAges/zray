@@ -6,7 +6,7 @@ const zx = @import("zx");
 const Compile = @import("../compilation/state.zig");
 const Issue = std.meta.Child(@FieldType(@import("cli_source").lint_source.Input, "issue"));
 const Formatted = std.meta.Child(@FieldType(@import("cli_source").compile_command.Input, "formatted"));
-const Error = std.mem.Allocator.Error;
+const Error = rx.HostError;
 
 pub fn run(context: Compile.Context) !Compile.Status {
     var arena = std.heap.ArenaAllocator.init(context.allocator);

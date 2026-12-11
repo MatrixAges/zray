@@ -9,7 +9,7 @@ const Prepared = @import("prepare.zig");
 
 pub const Solver = struct {
     const Derivation = @import("../project.zig").Derivation;
-    const Error = zx.Error;
+    const Error = zx.Error || error{InternalOverflow};
     pub const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteInference", "rx_execute_inference");
     pub const RuleInput = rule.ValueInput;
     pub const InferInput = zx.facade.DerefOne(@FieldType(RuleInput, "Infer"));
@@ -17,7 +17,7 @@ pub const Solver = struct {
 
     pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, request.*) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => frontend.project.executionError(err),
         };
     }
@@ -42,8 +42,10 @@ pub const Solver = struct {
         var reporter: zx.Reporter = .{};
 
         runImpl(derivation, &arena, backing, source_map, &reporter) catch |err| {
+            if (err == error.InternalOverflow) return error.InternalOverflow;
+
             if (reporter.diagnostic != null) {
-                const value = @import("../project.zig").report(derivation.allocator, source_map, reporter, err) catch return error.OutOfMemory;
+                const value = @import("../project.zig").report(derivation.allocator, source_map, reporter, @errorCast(err)) catch return error.OutOfMemory;
 
                 derivation.issue.* = value.diagnostic;
 
@@ -100,7 +102,7 @@ pub const Solver = struct {
         };
 
         const declared = contracts_rule.executeCanonical(temp, contracts_req) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => return frontend.project.executionError(err),
         };
 

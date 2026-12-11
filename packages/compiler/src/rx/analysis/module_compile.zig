@@ -105,7 +105,7 @@ pub const Options = struct {
 
 pub threadlocal var retain_entry_metadata: bool = true;
 
-pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Value {
+pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options: Options) rx.HostError!Value {
     var scope = std.heap.ArenaAllocator.init(scratch);
 
     defer scope.deinit();
@@ -134,7 +134,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
     if (options.input_type != @as(zx.ir.TypeId, @fromBackingInt(@intCast(@backingInt(zx.ir.Scalar.void))))) try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
 
     _ = flow.root(options.plan.root) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
 
         return diagnostic(allocator, options.module.path, flow.issue.?);
     };

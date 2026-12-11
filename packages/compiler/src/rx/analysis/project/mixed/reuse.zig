@@ -28,7 +28,7 @@ interface_digests: [][32]u8 = &.{},
 interface_changed: []bool = &.{},
 local_to_global_type: []u32 = &.{},
 local_to_global_func: []u32 = &.{},
-pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) std.mem.Allocator.Error!Self {
+pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) @import("rx").HostError!Self {
     const owner = record orelse return .{ .record = null, .derived = derived };
     const count = state.graph.modules.len;
     const previous = if (owner.previous) |*value| value else null;
@@ -71,7 +71,7 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
 }
 
 /// Restores the reusable prefix of the current window and returns the next position to analyze.
-pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.Allocator.Error!usize {
+pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) @import("rx").HostError!usize {
     const previous = self.previous orelse return first;
 
     if (first >= limit) return first;
@@ -96,7 +96,7 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
 }
 
 /// Records the new module, alignment, and early-cutoff digest in a single RX workflow call.
-pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.mem.Allocator.Error!void {
+pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) @import("rx").HostError!void {
     const owner = self.record orelse return;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryRecord", "rx_mixed_history_record");
     const Input = rule.ValueInput;
@@ -179,7 +179,8 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
         .analysis = if (saved != null) analysis_val else null,
         .cutoff = cutoff_val,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -197,7 +198,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     for (result.cutoff.func_pairs) |p| self.local_to_global_func[p.old_id] = p.new_id;
 }
 
-fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.mem.Allocator.Error!usize {
+fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) @import("rx").HostError!usize {
     const prev, const prefix = .{ self.previous orelse return first, self.prefix orelse return first };
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedRelocatePlan", "rx_mixed_relocate_plan");
     const Input = rule.ValueInput;
@@ -232,7 +233,7 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_externals = prev.functions.externals, .prev_fn_external_modules = prev.functions.external.modules,
         .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces), .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])), .prev_finished_functions = prev.finished.functions,
         .surface_layout = State.surfaceLayout(@FieldType(Input, "surface_layout")), .initializer_layout = State.initializerLayout(@FieldType(Input, "initializer_layout")), .body_layout = body_layout_val,
-    }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory, error.Overflow => return error.OutOfMemory, else => unreachable };
+    }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory => return error.OutOfMemory, error.Overflow => return error.InternalOverflow, else => unreachable };
 
     for (plan.items) |item| {
         const pos: usize, const idx: usize = .{ @intCast(item.pos), @intCast(item.index) };
@@ -360,7 +361,7 @@ const HistoryReplay = struct {
                 .boundaries = self.boundaries,
             };
         }
-        pub fn replay(prefix: *const Borrowed, state: *State, previous: *const history.Retained, boundaries: []Checkpoint, first: usize, end: usize, reused: *usize) std.mem.Allocator.Error!usize {
+        pub fn replay(prefix: *const Borrowed, state: *State, previous: *const history.Retained, boundaries: []Checkpoint, first: usize, end: usize, reused: *usize) @import("rx").HostError!usize {
             const graph = &state.graph;
             const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(history.Word, std.mem.sliceAsBytes(graph.order)));
             var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
@@ -380,7 +381,7 @@ const HistoryReplay = struct {
                 .origin_offset = Checkpoint.type_count,
                 .function_columns = function_count,
                 .publication = pub_val,
-            }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory, error.Overflow => return error.OutOfMemory, else => unreachable };
+            }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory => return error.OutOfMemory, error.Overflow => return error.InternalOverflow, else => unreachable };
 
             if (result.publication) |publication| {
                 var transfers: [Checkpoint.function_slot + function_count]Transfer.Column = undefined;

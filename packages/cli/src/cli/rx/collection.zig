@@ -83,7 +83,7 @@ pub const State = struct {
     const Kind = abi.native.@"zig:rx_collection_host".ReferenceKind;
     const Role = rx_analysis.project.source_graph.Reference;
     const Location = rx.ast.Location;
-    pub const Error = std.mem.Allocator.Error || error{ReferenceDiagnostic};
+    pub const Error = rx.HostError || error{ReferenceDiagnostic};
 
     pub fn dependencies(self: *State) []const compiler.project.Package {
         return self.import_scope.dependencies(self.project.packages);

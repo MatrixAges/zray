@@ -48,11 +48,11 @@ pub fn Result(comptime Schema: type) type {
     };
 }
 
-pub fn validate(comptime Schema: type, allocator: std.mem.Allocator, node: ast.Node, context: anytype) std.mem.Allocator.Error!Result(Schema) {
+pub fn validate(comptime Schema: type, allocator: std.mem.Allocator, node: ast.Node, context: anytype) (std.mem.Allocator.Error || error{InternalOverflow})!Result(Schema) {
     return validateView(Schema, allocator, node, context);
 }
 
-pub fn validateView(comptime Schema: type, allocator: std.mem.Allocator, node: anytype, context: anytype) std.mem.Allocator.Error!Result(Schema) {
+pub fn validateView(comptime Schema: type, allocator: std.mem.Allocator, node: anytype, context: anytype) (std.mem.Allocator.Error || error{InternalOverflow})!Result(Schema) {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -60,7 +60,7 @@ pub fn validateView(comptime Schema: type, allocator: std.mem.Allocator, node: a
     var reporter: Reporter = .{};
 
     const data = Schema.decode(arena.allocator(), node, &reporter, context) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
 
         return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } };
     };

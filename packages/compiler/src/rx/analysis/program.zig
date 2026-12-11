@@ -4,7 +4,7 @@ const ir = zx.ir;
 const frontend = @import("frontend");
 const Module = @import("module.zig");
 pub const scratch_backing = std.heap.page_allocator;
-pub const Error = std.mem.Allocator.Error || error{ InvalidModule, UnreachableFlow, IncompleteFlow };
+pub const Error = std.mem.Allocator.Error || error{ InvalidModule, UnreachableFlow, IncompleteFlow, InternalOverflow };
 pub const CaptureParameters = struct { names: []const []const u8, positions: []const u32, types: []const ir.TypeId };
 
 pub const Options = struct {
@@ -166,7 +166,8 @@ pub fn lower(allocator: std.mem.Allocator, contract: Options) Error!Result {
         .input_type = @backingInt(contract.input_type), .output_type = @backingInt(contract.output_type), .void_type = @backingInt(ir.Scalar.void),
         .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy), .borrowed_tag = @backingInt(ir.SymbolTable.Ownership.Borrowed), .retain_metadata = contract.retain_metadata,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         error.UnreachableFlow => return error.UnreachableFlow,
         error.IncompleteFlow => return error.IncompleteFlow,
         else => return error.InvalidModule,

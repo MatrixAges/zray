@@ -45,7 +45,7 @@ pub const SignatureIndex = struct {
     modules: []const SignatureModule,
     indices: []const i64,
     forwards: []const u64,
-    pub fn init(allocator: std.mem.Allocator, graph: SourceGraph, modules: []const SignatureModule, paths: *const Index) std.mem.Allocator.Error!Self {
+    pub fn init(allocator: std.mem.Allocator, graph: SourceGraph, modules: []const SignatureModule, paths: *const Index) rx.HostError!Self {
         if (modules.len != 0) {
             const indexed = try publishIndex(allocator, modules, paths, graph.sources);
 
@@ -61,7 +61,7 @@ pub const SignatureIndex = struct {
 
     const publish_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPublishSignatureIndex", "rx_publish_signature_index");
 
-    fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!publish_rule.ValueOutput {
+    fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) rx.HostError!publish_rule.ValueOutput {
         const memory = @import("zx").memory;
         const Request = publish_rule.ValueInput;
         const Modules = zx.facade.DerefOne(@FieldType(Request, "modules"));
@@ -101,7 +101,8 @@ pub const SignatureIndex = struct {
                 .sources = .{ .zx_count = sources.zx_count, .rx_end = sources.rx_end },
             },
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
     }

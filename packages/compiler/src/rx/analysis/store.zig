@@ -24,7 +24,7 @@ pub const GetterScope = struct {
     const KnownOptChild = @typeInfo(@FieldType(Input, "known")).optional.child;
     pub const Known = zx.facade.DerefOne(KnownOptChild);
 
-    pub fn plan(allocator: std.mem.Allocator, getters: []const Binding, known: ?*const Known) std.mem.Allocator.Error!scope_rule.ValueOutput {
+    pub fn plan(allocator: std.mem.Allocator, getters: []const Binding, known: ?*const Known) rx.HostError!scope_rule.ValueOutput {
         const Columns = zx.facade.DerefOne(GettersField);
         const names = zx.memory.borrowTextColumn("name", getters);
         const types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", getters);
@@ -36,7 +36,8 @@ pub const GetterScope = struct {
         };
 
         return scope_rule.executeCanonical(allocator, .{ .getters = columns, .known = if (known) |k| k.* else null }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -56,7 +57,7 @@ pub const Result = struct {
     }
 };
 
-pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Result {
+pub fn analyze(allocator: std.mem.Allocator, options: Options) rx.HostError!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -66,7 +67,7 @@ pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator
     return .{ .arena = arena, .value = value };
 }
 
-pub fn analyzeWithValues(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {
+pub fn analyzeWithValues(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, value_imports: ?frontend.expressions.BindingColumns) rx.HostError!Value {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -102,7 +103,7 @@ pub fn failure(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.
 
 const Initializer = frontend.project.SourceStoreInitializer.Borrowed;
 const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreInitializerSelection", "rx_store_initializer_selection");
-const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
+const SelectionError = rx.HostError || error{InvalidAnalysis};
 
 pub fn collectLibraryInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, contract: *const @import("module.zig").Contract) SelectionError![]const Initializer {
     return selectInitializers(allocator, scratch, contract.store_definitions, &contract.program, &.{}, contract.exports);
@@ -151,7 +152,8 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
     };
 
     const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -168,7 +170,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
     return initializers;
 }
 
-fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {
+fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) rx.HostError!Value {
     const InitializerModule = @import("store/initializer.zig");
     const fragments = options.node.children[groups.first..];
     const offsets = groups.offsets orelse &[_]u64{ 0, fragments[0].children.len };
@@ -205,7 +207,8 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
         .aliases = aliases_val,
         .table = object_table, .owner = path,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 

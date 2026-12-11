@@ -10,11 +10,11 @@ const Imports = @import("../project/prepare.zig").TypeImports;
 pub const Data = struct { definitions: []Store.Definition, context: frontend.Context };
 pub const Value = union(enum) { data: Data, diagnostic: target.Diagnostic };
 
-pub fn loadSignatures(allocator: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) std.mem.Allocator.Error!Value {
+pub fn loadSignatures(allocator: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
     return loadSignaturesIn(allocator, allocator, sources, context, edges, signatures);
 }
 
-pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) std.mem.Allocator.Error!Value {
+pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
     if (sources.len == 0) return .{ .data = .{ .definitions = &.{}, .context = context } };
 
     var data: Data = .{ .definitions = try allocator.alloc(Store.Definition, sources.len), .context = context };
@@ -26,7 +26,7 @@ pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator
 
     for (sources, edges, 0..) |source, source_edges, row| {
         const aliases = Imports.collect(allocator, values.allocator(), source, source_edges, signatures, data.context.types.kinds, &issue) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
             error.InvalidFlow => return .{ .diagnostic = issue.? },
         };
 

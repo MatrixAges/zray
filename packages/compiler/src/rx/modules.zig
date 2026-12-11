@@ -93,15 +93,17 @@ fn Outcome(comptime Item: type) type {
     };
 }
 
-pub fn validate(allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!Result {
+const HostError = std.mem.Allocator.Error || error{InternalOverflow};
+
+pub fn validate(allocator: std.mem.Allocator, sources: []const Source) HostError!Result {
     return validateAs(Module, allocator, sources);
 }
 
-pub fn validatePaths(allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!PathsResult {
+pub fn validatePaths(allocator: std.mem.Allocator, sources: []const Source) HostError!PathsResult {
     return validateAs([]const u8, allocator, sources);
 }
 
-fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!Outcome(Item) {
+fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []const Source) HostError!Outcome(Item) {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -116,6 +118,7 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 
     const order, const normalized = decode.run(allocator) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.InternalOverflow) return error.InternalOverflow;
 
         return .{ .arena = arena, .value = .{ .diagnostic = .{ .source_index = decode.row, .issue = decode.reporter.diagnostic.? } } };
     };
@@ -131,7 +134,7 @@ const Decode = struct {
     sources: []const Source,
     row: usize = 0,
     reporter: dsl.Reporter = .{},
-    fn run(self: *Decode, backing: std.mem.Allocator) dsl.Error!struct { []const usize, []const []const u8 } {
+    fn run(self: *Decode, backing: std.mem.Allocator) (dsl.Error || error{InternalOverflow})!struct { []const usize, []const []const u8 } {
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
         var buffer: [512]u8 align(@alignOf(u64)) = undefined;
@@ -147,7 +150,8 @@ const Decode = struct {
         };
 
         const registered = rule.executeCanonical(self.allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             error.InvalidDsl => return error.InvalidDsl,
             else => unreachable,
         };
@@ -185,7 +189,7 @@ const Decode = struct {
 };
 
 const DependencyGraph = struct {
-    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype) dsl.Error![]const usize {
+    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype) (dsl.Error || error{InternalOverflow})![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
@@ -246,7 +250,8 @@ const DependencyGraph = struct {
             .sources = sources_val,
             .selection = null,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -298,7 +303,7 @@ pub const Text = struct {
             self.* = undefined;
         }
     };
-    pub fn parseModules(allocator: std.mem.Allocator, sources: []const TextSource) std.mem.Allocator.Error!TextResult {
+    pub fn parseModules(allocator: std.mem.Allocator, sources: []const TextSource) HostError!TextResult {
         var arena = std.heap.ArenaAllocator.init(allocator);
         var parsed: std.ArrayList(dsl.XmlResult) = .empty;
 

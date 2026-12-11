@@ -181,7 +181,7 @@ const Structure = struct {
 pub const Tree = struct {
     const layout = @import("root.zig").astLayout;
 
-    pub fn invoke(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, input: *Rule.ValueInput) std.mem.Allocator.Error!TreeResult(Rule) {
+    pub fn invoke(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, input: *Rule.ValueInput) (std.mem.Allocator.Error || error{InternalOverflow})!TreeResult(Rule) {
         const Input = Rule.ValueInput;
         const TreeInput = zx.facade.DerefOne(@FieldType(Input, "tree"));
         const LayoutOptChild = @typeInfo(@FieldType(TreeInput, "layout")).optional.child;
@@ -222,11 +222,13 @@ pub const Tree = struct {
         const request: *const Input = input;
 
         return zx.columns.invoke(Rule.executeCanonical, allocator, request) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
     }
-    pub fn run(comptime Rule: type, allocator: std.mem.Allocator, node: anytype) std.mem.Allocator.Error!?Finding(Rule) {
+
+    pub fn run(comptime Rule: type, allocator: std.mem.Allocator, node: anytype) (std.mem.Allocator.Error || error{InternalOverflow})!?Finding(Rule) {
         const Input = Rule.ValueInput;
         var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);

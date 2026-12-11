@@ -70,7 +70,7 @@ pub const Checkpoint = extern struct {
 
         return result;
     }
-    pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) std.mem.Allocator.Error!bool {
+    pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) @import("rx").HostError!bool {
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryStart", "rx_mixed_history_start");
         const Input = rule.ValueInput;
         const CaptureField = @FieldType(Input, "capture");
@@ -118,7 +118,8 @@ pub const Checkpoint = extern struct {
             .capture = capture,
             .earlier = if (previous != null) earlier_val else null,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -215,7 +216,7 @@ pub const History = struct {
     /// Whether `sources` differ from the earlier analysis's only inside ZX function bodies: the same files, and each
     /// changed one identical up to and including its body's opening brace. Nothing may follow a body, so the rest of
     /// such a file is that body.
-    pub fn bodiesOnly(self: *const History, sources: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
+    pub fn bodiesOnly(self: *const History, sources: []const frontend.project.Source, cache: *frontend.project.ParseCache) @import("rx").HostError!bool {
         const earlier = if (self.previous) |*value| value else return false;
 
         return checkBodyEdits(self, earlier, sources, cache);
@@ -230,7 +231,7 @@ pub const History = struct {
     }
 };
 
-fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
+fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) @import("rx").HostError!bool {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxHistoryBodyEdits", "rx_history_body_edits");
     const Input = rule.ValueInput;
     const IdentityField = @FieldType(Input, "identity");
@@ -263,7 +264,8 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
         };
 
         const outcome = rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -322,7 +324,7 @@ pub const DigestPublication = struct {
     const memory = @import("zx").memory;
     const project = @import("frontend").project;
 
-    pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) std.mem.Allocator.Error!SourceDigests {
+    pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) @import("rx").HostError!SourceDigests {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryDigestSource", "rx_history_digest_source");
         const Input = rule.ValueInput;
         const CacheField = @FieldType(Input, "cache");
@@ -373,7 +375,8 @@ pub const DigestPublication = struct {
         };
 
         const result = rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

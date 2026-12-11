@@ -36,7 +36,7 @@ pub const Result = struct {
     }
 };
 
-pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Result {
+pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{InternalOverflow})!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -81,7 +81,8 @@ pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
     };
 
     const outcome = verify_op.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return .{ .arena = arena, .value = .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid symbolic value shape" } } },
     };
 

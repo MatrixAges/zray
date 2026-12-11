@@ -30,7 +30,8 @@ pub const Calls = std.MultiArrayList(Call);
 
 pub fn loadError(err: anyerror) Loader.Error {
     return switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow, error.WriteFailed => error.OutOfMemory,
+        error.OutOfMemory, error.WriteFailed => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         error.InvalidFlow => error.InvalidFlow,
         else => unreachable,
     };
@@ -48,7 +49,7 @@ pub const Module = struct {
 pub const Loaded = struct { modules: []Module, local_calls: []const bool, project: frontend.project.Options };
 pub const Value = union(enum) { loaded: Loaded, diagnostic: target.Diagnostic };
 
-pub fn loadSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, modules: []const rx.ModuleSource, registered: []const []const Graph.Edge, initial_project: frontend.project.Options, definitions: []const Store.Definition, signatures: Signatures, inputs: *Inputs) std.mem.Allocator.Error!Value {
+pub fn loadSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, modules: []const rx.ModuleSource, registered: []const []const Graph.Edge, initial_project: frontend.project.Options, definitions: []const Store.Definition, signatures: Signatures, inputs: *Inputs) rx.HostError!Value {
     const plans = try allocator.alloc(Module, modules.len);
     const local_calls = try allocator.alloc(bool, modules.len);
 
@@ -96,8 +97,7 @@ pub const Loader = struct {
     local_calls: bool = true,
     deferred_shortcut: bool = false,
     issue: ?target.Diagnostic = null,
-    pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
-
+    pub const Error = rx.HostError || error{InvalidFlow};
     fn shortcut(self: *Loader, node: rx.ast.Node) Error!Flow.Plan {
         const shorthand = @import("flow.zig").Shorthand;
         const invocation = shorthand.call(node);
@@ -166,7 +166,7 @@ pub const CallInputs = struct {
 
     arena: std.heap.ArenaAllocator,
     modules: []Self.Module = &.{},
-    pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
+    pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) rx.HostError!*const Parsed {
         const allocator = self.arena.allocator();
         const result = try allocator.create(Parsed);
         result.* = try @import("../expression.zig").Attribute.parseBorrowed(allocator, attribute, owner);
@@ -604,7 +604,7 @@ const InvocationPreparation = struct {
 
         return if (callee == .signature) @backingInt(callee.signature.input_type) else null;
     }
-    fn installPrevious(loader: *Loader, index: usize, value: []const u8) std.mem.Allocator.Error!void {
+    fn installPrevious(loader: *Loader, index: usize, value: []const u8) rx.HostError!void {
         const location = loader.calls.items(.node)[index].location;
         const attribute = try loader.allocator.create(rx.ast.Attribute);
         attribute.* = .{ .name = "in", .value = value, .kind = .expression, .location = location, .value_location = location };
@@ -692,7 +692,7 @@ pub const Declarations = struct {
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxVisitDeclarations", "rx_visit_declarations");
     const Input = entry.ValueInput;
     pub const Kind = @FieldType(Input, "kind");
-    pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
+    pub const Error = rx.HostError || error{InvalidFlow};
 
     fn collect(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!(if (kind == .Store) Store.ReferenceScope else TypeImports.Imports) {
         if (source.children.len == 0) return if (kind == .Store) .{ .names = &.{}, .paths = &.{}, .types = &.{} } else .{};
@@ -758,7 +758,7 @@ pub const Declarations = struct {
             .exports = if (kind == .TypeImport) export_columns else null,
             .signatures = if (kind == .TypeImport) sigs_val else null,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -801,7 +801,7 @@ pub const TypeImports = struct {
         types: []const zx.ir.Export = &.{},
         values: expressions.BindingColumns = .{},
     };
-    pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []const zx.ir.Export) std.mem.Allocator.Error!expressions.BindingColumns {
+    pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []const zx.ir.Export) rx.HostError!expressions.BindingColumns {
         if (imports.len == 0) return .{};
 
         const rows = memory.borrowNamedRows("type_id", imports);
@@ -813,7 +813,8 @@ pub const TypeImports = struct {
             .group = null,
             .alias = null,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 

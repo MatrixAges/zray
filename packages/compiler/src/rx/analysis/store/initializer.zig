@@ -20,7 +20,7 @@ const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxC
 const span: zx.Span = .{ .start = 0, .end = 0 };
 const input_type = frontend.types.scalarId(.void);
 
-pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, items: anytype) std.mem.Allocator.Error!Value {
+pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, items: anytype) rx.HostError!Value {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -67,14 +67,14 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
     defer options.types.* = table.items;
 
     const program = finish(allocator, &table, &reporter, &options, fields, compiled.items, temp) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
+        error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
         error.InvalidSource => return .{ .diagnostic = .{ .location = options.location, .issue = try reporter.diagnostic.?.clone(allocator) } },
     };
 
     return .{ .program = program };
 }
 
-fn finish(allocator: std.mem.Allocator, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, compiled: []const expression.Result, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
+fn finish(allocator: std.mem.Allocator, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, compiled: []const expression.Result, temp: std.mem.Allocator) (zx.Error || error{InternalOverflow})!zx.ir.Program {
     const output = try table.object(fields);
     const Item = std.meta.Elem(@FieldType(entry.ValueInput, "items"));
     const packed_items = try temp.alloc(Item, compiled.len);
@@ -85,7 +85,8 @@ fn finish(allocator: std.mem.Allocator, table: *frontend.types, reporter: *zx.Re
         .source = fields.names, .canonical = table.get(output).object.names, .items = packed_items,
         .void_type = @backingInt(input_type), .output_type = @backingInt(output), .copy_tag = @backingInt(zx.ir.SymbolTable.Ownership.Copy),
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -123,7 +124,7 @@ const Layout = @FieldType(prepare.ValueOutput, "layout");
 pub const FieldTypes = struct {
     pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
 
-    pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, _: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
+    pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, _: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) rx.HostError!Resolved {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResolveStoreFields", "rx_resolve_store_fields");
         const Req = rule.ValueInput;
         const Aliases = @FieldType(Req, "aliases");
@@ -132,7 +133,8 @@ pub const FieldTypes = struct {
         const req: Req = .{ .text = layout.text, .names = layout.names, .ends = layout.ends, .expressions = layout.expressions, .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), base), .aliases = alias_view };
 
         const result = rule.executeCanonical(temporary, req) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

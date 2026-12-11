@@ -8,12 +8,12 @@ pub const Signatures = @import("signatures.zig").SignatureIndex;
 pub const references = @import("source_graph/collect.zig").references;
 pub const Options = model.Options;
 
-pub fn build(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Result {
+pub fn build(allocator: std.mem.Allocator, options: Options) @import("rx").HostError!Result {
     return buildWithRoots(allocator, options, options.additional_roots);
 }
 
 /// Explicit roots may be path slices or the project's original export records.
-pub fn buildWithRoots(allocator: std.mem.Allocator, options: Options, roots: anytype) std.mem.Allocator.Error!Result {
+pub fn buildWithRoots(allocator: std.mem.Allocator, options: Options, roots: anytype) @import("rx").HostError!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -73,7 +73,7 @@ const Construction = struct {
     const Error = Collector.Error;
     const root_location: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
 
-    pub fn construct(allocator: Allocator, backing: Allocator, opts: model.Options, explicit: anytype) Allocator.Error!model.Value {
+    pub fn construct(allocator: Allocator, backing: Allocator, opts: model.Options, explicit: anytype) rx.HostError!model.Value {
         std.debug.assert(opts.prefetched == null or opts.parse_cache != null);
 
         const sources: model.Sources = .{ .zx_count = opts.sources.len, .rx_end = opts.sources.len + opts.modules.len };
@@ -139,7 +139,7 @@ const Construction = struct {
 
         return result catch |err| switch (err) {
             error.InvalidGraph => .{ .diagnostic = state.diagnostic orelse collector.issue.? },
-            error.OutOfMemory => error.OutOfMemory,
+            error.OutOfMemory, error.InternalOverflow => @errorCast(err),
         };
     }
 
@@ -391,7 +391,8 @@ const Construction = struct {
     fn ruleError(err: anyerror) Error {
         return switch (err) {
             error.InvalidGraph => error.InvalidGraph,
-            error.OutOfMemory, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
     }

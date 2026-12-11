@@ -23,13 +23,14 @@ pub const result_name = struct {
     pub const Resolved = struct { name: []const u8, attribute: rx.ast.Attribute };
     pub const Binding = union(enum) { name: []const u8, invalid, reserved };
 
-    pub fn bind(allocator: std.mem.Allocator, name: []const u8, task: bool) std.mem.Allocator.Error!Binding {
+    pub fn bind(allocator: std.mem.Allocator, name: []const u8, task: bool) rx.HostError!Binding {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultBinding", "rx_result_binding");
         const input: rule.ValueInput = .{ .name = name, .task = task };
 
         const output = zx.columns.invoke(rule.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.InvalidUtf8 => return .invalid,
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

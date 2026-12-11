@@ -42,16 +42,17 @@ pub const validateModules = modules.validate;
 pub const validateModulePaths = modules.validatePaths;
 pub const markModuleSchema = modules.markSchema;
 pub const IndexedXml = @import("frontend").IndexedXml;
+pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
 
-pub fn validate(allocator: std.mem.Allocator, file_name: []const u8, node: ast.Node) std.mem.Allocator.Error!Result {
+pub fn validate(allocator: std.mem.Allocator, file_name: []const u8, node: ast.Node) HostError!Result {
     return validateView(allocator, file_name, node);
 }
 
-pub fn validateView(allocator: std.mem.Allocator, file_name: []const u8, node: anytype) std.mem.Allocator.Error!Result {
+pub fn validateView(allocator: std.mem.Allocator, file_name: []const u8, node: anytype) HostError!Result {
     return dsl.validateView(File, allocator, node, File.Context{ .path = file_name });
 }
 
-pub fn validateSource(allocator: std.mem.Allocator, source: *ModuleSource) std.mem.Allocator.Error!Result {
+pub fn validateSource(allocator: std.mem.Allocator, source: *ModuleSource) HostError!Result {
     const result = try dsl.validate(File, allocator, source.node, File.Context{ .path = source.path, .sequence = source.callSequence() });
 
     if (result.value == .data and result.value.data == .module) modules.markIndexedSchema(source);
@@ -322,7 +323,7 @@ pub const StoreSchema = struct {
 };
 
 pub const Paths = struct {
-    pub const Error = error{ InvalidPath, OutOfMemory };
+    pub const Error = error{ InvalidPath, OutOfMemory, InternalOverflow };
     pub const SourceKind = enum { module, store };
 
     pub fn validateSource(_: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
@@ -362,7 +363,8 @@ pub const Paths = struct {
     }
     fn run(allocator: std.mem.Allocator, input: PathRequest) Error!PathResult {
         const result = path_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

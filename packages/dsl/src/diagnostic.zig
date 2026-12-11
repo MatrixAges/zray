@@ -22,7 +22,7 @@ pub const Diagnostic = struct {
     message: []const u8,
 };
 
-pub const Error = error{ InvalidDsl, OutOfMemory };
+pub const Error = error{ InvalidDsl, OutOfMemory, InternalOverflow };
 
 pub const Reporter = struct {
     diagnostic: ?Diagnostic = null,

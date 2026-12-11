@@ -125,7 +125,7 @@ pub const Shorthand = struct {
 
         return .{ .name = "Call", .location = node.location, .attributes = attributes };
     }
-    pub fn lower(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!struct { node: rx.ast.Node, input: ?*const rx.ast.Attribute, flow: Plan } {
+    pub fn lower(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) rx.HostError!struct { node: rx.ast.Node, input: ?*const rx.ast.Attribute, flow: Plan } {
         const attribute = &node.attributes[0];
         const PortsField = @FieldType(rule.ValueInput, "ports");
         const ports_val: zx.facade.DerefOne(PortsField) = .{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) };
@@ -134,7 +134,8 @@ pub const Shorthand = struct {
             .ports = ports_val,
             .function_name = @import("../call.zig").result_name.resolve(node).name,
         }) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => unreachable,
         };
 
@@ -181,7 +182,7 @@ const TraversalRuntime = struct {
     const SelectionReply = zx.facade.DerefOptional(@FieldType(Reply, "selection"));
     const Subject = zx.facade.DerefOne(@FieldType(SelectionReply, "subject"));
     const CaseView = zx.facade.DerefOptional(std.meta.Elem(@FieldType(SelectionReply, "labels")));
-    const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
+    const Error = error{ OutOfMemory, InternalOverflow, InvalidSource, InvalidFlow };
     const Step = entry.ValueOutput;
     const Effects = zx.facade.DerefOne(@FieldType(Step, "effects"));
 
@@ -283,7 +284,7 @@ const TraversalRuntime = struct {
 
         while (true) {
             const dispatched = entry.executeCanonical(alloc, input) catch |err| switch (@as(anyerror, err)) {
-                error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
                 error.OutOfMemory, error.InvalidSource, error.InvalidFlow => return @errorCast(err),
                 else => unreachable,
             };

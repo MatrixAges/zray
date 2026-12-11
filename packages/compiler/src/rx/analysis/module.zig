@@ -61,7 +61,7 @@ pub const Result = struct {
 pub const Binding = frontend.expressions.Binding;
 pub const Bindings = frontend.expressions.BindingColumns;
 
-pub fn infer(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Result {
+pub fn infer(allocator: std.mem.Allocator, options: Options) rx.HostError!Result {
     const sources = [_]rx.ModuleSource{.{ .path = options.owner, .node = options.module }};
 
     return @import("project.zig").infer(allocator, .{ .entry = options.owner, .modules = &sources, .stores = options.stores, .sources = options.sources, .project = options.project });
@@ -76,7 +76,7 @@ pub const SourceMap = struct {
     pub const Origin = struct { source_index: usize, path: []const u8, location: rx.ast.Location };
     sources: []const rx.ModuleSource,
     ends: []const u64,
-    pub fn init(allocator: std.mem.Allocator, sources: []const rx.ModuleSource) error{ OutOfMemory, SourceTooLarge }!Self {
+    pub fn init(allocator: std.mem.Allocator, sources: []const rx.ModuleSource) error{ OutOfMemory, InternalOverflow, SourceTooLarge }!Self {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceMapExtent", "rx_source_map_extent");
         const LayoutField = @FieldType(rule.ValueInput, "layout");
         const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
@@ -97,7 +97,8 @@ pub const SourceMap = struct {
             .roots = roots, .known_extents = known, .layout = layout_val,
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

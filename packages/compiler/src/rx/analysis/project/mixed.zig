@@ -15,12 +15,12 @@ const Reuse = @import("mixed/reuse.zig");
 const Export = @import("../project.zig").Export;
 
 /// Analyze and link each module in dependency order over the shared signature tables.
-pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived: Frame, selected: []const rx.ModuleSource, sources: []const frontend.project.Source, exports: []const Export, cache: *frontend.project.ParseCache, record: ?*@import("history.zig").History, arguments: *const Inputs) std.mem.Allocator.Error!Module.Value {
+pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived: Frame, selected: []const rx.ModuleSource, sources: []const frontend.project.Source, exports: []const Export, cache: *frontend.project.ParseCache, record: ?*@import("history.zig").History, arguments: *const Inputs) rx.HostError!Module.Value {
     const dependencies = derived.dependencies;
     const loaded = derived.loaded;
 
     var state = State.init(allocator, backing, dependencies, derived.signatures, derived.signature_indices, derived.types, loaded.project) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
 
         return .{ .diagnostic = .{ .path = dependencies.modules.items(.path)[dependencies.entry], .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "contract", .message = "source signatures cannot initialize the shared compilation context" } };
     };
@@ -48,7 +48,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
     defer transaction.ahead.deinit();
 
     transaction.execute() catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
+        error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
         error.InvalidSourceGraph => return .{ .diagnostic = state.issue.? },
     };
 
@@ -221,7 +221,8 @@ const Transaction = struct {
         @field(req, field) = value;
 
         return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -272,7 +273,8 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
     const rows = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(roots)));
 
     const plan = rule.executeCanonical(state.scratch.allocator(), .{ .roots = zx.columns.pointer(@FieldType(rule.ValueInput, "roots"), &rows), .compiled = state.finished.present, .names = zx.columns.pointer(@FieldType(rule.ValueInput, "names"), &names) }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

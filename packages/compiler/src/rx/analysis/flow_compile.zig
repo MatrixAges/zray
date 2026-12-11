@@ -8,7 +8,7 @@ const Prepared = @import("project/flow.zig");
 const Flow = @import("program.zig").Flow;
 const expression = @import("expression.zig");
 const Self = @This();
-pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
+pub const Error = rx.HostError || error{InvalidFlow};
 
 allocator: std.mem.Allocator,
 scratch: std.mem.Allocator,
@@ -578,7 +578,8 @@ pub const ParallelTask = struct {
         @field(req, field) = payload;
 
         return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
     }

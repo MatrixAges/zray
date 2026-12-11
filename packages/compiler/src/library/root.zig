@@ -59,7 +59,7 @@ pub const Result = struct {
     }
 
     /// Deep-copies every live field of this result into `owned` so its source arena can be released.
-    pub fn compact(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, build_entries: bool) std.mem.Allocator.Error!void {
+    pub fn compact(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, build_entries: bool) (std.mem.Allocator.Error || error{InternalOverflow})!void {
         _ = backing;
 
         const Origins = @FieldType(Types, "origins");
@@ -153,7 +153,8 @@ pub const Result = struct {
 
         return entry;
     }
-    fn buildEntries(allocator: std.mem.Allocator, base: ir.Program, exports: []const Export) std.mem.Allocator.Error![]const ir.Program {
+
+    fn buildEntries(allocator: std.mem.Allocator, base: ir.Program, exports: []const Export) (std.mem.Allocator.Error || error{InternalOverflow})![]const ir.Program {
         const entries = try allocator.alloc(ir.Program, exports.len);
 
         for (exports, entries) |exported, *slot| {
@@ -220,7 +221,7 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
     return .{ .file_name = "library", .types = types, .input_type = unit, .output_type = unit, .symbols = .{}, .expressions = .{}, .body = .{}, .functions = functions, .native_modules = native_modules, .type_only = true };
 }
 
-pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?ir.FunctionId, initializer: bool) std.mem.Allocator.Error!void {
+pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?ir.FunctionId, initializer: bool) (std.mem.Allocator.Error || error{InternalOverflow})!void {
     const entry = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEntryView", "library_entry_view", .{ .wrap_out = true });
     const EntryInput = entry.ValueInput;
     const source = zx.columns.borrow(@FieldType(EntryInput, "functions"), @as(*const ir.FunctionTable, &target.functions));
@@ -232,14 +233,15 @@ pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?
     };
 
     const body = (zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     }) orelse return;
 
     try frontend.applyFunctionBody(allocator, target, body);
 }
 
-pub const Error = Types.Error || artifact.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
+pub const Error = Types.Error || artifact.Error || error{ InternalOverflow, ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
 
 pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
     if (inputs.len == 0) return error.InvalidModule;
@@ -309,7 +311,7 @@ const Link = struct {
 
     fn step(allocator: std.mem.Allocator, input: rule.ValueInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => return @errorCast(err),
         };
     }
@@ -388,7 +390,7 @@ pub const codec = struct {
     const versions_rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryEnvelopeVersions", "library_envelope_versions");
     const Versions = struct { ir_version: u32, program: struct { version: u32 } };
     const Payload = struct { ir_version: u32, program: zx.ir.Program, exports: []const Export, nominal_types: @FieldType(Result, "nominal_types"), store_initializers: @FieldType(Result, "store_initializers") = &.{} };
-    const CodecError = std.mem.Allocator.Error || error{ InvalidLibrary, IncompatibleLibraryVersion };
+    const CodecError = std.mem.Allocator.Error || error{ InternalOverflow, InvalidLibrary, IncompatibleLibraryVersion };
     pub const Error = CodecError;
     pub const Indexed = struct { library: Result, names: ExportIndex };
 

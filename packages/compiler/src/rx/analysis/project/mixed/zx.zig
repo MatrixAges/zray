@@ -225,7 +225,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .type_kinds = state.types.items.kinds.items,
         .inputs = state.functions.input_types.items, .outputs = state.functions.output_types.items,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -309,7 +310,8 @@ pub const Callees = struct {
             request.function_count = table.count();
 
             const next = rule.executeCanonical(scratch.allocator(), request) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
                 else => unreachable,
             };
 

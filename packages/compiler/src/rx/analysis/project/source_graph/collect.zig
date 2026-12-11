@@ -5,7 +5,7 @@ const project = @import("frontend").project;
 const model = @import("model.zig");
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
 const Self = @This();
-pub const Error = std.mem.Allocator.Error || error{InvalidGraph};
+pub const Error = rx.HostError || error{InvalidGraph};
 
 allocator: std.mem.Allocator,
 backing: std.mem.Allocator,
@@ -353,7 +353,8 @@ pub const references = struct {
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, collector.temporary.allocator());
 
         const deliveries = rule.executeCanonical(scratch.allocator(), request) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 

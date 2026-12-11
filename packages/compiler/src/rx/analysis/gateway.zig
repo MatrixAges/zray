@@ -30,7 +30,7 @@ pub const Result = struct {
     }
 };
 
-pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Result {
+pub fn analyze(allocator: std.mem.Allocator, options: Options) rx.HostError!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -53,7 +53,7 @@ pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator
     return .{ .arena = arena, .value = value };
 }
 
-fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, attributes: Attributes) std.mem.Allocator.Error!Value {
+fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, attributes: Attributes) rx.HostError!Value {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -125,9 +125,10 @@ pub const Route = struct {
     location: rx.ast.Location,
 };
 
-fn generatedError(err: anyerror) std.mem.Allocator.Error {
+fn generatedError(err: anyerror) rx.HostError {
     return switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => unreachable,
     };
 }
