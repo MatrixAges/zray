@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import readsRemoved from "./splice_removed"
 
 import type { ReadExpressions, SpliceSource } from "./model"
@@ -20,11 +18,11 @@ export type Output = u32?
 export default function (in: Input): Output {
     const { id, expressions, splice } = in
 
-    if (expressions.rhs[integers.widen(id)] != 1) {
+    if (expressions.rhs[id] != 1) {
         return null
     }
 
-    const operand = expressions.lhs[integers.widen(id)]
+    const operand = expressions.lhs[id]
 
     const removed = readsRemoved({
         operand,

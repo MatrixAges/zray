@@ -47,9 +47,7 @@ export default function (in: Input): Output {
 
                 if (current.states[id] && kind == ExpressionKind.Reference) {
                     current
-                        .symbols[integers.widen(
-                            current.input.expressions.lhs[id]
-                        )] = true
+                        .symbols[current.input.expressions.lhs[id]] = true
                 }
 
                 const walked = loop({
@@ -72,9 +70,7 @@ export default function (in: Input): Output {
                             items.active = false
                         } else {
                             items.valid =
-                                items.input.expressions.types[integers.widen(
-                                    next
-                                )] !=
+                                items.input.expressions.types[next] !=
                                 items.input.state_type || forwarded({
                                     table: items.input.expressions,
                                     id: items.id,

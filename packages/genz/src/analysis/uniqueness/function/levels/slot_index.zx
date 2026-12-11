@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     first: u32[],
     symbols: u64,
@@ -10,11 +8,11 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const root = in.symbols + integers.widen(in.node)
+    const root = in.symbols + in.node
     const index = in.first[root] + in.slot
 
     return match {
-        index < in.first[root + 1] => integers.widen(index - in.first[in.symbols]),
+        index < in.first[root + 1] => index - in.first[in.symbols],
         _ => null
     }
 }

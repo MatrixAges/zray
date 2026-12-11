@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -27,14 +26,14 @@ export default function (in: Input): Output {
         while: current => !current.found && current.pending.length != 0,
         next: current => {
             const id = current.pending[current.pending.length - 1]
-            const target = kind(current.types.kinds[integers.widen(id)])
+            const target = kind(current.types.kinds[id])
 
             current.pending = current.pending.pop()[0]
 
             if (target == Kind.List) {
                 current.found = !current.products || represented({
                     types: current.types,
-                    id: current.types.first[integers.widen(id)]
+                    id: current.types.first[id]
                 })
             } else {
                 const condition = (

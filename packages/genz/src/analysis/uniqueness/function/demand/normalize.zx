@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             body: context.body,
             root: integers.narrow(
                 context.body.symbols +
-                    integers.widen(in.leaf)
+                    in.leaf
             ),
             slot: 0,
             observe: false
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const result = growth({
         entries: context.normalized,
-        key: integers.widen(in.leaf),
+        key: in.leaf,
         want
     })
 

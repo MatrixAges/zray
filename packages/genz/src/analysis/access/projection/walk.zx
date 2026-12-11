@@ -48,8 +48,8 @@ export default function (in: Input): Output {
                 const row = integers.widen(id)
                 if (selected == Route.Field) {
                     const target = in.lhs[row]
-                    const type_id = in.types[integers.widen(target)]
-                    const first = in.type_first[integers.widen(type_id)]
+                    const type_id = in.types[target]
+                    const first = in.type_first[type_id]
                     const position = in.rhs[row]
                     const name = in
                         .field_names[
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 } else if (selected == Route.TupleField) {
                     const name = integer({
                         output: [],
-                        value: integers.widen(in.rhs[row])
+                        value: in.rhs[row]
                     })
 
                     state.fields = state.fields.push(name)[0]

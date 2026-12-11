@@ -54,8 +54,8 @@ export default function (in: Input): Output {
     const parent = edges.parent[edge]
 
     const anchor = match {
-        source.regions.depth[integers.widen(region)] >
-            source.regions.depth[integers.widen(frame.region)] => region,
+        source.regions.depth[region] >
+            source.regions.depth[frame.region] => region,
         _ => frame.region
     }
 
@@ -76,13 +76,13 @@ export default function (in: Input): Output {
 
     if (role == Role.flow || role == Role.member) {
         const type_id =
-            integers.widen(source.expressions.types[integers.widen(parent)])
+            integers.widen(source.expressions.types[parent])
 
         const owner = integers.widen(source.layout.unwrapped[type_id])
 
         const offset = match {
             role == Role.member => source.layout.offsets[owner][
-                integers.widen(edges.index[edge])
+                edges.index[edge]
             ],
             _ => 0
         }
@@ -100,10 +100,10 @@ export default function (in: Input): Output {
             frame: {
                 ...path,
                 node: parent,
-                end: integers.widen(next_end),
-                delta: frame.delta + integers.widenSigned(offset)
+                end: next_end,
+                delta: frame.delta + offset
             },
-            cursor: integers.widen(next_first),
+            cursor: next_first,
             first: 0,
             end: 0,
             site: empty_site
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
             role == Role.part => projectedRange({
                 source,
                 frame,
-                member: integers.widen(source.def_index[symbol])
+                member: source.def_index[symbol]
             }),
             _ => base_window
         }
@@ -130,13 +130,13 @@ export default function (in: Input): Output {
             kind: StepKind.Bind,
             frame: {
                 ...path,
-                delta: frame.delta - integers.widenSigned(window.offset),
+                delta: frame.delta - window.offset,
                 lo: integers.narrowSigned(window.first),
                 hi: integers.narrowSigned(window.last)
             },
             cursor: 0,
-            first: integers.widen(in.walk.references.first[symbol]),
-            end: integers.widen(in.walk.references.first[symbol + 1]),
+            first: in.walk.references.first[symbol],
+            end: in.walk.references.first[symbol + 1],
             site: empty_site
         }
     }
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
             push_proj => projectedRange({
                 source,
                 frame,
-                member: integers.widen(source.expressions.rhs[payload])
+                member: source.expressions.rhs[payload]
             }),
             _ => base_window
         }
@@ -182,12 +182,12 @@ export default function (in: Input): Output {
             frame: {
                 ...path,
                 node: parent,
-                end: integers.widen(next_end),
-                delta: frame.delta - integers.widenSigned(window.offset),
+                end: next_end,
+                delta: frame.delta - window.offset,
                 lo: integers.narrowSigned(window.first),
                 hi: integers.narrowSigned(window.last)
             },
-            cursor: integers.widen(next_first),
+            cursor: next_first,
             first: 0,
             end: 0,
             site: empty_site

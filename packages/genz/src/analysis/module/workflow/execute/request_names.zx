@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { Variant } from "@/analysis/functions/requests/model"
 import name from "@/analysis/functions/requests/name"
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
         first,
         pending: integer({
             output: bytes.fromText("zx_pending_"),
-            value: integers.widen(in.id)
+            value: in.id
         }),
         body: name({
             id: in.id,

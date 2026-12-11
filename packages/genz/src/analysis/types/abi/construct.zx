@@ -41,10 +41,10 @@ export default function (in: Input): Output {
             })
 
             const base =
-                integers.widen(in.source.base) + current.expressions.tags.length
+                in.source.base + current.expressions.tags.length
             const end = base + count
 
-            if (end > integers.widen(max_u32)) {
+            if (end > max_u32) {
                 current.valid = false
             } else {
                 const start = integers.narrow(base)

@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         next: state => {
             const owner = in.owners[state.index]
             const type_id =
-                in.context.body.expressions.types[integers.widen(owner)]
+                in.context.body.expressions.types[owner]
 
             const loop_initial = {
                 slot: 0,
@@ -39,12 +39,8 @@ export default function (in: Input): Output {
 
             state.renewed = loop(loop_initial, {
                 while: slot => slot.slot <
-                    integers.widen(
-                        loop_scope.context.body
-                            .counts[integers.widen(
-                                loop_scope.type_id
-                            )]
-                    ),
+                    (loop_scope.context.body
+                        .counts[loop_scope.type_id]),
                 next: slot => {
                     slot.renewed = slot.renewed.push({
                         key: integers.widen(loop_scope.owner) * slot_stride + slot.slot,

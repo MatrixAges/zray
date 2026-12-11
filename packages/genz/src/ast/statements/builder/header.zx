@@ -13,10 +13,10 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const length = integers.widen(in.state.base) + in.state.tags.length +
+    const length = in.state.base + in.state.tags.length +
         in.state.root_tags.length
 
-    if (!in.state.valid || length >= integers.widen(max_u32)) {
+    if (!in.state.valid || length >= max_u32) {
         return {
             ...in.state,
             valid: false

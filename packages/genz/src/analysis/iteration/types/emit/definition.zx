@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import { Operation } from "../model"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     if (kind == Operation.Native) {
         return {
             state: in,
-            id: in.source.prepared[integers.widen(plan.values[in.index])]
+            id: in.source.prepared[plan.values[in.index]]
         }
     }
 
@@ -31,9 +29,7 @@ export default function (in: Input): Output {
         return form({
             state: in,
             kind: ExpressionsKind.OptionalType,
-            value: in.values[integers.widen(
-                plan.children[plan.first[in.index]]
-            )],
+            value: in.values[plan.children[plan.first[in.index]]],
             children: [],
             first: 0,
             count: 0

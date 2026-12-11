@@ -129,12 +129,12 @@ export default function (in: Input): Output {
                 return current
             }
 
-            const callee = expressions.extra[integers.widen(expressions.lhs[node])]
+            const callee = expressions.extra[expressions.lhs[node]]
 
             return match {
-                integers.widen(request.slot) >= memory.readColumnIndex(
+                request.slot >= memory.readColumnIndex(
                     body.output_lengths,
-                    integers.widen(callee)
+                    callee
                 ) => current,
                 _ => {
                     ...current,
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
             return {
                 ...current,
                 child_node: expressions
-                    .extra[integers.widen(expressions.lhs[node])]
+                    .extra[expressions.lhs[node]]
             }
 
         case ExpressionKind.None:

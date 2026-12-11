@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const steps: u32[] = []
 
     return loop({
-        current: in.layout.unwrapped[integers.widen(in.type_id)],
+        current: in.layout.unwrapped[in.type_id],
         remaining: in.slot,
         steps
     }, {
-        while: state => match kind(in.kinds[integers.widen(state.current)]) {
+        while: state => match kind(in.kinds[state.current]) {
             Kind.List => false,
             Kind.Map => false,
             Kind.Set => false,
@@ -30,9 +30,9 @@ export default function (in: Input): Output {
             })
 
             state.steps = state.steps.push(step)[0]
-            state.remaining -= in.layout.offsets[owner][integers.widen(step)]
-            const selected = in.layout.members[owner][integers.widen(step)]
-            state.current = in.layout.unwrapped[integers.widen(selected)]
+            state.remaining -= in.layout.offsets[owner][step]
+            const selected = in.layout.members[owner][step]
+            state.current = in.layout.unwrapped[selected]
         },
         return: state => state.steps
     })

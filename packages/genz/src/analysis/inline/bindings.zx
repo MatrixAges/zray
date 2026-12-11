@@ -19,7 +19,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const value_kind = in.table.kinds[integers.widen(in.value)]
+    const value_kind = in.table.kinds[in.value]
     const borrow = in.symbol != null && value_kind == ExpressionKind.Reference
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]

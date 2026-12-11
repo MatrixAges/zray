@@ -13,7 +13,7 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const prefix_alloc = integers.widen(in.source.statement_base) +
+    const prefix_alloc = in.source.statement_base +
         in.vector.tags.length +
         in.reduce_body.tags.length +
         in.reduce_guard.tags.length +
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const prefix = prefix_alloc + alloc_len
 
     requireAllocation(
-        in.valid && prefix + in.main.tags.length + 2 <= integers.widen(max_u32)
+        in.valid && prefix + in.main.tags.length + 2 <= max_u32
     )
 
     const guard = match {

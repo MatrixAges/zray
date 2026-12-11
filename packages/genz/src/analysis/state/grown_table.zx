@@ -31,9 +31,7 @@ export default function (in: Input): Output {
                 if (node_kind == ExpressionKind.Field) {
                     const owner = expressions.lhs[row]
                     const owner_type = integers.widen(
-                        expressions.types[integers.widen(
-                            owner
-                        )]
+                        expressions.types[owner]
                     )
 
                     state.grown[owner_type] = true
@@ -43,9 +41,7 @@ export default function (in: Input): Output {
                 } else if (node_kind == ExpressionKind.Scope) {
                     state.walk_id = expressions
                         .extra[
-                            integers.widen(
-                                expressions.lhs[row]
-                            )
+                            expressions.lhs[row]
                         ]
                 } else {
                     state.walking = false
@@ -58,9 +54,7 @@ export default function (in: Input): Output {
                         expr_kind == ExpressionKind.Iteration
                 ) {
                     state.grown[
-                        integers.widen(
-                            expressions.types[state.index]
-                        )
+                        expressions.types[state.index]
                     ] = true
                 } else if (
                     expr_kind == ExpressionKind.ListOperation ||
@@ -69,9 +63,7 @@ export default function (in: Input): Output {
                     const op_kind = decodeCollectionKind(
                         expressions
                             .extra[
-                                integers.widen(
-                                    expressions.lhs[state.index]
-                                )
+                                expressions.lhs[state.index]
                             ]
                     )
 

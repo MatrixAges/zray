@@ -53,27 +53,21 @@ export default function (in: Input): Output {
                 writer,
                 expressions: expressions.pick("kinds", "types"),
                 types,
-                operator: decodeBinaryOperator(expressions.rhs[integers.widen(id)]),
+                operator: decodeBinaryOperator(expressions.rhs[id]),
                 left_ir:
                     expressions
-                    .extra[integers.widen(
-                        expressions.lhs[integers.widen(
-                            id
-                        )]
-                    )],
+                    .extra[expressions.lhs[id]],
                 right_ir:
                     expressions
                     .extra[integers.widen(
-                        expressions.lhs[integers.widen(
-                            id
-                        )]
+                        expressions.lhs[id]
                     ) + 1]
             }
         }
     }
 
-    const operator = decodeUnaryOperator(expressions.rhs[integers.widen(id)])
-    const type_id = expressions.types[integers.widen(id)]
+    const operator = decodeUnaryOperator(expressions.rhs[id])
+    const type_id = expressions.types[id]
 
     const wrap_bytes =
         operator == UnaryOperator.StringBytes &&
@@ -89,7 +83,7 @@ export default function (in: Input): Output {
             frame,
             writer,
             operator,
-            operand: expressions.lhs[integers.widen(id)],
+            operand: expressions.lhs[id],
             type_id,
             type_expr: in.type_expr,
             wrap_bytes,

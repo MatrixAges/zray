@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action, ByteSource } from "./model"
 import { StatementsKind } from "./model/statements"
 import { Token } from "./model/token"
@@ -51,8 +49,8 @@ export default function (in: Input): Output {
 
             const separated = match {
                 current.index == 0 => false,
-                _ => tags[integers.widen(id - 1)] != StatementsKind.Constant ||
-                    tags[integers.widen(id)] != StatementsKind.Constant
+                _ => tags[id - 1] != StatementsKind.Constant ||
+                    tags[id] != StatementsKind.Constant
             }
 
             if (separated) {

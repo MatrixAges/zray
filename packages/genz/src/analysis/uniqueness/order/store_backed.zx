@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             }),
             ExpressionKind.Reference => match definitions
                 .kind[
-                    integers.widen(reference[row])
+                    reference[row]
                 ] {
                     Definition.Input => true,
                     Definition.Unknown => true,
@@ -87,11 +87,11 @@ export default function (in: Input): Output {
                         const unknown = reachable[row] && !pass.values[row]
 
                         if (binding != max_u32 && unknown) {
-                            const value = definitions.value[integers.widen(binding)]
+                            const value = definitions.value[binding]
 
                             if (
                                 value != max_u32 &&
-                                    pass.values[integers.widen(value)]
+                                    pass.values[value]
                             ) {
                                 pass.values[row] = true
                                 pass.changed = true

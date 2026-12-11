@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -8,9 +7,9 @@ import type { Candidate as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const element = in.types.first[integers.widen(in.type_id)]
+    const element = in.types.first[in.type_id]
 
-    const supported = match kind(in.types.kinds[integers.widen(element)]) {
+    const supported = match kind(in.types.kinds[element]) {
         Kind.Scalar => true,
         Kind.Enumeration => true,
         Kind.ErrorSet => true,
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const item = in.items[in.first_item + state.index]
 
-            state.valid = match in.kinds[integers.widen(item)] {
+            state.valid = match in.kinds[item] {
                 ExpressionKind.Integer => true,
                 ExpressionKind.NegativeInteger => true,
                 ExpressionKind.Float => true,

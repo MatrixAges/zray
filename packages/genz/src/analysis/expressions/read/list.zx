@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { items_field } from "../../iteration/types/const"
 import { Property } from "../../state/queries/model"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
         })
 
         const represented = projection != null && projection.active && query({
-            value: projection.queries[integers.widen(source.type_id)],
+            value: projection.queries[source.type_id],
             property: Property.Represented
         })
 

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
 
     const header = integer({
         state: listen.state,
-        value: integers.widen(in.source.max_header_bytes)
+        value: in.source.max_header_bytes
     })
 
     const limited = listening.push({
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
 
     const body = integer({
         state: header.state,
-        value: integers.widen(in.source.max_body_bytes)
+        value: in.source.max_body_bytes
     })
 
     const size = primitive({

@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             ExpressionKind.OptionalValue => expressions.lhs[node],
             ExpressionKind.Some => expressions.lhs[node],
             ExpressionKind.Capture => expressions.lhs[node],
-            _ => expressions.extra[integers.widen(expressions.lhs[node])]
+            _ => expressions.extra[expressions.lhs[node]]
         }
 
         return {
@@ -105,10 +105,10 @@ export default function (in: Input): Output {
     if (paired) {
         const left = match kind {
             ExpressionKind.Conditional =>
-                expressions.extra[integers.widen(expressions.lhs[node])],
+                expressions.extra[expressions.lhs[node]],
             ExpressionKind.Iteration =>
-                expressions.extra[integers.widen(expressions.lhs[node])],
-            _ => expressions.extra[integers.widen(expressions.lhs[node])]
+                expressions.extra[expressions.lhs[node]],
+            _ => expressions.extra[expressions.lhs[node]]
         }
 
         const right = match kind {

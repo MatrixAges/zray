@@ -41,9 +41,7 @@ export default function (in: Input): Output {
                 const initial: u32? = match {
                     own_value => integers.narrow(node),
                     expressions.kinds[node] == ExpressionKind.Iteration =>
-                        expressions.extra[integers.widen(
-                            expressions.lhs[node]
-                        )],
+                        expressions.extra[expressions.lhs[node]],
                     _ =>
                         decodeOptional(
                             expressions

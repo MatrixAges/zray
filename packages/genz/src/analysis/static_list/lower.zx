@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
@@ -29,7 +28,7 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, type_id, values } = in
 
-    const child = in.types.first[integers.widen(type_id)]
+    const child = in.types.first[type_id]
     const element = host.materializeType(frame, child, StoredType.Type)
     const target = host.materializeType(frame, type_id, StoredType.AbiType)
 

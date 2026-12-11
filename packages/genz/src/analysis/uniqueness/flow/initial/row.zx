@@ -20,14 +20,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: state => in.external && !in.text &&
-            state.index < integers.widen(
-                in.program
-                    .counts[
-                        integers.widen(
-                            in.program.output_types[in.index]
-                        )
-                    ]
-            ),
+            state.index < (in.program
+                .counts[
+                    in.program.output_types[in.index]
+                ]),
         next: state => {
             state.outputs = state.outputs.push(listType({
                 layout: in.program.layout,
@@ -61,7 +57,7 @@ export default function (in: Input): Output {
     }
 
     return loop(loop_initial, {
-        while: state => state.index < integers.widen(loop_scope.row.size),
+        while: state => state.index < loop_scope.row.size,
         next: state => {
             const text = loop_scope.row.external && loop_scope.row.text
             const input_type = loop_scope.row.program.input_types[loop_scope.row.index]

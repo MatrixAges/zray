@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const total = first[first.length - 1] - first[in.context.body.symbols]
 
-    const known = unknowns(integers.widen(total))
+    const known = unknowns(total)
 
     if (in.repetitions.length == 0) {
         return {
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             const owner = integers.widen(repetition.owner)
             const type_id = in.context.body.expressions.types[owner]
 
-            const size = in.context.body.counts[integers.widen(type_id)]
+            const size = in.context.body.counts[type_id]
 
             const row_initial = {
                 values: state.values,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             }
 
             const row_values = loop(row_initial, {
-                while: current => current.slot < integers.widen(row_scope.size),
+                while: current => current.slot < row_scope.size,
                 next: current => {
                     const slot = integers.narrow(current.slot)
                     const condition = row_scope.repetition.condition

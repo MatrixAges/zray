@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const list = integers.widen(table.types[integers.widen(chain.value)])
+    const list = integers.widen(table.types[chain.value])
 
     if (types.kinds[list] != kind_list || chain.changes.length == 0) {
         return null
@@ -89,8 +89,8 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = integers.widen(types.first[integers.widen(in.object_type)])
-    const name = types.field_names[first + integers.widen(in.field)]
+    const first = integers.widen(types.first[in.object_type])
+    const name = types.field_names[first + in.field]
 
     return {
         source,

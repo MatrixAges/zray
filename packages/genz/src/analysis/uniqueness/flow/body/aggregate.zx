@@ -11,9 +11,7 @@ export default function (in: Input): Output {
     const node = integers.widen(in.point.node)
 
     const owner = integers.widen(
-        body.layout.unwrapped[integers.widen(
-            expressions.types[node]
-        )]
+        body.layout.unwrapped[expressions.types[node]]
     )
 
     const offsets = body.layout.offsets[owner]
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
     const offset = offsets[member]
     const type_id = body.layout.members[owner][member]
 
-    if (in.point.slot >= offset + body.counts[integers.widen(type_id)]) {
+    if (in.point.slot >= offset + body.counts[type_id]) {
         return in.state
     }
 

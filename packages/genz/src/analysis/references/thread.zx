@@ -66,11 +66,11 @@ export default function (in: Input): Output {
                         }, {
                             while: sc =>
                                 sc.valid &&
-                                kinds[integers.widen(sc.id)] == ExpressionKind.Scope,
+                                kinds[sc.id] == ExpressionKind.Scope,
                             next: sc => {
                                 const step = scope({
                                     table,
-                                    payload: integers.widen(sc.id)
+                                    payload: sc.id
                                 })
 
                                 sc.valid = step != null
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                             const call_lhs = integers.widen(lhs[call_idx])
                             const callee = integers.widen(extra[call_lhs])
                             const out = output_types[callee]
-                            const out_kind = kind(types_kinds[integers.widen(out)])
+                            const out_kind = kind(types_kinds[out])
                             const arg = integers.widen(extra[call_lhs + 1])
 
                             const ok_fn = value_functions[callee] &&
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
     }, {
         while: st => st.index < true_ids.length,
         next: st => {
-            const name = names[integers.widen(true_ids[st.index])]
+            const name = names[true_ids[st.index]]
 
             if (!st.names_set.has(name)) {
                 st.names_set = st.names_set.add(name)[0]

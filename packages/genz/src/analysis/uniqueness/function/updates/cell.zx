@@ -18,8 +18,8 @@ export type Input = {
 export type Output = u8?
 
 export default function (in: Input): Output {
-    const before = integers.andBits(integers.widenByte(in.before), packed_mask)
-    const incoming = integers.andBits(integers.widenByte(in.level), packed_mask)
+    const before = integers.andBits(in.before, packed_mask)
+    const incoming = integers.andBits(in.level, packed_mask)
     const either = integers.orBits(before, incoming)
 
     if (in.joining) {

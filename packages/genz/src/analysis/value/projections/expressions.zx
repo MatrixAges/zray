@@ -37,9 +37,7 @@ export default function (in: Input): Output {
                 const subject =
                     decodeOptional(
                         readonly_expressions
-                            .extra[integers.widen(
-                                readonly_expressions.lhs[current.index]
-                            )]
+                            .extra[readonly_expressions.lhs[current.index]]
                     )
 
                 if (subject != null) {
@@ -81,9 +79,7 @@ export default function (in: Input): Output {
                     state: current.state,
                     id:
                         readonly_expressions
-                        .extra[integers.widen(
-                            readonly_expressions.lhs[current.index]
-                        )]
+                        .extra[readonly_expressions.lhs[current.index]]
                 })
             } else if (kind == ExpressionKind.Scope) {
                 const count = integers.widen(readonly_expressions.rhs[current.index])
@@ -93,9 +89,7 @@ export default function (in: Input): Output {
                         state: current.state,
                         id:
                             readonly_expressions
-                            .extra[integers.widen(
-                                readonly_expressions.lhs[current.index]
-                            )]
+                            .extra[readonly_expressions.lhs[current.index]]
                     }),
                     position:
                         integers.widen(
@@ -194,9 +188,8 @@ export default function (in: Input): Output {
                             while: row => row.position < row.end,
                             next: row => {
                                 row
-                                    .values[integers.widen(
-                                        readonly_expressions.extra[row.position]
-                                    )] = false
+                                    .values[readonly_expressions.extra[row.position]] =
+                                    false
                                 row.position += 1
                             },
                             return: state => state.values

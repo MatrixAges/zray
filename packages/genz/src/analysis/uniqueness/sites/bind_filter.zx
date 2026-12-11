@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }
 
     const edge =
-        integers.widen(in.walk.consumers.items[integers.widen(in.edge_first)])
+        integers.widen(in.walk.consumers.items[in.edge_first])
 
     const source = in.walk.source
     const edges = source.edges
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                 ...in.frame,
                 node: in.target
             },
-            member: integers.widen(source.expressions.rhs[parent_idx])
+            member: source.expressions.rhs[parent_idx]
         })
 
         return window.first < window.last

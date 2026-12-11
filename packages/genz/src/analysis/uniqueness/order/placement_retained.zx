@@ -64,12 +64,10 @@ export default function (in: Input): Output {
         while: state => state.result < results.length || state.setter < setters.length,
         next: state => {
             if (state.result < results.length) {
-                state.retained[integers.widen(results[state.result])] = true
+                state.retained[results[state.result]] = true
                 state.result += 1
             } else {
-                state.retained[integers.widen(
-                    setters[state.setter].value
-                )] = true
+                state.retained[setters[state.setter].value] = true
                 state.setter += 1
             }
         },
@@ -99,9 +97,7 @@ export default function (in: Input): Output {
                             (
                                 use == Use.Borrow &&
                                     pass
-                                    .retained[integers.widen(
-                                        edges.parent[position]
-                                    )]
+                                    .retained[edges.parent[position]]
                             )
 
                         if (escapes && !pass.retained[child]) {

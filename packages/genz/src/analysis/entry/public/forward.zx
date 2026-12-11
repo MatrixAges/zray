@@ -75,7 +75,7 @@ export default function (in: Input): Output {
     }
 
     const result =
-        control.results[integers.widen(control.statement_payloads[first])]
+        control.results[control.statement_payloads[first]]
 
     if (result == null) {
         return null
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     }
 
     const argument = expressions.extra[integers.widen(expressions.lhs[row]) + 1]
-    const function_id = expressions.extra[integers.widen(expressions.lhs[row])]
+    const function_id = expressions.extra[expressions.lhs[row]]
 
     const safety = {
         flags: in.flags,

@@ -37,9 +37,7 @@ export default function (in: Input): Output {
                 const kind = current.input.input.expressions.kinds[index]
                 const bound = match {
                     kind == ExpressionKind.Reference => current.input
-                        .bindings[integers.widen(
-                            current.input.input.expressions.lhs[index]
-                        )],
+                        .bindings[current.input.input.expressions.lhs[index]],
                     _ => max_u32
                 }
 
@@ -55,9 +53,7 @@ export default function (in: Input): Output {
                     current.preserved = current.preserved && current.states[index]
                 } else if (
                     kind == ExpressionKind.Field &&
-                        integers.widen(
-                            current.input.input.expressions.rhs[index]
-                        ) ==
+                        current.input.input.expressions.rhs[index] ==
                         current.input.field
                 ) {
                     const target = integers.widen(
@@ -67,7 +63,7 @@ export default function (in: Input): Output {
                     current.values[index] =
                         current.input.graph.states[target] && current.states[target]
                 } else if (bound != max_u32) {
-                    current.values[index] = current.values[integers.widen(bound)]
+                    current.values[index] = current.values[bound]
                 }
 
                 if (current.values[index]) {

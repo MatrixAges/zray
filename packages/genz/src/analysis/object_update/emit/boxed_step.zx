@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import boxedValue from "./boxed_value"
 
 import type { BoxProgress as Output, Input as Update } from "./update_model"
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
 
     const position: u64? = match {
         positions.length == 0 => null,
-        _ => integers.widen(positions[progress.row])
+        _ => positions[progress.row]
     }
 
     const field = match {
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
 
     return {
         row: progress.row + 1,
-        values: progress.values.with(integers.widen(field), result.value),
+        values: progress.values.with(field, result.value),
         spans: progress.spans.concat(result.spans)[0]
     }
 }

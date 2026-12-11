@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const base = in.expressions.lhs[row]
     const fields = in.expressions.rhs[row]
     const first = integers.widen((base + 1 + 2 * fields))
-    const count = integers.widen(in.expressions.extra[integers.widen(base)])
+    const count = integers.widen(in.expressions.extra[base])
 
     const loop_states: bool[]? =
         in.projection.loop_fields != null ? in.projection.loop_fields.states : null
@@ -32,8 +32,8 @@ export default function (in: Input): Output {
 
     const field_values = borrowU32Range(
         in.expressions.extra,
-        integers.widen((base + 1 + fields)),
-        integers.widen(fields)
+        (base + 1 + fields),
+        fields
     )
 
     const evaluation = match {

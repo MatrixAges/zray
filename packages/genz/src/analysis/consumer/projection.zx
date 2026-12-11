@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             const kind = table.kinds[current.id]
             if (kind == ExpressionKind.Reference) {
                 current.valid =
-                    integers.widen(table.lhs[current.id]) == current.symbol
+                    table.lhs[current.id] == current.symbol
                 current.done = true
             } else if (
                 kind == ExpressionKind.Field ||
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 current.id = integers.widen(table.lhs[current.id])
             } else if (kind == ExpressionKind.Index && independent({
                 table,
-                id: integers.widen(table.rhs[current.id]),
+                id: table.rhs[current.id],
                 symbol: current.symbol
             })) {
                 current.id = integers.widen(table.lhs[current.id])

@@ -8,11 +8,11 @@ import type { Request as Input } from "./model"
 export type Output = u64
 
 export default function (in: Input): Output {
-    const node = integers.shiftLeft(integers.widen(in.node), node_shift)
-    const slot = integers.shiftLeft(integers.widen(in.slot), slot_shift)
+    const node = integers.shiftLeft(in.node, node_shift)
+    const slot = integers.shiftLeft(in.slot, slot_shift)
 
     const want =
-        integers.shiftLeft(integers.widenByte(encode(in.wanted)), want_shift)
+        integers.shiftLeft(encode(in.wanted), want_shift)
 
     const return_input = integers.orBits(want, in.repeated ? 1 : 0)
 

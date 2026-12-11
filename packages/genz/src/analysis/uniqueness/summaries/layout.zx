@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Shape as Input, Layout as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -17,16 +15,8 @@ export default function (in: Input): Output {
         next: state => {
             state.input_first[state.index] = state.input_count
             state.output_first[state.index] = state.output_count
-            state.input_count += integers.widen(
-                in.counts[integers.widen(
-                    in.input_types[state.index]
-                )]
-            )
-            state.output_count += integers.widen(
-                in.counts[integers.widen(
-                    in.output_types[state.index]
-                )]
-            )
+            state.input_count += in.counts[in.input_types[state.index]]
+            state.output_count += in.counts[in.output_types[state.index]]
 
             state.index += 1
         }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_list } from "core/type_table/const"
 
 import findOwner from "./reuse"
@@ -25,9 +24,9 @@ export default function (in: Input): Output {
         while: current => current.position < state.projections.length,
         next: current => {
             const id = state.projections[current.position]
-            const type_id = source.table.types[integers.widen(id)]
+            const type_id = source.table.types[id]
 
-            if (source.types.kinds[integers.widen(type_id)] == kind_list) {
+            if (source.types.kinds[type_id] == kind_list) {
                 const prior = findOwner({
                     paths: state,
                     owners: current.owners,

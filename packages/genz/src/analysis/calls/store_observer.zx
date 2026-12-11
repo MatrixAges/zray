@@ -20,9 +20,7 @@ export default function (in: Input): Output {
 
     const callee =
         integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[payload]
-            )]
+            expressions.extra[expressions.lhs[payload]]
         )
 
     const mode = functions.store_modes[callee]
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const first = integers.widen((expressions.lhs[payload] + 2))
-    const end = first + integers.widen(expressions.rhs[payload])
+    const end = first + expressions.rhs[payload]
 
     return loop({
         index: first,

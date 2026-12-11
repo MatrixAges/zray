@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import initialize from "core/bytes/index/initialize"
 
 import context from "../../ast/context/initialize"
@@ -10,7 +9,7 @@ export type Output = State
 export default function (in: Input): Output {
     return {
         source: in,
-        index: initialize(integers.widen(in.count) + in.modules.length),
+        index: initialize(in.count + in.modules.length),
         context: context({
             capture: null,
             expression_base: in.expression_base,

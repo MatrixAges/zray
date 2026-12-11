@@ -24,16 +24,12 @@ export default function (in: Input): Output {
 
     const first =
         integers.widen(
-            (expressions.lhs[integers.widen(
-                body
-            )] + 1)
+            (expressions.lhs[body] + 1)
         )
 
     const count =
         integers.widen(
-            expressions.rhs[integers.widen(
-                body
-            )]
+            expressions.rhs[body]
         )
 
     const found: Capacity? = null
@@ -82,9 +78,7 @@ export default function (in: Input): Output {
                     const same_field = target == expressions.extra[slot]
                     const op_kind = decodeCollectionKind(
                         expressions
-                            .extra[integers.widen(
-                                expressions.lhs[operation_index]
-                            )]
+                            .extra[expressions.lhs[operation_index]]
                     )
 
                     const pushed = match {

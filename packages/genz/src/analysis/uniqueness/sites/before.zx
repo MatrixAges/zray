@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const other_parent = sites.parent[in.observation]
 
     const extended =
-        integers.widen(sites.edge[in.observation]) >=
+        sites.edge[in.observation] >=
         in.query.plan.edge_count ||
         sites.role[in.observation] == Role.initial
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     if (seen < nodes.time[consumer]) {
         return other_parent == max_u32 ||
-            nodes.finish[integers.widen(other_parent)] <= nodes.time[consumer]
+            nodes.finish[other_parent] <= nodes.time[consumer]
     }
 
     if (parent == max_u32) {
@@ -68,12 +68,12 @@ export default function (in: Input): Output {
 
     if (
         other_parent != max_u32 &&
-            nodes.finish[integers.widen(other_parent)] <=
-            nodes.time[integers.widen(parent)]
+            nodes.finish[other_parent] <=
+            nodes.time[parent]
     ) {
         return true
     }
 
-    return seen > nodes.time[integers.widen(parent)] &&
-        seen < nodes.finish[integers.widen(parent)]
+    return seen > nodes.time[parent] &&
+        seen < nodes.finish[parent]
 }

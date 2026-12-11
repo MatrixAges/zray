@@ -20,10 +20,10 @@ export default function (in: Input): Output {
 
     return match in.operation {
         Operation.Optional => 1,
-        Operation.Object => integers.widen(types.second[row]),
-        Operation.Tuple => integers.widen(types.second[row]),
+        Operation.Object => types.second[row],
+        Operation.Tuple => types.second[row],
         Operation.Rows => match {
-            kind(types.kinds[integers.widen(types.first[row])]) == Kind.List => 1,
+            kind(types.kinds[types.first[row]]) == Kind.List => 1,
             _ => match {
                 isInput(in.source.mode) || in.source.mode == Mode.AbiView => 0,
                 in.source.mode == Mode.ViewAbi => 1,

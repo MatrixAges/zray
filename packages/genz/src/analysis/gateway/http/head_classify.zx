@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { ascii_space, ascii_tab } from "core/ascii/const"
 
 import binary from "@/ast/context/binary"
@@ -58,7 +57,7 @@ export default function (in: Input): Output {
 
     const space = integer({
         state: index_scalar.state,
-        value: integers.widenByte(ascii_space)
+        value: ascii_space
     })
 
     const control = binary({
@@ -141,7 +140,7 @@ export default function (in: Input): Output {
 
     const tab = integer({
         state: invalid_name.state,
-        value: integers.widenByte(ascii_tab)
+        value: ascii_tab
     })
 
     const not_tab = binary({

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
         next: state => {
             const pos = state.index
             const sym = decodeOptional(symbols[pos])
-            const kind = kinds[integers.widen(values[pos])]
+            const kind = kinds[values[pos]]
 
             if (sym != null && kind == ExpressionKind.Reference) {
                 state.found = true

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 _ => expressions.extra[integers.widen(expressions.lhs[node]) + 1]
             }
 
-            state.selected[integers.widen(target)] = true
+            state.selected[target] = true
 
             state.index += 1
         },
@@ -58,18 +58,12 @@ export default function (in: Input): Output {
 
             if (expressions.kinds[node] == ExpressionKind.Iteration) {
                 state
-                    .selected[integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[node]
-                        )]
-                    )] = true
+                    .selected[expressions.extra[expressions.lhs[node]]] = true
                 state
-                    .selected[integers.widen(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[node]
-                            ) + 5]
-                    )] = true
+                    .selected[expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 5]] = true
             }
 
             state.index += 1
@@ -87,9 +81,7 @@ export default function (in: Input): Output {
     return loop(loop_initial, {
         while: state => state.index < readonly_source_2.results.length,
         next: state => {
-            state.selected[integers.widen(
-                readonly_source_2.results[state.index]
-            )] = true
+            state.selected[readonly_source_2.results[state.index]] = true
             state.index += 1
         },
         return: state => state.selected

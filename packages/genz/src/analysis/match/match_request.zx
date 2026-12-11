@@ -7,8 +7,8 @@ import type { Input as Output, Request as Input } from "./workflow"
 export default function (in: Input): Output {
     const { expressions, id } = in
 
-    const first = integers.widen((expressions.lhs[integers.widen(id)] + 2))
-    const count = integers.widen(expressions.rhs[integers.widen(id)])
+    const first = integers.widen((expressions.lhs[id] + 2))
+    const count = integers.widen(expressions.rhs[id])
 
     return {
         ...in.pick("frame", "writer", "layout"),
@@ -23,11 +23,7 @@ export default function (in: Input): Output {
             subject:
                 decodeOptional(
                     expressions
-                        .extra[integers.widen(
-                            expressions.lhs[integers.widen(
-                                id
-                            )]
-                        )]
+                        .extra[expressions.lhs[id]]
                 ),
             conditions: borrowU32Range(expressions.extra, first, count)
         },
@@ -35,9 +31,7 @@ export default function (in: Input): Output {
         fallback:
             expressions
             .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    id
-                )]
+                expressions.lhs[id]
             ) + 1],
         results: borrowU32Range(expressions.extra, first + count, count)
     }

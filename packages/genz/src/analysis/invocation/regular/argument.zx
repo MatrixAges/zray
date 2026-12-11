@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
         return Argument.Value
     }
 
-    const output = kind(source.types.kinds[integers.widen(source.output)])
+    const output = kind(source.types.kinds[source.output])
     const product = output == Kind.Object || output == Kind.Tuple
     const distinct = source.input != source.output
     const values = source.value_functions

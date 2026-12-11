@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const selected = state.mappings.all[mapping] || state.selected[id]
 
     if (selected && table.kinds[id] == ExpressionKind.Call) {
-        const callee = integers.widen(table.extra[integers.widen(table.lhs[id])])
+        const callee = integers.widen(table.extra[table.lhs[id]])
 
         if (state.plan[callee] != 0) {
             return {
@@ -53,11 +53,9 @@ export default function (in: Input): Output {
                     frame({
                         op: InlineOp.Map,
                         mapping,
-                        id: integers.widen(
-                            table.extra[integers.widen(
-                                table.lhs[id]
-                            ) + 1]
-                        )
+                        id: table.extra[integers.widen(
+                            table.lhs[id]
+                        ) + 1]
                     })
                 ])[0]
             }
@@ -85,9 +83,7 @@ export default function (in: Input): Output {
             current.frames = current.frames.push(frame({
                 op: InlineOp.Map,
                 mapping: current.mapping,
-                id: integers.widen(
-                    current.nested[current.remaining]
-                )
+                id: current.nested[current.remaining]
             }))[0]
         },
         return: state => state.frames

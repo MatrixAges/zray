@@ -35,9 +35,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.ListOperation) {
         const operation =
-            decodeCollectionKind(table.extra[integers.widen(
-                table.lhs[in.index]
-            )])
+            decodeCollectionKind(table.extra[table.lhs[in.index]])
 
         return match operation {
             CollectionKind.Push => (flags / buffered_flag) % flag_radix != 0,
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Binary) {
         const left =
-            integers.widen(table.extra[integers.widen(table.lhs[in.index])])
+            integers.widen(table.extra[table.lhs[in.index]])
 
         const right =
             integers.widen(table.extra[integers.widen(table.lhs[in.index]) + 1])
@@ -63,14 +61,12 @@ export default function (in: Input): Output {
             const types = in.source.source.types
 
             const left_kind =
-                kindOf(types.kinds[integers.widen(table.types[left])])
+                kindOf(types.kinds[table.types[left]])
 
             const compares_list = match left_kind {
                 Kind.List => true,
                 _ =>
-                    kindOf(types.kinds[integers.widen(
-                        table.types[right]
-                    )]) == Kind.List
+                    kindOf(types.kinds[table.types[right]]) == Kind.List
             }
 
             if (compares_list) {
@@ -82,21 +78,15 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
         const subject = match kind {
             ExpressionKind.Match =>
-                decodeOptional(table.extra[integers.widen(
-                    table.lhs[in.index]
-                )]),
-            _ => table.extra[integers.widen(table.lhs[in.index])]
+                decodeOptional(table.extra[table.lhs[in.index]]),
+            _ => table.extra[table.lhs[in.index]]
         }
 
         if (
             subject != null &&
                 kindOf(
                     in.source.source.types
-                        .kinds[integers.widen(
-                            table.types[integers.widen(
-                                subject
-                            )]
-                        )]
+                        .kinds[table.types[subject]]
                 ) == Kind.List
         ) {
             return false
@@ -105,7 +95,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Call) {
         const callee =
-            integers.widen(table.extra[integers.widen(table.lhs[in.index])])
+            integers.widen(table.extra[table.lhs[in.index]])
 
         if (contains({
             types: in.source.source.types,

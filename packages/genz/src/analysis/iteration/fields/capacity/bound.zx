@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     const index = field({
         expressions,
-        value: expressions.extra[integers.widen(expressions.lhs[condition])],
+        value: expressions.extra[expressions.lhs[condition]],
         parameter: in.input.condition_parameter
     })
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         parameter: in.input.condition_parameter
     })
 
-    if (source == null || in.mutable[integers.widen(source)]) {
+    if (source == null || in.mutable[source]) {
         return null
     }
 
@@ -81,19 +81,15 @@ export default function (in: Input): Output {
 
     if (
         start == null ||
-            expressions.kinds[integers.widen(start)] != ExpressionKind.Integer
+            expressions.kinds[start] != ExpressionKind.Integer
     ) {
         return null
     }
 
     if (
         decodeU64({
-            lo: expressions.lhs[integers.widen(
-                start
-            )],
-            hi: expressions.rhs[integers.widen(
-                start
-            )]
+            lo: expressions.lhs[start],
+            hi: expressions.rhs[start]
         }) != 0
     ) {
         return null
@@ -112,7 +108,7 @@ export default function (in: Input): Output {
 
     if (
         next == null ||
-            expressions.kinds[integers.widen(next)] != ExpressionKind.Binary
+            expressions.kinds[next] != ExpressionKind.Binary
     ) {
         return null
     }
@@ -123,14 +119,12 @@ export default function (in: Input): Output {
         integers.widen(
             expressions
                 .extra[integers.widen(
-                    expressions.lhs[integers.widen(
-                        next
-                    )]
+                    expressions.lhs[next]
                 ) + 1]
         )
 
     if (
-        decodeBinaryOperator(expressions.rhs[integers.widen(next)]) !=
+        decodeBinaryOperator(expressions.rhs[next]) !=
             BinaryOperator.Add
     ) {
         return null
@@ -151,11 +145,7 @@ export default function (in: Input): Output {
         expressions,
         value:
             expressions
-            .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    next
-                )]
-            )],
+            .extra[expressions.lhs[next]],
         parameter: in.input.parameter
     }) != index) {
         return null

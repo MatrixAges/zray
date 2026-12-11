@@ -29,9 +29,9 @@ export default function (in: Input): Output {
                 id: state.type_id
             }, {
                 while: current =>
-                    kind(in.types.kinds[integers.widen(current.id)]) == Kind.Optional,
+                    kind(in.types.kinds[current.id]) == Kind.Optional,
                 next: current => {
-                    current.id = in.types.first[integers.widen(current.id)]
+                    current.id = in.types.first[current.id]
                 },
                 return: current => current.id
             })
@@ -54,5 +54,5 @@ export default function (in: Input): Output {
     })
 
     return result.valid &&
-        kind(in.types.kinds[integers.widen(result.type_id)]) == Kind.List
+        kind(in.types.kinds[result.type_id]) == Kind.List
 }

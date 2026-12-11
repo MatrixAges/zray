@@ -27,24 +27,20 @@ export default function (in: Input): Output {
     const rows = in.expressions
 
     const target =
-        rows.extra[integers.widen(rows.lhs[integers.widen(
-            in.transform
-        )]) + 1]
+        rows.extra[integers.widen(rows.lhs[in.transform]) + 1]
 
     const body =
-        rows.extra[integers.widen(rows.lhs[integers.widen(
-            in.transform
-        )]) + 2]
+        rows.extra[integers.widen(rows.lhs[in.transform]) + 2]
 
     return {
         ...in.omit("transform", "expressions"),
         parameters: memory.borrowU32Range(
             rows.extra,
-            integers.widen((rows.lhs[integers.widen(in.transform)] + 4)),
-            integers.widen(rows.rhs[integers.widen(in.transform)])
+            (rows.lhs[in.transform] + 4),
+            rows.rhs[in.transform]
         ),
-        list_type: rows.types[integers.widen(target)],
+        list_type: rows.types[target],
         body_expr: body,
-        output_type: rows.types[integers.widen(body)]
+        output_type: rows.types[body]
     }
 }

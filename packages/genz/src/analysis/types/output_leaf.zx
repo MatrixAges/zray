@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Table } from "core/type_table/model"
 
 export type Input = {
@@ -15,17 +13,13 @@ export default function (in: Input): Output {
         id: in.id
     }, {
         while: current =>
-            current.types.kinds[integers.widen(current.id)] == 2 ||
-            current.types.kinds[integers.widen(
-                current.id
-            )] == 3,
+            current.types.kinds[current.id] == 2 ||
+            current.types.kinds[current.id] == 3,
         next: current =>
-            { current.id = current.types.first[integers.widen(
-                current.id
-            )] }
+            { current.id = current.types.first[current.id] }
     })
 
-    const kind = in.types.kinds[integers.widen(base.id)]
+    const kind = in.types.kinds[base.id]
 
     return (
         match kind {

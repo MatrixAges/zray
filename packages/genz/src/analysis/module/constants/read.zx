@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import floats from "std:float"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import {
     scalar_boolean,
@@ -44,11 +43,7 @@ export default function (in: Input): Output {
             bytes.fromText((readBorrowedRowText(payload, 0, false) ?? "")),
         scalar_enumeration => bytes.fromText(
             types
-                .names[integers.widen(
-                    types.first[integers.widen(
-                        type_id
-                    )]
-                ) + word]
+                .names[types.first[type_id] + word]
         ),
         _ => []
     }

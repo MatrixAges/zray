@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -35,19 +34,17 @@ export default function (in: Input): Output {
             const input = functions.input_types[index]
 
             const object =
-                kind(current.program.types.kinds[integers.widen(
-                    output
-                )]) == Kind.Object
+                kind(current.program.types.kinds[output]) == Kind.Object
             const output_state = query({
-                value: current.queries[integers.widen(output)],
+                value: current.queries[output],
                 property: Property.Represented
             })
             const input_state = query({
-                value: current.queries[integers.widen(input)],
+                value: current.queries[input],
                 property: Property.Represented
             })
             const inline_rows = query({
-                value: current.queries[integers.widen(input)],
+                value: current.queries[input],
                 property: Property.InlineRows
             })
             const represented = output_state || input_state || inline_rows

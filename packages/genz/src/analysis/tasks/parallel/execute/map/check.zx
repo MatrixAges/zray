@@ -29,14 +29,14 @@ export default function (in: Input): Output {
             is_literal: true,
             op: MapOp.Length,
             target_id: 0,
-            first: integers.widen(in.lhs[idx]),
-            count: integers.widen(in.rhs[idx])
+            first: in.lhs[idx],
+            count: in.rhs[idx]
         }
     }
 
     if (kind == ExpressionKind.Length) {
         const target_id = in.lhs[idx]
-        const target_type = integers.widen(in.expr_types[integers.widen(target_id)])
+        const target_type = integers.widen(in.expr_types[target_id])
 
         if (target_type >= in.type_kinds.length) {
             return null
@@ -83,6 +83,6 @@ export default function (in: Input): Output {
         op,
         target_id: in.extra[first + 1],
         first,
-        count: integers.widen(in.rhs[idx])
+        count: in.rhs[idx]
     }
 }

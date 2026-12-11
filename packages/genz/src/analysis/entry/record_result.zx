@@ -23,9 +23,9 @@ export default function (in: Input): Output {
 
     const type_id = loop(type_id_initial, {
         while: current =>
-            kind(readonly_types.kinds[integers.widen(current.type_id)]) == Kind.Optional,
+            kind(readonly_types.kinds[current.type_id]) == Kind.Optional,
         next: current => {
-            current.type_id = readonly_types.first[integers.widen(current.type_id)]
+            current.type_id = readonly_types.first[current.type_id]
         },
         return: state => state.type_id
     })

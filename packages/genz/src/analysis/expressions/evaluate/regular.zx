@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { LowerTerm } from "lowering_host"
 
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
     const { frame, writer, expressions, types, id, kind, type_id } = in
 
     if (kind == ExpressionKind.Reference) {
-        const symbol = expressions.lhs[integers.widen(id)]
+        const symbol = expressions.lhs[id]
 
         return {
             used_symbol: symbol,
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
                 writer,
                 environment: in.references,
                 symbol,
-                type_id: expressions.types[integers.widen(id)],
+                type_id: expressions.types[id],
                 iteration: false
             }),
             uses_context: false,

@@ -34,9 +34,7 @@ export default function (in: Input): Output {
             ExpressionKind.Field => bytes.fromText(
                 source.types
                     .field_names[
-                        integers.widen(
-                            source.types.first[parent_type]
-                        ) + member
+                        source.types.first[parent_type] + member
                     ]
             ),
             _ => integer({
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
 
         const buffered = source.inline_lists && kind(
             source.types.kinds[
-                integers.widen(type_id)
+                type_id
             ]
         ) == Kind.List
 
@@ -66,7 +64,7 @@ export default function (in: Input): Output {
         _ => source.table.lhs[id]
     }
 
-    const parent_type = integers.widen(source.table.types[integers.widen(parent)])
+    const parent_type = integers.widen(source.table.types[parent])
 
     const buffered =
         source.inline_lists && kind(source.types.kinds[parent_type]) == Kind.List

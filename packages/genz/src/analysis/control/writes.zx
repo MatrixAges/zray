@@ -28,12 +28,12 @@ export default function writes(in: Input): Output {
 
                 state.found = writes([
                     control,
-                    integers.widen(control.block_first[yes]),
-                    integers.widen(control.block_count[yes])
+                    control.block_first[yes],
+                    control.block_count[yes]
                 ]) || writes([
                     control,
-                    integers.widen(control.block_first[no]),
-                    integers.widen(control.block_count[no])
+                    control.block_first[no],
+                    control.block_count[no]
                 ])
             } else if (kind == StatementKind.Switch) {
                 const first = integers.widen(control.selection_first[payload])
@@ -51,10 +51,8 @@ export default function writes(in: Input): Output {
 
                         cases.found = writes([
                             control,
-                            integers.widen(control.block_first[child]),
-                            integers.widen(
-                                control.block_count[child]
-                            )
+                            control.block_first[child],
+                            control.block_count[child]
                         ])
 
                         cases.index += 1

@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const position = integers.widen(control.block_first[in.frame.id - 1]) + in.frame.a
+    const position = control.block_first[in.frame.id - 1] + in.frame.a
     const kind = control.statement_kinds[position]
     const payload = integers.widen(control.statement_payloads[position])
 
@@ -51,22 +51,22 @@ export default function (in: Input): Output {
         StatementKind.Evaluate => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
-            id: integers.widen(control.evaluations[payload])
+            id: control.evaluations[payload]
         }))[0],
         StatementKind.Constant => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
-            id: integers.widen(control.constant_values[payload])
+            id: control.constant_values[payload]
         }))[0],
         StatementKind.Destructure => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
-            id: integers.widen(control.destructure_values[payload])
+            id: control.destructure_values[payload]
         }))[0],
         StatementKind.StoreSet => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
-            id: integers.widen(control.setter_values[payload])
+            id: control.setter_values[payload]
         }))[0],
         StatementKind.Branch => scheduled.concat([
             frame({
@@ -82,9 +82,7 @@ export default function (in: Input): Output {
             frame({
                 op: map,
                 mapping: in.frame.mapping,
-                id: integers.widen(
-                    control.branch_conditions[payload]
-                )
+                id: control.branch_conditions[payload]
             })
         ])[0],
         _ => scheduled,
@@ -100,7 +98,7 @@ export default function (in: Input): Output {
                 _ => pending.push(frame({
                     op: map,
                     mapping: in.frame.mapping,
-                    id: integers.widen(value)
+                    id: value
                 }))[0]
             })[0]
         }
@@ -121,11 +119,9 @@ export default function (in: Input): Output {
                     op: InlineOp.Map,
                     mapping: current.mapping,
                     id:
-                        integers.widen(
-                            current.control
-                                .parallel_values[current.first +
-                                    current.remaining]
-                        )
+                        current.control
+                        .parallel_values[current.first +
+                            current.remaining]
                 }))[0]
             },
             return: state => state.frames
@@ -141,7 +137,7 @@ export default function (in: Input): Output {
         const subject = pending.push(frame({
             op: map,
             mapping: in.frame.mapping,
-            id: integers.widen(control.selection_subjects[payload])
+            id: control.selection_subjects[payload]
         }))[0]
 
         const cases = loop({
@@ -171,7 +167,7 @@ export default function (in: Input): Output {
                     current.frames = current.frames.push(frame({
                         op: InlineOp.Map,
                         mapping: current.mapping,
-                        id: integers.widen(value)
+                        id: value
                     }))[0]
                 }
             },

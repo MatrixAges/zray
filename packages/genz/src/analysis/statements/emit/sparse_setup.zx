@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
@@ -110,12 +109,12 @@ export default function (in: Input): Output {
 
     const slot_name = slotName([
         writer,
-        integers.widen(edit.slot)
+        edit.slot
     ])
 
     const local_slot = integer({
         state: claim.state,
-        value: integers.widen(edit.slot)
+        value: edit.slot
     })
 
     const resolved = invokeZx({

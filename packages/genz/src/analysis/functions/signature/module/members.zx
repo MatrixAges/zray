@@ -19,12 +19,12 @@ export default function (in: Input): Output {
     const limit = integers.widen(max_u32)
 
     const expression_end =
-        integers.widen(in.expression_base) +
-        count * integers.widen(variant_expressions) + 1
+        in.expression_base +
+        count * variant_expressions + 1
 
     const declaration_end =
-        integers.widen(in.declaration_base) +
-        count * integers.widen(variant_declarations)
+        in.declaration_base +
+        count * variant_declarations
 
     const valid_statements = in.statement_base < max_u32
     const valid_expressions = expression_end <= limit

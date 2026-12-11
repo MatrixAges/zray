@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const frame = in.frame
 
     const type_id =
-        integers.widen(source.expressions.types[integers.widen(frame.node)])
+        integers.widen(source.expressions.types[frame.node])
 
     const owner = integers.widen(source.layout.unwrapped[type_id])
     const member = in.member
@@ -34,18 +34,18 @@ export default function (in: Input): Output {
 
     const offset = source.layout.offsets[owner][member]
     const member_type = source.layout.members[owner][member]
-    const start = integers.widenSigned(offset) - frame.delta
+    const start = offset - frame.delta
 
     const first = match {
-        start > integers.widenSigned(frame.lo) => start,
+        start > frame.lo => start,
         _ => integers.widenSigned(frame.lo)
     }
 
     const limit =
-        start + integers.widenSigned(source.counts[integers.widen(member_type)])
+        start + source.counts[member_type]
 
     const clipped = match {
-        limit < integers.widenSigned(frame.hi) => limit,
+        limit < frame.hi => limit,
         _ => integers.widenSigned(frame.hi)
     }
 

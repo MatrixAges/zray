@@ -33,9 +33,7 @@ export default function (in: Input): Output {
                     ExpressionKind.Call => true,
                     ExpressionKind.ListOperation => match decodeCollectionKind(
                         in.expressions
-                            .extra[integers.widen(
-                                in.expressions.lhs[state.index]
-                            )]
+                            .extra[in.expressions.lhs[state.index]]
                     ) {
                         CollectionKind.MapGet => false,
                         CollectionKind.MapHas => false,
@@ -45,23 +43,19 @@ export default function (in: Input): Output {
                     ExpressionKind.ListUpdate => true,
                     ExpressionKind.Transform => match decodeTransformKind(
                         in.expressions
-                            .extra[integers.widen(
-                                in.expressions.lhs[state.index]
-                            )]
+                            .extra[in.expressions.lhs[state.index]]
                     ) {
                         TransformKind.Sort => true,
                         TransformKind.Filter => true,
                         TransformKind.Map =>
                             in.expressions
                             .types[
-                                integers.widen(
-                                    in.expressions
-                                        .extra[
-                                            integers.widen(
-                                                in.expressions.lhs[state.index]
-                                            ) + 1
-                                        ]
-                                )
+                                in.expressions
+                                    .extra[
+                                        integers.widen(
+                                            in.expressions.lhs[state.index]
+                                        ) + 1
+                                    ]
                             ] == in.expressions.types[state.index],
                         _ => false
                     },

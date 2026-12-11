@@ -24,10 +24,10 @@ export default function (in: Input): Output {
             const id = aliases[current.row]
             const offset = match {
                 id < source.publication_base =>
-                    source.declarations.offsets[integers.widen(id)],
+                    source.declarations.offsets[id],
                 _ =>
                     integers.narrow(
-                        names + integers.widen(id - source.publication_base)
+                        (id - source.publication_base) + names
                     )
             }
 

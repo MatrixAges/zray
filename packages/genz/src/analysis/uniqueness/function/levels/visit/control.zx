@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
         return {
             ...in.base,
-            child_node: expressions.extra[integers.widen(expressions.lhs[node])],
+            child_node: expressions.extra[expressions.lhs[node]],
             paired: true
         }
     }
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional) {
         return {
             ...in.base,
-            child_node: expressions.extra[integers.widen(expressions.lhs[node])],
+            child_node: expressions.extra[expressions.lhs[node]],
             paired: true
         }
     }
@@ -81,9 +81,7 @@ export default function (in: Input): Output {
 
     const operation =
         decodeTransformKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[node]
-            )]
+            expressions.extra[expressions.lhs[node]]
         )
 
     if (operation != TransformKind.Reduce) {

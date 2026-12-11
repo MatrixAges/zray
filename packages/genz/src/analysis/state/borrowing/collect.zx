@@ -144,29 +144,21 @@ export default function (in: Input): Output {
                     if (expr_kind == ExpressionKind.Scope) {
                         const res =
                             expressions
-                            .extra[integers.widen(
-                                expressions.lhs[state.index]
-                            )]
+                            .extra[expressions.lhs[state.index]]
 
                         state.roots = state.roots.push(
-                            expressions.types[integers.widen(
-                                res
-                            )]
+                            expressions.types[res]
                         )[0]
                     }
 
                     if (expr_kind == ExpressionKind.Iteration) {
                         const init_id =
                             expressions
-                            .extra[integers.widen(
-                                expressions.lhs[state.index]
-                            )]
+                            .extra[expressions.lhs[state.index]]
 
                         state.roots = state.roots
                             .push(
-                                expressions.types[integers.widen(
-                                    init_id
-                                )]
+                                expressions.types[init_id]
                             )[0]
                             .push(
                                 expressions.types[state.index]

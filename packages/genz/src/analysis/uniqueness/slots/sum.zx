@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     counts: u32[],
     texts: bool[],
@@ -30,8 +28,8 @@ export default function (in: Input): Output {
         next: current => {
             const child = current.members[current.first + current.index]
 
-            current.total += current.counts[integers.widen(child)]
-            current.text = current.text || current.texts[integers.widen(child)]
+            current.total += current.counts[child]
+            current.text = current.text || current.texts[child]
             current.index += 1
         }
     })

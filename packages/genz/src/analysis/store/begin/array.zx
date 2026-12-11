@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import array from "@/ast/context/array"
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
         next: current => {
             const value = integer({
                 state: current.state,
-                value: integers.widen(in.slots[current.index])
+                value: in.slots[current.index]
             })
 
             current.state = value.state

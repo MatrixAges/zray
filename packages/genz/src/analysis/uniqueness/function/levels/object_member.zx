@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         const position = integers.widen(in.first) + integers.widen(in.index)
 
         if (in.expressions.extra[position] == in.index) {
-            return in.expressions.extra[position + integers.widen(in.count)]
+            return in.expressions.extra[position + in.count]
         }
     }
 
@@ -27,16 +27,16 @@ export default function (in: Input): Output {
         value
     }, {
         while: state => state.value == null &&
-            state.position < integers.widen(in.count),
+            state.position < in.count,
         next: state => {
-            const position = integers.widen(in.first) + state.position
+            const position = in.first + state.position
 
             if (
                 in.expressions.extra[position] ==
                     in.index
             ) {
                 state.value =
-                    in.expressions.extra[position + integers.widen(in.count)]
+                    in.expressions.extra[position + in.count]
             }
 
             state.position += 1

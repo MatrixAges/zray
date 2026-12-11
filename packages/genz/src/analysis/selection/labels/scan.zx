@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import visit from "./visit"
 
 import type { Scan as Input } from "./model"
@@ -11,7 +9,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const type_id = in.source.expressions.types[integers.widen(in.source.subject)]
+    const type_id = in.source.expressions.types[in.source.subject]
 
     return loop(in.state, {
         while: state => state.valid && state.index < in.source.conditions.length,

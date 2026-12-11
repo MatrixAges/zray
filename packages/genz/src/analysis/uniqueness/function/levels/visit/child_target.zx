@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -13,14 +11,10 @@ export type Output = u32?
 export default function (in: Input): Output {
     return match {
         in.iteration_owner == null => in.child_node,
-        in.expressions.rhs[integers.widen(in.iteration_owner)] != 0 =>
+        in.expressions.rhs[in.iteration_owner] != 0 =>
             null,
         _ =>
             in.expressions
-            .extra[integers.widen(
-                in.expressions.lhs[integers.widen(
-                    in.iteration_owner
-                )]
-            )]
+            .extra[in.expressions.lhs[in.iteration_owner]]
     }
 }

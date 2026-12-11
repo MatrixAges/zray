@@ -15,14 +15,10 @@ export default function (in: Input): Output {
     const count =
         integers.widen(
             expressions
-                .extra[integers.widen(
-                    expressions.lhs[integers.widen(
-                        in.subject
-                    )]
-                )]
+                .extra[expressions.lhs[in.subject]]
         )
 
-    if (count != integers.widen(expressions.rhs[integers.widen(in.subject)])) {
+    if (count != expressions.rhs[in.subject]) {
         return false
     }
 
@@ -31,16 +27,12 @@ export default function (in: Input): Output {
         first:
             integers.widen(
                 (
-                    expressions.lhs[integers.widen(
-                        in.subject
-                    )] + 1 + 2 * expressions.rhs[integers.widen(in.subject)]
+                    expressions.lhs[in.subject] + 1 + 2 * expressions.rhs[in.subject]
                 )
             ),
         field_first:
             integers.widen((
-                expressions.lhs[integers.widen(
-                    in.subject
-                )] + 1
+                expressions.lhs[in.subject] + 1
             )),
         count,
         index: 0,

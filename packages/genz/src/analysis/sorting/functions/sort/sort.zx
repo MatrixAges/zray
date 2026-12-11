@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     })
 
     const first = integers.narrow(
-        integers.widen(in.state.source.bases.field_base) +
+        in.state.source.bases.field_base +
             in.state.fields.name.length
     )
 
@@ -58,9 +58,9 @@ export default function (in: Input): Output {
     })
 
     const count = integers.narrow(
-        integers.widen(in.state.source.bases.statement_base) +
+        in.state.source.bases.statement_base +
             reuse_type.state.statements.tags.length -
-            integers.widen(in.state.body_start)
+            in.state.body_start
     )
 
     const declaration = appendFunction({

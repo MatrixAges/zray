@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import push from "./push"
 import step from "./step"
 
@@ -53,7 +51,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < state.count,
         next: state => {
-            state.visited[integers.widen(state.log[state.index])] = 0
+            state.visited[state.log[state.index]] = 0
             state.index += 1
         },
         return: state => state.visited
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < state.count,
         next: state => {
-            state.expanded[integers.widen(state.log[state.index])] = false
+            state.expanded[state.log[state.index]] = false
             state.index += 1
         },
         return: state => state.expanded

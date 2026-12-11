@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { State as Cache } from "@/analysis/expressions/cache/model"
 import type { Request as Output } from "../../fields/prepare/model"
 import type { PrepareFields } from "./model"
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
             condition: source.condition,
             state_type: source.type_id,
             field_count:
-                integers.widen(types.second[integers.widen(source.type_id)]),
+                types.second[source.type_id],
             candidates: []
         }
     }

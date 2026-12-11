@@ -12,19 +12,19 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const type_id = in.body.expressions.types[integers.widen(in.node)]
+    const type_id = in.body.expressions.types[in.node]
 
-    const owner = integers.widen(in.body.layout.unwrapped[integers.widen(type_id)])
+    const owner = integers.widen(in.body.layout.unwrapped[type_id])
 
     const target = kind(in.body.type_kinds[owner])
 
     if (target == Kind.List || target == Kind.Set) {
-        return in.body.counts[integers.widen(in.body.type_first[owner])] != 0
+        return in.body.counts[in.body.type_first[owner]] != 0
     }
 
     if (target == Kind.Map) {
-        return in.body.counts[integers.widen(in.body.type_first[owner])] != 0 ||
-            in.body.counts[integers.widen(in.body.type_second[owner])] != 0
+        return in.body.counts[in.body.type_first[owner]] != 0 ||
+            in.body.counts[in.body.type_second[owner]] != 0
     }
 
     return false

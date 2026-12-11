@@ -26,9 +26,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.ListOperation) {
         const pop =
             decodeCollectionKind(
-                expressions.extra[integers.widen(
-                    expressions.lhs[node]
-                )]
+                expressions.extra[expressions.lhs[node]]
             ) == CollectionKind.Pop
 
         const popped = request.slot == buffer_slot && pop
@@ -64,9 +62,7 @@ export default function (in: Input): Output {
         ExpressionKind.Iteration => true,
         ExpressionKind.Transform =>
             decodeTransformKind(
-                expressions.extra[integers.widen(
-                    expressions.lhs[node]
-                )]
+                expressions.extra[expressions.lhs[node]]
             ) == TransformKind.Reduce,
         _ => false
     }
@@ -94,7 +90,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Call) {
         const function_index =
-            expressions.extra[integers.widen(expressions.lhs[node])]
+            expressions.extra[expressions.lhs[node]]
 
         const callee = integers.widen(function_index)
         const exchange = in.source.exchange

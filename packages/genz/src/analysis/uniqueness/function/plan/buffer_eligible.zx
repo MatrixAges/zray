@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import mutation from "@/analysis/iteration/buffers/mutation"
 
 import bufferLoop from "./buffer_loop"
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
             state.found = mutation({
                 types: in.types,
                 expressions: in.context.body.expressions,
-                index: integers.widen(in.operations[state.index])
+                index: in.operations[state.index]
             })
             state.index += 1
         },

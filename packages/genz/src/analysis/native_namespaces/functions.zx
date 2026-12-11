@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import exportName from "core/native_module_table/export_name"
 import key from "core/native_module_table/key"
 
@@ -39,12 +38,8 @@ export default function (in: Input): Output {
 
                     if (ext != null && key({
                         modules: functions.source.modules,
-                        index: integers.widen(
-                            functions.source.functions.external
-                                .modules[integers.widen(
-                                    ext
-                                )]
-                        )
+                        index: functions.source.functions.external
+                            .modules[ext]
                     }) == functions.key) {
                         const slot = position({
                             names: functions.names,

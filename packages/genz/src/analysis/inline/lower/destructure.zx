@@ -31,9 +31,7 @@ export default function (in: Input): Output {
     const payload = in.frame.f
 
     const tuple_type =
-        expressions.types[integers.widen(
-            control.destructure_values[payload]
-        )]
+        expressions.types[control.destructure_values[payload]]
 
     const symbol = append({
         table: state.tables.symbols,
@@ -94,9 +92,7 @@ export default function (in: Input): Output {
             if (target != null) {
                 const types = current.state.types
                 const element = types
-                    .children[integers.widen(
-                        types.first[current.tuple]
-                    ) + current.position]
+                    .children[types.first[current.tuple] + current.position]
 
                 const field = projection({
                     table: current.state.tables.expressions,
@@ -124,7 +120,7 @@ export default function (in: Input): Output {
                     state: counted,
                     symbol:
                         integers.narrow(
-                            integers.widen(target) + current.offset
+                            target + current.offset
                         ),
                     value: field.id,
                     result: integers.narrow(current.result),

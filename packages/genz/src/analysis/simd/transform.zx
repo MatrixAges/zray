@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const first = integers.widen(expressions.lhs[subject])
     const transform_kind = decodeTransformKind(expressions.extra[first])
     const source = expressions.extra[first + 1]
-    const input = integers.widen(expressions.types[integers.widen(source)])
+    const input = integers.widen(expressions.types[source])
     const output = integers.widen(expressions.types[subject])
 
     if (kind(in.types.kinds[input]) != Kind.List) {
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.types[subject] != scalar ||
-            expressions.types[integers.widen(initial)] != scalar
+            expressions.types[initial] != scalar
     ) {
         return rejected
     }
@@ -110,12 +110,12 @@ export default function (in: Input): Output {
     const elem_symbol = expressions.extra[first + 5]
 
     const left_is_acc =
-        expressions.kinds[integers.widen(left)] == ExpressionKind.Reference &&
-        expressions.lhs[integers.widen(left)] == acc_symbol
+        expressions.kinds[left] == ExpressionKind.Reference &&
+        expressions.lhs[left] == acc_symbol
 
     const right_is_acc =
-        expressions.kinds[integers.widen(right)] == ExpressionKind.Reference &&
-        expressions.lhs[integers.widen(right)] == acc_symbol
+        expressions.kinds[right] == ExpressionKind.Reference &&
+        expressions.lhs[right] == acc_symbol
 
     if (left_is_acc == right_is_acc) {
         return rejected

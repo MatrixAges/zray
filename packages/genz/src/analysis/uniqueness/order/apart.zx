@@ -23,12 +23,12 @@ export default function (in: Input): Output {
         left_returns: false,
         right_returns: false
     }, {
-        while: current => depth[integers.widen(current.left)] !=
-            depth[integers.widen(current.right)] ||
+        while: current => depth[current.left] !=
+            depth[current.right] ||
             (
                 current.left != current.right &&
-                    parent[integers.widen(current.left)] !=
-                    parent[integers.widen(current.right)]
+                    parent[current.left] !=
+                    parent[current.right]
             ),
         next: current => {
             const left = integers.widen(current.left)

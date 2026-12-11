@@ -12,7 +12,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const kind = in.table.kinds[integers.widen(in.id)]
+    const kind = in.table.kinds[in.id]
 
     const fresh_value = match kind {
         ExpressionKind.Object => true,
@@ -55,10 +55,10 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Scope) {
                 const table = current.table
-                const result = table.extra[integers.widen(table.lhs[id])]
+                const result = table.extra[table.lhs[id]]
                 const position = integers.widen(result)
                 const count = integers.widen(table.rhs[id])
-                const end = integers.widen((table.lhs[id] + 1)) + count
+                const end = (table.lhs[id] + 1) + count
 
                 const bound =
                     count != 0 && table.kinds[position] == ExpressionKind.Reference
@@ -70,9 +70,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Conditional) {
                 current.pending =
                     current.pending.push(
-                        current.table.extra[integers.widen(
-                            current.table.lhs[id]
-                        )]
+                        current.table.extra[current.table.lhs[id]]
                     )[0]
                 current.pending =
                     current.pending.push(

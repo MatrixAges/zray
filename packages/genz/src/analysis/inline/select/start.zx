@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const returning = loop({
         control,
         position: first,
-        end: first + integers.widen(control.selection_count[payload]),
+        end: first + control.selection_count[payload],
         found: false
     }, {
         while: current => !current.found && current.position < current.end,
@@ -52,9 +52,7 @@ export default function (in: Input): Output {
     const continuation = continuing ? 0 : in.frame.b
 
     const subject_type =
-        expressions.types[integers.widen(
-            control.selection_subjects[payload]
-        )]
+        expressions.types[control.selection_subjects[payload]]
 
     const symbol = append({
         table: state.tables.symbols,

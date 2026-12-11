@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Ids as Input } from "./model"
 
@@ -19,9 +18,7 @@ export default function (in: Input): Output {
             while: state => state.index < in.count,
             next: state => {
                 state.words = state.words.push(
-                    integers.widen(
-                        in.values[in.first + state.index]
-                    )
+                    in.values[in.first + state.index]
                 )[0]
                 state.index += 1
             }

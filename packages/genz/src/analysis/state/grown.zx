@@ -51,15 +51,11 @@ export default function (in: Input): Output {
         next: state => {
             const input_id = match state.index {
                 0 => in.boundaries.input_type,
-                _ => state.inputs[integers.widen(
-                    state.exported[state.index - 1]
-                )]
+                _ => state.inputs[state.exported[state.index - 1]]
             }
             const output_id = match state.index {
                 0 => in.boundaries.output_type,
-                _ => state.outputs[integers.widen(
-                    state.exported[state.index - 1]
-                )]
+                _ => state.outputs[state.exported[state.index - 1]]
             }
             const in_row = integers.widen(input_id)
             const out_row = integers.widen(output_id)
@@ -78,10 +74,10 @@ export default function (in: Input): Output {
             ) {
                 const in_first = integers.widen(in.program.types.first[in_row])
                 const in_end =
-                    in_first + integers.widen(in.program.types.second[in_row])
+                    in_first + in.program.types.second[in_row]
                 const out_first = integers.widen(in.program.types.first[out_row])
                 const out_end =
-                    out_first + integers.widen(in.program.types.second[out_row])
+                    out_first + in.program.types.second[out_row]
 
                 state.grown = loop({
                     grown: state.grown,

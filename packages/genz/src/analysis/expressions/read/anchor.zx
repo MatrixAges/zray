@@ -21,11 +21,7 @@ export default function (in: Input): Output {
     const value_function = match kind {
         ExpressionKind.Call => anchors
             .value_functions[
-                integers.widen(
-                    anchors.extra[integers.widen(
-                        anchors.lhs[row]
-                    )]
-                )
+                anchors.extra[anchors.lhs[row]]
             ],
         _ => false
     }

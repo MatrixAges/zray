@@ -89,14 +89,10 @@ export default function (in: Input): Output {
                             in.root_field != null &&
                                 in.expressions.rhs[s.idx] == in.root_field &&
                                 in.expressions
-                                .kinds[integers.widen(
-                                    in.expressions.lhs[s.idx]
-                                )] ==
+                                .kinds[in.expressions.lhs[s.idx]] ==
                                 ExpressionKind.Reference =>
                                 in.expressions
-                                .lhs[integers.widen(
-                                    in.expressions.lhs[s.idx]
-                                )],
+                                .lhs[in.expressions.lhs[s.idx]],
                             _ => null
                         },
                         _ => null

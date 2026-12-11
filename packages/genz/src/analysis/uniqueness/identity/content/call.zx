@@ -14,22 +14,16 @@ export default function (in: Input): Output {
         bytes.fromText(""),
         [
             bytes.encodeU64sLe([
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    )]
-                ),
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1]
-                )
+                expressions.extra[expressions.lhs[payload]],
+                expressions.extra[integers.widen(
+                    expressions.lhs[payload]
+                ) + 1]
             ]),
             words(
                 memory.borrowU32Range(
                     expressions.extra,
-                    integers.widen((expressions.lhs[payload] + 2)),
-                    integers.widen(expressions.rhs[payload])
+                    (expressions.lhs[payload] + 2),
+                    expressions.rhs[payload]
                 )
             )
         ]

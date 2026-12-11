@@ -23,16 +23,14 @@ export default function (in: Input): Output {
     if (!candidate({
         operator: decodeBinaryOperator(expressions.rhs[row]),
         kinds: expressions.kinds,
-        left: expressions.extra[integers.widen(expressions.lhs[row])],
+        left: expressions.extra[expressions.lhs[row]],
         right: expressions.extra[integers.widen(expressions.lhs[row]) + 1]
     })) {
         return null
     }
 
     const left =
-        integers.widen(expressions.extra[integers.widen(
-            expressions.lhs[row]
-        )])
+        integers.widen(expressions.extra[expressions.lhs[row]])
 
     const right =
         integers.widen(
@@ -44,9 +42,7 @@ export default function (in: Input): Output {
     const call = string_first ? right : left
 
     const callee =
-        integers.widen(expressions.extra[integers.widen(
-            expressions.lhs[call]
-        )])
+        integers.widen(expressions.extra[expressions.lhs[call]])
 
     const ext_slot = functions.externals[callee]
 
@@ -57,7 +53,7 @@ export default function (in: Input): Output {
     const ext = integers.widen(ext_slot)
     const module = functions.external.modules[ext]
 
-    if (native_names[integers.widen(module)] != standard_module) {
+    if (native_names[module] != standard_module) {
         return null
     }
 
@@ -96,7 +92,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        literal: expressions.strings[integers.widen(expressions.lhs[literal])],
+        literal: expressions.strings[expressions.lhs[literal]],
         equal: decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.Equal
     }
 }

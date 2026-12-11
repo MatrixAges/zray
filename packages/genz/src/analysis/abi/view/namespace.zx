@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const start = in.state.expressions.tags.length
     const member_start = in.state.members.length
 
-    if (start >= integers.widen(max_u32)) {
+    if (start >= max_u32) {
         return {
             ...in.state,
             valid: false
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             const alias = current.source.aliases[current.index]
             const id = current.expressions.tags.length
 
-            if (id >= integers.widen(max_u32)) {
+            if (id >= max_u32) {
                 current.valid = false
             } else {
                 current.expressions = {

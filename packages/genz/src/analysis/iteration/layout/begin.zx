@@ -25,13 +25,13 @@ export default function (in: Input): Output {
     const scalar_result = selected != null && scalar({
         kinds: request.types.kinds,
         first: request.types.first,
-        type_id: request.expressions.types[integers.widen(selected.result)]
+        type_id: request.expressions.types[selected.result]
     })
 
     const projected = selected != null && projection([
         request.expressions,
-        integers.widen(selected.symbol),
-        integers.widen(selected.result)
+        selected.symbol,
+        selected.result
     ])
 
     const buffer_candidate = row < request.flags.length &&
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
             "fields_allowed"
         ),
         type_id,
-        state_type: request.expressions.types[integers.widen(request.initial)],
+        state_type: request.expressions.types[request.initial],
         action: Action.CheckPure,
         forwarded: null,
         running: true,

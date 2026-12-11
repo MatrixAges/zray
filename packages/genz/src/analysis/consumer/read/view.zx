@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const represented = read({
-        value: source.queries[integers.widen(type_id)],
+        value: source.queries[type_id],
         property: Property.Represented
     })
 
@@ -39,10 +39,10 @@ export default function (in: Input): Output {
         return Representation.ReadElement
     }
 
-    const parent = source.table.types[integers.widen(in.child)]
+    const parent = source.table.types[in.child]
 
     const parent_represented = read({
-        value: source.queries[integers.widen(parent)],
+        value: source.queries[parent],
         property: Property.Represented
     })
 
@@ -50,10 +50,10 @@ export default function (in: Input): Output {
         return Representation.Plain
     }
 
-    const target = kind(source.types.kinds[integers.widen(type_id)])
+    const target = kind(source.types.kinds[type_id])
 
     if (target == Kind.List) {
-        const child = integers.widen(source.types.first[integers.widen(type_id)])
+        const child = integers.widen(source.types.first[type_id])
 
         if (kind(source.types.kinds[child]) != Kind.List) {
             return Representation.BorrowList

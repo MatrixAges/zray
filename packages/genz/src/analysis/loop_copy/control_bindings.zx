@@ -65,7 +65,7 @@ export default function (in: Input): Output {
             if (blk_opt != null) {
                 const blk = integers.widen(blk_opt)
                 const first = integers.widen(in.control.block_first[blk])
-                const end = first + integers.widen(in.control.block_count[blk])
+                const end = first + in.control.block_count[blk]
 
                 b = loop({
                     pos: first,
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                             const df =
                                 integers.widen(in.control.destructure_first[pl])
                             const de = df +
-                                integers.widen(in.control.destructure_count[pl])
+                                in.control.destructure_count[pl]
                             const dv = in.control.destructure_values[pl]
 
                             const dest_out = loop({
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
 
                                     if (
                                         ds != null &&
-                                            integers.widen(ds) < in.symbol_count
+                                            ds < in.symbol_count
                                     ) {
                                         const dsi = integers.widen(ds)
 
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
                             const pf =
                                 integers.widen(in.control.parallel_first[pl])
                             const pe = pf +
-                                integers.widen(in.control.parallel_count[pl])
+                                in.control.parallel_count[pl]
 
                             const po = loop({
                                 p: pf,
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
 
                                     if (
                                         ps != null &&
-                                            integers.widen(ps) < in.symbol_count
+                                            ps < in.symbol_count
                                     ) {
                                         const psi = integers.widen(ps)
 
@@ -179,7 +179,7 @@ export default function (in: Input): Output {
                             const cf =
                                 integers.widen(in.control.selection_first[pl])
                             const ce = cf +
-                                integers.widen(in.control.selection_count[pl])
+                                in.control.selection_count[pl]
 
                             s.blocks = loop({
                                 c: cf,

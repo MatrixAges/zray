@@ -43,8 +43,8 @@ export type Output = {
 export default function (in: Input): Output {
     const base = in.expression_base
     const count = in.body_count + 1
-    const end = integers.widen(in.statement_base) + count
-    const valid = base <= max_u32 - 2 && end <= integers.widen(max_u32)
+    const end = in.statement_base + count
+    const valid = base <= max_u32 - 2 && end <= max_u32
 
     if (!valid) {
         return {

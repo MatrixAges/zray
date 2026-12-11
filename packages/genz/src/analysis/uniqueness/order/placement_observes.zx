@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const child = edges.child[edge]
     const parent = edges.parent[edge]
     const role = edges.role[edge]
-    const region = repeated[integers.widen(child)]
+    const region = repeated[child]
 
     if (role == Role.bind) {
         const symbol = integers.widen(edges.index[edge])
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         return local ? Use.Read : Use.Escape
     }
 
-    if (parent == max_u32 || repeated[integers.widen(parent)] != region) {
+    if (parent == max_u32 || repeated[parent] != region) {
         return Use.Escape
     }
 
@@ -69,16 +69,14 @@ export default function (in: Input): Output {
             !callEligible([
                 source.externals,
                 source.pure,
-                table.extra[integers.widen(table.lhs[row])]
+                table.extra[table.lhs[row]]
             ]) => Use.Escape,
             storage_free => Use.Read,
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
             region != max_u32 && match decodeCollectionKind(
-                table.extra[integers.widen(
-                    table.lhs[row]
-                )]
+                table.extra[table.lhs[row]]
             ) {
                 CollectionKind.Push => true,
                 CollectionKind.Append => true,
@@ -90,9 +88,7 @@ export default function (in: Input): Output {
             } => Use.Borrow,
             table.extra[integers.widen(table.lhs[row]) + 1] != child => Use.Escape,
             match decodeCollectionKind(
-                table.extra[integers.widen(
-                    table.lhs[row]
-                )]
+                table.extra[table.lhs[row]]
             ) {
                 CollectionKind.Slice => true,
                 CollectionKind.MapGet => true,

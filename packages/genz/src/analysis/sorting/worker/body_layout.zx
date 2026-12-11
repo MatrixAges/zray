@@ -15,11 +15,11 @@ export type Input = {
 export default function (in: Input): Output {
     const { base, references, left, right, prefix, bindings, ending } = in
 
-    const binding = integers.widen(base) + prefix
+    const binding = base + prefix
 
     const count = prefix + bindings + ending +
-        integers.widen(references.count) + integers.widen(left.count) +
-        integers.widen(right.count)
+        references.count + left.count +
+        right.count
 
     return {
         starts: [

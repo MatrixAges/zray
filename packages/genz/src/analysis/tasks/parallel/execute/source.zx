@@ -11,8 +11,8 @@ export default function (in: Input): Output {
     const [source, type_id] = in
     const { expressions: parallel, types, id, frame, writer } = source
 
-    const first = integers.widen(parallel.lhs[integers.widen(id)])
-    const count = integers.widen(parallel.rhs[integers.widen(id)])
+    const first = integers.widen(parallel.lhs[id])
+    const count = integers.widen(parallel.rhs[id])
 
     const type_index = integers.widen(type_id)
     const object = kind(types.kinds[type_index]) == Kind.Object
@@ -20,8 +20,8 @@ export default function (in: Input): Output {
     const names: string[]? = match {
         object => borrowStringRange(
             types.field_names,
-            integers.widen(types.first[type_index]),
-            integers.widen(types.second[type_index])
+            types.first[type_index],
+            types.second[type_index]
         ),
         _ => null
     }

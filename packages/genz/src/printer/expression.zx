@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binary from "./expression/binary"
 import catching from "./expression/catch"
 import control from "./expression/control"
@@ -17,7 +15,7 @@ export type Input = Step
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    return match in.ast[0].expressions.tags[integers.widen(in.frame.id)] {
+    return match in.ast[0].expressions.tags[in.frame.id] {
         ExpressionsKind.Identifier => literal(in),
         ExpressionsKind.NullValue => literal(in),
         ExpressionsKind.Unit => literal(in),

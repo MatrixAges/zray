@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { indentation } from "../../const"
 
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
 
     return loop({
         output: in.output,
-        remaining: integers.widen(in.depth) * indentation.length
+        remaining: in.depth * indentation.length
     }, {
         while: state => state.remaining != 0,
         next: state => {

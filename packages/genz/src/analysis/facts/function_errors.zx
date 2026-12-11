@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import returnAllocations from "./return_allocations"
 
 import type { Result } from "core/error_effects/functions/model"
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
         component => {
             const known: u32? = component
 
-            return unknown[integers.widen(component)] ? null : known
+            return unknown[component] ? null : known
         }
     )[0]
 
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
         group => {
             const missing: string[]? = null
 
-            return group == null ? missing : groups[integers.widen(group)]
+            return group == null ? missing : groups[group]
         }
     )[0]
 

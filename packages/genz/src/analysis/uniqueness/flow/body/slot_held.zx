@@ -33,10 +33,10 @@ export default function (in: Input): Output {
     const prev_ok = prev_len >= out_count + 1
 
     const prev_hdr =
-        prev_ok && integers.widen(in.current.out_held[0]) == out_count + 1
+        prev_ok && in.current.out_held[0] == out_count + 1
 
     const prev_end =
-        prev_ok && integers.widen(in.current.out_held[out_count]) == prev_len
+        prev_ok && in.current.out_held[out_count] == prev_len
 
     const has_prev = out_count >= 1 && prev_hdr && prev_end
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     })
 
     const init_pending: Point[] = []
-    const init_visited = visited(integers.widen(first[first.length - 1]))
+    const init_visited = visited(first[first.length - 1])
     const init_visited_log: u32[] = []
     const init_expanded = in.body.expressions.kinds.map(kind => false)[0]
     const init_expanded_log: u32[] = []

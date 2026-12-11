@@ -18,10 +18,10 @@ export default function (in: Input): Output {
 
     const expressions = in.expressions
 
-    const count = integers.widen(expressions.rhs[integers.widen(iteration.next)])
+    const count = integers.widen(expressions.rhs[iteration.next])
 
     const first =
-        integers.widen((expressions.lhs[integers.widen(iteration.next)] + 1))
+        integers.widen((expressions.lhs[iteration.next] + 1))
 
     return loop({
         expressions,
@@ -65,9 +65,7 @@ export default function (in: Input): Output {
                         expressions,
                         subject:
                             expressions
-                            .extra[integers.widen(
-                                expressions.lhs[index]
-                            )],
+                            .extra[expressions.lhs[index]],
                         symbol: current.iteration.parameter
                     }) == member
                 } else {

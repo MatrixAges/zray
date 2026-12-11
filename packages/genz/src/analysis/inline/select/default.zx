@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         valued: false
     })
 
-    if (index == integers.widen(control.selection_count[payload])) {
+    if (index == control.selection_count[payload]) {
         return {
             ...state,
             frames: state.frames.push({
@@ -39,9 +39,7 @@ export default function (in: Input): Output {
     }
 
     const body = control
-        .case_bodies[integers.widen(
-            control.selection_first[payload]
-        ) + index]
+        .case_bodies[control.selection_first[payload] + index]
 
     const start = {
         ...in.frame,

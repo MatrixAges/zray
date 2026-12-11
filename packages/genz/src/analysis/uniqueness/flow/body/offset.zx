@@ -11,13 +11,11 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const type_id = in.body.expressions.types[integers.widen(in.node)]
+    const type_id = in.body.expressions.types[in.node]
 
     const return_input = integers.widen(
-        in.body.layout.unwrapped[integers.widen(
-            type_id
-        )]
+        in.body.layout.unwrapped[type_id]
     )
 
-    return in.body.layout.offsets[return_input][integers.widen(in.index)]
+    return in.body.layout.offsets[return_input][in.index]
 }

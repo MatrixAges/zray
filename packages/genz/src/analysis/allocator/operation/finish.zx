@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         table: state.declarations,
         value: {
             base: integers.narrow(
-                integers.widen(state.source.declaration_base) +
+                state.source.declaration_base +
                     state.declarations.tags.length
             ),
             name: bytes.fromText(in.prepared.spec.name),
@@ -24,9 +24,7 @@ export default function (in: Input): Output {
             parameters_count: in.prepared.count,
             return_type: result.id,
             body_start: integers.narrow(
-                integers.widen(
-                    state.source.bases.statement_base
-                ) + in.body_first
+                state.source.bases.statement_base + in.body_first
             ),
             body_count: integers.narrow(
                 state.context.statements.tags.length - in.body_first

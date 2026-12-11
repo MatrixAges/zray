@@ -38,11 +38,11 @@ export default function (in: Input): Output {
         hit: false,
         region: zero_u32
     }, {
-        while: a => !a.hit && a.p < integers.widen(a.candidate.arms),
+        while: a => !a.hit && a.p < a.candidate.arms,
         next: a => {
             const r = a
-                .arm_pool[integers.widen(a.candidate.arm_first) + a.p]
-            const r_fork = integers.widen(a.regions.fork[integers.widen(r)])
+                .arm_pool[a.candidate.arm_first + a.p]
+            const r_fork = integers.widen(a.regions.fork[r])
 
             if (r_fork == a.fork_id) {
                 a.hit = true

@@ -32,9 +32,7 @@ export default function (in: Input): Output {
             types: in.input.types,
             id:
                 in.input.types
-                .first[integers.widen(
-                    in.input.expressions.types[in.index]
-                )]
+                .first[in.input.expressions.types[in.index]]
         })
     }
 
@@ -43,21 +41,17 @@ export default function (in: Input): Output {
             types: in.input.types,
             id:
                 in.input.expressions
-                .types[integers.widen(
-                    in.input.expressions
-                        .extra[integers.widen(
-                            in.input.expressions.lhs[in.index]
-                        ) + 1]
-                )]
+                .types[in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]]
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
         const op_kind = decodeCollectionKind(
             in.input.expressions
-                .extra[integers.widen(
-                    in.input.expressions.lhs[in.index]
-                )]
+                .extra[in.input.expressions.lhs[in.index]]
         )
 
         const non_list_op = match op_kind {
@@ -77,16 +71,14 @@ export default function (in: Input): Output {
         }
 
         const type_id = in.input.expressions
-            .types[integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]
-            )]
+            .types[in.input.expressions
+                .extra[integers.widen(
+                    in.input.expressions.lhs[in.index]
+                ) + 1]]
 
         return !represented({
             types: in.input.types,
-            id: in.input.types.first[integers.widen(type_id)]
+            id: in.input.types.first[type_id]
         })
     }
 
@@ -94,9 +86,7 @@ export default function (in: Input): Output {
         const callee =
             integers.widen(
                 in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    )]
+                    .extra[in.input.expressions.lhs[in.index]]
             )
 
         return !escape({
@@ -112,9 +102,7 @@ export default function (in: Input): Output {
         const left =
             integers.widen(
                 in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    )]
+                    .extra[in.input.expressions.lhs[in.index]]
             )
 
         const right =
@@ -154,20 +142,16 @@ export default function (in: Input): Output {
             ExpressionKind.Match =>
                 decodeOptional(
                     in.input.expressions
-                        .extra[integers.widen(
-                            in.input.expressions.lhs[in.index]
-                        )]
+                        .extra[in.input.expressions.lhs[in.index]]
                 ),
             _ =>
                 in.input.expressions
-                .extra[integers.widen(
-                    in.input.expressions.lhs[in.index]
-                )]
+                .extra[in.input.expressions.lhs[in.index]]
         }
 
         return subject == null || !represented({
             types: in.input.types,
-            id: in.input.expressions.types[integers.widen(subject)]
+            id: in.input.expressions.types[subject]
         })
     }
 

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     if (in.phase == Resource.None) {
         const type_id =
-            integers.widen(source.symbol_types[integers.widen(in.symbol)])
+            integers.widen(source.symbol_types[in.symbol])
 
         if (source.active && query({
             value: source.queries[type_id],
@@ -35,9 +35,7 @@ export default function (in: Input): Output {
             const callee =
                 integers.widen(
                     source.expressions
-                        .extra[integers.widen(
-                            source.expressions.lhs[position]
-                        )]
+                        .extra[source.expressions.lhs[position]]
                 )
 
             return {
@@ -91,6 +89,6 @@ export default function (in: Input): Output {
 
     return {
         ...owned,
-        borrowed: projected[integers.widen(in.symbol)]
+        borrowed: projected[in.symbol]
     }
 }

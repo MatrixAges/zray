@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const payload = integers.widen(control.statement_payloads[statement])
     const source = control.results[payload]
     const bits = integers.widenByte(route)
-    const fuse = integers.andBits(bits, integers.widenByte(fuse_route)) != 0
+    const fuse = integers.andBits(bits, fuse_route) != 0
 
     if (source == null || !fuse) {
         return {

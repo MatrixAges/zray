@@ -5,7 +5,13 @@ import type { ExpressionsKind } from "ast_rows"
 import type { Request } from "./execute_model"
 
 export type Input =
-    Request.Pick("id", "active", "selected", "element_storage", "borrow") & {
+    Request.Pick(
+        "id",
+        "active",
+        "selected",
+        "element_storage",
+        "borrow"
+    ) & {
         tags: ExpressionsKind[],
         value: u32
     }
@@ -28,9 +34,9 @@ export default function (in: Input): Output {
 
     return {
         is_tuple,
-        arity: is_tuple ? integers.widen(types.second[index]) : 0,
+        arity: is_tuple ? types.second[index] : 0,
         selected: in.active && in.selected[index],
         origin: in.active && in.selected[index] && !pruned,
-        value_kind: in.tags[integers.widen(in.value)]
+        value_kind: in.tags[in.value]
     }
 }

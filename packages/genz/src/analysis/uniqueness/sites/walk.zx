@@ -58,8 +58,8 @@ export default function (in: Input): Output {
                     const source = current.walk.source
                     const node = current.walk.references.items[current.ref_index]
                     const type_id =
-                        source.expressions.types[integers.widen(node)]
-                    const size = source.counts[integers.widen(type_id)]
+                        source.expressions.types[node]
+                    const size = source.counts[type_id]
 
                     if (size != 0) {
                         const traced = trace({
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                 } else {
                     const node = current.root - source.symbols.length
                     const type_id = source.expressions.types[node]
-                    const size = source.counts[integers.widen(type_id)]
+                    const size = source.counts[type_id]
                     const kind = source.expressions.kinds[node]
                     const reached = source.nodes.time[node] != max_u32
                     const projected =

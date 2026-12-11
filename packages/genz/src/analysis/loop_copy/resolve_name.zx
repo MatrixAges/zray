@@ -31,8 +31,8 @@ export default function (in: Input): Output {
             const bt = integers.widen(in.expressions.types[target])
             const valid_obj =
                 kind(in.types.kinds[bt]) == Kind.Object &&
-                f_idx < integers.widen(in.types.second[bt])
-            const f_offset = integers.widen(in.types.first[bt]) + f_idx
+                f_idx < in.types.second[bt]
+            const f_offset = in.types.first[bt] + f_idx
             const f_name = valid_obj ? in.types.field_names[f_offset] : "field"
 
             s.parts = s.parts.push(f_name)[0]
@@ -46,15 +46,11 @@ export default function (in: Input): Output {
 
     const base = match in.expressions.kinds[walk.cur] {
         ExpressionKind.Reference => match {
-            integers.widen(in.expressions.lhs[walk.cur]) < in.symbols.names.length =>
+            in.expressions.lhs[walk.cur] < in.symbols.names.length =>
                 match {
-                    in.symbols.names[integers.widen(
-                        in.expressions.lhs[walk.cur]
-                    )].length != 0 =>
+                    in.symbols.names[in.expressions.lhs[walk.cur]].length != 0 =>
                         in.symbols
-                        .names[integers.widen(
-                            in.expressions.lhs[walk.cur]
-                        )],
+                        .names[in.expressions.lhs[walk.cur]],
                     _ => "value"
                 },
             _ => "value"

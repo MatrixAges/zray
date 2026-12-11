@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import expression from "@/ast/expressions/header"
 import retainText from "@/ast/rows/retain_text"
 import statement from "@/ast/statements/header"
@@ -58,9 +56,7 @@ export default function (in: Input): Output {
         statement_tags: binding.tags,
         statement_offsets: binding.offsets,
         constant_name:
-            state.constant_name.push(state.source.names[integers.widen(
-                in.symbol
-            )])[0],
+            state.constant_name.push(state.source.names[in.symbol])[0],
         constant_type_expr: state.constant_type_expr.push(null)[0],
         constant_value: state.constant_value.push(field.id)[0],
         constant_exported: state.constant_exported.push(false)[0],

@@ -1,11 +1,14 @@
-import integers from "std:integer"
-
 import { comparator_arity } from "../../const"
 
 import type { OperandCursor } from "./model"
 
 export type Input =
-    OperandCursor.Pick("worker_writer", "conversion", "state_active", "list_type") & {
+    OperandCursor.Pick(
+        "worker_writer",
+        "conversion",
+        "state_active",
+        "list_type"
+    ) & {
         parameters: u32[],
         used_symbols: bool[],
         left: u32,
@@ -23,8 +26,8 @@ export default function (in: Input): Output {
         state_active: in.state_active,
         list_type,
         operand_used: [
-            used_symbols[integers.widen(parameters[0])],
-            used_symbols[integers.widen(parameters[1])]
+            used_symbols[parameters[0]],
+            used_symbols[parameters[1]]
         ],
         elements: [],
         used: [],

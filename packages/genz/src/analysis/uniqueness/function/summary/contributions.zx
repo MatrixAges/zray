@@ -65,16 +65,16 @@ export default function (in: Input): Output {
 
             const node = integers.widen(outer_scope.operations[state.index])
 
-            const callee = expressions.extra[integers.widen(expressions.lhs[node])]
+            const callee = expressions.extra[expressions.lhs[node]]
             const count =
                 memory.readColumnIndex(
                     outer_scope.input_lengths,
-                    integers.widen(callee)
+                    callee
                 )
             const levels: u8[] = []
             const argument =
                 expressions.extra[integers.widen(expressions.lhs[node]) + 1]
-            const arg_root = outer_scope.symbols + integers.widen(argument)
+            const arg_root = argument + outer_scope.symbols
             const arg_first = outer_scope.slot_first[arg_root]
             const arg_end = outer_scope.slot_first[arg_root + 1]
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                     const arg_idx = row_scope.arg_first + slot_u32
                     const arg_dest: u64? = match {
                         arg_idx < row_scope.arg_end =>
-                            integers.widen(arg_idx - row_scope.sym_base),
+                            (arg_idx - row_scope.sym_base),
                         _ => null
                     }
                     const cached = match {

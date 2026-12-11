@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { native_function, source_function } from "./const"
 
@@ -26,10 +25,8 @@ export default function (in: Input): Output {
                 state.parts = state.parts
                     .push(
                         bytes.encodeU64sLe([
-                            integers.widen(
-                                in.input_types[state.index]
-                            ),
-                            integers.widen(in.output_types[state.index])
+                            in.input_types[state.index],
+                            in.output_types[state.index]
                         ])
                     )[0]
                     .push(

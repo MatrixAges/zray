@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
                 current.root += 1
 
-                if (current.visits[integers.widen(id)] != Visit.Done) {
+                if (current.visits[id] != Visit.Done) {
                     current.stack = current.stack.push(id)[0]
                     current.indices = current.indices.push(0)[0]
                     current.aliases = current.aliases.push(false)[0]
@@ -72,13 +72,13 @@ export default function (in: Input): Output {
                         id: table.types[index],
                         products: false
                     }) => false,
-                    _ => current.definitions.kinds[integers.widen(symbol)] ==
+                    _ => current.definitions.kinds[symbol] ==
                         Definition.Value
                 }
 
                 const dependency: u32? = match {
                     aliased && defined =>
-                        current.definitions.values[integers.widen(symbol)],
+                        current.definitions.values[symbol],
                     _ => next
                 }
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                     current.indices = current.indices.pop()[0]
                     current.aliases = current.aliases.pop()[0]
                 } else {
-                    const status = current.visits[integers.widen(dependency)]
+                    const status = current.visits[dependency]
 
                     if (status == Visit.Active) {
                         current.valid = false

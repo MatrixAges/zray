@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.count,
         next: state => {
             const first = state.index * request_stride
-            const id = integers.widen(in.base) + state.index
+            const id = in.base + state.index
 
             state.tags = state.tags.push(ExpressionsKind.Conditional)[0]
             state.offsets = state.offsets.push(integers.narrow(state.index))[0]
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const end = integers.widen(in.base) + in.count
+    const end = in.base + in.count
 
     return {
         nodes: built.pick(
@@ -54,6 +54,6 @@ export default function (in: Input): Output {
         ),
         arms: initial.arms,
         root: built.root,
-        valid: end <= integers.widen(max_u32)
+        valid: end <= max_u32
     }
 }

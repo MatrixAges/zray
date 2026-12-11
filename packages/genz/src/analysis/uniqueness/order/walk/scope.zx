@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             first: push({
                 action: Action.Operand,
                 first,
-                second: table.extra[integers.widen(table.lhs[index])],
+                second: table.extra[table.lhs[index]],
                 role: Role.flow
             })
         })
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         integers.widen((table.lhs[index] + 1)) + integers.widen(second)
 
     const symbol = decodeOptional(table.extra[position])
-    const value = table.extra[position + integers.widen(count)]
+    const value = table.extra[position + count]
 
     const define_frame: Frame? = match {
         symbol == null => null,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binding from "@/ast/body/binding"
 import address from "@/ast/context/address"
 import { operand_prefix } from "@/ast/context/const"
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
     const aggregate = category == Operation.Object || category == Operation.Tuple
     const provenance_field = isInput(mode) || isView(mode)
     const has_origin = source.origins[node].length != 0
-    const unboxed = source.unboxed[integers.widen(source.plan.types[node])]
+    const unboxed = source.unboxed[source.plan.types[node]]
 
     const uses_origin = match {
         !has_origin => false,
@@ -76,8 +74,8 @@ export default function (in: Input): Output {
 
     const kind = match {
         current_batch =>
-            value.state.expressions.tags[integers.widen(value.id - base)],
-        published != null => published.tags[integers.widen(value.id)],
+            value.state.expressions.tags[value.id - base],
+        published != null => published.tags[value.id],
         _ => ExpressionsKind.UndefinedValue
     }
 

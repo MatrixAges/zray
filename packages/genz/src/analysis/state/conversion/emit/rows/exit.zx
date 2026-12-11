@@ -40,13 +40,11 @@ export default function (in: Input): Output {
 
     const converted = match {
         copied => in.state
-            .nodes[integers.widen(
-                in.source.plan
-                    .children[
-                        in.source.plan.first[in.node] +
-                            in.source.plan.count[in.node] - 1
-                    ]
-            )].result,
+            .nodes[in.source.plan
+                .children[
+                    in.source.plan.first[in.node] +
+                        in.source.plan.count[in.node] - 1
+                ]].result,
         _ => child
     }
 

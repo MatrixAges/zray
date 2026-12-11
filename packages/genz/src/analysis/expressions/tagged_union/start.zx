@@ -43,13 +43,13 @@ export default function (in: Input): Output {
         const payload_ir = decodeOptional(expressions.rhs[row])
 
         const name_index =
-            integers.widen(types.first[integers.widen(type_id)]) + variant
+            types.first[type_id] + variant
 
         const variant_name = bytes.fromText(types.field_names[name_index])
 
         const payload_type: u32? = match {
             payload_ir == null => null,
-            _ => expressions.types[integers.widen(payload_ir)]
+            _ => expressions.types[payload_ir]
         }
 
         const cursor = {
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
     const fallback = decodeOptional(expressions.extra[offset + 1])
 
     const subject_type =
-        integers.widen(expressions.types[integers.widen(subject_ir)])
+        integers.widen(expressions.types[subject_ir])
 
     const variant_first = integers.widen(types.first[subject_type])
 

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     if (
         in.region == 0 ||
-            in.regions.depth[integers.widen(in.region)] == 0
+            in.regions.depth[in.region] == 0
     ) {
         return {
             arm_pool: in.arm_pool,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         superseded: false,
         kept: 0,
         shallow_pos: 0,
-        shallow_depth: in.regions.depth[integers.widen(in.region)] + 1
+        shallow_depth: in.regions.depth[in.region] + 1
     }, {
         while: state => !state.superseded && state.index < state.count,
         next: state => {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                 ancestor: existing,
                 descendant: state.region
             })) {
-                const depth = state.regions.depth[integers.widen(existing)]
+                const depth = state.regions.depth[existing]
 
                 if (state.kept == 0 || depth < state.shallow_depth) {
                     state.shallow_pos = state.index
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const at_limit = scan.kept >= integers.widen(in.limit)
+    const at_limit = scan.kept >= in.limit
     const drop_pos = at_limit ? scan.shallow_pos : count
     const next_first = integers.narrow(in.arm_pool.length)
 

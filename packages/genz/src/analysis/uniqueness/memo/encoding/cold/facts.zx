@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { word_radix } from "../const"
 import {
@@ -52,8 +51,8 @@ export default function (in: Input): Output {
             const index = state.index
             const row = match {
                 index == own_row => own,
-                trailing => rows[integers.widen(callees[index])],
-                _ => rows[integers.widen(callees[index - 1])]
+                trailing => rows[callees[index]],
+                _ => rows[callees[index - 1]]
             }
 
             const hash = bytes.hash(row)

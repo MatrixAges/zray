@@ -32,8 +32,8 @@ export default function (in: Input): Output {
         }
     )
 
-    const arm_pos = match {
-        selection => integers.widen(source.control.selection_first[index]) + cursor,
+    const arm_pos: u64 = match {
+        selection => source.control.selection_first[index] + cursor,
         kind == arm_match =>
             integers.widen(source.expressions.lhs[index]) + 2 + cursor + count,
         _ =>

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import literal from "@/analysis/expressions/evaluate/literal_kind"
@@ -16,7 +15,7 @@ export default function independent(in: Input): Output {
     const kind = in.table.kinds[in.id]
 
     if (kind == ExpressionKind.Reference) {
-        return integers.widen(in.table.lhs[in.id]) != in.symbol
+        return in.table.lhs[in.id] != in.symbol
     }
 
     if (literal(kind)) {
@@ -45,7 +44,7 @@ export default function independent(in: Input): Output {
             } else {
                 state.valid = independent({
                     ...in,
-                    id: integers.widen(selected)
+                    id: selected
                 })
                 state.index += 1
             }

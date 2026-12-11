@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
@@ -27,9 +26,7 @@ export default function (in: Input): Output {
                 ExpressionKind.Call => true,
                 ExpressionKind.ListUpdate => true,
                 ExpressionKind.ListOperation => match decodeCollectionKind(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[row]
-                    )]
+                    expressions.extra[expressions.lhs[row]]
                 ) {
                     CollectionKind.Slice => false,
                     CollectionKind.MapGet => false,
@@ -38,9 +35,7 @@ export default function (in: Input): Output {
                     _ => true
                 },
                 ExpressionKind.Transform => match decodeTransformKind(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[row]
-                    )]
+                    expressions.extra[expressions.lhs[row]]
                 ) {
                     TransformKind.Map => true,
                     TransformKind.Filter => true,
@@ -73,9 +68,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Transform) {
                 const transform_kind = decodeTransformKind(
                     state.expressions
-                        .extra[integers.widen(
-                            state.expressions.lhs[state.row]
-                        )]
+                        .extra[state.expressions.lhs[state.row]]
                 )
 
                 if (
@@ -87,9 +80,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.ListOperation) {
                 const op_kind = decodeCollectionKind(
                     state.expressions
-                        .extra[integers.widen(
-                            state.expressions.lhs[state.row]
-                        )]
+                        .extra[state.expressions.lhs[state.row]]
                 )
 
                 const eligible = match op_kind {

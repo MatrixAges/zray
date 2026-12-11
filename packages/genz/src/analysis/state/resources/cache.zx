@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
         _ => types.views
     }
 
-    const cached = rows[integers.widen(id)]
+    const cached = rows[id]
 
     if (cached == max_u32) {
         return host.materializeType(frame, id, stored)

@@ -31,12 +31,12 @@ export default function (in: Input): Output {
 
     const type_id = expressions.types[node]
 
-    const owner = in.body.layout.unwrapped[integers.widen(type_id)]
-    const offsets = in.body.layout.offsets[integers.widen(owner)]
+    const owner = in.body.layout.unwrapped[type_id]
+    const offsets = in.body.layout.offsets[owner]
 
     if (
         offsets.length == 0 ||
-            in.slot >= in.body.counts[integers.widen(type_id)]
+            in.slot >= in.body.counts[type_id]
     ) {
         return null
     }
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     if (
         in.slot < selected.offset || in.slot >= selected.offset +
-            in.body.counts[integers.widen(selected.type_id)]
+            in.body.counts[selected.type_id]
     ) {
         return null
     }

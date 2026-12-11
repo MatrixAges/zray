@@ -16,8 +16,8 @@ export type Output = Update
 
 export default function (in: Input): Output {
     const expressions = in.buffer.table
-    const target = expressions.rhs[integers.widen(in.id)]
-    const source_type = expressions.types[integers.widen(target)]
+    const target = expressions.rhs[in.id]
+    const source_type = expressions.types[target]
     const source_index = integers.widen(source_type)
     const elements = in.ast.elements
     const chosen = elements.active && elements.selected[source_index]
@@ -40,17 +40,11 @@ export default function (in: Input): Output {
         target,
         index:
             expressions
-            .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    in.id
-                )]
-            )],
+            .extra[expressions.lhs[in.id]],
         value:
             expressions
             .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    in.id
-                )]
+                expressions.lhs[in.id]
             ) + 1],
         buffer: {
             ...in.buffer,

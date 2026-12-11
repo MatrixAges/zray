@@ -27,13 +27,13 @@ export default function (in: Input): Output {
     const selected = in.source.selected[index]
 
     const child_kind = match target {
-        Kind.List => kind(types.kinds[integers.widen(first)]),
+        Kind.List => kind(types.kinds[first]),
         _ => Kind.Scalar
     }
 
     const selected_product =
         (child_kind == Kind.Object || child_kind == Kind.Tuple) &&
-        in.source.selected[integers.widen(first)]
+        in.source.selected[first]
 
     const inline_child = selected_product || child_kind == Kind.TaggedUnion
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         hasInlineList({
             keys: in.source.keys,
             index,
-            child: integers.widen(first)
+            child: first
         })
 
     const decision: Decision = {

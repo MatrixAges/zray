@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     })
 
     const body = integers.narrow(
-        integers.widen(in.state.source.bases.statement_base) +
+        in.state.source.bases.statement_base +
             type_node.state.statements.tags.length
     )
 
@@ -56,12 +56,12 @@ export default function (in: Input): Output {
         table: in.state.declarations,
         value: {
             base: integers.narrow(
-                integers.widen(in.state.source.declaration_base) +
+                in.state.source.declaration_base +
                     in.state.declarations.tags.length
             ),
             name: bytes.fromText(allocator_name),
             parameters_start: integers.narrow(
-                integers.widen(in.state.source.bases.field_base) +
+                in.state.source.bases.field_base +
                     in.state.fields.name.length
             ),
             parameters_count: 1,

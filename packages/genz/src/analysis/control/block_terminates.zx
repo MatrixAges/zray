@@ -25,7 +25,7 @@ export default function blockTerminates(in: Input): Output {
         return false
     }
 
-    const index = integers.widen(control.block_first[block]) + count - 1
+    const index = control.block_first[block] + count - 1
     const kind = control.statement_kinds[index]
     const payload = integers.widen(control.statement_payloads[index])
 
@@ -52,7 +52,7 @@ export default function blockTerminates(in: Input): Output {
     }
 
     const start = integers.widen(control.selection_first[payload])
-    const end = start + integers.widen(control.selection_count[payload])
+    const end = start + control.selection_count[payload]
 
     return loop({
         index: start,

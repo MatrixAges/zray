@@ -6,7 +6,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const row = integers.widen(in.id)
-    const callee = in.expressions.extra[integers.widen(in.expressions.lhs[row])]
+    const callee = in.expressions.extra[in.expressions.lhs[row]]
 
-    return in.value_functions[integers.widen(callee)]
+    return in.value_functions[callee]
 }

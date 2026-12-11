@@ -28,11 +28,11 @@ export default function (in: Input): Output {
         element_symbol,
         element_name: match {
             in.kind == TransformKind.Filter =>
-                in.ast.names[integers.widen(element_symbol)],
+                in.ast.names[element_symbol],
             _ => []
         },
         accumulator: match {
-            reduced => in.ast.names[integers.widen(in.parameters[0])],
+            reduced => in.ast.names[in.parameters[0]],
             _ => []
         }
     }

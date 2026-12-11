@@ -27,53 +27,41 @@ export default function (in: Input): Output {
         return match {
             symbol == in.input.parameter => true,
             symbol == in.input.condition_parameter => true,
-            in.binding != max_u32 => in.states[integers.widen(in.binding)],
+            in.binding != max_u32 => in.states[in.binding],
             _ => false
         }
     }
 
     if (kind == ExpressionKind.Scope) {
         return in
-            .states[integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    )]
-            )]
+            .states[in.input.expressions
+                .extra[in.input.expressions.lhs[in.index]]]
     }
 
     if (kind == ExpressionKind.Conditional) {
         return in
-            .states[integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    )]
-            )] &&
+            .states[in.input.expressions
+                .extra[in.input.expressions.lhs[in.index]]] &&
             in
-            .states[integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]
-            )]
+            .states[in.input.expressions
+                .extra[integers.widen(
+                    in.input.expressions.lhs[in.index]
+                ) + 1]]
     }
 
     if (kind == ExpressionKind.Match) {
         return in
-            .states[integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]
-            )] && all({
-                safe: in.states,
-                values: in.input.expressions.extra,
-                first:
-                    integers.widen(in.input.expressions.lhs[in.index]) + 2 +
-                    integers.widen(in.input.expressions.rhs[in.index]),
-                count: integers.widen(in.input.expressions.rhs[in.index])
-            })
+            .states[in.input.expressions
+                .extra[integers.widen(
+                    in.input.expressions.lhs[in.index]
+                ) + 1]] && all({
+                    safe: in.states,
+                    values: in.input.expressions.extra,
+                    first:
+                        integers.widen(in.input.expressions.lhs[in.index]) + 2 +
+                        in.input.expressions.rhs[in.index],
+                    count: in.input.expressions.rhs[in.index]
+                })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
@@ -85,7 +73,7 @@ export default function (in: Input): Output {
                     ) + 1]
             )
 
-        const base = fallback == null || in.states[integers.widen(fallback)]
+        const base = fallback == null || in.states[fallback]
 
         return base && all({
             safe: in.states,
@@ -93,9 +81,7 @@ export default function (in: Input): Output {
             first:
                 integers.widen(in.input.expressions.lhs[in.index]) + 2 +
                 2 * integers.widen(in.input.expressions.rhs[in.index]),
-            count: integers.widen(
-                in.input.expressions.rhs[in.index]
-            )
+            count: in.input.expressions.rhs[in.index]
         })
     }
 
@@ -118,15 +104,11 @@ export default function (in: Input): Output {
         while: current => !current.found && current.index < current.end,
         next: current => {
             if (
-                integers.widen(
-                    current.table.extra[current.index]
-                ) == current.field
+                current.table.extra[current.index] == current.field
             ) {
                 current.found = true
                 current.preserved = current
-                    .values[integers.widen(
-                        current.table.extra[current.index + count]
-                    )]
+                    .values[current.table.extra[current.index + count]]
             }
 
             current.index += 1

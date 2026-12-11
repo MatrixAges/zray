@@ -52,9 +52,9 @@ export default function (in: Input): Output {
         return {
             complex: false,
             has_alias: true,
-            alias_sym: integers.widen(sym),
+            alias_sym: sym,
             has_expr: true,
-            expr_id: integers.widen(val)
+            expr_id: val
         }
     }
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     }
 
     if (val != null) {
-        const k = expressions.kinds[integers.widen(val)]
+        const k = expressions.kinds[val]
         const is_destr = sk == StatementKind.Destructure
         const cap = is_destr && k == ExpressionKind.Capture
 
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                 has_alias: false,
                 alias_sym: 0,
                 has_expr: true,
-                expr_id: integers.widen(val)
+                expr_id: val
             }
         }
     }

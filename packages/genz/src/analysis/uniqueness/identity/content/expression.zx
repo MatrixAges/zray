@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import payloadBytes from "core/ir/fingerprint/payload"
 import text from "core/ir/fingerprint/text"
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
     return bytes.join(
         bytes.fromText(""),
         [
-            bytes.encodeU64Le(integers.widen(expressions.types[in.index])),
+            bytes.encodeU64Le(expressions.types[in.index]),
             text(tag(kind)),
             tail
         ]

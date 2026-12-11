@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -11,7 +10,7 @@ export type Input = PlanInput.Omit("cached")
 export type Output = Operation
 
 export default function (in: Input): Output {
-    return match kind(in.types.kinds[integers.widen(in.root)]) {
+    return match kind(in.types.kinds[in.root]) {
         Kind.Optional => Operation.Optional,
         Kind.Object => Operation.Object,
         Kind.Tuple => Operation.Tuple,

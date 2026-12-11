@@ -29,8 +29,8 @@ export default function (in: Input): Output {
 
     const regions = in.query.regions
     const times = in.query.nodes.time
-    const left_time = times[integers.widen(sites.top[left])]
-    const right_time = times[integers.widen(sites.top[right])]
+    const left_time = times[sites.top[left]]
+    const right_time = times[sites.top[right]]
 
     if (apart({
         regions,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         while: current => !current.found && current.index < left_count,
         next: current => {
             const left_arm =
-                sites.arm_regions[left_first + integers.widen(current.index)]
+                sites.arm_regions[current.index + left_first]
 
             current.found = loop({
                 index: zero,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 next: other => {
                     const right_arm =
                         sites.arm_regions[
-                            right_first + integers.widen(other.index)
+                            other.index + right_first
                         ]
 
                     other.found = apart({

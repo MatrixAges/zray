@@ -54,12 +54,10 @@ export default function (in: Input): Output {
                     current.position == 0 ? current.first : current.second,
                 current.kind == kind_object =>
                     current.types
-                    .field_types[integers.widen(
-                        current.first
-                    ) + current.position],
+                    .field_types[current.first + current.position],
                 _ =>
                     current.types
-                    .children[integers.widen(current.first) +
+                    .children[current.first +
                         current.position],
             }
 

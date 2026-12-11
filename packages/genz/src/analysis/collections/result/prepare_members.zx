@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
 
@@ -15,7 +13,7 @@ export default function (in: Input): Output {
     const type_id = source.types.children[first + in.row]
 
     const represented = query({
-        value: source.queries[integers.widen(type_id)],
+        value: source.queries[type_id],
         property: Property.Represented
     })
 

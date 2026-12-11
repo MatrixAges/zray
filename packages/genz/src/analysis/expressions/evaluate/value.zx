@@ -103,11 +103,7 @@ export default function (in: Input): Output {
     const value_function = match kind {
         ExpressionKind.Call =>
             in
-            .value_functions[integers.widen(
-                expressions.extra[integers.widen(
-                    expressions.lhs[row]
-                )]
-            )],
+            .value_functions[expressions.extra[expressions.lhs[row]]],
         _ => false
     }
 

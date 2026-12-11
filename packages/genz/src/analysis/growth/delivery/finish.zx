@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import type { Finish as Input, Output } from "./model"
@@ -11,7 +10,7 @@ export default function (in: Input): Output {
     return {
         result,
         fields,
-        start: integers.widen(in.statement_base) + result.statements.tags.length,
+        start: in.statement_base + result.statements.tags.length,
         count: result.body.tags.length,
         uses_allocator: in.uses_allocator || result.uses_allocator
     }

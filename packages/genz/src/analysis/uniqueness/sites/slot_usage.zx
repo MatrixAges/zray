@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Role } from "../order/model"
 import consumes from "./consumes"
 import contested from "./contested"
@@ -29,8 +27,8 @@ export default function (in: Input): Output {
             const left = site.index
             const left_role = sites.role[left]
             const in_range =
-                in.slot >= integers.widen(sites.lo[left]) &&
-                in.slot < integers.widen(sites.hi[left])
+                in.slot >= sites.lo[left] &&
+                in.slot < sites.hi[left]
             const candidate = left_role != Role.observe && in_range
 
             if (
@@ -43,9 +41,7 @@ export default function (in: Input): Output {
                     })
             ) {
                 const repeated =
-                    in.query.nodes.repeated[integers.widen(
-                        sites.top[left]
-                    )] != in.home
+                    in.query.nodes.repeated[sites.top[left]] != in.home
 
                 if (repeated) {
                     site.state = Usage.Shared

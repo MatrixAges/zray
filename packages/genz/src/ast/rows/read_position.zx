@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 export type Input = [u8[][], u64]
 
@@ -11,7 +10,7 @@ export default function (in: Input): Output {
     const position = positions[slot]
 
     return match position.length {
-        4 => integers.widen(bytes.readU32Native(position, 0)),
+        4 => bytes.readU32Native(position, 0),
         _ => bytes.readU64Native(position, 0)
     }
 }

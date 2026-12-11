@@ -15,19 +15,15 @@ export default function (in: Input): Output {
 
     const callee =
         expressions
-        .extra[integers.widen(
-            expressions.lhs[integers.widen(
-                in.point.node
-            )]
-        )]
+        .extra[expressions.lhs[in.point.node]]
 
     const self = callee == in.context.function_index
     const own = in.context.tracking ? in.state.reached : in.context.own
-    const values = self ? own : in.context.held[integers.widen(callee)]
+    const values = self ? own : in.context.held[callee]
 
     const out_values = match {
         self => in.context.own_out,
-        _ => in.context.out_held[integers.widen(callee)]
+        _ => in.context.out_held[callee]
     }
 
     const in_count = values.length
@@ -83,13 +79,11 @@ export default function (in: Input): Output {
     const argument =
         expressions
         .extra[integers.widen(
-            expressions.lhs[integers.widen(
-                in.point.node
-            )]
+            expressions.lhs[in.point.node]
         ) + 1]
 
     const call_type = expressions.types[payload]
-    const arg_type = expressions.types[integers.widen(argument)]
+    const arg_type = expressions.types[argument]
     const call_type_idx = integers.widen(call_type)
     const arg_type_idx = integers.widen(arg_type)
 

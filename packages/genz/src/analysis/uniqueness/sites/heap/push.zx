@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     heap: u32[],
     finish: u32[],
@@ -11,7 +9,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const start_pos = in.heap.length
     const pushed = in.heap.push(in.node)[0]
-    const node_key = in.finish[integers.widen(in.node)]
+    const node_key = in.finish[in.node]
 
     return loop({
         heap: pushed,
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
         next: state => {
             const parent = (state.pos - 1) / 2
             const parent_node = state.heap[parent]
-            const parent_key = state.finish[integers.widen(parent_node)]
+            const parent_key = state.finish[parent_node]
 
             const less =
                 state.node_key < parent_key ||

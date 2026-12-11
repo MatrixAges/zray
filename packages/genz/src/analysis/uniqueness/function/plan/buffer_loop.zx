@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const expressions = in.source.context.body.expressions
     const node = integers.widen(in.node)
     const type_id = expressions.types[node]
-    const target = kind(in.source.types.kinds[integers.widen(type_id)])
+    const target = kind(in.source.types.kinds[type_id])
 
     const valid_target = target != Kind.Object && target != Kind.Tuple
 
@@ -41,12 +41,8 @@ export default function (in: Input): Output {
 
     return loop(result_initial, {
         while: state => state.valid &&
-            state.slot < integers.widen(
-                result_scope.source.context.body
-                    .counts[integers.widen(
-                        result_scope.type_id
-                    )]
-            ),
+            state.slot < (result_scope.source.context.body
+                .counts[result_scope.type_id]),
         next: state => {
 
             const list = listType({
@@ -56,19 +52,15 @@ export default function (in: Input): Output {
                 slot: integers.narrow(state.slot)
             })
 
-            const child = result_scope.source.types.first[integers.widen(list)]
+            const child = result_scope.source.types.first[list]
             const bare = result_scope.source.context.body.layout
-                .unwrapped[integers.widen(
-                    child
-                )]
+                .unwrapped[child]
 
             const target =
-                kind(result_scope.source.types.kinds[integers.widen(bare)])
+                kind(result_scope.source.types.kinds[bare])
 
             state.valid =
-                result_scope.source.context.body.counts[integers.widen(
-                    child
-                )] == 0
+                result_scope.source.context.body.counts[child] == 0
             state.product = state.product || target == Kind.Object || target == Kind.Tuple
             state.slot += 1
         },

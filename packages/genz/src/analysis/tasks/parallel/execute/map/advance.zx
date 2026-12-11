@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     if (cursor.is_literal) {
         return {
             cursor: updated,
-            map_type_id: cursor.count > 0 ? expr_types[integers.widen(in.id)] : null
+            map_type_id: cursor.count > 0 ? expr_types[in.id] : null
         }
     }
 
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     }
 
     const target_type = match {
-        needs_elem => integers.widen(expr_types[integers.widen(cursor.target_id)]),
+        needs_elem => integers.widen(expr_types[cursor.target_id]),
         _ => 0
     }
 

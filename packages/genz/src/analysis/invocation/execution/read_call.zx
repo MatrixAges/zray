@@ -11,23 +11,17 @@ export type Input = {
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const first = integers.widen((expressions.lhs[integers.widen(in.id)] + 2))
-    const count = integers.widen(expressions.rhs[integers.widen(in.id)])
+    const first = integers.widen((expressions.lhs[in.id] + 2))
+    const count = integers.widen(expressions.rhs[in.id])
 
     return {
         function:
             expressions
-            .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    in.id
-                )]
-            )],
+            .extra[expressions.lhs[in.id]],
         operand:
             expressions
             .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    in.id
-                )]
+                expressions.lhs[in.id]
             ) + 1],
         mapping: borrowU32Range(expressions.extra, first, count)
     }

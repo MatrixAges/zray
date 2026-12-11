@@ -24,12 +24,12 @@ export default function (in: Input): Output {
 
     if (
         end_slot <= first_slot ||
-            in.slot_offset >= integers.widen(end_slot - first_slot)
+            in.slot_offset >= end_slot - first_slot
     ) {
         return false
     }
 
-    const bit = integers.widen(first_slot - in.plan.slot_first[0]) + in.slot_offset
+    const bit = (first_slot - in.plan.slot_first[0]) + in.slot_offset
     const word = bit / 64
 
     if (word >= in.plan.transfers.length) {

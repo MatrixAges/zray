@@ -25,13 +25,13 @@ export default function (in: Input): Output {
     const first = body.facts.usage.slot_first
     const symbols = body.symbols
     const slots = first[first.length - 1] - first[symbols]
-    const transfers = empty(integers.widen(slots))
+    const transfers = empty(slots)
 
     const rep_body_ok = precomputeBodies({
         body,
         needed,
         repeated: in.repeated,
-        slots: integers.widen(slots)
+        slots: slots
     })
 
     const loop_initial = {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
             if (
                 !loop_scope.needed[state.node] ||
-                    state.slot >= integers.widen(end - base)
+                    state.slot >= end - base
             ) {
                 state.node += 1
                 state.slot = 0
@@ -71,9 +71,7 @@ export default function (in: Input): Output {
                     slot: integers.narrow(state.slot),
                     check_body: true
                 })) {
-                    const bit = integers.widen(
-                        base - loop_scope.first[loop_scope.symbols]
-                    ) + state.slot
+                    const bit = (base - loop_scope.first[loop_scope.symbols]) + state.slot
                     const word = bit / bits_per_word
 
                     state.transfers[word] = integers.orBits(

@@ -29,7 +29,7 @@ export default function trace(in: Input): Output {
     const lhs = expressions.lhs[node]
     const rhs = expressions.rhs[node]
     const type_id = expressions.types[node]
-    const type_kind = typeKind(in.source.kinds[integers.widen(type_id)])
+    const type_kind = typeKind(in.source.kinds[type_id])
 
     const is_collection =
         type_kind == Kind.List || type_kind == Kind.Map || type_kind == Kind.Set
@@ -67,9 +67,7 @@ export default function trace(in: Input): Output {
                 ...nested,
                 node: match kind {
                     ExpressionKind.Scope =>
-                        expressions.extra[integers.widen(
-                            lhs
-                        )],
+                        expressions.extra[lhs],
                     _ => lhs
                 }
             }
@@ -104,7 +102,7 @@ export default function trace(in: Input): Output {
             working,
             index: 0
         }, {
-            while: state => state.index < integers.widen(count),
+            while: state => state.index < count,
             next: state => {
                 const selected = aggregateChild({
                     body: state.working.context.body,

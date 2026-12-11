@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
     const name = memberName({
         names: members.field_names,
-        first: members.type_first[integers.widen(target_type)],
+        first: members.type_first[target_type],
         position: index,
         tuple
     })
@@ -101,8 +101,8 @@ export default function (in: Input): Output {
     const route = selectResult({
         storage: projection.storage,
         type_id,
-        target: projection.queries[integers.widen(target_type)],
-        result: projection.queries[integers.widen(type_id)],
+        target: projection.queries[target_type],
+        result: projection.queries[type_id],
         active: projection.active,
         raw,
         field: true

@@ -49,9 +49,7 @@ export default function (in: Input): Output {
     if (
         expressions.kinds[push_id] != ExpressionKind.ListOperation ||
             decodeCollectionKind(
-                expressions.extra[integers.widen(
-                    expressions.lhs[push_id]
-                )]
+                expressions.extra[expressions.lhs[push_id]]
             ) != CollectionKind.Push
     ) {
         return null
@@ -67,10 +65,8 @@ export default function (in: Input): Output {
 
     return {
         callback:
-            expressions.extra[integers.widen(
-                (
-                    expressions.lhs[push_id] + 2
-                )
+            expressions.extra[(
+                expressions.lhs[push_id] + 2
             )],
         parameter
     }

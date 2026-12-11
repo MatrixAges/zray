@@ -23,9 +23,7 @@ export default function (in: Input): Output {
                 state.values = state.values.push({
                     owner,
                     initial:
-                        expressions.extra[integers.widen(
-                            expressions.lhs[node]
-                        )],
+                        expressions.extra[expressions.lhs[node]],
                     body:
                         expressions
                         .extra[integers.widen(
@@ -45,9 +43,7 @@ export default function (in: Input): Output {
             } else if (
                 expressions.kinds[node] == ExpressionKind.Transform &&
                     decodeTransformKind(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[node]
-                        )]
+                        expressions.extra[expressions.lhs[node]]
                     ) == TransformKind.Reduce
             ) {
                 const initial =
@@ -68,10 +64,8 @@ export default function (in: Input): Output {
                                 expressions.lhs[node]
                             ) + 2],
                         parameter: expressions
-                            .extra[integers.widen(
-                                (
-                                    expressions.lhs[node] + 4
-                                )
+                            .extra[(
+                                expressions.lhs[node] + 4
                             )],
                         condition: null
                     })[0]

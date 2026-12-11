@@ -14,7 +14,7 @@ export type Output = u8[]?
 
 export default function (in: Input): Output {
     const declarations = in.source.declarations
-    const row = integers.widen(in.source.first) + in.position
+    const row = in.source.first + in.position
 
     if (declarations.tags[row] != DeclarationsKind.Constant) {
         return null
@@ -44,5 +44,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return expressions.string[integers.widen(expressions.offsets[argument])]
+    return expressions.string[expressions.offsets[argument]]
 }

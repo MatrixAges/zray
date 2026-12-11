@@ -37,9 +37,7 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.Call) {
                     const callee =
                         integers.widen(
-                            in.values.extra[integers.widen(
-                                in.values.lhs[row]
-                            )]
+                            in.values.extra[in.values.lhs[row]]
                         )
 
                     if (in.function_modes[callee] == StoreMode.transaction) {

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const payload = in.frame.f
     const index = in.frame.n
-    const last = index + 1 == integers.widen(control.selection_count[payload])
+    const last = index + 1 == control.selection_count[payload]
 
     const exhaustive = control.selection_exhaustive
 
@@ -47,9 +47,7 @@ export default function (in: Input): Output {
 
     const value =
         control
-        .case_values[integers.widen(
-            control.selection_first[payload]
-        ) + index]
+        .case_values[control.selection_first[payload] + index]
 
     const target = value == null ? 0 : integers.widen(value)
 

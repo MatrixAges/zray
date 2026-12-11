@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             hi: expressions.rhs[idx]
         })
 
-        if (offset < integers.widen(expressions.rhs[target])) {
+        if (offset < expressions.rhs[target]) {
             return true
         }
     }
@@ -84,42 +84,29 @@ export default function (in: Input): Output {
             decodeBinaryOperator(expressions.rhs[idx]) == BinaryOperator.Subtract =>
             match {
                 expressions
-                    .kinds[integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[idx]
-                        )]
-                    )] == ExpressionKind.Length &&
+                    .kinds[expressions.extra[expressions.lhs[idx]]] ==
+                    ExpressionKind.Length &&
                     expressions
-                    .kinds[integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[idx]
-                        ) + 1]
-                    )] == ExpressionKind.Integer &&
+                    .kinds[expressions.extra[integers.widen(
+                        expressions.lhs[idx]
+                    ) + 1]] == ExpressionKind.Integer &&
                     decodeU64({
                         lo: expressions
-                            .lhs[integers.widen(
-                                expressions
-                                    .extra[integers.widen(
-                                        expressions.lhs[idx]
-                                    ) + 1]
-                            )],
+                            .lhs[expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[idx]
+                                ) + 1]],
                         hi: expressions
-                            .rhs[integers.widen(
-                                expressions
-                                    .extra[integers.widen(
-                                        expressions.lhs[idx]
-                                    ) + 1]
-                            )]
+                            .rhs[expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[idx]
+                                ) + 1]]
                     }) == 1 => resolveKey({
                         expressions,
                         aliases,
                         id: expressions
-                            .lhs[integers.widen(
-                                expressions
-                                    .extra[integers.widen(
-                                        expressions.lhs[idx]
-                                    )]
-                            )]
+                            .lhs[expressions
+                                .extra[expressions.lhs[idx]]]
                     }),
                 _ => {
                     valid: false,

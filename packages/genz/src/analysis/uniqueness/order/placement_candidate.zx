@@ -61,12 +61,10 @@ export default function (in: Input): Output {
         ExpressionKind.Call => type_id != scalar_void && callEligible([
             externals,
             pure,
-            expressions.extra[integers.widen(expressions.lhs[row])]
+            expressions.extra[expressions.lhs[row]]
         ]),
         ExpressionKind.Transform => match decodeTransformKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[row]
-            )]
+            expressions.extra[expressions.lhs[row]]
         ) {
             TransformKind.Map => true,
             TransformKind.Filter => true,
@@ -74,9 +72,7 @@ export default function (in: Input): Output {
         },
         ExpressionKind.ListOperation =>
             repetition != max_u32 && match decodeCollectionKind(
-                expressions.extra[integers.widen(
-                    expressions.lhs[row]
-                )]
+                expressions.extra[expressions.lhs[row]]
             ) {
                 CollectionKind.Push => true,
                 CollectionKind.Append => true,
@@ -92,11 +88,7 @@ export default function (in: Input): Output {
             expressions.rhs[row] == 1 =>
                 expressions
                 .kinds[
-                    integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[row]
-                        )]
-                    )
+                    expressions.extra[expressions.lhs[row]]
                 ] != ExpressionKind.String,
             _ => false
         },
@@ -107,8 +99,8 @@ export default function (in: Input): Output {
                 type_id,
                 types,
                 items: expressions.extra,
-                first_item: integers.widen(expressions.lhs[row]),
-                item_count: integers.widen(expressions.rhs[row]),
+                first_item: expressions.lhs[row],
+                item_count: expressions.rhs[row],
                 kinds: expressions.kinds
             })
         },

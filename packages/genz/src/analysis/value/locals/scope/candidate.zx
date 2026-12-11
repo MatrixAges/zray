@@ -21,12 +21,12 @@ export default function (in: Input): Output {
     const symbol = integers.widen(in.symbol)
     const type_id = source.symbol_types[symbol]
     const index = integers.widen(type_id)
-    const result = source.expressions.types[integers.widen(scope.result)]
+    const result = source.expressions.types[scope.result]
     const snapshot = flags.local_root && type_id == result
     const target = kind(source.types.kinds[index])
     const object = target == Kind.Object
     const borrowed_tuple = in.borrow && target == Kind.Tuple
-    const value_kind = source.expressions.kinds[integers.widen(in.value)]
+    const value_kind = source.expressions.kinds[in.value]
 
     const fresh_scalar = source.scalar && !source.tasks &&
         value_kind == ExpressionKind.Object

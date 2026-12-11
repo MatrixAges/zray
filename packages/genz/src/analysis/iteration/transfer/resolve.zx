@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { materializeType, StoredType } from "lowering_host"
 
 import type { Execute as Input } from "./execute_model"
@@ -10,7 +9,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const kind = materializeType(in.frame, in.type_id, StoredType.Type)
-    const item = in.types.first[integers.widen(in.type_id)]
+    const item = in.types.first[in.type_id]
 
     return {
         kind,

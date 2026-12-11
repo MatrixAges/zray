@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import retainRenewals from "../../renewals/retain"
 import retainVectors from "../../retain/vectors"
 import readPlan from "../record/read_plan"
@@ -40,11 +38,11 @@ export default function (in: Input): Output {
                 const replaced = in.changed[body]
                 const row = match {
                     replaced => in.replacement_rows[state.replacement],
-                    _ => in.order[integers.widen(start)]
+                    _ => in.order[start]
                 }
                 const source = readPlan({
                     source: replaced ? in.replacements : in.recorded,
-                    row: integers.widen(row)
+                    row: row
                 })
 
                 const vectors = retainVectors(source.omit("renewals"))

@@ -59,9 +59,7 @@ export default function (in: Input): Output {
             )[0],
             struct_type_start: nullable.struct_type_start.push(
                 integers.narrow(
-                    integers.widen(
-                        source.field_base
-                    ) + nullable.field_count
+                    source.field_base + nullable.field_count
                 )
             )[0],
             struct_type_len: nullable.struct_type_len.push(field_total)[0],
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
                 view: in.view,
                 start: in.start
             })[0],
-            field_count: nullable.field_count + integers.widen(field_total)
+            field_count: nullable.field_count + field_total
         }
     }
 
@@ -78,8 +76,8 @@ export default function (in: Input): Output {
 
     const items = tuple({
         children: source.types.children,
-        first: integers.widen(first),
-        count: integers.widen(second),
+        first: first,
+        count: second,
         values: optional.values,
         views: optional.views,
         view: in.view,

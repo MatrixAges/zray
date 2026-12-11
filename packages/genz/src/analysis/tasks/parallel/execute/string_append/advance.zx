@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }
 
     const prev_scalar = match {
-        receipt != null => types_first[integers.widen(expr_types[prev_item])],
+        receipt != null => types_first[expr_types[prev_item]],
         _ => 0
     }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             const item_id = extra[first + s.pos]
             const item_idx = integers.widen(item_id)
             const empty_str = kinds[item_idx] == ExpressionKind.String &&
-                strings[integers.widen(lhs[item_idx])].length == 0
+                strings[lhs[item_idx]].length == 0
 
             if (empty_str) {
                 s.pos += 1

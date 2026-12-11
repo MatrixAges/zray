@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             fields: fields.concat(
                 [
                     in.digests[first],
-                    in.digests[integers.widen(types.second[in.index])]
+                    in.digests[types.second[in.index]]
                 ]
             )[0],
             digests: in.digests,
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
         fields: base_fields,
         digests: in.digests,
         index: first,
-        end: first + integers.widen(types.second[in.index]),
+        end: first + types.second[in.index],
         has_forward: false
     }, {
         while: current => current.index < current.end,

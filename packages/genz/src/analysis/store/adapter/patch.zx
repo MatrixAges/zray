@@ -63,9 +63,7 @@ export default function (in: Input): Output {
                 ])
             })
 
-            const slot = first + integers.widen(
-                in.state.source.mapping[current.index]
-            )
+            const slot = first + in.state.source.mapping[current.index]
 
             current.context = value.state
             current.fields.value[slot] = value.id
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
         state: type_node.state,
         type_expr: type_node.id,
         first: integers.narrow(
-            integers.widen(in.state.source.bases.field_base) + first
+            in.state.source.bases.field_base + first
         ),
         count: integers.narrow(in.state.source.store_count)
     })

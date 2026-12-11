@@ -38,9 +38,7 @@ export default function (in: Input): Output {
                 s.pos -= 1
                 s.frames = s.frames.push({
                     kind: FrameKind.Expr,
-                    a: integers.widen(
-                        s.control.parallel_values[s.start + s.pos]
-                    ),
+                    a: s.control.parallel_values[s.start + s.pos],
                     b: 0,
                     c: 0,
                     flag: false,
@@ -57,9 +55,9 @@ export default function (in: Input): Output {
         const yes = integers.widen(control.branch_yes[payload])
         const no = integers.widen(control.branch_no[payload])
         const y_first = integers.widen(control.block_first[yes])
-        const y_end = y_first + integers.widen(control.block_count[yes])
+        const y_end = y_first + control.block_count[yes]
         const n_first = integers.widen(control.block_first[no])
-        const n_end = n_first + integers.widen(control.block_count[no])
+        const n_end = n_first + control.block_count[no]
         const early_exit = control.block_count[no] == 0 && returns[yes]
 
         const cp: Frame = {
@@ -84,7 +82,7 @@ export default function (in: Input): Output {
 
         const no_cond: Frame = {
             kind: FrameKind.AddCondFacts,
-            a: integers.widen(cond),
+            a: cond,
             b: 1,
             c: 0,
             flag: false,
@@ -104,7 +102,7 @@ export default function (in: Input): Output {
 
         const yes_cond: Frame = {
             kind: FrameKind.AddCondFacts,
-            a: integers.widen(cond),
+            a: cond,
             b: 0,
             c: 0,
             flag: false,
@@ -114,7 +112,7 @@ export default function (in: Input): Output {
 
         const eval_cond: Frame = {
             kind: FrameKind.Expr,
-            a: integers.widen(cond),
+            a: cond,
             b: 0,
             c: 0,
             flag: false,
@@ -162,7 +160,7 @@ export default function (in: Input): Output {
                 const item = s.start + s.pos
                 const body = integers.widen(s.control.case_bodies[item])
                 const b_first = integers.widen(s.control.block_first[body])
-                const b_end = b_first + integers.widen(s.control.block_count[body])
+                const b_end = b_first + s.control.block_count[body]
                 const val = s.control.case_values[item]
 
                 if (b_first < b_end) {
@@ -180,7 +178,7 @@ export default function (in: Input): Output {
                 if (val != null) {
                     s.frames = s.frames.push({
                         kind: FrameKind.Expr,
-                        a: integers.widen(val),
+                        a: val,
                         b: 0,
                         c: 0,
                         flag: false,
@@ -194,7 +192,7 @@ export default function (in: Input): Output {
 
         return cases.push({
             kind: FrameKind.Expr,
-            a: integers.widen(control.selection_subjects[payload]),
+            a: control.selection_subjects[payload],
             b: 0,
             c: 0,
             flag: false,

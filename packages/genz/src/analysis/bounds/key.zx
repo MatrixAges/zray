@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    const sym = walked.expressions.lhs[integers.widen(walked.cur)]
+    const sym = walked.expressions.lhs[walked.cur]
 
     const resolved = loop({
         aliases: in.aliases,
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         return base
     }
 
-    const total = integers.widenByte(base.field_depth) + walked.depth
+    const total = base.field_depth + walked.depth
 
     if (total > 2) {
         return empty

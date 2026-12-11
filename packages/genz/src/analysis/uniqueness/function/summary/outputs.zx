@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         while: state => state.index < outer_scope.results.length,
         next: state => {
             const node = outer_scope.results[state.index]
-            const node_root = outer_scope.symbols + integers.widen(node)
+            const node_root = node + outer_scope.symbols
             const node_first = outer_scope.slot_first[node_root]
             const node_end = outer_scope.slot_first[node_root + 1]
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                         const node_idx = row_scope.node_first + slot_u32
                         const node_dest: u64? = match {
                             node_idx < row_scope.node_end =>
-                                integers.widen(node_idx - row_scope.sym_base),
+                                (node_idx - row_scope.sym_base),
                             _ => null
                         }
                         const cached = match {

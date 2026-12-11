@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import carriedValue from "./carried_value"
 import complete from "./complete"
 import meet from "./meet"
@@ -46,7 +44,7 @@ export default function visit(in: Input): Output {
         _ => carriedValue({
             carried: in.environment.carried,
             owner: dependency.carried_node,
-            slot: integers.widen(request.slot)
+            slot: request.slot
         })
     }
 
@@ -59,14 +57,10 @@ export default function visit(in: Input): Output {
 
     const child = match {
         dependency.iteration_owner == null => dependency.child_node,
-        expressions.rhs[integers.widen(dependency.iteration_owner)] != 0 => null,
+        expressions.rhs[dependency.iteration_owner] != 0 => null,
         _ =>
             expressions
-            .extra[integers.widen(
-                expressions.lhs[integers.widen(
-                    dependency.iteration_owner
-                )]
-            )]
+            .extra[expressions.lhs[dependency.iteration_owner]]
     }
 
     const first: Output = match {

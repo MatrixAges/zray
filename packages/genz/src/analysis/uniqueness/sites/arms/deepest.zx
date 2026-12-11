@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     return loop({
         best: first_arm,
-        best_depth: in.regions.depth[integers.widen(first_arm)],
+        best_depth: in.regions.depth[first_arm],
         index: 1,
         base,
         count: integers.widen(in.count),
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         while: state => state.index < state.count,
         next: state => {
             const candidate = state.pool[state.base + state.index]
-            const c_depth = state.regions.depth[integers.widen(candidate)]
+            const c_depth = state.regions.depth[candidate]
 
             if (c_depth > state.best_depth) {
                 state.best = candidate

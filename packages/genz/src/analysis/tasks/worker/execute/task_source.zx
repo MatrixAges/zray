@@ -35,18 +35,18 @@ export default function (in: Input): Output {
 
     const errors = memory.borrowStringRange(
         in.types.names,
-        integers.widen(in.types.first[error_type]),
-        integers.widen(in.types.second[error_type])
+        in.types.first[error_type],
+        in.types.second[error_type]
     )
 
     return {
         ...in.omit("task", "expressions", "types"),
         captures: memory.borrowU32Range(
             in.expressions.extra,
-            integers.widen((in.expressions.lhs[id] + 1)),
-            integers.widen(in.expressions.rhs[id])
+            (in.expressions.lhs[id] + 1),
+            in.expressions.rhs[id]
         ),
-        body_expr: in.expressions.extra[integers.widen(in.expressions.lhs[id])],
+        body_expr: in.expressions.extra[in.expressions.lhs[id]],
         result_type: in.types.first[task_type],
         errors: errors.map(name => bytes.fromText(name))[0]
     }

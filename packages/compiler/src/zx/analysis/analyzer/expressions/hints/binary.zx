@@ -4,6 +4,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import payload from "../../types/payload"
 import classify from "../operators/classify"
 import decode from "../operators/decode"
+import untypedNumber from "../operators/untyped_number"
 import known from "./known"
 import literal from "./literal"
 
@@ -55,6 +56,17 @@ export default function (in: Input): Output {
     })
 
     if (right != null) {
+        const integer_right = right >= 2 && right <= 7
+
+        if (
+            integer_right && !untypedNumber({
+                tree,
+                node: node.first
+            })
+        ) {
+            return null
+        }
+
         return right
     }
 

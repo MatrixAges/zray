@@ -36,18 +36,16 @@ export default function (in: Input): Output {
             safe,
             values: in.table.extra,
             first: offset,
-            count: integers.widen(in.table.rhs[in.index])
+            count: in.table.rhs[in.index]
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        return safe[integers.widen(
-            in.table.extra[offset + 1]
-        )] && all({
+        return safe[in.table.extra[offset + 1]] && all({
             safe,
             values: in.table.extra,
             first: offset + 2,
-            count: integers.widen(in.table.rhs[in.index])
+            count: in.table.rhs[in.index]
         })
     }
 
@@ -56,9 +54,7 @@ export default function (in: Input): Output {
             integers.widen(in.table.extra[offset])
 
         return callee < in.allowed.length && in.allowed[callee] &&
-            safe[integers.widen(
-                in.table.extra[offset + 1]
-            )]
+            safe[in.table.extra[offset + 1]]
     }
 
     if (kind == ExpressionKind.Transform) {
@@ -85,7 +81,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        return initial == null || safe[integers.widen(initial)]
+        return initial == null || safe[initial]
     }
 
     if (kind == ExpressionKind.Scope) {
@@ -94,12 +90,10 @@ export default function (in: Input): Output {
             values: in.table.extra,
             first:
                 offset + 1 +
-                integers.widen(in.table.rhs[in.index]),
-            count: integers.widen(in.table.rhs[in.index])
+                in.table.rhs[in.index],
+            count: in.table.rhs[in.index]
         }) &&
-            safe[integers.widen(
-                in.table.extra[offset]
-            )]
+            safe[in.table.extra[offset]]
     }
 
     if (kind == ExpressionKind.Object) {
@@ -107,22 +101,18 @@ export default function (in: Input): Output {
             safe,
             values: in.table.extra,
             first:
-                integers.widen(
-                    (
-                        in.table.lhs[in.index] + 1 + 2 * in.table.rhs[in.index]
-                    )
+                (
+                    in.table.lhs[in.index] + 1 + 2 * in.table.rhs[in.index]
                 ),
             count:
-                integers.widen(
-                    in.table.extra[offset]
-                )
+                in.table.extra[offset]
         }) && all({
             safe,
             values: in.table.extra,
             first:
                 offset + 1 +
-                integers.widen(in.table.rhs[in.index]),
-            count: integers.widen(in.table.rhs[in.index])
+                in.table.rhs[in.index],
+            count: in.table.rhs[in.index]
         })
     }
 
@@ -135,11 +125,9 @@ export default function (in: Input): Output {
         const first = offset + 2
         const count = integers.widen(in.table.rhs[in.index])
 
-        const ok_subject = safe[integers.widen(
-            in.table.extra[offset]
-        )]
+        const ok_subject = safe[in.table.extra[offset]]
 
-        const ok_fallback = fallback == null || safe[integers.widen(fallback)]
+        const ok_fallback = fallback == null || safe[fallback]
 
         return ok_subject && ok_fallback && loop({
             table: in.table,
@@ -151,9 +139,7 @@ export default function (in: Input): Output {
             while: row => row.valid && row.index < row.end,
             next: row => {
                 row.valid = row
-                    .safe[integers.widen(
-                        row.table.extra[row.index + 2 * count]
-                    )]
+                    .safe[row.table.extra[row.index + 2 * count]]
                 row.index += 1
             },
             return: state => state.valid
@@ -163,7 +149,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const value = decodeOptional(in.table.rhs[in.index])
 
-        return value == null || safe[integers.widen(value)]
+        return value == null || safe[value]
     }
 
     return match kind {
@@ -187,42 +173,24 @@ export default function (in: Input): Output {
             safe[offset],
         ExpressionKind.Index =>
             safe[offset] &&
-            safe[integers.widen(in.table.rhs[in.index])],
+            safe[in.table.rhs[in.index]],
         ExpressionKind.ListUpdate =>
-            safe[integers.widen(in.table.rhs[in.index])] &&
-            safe[integers.widen(
-                in.table.extra[offset]
-            )] &&
-            safe[integers.widen(
-                in.table.extra[offset + 1]
-            )],
+            safe[in.table.rhs[in.index]] &&
+            safe[in.table.extra[offset]] &&
+            safe[in.table.extra[offset + 1]],
         ExpressionKind.Unary =>
             safe[offset],
         ExpressionKind.Binary =>
-            safe[integers.widen(
-                in.table.extra[offset]
-            )] &&
-            safe[integers.widen(
-                in.table.extra[offset + 1]
-            )],
+            safe[in.table.extra[offset]] &&
+            safe[in.table.extra[offset + 1]],
         ExpressionKind.Conditional =>
-            safe[integers.widen(in.table.rhs[in.index])] &&
-            safe[integers.widen(
-                in.table.extra[offset]
-            )] &&
-            safe[integers.widen(
-                in.table.extra[offset + 1]
-            )],
+            safe[in.table.rhs[in.index]] &&
+            safe[in.table.extra[offset]] &&
+            safe[in.table.extra[offset + 1]],
         ExpressionKind.Iteration =>
-            safe[integers.widen(
-                in.table.extra[offset]
-            )] &&
-            safe[integers.widen(
-                in.table.extra[offset + 4]
-            )] &&
-            safe[integers.widen(
-                in.table.extra[offset + 5]
-            )],
+            safe[in.table.extra[offset]] &&
+            safe[in.table.extra[offset + 4]] &&
+            safe[in.table.extra[offset + 5]],
         ExpressionKind.Match => selection({
             table: in.table,
             safe,

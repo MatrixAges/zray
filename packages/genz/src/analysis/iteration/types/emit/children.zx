@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { State as Input } from "./model"
 
 export type Output = u32[]
@@ -18,9 +16,7 @@ export default function (in: Input): Output {
         next: state => {
             state.values =
                 state.values.push(
-                    in.values[integers.widen(
-                        plan.children[state.index]
-                    )]
+                    in.values[plan.children[state.index]]
                 )[0]
             state.index += 1
         },

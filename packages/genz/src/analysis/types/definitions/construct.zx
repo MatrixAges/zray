@@ -45,14 +45,14 @@ export default function (in: Input): Output {
             }
 
             const end =
-                integers.widen(current.source.base) + current.tags.length + count
+                current.source.base + current.tags.length + count
 
-            if (end > integers.widen(max_u32)) {
+            if (end > max_u32) {
                 current.valid = false
             } else {
                 const start =
                     integers.narrow(
-                        integers.widen(current.source.base) + current.tags.length
+                        current.source.base + current.tags.length
                     )
                 const value = match {
                     (named && target == Kind.NativeReference) || map_or_set =>
@@ -172,9 +172,7 @@ export default function (in: Input): Output {
                             )
                         )[0],
                         optional_type: current.optional_type.push(
-                            current.values[integers.widen(
-                                first
-                            )]
+                            current.values[first]
                         )[0]
                     }
                 } else if (target == Kind.List) {
@@ -187,9 +185,7 @@ export default function (in: Input): Output {
                             )
                         )[0],
                         const_slice: current.const_slice.push(
-                            current.values[integers.widen(
-                                first
-                            )]
+                            current.values[first]
                         )[0]
                     }
                 } else if (target == Kind.Map || target == Kind.Set) {

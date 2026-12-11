@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import text from "core/ir/fingerprint/text"
 import { Ownership } from "core/symbol_table/model"
 
@@ -32,9 +31,7 @@ export default function (in: Input): Output {
                     state.parts.push(text(in.symbols.names[state.index]))[0]
                 state.parts = state.parts.push(
                     bytes.encodeU64sLe([
-                        integers.widen(
-                            in.symbols.types[state.index]
-                        ),
+                        in.symbols.types[state.index],
                         ownership
                     ])
                 )[0]

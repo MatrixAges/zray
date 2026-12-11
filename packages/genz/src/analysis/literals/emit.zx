@@ -75,18 +75,18 @@ export default function (in: Input): Output {
             builtin_arguments: [[
                 in.type_expr,
                 integers.narrow(
-                    integers.widen(in.base) + negated.tags.length - 1
+                    in.base + negated.tags.length - 1
                 )
             ]]
         },
         _ => negated
     }
 
-    const end = integers.widen(in.base) + cast.tags.length
+    const end = in.base + cast.tags.length
 
     return {
         nodes: cast,
         root: integers.narrow(end - 1),
-        valid: literal.valid && end <= integers.widen(max_u32)
+        valid: literal.valid && end <= max_u32
     }
 }

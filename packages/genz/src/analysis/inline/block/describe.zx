@@ -55,16 +55,14 @@ export default function (in: Input): Output {
                     table: current.table,
                     symbol:
                         integers.narrow(
-                            integers.widen(
-                                source.constant_symbols[payload]
-                            ) + current.offset
+                            source.constant_symbols[payload] + current.offset
                         ),
                     value: integers.narrow(list[values])
                 })
             } else if (code == 2) {
                 const shifted = symbols({
                     symbols: source.parallel_symbols,
-                    first: integers.widen(source.parallel_first[payload]),
+                    first: source.parallel_first[payload],
                     count,
                     offset: current.offset
                 })
@@ -99,13 +97,9 @@ export default function (in: Input): Output {
                     symbols: symbols({
                         symbols: source.destructure_symbols,
                         first:
-                            integers.widen(
-                                source.destructure_first[payload]
-                            ),
+                            source.destructure_first[payload],
                         count:
-                            integers.widen(
-                                source.destructure_count[payload]
-                            ),
+                            source.destructure_count[payload],
                         offset: current.offset
                     })
                 })

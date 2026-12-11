@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.ListUpdate) {
         return {
             target: table.rhs[row],
-            index: table.extra[integers.widen(table.lhs[row])],
+            index: table.extra[table.lhs[row]],
             value: table.extra[integers.widen(table.lhs[row]) + 1]
         }
     }
@@ -47,9 +47,7 @@ export default function (in: Input): Output {
 
     if (
         decodeCollectionKind(
-            table.extra[integers.widen(
-                table.lhs[append]
-            )]
+            table.extra[table.lhs[append]]
         ) != CollectionKind.Push
     ) {
         return null
@@ -58,8 +56,6 @@ export default function (in: Input): Output {
     return {
         target: table.extra[integers.widen(table.lhs[append]) + 1],
         value:
-            table.extra[integers.widen(
-                (table.lhs[append] + 2)
-            )]
+            table.extra[(table.lhs[append] + 2)]
     }
 }

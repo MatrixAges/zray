@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const first = in.fields.name.length
     const type_id = plan.types[in.index]
-    const names = integers.widen(in.source.types.first[integers.widen(type_id)])
+    const names = integers.widen(in.source.types.first[type_id])
 
     const fields = loop({
         values: in.fields,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         kind: ExpressionsKind.StructType,
         value: 0,
         children: [],
-        first: integers.widen(in.source.field_base) + first,
+        first: in.source.field_base + first,
         count: values.length
     })
 }

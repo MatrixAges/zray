@@ -26,16 +26,10 @@ export default function (in: Input): Output {
             mode: Mode.Object,
             operands: borrowU32Range(
                 expressions.extra,
-                integers.widen(
-                    (
-                        expressions.lhs[row] + 1 + 2 * expressions.rhs[row]
-                    )
+                (
+                    expressions.lhs[row] + 1 + 2 * expressions.rhs[row]
                 ),
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[row]
-                    )]
-                )
+                expressions.extra[expressions.lhs[row]]
             ),
             fields: borrowU32Range(expressions.extra, first + count, count),
             field_indices:
@@ -48,8 +42,8 @@ export default function (in: Input): Output {
         mode: kind == ExpressionKind.List ? Mode.List : Mode.Tuple,
         operands: borrowU32Range(
             expressions.extra,
-            integers.widen(expressions.lhs[row]),
-            integers.widen(expressions.rhs[row])
+            expressions.lhs[row],
+            expressions.rhs[row]
         ),
         fields: null,
         field_indices: []

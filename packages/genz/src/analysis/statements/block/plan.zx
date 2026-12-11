@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             }
 
             const expression = match {
-                stores && node != null => values.kinds[integers.widen(node)],
+                stores && node != null => values.kinds[node],
                 _ => ExpressionKind.Unit
             }
 
@@ -53,12 +53,12 @@ export default function (in: Input): Output {
             const begin = stores && !state.previous_store && store_candidate
             const type_id: u32? = match {
                 statement == StatementKind.Constant && node != null =>
-                    values.types[integers.widen(node)],
+                    values.types[node],
                 _ => null
             }
 
             const task = type_id != null &&
-                values.type_kinds[integers.widen(type_id)] == kind_task
+                values.type_kinds[type_id] == kind_task
 
             const tail = statement == StatementKind.Result &&
                 state.index + 1 == in.count

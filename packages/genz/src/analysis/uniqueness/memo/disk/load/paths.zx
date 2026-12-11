@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import memory from "memory"
 
 import { word_width } from "../../encoding/const"
@@ -12,7 +11,7 @@ export type Output = u32[][]
 export default function (in: Input): Output {
     const { source, start } = in
 
-    const rows = memory.borrowU8Range(source, start, integers.widen(in.count))
+    const rows = memory.borrowU8Range(source, start, in.count)
     const empty: u32[] = []
     const paths = rows.map(row => empty)[0]
 

@@ -55,9 +55,7 @@ export default function (in: Input): Output {
 
     const text = match kind {
         ExpressionKind.String =>
-            bytes.fromText(source.strings[integers.widen(
-                source.lhs[index]
-            )]),
+            bytes.fromText(source.strings[source.lhs[index]]),
         ExpressionKind.EnumValue => bytes.fromText(
             enum_names[
                 integers.widen(

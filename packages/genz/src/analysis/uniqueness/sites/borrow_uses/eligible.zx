@@ -25,9 +25,7 @@ export default function (in: Input): Output {
     }
 
     const callee =
-        integers.widen(expressions.extra[integers.widen(
-            expressions.lhs[parent]
-        )])
+        integers.widen(expressions.extra[expressions.lhs[parent]])
 
     const effects = input.source.effects
 
@@ -35,8 +33,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widenSigned(site.lo) + site.delta
-    const end = integers.widenSigned(site.hi) + site.delta
+    const first = site.lo + site.delta
+    const end = site.hi + site.delta
     const limit = integers.widenSigned(effects.limit[callee])
 
     if (first < 0 || end > limit) {

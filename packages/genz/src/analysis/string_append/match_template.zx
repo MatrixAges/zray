@@ -59,9 +59,7 @@ export default function (in: Input): Output {
             const item = integers.widen(in.expressions.extra[first + state.pos])
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[integers.widen(
-                    in.expressions.lhs[item]
-                )].length == 0
+                in.expressions.strings[in.expressions.lhs[item]].length == 0
 
             if (empty_str) {
                 state.pos += 1
@@ -107,9 +105,7 @@ export default function (in: Input): Output {
             const item = integers.widen(in.expressions.extra[first + state.pos])
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[integers.widen(
-                    in.expressions.lhs[item]
-                )].length == 0
+                in.expressions.strings[in.expressions.lhs[item]].length == 0
 
             if (!empty_str) {
                 const t_id = integers.widen(in.expressions.types[item])

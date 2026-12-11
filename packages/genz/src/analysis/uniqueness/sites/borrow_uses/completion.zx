@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             } else if (observes(selected)) {
                 if (
                     source.nodes.finish[id] >
-                        source.nodes.finish[integers.widen(state.latest)]
+                        source.nodes.finish[state.latest]
                 ) {
                     state.latest = boundary
                 }
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
 
                 state.latest = match {
                     resolved == max_u32 => max_u32,
-                    source.nodes.finish[integers.widen(resolved)] >
-                        source.nodes.finish[integers.widen(state.latest)] =>
+                    source.nodes.finish[resolved] >
+                        source.nodes.finish[state.latest] =>
                         resolved,
                     _ => state.latest
                 }

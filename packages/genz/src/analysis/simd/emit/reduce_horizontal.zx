@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     })
 
     const body_start = integers.narrow(
-        integers.widen(in.source.statement_base) + in.vector.tags.length
+        in.source.statement_base + in.vector.tags.length
     )
 
     const guard = forLoop({
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
     })
 
     const guard_start = integers.narrow(
-        integers.widen(body_start) + body.table.tags.length
+        body_start + body.table.tags.length
     )
 
     const main = branch({

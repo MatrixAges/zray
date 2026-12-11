@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import exportName from "core/native_module_table/export_name"
 import key from "core/native_module_table/key"
 
@@ -48,12 +47,8 @@ export default function (in: Input): Output {
             if (ext != null && key({
                 modules: current.source.modules,
                 index:
-                    integers.widen(
-                        current.source.functions.external
-                            .modules[integers.widen(
-                                ext
-                            )]
-                    )
+                    current.source.functions.external
+                    .modules[ext]
             }) == current.key) {
                 current.names = current.names.push(exportName({
                     functions: current.source.functions,

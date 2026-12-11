@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
@@ -65,7 +64,7 @@ export default function (in: Input): Output {
                         Operation.Buffer => match {
                             active_children != null => host.materializeType(
                                 frame,
-                                active_children[integers.widen(id)],
+                                active_children[id],
                                 StoredType.ActiveIterationType
                             ),
                             _ => host.materializeType(

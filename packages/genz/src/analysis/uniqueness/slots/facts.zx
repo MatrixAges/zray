@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             const first = integers.widen(current.types.first[current.index])
 
             if (target == Kind.Scalar) {
-                current.texts[current.index] = first == integers.widen(type_id_string)
+                current.texts[current.index] = first == type_id_string
             } else if (target == Kind.Task) {
                 current.texts[current.index] = current.texts[first]
             } else if (target == Kind.List || target == Kind.Set) {
@@ -51,9 +51,7 @@ export default function (in: Input): Output {
                         _ => current.types.children
                     },
                     first,
-                    count: integers.widen(
-                        current.types.second[current.index]
-                    )
+                    count: current.types.second[current.index]
                 })
 
                 current.counts[current.index] = total.count

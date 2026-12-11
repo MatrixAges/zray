@@ -50,12 +50,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const extra_pos = integers.widen(table.lhs[integers.widen(first)])
+    const extra_pos = integers.widen(table.lhs[first])
 
     if (event.action == Action.Iteration) {
         const cond_sym = integers.widen(table.extra[extra_pos + 1])
         const param_sym = integers.widen(table.extra[extra_pos + 2])
-        const post = table.rhs[integers.widen(first)] != 0
+        const post = table.rhs[first] != 0
 
         const tail = push({
             action: Action.Operand,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     }
 
     const bind_frame: Frame? = match {
-        table.rhs[integers.widen(first)] == 0 => null,
+        table.rhs[first] == 0 => null,
         _ => push({
             action: Action.BindLoop,
             first,

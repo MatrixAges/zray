@@ -31,9 +31,7 @@ export default function (in: Input): Output {
     }
 
     const returned = control
-        .results[integers.widen(
-            control.statement_payloads[in.first + in.count - 1]
-        )]
+        .results[control.statement_payloads[in.first + in.count - 1]]
 
     const binding =
         integers.widen(control.statement_payloads[in.first + in.count - 2])
@@ -43,8 +41,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        symbol: integers.widen(control.constant_symbols[binding]),
-        value: integers.widen(control.constant_values[binding]),
-        result: integers.widen(returned)
+        symbol: control.constant_symbols[binding],
+        value: control.constant_values[binding],
+        result: returned
     }
 }

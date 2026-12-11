@@ -8,7 +8,7 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const bucket = (integers.widen(in.owner) * 31 + integers.widen(in.slot)) % 64
+    const bucket = (integers.widen(in.owner) * 31 + in.slot) % 64
 
     return match bucket {
         0 => 1,

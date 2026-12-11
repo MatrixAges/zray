@@ -26,16 +26,16 @@ export default function (in: Input): Output {
         id: in.owner
     }, {
         while: state =>
-            kind(in.types.kinds[integers.widen(state.id)]) == Kind.Optional,
+            kind(in.types.kinds[state.id]) == Kind.Optional,
         next: state => {
-            state.id = in.types.first[integers.widen(state.id)]
+            state.id = in.types.first[state.id]
         },
         return: state => state.id
     })
 
     const row = integers.widen(owner)
     const first = integers.widen(in.types.first[row])
-    const index = first + integers.widen(in.index)
+    const index = first + in.index
     const object = kind(in.types.kinds[row]) == Kind.Object
 
     return {
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             object => bytes.fromText(in.types.field_names[index]),
             _ => integer({
                 output: [],
-                value: integers.widen(in.index)
+                value: in.index
             })
         },
         origin: origin({

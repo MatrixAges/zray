@@ -31,9 +31,7 @@ export default function (in: Input): Output {
 
     const callee =
         integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[call_node]
-            )]
+            expressions.extra[expressions.lhs[call_node]]
         )
 
     if (callee >= in.held.length || callee >= in.written.length) {
@@ -81,8 +79,8 @@ export default function (in: Input): Output {
     const out_count = integers.widen(in.counts[out_type])
 
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
-    const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
-    const csr_ok = base_ok && integers.widen(matrix[out_count]) == matrix.length
+    const base_ok = hdr_ok && matrix[0] == out_count + 1
+    const csr_ok = base_ok && matrix[out_count] == matrix.length
 
     if (!csr_ok) {
         return true
@@ -175,7 +173,7 @@ export default function (in: Input): Output {
                 const raw_slot =
                     entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
 
-                if (integers.widen(raw_slot) == scope.in_slot) {
+                if (raw_slot == scope.in_slot) {
                     state.found = true
                 } else {
                     state.p += 1

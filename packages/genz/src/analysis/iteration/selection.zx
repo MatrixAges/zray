@@ -17,12 +17,12 @@ export default function (in: Input): Output {
     const payload = in.payload
 
     const subject =
-        decodeOptional(in.table.extra[integers.widen(in.table.lhs[payload])])
+        decodeOptional(in.table.extra[in.table.lhs[payload]])
 
     const first = integers.widen((in.table.lhs[payload] + 2))
     const count = integers.widen(in.table.rhs[payload])
 
-    if (subject != null && !in.safe[integers.widen(subject)]) {
+    if (subject != null && !in.safe[subject]) {
         return false
     }
 
@@ -45,9 +45,7 @@ export default function (in: Input): Output {
     }
 
     return in
-        .safe[integers.widen(
-            in.table.extra[integers.widen(
-                in.table.lhs[payload]
-            ) + 1]
-        )]
+        .safe[in.table.extra[integers.widen(
+            in.table.lhs[payload]
+        ) + 1]]
 }

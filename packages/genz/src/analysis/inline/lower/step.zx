@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         return {
             ...made.state,
             depth: made.state.depth - 1,
-            stack: made.state.stack.push(integers.widen(made.id))[0]
+            stack: made.state.stack.push(made.id)[0]
         }
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     })
 
     const position = current.a - 1
-    const statement = integers.widen(control.block_first[current.id - 1]) + position
+    const statement = control.block_first[current.id - 1] + position
     const kind = control.statement_kinds[statement]
     const payload = integers.widen(control.statement_payloads[statement])
 
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
                 frame({
                     op: map,
                     mapping: current.mapping,
-                    id: integers.widen(value)
+                    id: value
                 })
             ])[0]
         }
@@ -104,9 +104,7 @@ export default function (in: Input): Output {
                 frame({
                     op: map,
                     mapping: current.mapping,
-                    id: integers.widen(
-                        control.constant_values[payload]
-                    )
+                    id: control.constant_values[payload]
                 })
             ])[0]
         }
@@ -123,9 +121,7 @@ export default function (in: Input): Output {
                 frame({
                     op: map,
                     mapping: current.mapping,
-                    id: integers.widen(
-                        control.evaluations[payload]
-                    )
+                    id: control.evaluations[payload]
                 })
             ])[0]
         }
@@ -142,9 +138,7 @@ export default function (in: Input): Output {
                 frame({
                     op: map,
                     mapping: current.mapping,
-                    id: integers.widen(
-                        control.destructure_values[payload]
-                    )
+                    id: control.destructure_values[payload]
                 })
             ])[0]
         }
@@ -161,9 +155,7 @@ export default function (in: Input): Output {
                 frame({
                     op: map,
                     mapping: current.mapping,
-                    id: integers.widen(
-                        control.branch_conditions[payload]
-                    )
+                    id: control.branch_conditions[payload]
                 })
             ])[0]
         }
@@ -179,9 +171,7 @@ export default function (in: Input): Output {
             frame({
                 op: map,
                 mapping: current.mapping,
-                id: integers.widen(
-                    control.selection_subjects[payload]
-                )
+                id: control.selection_subjects[payload]
             })
         ])[0]
     }

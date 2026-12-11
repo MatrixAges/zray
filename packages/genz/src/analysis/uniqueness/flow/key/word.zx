@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             while: state => state.index < word_width,
             next: state => {
                 const byte = integers.narrowByte(
-                    integers.widen(in.value) / state.divisor % byte_radix
+                    in.value / state.divisor % byte_radix
                 )
 
                 state.out = state.out.push(byte)[0]

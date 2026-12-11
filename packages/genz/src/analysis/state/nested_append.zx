@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Scope) {
                 state.value =
-                    expressions.extra[integers.widen(expressions.lhs[index])]
+                    expressions.extra[expressions.lhs[index]]
             } else if (kind == ExpressionKind.TupleField) {
                 const target = integers.widen(expressions.lhs[index])
                 if (
@@ -39,9 +39,7 @@ export default function (in: Input): Output {
                     const operation =
                         decodeCollectionKind(
                             expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[target]
-                                )]
+                                .extra[expressions.lhs[target]]
                         )
                     const is_push =
                         operation == CollectionKind.Push ||

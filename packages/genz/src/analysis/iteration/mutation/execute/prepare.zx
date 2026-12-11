@@ -43,9 +43,7 @@ export default function (in: Input): Output {
     if (!updating) {
         const operation =
             decodeCollectionKind(
-                expressions.extra[integers.widen(
-                    expressions.lhs[row]
-                )]
+                expressions.extra[expressions.lhs[row]]
             )
 
         const needs_bounds =
@@ -59,9 +57,7 @@ export default function (in: Input): Output {
     const op = match {
         updating => CollectionKind.Pop,
         _ => decodeCollectionKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[row]
-            )]
+            expressions.extra[expressions.lhs[row]]
         )
     }
 
@@ -74,11 +70,9 @@ export default function (in: Input): Output {
 
     if (cursor.target == null && mode != Mode.Pop) {
         const child = match mode {
-            Mode.Update => expressions.extra[integers.widen(expressions.lhs[row])],
-            _ => expressions.extra[integers.widen(
-                (
-                    expressions.lhs[row] + 2
-                )
+            Mode.Update => expressions.extra[expressions.lhs[row]],
+            _ => expressions.extra[(
+                expressions.lhs[row] + 2
             )]
         }
 
@@ -111,7 +105,7 @@ export default function (in: Input): Output {
         reference: 0
     }
 
-    const list_type = expressions.types[integers.widen(target_id)]
+    const list_type = expressions.types[target_id]
 
     const list_layout = lowerType([
         lower,
@@ -137,7 +131,7 @@ export default function (in: Input): Output {
             index: cursor.index ?? blank,
             value: mode == Mode.Pop ? blank : bound,
             detached: source.store_backed.length != 0 &&
-                source.store_backed[integers.widen(target_id)],
+                source.store_backed[target_id],
             list_layout,
             result_layout,
             bases: current

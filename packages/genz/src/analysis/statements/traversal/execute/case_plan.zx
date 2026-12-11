@@ -20,14 +20,12 @@ export default function (in: Input): Output {
         return {}
     }
 
-    const last = integers.widen(count) + 1 == integers.widen(
-        state.selection_counts[placement]
-    )
+    const last = integers.widen(count) + 1 == state.selection_counts[placement]
 
     const subject_ir = state.selection_subjects[placement]
 
     const subject_type =
-        integers.widen(context.expressions.types[integers.widen(subject_ir)])
+        integers.widen(context.expressions.types[subject_ir])
 
     const is_union = typeKind(context.types.kinds[subject_type]) == Kind.TaggedUnion
 

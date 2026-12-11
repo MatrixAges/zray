@@ -25,8 +25,8 @@ export default function (in: Input): Output {
 
     if (!source.selected && in.index == 0) {
         const outer_valid =
-            integers.widen(source.bases.statement_base) + tags.length <
-            integers.widen(max_u32)
+            source.bases.statement_base + tags.length <
+            max_u32
 
         if (!outer_valid) {
             return {
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     }
 
     const first = integers.narrow(
-        integers.widen(source.bases.statement_base) + tags.length
+        source.bases.statement_base + tags.length
     )
 
     const row = header({

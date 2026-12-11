@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
 import policy from "./public/policy"
@@ -24,8 +23,8 @@ export default function (in: Input): Output {
         tasks: in.tasks,
         enabled: in.enabled,
         type_only: false,
-        input_query: queries[integers.widen(in.source.input_type)],
-        output_query: queries[integers.widen(in.source.output_type)],
+        input_query: queries[in.source.input_type],
+        output_query: queries[in.source.output_type],
         output_kind: Kind.Scalar
     }).state
 }

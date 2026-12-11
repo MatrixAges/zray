@@ -152,7 +152,7 @@ export default function (in: Input): Output {
                 const body = expressions.extra[first + 2]
                 const child = match {
                     operation == TransformKind.Map =>
-                        expressions.types[integers.widen(body)],
+                        expressions.types[body],
                     _ => current.types.first[list]
                 }
                 const output_list = match {
@@ -213,7 +213,7 @@ export default function (in: Input): Output {
                 if (record) {
                     const first = integers.widen(expressions.lhs[current.index])
                     const end =
-                        first + integers.widen(expressions.rhs[current.index])
+                        first + expressions.rhs[current.index]
                     const reused = loop({
                         index: first,
                         found: false

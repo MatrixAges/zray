@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { word_width } from "../../encoding/const"
 
@@ -14,7 +13,7 @@ export type Input = {
 export default function (in: Input): Output {
     const count = bytes.readU32(in.source, in.start, true)
     const start = in.start + word_width
-    const end = start + integers.widen(count) * in.width
+    const end = start + count * in.width
 
     return {
         start,

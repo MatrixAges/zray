@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     pending: u32[],
     length: u64
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
         next: state => {
             const next = state.next
             const invalidate = next < in.pending.length &&
-                integers.widen(in.pending[next]) == state.partition
+                in.pending[next] == state.partition
 
             state.valid = state.valid.push(!invalidate)[0]
 

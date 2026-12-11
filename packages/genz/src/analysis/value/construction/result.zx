@@ -24,12 +24,8 @@ export default function (in: Input): Output {
             in.expressions.kinds[current.index] == ExpressionKind.Scope,
         next: current => {
             current.index =
-                integers.widen(
-                    in.expressions
-                        .extra[integers.widen(
-                            in.expressions.lhs[current.index]
-                        )]
-                )
+                in.expressions
+                .extra[in.expressions.lhs[current.index]]
         },
         return: current => in.expressions.kinds[current.index]
     })

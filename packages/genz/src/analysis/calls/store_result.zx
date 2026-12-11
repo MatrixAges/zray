@@ -13,7 +13,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { table, externals, payload } = in
 
-    const callee = integers.widen(table.extra[integers.widen(table.lhs[payload])])
+    const callee = integers.widen(table.extra[table.lhs[payload]])
 
     return table.rhs[payload] != 0 || externals[callee] != null
 }

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import call from "@/ast/expressions/call"
 import field from "@/ast/expressions/field"
@@ -22,7 +21,7 @@ export default function (in: Input): Output {
     const plan = in.source.plan
 
     const element = in
-        .values[integers.widen(plan.children[plan.first[in.index]])]
+        .values[plan.children[plan.first[in.index]]]
 
     const root = identifier({
         table: in.expressions,
@@ -116,7 +115,7 @@ export default function (in: Input): Output {
         kind: ExpressionsKind.StructType,
         value: 0,
         children: [],
-        first: integers.widen(in.source.field_base) + first,
+        first: in.source.field_base + first,
         count: fields.name.length - first
     })
 }

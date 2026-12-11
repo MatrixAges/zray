@@ -13,7 +13,7 @@ export type Output = u32?
 
 export default function (in: Input): Output {
     const table = in.table
-    const result = table.extra[integers.widen(table.lhs[in.payload])]
+    const result = table.extra[table.lhs[in.payload]]
     const count = table.rhs[in.payload]
 
     if (count == 0) {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index > 0,
         next: state => {
-            const row = first + integers.widen(state.index - 1)
+            const row = (state.index - 1) + first
             const symbol = decodeOptional(table.extra[row])
             const expr = integers.widen(state.value)
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 state.valid = false
             } else {
                 if (table.lhs[expr] == symbol) {
-                    state.value = table.extra[row + integers.widen(count)]
+                    state.value = table.extra[row + count]
                     state.index -= 1
                 } else {
                     state.valid = false

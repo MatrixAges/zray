@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     state.object = target == Kind.Object
                     state.pos = first
                     state.end =
-                        first + integers.widen(state.types.second[state.index])
+                        first + state.types.second[state.index]
                     state.found = false
                 } else {
                     const second = integers.widen(state.types.second[state.index])
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                         _ => cur.types.children[cur.pos]
                     }
 
-                    cur.found = cur.values[integers.widen(child)]
+                    cur.found = cur.values[child]
                     cur.pos += 1
                 } else {
                     if (cur.found) {
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
                         cur.object = target == Kind.Object
                         cur.pos = first
                         cur.end =
-                            first + integers.widen(cur.types.second[cur.index])
+                            first + cur.types.second[cur.index]
                         cur.found = false
                     } else {
                         const second = integers.widen(cur.types.second[cur.index])

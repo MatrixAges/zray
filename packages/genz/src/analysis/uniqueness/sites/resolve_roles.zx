@@ -32,14 +32,12 @@ export default function (in: Input): Output {
                 const callee =
                     integers.widen(
                         source.expressions
-                            .extra[integers.widen(
-                                source.expressions.lhs[parent]
-                            )]
+                            .extra[source.expressions.lhs[parent]]
                     )
 
                 const kind = source.effects.kind[callee]
-                const first = integers.widenSigned(site.lo) + site.delta
-                const end = integers.widenSigned(site.hi) + site.delta
+                const first = site.lo + site.delta
+                const end = site.hi + site.delta
                 const limit = integers.widenSigned(source.effects.limit[callee])
                 const known = first >= 0 && end <= limit
                 const root = source.symbols.length + parent

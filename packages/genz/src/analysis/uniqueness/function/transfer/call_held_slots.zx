@@ -35,10 +35,10 @@ export default function (in: Input): Output {
     if (callee < body.out_held.length) {
         const matrix = body.out_held[callee]
         const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
-        const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
+        const base_ok = hdr_ok && matrix[0] == out_count + 1
 
         const csr_ok =
-            base_ok && integers.widen(matrix[out_count]) == matrix.length
+            base_ok && matrix[out_count] == matrix.length
 
         if (csr_ok && slot < out_count) {
             const p_start = integers.widen(matrix[slot])

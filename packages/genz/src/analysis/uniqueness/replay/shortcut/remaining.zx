@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         const first = integers.widen(in.settled[body])
         const index = phase == Phase.Settled ? visit + 1 : first
 
-        if (index < integers.widen(in.settled[body + 1])) {
+        if (index < in.settled[body + 1]) {
             return {
                 body,
                 phase: Phase.Settled,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const first = integers.widen(in.demanded[body])
     const index = phase == Phase.Demanded ? visit + 1 : first
 
-    if (index < integers.widen(in.demanded[body + 1])) {
+    if (index < in.demanded[body + 1]) {
         return {
             body,
             phase: Phase.Demanded,
@@ -40,6 +40,6 @@ export default function (in: Input): Output {
     return {
         body,
         phase: Phase.Planned,
-        visit: integers.widen(in.planned[body])
+        visit: in.planned[body]
     }
 }

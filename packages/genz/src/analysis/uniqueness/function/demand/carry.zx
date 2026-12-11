@@ -26,9 +26,7 @@ export default function (in: Input): Output {
 
     const parameter = match {
         iteration => expressions.extra[integers.widen(expressions.lhs[owner]) + 2],
-        _ => expressions.extra[integers.widen(
-            (expressions.lhs[owner] + 4)
-        )]
+        _ => expressions.extra[(expressions.lhs[owner] + 4)]
     }
 
     const condition: u32? = match {
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
 
     const result = growth({
         entries: context.renewed,
-        key: owner * slot_stride + integers.widen(in.trace.request.slot),
+        key: owner * slot_stride + in.trace.request.slot,
         want
     })
 

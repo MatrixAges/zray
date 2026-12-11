@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         ExpressionsKind.Builtin
     ]
 
-    const end = integers.widen(in.base) + tags.length
+    const end = in.base + tags.length
 
     return {
         nodes: {
@@ -38,6 +38,6 @@ export default function (in: Input): Output {
             ]]
         },
         root: integers.narrow(end - 1),
-        valid: end <= integers.widen(max_u32)
+        valid: end <= max_u32
     }
 }

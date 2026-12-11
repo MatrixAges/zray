@@ -19,9 +19,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.base) + in.tags.length
+    const id = in.base + in.tags.length
 
-    if (id >= integers.widen(max_u32)) {
+    if (id >= max_u32) {
         return {
             tags: in.tags,
             offsets: in.offsets,

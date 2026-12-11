@@ -22,9 +22,7 @@ export default function (in: Input): Output {
     const kind_ok =
         kind == ExpressionKind.ListOperation &&
         match decodeCollectionKind(
-            in.expressions.extra[integers.widen(
-                in.expressions.lhs[in.index]
-            )]
+            in.expressions.extra[in.expressions.lhs[in.index]]
         ) {
             CollectionKind.Push => true,
             CollectionKind.Append => true,
@@ -40,10 +38,10 @@ export default function (in: Input): Output {
         _ => in.expressions.extra[integers.widen(in.expressions.lhs[in.index]) + 1]
     }
 
-    const list_type = in.expressions.types[integers.widen(target)]
+    const list_type = in.expressions.types[target]
 
     return represented({
         types: in.types,
-        id: in.types.first[integers.widen(list_type)]
+        id: in.types.first[list_type]
     })
 }

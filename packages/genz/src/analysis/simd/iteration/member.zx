@@ -13,10 +13,10 @@ export type Output = u32?
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    const count = integers.widen(expressions.rhs[integers.widen(in.subject)])
+    const count = integers.widen(expressions.rhs[in.subject])
 
     const first =
-        integers.widen((expressions.lhs[integers.widen(in.subject)] + 1))
+        integers.widen((expressions.lhs[in.subject] + 1))
 
     const absent: u32? = null
 

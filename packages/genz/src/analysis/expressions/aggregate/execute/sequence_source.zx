@@ -55,14 +55,14 @@ export type Output = Sequence
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const first = integers.widen(expressions.lhs[integers.widen(in.id)])
-    const count = integers.widen(expressions.rhs[integers.widen(in.id)])
+    const first = integers.widen(expressions.lhs[in.id])
+    const count = integers.widen(expressions.rhs[in.id])
 
     const selected = in.kind == ExpressionKind.Tuple &&
-        in.active && in.selected[integers.widen(in.type_id)]
+        in.active && in.selected[in.type_id]
 
     const unboxed = in.kind == ExpressionKind.Tuple &&
-        in.active && in.unboxed[integers.widen(in.type_id)]
+        in.active && in.unboxed[in.type_id]
 
     return {
         ...in.pick(

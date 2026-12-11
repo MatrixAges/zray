@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import memberName from "../../access/projection/read/name"
@@ -11,7 +10,13 @@ import requireRow from "../../expressions/require_row"
 import type { Cursor as Source } from "./model"
 
 export type Input =
-    Source.Pick("frame", "writer", "table", "members", "length_type") & {
+    Source.Pick(
+        "frame",
+        "writer",
+        "table",
+        "members",
+        "length_type"
+    ) & {
         kind: ExpressionKind,
         payload: u64,
         value: u32,
@@ -47,7 +52,7 @@ export default function (in: Input): Output {
         return {
             target: readList([
                 writer,
-                table.types[integers.widen(operand)],
+                table.types[operand],
                 value
             ]),
             child: table.rhs[payload]
@@ -60,7 +65,7 @@ export default function (in: Input): Output {
         const items =
             readList([
                 writer,
-                table.types[integers.widen(operand)],
+                table.types[operand],
                 value
             ])
 
@@ -76,11 +81,11 @@ export default function (in: Input): Output {
 
     const tuple = kind == ExpressionKind.TupleField
     const operand = table.lhs[payload]
-    const type_id = table.types[integers.widen(operand)]
+    const type_id = table.types[operand]
 
     const name = memberName({
         names: members.field_names,
-        first: members.first[integers.widen(type_id)],
+        first: members.first[type_id],
         position: table.rhs[payload],
         tuple
     })

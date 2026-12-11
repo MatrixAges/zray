@@ -1054,3 +1054,90 @@ test "redundant-widen: zero false positives on width-changing, unannotated, and 
         return error.TestUnexpectedRedundantWidenWarning;
     }
 }
+
+test "widening: preserves u64 captured in loop when added to parenthesized u32 arithmetic" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        "export type Input = {\n" ++
+        "    names: u64[],\n" ++
+        "    ids: u32[],\n" ++
+        "    base: u32,\n" ++
+        "    first: u64,\n" ++
+        "    limit: u32\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    offset: u64,\n" ++
+        "    row: u64,\n" ++
+        "    lit_sum: u32\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const names = in.names.length\n" ++
+        "    const first = in.first\n\n" ++
+        "    const res = loop({\n" ++
+        "        idx: 0,\n" ++
+        "        offset: 0,\n" ++
+        "        row: 0\n" ++
+        "    }, {\n" ++
+        "        while: s => s.idx < in.ids.length,\n" ++
+        "        next: s => {\n" ++
+        "            const id = in.ids[s.idx]\n" ++
+        "            s.offset = names + (id - in.base)\n" ++
+        "            s.row = first + (in.limit - 1)\n" ++
+        "            s.idx += 1\n" ++
+        "        },\n" ++
+        "        return: s => ({ offset: s.offset, row: s.row })\n" ++
+        "    })\n\n" ++
+        "    const lit_sum: u32 = 1 + in.base\n\n" ++
+        "    return {\n" ++
+        "        offset: res.offset,\n" ++
+        "        row: res.row,\n" ++
+        "        lit_sum\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const zig = try compileSingleAndValidate(allocator, source);
+
+    defer allocator.free(zig);
+
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "offset") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "lit_sum") != null);
+}
+
+test "widening: preserves u64 captured in loop when compared against u32 local" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        "export type Input = {\n" ++
+        "    items: u32[]\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    eq: bool,\n" ++
+        "    gt: bool\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const captured = in.items.length\n\n" ++
+        "    return loop({\n" ++
+        "        idx: 0,\n" ++
+        "        eq: false,\n" ++
+        "        gt: false\n" ++
+        "    }, {\n" ++
+        "        while: s => s.idx < in.items.length,\n" ++
+        "        next: s => {\n" ++
+        "            const local_u32 = in.items[s.idx]\n" ++
+        "            s.eq = captured == local_u32\n" ++
+        "            s.gt = captured > local_u32\n" ++
+        "            s.idx += 1\n" ++
+        "        },\n" ++
+        "        return: s => ({ eq: s.eq, gt: s.gt })\n" ++
+        "    })\n" ++
+        "}\n";
+
+    const zig = try compileSingleAndValidate(allocator, source);
+
+    defer allocator.free(zig);
+
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "gt") != null);
+}

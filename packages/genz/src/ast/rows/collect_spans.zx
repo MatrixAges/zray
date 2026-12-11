@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { word_radix } from "../../analysis/node_headers/block/const"
 import layout from "../../analysis/node_headers/block/layout"
 import { astDeclarationCount, astStatementCount } from "./counts"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
             counts,
             parts: [],
             last: 0,
-            end: integers.widen(astDeclarationCount(writer)),
+            end: astDeclarationCount(writer),
             at_tail: false
         },
         _ => {
@@ -45,7 +43,7 @@ export default function (in: Input): Output {
             counts,
             parts,
             last,
-            end: integers.widen(astStatementCount(writer)),
+            end: astStatementCount(writer),
             at_tail
         }
     }

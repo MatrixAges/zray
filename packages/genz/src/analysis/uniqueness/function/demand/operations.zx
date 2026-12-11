@@ -29,10 +29,10 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Call && exchange != null) {
                 const function_index =
-                    expressions.extra[integers.widen(expressions.lhs[node])]
+                    expressions.extra[expressions.lhs[node]]
                 const count = memory.readColumnIndex(
                     exchange.input_lengths,
-                    integers.widen(function_index)
+                    function_index
                 )
 
                 const loop_initial = {
@@ -89,9 +89,7 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.ListOperation =>
                         decodeCollectionKind(
                             expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[node]
-                                )]
+                                .extra[expressions.lhs[node]]
                         ),
                     _ => CollectionKind.Pop
                 }

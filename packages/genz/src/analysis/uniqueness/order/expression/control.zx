@@ -21,9 +21,7 @@ export default function (in: Input): Output {
             first: push({
                 action: Action.Repeat,
                 first: in.id,
-                second: table.extra[integers.widen(
-                    table.lhs[payload]
-                )]
+                second: table.extra[table.lhs[payload]]
             })
         })
     }
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
             second: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.extra[integers.widen(table.lhs[payload])],
+                second: table.extra[table.lhs[payload]],
                 role: Role.initial
             })
         })
@@ -73,7 +71,7 @@ export default function (in: Input): Output {
             TransformKind.Sort => Role.use,
             TransformKind.Filter => Role.use,
             TransformKind.Map => match {
-                table.types[integers.widen(source_expr)] == table.types[payload] =>
+                table.types[source_expr] == table.types[payload] =>
                     Role.use,
                 _ => Role.observe
             },
@@ -155,7 +153,7 @@ export default function (in: Input): Output {
             second: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.extra[integers.widen(table.lhs[payload])],
+                second: table.extra[table.lhs[payload]],
                 role: Role.observe
             })
         })

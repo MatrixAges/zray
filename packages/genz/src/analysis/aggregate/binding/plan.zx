@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     })
 
     const count = in.body_count + 1
-    const end = integers.widen(in.statement_base) + count
+    const end = in.statement_base + count
 
     return {
         ...in.pick("value", "statement_base"),
@@ -21,6 +21,6 @@ export default function (in: Input): Output {
         count: integers.narrow(count),
         serial: name.serial,
         root: in.expression_base,
-        valid: in.expression_base < max_u32 && end <= integers.widen(max_u32)
+        valid: in.expression_base < max_u32 && end <= max_u32
     }
 }

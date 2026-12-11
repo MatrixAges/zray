@@ -27,18 +27,12 @@ export default function (in: Input): Output {
 
         const left =
             in.table
-            .types[integers.widen(
-                in.table.extra[integers.widen(
-                    in.table.lhs[in.index]
-                )]
-            )]
+            .types[in.table.extra[in.table.lhs[in.index]]]
 
         const right = in.table
-            .types[integers.widen(
-                in.table.extra[integers.widen(
-                    in.table.lhs[in.index]
-                ) + 1]
-            )]
+            .types[in.table.extra[integers.widen(
+                in.table.lhs[in.index]
+            ) + 1]]
 
         if (left == in.root || right == in.root) {
             return true
@@ -62,15 +56,13 @@ export default function (in: Input): Output {
         const subject = match in.table.kinds[in.index] {
             ExpressionKind.Match =>
                 decodeOptional(
-                    in.table.extra[integers.widen(
-                        in.table.lhs[in.index]
-                    )]
+                    in.table.extra[in.table.lhs[in.index]]
                 ),
-            _ => in.table.extra[integers.widen(in.table.lhs[in.index])]
+            _ => in.table.extra[in.table.lhs[in.index]]
         }
 
         if (subject != null) {
-            const type_id = in.table.types[integers.widen(subject)]
+            const type_id = in.table.types[subject]
 
             return type_id == in.root || descendant({
                 types: in.types,

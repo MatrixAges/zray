@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { convertStateValue, StateValueMode } from "ast_rows"
 
 import borrowedField from "@/analysis/aggregate/execute/borrowed_field"
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
     }
 
     if (route == Route.Borrowed) {
-        const name = field_names[integers.widen(field_indices[index])]
+        const name = field_names[field_indices[index]]
         const seed = requireRow(projection_seed)
 
         const borrowed = borrowedField({
@@ -87,7 +86,7 @@ export default function (in: Input): Output {
 
     const pointer = convertStateValue(
         writer,
-        expression_types[integers.widen(item)],
+        expression_types[item],
         bound.root,
         StateValueMode.Pointer,
         false,

@@ -20,12 +20,12 @@ export type Output = Build
 
 export default function (in: Input): Output {
     const callee_name = in.is_map ? map_type_name : set_type_name
-    const key_expr = in.state.values[integers.widen(in.first)]
+    const key_expr = in.state.values[in.first]
 
     const args = match {
         in.is_map => [
             key_expr,
-            in.state.values[integers.widen(in.second)]
+            in.state.values[in.second]
         ],
         _ => [key_expr]
     }

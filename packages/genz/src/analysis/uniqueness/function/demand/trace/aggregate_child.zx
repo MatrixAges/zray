@@ -18,7 +18,7 @@ export type Output = Request?
 
 export default function (in: Input): Output {
     const expressions = in.body.expressions
-    const offset = integers.widen(in.first) + in.index
+    const offset = in.first + in.index
 
     const index = match {
         in.object => expressions.extra[offset],
@@ -37,14 +37,14 @@ export default function (in: Input): Output {
 
     if (
         in.slot >=
-            selected.offset + in.body.counts[integers.widen(selected.type_id)]
+            selected.offset + in.body.counts[selected.type_id]
     ) {
         return null
     }
 
     return {
         node: match {
-            in.object => expressions.extra[offset + integers.widen(in.count)],
+            in.object => expressions.extra[offset + in.count],
             _ => expressions.extra[offset]
         },
         slot: in.slot - selected.offset,

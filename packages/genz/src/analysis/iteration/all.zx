@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     safe: bool[],
     values: u32[],
@@ -20,7 +18,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.position < current.end,
         next: current => {
             current.valid =
-                current.safe[integers.widen(current.values[current.position])]
+                current.safe[current.values[current.position]]
             current.position += 1
         },
         return: state => state.valid

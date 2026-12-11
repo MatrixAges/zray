@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     heap: u32[],
     finish: u32[]
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     const tail = last_opt
-    const tail_key = in.finish[integers.widen(tail)]
+    const tail_key = in.finish[tail]
 
     return loop({
         heap: shrunk,
@@ -43,10 +41,10 @@ export default function (in: Input): Output {
             } else {
                 const right = left + 1
                 const left_node = state.heap[left]
-                const left_key = state.finish[integers.widen(left_node)]
+                const left_key = state.finish[left_node]
                 const has_right = right < state.heap.length
                 const right_node = has_right ? state.heap[right] : left_node
-                const right_key = state.finish[integers.widen(right_node)]
+                const right_key = state.finish[right_node]
 
                 const right_tied =
                     right_key == left_key && right_node < left_node
@@ -55,7 +53,7 @@ export default function (in: Input): Output {
 
                 const best_pos = pick_right ? right : left
                 const best_node = state.heap[best_pos]
-                const best_key = state.finish[integers.widen(best_node)]
+                const best_key = state.finish[best_node]
 
                 const child_less =
                     best_key < state.tail_key ||

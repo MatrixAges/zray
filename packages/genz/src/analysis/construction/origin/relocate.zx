@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import translate from "./translate_id"
@@ -17,7 +16,7 @@ export default function (in: Input): Output {
 
     const first = origin.base
     const count = origin.expressions.tags.length
-    const fits = integers.widen(base) + count <= integers.widen(max_u32)
+    const fits = base + count <= max_u32
 
     if (!origin.valid || !fits) {
         return {

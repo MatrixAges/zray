@@ -13,10 +13,10 @@ export type Output = Result
 export default function (in: Input): Output {
     const { context, statement, route } = in
 
-    const operation = integers.andBits(integers.widenByte(route), operation_mask)
+    const operation = integers.andBits(route, operation_mask)
     const control = context.control
 
-    if (operation == integers.widenByte(write_operation)) {
+    if (operation == write_operation) {
         const payload = integers.widen(control.statement_payloads[statement])
 
         const target = storeWrite({

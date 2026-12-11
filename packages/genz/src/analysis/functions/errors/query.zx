@@ -1,5 +1,4 @@
 import text from "std:bytes"
-import integers from "std:integer"
 
 import analyze from "../../../../core/error_effects/analyze"
 import empty from "../../../../core/type_table/empty"
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
     const cached = known != null && selected != null
 
     const errors = match {
-        cached => known[integers.widen(selected)],
+        cached => known[selected],
         _ => analyze({
             ...in.omit(
                 "types",

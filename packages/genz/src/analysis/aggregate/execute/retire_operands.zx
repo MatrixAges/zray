@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import header from "@/ast/statements/header"
 import { StatementsKind } from "@/printer/model/statements"
 
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < evaluation.length,
         next: state => {
             const index = state.index
-            const count = cache_reads[integers.widen(evaluation[index])]
+            const count = cache_reads[evaluation[index]]
 
             if (count == prior[index]) {
                 const next = header({

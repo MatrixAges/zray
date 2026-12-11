@@ -54,11 +54,9 @@ export default function (in: Input): Output {
                 next: cur => {
                     const r_i = cur
                         .arm_pool[
-                            integers.widen(
-                                cur.frame_i.arm_first + cur.pos
-                            )
+                            cur.frame_i.arm_first + cur.pos
                         ]
-                    const fork_id = cur.regions.fork[integers.widen(r_i)]
+                    const fork_id = cur.regions.fork[r_i]
                     const f_id = integers.widen(fork_id)
                     const needed: u32 = match {
                         f_id < cur.fork_region_count.length =>
@@ -101,7 +99,7 @@ export default function (in: Input): Output {
                         if (two) {
                             cur.found = true
                             cur.parent_region =
-                                cur.regions.parent[integers.widen(r_i)]
+                                cur.regions.parent[r_i]
                             cur.fork_id = fork_id
                         } else {
                             cur.pos += 1
@@ -139,10 +137,10 @@ export default function (in: Input): Output {
                             return: m => m.seen.length
                         })
 
-                        if (count == integers.widen(needed)) {
+                        if (count == needed) {
                             cur.found = true
                             cur.parent_region =
-                                cur.regions.parent[integers.widen(r_i)]
+                                cur.regions.parent[r_i]
                             cur.fork_id = fork_id
                         } else {
                             cur.pos += 1

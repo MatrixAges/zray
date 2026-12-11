@@ -51,9 +51,7 @@ export default function (in: Input): Output {
                 ExpressionKind.ListUpdate => true,
                 ExpressionKind.ListOperation =>
                     match decodeCollectionKind(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[node]
-                        )]
+                        expressions.extra[expressions.lhs[node]]
                     ) {
                         CollectionKind.Push => true,
                         CollectionKind.Append => true,

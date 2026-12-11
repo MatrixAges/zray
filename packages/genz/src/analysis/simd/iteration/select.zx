@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const iteration = subject
     const iteration_first = integers.widen(expressions.lhs[subject])
-    const output = expressions.types[integers.widen(consumer.result)]
+    const output = expressions.types[consumer.result]
     const output_position = integers.widen(output)
 
     if (
@@ -87,14 +87,14 @@ export default function (in: Input): Output {
 
     if (
         index_index == null ||
-            expressions.kinds[integers.widen(bound_id)] != ExpressionKind.Length
+            expressions.kinds[bound_id] != ExpressionKind.Length
     ) {
         return rejected
     }
 
     const source_index = field({
         expressions,
-        subject: expressions.lhs[integers.widen(bound_id)],
+        subject: expressions.lhs[bound_id],
         symbol
     })
 
@@ -113,20 +113,20 @@ export default function (in: Input): Output {
     const body = expressions.extra[iteration_first + 5]
 
     if (
-        expressions.kinds[integers.widen(initial)] != ExpressionKind.Object ||
-            expressions.kinds[integers.widen(body)] != ExpressionKind.Scope
+        expressions.kinds[initial] != ExpressionKind.Object ||
+            expressions.kinds[body] != ExpressionKind.Scope
     ) {
         return rejected
     }
 
     const body_row = integers.widen(body)
-    const next = expressions.extra[integers.widen(expressions.lhs[body_row])]
+    const next = expressions.extra[expressions.lhs[body_row]]
     const bindings = integers.widen(expressions.rhs[body_row])
 
     if (
-        expressions.kinds[integers.widen(next)] != ExpressionKind.Object ||
-            expressions.rhs[integers.widen(next)] !=
-            expressions.rhs[integers.widen(initial)]
+        expressions.kinds[next] != ExpressionKind.Object ||
+            expressions.rhs[next] !=
+            expressions.rhs[initial]
     ) {
         return rejected
     }
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
     }
 
     if (
-        expressions.types[integers.widen(source)] != output ||
+        expressions.types[source] != output ||
             !integer({
                 expressions,
                 subject: start,
@@ -170,7 +170,7 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const index_type = integers.widen(expressions.types[integers.widen(start)])
+    const index_type = integers.widen(expressions.types[start])
     const empty_id = integers.widen(empty)
 
     if (

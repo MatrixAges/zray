@@ -44,9 +44,7 @@ export default function (in: Input): Output {
         while: s => s.i < s.in.scc_nodes.length,
         next: s => {
             const u = integers.widen(s.in.scc_nodes[s.i])
-            const d = integers.widen(s.in.depth[integers.widen(
-                s.in.scc_of[u]
-            )])
+            const d = integers.widen(s.in.depth[s.in.scc_of[u]])
 
             s.counts[d] += 1
             s.i += 1
@@ -84,9 +82,7 @@ export default function (in: Input): Output {
         while: s => s.i < s.in.scc_nodes.length,
         next: s => {
             const u = integers.widen(s.in.scc_nodes[s.i])
-            const d = integers.widen(s.in.depth[integers.widen(
-                s.in.scc_of[u]
-            )])
+            const d = integers.widen(s.in.depth[s.in.scc_of[u]])
             const pos = s.starts[d]
 
             s.order[pos] = u

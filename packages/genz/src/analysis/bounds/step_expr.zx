@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
         const body_frame: Frame = {
             ...zero,
-            a: integers.widen(expressions.extra[first])
+            a: expressions.extra[first]
         }
 
         if (count == 0) {
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                     s.frames = s.frames.push({
                         ...zero,
                         kind: FrameKind.RecordAlias,
-                        a: integers.widen(sym),
+                        a: sym,
                         b: val
                     })[0]
                 }
@@ -104,17 +104,17 @@ export default function (in: Input): Output {
 
         const body_frame: Frame = {
             ...zero,
-            a: integers.widen(body)
+            a: body
         }
 
         const cond_frame: Frame = {
             ...zero,
-            a: integers.widen(cond)
+            a: cond
         }
 
         const init_frame: Frame = {
             ...zero,
-            a: integers.widen(initial)
+            a: initial
         }
 
         if (postcondition) {
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
             {
                 ...zero,
                 kind: FrameKind.AddCondFacts,
-                a: integers.widen(cond),
+                a: cond,
                 flag: true,
                 remap_from: cond_param,
                 remap_to: param
@@ -152,27 +152,27 @@ export default function (in: Input): Output {
             checkpoint,
             {
                 ...zero,
-                a: integers.widen(no)
+                a: no
             },
             {
                 ...zero,
                 kind: FrameKind.AddCondFacts,
-                a: integers.widen(cond),
+                a: cond,
                 b: 1
             },
             checkpoint,
             {
                 ...zero,
-                a: integers.widen(yes)
+                a: yes
             },
             {
                 ...zero,
                 kind: FrameKind.AddCondFacts,
-                a: integers.widen(cond)
+                a: cond
             },
             {
                 ...zero,
-                a: integers.widen(cond)
+                a: cond
             }
         ]
     }
@@ -192,17 +192,17 @@ export default function (in: Input): Output {
                 checkpoint,
                 {
                     ...zero,
-                    a: integers.widen(rhs)
+                    a: rhs
                 },
                 {
                     ...zero,
                     kind: FrameKind.AddCondFacts,
-                    a: integers.widen(lhs),
+                    a: lhs,
                     b: neg
                 },
                 {
                     ...zero,
-                    a: integers.widen(lhs)
+                    a: lhs
                 }
             ]
         }

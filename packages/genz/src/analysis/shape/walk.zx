@@ -21,8 +21,8 @@ export default function (in: Input): Output {
 
                 current.root += 1
 
-                if (current.numbers[integers.widen(root)] == max_u32) {
-                    current.numbers[integers.widen(root)] = max_u32 - 1
+                if (current.numbers[root] == max_u32) {
+                    current.numbers[root] = max_u32 - 1
                     current.nodes = current.nodes.push(root)[0]
                     current.cursors = current.cursors.push(0)[0]
                 }
@@ -49,19 +49,17 @@ export default function (in: Input): Output {
                         single => first,
                         target == Kind.Object =>
                             current.request
-                            .field_types[integers.widen(
-                                first
-                            ) + position],
+                            .field_types[first + position],
                         _ =>
                             current.request
-                            .children[integers.widen(first) +
+                            .children[first +
                                 position],
                     }
 
                     current.cursors[top] += 1
 
-                    if (current.numbers[integers.widen(child)] == max_u32) {
-                        current.numbers[integers.widen(child)] = max_u32 - 1
+                    if (current.numbers[child] == max_u32) {
+                        current.numbers[child] = max_u32 - 1
                         current.nodes = current.nodes.push(child)[0]
                         current.cursors = current.cursors.push(0)[0]
                     }

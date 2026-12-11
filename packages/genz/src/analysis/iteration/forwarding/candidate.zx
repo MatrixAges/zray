@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: state => state.valid &&
-            table.kinds[integers.widen(state.id)] == ExpressionKind.Scope,
+            table.kinds[state.id] == ExpressionKind.Scope,
         next: state => {
             const payload = integers.widen(state.id)
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const callee = integers.widen(table.extra[integers.widen(table.lhs[index])])
+    const callee = integers.widen(table.extra[table.lhs[index]])
     const output = in.source.function_outputs[callee]
 
     if (
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (kind(in.source.types.kinds[integers.widen(output)]) != Kind.Object) {
+    if (kind(in.source.types.kinds[output]) != Kind.Object) {
         return null
     }
 

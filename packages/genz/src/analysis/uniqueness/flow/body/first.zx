@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Preparation as Input } from "./model"
 
 export type Output = u32[]
@@ -18,9 +16,7 @@ export default function (in: Input): Output {
         next: state => {
             state.first = state.first.push(state.total)[0]
             state.total += in
-                .counts[integers.widen(
-                    in.expressions.types[state.index]
-                )]
+                .counts[in.expressions.types[state.index]]
             state.index += 1
         }
     })

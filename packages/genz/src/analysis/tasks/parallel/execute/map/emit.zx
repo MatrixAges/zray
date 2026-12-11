@@ -120,18 +120,14 @@ export default function (in: Input): Output {
         key_type: match {
             count > 0 =>
                 eval.expressions
-                .types[integers.widen(
-                    eval.expressions.extra[first + 2]
-                )],
+                .types[eval.expressions.extra[first + 2]],
             _ => null
         },
         val_expr: count > 1 ? lowered[2] : null,
         val_type: match {
             count > 1 =>
                 eval.expressions
-                .types[integers.widen(
-                    eval.expressions.extra[first + 3]
-                )],
+                .types[eval.expressions.extra[first + 3]],
             _ => null
         },
         opt_elem_type_expr: in.opt_elem_type_expr

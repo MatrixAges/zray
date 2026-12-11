@@ -40,9 +40,7 @@ export default function (in: Input): Output {
                     const writes =
                         match decodeCollectionKind(
                             expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[index]
-                                )]
+                                .extra[expressions.lhs[index]]
                         ) {
                             CollectionKind.Push => true,
                             CollectionKind.Append => true,
@@ -72,9 +70,7 @@ export default function (in: Input): Output {
                     const writes_transform =
                         match decodeTransformKind(
                             expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[index]
-                                )]
+                                .extra[expressions.lhs[index]]
                         ) {
                             TransformKind.Sort => true,
                             TransformKind.Map => true,
@@ -94,11 +90,9 @@ export default function (in: Input): Output {
                     }
                 } else if (kind == ExpressionKind.Call) {
                     const callee =
-                        expressions.extra[integers.widen(
-                            expressions.lhs[index]
-                        )]
+                        expressions.extra[expressions.lhs[index]]
 
-                    const values = in.written[integers.widen(callee)]
+                    const values = in.written[callee]
 
                     const loop_initial = {
                         roots: state.roots,

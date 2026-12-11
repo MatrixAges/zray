@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import field from "../../ast/context/field"
 import identifier from "../../ast/context/identifier"
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
         state: injected,
         index: 0
     }, {
-        while: current => current.index < integers.widen(in.source.input_count),
+        while: current => current.index < in.source.input_count,
         next: current => {
             const owner = identifier({
                 state: current.state.context,
