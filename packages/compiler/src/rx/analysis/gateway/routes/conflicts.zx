@@ -1,11 +1,8 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
-import claim from "core/bytes/index/claim"
 import { max_u16 } from "core/const"
 
 import { Issue } from "./model"
 
-import type { Index } from "core/bytes/index/model"
 import type { Conflict } from "./model"
 
 export type Input = {
@@ -18,19 +15,15 @@ export type Input = {
 export type Output = Conflict
 
 export default function (in: Input): Output {
-    const names: Index = {
-        keys: [],
-        values: [],
-        buckets: []
-    }
-
+    const empty_names: Map<string, u32> = Map.empty()
+    const empty_catalog: Map<string, u32> = Map.empty()
     const masks: u64[] = []
     const service_routes: u32[] = []
     const route_services: u32[] = []
 
     return loop({
-        names,
-        catalog: names,
+        names: empty_names,
+        catalog: empty_catalog,
         masks,
         service_routes,
         route_services,
@@ -40,20 +33,13 @@ export default function (in: Input): Output {
         while: state => state.issue == Issue.None && state.row < in.paths.length,
         next: state => {
             if (!in.groups[state.row]) {
+                const path = in.paths[state.row]
                 const method = in.methods[state.row]
                 const mask = match {
                     method == null => integers.widenShort(max_u16),
                     _ => integers.bitMask(integers.widen(method))
                 }
-                const entered = claim({
-                    index: state.names,
-                    key: bytes.fromText(in.paths[state.row]),
-                    value: integers.narrow(state.masks.length)
-                })
-
-                state.names = entered.index
-
-                const previous = entered.previous
+                const previous = state.names.get(path)
 
                 if (previous != null) {
                     const index = integers.widen(previous)
@@ -65,6 +51,10 @@ export default function (in: Input): Output {
                         state.masks[index] = integers.orBits(existing, mask)
                     }
                 } else {
+                    state.names = state.names.set(
+                        path,
+                        integers.narrow(state.masks.length)
+                    )[0]
                     state.masks = state.masks.push(mask)[0]
                 }
 
@@ -74,26 +64,25 @@ export default function (in: Input): Output {
                     if (service == null) {
                         state.issue = Issue.Service
                     } else {
-                        const proposed = integers.narrow(state.service_routes.length)
-                        const found = claim({
-                            index: state.catalog,
-                            key: bytes.fromText(service),
-                            value: proposed
-                        })
+                        const found = state.catalog.get(service)
 
-                        state.catalog = found.index
+                        if (found == null) {
+                            const proposed: u32 =
+                                integers.narrow(state.service_routes.length)
 
-                        if (found.previous == null) {
+                            state.catalog = state.catalog.set(service, proposed)[0]
                             state.service_routes =
                                 state.service_routes.push(
                                     integers.narrow(
                                         state.route_services.length
                                     )
                                 )[0]
+                            state.route_services =
+                                state.route_services.push(proposed)[0]
+                        } else {
+                            state.route_services =
+                                state.route_services.push(found)[0]
                         }
-
-                        state.route_services =
-                            state.route_services.push(found.previous ?? proposed)[0]
                     }
                 }
             }

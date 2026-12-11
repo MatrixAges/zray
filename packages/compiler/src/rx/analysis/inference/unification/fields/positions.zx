@@ -1,13 +1,12 @@
 import find from "../find_field"
-import probe from "./probe"
 
 import type { Output, Scan } from "./model"
 
-export type Input = [Scan, u64[]]
+export type Input = [Scan, Map<string, u64>]
 
 export default function (in: Input): Output {
-    const [scan, buckets] = in
-    const { existing, incoming, closed } = scan
+    const [scan, index] = in
+    const { existing, incoming, closed, indexed } = scan
 
     const positions: u64[] = []
 
@@ -22,15 +21,11 @@ export default function (in: Input): Output {
             const name = incoming[state.scanned]
 
             const position = match {
-                buckets.length == 0 => find({
+                !indexed => find({
                     names: existing,
                     name
                 }),
-                _ => probe({
-                    names: existing,
-                    buckets,
-                    name
-                }).position
+                _ => index.get(name)
             }
 
             if (position == null && closed) {

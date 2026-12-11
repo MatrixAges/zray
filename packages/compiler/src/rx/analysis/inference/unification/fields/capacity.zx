@@ -1,24 +1,14 @@
-import fixedCapacity from "core/bytes/index/fixed_capacity"
-import { max_u64 } from "core/const"
-
 import { minimum_indexed_fields, minimum_indexed_queries } from "./const"
 
 import type { Input, Scan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const indexed = in.existing.length >= minimum_indexed_fields &&
+    const indexed =
+        in.existing.length >= minimum_indexed_fields &&
         in.incoming.length >= minimum_indexed_queries
-
-    const capacity = match {
-        indexed => fixedCapacity({
-            count: in.existing.length,
-            limit: max_u64
-        }),
-        _ => 0
-    }
 
     return {
         ...in,
-        capacity
+        indexed
     }
 }

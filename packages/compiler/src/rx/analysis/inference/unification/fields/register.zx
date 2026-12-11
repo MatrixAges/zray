@@ -1,44 +1,30 @@
-import probe from "./probe"
-
 import type { Scan as Input } from "./model"
 
-export type Output = u64[]
+export type Output = Map<string, u64>
 
 export default function (in: Input): Output {
-    const { existing: names, capacity } = in
+    const { existing: names, indexed } = in
 
-    const empty: u64[] = []
+    const empty: Map<string, u64> = Map.empty()
 
-    if (capacity == 0) {
+    if (!indexed) {
         return empty
     }
 
-    const buckets = loop(empty, {
-        while: items => items.length < capacity,
-        next: items => {
-            items = items.push(0)[0]
-        }
-    })
-
     return loop({
-        buckets,
+        table: empty,
         row: 0
     }, {
         while: state => state.row < names.length,
         next: state => {
-            const row = state.row
-            const found = probe({
-                names,
-                buckets: state.buckets,
-                name: names[row]
-            })
+            const name = names[state.row]
 
-            if (found.position == null) {
-                state.buckets = state.buckets.with(found.slot, row + 1)
+            if (!state.table.has(name)) {
+                state.table = state.table.set(name, state.row)[0]
             }
 
             state.row += 1
         },
-        return: state => state.buckets
+        return: state => state.table
     })
 }

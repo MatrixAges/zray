@@ -56,6 +56,8 @@ pkgs/src/workspace/edges/insert_name.zx
 3. **扩面**：按包推进（`pkgs` → `compiler/rx` → `compiler/zx/modules` → `compiler/verification` → `compiler/backends` → `genz/references`）。
 4. **热路径最后做**：`genz/src/analysis/uniqueness/{memo,sites,function/updates}` 和 `compiler/src/zx/analysis/semantic/types/index` 单独一波，单独测性能。如果内建 `Map` 确实慢于专用布局（墙钟或 RSS 超出容差），就保留现状，在代码旁写明理由，并在本计划中标注“保留”。
 5. **语义一致**：如果某个表依赖插入顺序或稳定的槽位编号（例如槽位号被当作 id 对外暴露），要先确认替换后行为一致，必要时改用“`Map<K, u32>` + 密集数组”的组合。
+6. **刻意保留项（ABI/热路径）**：
+    - `compiler/src/rx/analysis/project/source_graph/construct/probe.zx`：保留——其 `buckets` 由宿主 [source_graph.zig](../packages/compiler/src/rx/analysis/project/source_graph.zig)（`@memcpy(self.paths.buckets, setup.buckets)`）直接拷入共享 Zig/ZX `project.source_index.Map` ABI 供后续 `collect.zig`/`signatures.zig` 原生查询。
 
 ---
 
