@@ -2,8 +2,6 @@ import integers from "std:integer"
 import strings from "std:string"
 import { StoreMode } from "core/function_table/complete"
 
-import combine from "./combine"
-
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Ownership } from "core/symbol_table/model"
@@ -100,11 +98,6 @@ export default function (in: Input): Output {
         stores: loop_state.privates.stores.concat(row_privates.stores)[0]
     }
 
-    const combined = combine({
-        base: loop_state.base_functions,
-        extra: privates
-    })
-
     const bindings = loop_state.bindings.push({
         name: sig.name,
         id: fn_id,
@@ -123,7 +116,6 @@ export default function (in: Input): Output {
                 ...loop_state.state,
                 types: state.types
             },
-            combined,
             pos: next_pos,
             privates,
             bindings,

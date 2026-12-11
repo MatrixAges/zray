@@ -4,6 +4,7 @@ import enter from "../blocks/enter"
 import empty from "../blocks/initial"
 import { Phase } from "./model"
 
+import type { Complete } from "core/function_table/complete"
 import type { FunctionImports } from "../../context"
 import type { Source } from "../../expressions/request"
 import type { Functions } from "../../functions"
@@ -15,13 +16,14 @@ export type Input = {
     source: Source,
     imports: FunctionImports,
     functions: Functions,
+    extra_functions?: Complete,
     block: u64
 }
 
 export type Output = Body
 
 export default function (in: Input): Output {
-    const expression = initial({
+    const base_expression = initial({
         request: {
             state: in.state,
             source: in.source,
@@ -31,6 +33,11 @@ export default function (in: Input): Output {
         imports: in.imports,
         functions: in.functions
     })
+
+    const expression = {
+        ...base_expression,
+        extra_functions: in.extra_functions
+    }
 
     const blocks = enter({
         blocks: empty(),

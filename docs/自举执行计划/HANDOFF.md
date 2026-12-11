@@ -1,6 +1,6 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-11 (after Wave 273 = **Ergonomics Wave C1 (`docs/zx_ergonomics_and_builtin_properties_plan.md` Wave C Part 1)**: Deterministically migrated `1,463` `.zx`/`.rx` files (`2,283` calls) + `returns_test.zig` + `select.zx` from legacy `.pick([...])`/`.omit([...])` to variadic string-literal arguments, removed legacy array-compat branches in `selection/{keys,const,select}.zx`, `order/selection.zx`, `value_rules/selection.zx`, and `policy_issue.zx`, added ZX + RX negative array-selection tests in `builtin_properties_test.zig`, fixed `26` pre-existing E5 formatting mismatches across modified files (`100%` `zxc fmt --check`), and synced `packages/compiler/src/{rx,zx}/README.md`, `packages/skills/rx/编码约定.md`, `rules/RX开发约定.md`, and `rules/代码规范.md`; `w273-stage1` `smoke_stage1.py` **`10.06s / 298MB / 11.22MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 12/12 suites, `compiler`, `cli`, and `pkgs` all passed with `PROD_ZIG NET=0`)
+> **Updated**: 2026-12-11 (after Wave 274 = **Compiler Perf Fix (`extra_functions` Zero-Copy Two-Segment Lookup)**: Eliminated a `+366 MB` `03e_compile_done` transient RSS spike uncovered when private functions entered `main.json`, caused by `module/privates/combine.zx` deep-copying all 9 columns of the ~4,000-row global `Functions` table per private function; replaced hot-path `combine` calls with two-segment `extra_functions?: Complete` lookup across 16 `.zx`/`.rx` files [`PROD_ZIG +0/-0 NET=0`, `0` ownership conflicts]; `w274-stage1` `smoke_stage1.py` restored peak RSS to **`298 MB`** [`wall=11.22s, bin=11.24MB`, `STAGE1_SMOKE=PASS`]; `packages/test` 12/12 suites, `compiler`, `cli`, and `pkgs` all passed; ready-to-land E6 shortcut lint archived cleanly at `.zig-cache/verification-tmp/w275-shortcut-lint.tar` for Wave 275)
 > **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w272-stage3/bin/zxc-bootstrap` (`w272-stage3`, `11.22 MB`, SHA-256 `df62316a8473700e031fdd77e04f12cca838db245cfa7ab82a8f6ee087592b9a`, 3-stage clean-cache `stage1 == stage2 == stage3` fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
@@ -48,22 +48,21 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 273 Summary & Verified Metrics
+## 2. Wave 274 Summary & Verified Metrics
 
-- **Repo-Wide Variadic `pick` / `omit` Switch & Compat Removal (`PROD_ZIG +0/-0 NET=0`)**:
-    - Rewrote `1,463` `.zx`/`.rx` files (`2,283` calls) across `core` / `lint` (pilot: `20` files / `23` calls), `genz`, `compiler`, `cli`, `pkgs`, and `packages/test` fixtures plus `returns_test.zig:2107`; fixed `26` pre-existing E5 formatting mismatches among modified files (`100%` `zxc fmt --check`).
-    - Removed legacy single-array compat branches in `selection/{const,keys,select}.zx` (replacing the workspace's sole `std:utils` `pick` call with `in.pick(...)`), `order/selection.zx`, `value_rules/selection.zx`, and `policy_issue.zx`; updated `builtin_properties_test.zig` with ZX + RX negative tests rejecting array-wrapped `pick`/`omit`.
-    - Synced `packages/compiler/src/{rx,zx}/README.md`, `packages/skills/rx/编码约定.md`, `rules/RX开发约定.md`, and `rules/代码规范.md` with variadic `pick`/`omit` and E1–E5 shortcut rules.
-- **Verified Benchmarks & Regressions (`w273-stage1`, `11.22 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: **`wall=10.06s, max_rss=298MB, bin=11.22MB`** (`infer 4958ms, emit 4207ms, write 285ms`), **`STAGE1_SMOKE=PASS`**.
-    - **Tier 1 Matrix**: `packages/test` 12/12 suites, `packages/compiler` (`test-rx test`), `packages/cli` (`zig build` + `test test-stores`), and `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks); `REPO_RULES=PASS`, `AUDIT=PASS`.
+- **Zero-Copy `extra_functions` Two-Segment Lookup (`PROD_ZIG +0/-0 NET=0`)**:
+    - Isolated why private functions inside `main.json` spiked `03e_compile_done` (`226 -> 592 MB`, `smoke_stage1.py` `298 -> 617–628 MB`): `module/privates/combine.zx` deep-copied all 9 columns of the ~4,000-entry `Functions` table via `copy(base.*).concat(extra.*)` on every private function step and twice more on the default export (`module/body.rx`, `module/ownership.rx`).
+    - Replaced hot-path `combine` calls with zero-copy two-segment lookup (`functions` + `extra_functions?: Complete`) across 16 `.zx`/`.rx` files (`expressions/traversal/{model,initial,imported/enter}.zx`, `statements/traversal/initial.zx`, `body.rx`, `ownership/request.zx`, `module/{body.rx,ownership.rx}`, `module/privates/{model,loop_init,prepare_one,append_one,step.rx}`, plus `combine` adapters in `projection.zx`, `asynchronous.zx`, `parallel/resume.zx`). Kept `expressions/traversal/initial.zx`'s `Input` unchanged so RX implicit callers preserve exact record types.
+- **Verified Benchmarks & Regressions (`w274-stage1`, `11.24 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: **`wall=11.22s, max_rss=298MB, bin=11.24MB`** (`infer 4987ms, emit 4193ms, write 260ms`), **`STAGE1_SMOKE=PASS`**.
+    - **Tier 1 Matrix**: `packages/test` 12/12 suites (`test-private-functions`, `test-ownership-contracts`, etc.), `packages/compiler` (`test-rx test`), `packages/cli` (`zig build` + `test test-stores`), and `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks); `REPO_RULES=PASS`, `AUDIT=PASS`.
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **Wave 274 (Ergonomics Wave C2 — E6 Syntax & Semantic Shortcut Property Lint)**:
-    - Implement E6 syntax-level (`packages/lint/src/syntax/style/` + `packages/lint/src/rx/`) and semantic-level (`packages/cli/src/cli/lint/semantic.zig`) shortcut property lint rules with strict zero-false-positive boundaries (preserving proven non-nullable `arr[i]` indexing and short `!flag`) and full positive/negative tests; close Ergonomics Wave C `[x]` in `docs/todos_self_hosted.md`.
+1. **Wave 275 (Ergonomics Wave C2 — E6 Syntax & Semantic Shortcut Property Lint)**:
+    - Restore archived shortcut lint work from `.zig-cache/verification-tmp/w275-shortcut-lint.tar`, build `w275-stage1` using `w274-stage1` (`-Dstage0=...`, confirming `main.json` RSS stays `~300 MB` instead of `617 MB`!), verify `test-shortcut-lint` + 12 existing `packages/test` suites + `compiler` + `cli` + `pkgs` + CLI `--warn-shortcuts` E2E smoke, close Ergonomics Wave C `[x]` in `docs/todos_self_hosted.md`, and clean up the tar archive.
 2. **Subsequent Queue**:
-    - Warning lints (`redundant-widen`, C2/C3/private-fn) -> `docs/zx_package_root_imports_plan.md` (`@/` aliases) -> staged self-hosted migrations (`A-2`/`B-2`/`C1`–`C3`/widening/ergonomics Wave D1–D2) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
+    - Fix `genz` `UnaryOperator.StringBytes` (`"literal".bytes` emitting `zx.Slice(u8)` instead of raw `[]const u8`) before Wave D1 -> warning lints (`redundant-widen`, C2/C3/private-fn) -> `docs/zx_package_root_imports_plan.md` (`@/` aliases) -> staged self-hosted migrations (`A-2`/`B-2`/`C1`–`C3`/widening/ergonomics Wave D1–D2) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
 
 ## 4. 后续排期 / Next Stage Queue
 

@@ -42,10 +42,15 @@ export default function (in: Input): Output {
     }
 
     const self_call = work.state.local.self_function == id
+    const fn_row = integers.widen(id)
+    const base_len = work.functions.stores.length
+    const in_extra = fn_row >= base_len
+    const extra = work.extra_functions
 
     const stores = match {
         self_call => work.state.local.stores,
-        _ => work.functions.stores[integers.widen(id)]
+        in_extra && extra != null => extra.stores[fn_row - base_len],
+        _ => work.functions.stores[fn_row]
     }
 
     if (stores.types.length != 0) {
@@ -65,8 +70,8 @@ export default function (in: Input): Output {
     }
 
     const external_slot = match {
-        self_call => null,
-        _ => work.functions.externals[integers.widen(id)]
+        self_call || in_extra => null,
+        _ => work.functions.externals[fn_row]
     }
 
     const native_tuple =

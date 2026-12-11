@@ -2,6 +2,7 @@ import { max_u32 } from "core/const"
 import { UnaryOperator } from "core/expression_table/kinds"
 
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
+import combine from "../../module/privates/combine"
 import { NameKind } from "../../source/model"
 import readName from "../../source/name"
 import capture from "../capture"
@@ -48,7 +49,10 @@ export default function (in: Input): Output {
             in.action == Action.CaptureValue || in.action == Action.PropagateValue =>
                 capture({
                     state: work.state,
-                    functions: work.functions,
+                    functions: combine({
+                        base: work.functions,
+                        extra: work.extra_functions
+                    }),
                     operand: work.value,
                     span: node.span,
                     propagate: in.action == Action.PropagateValue

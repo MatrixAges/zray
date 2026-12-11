@@ -1,5 +1,6 @@
 import { Ownership } from "core/symbol_table/model"
 
+import type { Complete } from "core/function_table/complete"
 import type { FunctionColumns, Program } from "../../../ownership/ir/input_model"
 import type { Functions } from "../functions"
 import type { Prepared } from "../model"
@@ -8,18 +9,31 @@ export type Input = {
     state: Prepared,
     root?: u32,
     functions: Functions,
+    extra_functions?: Complete,
     type_only: bool
 }
 
 export type Output = Program
 
 export default function (in: Input): Output {
+    const extra = in.extra_functions
+
     const suffix: FunctionColumns? = match {
-        in.state.local.self_function == null => null,
-        _ => {
+        extra != null && extra.ownership.length != 0 => match {
+            in.state.local.self_function != null => {
+                ownership: copy(extra.ownership).push(Ownership.Borrowed)[0],
+                stores: copy(extra.stores).push(in.state.local.stores)[0]
+            },
+            _ => {
+                ownership: extra.ownership,
+                stores: extra.stores
+            }
+        },
+        in.state.local.self_function != null => {
             ownership: [Ownership.Borrowed],
             stores: [in.state.local.stores]
-        }
+        },
+        _ => null
     }
 
     return {

@@ -12,19 +12,12 @@
 
     <If on={$in.analysis.state.diagnostic.message == ""}>
         <Call
-            fn="./privates/combine"
-            in={{
-                base: $in.module.context.functions,
-                extra: $in.analysis.privates
-            }}
-        />
-
-        <Call
             module="../ownership"
             in={{
                 state: $in.analysis.state,
                 root: $in.analysis.root,
-                functions: $ctx.combine,
+                functions: $in.module.context.functions,
+                extra_functions: $in.analysis.privates,
                 type_only: $in.analysis.type_only
             }}
         />

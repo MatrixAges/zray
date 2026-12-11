@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import row from "core/type_table/row"
 
+import combine from "../../../module/privates/combine"
 import finish from "../../tasks/finish"
 import next from "./next"
 
@@ -20,7 +21,10 @@ export default function (in: Input): Output {
 
     const result = finish({
         state: in.state,
-        functions: in.functions,
+        functions: combine({
+            base: in.functions,
+            extra: in.extra_functions
+        }),
         first: frame.first,
         symbol_count: frame.symbol_count,
         body: in.value,
