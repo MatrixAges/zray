@@ -1,0 +1,100 @@
+import bind from "../../../bindings/append"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import reference from "../../../source/reference"
+import annotation from "../../../types/annotation"
+import known from "../../hints/known"
+
+import type { FunctionImports } from "../../../context"
+import type { Prepared } from "../../../model"
+import type { Source } from "../../request"
+
+export type Input = {
+    probe: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    sid: u64,
+    scope_start: u64
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const stmt = in.source.blocks.statements[in.sid]
+
+    const cname = readName({
+        source: in.source,
+        kind: NameKind.Statement,
+        index: in.sid
+    })
+
+    if (stmt.annotation != 0) {
+        const ann = annotation({
+            state: in.probe,
+            reference: reference({
+                source: in.source,
+                index: stmt.annotation - 1
+            })
+        })
+
+        if (ann.id == 0) {
+            return ann.state
+        }
+
+        const {
+            types,
+            local,
+            input_type,
+            diagnostic
+        } = ann.state
+
+        const bound = bind({
+            local,
+            name: cname,
+            type_id: ann.id,
+            scope_start: in.scope_start
+        })
+
+        return {
+            types,
+            local: bound.local,
+            input_type,
+            diagnostic
+        }
+    }
+
+    const ann_id = known({
+        context: {
+            state: in.probe,
+            source: in.source,
+            imports: in.imports,
+            pipeline: null
+        },
+        node: stmt.first
+    }) ?? 0
+
+    if (ann_id == 0) {
+        return in.probe
+    }
+
+    const {
+        types,
+        local,
+        input_type,
+        diagnostic
+    } = in.probe
+
+    const bound = bind({
+        local,
+        name: cname,
+        type_id: ann_id,
+        scope_start: in.scope_start
+    })
+
+    return {
+        types,
+        local: bound.local,
+        input_type,
+        diagnostic
+    }
+}

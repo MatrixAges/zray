@@ -1,0 +1,189 @@
+import appendScope from "core/expression_table/append/scope"
+import { Ownership } from "core/symbol_table/model"
+
+import buildObject from "../../../collections/building/object"
+import push from "../../../collections/building/push"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import lowerVisitFrames from "./visit_frames"
+import lowerVisitGuard from "./visit_guard"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    rest_sym: u32,
+    top_sym: u32,
+    base_sym: u32,
+    vals_sym: u32,
+    next_local_sym: u32,
+    next_state_sym: u32,
+    visit_sym: u32,
+    env_sym: u32,
+    env_is_tuple: bool
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { frame } = in
+    const { span, types } = frame
+
+    const frames_built = lowerVisitFrames({
+        state: in.state,
+        frame,
+        top_sym: in.top_sym,
+        base_sym: in.base_sym,
+        vals_sym: in.vals_sym,
+        next_local_sym: in.next_local_sym,
+        visit_sym: in.visit_sym,
+        env_sym: in.env_sym,
+        env_is_tuple: in.env_is_tuple
+    })
+
+    const sym_f1 = symbol({
+        state: frames_built.state,
+        name: "$walk_f1",
+        type_id: types.frame_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_rest1 = reference({
+        state: sym_f1.state,
+        symbol: in.rest_sym,
+        span
+    })
+
+    const r_pf = reference({
+        state: r_rest1.state,
+        symbol: frames_built.parent_sym,
+        span
+    })
+
+    const push1 = push({
+        state: r_pf.state,
+        target: r_rest1.value,
+        value: r_pf.value,
+        span
+    })
+
+    const sym_f2 = symbol({
+        state: push1.state,
+        name: "$walk_f2",
+        type_id: types.frame_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_f1 = reference({
+        state: sym_f2.state,
+        symbol: sym_f1.symbol,
+        span
+    })
+
+    const r_cf = reference({
+        state: r_f1.state,
+        symbol: frames_built.child_sym,
+        span
+    })
+
+    const push2 = push({
+        state: r_cf.state,
+        target: r_f1.value,
+        value: r_cf.value,
+        span
+    })
+
+    const r_f2 = reference({
+        state: push2.state,
+        symbol: sym_f2.symbol,
+        span
+    })
+
+    const r_vs = reference({
+        state: r_f2.state,
+        symbol: in.next_state_sym,
+        span
+    })
+
+    const r_vv = reference({
+        state: r_vs.state,
+        symbol: in.vals_sym,
+        span
+    })
+
+    const visit_obj = buildObject({
+        state: r_vv.state,
+        fields: {
+            names: [
+                "frames",
+                "state",
+                "values"
+            ],
+            values: [
+                r_f2.value,
+                r_vs.value,
+                r_vv.value
+            ]
+        },
+        span
+    })
+
+    const guard_part = lowerVisitGuard({
+        state: visit_obj.state,
+        frame,
+        rest_sym: in.rest_sym,
+        env_sym: in.env_sym
+    })
+
+    const base_syms: u32?[] = [
+        frames_built.parent_sym,
+        frames_built.child_sym,
+        sym_f1.symbol,
+        sym_f2.symbol
+    ]
+
+    const base_vals: u32[] = [
+        frames_built.parent_expr,
+        frames_built.child_expr,
+        push1.value,
+        push2.value
+    ]
+
+    const base_borrows: bool[] = [
+        false,
+        false,
+        false,
+        false
+    ]
+
+    const res = appendScope({
+        table: guard_part.state.local.expressions,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: visit_obj.value,
+        symbols: guard_part.syms.concat(base_syms)[0],
+        values: guard_part.vals.concat(base_vals)[0],
+        borrows: guard_part.borrows.concat(base_borrows)[0]
+    })
+
+    return {
+        state: {
+            ...guard_part.state,
+            local: {
+                ...guard_part.state.local,
+                expressions: res.table
+            }
+        },
+        value: res.id
+    }
+}

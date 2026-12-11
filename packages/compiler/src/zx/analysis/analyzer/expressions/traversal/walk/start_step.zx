@@ -1,0 +1,94 @@
+import callback from "../../../iteration/callback"
+import { Phase, Action } from "../model"
+import inferDone from "./infer_done"
+import { WalkStage } from "./model"
+import types from "./types"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.walks.length - 1
+    const frame = in.frames.walks[position]
+
+    const inferred = inferDone({
+        state: in.state,
+        source: in.source,
+        imports: in.imports,
+        frame
+    })
+
+    if (inferred.state.diagnostic.message != "") {
+        return {
+            ...in,
+            state: inferred.state
+        }
+    }
+
+    const built = types({
+        state: inferred.state,
+        state_type: frame.state_type,
+        node_type: frame.node_type,
+        context_type: frame.context_type,
+        local_type: frame.local_type,
+        value_type: inferred.value_type,
+        span: frame.span
+    })
+
+    if (built.state.diagnostic.message != "") {
+        return {
+            ...in,
+            state: built.state
+        }
+    }
+
+    const entered = callback({
+        state: built.state,
+        source: in.source,
+        node: frame.step_node,
+        type_id: built.types.frame_arg,
+        updating: false
+    })
+
+    if (entered.state.diagnostic.message != "") {
+        return {
+            ...in,
+            state: entered.state
+        }
+    }
+
+    const updated_frame = {
+        ...frame,
+        stage: WalkStage.Step,
+        value_type: inferred.value_type,
+        step_param: entered.parameter,
+        capture: entered.context,
+        types: built.types
+    }
+
+    const walk_context = {
+        step_union_type: built.types.step_union,
+        visit_payload_type: built.types.visit_payload,
+        value_type: inferred.value_type
+    }
+
+    return {
+        ...in,
+        state: entered.state,
+        context: {
+            ...in.context,
+            walks: in.context.walks.push(walk_context)[0]
+        },
+        node: entered.body,
+        expected: built.types.step_result,
+        phase: Phase.Evaluate,
+        frames: {
+            ...in.frames,
+            walks: in.frames.walks.splice(position, 1, [updated_frame])[0],
+            actions: in.frames.actions.push(Action.Walk)[0]
+        }
+    }
+}

@@ -1,0 +1,76 @@
+import binary from "core/expression_table/append/binary"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
+
+import integer from "../../../collections/building/integer"
+import reference from "../../../collections/building/reference"
+import buildLength from "./build_length"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    cond_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    cond_expr: u32
+}
+
+export default function (in: Input): Output {
+    const { span, types } = in.frame
+
+    const r_cond = reference({
+        state: in.state,
+        symbol: in.cond_sym,
+        span
+    })
+
+    const cond_frames = projectField({
+        state: r_cond.state,
+        target: r_cond.value,
+        index: 0,
+        type_id: types.frame_list,
+        tuple: false,
+        span
+    })
+
+    const cond_len = buildLength({
+        state: cond_frames.state,
+        target: cond_frames.value,
+        span
+    })
+
+    const cond_zero = integer({
+        state: cond_len.state,
+        value: 0,
+        span
+    })
+
+    const loop_cond = binary({
+        table: cond_zero.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: BinaryOperator.Greater,
+        left: cond_len.value,
+        right: cond_zero.value
+    })
+
+    return {
+        state: {
+            ...cond_zero.state,
+            local: {
+                ...cond_zero.state.local,
+                expressions: loop_cond.table
+            }
+        },
+        cond_expr: loop_cond.id
+    }
+}

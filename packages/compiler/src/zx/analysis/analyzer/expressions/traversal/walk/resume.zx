@@ -1,0 +1,210 @@
+import integers from "std:integer"
+import { scalar_u64 } from "core/type_table/const"
+
+import { Action, Phase } from "../model"
+import finish from "./finish"
+import { WalkStage } from "./model"
+import startStep from "./start_step"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.walks.length - 1
+    const frame = in.frames.walks[position]
+
+    if (frame.stage == WalkStage.Step) {
+        return finish(in)
+    }
+
+    const type_id = in.state.local.expressions.types[integers.widen(in.value)]
+
+    if (frame.stage == WalkStage.State) {
+        if (type_id == 0) {
+            const span = in.source.tree.nodes[frame.state_node].span
+
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "walk state cannot be void",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+
+        return {
+            ...in,
+            node: frame.node_node,
+            expected: null,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                walks: in.frames.walks.splice(position, 1, [{
+                    ...frame,
+                    stage: WalkStage.Node,
+                    state_expr: in.value,
+                    state_type: type_id
+                }])[0],
+                actions: in.frames.actions.push(Action.Walk)[0]
+            }
+        }
+    }
+
+    if (frame.stage == WalkStage.Node) {
+        if (type_id == 0) {
+            const span = in.source.tree.nodes[frame.node_node].span
+
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "walk node cannot be void",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+
+        return {
+            ...in,
+            node: frame.context_node,
+            expected: null,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                walks: in.frames.walks.splice(position, 1, [{
+                    ...frame,
+                    stage: WalkStage.Context,
+                    node_expr: in.value,
+                    node_type: type_id
+                }])[0],
+                actions: in.frames.actions.push(Action.Walk)[0]
+            }
+        }
+    }
+
+    if (frame.stage == WalkStage.Context) {
+        if (type_id == 0) {
+            const span = in.source.tree.nodes[frame.context_node].span
+
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "walk context cannot be void",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+
+        return {
+            ...in,
+            node: frame.local_node,
+            expected: null,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                walks: in.frames.walks.splice(position, 1, [{
+                    ...frame,
+                    stage: WalkStage.Local,
+                    context_expr: in.value,
+                    context_type: type_id
+                }])[0],
+                actions: in.frames.actions.push(Action.Walk)[0]
+            }
+        }
+    }
+
+    if (frame.stage == WalkStage.Local) {
+        if (type_id == 0) {
+            const span = in.source.tree.nodes[frame.local_node].span
+
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "walk local cannot be void",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+
+        const updated: Work = {
+            ...in,
+            frames: {
+                ...in.frames,
+                walks: in.frames.walks.splice(position, 1, [{
+                    ...frame,
+                    stage: WalkStage.Limit,
+                    local_expr: in.value,
+                    local_type: type_id
+                }])[0]
+            }
+        }
+
+        if (frame.limit_node != null) {
+            return {
+                ...updated,
+                node: frame.limit_node,
+                expected: scalar_u64,
+                phase: Phase.Evaluate,
+                frames: {
+                    ...updated.frames,
+                    actions: updated.frames.actions.push(Action.Walk)[0]
+                }
+            }
+        }
+
+        return startStep(updated)
+    }
+
+    if (type_id != scalar_u64) {
+        const span = match {
+            frame.limit_node != null => in.source.tree.nodes[frame.limit_node].span,
+            _ => frame.span
+        }
+
+        return {
+            ...in,
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "walk limit must have type u64",
+                    start: span.start,
+                    end: span.end
+                }
+            }
+        }
+    }
+
+    return startStep({
+        ...in,
+        frames: {
+            ...in.frames,
+            walks: in.frames.walks.splice(position, 1, [{
+                ...frame,
+                limit_expr: in.value
+            }])[0]
+        }
+    })
+}

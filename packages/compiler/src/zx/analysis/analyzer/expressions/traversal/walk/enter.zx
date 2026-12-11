@@ -1,0 +1,92 @@
+import { Phase, Action } from "../model"
+import expectedField from "./expected_field"
+import { WalkStage } from "./model"
+import parseRules from "./parse_rules"
+
+import type { Work } from "../model"
+import type { WalkFrame, WalkTypes } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const parsed = parseRules({
+        source: in.source,
+        node: in.node
+    })
+
+    if (parsed.diagnostic.message != "") {
+        return {
+            ...in,
+            state: {
+                ...in.state,
+                diagnostic: parsed.diagnostic
+            }
+        }
+    }
+
+    const expected_state = expectedField({
+        tables: in.state.types,
+        expected: in.expected,
+        name: "state"
+    })
+
+    const zero_types: WalkTypes = {
+        visit_payload: 0,
+        step_union: 0,
+        step_result: 0,
+        value_list: 0,
+        frame_arg: 0,
+        frame_row: 0,
+        frame_list: 0,
+        loop_state: 0,
+        result: 0
+    }
+
+    const frame: WalkFrame = {
+        stage: WalkStage.State,
+        node: in.node,
+        span: in.source.tree.nodes[in.node].span,
+        expected: in.expected,
+        expected_state,
+        state_node: parsed.state_node,
+        node_node: parsed.node_node,
+        context_node: parsed.context_node,
+        local_node: parsed.local_node,
+        limit_node: parsed.limit_node,
+        step_node: parsed.step_node,
+        step_body: parsed.step_body,
+        state_expr: 0,
+        state_type: 0,
+        node_expr: 0,
+        node_type: 0,
+        context_expr: 0,
+        context_type: 0,
+        local_expr: 0,
+        local_type: 0,
+        limit_expr: null,
+        value_type: 0,
+        step_param: 0,
+        capture: {
+            active: 0,
+            floor: 0,
+            depth: 0,
+            captures: null,
+            capture_frame: null
+        },
+        types: zero_types
+    }
+
+    return {
+        ...in,
+        node: parsed.state_node,
+        expected: expected_state,
+        phase: Phase.Evaluate,
+        frames: {
+            ...in.frames,
+            walks: in.frames.walks.push(frame)[0],
+            actions: in.frames.actions.push(Action.Walk)[0]
+        }
+    }
+}

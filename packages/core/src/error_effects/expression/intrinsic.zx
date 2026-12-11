@@ -18,7 +18,8 @@ import {
     bit_invalid_utf8_boundary,
     bit_out_of_memory,
     bit_overflow,
-    bit_table_full
+    bit_table_full,
+    bit_walk_depth_exceeded
 } from "../const"
 import taskErrors from "./task_errors"
 
@@ -205,30 +206,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const allocating_map =
-        kind == ExpressionKind.Map && expressions.rhs[in.index] > 0
-
-    const allocating_copy =
-        kind == ExpressionKind.Unary &&
-        decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Copy
-
-    const allocating = (
-        match kind {
-            ExpressionKind.Capture => true,
-            ExpressionKind.List => true,
-            ExpressionKind.Tuple => true,
-            ExpressionKind.Template => true,
-            ExpressionKind.Object => true,
-            ExpressionKind.StoreGet => true,
-            _ => allocating_map || allocating_copy
-        }
-    )
+    const extra_bit: u64 = match kind {
+        ExpressionKind.Unary => match decodeUnaryOperator(expressions.rhs[in.index]) {
+            UnaryOperator.Copy => bit_out_of_memory,
+            UnaryOperator.WalkLimit => bit_walk_depth_exceeded,
+            _ => 0
+        },
+        ExpressionKind.Map => expressions.rhs[in.index] > 0 ? bit_out_of_memory : 0,
+        ExpressionKind.Capture => bit_out_of_memory,
+        ExpressionKind.List => bit_out_of_memory,
+        ExpressionKind.Tuple => bit_out_of_memory,
+        ExpressionKind.Template => bit_out_of_memory,
+        ExpressionKind.Object => bit_out_of_memory,
+        ExpressionKind.StoreGet => bit_out_of_memory,
+        _ => 0
+    }
 
     return {
-        bits: match {
-            allocating => integers.orBits(in.bits, bit_out_of_memory),
-            _ => in.bits
-        },
+        bits: extra_bit == 0 ? in.bits : integers.orBits(in.bits, extra_bit),
         names: in.names
     }
 }

@@ -1,0 +1,194 @@
+import { Ownership } from "core/symbol_table/model"
+
+import buildObject from "../../../collections/building/object"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import buildLength from "./build_length"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    top_sym: u32,
+    base_sym: u32,
+    vals_sym: u32,
+    next_local_sym: u32,
+    visit_sym: u32,
+    env_sym: u32,
+    env_is_tuple: bool
+}
+
+export type Output = {
+    state: Prepared,
+    parent_sym: u32,
+    child_sym: u32,
+    parent_expr: u32,
+    child_expr: u32
+}
+
+export default function (in: Input): Output {
+    const { frame } = in
+    const { span, types } = frame
+
+    const s_pframe = symbol({
+        state: in.state,
+        name: "$walk_pframe",
+        type_id: types.frame_row,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_p_base = reference({
+        state: s_pframe.state,
+        symbol: in.base_sym,
+        span
+    })
+
+    const r_p_top = reference({
+        state: r_p_base.state,
+        symbol: in.top_sym,
+        span
+    })
+
+    const r_p_loc = reference({
+        state: r_p_top.state,
+        symbol: in.next_local_sym,
+        span
+    })
+
+    const p_ctx = projectField({
+        state: r_p_loc.state,
+        target: r_p_top.value,
+        index: 1,
+        type_id: frame.context_type,
+        tuple: false,
+        span
+    })
+
+    const p_node = projectField({
+        state: p_ctx.state,
+        target: r_p_top.value,
+        index: 3,
+        type_id: frame.node_type,
+        tuple: false,
+        span
+    })
+
+    const parent_obj = buildObject({
+        state: p_node.state,
+        fields: {
+            names: [
+                "base",
+                "context",
+                "local",
+                "node"
+            ],
+            values: [
+                r_p_base.value,
+                p_ctx.value,
+                r_p_loc.value,
+                p_node.value
+            ]
+        },
+        span
+    })
+
+    const sym_cframe = symbol({
+        state: parent_obj.state,
+        name: "$walk_cframe",
+        type_id: types.frame_row,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_c_vals = reference({
+        state: sym_cframe.state,
+        symbol: in.vals_sym,
+        span
+    })
+
+    const c_vals_len = buildLength({
+        state: r_c_vals.state,
+        target: r_c_vals.value,
+        span
+    })
+
+    const r_c_visit = reference({
+        state: c_vals_len.state,
+        symbol: in.visit_sym,
+        span
+    })
+
+    const c_ctx = projectField({
+        state: r_c_visit.state,
+        target: r_c_visit.value,
+        index: 0,
+        type_id: frame.context_type,
+        tuple: false,
+        span
+    })
+
+    const c_node = projectField({
+        state: c_ctx.state,
+        target: r_c_visit.value,
+        index: 1,
+        type_id: frame.node_type,
+        tuple: false,
+        span
+    })
+
+    const r_c_env = reference({
+        state: c_node.state,
+        symbol: in.env_sym,
+        span
+    })
+
+    const c_loc = match in.env_is_tuple {
+        true => projectField({
+            state: r_c_env.state,
+            target: r_c_env.value,
+            index: 0,
+            type_id: frame.local_type,
+            tuple: true,
+            span
+        }),
+        false => {
+            state: r_c_env.state,
+            value: r_c_env.value
+        },
+        _ => {
+            state: r_c_env.state,
+            value: r_c_env.value
+        }
+    }
+
+    const child_obj = buildObject({
+        state: c_loc.state,
+        fields: {
+            names: [
+                "base",
+                "context",
+                "local",
+                "node"
+            ],
+            values: [
+                c_vals_len.value,
+                c_ctx.value,
+                c_loc.value,
+                c_node.value
+            ]
+        },
+        span
+    })
+
+    return {
+        state: child_obj.state,
+        parent_sym: s_pframe.symbol,
+        child_sym: sym_cframe.symbol,
+        parent_expr: parent_obj.value,
+        child_expr: child_obj.value
+    }
+}

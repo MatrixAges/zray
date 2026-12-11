@@ -126,7 +126,7 @@
     1. **增强现有 `loop(initial, { while, next, return })` 的单步短路表达**：保持两参数 `loop` 契约不变，在 `next` 块或状态转换函数中配合 `match` 条件守卫（Guard）直接产出终止态（如 `phase: Phase.Failed`），并在 `genz` 后端静态识别“写入即令 `while` 条件恒假”的分支，直接生成 Zig `break` 跳出循环，彻底淘汰 `lexer/bytes.zx` 中无法早退的 `reduce` 写法；
     2. **确立全仓统一的“双模无环遍历标准”**：
         - **拓扑线性遍（Topological Linear Scan）**：凡输入满足子节点索引小于父节点（如校验后的 `ExpressionTable`、`TypeTable`），一律用单层 `loop` 按索引 `0 -> count` 正向迭代（或 `count -> 0` 反向传播需求），零栈分配；
-        - **欧拉序显式工作栈遍（Enter/Exit Explicit Workstack）**：凡遍历未排序树或图（如 Parser、Unification、支配边界），统一采用标准双阶段帧 `{ phase: Enter | Exit, node: u32 }` 数组驱动单层 `loop`（`while: s => s.stack.length > 0`），既保留递归下降“前序入栈准备 + 后序出栈汇总子节点结果”的清晰逻辑结构，又 100% 满足静态无环与堆可控边界。
+        - **由内建 `walk` 原语生成的工作栈遍（Built-in `walk` Explicit Workstack）**：凡遍历未排序树或图（如 Parser、Unification、支配边界），不再各处手写 `{ phase, node }` 帧数组与循环，而是统一使用语言内建 `walk({ state, node, context, local }, { step, limit? })` 原语；编译器在分析器阶段直接降低为单一扁平 `values` 栈 + 帧 `base` 偏移零拷贝切片的 `Iteration` IR，既保留前/后序清晰语义，又 100% 满足静态无环与栈深有界契约。
 
 ---
 

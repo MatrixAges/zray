@@ -1,0 +1,119 @@
+import binary from "core/expression_table/append/binary"
+import appendUnary from "core/expression_table/append/unary"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+
+import integer from "../../../collections/building/integer"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    limit_expr?: u32,
+    items: u32[],
+    syms: u32?[],
+    vals: u32[],
+    borrows: bool[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    items: u32[],
+    syms: u32?[],
+    vals: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const limit_expr = in.limit_expr
+
+    if (limit_expr == null) {
+        return {
+            state: in.state,
+            items: in.items,
+            syms: in.syms,
+            vals: in.vals,
+            borrows: in.borrows
+        }
+    }
+
+    const { span } = in
+
+    const sym_lim = symbol({
+        state: in.state,
+        name: "$walk_limit",
+        type_id: scalar_u64,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_lim_z = symbol({
+        state: sym_lim.state,
+        name: "$walk_limit_zero",
+        type_id: scalar_bool,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_lim = reference({
+        state: sym_lim_z.state,
+        symbol: sym_lim.symbol,
+        span
+    })
+
+    const r_lim_env = reference({
+        state: r_lim.state,
+        symbol: sym_lim.symbol,
+        span
+    })
+
+    const z_lit = integer({
+        state: r_lim_env.state,
+        value: 0,
+        span
+    })
+
+    const eq_z = binary({
+        table: z_lit.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: BinaryOperator.Equal,
+        left: r_lim.value,
+        right: z_lit.value
+    })
+
+    const g_z = appendUnary({
+        table: eq_z.table,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: UnaryOperator.WalkLimit,
+        operand: eq_z.id
+    })
+
+    const state = {
+        ...z_lit.state,
+        local: {
+            ...z_lit.state.local,
+            expressions: g_z.table
+        }
+    }
+
+    return {
+        state,
+        items: in.items.push(r_lim_env.value)[0],
+        syms: in.syms.push(sym_lim.symbol)[0].push(sym_lim_z.symbol)[0],
+        vals: in.vals.push(limit_expr)[0].push(g_z.id)[0],
+        borrows: in.borrows.push(false)[0].push(false)[0]
+    }
+}

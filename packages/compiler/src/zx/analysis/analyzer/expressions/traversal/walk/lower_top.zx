@@ -1,0 +1,121 @@
+import binary from "core/expression_table/append/binary"
+import subscript from "core/expression_table/append/subscript"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_u64 } from "core/type_table/const"
+
+import integer from "../../../collections/building/integer"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import buildLength from "./build_length"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    iter_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    top_sym: u32,
+    top_expr: u32
+}
+
+export default function (in: Input): Output {
+    const { span, types } = in.frame
+
+    const sym_top = symbol({
+        state: in.state,
+        name: "$walk_top",
+        type_id: types.frame_row,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_iter_len = reference({
+        state: sym_top.state,
+        symbol: in.iter_sym,
+        span
+    })
+
+    const frames_len_src = projectField({
+        state: r_iter_len.state,
+        target: r_iter_len.value,
+        index: 0,
+        type_id: types.frame_list,
+        tuple: false,
+        span
+    })
+
+    const len_frames = buildLength({
+        state: frames_len_src.state,
+        target: frames_len_src.value,
+        span
+    })
+
+    const one = integer({
+        state: len_frames.state,
+        value: 1,
+        span
+    })
+
+    const last_idx = binary({
+        table: one.state.local.expressions,
+        metadata: {
+            type_id: scalar_u64,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: BinaryOperator.Subtract,
+        left: len_frames.value,
+        right: one.value
+    })
+
+    const r_iter_top = reference({
+        state: {
+            ...one.state,
+            local: {
+                ...one.state.local,
+                expressions: last_idx.table
+            }
+        },
+        symbol: in.iter_sym,
+        span
+    })
+
+    const frames_top_src = projectField({
+        state: r_iter_top.state,
+        target: r_iter_top.value,
+        index: 0,
+        type_id: types.frame_list,
+        tuple: false,
+        span
+    })
+
+    const top_elem = subscript({
+        table: frames_top_src.state.local.expressions,
+        metadata: {
+            type_id: types.frame_row,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: frames_top_src.value,
+        index: last_idx.id
+    })
+
+    return {
+        state: {
+            ...frames_top_src.state,
+            local: {
+                ...frames_top_src.state.local,
+                expressions: top_elem.table
+            }
+        },
+        top_sym: sym_top.symbol,
+        top_expr: top_elem.id
+    }
+}

@@ -1,0 +1,145 @@
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import items from "../../items"
+
+import type { Diagnostic } from "../../../../semantic/resolving/model"
+import type { Source } from "../../request"
+
+export type Input = {
+    source: Source,
+    obj_id: u64
+}
+
+export type Output = {
+    state_node: u64,
+    node_node: u64,
+    context_node: u64,
+    local_node: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const obj = in.source.tree.nodes[in.obj_id]
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const missing: u64? = null
+
+    const parsed = loop({
+        source: in.source,
+        fields: items({
+            extra_data: in.source.tree.extra_data,
+            head: obj.head,
+            count: obj.count
+        }),
+        index: 0,
+        state_node: missing,
+        node_node: missing,
+        context_node: missing,
+        local_node: missing,
+        diagnostic: empty_diag
+    }, {
+        while: cur =>
+            cur.index < cur.fields.length && cur.diagnostic.message == "",
+        next: cur => {
+            const field = cur.source.tree.fields[cur.fields[cur.index]]
+            const name = readName({
+                source: cur.source,
+                kind: NameKind.Field,
+                index: cur.fields[cur.index]
+            }).text
+
+            const dup = match name {
+                "state" => cur.state_node != null,
+                "node" => cur.node_node != null,
+                "context" => cur.context_node != null,
+                "local" => cur.local_node != null,
+                _ => false
+            }
+
+            if (field.spread) {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message: "walk initial object does not support spread fields",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            } else if (dup) {
+                cur.diagnostic = {
+                    code: "duplicate_declaration",
+                    message: "duplicate walk initial field",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            } else if (name == "state") {
+                cur.state_node = field.value
+            } else if (name == "node") {
+                cur.node_node = field.value
+            } else if (name == "context") {
+                cur.context_node = field.value
+            } else if (name == "local") {
+                cur.local_node = field.value
+            } else {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message:
+                        "walk initial object only supports state, node, context, and local",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (parsed.diagnostic.message != "") {
+        return {
+            state_node: 0,
+            node_node: 0,
+            context_node: 0,
+            local_node: 0,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    const no_state = parsed.state_node == null
+    const no_node = parsed.node_node == null
+    const no_ctx = parsed.context_node == null
+    const no_local = parsed.local_node == null
+
+    const missing_init = (
+        - no_state
+        - or no_node
+        - or no_ctx
+        - or no_local
+    )
+
+    if (missing_init) {
+        return {
+            state_node: 0,
+            node_node: 0,
+            context_node: 0,
+            local_node: 0,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "walk initial object requires state, node, context, and local",
+                start: obj.span.start,
+                end: obj.span.end
+            }
+        }
+    }
+
+    return {
+        state_node: parsed.state_node ?? 0,
+        node_node: parsed.node_node ?? 0,
+        context_node: parsed.context_node ?? 0,
+        local_node: parsed.local_node ?? 0,
+        diagnostic: empty_diag
+    }
+}

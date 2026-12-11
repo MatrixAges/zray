@@ -1,0 +1,237 @@
+import integers from "std:integer"
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+import widens from "core/type_table/widens"
+
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import bind from "../../../bindings/append"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import construct from "../../../types/construct"
+import known from "../../hints/known"
+import literal from "../../hints/literal"
+import constructObject from "./construct_object"
+import expectedField from "./expected_field"
+import scanStep from "./scan_step"
+import trimActive from "./trim_active"
+
+import type { FunctionImports } from "../../../context"
+import type { Prepared } from "../../../model"
+import type { Source } from "../../request"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    frame: WalkFrame
+}
+
+export type Output = {
+    state: Prepared,
+    value_type: u32
+}
+
+export default function (in: Input): Output {
+    const direct = expectedField({
+        tables: in.state.types,
+        expected: in.frame.expected,
+        name: "value"
+    })
+
+    if (direct != null) {
+        return {
+            state: in.state,
+            value_type: direct
+        }
+    }
+
+    const probe_frame = constructObject({
+        state: in.state,
+        names: [
+            "context",
+            "local",
+            "node",
+            "state"
+        ],
+        types: [
+            in.frame.context_type,
+            in.frame.local_type,
+            in.frame.node_type,
+            in.frame.state_type
+        ],
+        span: in.frame.span
+    })
+
+    const step_expr = in.source.tree.nodes[in.frame.step_node]
+    const p_idx = integers.widen(in.source.tree.extra_data[step_expr.head])
+
+    const param_name = readName({
+        source: in.source,
+        kind: NameKind.Parameter,
+        index: p_idx
+    })
+
+    const saved_active_len = probe_frame.state.local.active.length
+    const saved_sym_len = probe_frame.state.local.symbols.names.length
+
+    const {
+        types: probe_types,
+        local: probe_local,
+        input_type: probe_input_type,
+        diagnostic: probe_diagnostic
+    } = probe_frame.state
+
+    const probe_bound = bind({
+        local: probe_local,
+        name: param_name,
+        type_id: probe_frame.id,
+        scope_start: saved_active_len
+    })
+
+    const scanned = scanStep({
+        probe: {
+            types: probe_types,
+            local: probe_bound.local,
+            input_type: probe_input_type,
+            diagnostic: probe_diagnostic
+        },
+        source: in.source,
+        imports: in.imports,
+        root_expr: in.frame.step_body,
+        scope_start: saved_active_len
+    })
+
+    const tables = {
+        base: scanned.probe.types.context.base,
+        delta: scanned.probe.types.delta
+    }
+
+    const empty_opt: u32? = null
+
+    const combined = loop({
+        idx: 0,
+        args: scanned.done_args,
+        saw_null: false,
+        saw_int: false,
+        candidate: empty_opt
+    }, {
+        while: c => c.idx < c.args.length,
+        next: c => {
+            const arg = c.args[c.idx]
+            const node = in.source.tree.nodes[arg]
+
+            if (node.kind == ExprKind.Null) {
+                c.saw_null = true
+            } else {
+                const hinted = known({
+                    context: {
+                        state: scanned.probe,
+                        source: in.source,
+                        imports: in.imports,
+                        pipeline: null
+                    },
+                    node: arg
+                })
+
+                const tid: u32? = match {
+                    hinted != null => hinted,
+                    _ => literal({
+                        source: in.source,
+                        left: arg,
+                        right: arg
+                    }),
+                }
+
+                if (tid == null && node.kind == ExprKind.Number) {
+                    c.saw_int = true
+                } else if (tid != null) {
+                    const cur = c.candidate
+
+                    if (cur == null || widens({
+                        from: cur,
+                        to: tid
+                    })) {
+                        c.candidate = tid
+                    } else if (cur != tid) {
+                        const t_r = row({
+                            tables,
+                            id: tid
+                        })
+
+                        if (t_r.kind == Kind.Optional && t_r.first == cur) {
+                            c.candidate = tid
+                        }
+                    }
+                }
+            }
+
+            c.idx += 1
+        }
+    })
+
+    const resolved_base: u32? = match {
+        combined.candidate != null => combined.candidate,
+        combined.saw_int => scalar_u64,
+        _ => null
+    }
+
+    const is_already_optional =
+        resolved_base != null &&
+        row({
+            tables,
+            id: resolved_base
+        }).kind == Kind.Optional
+
+    const restored_state = trimActive({
+        probe: scanned.probe,
+        keep_active: saved_active_len,
+        keep_symbols: saved_sym_len
+    })
+
+    if (resolved_base == null) {
+        return {
+            state: {
+                ...restored_state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "cannot infer walk result type from Walk.Done; annotate the walk result type",
+                    start: in.frame.span.start,
+                    end: in.frame.span.end
+                }
+            },
+            value_type: 0
+        }
+    }
+
+    if (!combined.saw_null || is_already_optional) {
+        return {
+            state: restored_state,
+            value_type: resolved_base
+        }
+    }
+
+    const opt = construct({
+        state: restored_state,
+        candidate: {
+            kind: Kind.Optional,
+            first: resolved_base,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        },
+        span: in.frame.span
+    })
+
+    return {
+        state: opt.state,
+        value_type: opt.id
+    }
+}

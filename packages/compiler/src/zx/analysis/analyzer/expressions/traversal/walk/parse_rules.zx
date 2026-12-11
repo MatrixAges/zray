@@ -1,0 +1,198 @@
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import items from "../../items"
+import parseInitial from "./parse_initial"
+
+import type { Diagnostic } from "../../../../semantic/resolving/model"
+import type { Source } from "../../request"
+
+export type Input = {
+    source: Source,
+    node: u64
+}
+
+export type Output = {
+    state_node: u64,
+    node_node: u64,
+    context_node: u64,
+    local_node: u64,
+    limit_node?: u64,
+    step_node: u64,
+    step_body: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const fail_base: Output = {
+        state_node: 0,
+        node_node: 0,
+        context_node: 0,
+        local_node: 0,
+        limit_node: null,
+        step_node: 0,
+        step_body: 0,
+        diagnostic: empty_diag
+    }
+
+    const call = in.source.tree.nodes[in.node]
+
+    if (call.count != 2) {
+        return {
+            ...fail_base,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "walk requires initial state and rule object arguments",
+                start: call.span.start,
+                end: call.span.end
+            }
+        }
+    }
+
+    const args = items({
+        extra_data: in.source.tree.extra_data,
+        head: call.head,
+        count: call.count
+    })
+
+    const initial_obj = in.source.tree.nodes[args[0]]
+    const rule_obj = in.source.tree.nodes[args[1]]
+
+    if (initial_obj.kind != ExprKind.Object || rule_obj.kind != ExprKind.Object) {
+        return {
+            ...fail_base,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "walk arguments must be object literals",
+                start: call.span.start,
+                end: call.span.end
+            }
+        }
+    }
+
+    const init = parseInitial({
+        source: in.source,
+        obj_id: args[0]
+    })
+
+    if (init.diagnostic.message != "") {
+        return {
+            ...fail_base,
+            diagnostic: init.diagnostic
+        }
+    }
+
+    const missing: u64? = null
+
+    const parsed_rules = loop({
+        source: in.source,
+        fields: items({
+            extra_data: in.source.tree.extra_data,
+            head: rule_obj.head,
+            count: rule_obj.count
+        }),
+        index: 0,
+        step_node: missing,
+        limit_node: missing,
+        diagnostic: empty_diag
+    }, {
+        while: cur =>
+            cur.index < cur.fields.length && cur.diagnostic.message == "",
+        next: cur => {
+            const field = cur.source.tree.fields[cur.fields[cur.index]]
+            const name = readName({
+                source: cur.source,
+                kind: NameKind.Field,
+                index: cur.fields[cur.index]
+            }).text
+
+            const dup = match name {
+                "step" => cur.step_node != null,
+                "limit" => cur.limit_node != null,
+                _ => false
+            }
+
+            if (field.spread) {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message: "walk rule object does not support spread fields",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            } else if (dup) {
+                cur.diagnostic = {
+                    code: "duplicate_declaration",
+                    message: "duplicate walk rule field",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            } else if (name == "step") {
+                cur.step_node = field.value
+            } else if (name == "limit") {
+                cur.limit_node = field.value
+            } else {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message: "walk rule object only supports step and optional limit",
+                    start: field.name.start,
+                    end: field.name.end
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (parsed_rules.diagnostic.message != "") {
+        return {
+            ...fail_base,
+            diagnostic: parsed_rules.diagnostic
+        }
+    }
+
+    const step_id = parsed_rules.step_node
+
+    if (step_id == null) {
+        return {
+            ...fail_base,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "walk rule object requires step callback",
+                start: rule_obj.span.start,
+                end: rule_obj.span.end
+            }
+        }
+    }
+
+    const step_expr = in.source.tree.nodes[step_id]
+
+    if (step_expr.kind != ExprKind.Lambda || step_expr.count != 1) {
+        return {
+            ...fail_base,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "walk step must be a single-parameter lambda",
+                start: step_expr.span.start,
+                end: step_expr.span.end
+            }
+        }
+    }
+
+    return {
+        state_node: init.state_node,
+        node_node: init.node_node,
+        context_node: init.context_node,
+        local_node: init.local_node,
+        limit_node: parsed_rules.limit_node,
+        step_node: step_id,
+        step_body: step_expr.first,
+        diagnostic: empty_diag
+    }
+}

@@ -1,0 +1,127 @@
+import { SequenceKind } from "core/expression_table/append/model"
+import sequence from "core/expression_table/append/sequence"
+
+import integer from "../../../collections/building/integer"
+import buildObject from "../../../collections/building/object"
+import reference from "../../../collections/building/reference"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    state_init_sym: u32,
+    node_init_sym: u32,
+    ctx_init_sym: u32,
+    local_init_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    initial_loop: u32
+}
+
+export default function (in: Input): Output {
+    const { frame } = in
+    const { span, types } = frame
+
+    const r_init_ctx = reference({
+        state: in.state,
+        symbol: in.ctx_init_sym,
+        span
+    })
+
+    const r_init_loc = reference({
+        state: r_init_ctx.state,
+        symbol: in.local_init_sym,
+        span
+    })
+
+    const r_init_node = reference({
+        state: r_init_loc.state,
+        symbol: in.node_init_sym,
+        span
+    })
+
+    const z_root_base = integer({
+        state: r_init_node.state,
+        value: 0,
+        span
+    })
+
+    const root_frame = buildObject({
+        state: z_root_base.state,
+        fields: {
+            names: [
+                "base",
+                "context",
+                "local",
+                "node"
+            ],
+            values: [
+                z_root_base.value,
+                r_init_ctx.value,
+                r_init_loc.value,
+                r_init_node.value
+            ]
+        },
+        span
+    })
+
+    const init_frames = sequence({
+        table: root_frame.state.local.expressions,
+        metadata: {
+            type_id: types.frame_list,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SequenceKind.List,
+        values: [root_frame.value]
+    })
+
+    const init_vals = sequence({
+        table: init_frames.table,
+        metadata: {
+            type_id: types.value_list,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SequenceKind.List,
+        values: []
+    })
+
+    const r_init_state = reference({
+        state: {
+            ...root_frame.state,
+            local: {
+                ...root_frame.state.local,
+                expressions: init_vals.table
+            }
+        },
+        symbol: in.state_init_sym,
+        span
+    })
+
+    const initial_loop = buildObject({
+        state: r_init_state.state,
+        fields: {
+            names: [
+                "frames",
+                "state",
+                "values"
+            ],
+            values: [
+                init_frames.id,
+                r_init_state.value,
+                init_vals.id
+            ]
+        },
+        span
+    })
+
+    return {
+        state: initial_loop.state,
+        initial_loop: initial_loop.value
+    }
+}

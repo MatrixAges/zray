@@ -1,0 +1,155 @@
+import { Ownership } from "core/symbol_table/model"
+import { scalar_u64 } from "core/type_table/const"
+
+import buildObject from "../../../collections/building/object"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import lowerCaptures from "./lower_captures"
+import lowerSlice from "./lower_slice"
+import projectField from "./project_field"
+
+import type { Captures } from "../../../collections/model"
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    top_sym: u32,
+    vals_sym: u32,
+    state_sym: u32,
+    env_sym: u32,
+    captures: Captures
+}
+
+export type Output = {
+    state: Prepared,
+    base_sym: u32,
+    symbols: u32?[],
+    values: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const { frame, captures } = in
+    const { span } = frame
+
+    const sym_base = symbol({
+        state: in.state,
+        name: "$walk_base",
+        type_id: scalar_u64,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref_top = reference({
+        state: sym_base.state,
+        symbol: in.top_sym,
+        span
+    })
+
+    const base_field = projectField({
+        state: ref_top.state,
+        target: ref_top.value,
+        index: 0,
+        type_id: scalar_u64,
+        tuple: false,
+        span
+    })
+
+    const cap_bound = lowerCaptures({
+        state: base_field.state,
+        env_sym: in.env_sym,
+        cap_offset: frame.limit_expr != null ? 2 : 1,
+        captures,
+        symbols: [sym_base.symbol],
+        values: [base_field.value],
+        borrows: [false],
+        span
+    })
+
+    const sliced = lowerSlice({
+        state: cap_bound.state,
+        frame,
+        vals_sym: in.vals_sym,
+        base_sym: sym_base.symbol
+    })
+
+    const ref_top_c = reference({
+        state: sliced.state,
+        symbol: in.top_sym,
+        span
+    })
+
+    const top_ctx = projectField({
+        state: ref_top_c.state,
+        target: ref_top_c.value,
+        index: 1,
+        type_id: frame.context_type,
+        tuple: false,
+        span
+    })
+
+    const top_loc = projectField({
+        state: top_ctx.state,
+        target: ref_top_c.value,
+        index: 2,
+        type_id: frame.local_type,
+        tuple: false,
+        span
+    })
+
+    const top_node = projectField({
+        state: top_loc.state,
+        target: ref_top_c.value,
+        index: 3,
+        type_id: frame.node_type,
+        tuple: false,
+        span
+    })
+
+    const ref_state = reference({
+        state: top_node.state,
+        symbol: in.state_sym,
+        span
+    })
+
+    const ref_slice = reference({
+        state: ref_state.state,
+        symbol: sliced.slice_sym,
+        span
+    })
+
+    const frame_arg_obj = buildObject({
+        state: ref_slice.state,
+        fields: {
+            names: [
+                "context",
+                "local",
+                "node",
+                "state",
+                "values"
+            ],
+            values: [
+                top_ctx.value,
+                top_loc.value,
+                top_node.value,
+                ref_state.value,
+                ref_slice.value
+            ]
+        },
+        span
+    })
+
+    return {
+        state: frame_arg_obj.state,
+        base_sym: sym_base.symbol,
+        symbols: cap_bound.symbols
+            .push(sliced.slice_sym)[0]
+            .push(frame.step_param)[0],
+        values: cap_bound.values
+            .push(sliced.slice_expr)[0]
+            .push(frame_arg_obj.value)[0],
+        borrows: cap_bound.borrows.push(false)[0].push(true)[0]
+    }
+}

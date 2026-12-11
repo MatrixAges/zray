@@ -432,6 +432,28 @@ pub fn build(b: *std.Build) void {
     private_functions_step.dependOn(&b.addRunArtifact(private_functions_test).step);
     test_step.dependOn(private_functions_step);
 
+    const walk_step = b.step("test-walk", "Validate built-in walk structured traversal primitive");
+
+    const walk_mod = b.createModule(.{
+        .root_source_file = b.path("tests/language/walk_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const walk_test = b.addTest(.{
+        .name = "walk-tests",
+        .root_module = walk_mod,
+    });
+
+    walk_step.dependOn(&b.addRunArtifact(walk_test).step);
+    test_step.dependOn(walk_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

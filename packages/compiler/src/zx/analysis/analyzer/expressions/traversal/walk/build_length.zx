@@ -1,0 +1,41 @@
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+import { scalar_u64 } from "core/type_table/const"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const built = appendValue({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: scalar_u64,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Length,
+        value: in.target
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local: {
+                ...in.state.local,
+                expressions: built.table
+            }
+        },
+        value: built.id
+    }
+}

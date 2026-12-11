@@ -7,6 +7,7 @@ import publishAstRows from "../../../ast/rows/publish"
 import emitUnary from "../../operators/unary"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
+import walkLimitResult from "./walk_limit"
 import widenResult from "./widen_result"
 
 import type { Unary } from "./operator"
@@ -20,6 +21,10 @@ export type Output = u32
 export default function (in: Input): Output {
     if (in.operator == UnaryOperator.Copy) {
         return copyResult(in)
+    }
+
+    if (in.operator == UnaryOperator.WalkLimit) {
+        return walkLimitResult(in)
     }
 
     const identity_cast = match in.operator {

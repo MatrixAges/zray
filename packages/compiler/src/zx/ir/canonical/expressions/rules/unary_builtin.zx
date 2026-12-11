@@ -156,6 +156,10 @@ export default function (in: Input): Output {
         return src_kind == Kind.ErrorSet && dst == 10
     }
 
+    if (in.operator == UnaryOperator.WalkLimit) {
+        return src == 1 && dst == 1
+    }
+
     const dummy = dst_num == Numeric.Other || src_signed
 
     return dummy && false

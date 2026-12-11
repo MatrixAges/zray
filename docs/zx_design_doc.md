@@ -559,6 +559,38 @@ export default function (in: Input): Output {
 
 生成的 Zig 可以在编译器控制的局部实现中使用循环和临时可变计数器；不可变约束作用于 `.zx` 源码和用户可观察语义，而不是限制编译器选择底层机器实现。
 
+### 8.1 结构化遍历原语（walk）
+
+对树与有向无环图的多阶段前/后序遍历使用内建 `walk` 原语（编译器在分析器阶段全量降低为现有 `Scope` + `Iteration` IR，零新表达式节点、零隐式递归）：
+
+```ts
+const out = walk({
+  state: init_state,
+  node: root,
+  context: root_ctx,
+  local: init_local,
+}, {
+  limit: max_depth, // 可选 u64，超限抛 WalkDepthExceeded（可用 try 捕获）
+  step: frame => match {
+    descend => {
+      state: frame.state,
+      local: next_local,
+      next: Walk.Visit({ node: child, context: child_ctx }),
+    },
+    _ => {
+      state: updated_state,
+      local: frame.local,
+      next: Walk.Done(agg(frame.values)),
+    },
+  },
+})
+```
+
+- `step` 在每次访问栈顶帧时接收 `{ state, node, context, local, values }`，并返回 `{ state, local, next }`（可调用同文件内私有纯函数，不可捕获修改外层绑定）；
+- `Walk.Visit({ node, context })` 将更新后的当前帧与新子帧压栈并刷新子帧的 `values` 栈帧起始偏移 `base`（子帧初值固定为初始 `local`）；
+- `Walk.Done(value)` 弹出当前帧、将 `values` 截断回 `base` 并压入子节点返回值 `value`；`frame.values` 始终提供当前节点直接子节点已完成结果的只读零拷贝切片；
+- 返回 `{ state, value }`；`limit` 超限抛出有限错误 `WalkDepthExceeded`（不重映射为 OOM），可直接使用 `try walk(...)` 捕获。`walk` 与 `Walk` 在全局命名空间不设为保留关键字，`Walk.Visit`/`Walk.Done` 仅在活跃 `walk` 的 `step` 上下文内解析。
+
 ---
 
 ## 9. 错误作为值

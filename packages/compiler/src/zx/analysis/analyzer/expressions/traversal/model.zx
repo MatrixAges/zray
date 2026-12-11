@@ -12,12 +12,14 @@ import type {
     StateSelection
 } from "../../statements/scopes/continuations"
 import type { Scopes } from "../../statements/scopes/model"
-import type { Interval } from "../../statements/selection/interval_model"
 import type { Entries } from "../objects/model"
 import type { Source } from "../request"
 import type { Frame as MapLiteral } from "./map/model"
+import type { Selection } from "./matching/frame_model"
 import type { AsyncFrame, ParallelFrame } from "./parallel/model"
 import type { Frame as PipelineFrame } from "./pipeline/model"
+import type { Template } from "./templates/frame_model"
+import type { WalkContext, WalkFrame } from "./walk/model"
 
 export enum Phase {
     Evaluate,
@@ -69,6 +71,7 @@ export enum Action {
     IterationCondition,
     IterationStep,
     IterationReturn,
+    Walk,
     StateEvaluate,
     StateConstant,
     StateDestructure,
@@ -108,29 +111,6 @@ export type Conditional = {
     condition: u32,
     yes: u32,
     mark: Mark
-}
-
-export type Selection = {
-    node: u64,
-    subject?: u32,
-    subject_type: u32,
-    is_union: bool,
-    has_range: bool,
-    active_floor: u64,
-    arm_symbol?: u32,
-    expected?: u32,
-    arms: u64[],
-    index: u64,
-    conditions: u32[],
-    results: u32[],
-    range_lo: u32?[],
-    range_hi: u32?[],
-    intervals: Interval[],
-    pending_lo: u32,
-    variants: u32[],
-    symbols: u32?[],
-    mark: Mark,
-    branch_mark: Mark
 }
 
 export type Sequence = {
@@ -186,13 +166,6 @@ export type ListCall = {
     values: u32[]
 }
 
-export type Template = {
-    node: u64,
-    parts: u64[],
-    index: u64,
-    values: u32[]
-}
-
 export type Context = {
     active: u64,
     floor: u64,
@@ -200,6 +173,7 @@ export type Context = {
     captures?: u32,
     facts: Mark
     pipelines: PipelineFrame[]
+    walks: WalkContext[]
 }
 
 export type Frames = {
@@ -220,6 +194,7 @@ export type Frames = {
     templates: Template[]
     transforms: Frame[]
     iterations: IterationFrame[]
+    walks: WalkFrame[]
     statements: u64[]
     updates: StateUpdate[]
     branches: StateBranch[]

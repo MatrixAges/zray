@@ -1,0 +1,240 @@
+import appendProjection from "core/expression_table/append/projection"
+import appendScope from "core/expression_table/append/scope"
+import appendUnionMatch from "core/expression_table/append/union_match"
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import lowerDone from "./lower_done"
+import lowerFrame from "./lower_frame"
+import lowerVisit from "./lower_visit"
+
+import type { Captures } from "../../../collections/model"
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    step_body_expr: u32,
+    top_sym: u32,
+    vals_sym: u32,
+    state_sym: u32,
+    rest_sym: u32,
+    env_sym: u32,
+    env_is_tuple: bool,
+    captures: Captures
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { frame, captures } = in
+    const { span, types } = frame
+
+    const setup = lowerFrame({
+        state: in.state,
+        frame,
+        top_sym: in.top_sym,
+        vals_sym: in.vals_sym,
+        state_sym: in.state_sym,
+        env_sym: in.env_sym,
+        captures
+    })
+
+    const sym_step_out = symbol({
+        state: setup.state,
+        name: "$walk_step_out",
+        type_id: types.step_result,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_next_local = symbol({
+        state: sym_step_out.state,
+        name: "$walk_next_local",
+        type_id: frame.local_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_action = symbol({
+        state: sym_next_local.state,
+        name: "$walk_action",
+        type_id: types.step_union,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_next_state = symbol({
+        state: sym_action.state,
+        name: "$walk_next_state",
+        type_id: frame.state_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref_step = reference({
+        state: sym_next_state.state,
+        symbol: sym_step_out.symbol,
+        span
+    })
+
+    const next_local_f = appendProjection({
+        table: ref_step.state.local.expressions,
+        metadata: {
+            type_id: frame.local_type,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: ref_step.value,
+        index: 0,
+        tuple: false
+    })
+
+    const next_action_f = appendProjection({
+        table: next_local_f.table,
+        metadata: {
+            type_id: types.step_union,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: ref_step.value,
+        index: 1,
+        tuple: false
+    })
+
+    const next_state_f = appendProjection({
+        table: next_action_f.table,
+        metadata: {
+            type_id: frame.state_type,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: ref_step.value,
+        index: 2,
+        tuple: false
+    })
+
+    const sym_visit = symbol({
+        state: {
+            ...ref_step.state,
+            local: {
+                ...ref_step.state.local,
+                expressions: next_state_f.table
+            }
+        },
+        name: "$walk_visit",
+        type_id: types.visit_payload,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_done = symbol({
+        state: sym_visit.state,
+        name: "$walk_done",
+        type_id: frame.value_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const visit_built = lowerVisit({
+        state: sym_done.state,
+        frame,
+        rest_sym: in.rest_sym,
+        top_sym: in.top_sym,
+        base_sym: setup.base_sym,
+        vals_sym: in.vals_sym,
+        next_local_sym: sym_next_local.symbol,
+        next_state_sym: sym_next_state.symbol,
+        visit_sym: sym_visit.symbol,
+        env_sym: in.env_sym,
+        env_is_tuple: in.env_is_tuple
+    })
+
+    const done_built = lowerDone({
+        state: visit_built.state,
+        frame,
+        rest_sym: in.rest_sym,
+        base_sym: setup.base_sym,
+        vals_sym: in.vals_sym,
+        next_state_sym: sym_next_state.symbol,
+        done_sym: sym_done.symbol
+    })
+
+    const r_action = reference({
+        state: done_built.state,
+        symbol: sym_action.symbol,
+        span
+    })
+
+    const u_match = appendUnionMatch({
+        table: r_action.state.local.expressions,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        subject: r_action.value,
+        fallback: null,
+        variants: [
+            0,
+            1
+        ],
+        symbols: [
+            sym_visit.symbol,
+            sym_done.symbol
+        ],
+        results: [
+            visit_built.value,
+            done_built.value
+        ]
+    })
+
+    const then_scope = appendScope({
+        table: u_match.table,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: u_match.id,
+        symbols: setup.symbols
+            .push(sym_step_out.symbol)[0]
+            .push(sym_next_local.symbol)[0]
+            .push(
+                sym_action.symbol
+            )[0]
+            .push(
+                sym_next_state.symbol
+            )[0],
+        values: setup.values
+            .push(in.step_body_expr)[0]
+            .push(next_local_f.id)[0]
+            .push(
+                next_action_f.id
+            )[0]
+            .push(
+                next_state_f.id
+            )[0],
+        borrows: setup.borrows
+            .push(false)[0]
+            .push(false)[0]
+            .push(false)[0]
+            .push(false)[0]
+    })
+
+    return {
+        state: {
+            ...r_action.state,
+            local: {
+                ...r_action.state.local,
+                expressions: then_scope.table
+            }
+        },
+        value: then_scope.id
+    }
+}

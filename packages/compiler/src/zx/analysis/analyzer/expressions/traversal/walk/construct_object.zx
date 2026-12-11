@@ -1,0 +1,37 @@
+import { Kind } from "core/type_table/model"
+
+import construct from "../../../types/construct"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    names: string[],
+    types: u32[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    return construct({
+        state: in.state,
+        candidate: {
+            kind: Kind.Object,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: in.names,
+                types: in.types
+            },
+            names: []
+        },
+        span: in.span
+    })
+}

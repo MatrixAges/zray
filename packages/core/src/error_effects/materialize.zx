@@ -12,6 +12,7 @@ import {
     bit_table_full,
     bit_thread_quota_exceeded,
     bit_unexpected,
+    bit_walk_depth_exceeded,
     concurrency_unavailable,
     index_out_of_bounds,
     invalid_utf8_boundary,
@@ -22,7 +23,8 @@ import {
     system_resources,
     table_full,
     thread_quota_exceeded,
-    unexpected
+    unexpected,
+    walk_depth_exceeded
 } from "./const"
 import normalize from "./names"
 
@@ -71,7 +73,10 @@ export default function (in: Input): Output {
     const s10 = has_tqe ? s9.push(thread_quota_exceeded)[0] : s9
 
     const has_unx = integers.andBits(in.bits, bit_unexpected) != 0
-    const built = has_unx ? s10.push(unexpected)[0] : s10
+    const s11 = has_unx ? s10.push(unexpected)[0] : s10
+
+    const has_wde = integers.andBits(in.bits, bit_walk_depth_exceeded) != 0
+    const built = has_wde ? s11.push(walk_depth_exceeded)[0] : s11
 
     if (in.extra.length == 0) {
         return built

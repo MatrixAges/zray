@@ -1,0 +1,156 @@
+import integers from "std:integer"
+import { CollectionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import listFinish from "../../calls/list/finish"
+import lowerTop from "./lower_top"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    iter_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    top_sym: u32,
+    vals_sym: u32,
+    state_sym: u32,
+    pop_sym: u32,
+    rest_sym: u32,
+    top_expr: u32,
+    vals_expr: u32,
+    state_expr: u32,
+    pop_expr: u32,
+    rest_expr: u32
+}
+
+export default function (in: Input): Output {
+    const { span, types } = in.frame
+
+    const top = lowerTop(in)
+
+    const sym_vals = symbol({
+        state: top.state,
+        name: "$walk_vals",
+        type_id: types.value_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_iter_vals = reference({
+        state: sym_vals.state,
+        symbol: in.iter_sym,
+        span
+    })
+
+    const vals_field = projectField({
+        state: r_iter_vals.state,
+        target: r_iter_vals.value,
+        index: 2,
+        type_id: types.value_list,
+        tuple: false,
+        span
+    })
+
+    const sym_state = symbol({
+        state: vals_field.state,
+        name: "$walk_state",
+        type_id: in.frame.state_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_iter_state = reference({
+        state: sym_state.state,
+        symbol: in.iter_sym,
+        span
+    })
+
+    const state_field = projectField({
+        state: r_iter_state.state,
+        target: r_iter_state.value,
+        index: 1,
+        type_id: in.frame.state_type,
+        tuple: false,
+        span
+    })
+
+    const r_iter_pop = reference({
+        state: state_field.state,
+        symbol: in.iter_sym,
+        span
+    })
+
+    const pop_frames = projectField({
+        state: r_iter_pop.state,
+        target: r_iter_pop.value,
+        index: 0,
+        type_id: types.frame_list,
+        tuple: false,
+        span
+    })
+
+    const popped = listFinish({
+        state: pop_frames.state,
+        target: pop_frames.value,
+        kind: CollectionKind.Pop,
+        replacement: false,
+        values: [],
+        span
+    })
+
+    const pop_type =
+        popped.state.local.expressions.types[integers.widen(popped.value)]
+
+    const sym_pop = symbol({
+        state: popped.state,
+        name: "$walk_pop",
+        type_id: pop_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_rest = symbol({
+        state: sym_pop.state,
+        name: "$walk_rest",
+        type_id: types.frame_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_pop = reference({
+        state: sym_rest.state,
+        symbol: sym_pop.symbol,
+        span
+    })
+
+    const rest_proj = projectField({
+        state: r_pop.state,
+        target: r_pop.value,
+        index: 0,
+        type_id: types.frame_list,
+        tuple: true,
+        span
+    })
+
+    return {
+        state: rest_proj.state,
+        top_sym: top.top_sym,
+        vals_sym: sym_vals.symbol,
+        state_sym: sym_state.symbol,
+        pop_sym: sym_pop.symbol,
+        rest_sym: sym_rest.symbol,
+        top_expr: top.top_expr,
+        vals_expr: vals_field.value,
+        state_expr: state_field.value,
+        pop_expr: popped.value,
+        rest_expr: rest_proj.value
+    }
+}

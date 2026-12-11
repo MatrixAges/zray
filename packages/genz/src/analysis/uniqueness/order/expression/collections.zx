@@ -123,11 +123,14 @@ export default function (in: Input): Output {
             })
         }
 
+        const slice_borrow =
+            op_kind == CollectionKind.Slice && table.rhs[payload] == 2
+
         const target_role = match op_kind {
             CollectionKind.MapGet => Role.observe,
             CollectionKind.MapHas => Role.observe,
             CollectionKind.SetHas => Role.observe,
-            _ => Role.use
+            _ => slice_borrow ? Role.flow : Role.use
         }
 
         return batch({

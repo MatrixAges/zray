@@ -1,0 +1,150 @@
+import appendIteration from "core/expression_table/append/iteration"
+import appendScope from "core/expression_table/append/scope"
+import { Ownership } from "core/symbol_table/model"
+
+import symbol from "../../../collections/building/symbol"
+import lowerBranch from "./lower_branch"
+import lowerCond from "./lower_cond"
+import lowerEnv from "./lower_env"
+import lowerFinal from "./lower_final"
+import lowerInit from "./lower_init"
+import lowerPop from "./lower_pop"
+
+import type { Captures } from "../../../collections/model"
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    step_body_expr: u32,
+    captures: Captures
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { frame, captures } = in
+    const { span, types } = frame
+
+    const env = lowerEnv({
+        state: in.state,
+        frame,
+        captures
+    })
+
+    const init = lowerInit({
+        state: env.state,
+        frame,
+        state_init_sym: env.state_init_sym,
+        node_init_sym: env.node_init_sym,
+        ctx_init_sym: env.ctx_init_sym,
+        local_init_sym: env.local_init_sym
+    })
+
+    const sym_cond = symbol({
+        state: init.state,
+        name: "$walk_cond",
+        type_id: types.loop_state,
+        ownership: Ownership.Borrowed,
+        span
+    })
+
+    const sym_iter = symbol({
+        state: sym_cond.state,
+        name: "$walk_iter",
+        type_id: types.loop_state,
+        ownership: Ownership.Borrowed,
+        span
+    })
+
+    const loop_cond = lowerCond({
+        state: sym_iter.state,
+        frame,
+        cond_sym: sym_cond.symbol
+    })
+
+    const pop = lowerPop({
+        state: loop_cond.state,
+        frame,
+        iter_sym: sym_iter.symbol
+    })
+
+    const then_built = lowerBranch({
+        state: pop.state,
+        frame,
+        step_body_expr: in.step_body_expr,
+        top_sym: pop.top_sym,
+        vals_sym: pop.vals_sym,
+        state_sym: pop.state_sym,
+        rest_sym: pop.rest_sym,
+        env_sym: env.env_sym,
+        env_is_tuple: env.env_is_tuple,
+        captures
+    })
+
+    const body_scope = appendScope({
+        table: then_built.state.local.expressions,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: then_built.value,
+        symbols: [
+            pop.top_sym,
+            pop.vals_sym,
+            pop.state_sym,
+            pop.pop_sym,
+            pop.rest_sym
+        ],
+        values: [
+            pop.top_expr,
+            pop.vals_expr,
+            pop.state_expr,
+            pop.pop_expr,
+            pop.rest_expr
+        ],
+        borrows: [
+            false,
+            false,
+            false,
+            false,
+            false
+        ]
+    })
+
+    const iterated = appendIteration({
+        table: body_scope.table,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        initial: init.initial_loop,
+        condition_parameter: sym_cond.symbol,
+        parameter: sym_iter.symbol,
+        environment_symbol: env.env_sym,
+        condition: loop_cond.cond_expr,
+        body: body_scope.id,
+        postcondition: false
+    })
+
+    return lowerFinal({
+        state: {
+            ...then_built.state,
+            local: {
+                ...then_built.state.local,
+                expressions: iterated.table
+            }
+        },
+        frame,
+        iterated: iterated.id,
+        env_symbols: env.symbols,
+        env_values: env.values,
+        env_borrows: env.borrows
+    })
+}

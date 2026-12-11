@@ -1,0 +1,95 @@
+import bytes from "std:bytes"
+import { AstPayloadOwnership } from "ast_rows"
+import { walk_depth_exceeded } from "core/error_effects/const"
+import { requireAllocation } from "memory"
+
+import block from "../../../ast/context/block"
+import boolean from "../../../ast/context/boolean"
+import initialize from "../../../ast/context/initialize"
+import fresh from "../../../ast/fresh"
+import effects from "../../../ast/rows/effects"
+import astOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
+import branch from "../../../ast/statements/branch"
+import failure from "../../intrinsics/guard/failure"
+
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & {
+    value: u32
+}
+
+export type Output = u32
+
+/// Emits a cold WalkDepthExceeded guard block expression and returns `false` on the non-failing path.
+export default function (in: Input): Output {
+    const { writer } = in
+
+    const origin = astOrigin(writer)
+    const start = initialize(origin)
+
+    const label = fresh({
+        serial: start.serial,
+        prefix: "zx_walk_limit_"
+    })
+
+    const failed = failure({
+        context: {
+            ...start,
+            serial: label.serial
+        },
+        name: bytes.fromText(walk_depth_exceeded)
+    })
+
+    const stmt_start = failed.context.statements.tags.length
+
+    const guard_branch = branch({
+        table: failed.context.statements,
+        base: origin.statement_base,
+        condition: in.value,
+        yes_start: failed.first,
+        yes_count: failed.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const false_lit = boolean({
+        state: {
+            ...failed.context,
+            statements: guard_branch.table,
+            valid: failed.context.valid && guard_branch.valid
+        },
+        value: false
+    })
+
+    const wrapped = block({
+        state: false_lit.state,
+        label: label.name,
+        first: stmt_start,
+        value: false_lit.id
+    })
+
+    requireAllocation(wrapped.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: wrapped.state.expressions,
+                forms: wrapped.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: wrapped.state.statements,
+                variables: wrapped.state.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                wrapped.state.serial,
+                false
+            ])
+        }
+    ])
+
+    return wrapped.id
+}

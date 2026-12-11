@@ -1,0 +1,57 @@
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Context as CaptureContext } from "../../../iteration/model"
+
+export enum WalkStage {
+    State,
+    Node,
+    Context,
+    Local,
+    Limit,
+    Step
+}
+
+export type WalkContext = {
+    step_union_type: u32,
+    visit_payload_type: u32,
+    value_type: u32
+}
+
+export type WalkTypes = {
+    visit_payload: u32,
+    step_union: u32,
+    step_result: u32,
+    value_list: u32,
+    frame_arg: u32,
+    frame_row: u32,
+    frame_list: u32,
+    loop_state: u32,
+    result: u32
+}
+
+export type WalkFrame = {
+    stage: WalkStage,
+    node: u64,
+    span: Span,
+    expected?: u32,
+    expected_state?: u32,
+    state_node: u64,
+    node_node: u64,
+    context_node: u64,
+    local_node: u64,
+    limit_node?: u64,
+    step_node: u64,
+    step_body: u64,
+    state_expr: u32,
+    state_type: u32,
+    node_expr: u32,
+    node_type: u32,
+    context_expr: u32,
+    context_type: u32,
+    local_expr: u32,
+    local_type: u32,
+    limit_expr?: u32,
+    value_type: u32,
+    step_param: u32,
+    capture: CaptureContext,
+    types: WalkTypes
+}

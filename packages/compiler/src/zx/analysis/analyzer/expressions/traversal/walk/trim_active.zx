@@ -1,0 +1,71 @@
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    probe: Prepared,
+    keep_active: u64,
+    keep_symbols: u64
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    const {
+        types,
+        local,
+        input_type,
+        diagnostic
+    } = in.probe
+
+    const {
+        symbols,
+        expressions,
+        control,
+        active,
+        scope_floor,
+        lambda_depth,
+        expression_bindings,
+        expression_units,
+        refinement,
+        captures,
+        output_type,
+        self_function,
+        stores,
+        allow_store
+    } = local
+
+    const {
+        names,
+        types: sym_types,
+        span_start,
+        span_end,
+        ownership
+    } = symbols
+
+    return {
+        types,
+        local: {
+            symbols: {
+                names: names.splice(0, in.keep_symbols, [])[1],
+                types: sym_types.splice(0, in.keep_symbols, [])[1],
+                span_start: span_start.splice(0, in.keep_symbols, [])[1],
+                span_end: span_end.splice(0, in.keep_symbols, [])[1],
+                ownership: ownership.splice(0, in.keep_symbols, [])[1]
+            },
+            expressions,
+            control,
+            active: active.splice(0, in.keep_active, [])[1],
+            scope_floor,
+            lambda_depth,
+            expression_bindings,
+            expression_units,
+            refinement,
+            captures,
+            output_type,
+            self_function,
+            stores,
+            allow_store
+        },
+        input_type,
+        diagnostic
+    }
+}

@@ -1,0 +1,93 @@
+import integers from "std:integer"
+
+import { StatementKind } from "../../../../../frontend/parser/body/model"
+import scanConst from "./scan_const"
+
+import type { FunctionImports } from "../../../context"
+import type { Prepared } from "../../../model"
+import type { Source } from "../../request"
+
+export type Input = {
+    probe: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    work_exprs: u64[],
+    work_blocks: u64[],
+    block_id: u64,
+    scope_start: u64
+}
+
+export type Output = {
+    probe: Prepared,
+    work_exprs: u64[],
+    work_blocks: u64[]
+}
+
+export default function (in: Input): Output {
+    const blocks = in.source.blocks
+    const blk = blocks.blocks[in.block_id]
+
+    const scanned = loop({
+        probe: in.probe,
+        work_exprs: in.work_exprs,
+        work_blocks: in.work_blocks,
+        pos: 0,
+        end: blk.count,
+        head: blk.head
+    }, {
+        while: b => b.pos < b.end,
+        next: b => {
+            const sid = integers.widen(blocks.extra_data[b.head + b.pos])
+            const stmt = blocks.statements[sid]
+
+            if (stmt.kind == StatementKind.Constant) {
+                b.probe = scanConst({
+                    probe: b.probe,
+                    source: in.source,
+                    imports: in.imports,
+                    sid,
+                    scope_start: in.scope_start
+                })
+                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+            } else if (stmt.kind == StatementKind.Result && stmt.first != 0) {
+                b.work_exprs = b.work_exprs.push(stmt.first - 1)[0]
+            } else if (stmt.kind == StatementKind.Evaluate) {
+                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+            } else if (stmt.kind == StatementKind.Branch) {
+                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+                b.work_blocks = b.work_blocks.push(stmt.second)[0]
+
+                if (stmt.third != 0) {
+                    b.work_blocks = b.work_blocks.push(stmt.third - 1)[0]
+                }
+            } else if (stmt.kind == StatementKind.Switch) {
+                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+
+                const c_end = stmt.count
+
+                b.work_blocks = loop({
+                    pos: 0,
+                    wb: b.work_blocks
+                }, {
+                    while: sc => sc.pos < c_end,
+                    next: sc => {
+                        const cid =
+                            integers.widen(blocks.extra_data[stmt.head + sc.pos])
+
+                        sc.wb = sc.wb.push(blocks.cases[cid].body)[0]
+                        sc.pos += 1
+                    },
+                    return: sc => sc.wb
+                })
+            }
+
+            b.pos += 1
+        }
+    })
+
+    return {
+        probe: scanned.probe,
+        work_exprs: scanned.work_exprs,
+        work_blocks: scanned.work_blocks
+    }
+}

@@ -1,0 +1,125 @@
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import items from "../../items"
+import { Phase, Action } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = {
+    handled: bool,
+    work: Work
+}
+
+export default function (in: Input): Output {
+    if (in.context.walks.length == 0) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const node = in.source.tree.nodes[in.node]
+    const callee = in.source.tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const owner = in.source.tree.nodes[callee.first]
+
+    if (owner.kind != ExprKind.Identifier) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const owner_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: callee.first
+    }).text
+
+    if (owner_name != "Walk") {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const method = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    }).text
+
+    if (method != "Visit" && method != "Done") {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "Walk only supports Visit and Done",
+                        start: callee.span.start,
+                        end: callee.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const args = items({
+        extra_data: in.source.tree.extra_data,
+        head: node.head,
+        count: node.count
+    })
+
+    if (args.length != 1) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "Walk constructor requires 1 argument",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const active = in.context.walks[in.context.walks.length - 1]
+    const visit = method == "Visit"
+
+    return {
+        handled: true,
+        work: {
+            ...in,
+            node: args[0],
+            expected: visit ? active.visit_payload_type : active.value_type,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.UnionPayload)[0],
+                union_values: in.frames.union_values.push({
+                    node: in.node,
+                    type_id: active.step_union_type,
+                    variant: visit ? 0 : 1
+                })[0]
+            }
+        }
+    }
+}

@@ -1,0 +1,50 @@
+import integers from "std:integer"
+import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Types } from "../../../types/model"
+
+export type Input = {
+    tables: Types,
+    expected?: u32,
+    name: string
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.expected == null) {
+        return null
+    }
+
+    const tables = {
+        base: in.tables.context.base,
+        delta: in.tables.delta
+    }
+
+    const expected_row = row({
+        tables,
+        id: in.expected
+    })
+
+    if (expected_row.kind != Kind.Object) {
+        return null
+    }
+
+    const table = expected_row.delta ? tables.delta : tables.base
+    const first = integers.widen(expected_row.first)
+
+    const found = member({
+        names: table.field_names,
+        first,
+        count: integers.widen(expected_row.second),
+        name: in.name
+    })
+
+    if (found == null) {
+        return null
+    }
+
+    return table.field_types[first + found]
+}

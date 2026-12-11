@@ -1,0 +1,131 @@
+import appendScope from "core/expression_table/append/scope"
+import subscript from "core/expression_table/append/subscript"
+import { Ownership } from "core/symbol_table/model"
+
+import integer from "../../../collections/building/integer"
+import buildObject from "../../../collections/building/object"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    iterated: u32,
+    env_symbols: u32?[],
+    env_values: u32[],
+    env_borrows: bool[]
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { frame } = in
+    const { span, types } = frame
+
+    const sym_final = symbol({
+        state: in.state,
+        name: "$walk_final",
+        type_id: types.loop_state,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_final_state = reference({
+        state: sym_final.state,
+        symbol: sym_final.symbol,
+        span
+    })
+
+    const final_state_f = projectField({
+        state: r_final_state.state,
+        target: r_final_state.value,
+        index: 1,
+        type_id: frame.state_type,
+        tuple: false,
+        span
+    })
+
+    const r_final_vals = reference({
+        state: final_state_f.state,
+        symbol: sym_final.symbol,
+        span
+    })
+
+    const final_vals_f = projectField({
+        state: r_final_vals.state,
+        target: r_final_vals.value,
+        index: 2,
+        type_id: types.value_list,
+        tuple: false,
+        span
+    })
+
+    const zero_idx = integer({
+        state: final_vals_f.state,
+        value: 0,
+        span
+    })
+
+    const final_val_elem = subscript({
+        table: zero_idx.state.local.expressions,
+        metadata: {
+            type_id: frame.value_type,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: final_vals_f.value,
+        index: zero_idx.value
+    })
+
+    const result_obj = buildObject({
+        state: {
+            ...zero_idx.state,
+            local: {
+                ...zero_idx.state.local,
+                expressions: final_val_elem.table
+            }
+        },
+        fields: {
+            names: [
+                "state",
+                "value"
+            ],
+            values: [
+                final_state_f.value,
+                final_val_elem.id
+            ]
+        },
+        span
+    })
+
+    const outer_scope = appendScope({
+        table: result_obj.state.local.expressions,
+        metadata: {
+            type_id: types.result,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: result_obj.value,
+        symbols: in.env_symbols.push(sym_final.symbol)[0],
+        values: in.env_values.push(in.iterated)[0],
+        borrows: in.env_borrows.push(false)[0]
+    })
+
+    return {
+        state: {
+            ...result_obj.state,
+            local: {
+                ...result_obj.state.local,
+                expressions: outer_scope.table
+            }
+        },
+        value: outer_scope.id
+    }
+}

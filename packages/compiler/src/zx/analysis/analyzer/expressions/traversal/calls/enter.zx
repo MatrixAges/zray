@@ -4,6 +4,8 @@ import imported from "../imported/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
+import walkConstructor from "../walk/constructor"
+import walkEnter from "../walk/enter"
 import copyEnter from "./copy_enter"
 import emptyCollection from "./empty_collection"
 import unionConstructor from "./union_constructor"
@@ -28,7 +30,13 @@ export default function (in: Input): Output {
     }
 
     if (result.route == Route.Method) {
-        const union = unionConstructor(work)
+        const walked = walkConstructor(work)
+
+        if (walked.handled) {
+            return walked.work
+        }
+
+        const union = unionConstructor(walked.work)
 
         if (union.handled) {
             return union.work
@@ -70,6 +78,7 @@ export default function (in: Input): Output {
             index: result.index
         }),
         Route.Loop => iteration(work),
+        Route.Walk => walkEnter(work),
         _ => parallel(work)
     }
 }

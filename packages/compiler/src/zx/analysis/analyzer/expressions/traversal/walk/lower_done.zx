@@ -1,0 +1,224 @@
+import integers from "std:integer"
+import { SequenceKind } from "core/expression_table/append/model"
+import appendProjection from "core/expression_table/append/projection"
+import appendScope from "core/expression_table/append/scope"
+import sequence from "core/expression_table/append/sequence"
+import { CollectionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import integer from "../../../collections/building/integer"
+import buildObject from "../../../collections/building/object"
+import push from "../../../collections/building/push"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import listFinish from "../../calls/list/finish"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    rest_sym: u32,
+    base_sym: u32,
+    vals_sym: u32,
+    next_state_sym: u32,
+    done_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { frame } = in
+    const { span, types } = frame
+
+    const r_d_vals = reference({
+        state: in.state,
+        symbol: in.vals_sym,
+        span
+    })
+
+    const d_zero = integer({
+        state: r_d_vals.state,
+        value: 0,
+        span
+    })
+
+    const r_d_base = reference({
+        state: d_zero.state,
+        symbol: in.base_sym,
+        span
+    })
+
+    const d_empty = sequence({
+        table: r_d_base.state.local.expressions,
+        metadata: {
+            type_id: types.value_list,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: SequenceKind.List,
+        values: []
+    })
+
+    const d_splice = listFinish({
+        state: {
+            ...r_d_base.state,
+            local: {
+                ...r_d_base.state.local,
+                expressions: d_empty.table
+            }
+        },
+        target: r_d_vals.value,
+        kind: CollectionKind.Splice,
+        replacement: false,
+        values: [
+            d_zero.value,
+            r_d_base.value,
+            d_empty.id
+        ],
+        span
+    })
+
+    const sym_splice = symbol({
+        state: d_splice.state,
+        name: "$walk_splice",
+        type_id:
+            d_splice.state.local.expressions.types[integers.widen(d_splice.value)],
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_trunc = symbol({
+        state: sym_splice.state,
+        name: "$walk_trunc",
+        type_id: types.value_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_splice = reference({
+        state: sym_trunc.state,
+        symbol: sym_splice.symbol,
+        span
+    })
+
+    const trunc_proj = appendProjection({
+        table: r_splice.state.local.expressions,
+        metadata: {
+            type_id: types.value_list,
+            span_start: span.start,
+            span_end: span.end
+        },
+        target: r_splice.value,
+        index: 1,
+        tuple: true
+    })
+
+    const sym_vnext = symbol({
+        state: {
+            ...r_splice.state,
+            local: {
+                ...r_splice.state.local,
+                expressions: trunc_proj.table
+            }
+        },
+        name: "$walk_vnext",
+        type_id: types.value_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const r_trunc = reference({
+        state: sym_vnext.state,
+        symbol: sym_trunc.symbol,
+        span
+    })
+
+    const r_done = reference({
+        state: r_trunc.state,
+        symbol: in.done_sym,
+        span
+    })
+
+    const d_push = push({
+        state: r_done.state,
+        target: r_trunc.value,
+        value: r_done.value,
+        span
+    })
+
+    const r_d_rest = reference({
+        state: d_push.state,
+        symbol: in.rest_sym,
+        span
+    })
+
+    const r_d_state = reference({
+        state: r_d_rest.state,
+        symbol: in.next_state_sym,
+        span
+    })
+
+    const r_d_vn = reference({
+        state: r_d_state.state,
+        symbol: sym_vnext.symbol,
+        span
+    })
+
+    const done_obj = buildObject({
+        state: r_d_vn.state,
+        fields: {
+            names: [
+                "frames",
+                "state",
+                "values"
+            ],
+            values: [
+                r_d_rest.value,
+                r_d_state.value,
+                r_d_vn.value
+            ]
+        },
+        span
+    })
+
+    const res = appendScope({
+        table: done_obj.state.local.expressions,
+        metadata: {
+            type_id: types.loop_state,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: done_obj.value,
+        symbols: [
+            sym_splice.symbol,
+            sym_trunc.symbol,
+            sym_vnext.symbol
+        ],
+        values: [
+            d_splice.value,
+            trunc_proj.id,
+            d_push.value
+        ],
+        borrows: [
+            false,
+            false,
+            false
+        ]
+    })
+
+    return {
+        state: {
+            ...done_obj.state,
+            local: {
+                ...done_obj.state.local,
+                expressions: res.table
+            }
+        },
+        value: res.id
+    }
+}

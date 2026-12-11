@@ -1,0 +1,43 @@
+import appendProjection from "core/expression_table/append/projection"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    index: u32,
+    type_id: u32,
+    tuple: bool,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const projected = appendProjection({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: in.type_id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: in.target,
+        index: in.index,
+        tuple: in.tuple
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local: {
+                ...in.state.local,
+                expressions: projected.table
+            }
+        },
+        value: projected.id
+    }
+}

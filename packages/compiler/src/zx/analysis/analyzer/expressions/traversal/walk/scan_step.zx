@@ -1,0 +1,216 @@
+import integers from "std:integer"
+
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import items from "../../items"
+import scanStmt from "./scan_stmt"
+
+import type { FunctionImports } from "../../../context"
+import type { Prepared } from "../../../model"
+import type { Source } from "../../request"
+
+export type Input = {
+    probe: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    root_expr: u64,
+    scope_start: u64
+}
+
+export type Output = {
+    done_args: u64[],
+    probe: Prepared
+}
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+    const exprs = in.source.tree
+
+    const state = loop({
+        probe: in.probe,
+        work_exprs: [in.root_expr],
+        work_blocks: empty_u64,
+        done_args: empty_u64
+    }, {
+        while: cur =>
+            cur.work_exprs.length != 0 || cur.work_blocks.length != 0,
+        next: cur => {
+            if (cur.work_blocks.length != 0) {
+                const popped = cur.work_blocks.pop()
+                const bid = popped[1]
+
+                cur.work_blocks = popped[0]
+
+                if (bid != null) {
+                    const scanned = scanStmt({
+                        probe: cur.probe,
+                        source: in.source,
+                        imports: in.imports,
+                        work_exprs: cur.work_exprs,
+                        work_blocks: cur.work_blocks,
+                        block_id: bid,
+                        scope_start: in.scope_start
+                    })
+
+                    cur.probe = scanned.probe
+                    cur.work_exprs = scanned.work_exprs
+                    cur.work_blocks = scanned.work_blocks
+                }
+            } else {
+                const popped = cur.work_exprs.pop()
+                const eid = popped[1]
+
+                cur.work_exprs = popped[0]
+
+                if (eid != null) {
+                    const node = exprs.nodes[eid]
+                    const kind = node.kind
+
+                    const binary_like = (
+                        - kind == ExprKind.Binary
+                        - or kind == ExprKind.Index
+                        - or kind == ExprKind.Pipeline
+                        - or kind == ExprKind.Range
+                    )
+
+                    const unary_like = (
+                        - kind == ExprKind.Unary
+                        - or kind == ExprKind.Field
+                        - or kind == ExprKind.Propagate
+                        - or kind == ExprKind.Await
+                    )
+
+                    if (kind == ExprKind.Call) {
+                        const callee = exprs.nodes[node.first]
+
+                        const owner_is_id =
+                            exprs.nodes[callee.first].kind == ExprKind.Identifier
+
+                        const is_walk_ns =
+                            owner_is_id &&
+                            readName({
+                                source: in.source,
+                                kind: NameKind.Expression,
+                                index: callee.first
+                            }).text == "Walk"
+
+                        const is_done_fn =
+                            readName({
+                                source: in.source,
+                                kind: NameKind.Expression,
+                                index: node.first
+                            }).text == "Done"
+
+                        const is_done =
+                            callee.kind == ExprKind.Field && is_walk_ns && is_done_fn
+
+                        const is_nested_walk =
+                            callee.kind == ExprKind.Identifier &&
+                            readName({
+                                source: in.source,
+                                kind: NameKind.Expression,
+                                index: node.first
+                            }).text == "walk"
+
+                        if (is_done && node.count == 1) {
+                            const call_args = items({
+                                extra_data: exprs.extra_data,
+                                head: node.head,
+                                count: node.count
+                            })
+
+                            cur.done_args = cur.done_args.push(call_args[0])[0]
+                        } else if (!is_nested_walk) {
+                            const call_args = items({
+                                extra_data: exprs.extra_data,
+                                head: node.head,
+                                count: node.count
+                            })
+
+                            cur.work_exprs =
+                                cur.work_exprs.push(node.first)[0]
+                                .concat(call_args)[0]
+                        }
+                    } else if (kind == ExprKind.StateBlock) {
+                        cur.work_blocks = cur.work_blocks.push(node.first)[0]
+                    } else if (kind == ExprKind.Object) {
+                        cur.work_exprs = loop({
+                            pos: 0,
+                            we: cur.work_exprs
+                        }, {
+                            while: o => o.pos < node.count,
+                            next: o => {
+                                const fid =
+                                    integers.widen(
+                                        exprs.extra_data[node.head + o.pos]
+                                    )
+
+                                o.we = o.we.push(exprs.fields[fid].value)[0]
+                                o.pos += 1
+                            },
+                            return: o => o.we
+                        })
+                    } else if (kind == ExprKind.Match) {
+                        if (node.first != 0) {
+                            cur.work_exprs =
+                                cur.work_exprs.push(node.first - 1)[0]
+                        }
+
+                        if (node.flag) {
+                            cur.work_exprs = cur.work_exprs.push(node.second)[0]
+                        }
+
+                        cur.work_exprs = loop({
+                            pos: 0,
+                            we: cur.work_exprs
+                        }, {
+                            while: m => m.pos < node.count,
+                            next: m => {
+                                const aid =
+                                    integers.widen(
+                                        exprs.extra_data[node.head + m.pos]
+                                    )
+
+                                m.we =
+                                    m.we
+                                    .push(exprs.arms[aid].result)[0]
+                                m.pos += 1
+                            },
+                            return: m => m.we
+                        })
+                    } else if (kind == ExprKind.Conditional) {
+                        cur.work_exprs = cur.work_exprs
+                            .push(node.first)[0]
+                            .push(node.second)[0]
+                            .push(
+                                node.third
+                            )[0]
+                    } else if (binary_like) {
+                        cur.work_exprs =
+                            cur.work_exprs
+                            .push(node.first)[0]
+                            .push(node.second)[0]
+                    } else if (unary_like) {
+                        cur.work_exprs = cur.work_exprs.push(node.first)[0]
+                    } else if (kind == ExprKind.List || kind == ExprKind.Map) {
+                        const cnt =
+                            kind == ExprKind.Map ? node.count * 2 : node.count
+                        const children = items({
+                            extra_data: exprs.extra_data,
+                            head: node.head,
+                            count: cnt
+                        })
+
+                        cur.work_exprs = cur.work_exprs.concat(children)[0]
+                    }
+                }
+            }
+        }
+    })
+
+    return {
+        done_args: state.done_args,
+        probe: state.probe
+    }
+}

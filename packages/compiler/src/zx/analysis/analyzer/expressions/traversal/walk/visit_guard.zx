@@ -1,0 +1,140 @@
+import binary from "core/expression_table/append/binary"
+import appendUnary from "core/expression_table/append/unary"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+
+import integer from "../../../collections/building/integer"
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import buildLength from "./build_length"
+import projectField from "./project_field"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    rest_sym: u32,
+    env_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    syms: u32?[],
+    vals: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty_u32: u32?[] = []
+    const empty_vals: u32[] = []
+    const empty_borrows: bool[] = []
+
+    if (in.frame.limit_expr == null) {
+        return {
+            state: in.state,
+            syms: empty_u32,
+            vals: empty_vals,
+            borrows: empty_borrows
+        }
+    }
+
+    const { span } = in.frame
+
+    const sg = symbol({
+        state: in.state,
+        name: "$walk_depth_guard",
+        type_id: scalar_bool,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const rg = reference({
+        state: sg.state,
+        symbol: in.rest_sym,
+        span
+    })
+
+    const len_r = buildLength({
+        state: rg.state,
+        target: rg.value,
+        span
+    })
+
+    const one = integer({
+        state: len_r.state,
+        value: 1,
+        span
+    })
+
+    const add1 = binary({
+        table: one.state.local.expressions,
+        metadata: {
+            type_id: scalar_u64,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: BinaryOperator.Add,
+        left: len_r.value,
+        right: one.value
+    })
+
+    const r_e = reference({
+        state: {
+            ...one.state,
+            local: {
+                ...one.state.local,
+                expressions: add1.table
+            }
+        },
+        symbol: in.env_sym,
+        span
+    })
+
+    const lim = projectField({
+        state: r_e.state,
+        target: r_e.value,
+        index: 1,
+        type_id: scalar_u64,
+        tuple: true,
+        span
+    })
+
+    const cmp = binary({
+        table: lim.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: BinaryOperator.GreaterEqual,
+        left: add1.id,
+        right: lim.value
+    })
+
+    const un = appendUnary({
+        table: cmp.table,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: span.start,
+            span_end: span.end
+        },
+        operator: UnaryOperator.WalkLimit,
+        operand: cmp.id
+    })
+
+    return {
+        state: {
+            ...lim.state,
+            local: {
+                ...lim.state.local,
+                expressions: un.table
+            }
+        },
+        syms: [sg.symbol],
+        vals: [un.id],
+        borrows: [false]
+    }
+}

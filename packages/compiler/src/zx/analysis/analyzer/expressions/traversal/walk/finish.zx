@@ -1,0 +1,58 @@
+import gather from "../../../captures/gather"
+import leave from "../../../iteration/leave"
+import { Phase } from "../model"
+import lowerBody from "./lower_body"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.walks.length - 1
+    const frame = in.frames.walks[position]
+    const step_body_expr = in.value
+
+    const captures = match {
+        frame.capture.capture_frame == null => {
+            sources: [],
+            targets: [],
+            values: []
+        },
+        _ => gather({
+            captures: in.state.local.captures,
+            frame: frame.capture.capture_frame
+        })
+    }
+
+    const left_state = {
+        ...in.state,
+        local: leave({
+            local: in.state.local,
+            context: frame.capture
+        })
+    }
+
+    const lowered = lowerBody({
+        state: left_state,
+        frame,
+        step_body_expr,
+        captures
+    })
+
+    return {
+        ...in,
+        state: lowered.state,
+        context: {
+            ...in.context,
+            walks: in.context.walks.pop()[0]
+        },
+        frames: {
+            ...in.frames,
+            walks: in.frames.walks.pop()[0]
+        },
+        value: lowered.value,
+        phase: Phase.Complete
+    }
+}

@@ -1,0 +1,82 @@
+import integers from "std:integer"
+import appendProjection from "core/expression_table/append/projection"
+
+import reference from "../../../collections/building/reference"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Captures } from "../../../collections/model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    env_sym: u32,
+    cap_offset: u64,
+    captures: Captures,
+    symbols: u32?[],
+    values: u32[],
+    borrows: bool[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    symbols: u32?[],
+    values: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const { captures, span } = in
+
+    const bound = loop({
+        state: in.state,
+        idx: 0,
+        symbols: in.symbols,
+        values: in.values,
+        borrows: in.borrows
+    }, {
+        while: c => c.idx < captures.targets.length,
+        next: c => {
+            const target = captures.targets[c.idx]
+            const ref_env = reference({
+                state: c.state,
+                symbol: in.env_sym,
+                span
+            })
+
+            const slot = appendProjection({
+                table: ref_env.state.local.expressions,
+                metadata: {
+                    type_id:
+                        ref_env.state.local.symbols.types[integers.widen(
+                            target
+                        )],
+                    span_start: span.start,
+                    span_end: span.end
+                },
+                target: ref_env.value,
+                index: integers.narrow(in.cap_offset + c.idx),
+                tuple: true
+            })
+
+            c.state = {
+                ...ref_env.state,
+                local: {
+                    ...ref_env.state.local,
+                    expressions: slot.table
+                }
+            }
+            c.symbols = c.symbols.push(target)[0]
+            c.values = c.values.push(slot.id)[0]
+            c.borrows = c.borrows.push(true)[0]
+            c.idx += 1
+        }
+    })
+
+    return {
+        state: bound.state,
+        symbols: bound.symbols,
+        values: bound.values,
+        borrows: bound.borrows
+    }
+}

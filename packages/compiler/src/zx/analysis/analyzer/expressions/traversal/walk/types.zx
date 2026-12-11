@@ -1,0 +1,173 @@
+import { scalar_u64 } from "core/type_table/const"
+
+import constructList from "./construct_list"
+import constructObject from "./construct_object"
+import stepTypes from "./step_types"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { WalkTypes } from "./model"
+
+export type Input = {
+    state: Prepared,
+    state_type: u32,
+    node_type: u32,
+    context_type: u32,
+    local_type: u32,
+    value_type: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    types: WalkTypes
+}
+
+export default function (in: Input): Output {
+    const empty_types: WalkTypes = {
+        visit_payload: 0,
+        step_union: 0,
+        step_result: 0,
+        value_list: 0,
+        frame_arg: 0,
+        frame_row: 0,
+        frame_list: 0,
+        loop_state: 0,
+        result: 0
+    }
+
+    const step = stepTypes(in)
+
+    if (step.state.diagnostic.message != "") {
+        return {
+            state: step.state,
+            types: empty_types
+        }
+    }
+
+    const value_list = constructList({
+        state: step.state,
+        element: in.value_type,
+        span: in.span
+    })
+
+    if (value_list.state.diagnostic.message != "") {
+        return {
+            state: value_list.state,
+            types: empty_types
+        }
+    }
+
+    const frame_arg = constructObject({
+        state: value_list.state,
+        names: [
+            "context",
+            "local",
+            "node",
+            "state",
+            "values"
+        ],
+        types: [
+            in.context_type,
+            in.local_type,
+            in.node_type,
+            in.state_type,
+            value_list.id
+        ],
+        span: in.span
+    })
+
+    if (frame_arg.state.diagnostic.message != "") {
+        return {
+            state: frame_arg.state,
+            types: empty_types
+        }
+    }
+
+    const frame_row = constructObject({
+        state: frame_arg.state,
+        names: [
+            "base",
+            "context",
+            "local",
+            "node"
+        ],
+        types: [
+            scalar_u64,
+            in.context_type,
+            in.local_type,
+            in.node_type
+        ],
+        span: in.span
+    })
+
+    if (frame_row.state.diagnostic.message != "") {
+        return {
+            state: frame_row.state,
+            types: empty_types
+        }
+    }
+
+    const frame_list = constructList({
+        state: frame_row.state,
+        element: frame_row.id,
+        span: in.span
+    })
+
+    if (frame_list.state.diagnostic.message != "") {
+        return {
+            state: frame_list.state,
+            types: empty_types
+        }
+    }
+
+    const loop_state = constructObject({
+        state: frame_list.state,
+        names: [
+            "frames",
+            "state",
+            "values"
+        ],
+        types: [
+            frame_list.id,
+            in.state_type,
+            value_list.id
+        ],
+        span: in.span
+    })
+
+    if (loop_state.state.diagnostic.message != "") {
+        return {
+            state: loop_state.state,
+            types: empty_types
+        }
+    }
+
+    const result = constructObject({
+        state: loop_state.state,
+        names: [
+            "state",
+            "value"
+        ],
+        types: [
+            in.state_type,
+            in.value_type
+        ],
+        span: in.span
+    })
+
+    return {
+        state: result.state,
+        types: {
+            visit_payload: step.visit_payload,
+            step_union: step.step_union,
+            step_result: step.step_result,
+            value_list: value_list.id,
+            frame_arg: frame_arg.id,
+            frame_row: frame_row.id,
+            frame_list: frame_list.id,
+            loop_state: loop_state.id,
+            result: result.id
+        }
+    }
+}

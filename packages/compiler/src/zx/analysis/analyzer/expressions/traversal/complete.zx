@@ -21,6 +21,7 @@ import update from "./scopes/update"
 import sequence from "./sequence/resume"
 import template from "./templates/resume"
 import transform from "./transforms/resume"
+import walk from "./walk/resume"
 
 import type { Work } from "./model"
 
@@ -89,14 +90,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition = (
-        match action {
-            Action.Condition => true,
-            Action.Yes => true,
-            Action.No => true,
-            _ => false
-        }
-    )
+    const condition = match action {
+        Action.Condition => true,
+        Action.Yes => true,
+        Action.No => true,
+        _ => false
+    }
 
     if (condition) {
         return conditional({
@@ -105,17 +104,15 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition_2 = (
-        match action {
-            Action.MatchSubject => true,
-            Action.MatchCondition => true,
-            Action.MatchRangeLo => true,
-            Action.MatchRangeHi => true,
-            Action.MatchResult => true,
-            Action.MatchFallback => true,
-            _ => false
-        }
-    )
+    const condition_2 = match action {
+        Action.MatchSubject => true,
+        Action.MatchCondition => true,
+        Action.MatchRangeLo => true,
+        Action.MatchRangeHi => true,
+        Action.MatchResult => true,
+        Action.MatchFallback => true,
+        _ => false
+    }
 
     if (condition_2) {
         return matching({
@@ -159,15 +156,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition_3 = (
-        match action {
-            Action.IterationInitial => true,
-            Action.IterationCondition => true,
-            Action.IterationStep => true,
-            Action.IterationReturn => true,
-            _ => false
-        }
-    )
+    const condition_3 = match action {
+        Action.IterationInitial => true,
+        Action.IterationCondition => true,
+        Action.IterationStep => true,
+        Action.IterationReturn => true,
+        _ => false
+    }
 
     if (condition_3) {
         return iteration({
@@ -176,14 +171,16 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition_4 = (
-        match action {
-            Action.StateEvaluate => true,
-            Action.StateConstant => true,
-            Action.StateDestructure => true,
-            _ => false
-        }
-    )
+    if (action == Action.Walk) {
+        return walk(work)
+    }
+
+    const condition_4 = match action {
+        Action.StateEvaluate => true,
+        Action.StateConstant => true,
+        Action.StateDestructure => true,
+        _ => false
+    }
 
     if (condition_4) {
         return binding({
@@ -199,14 +196,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition_5 = (
-        match action {
-            Action.StateCondition => true,
-            Action.StateYes => true,
-            Action.StateNo => true,
-            _ => false
-        }
-    )
+    const condition_5 = match action {
+        Action.StateCondition => true,
+        Action.StateYes => true,
+        Action.StateNo => true,
+        _ => false
+    }
 
     if (condition_5) {
         return branch({
@@ -215,16 +210,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const condition_6 = (
-        match action {
-            Action.StateSubject => true,
-            Action.StateLabel => true,
-            Action.StateRangeLo => true,
-            Action.StateRangeHi => true,
-            Action.StateCase => true,
-            _ => false
-        }
-    )
+    const condition_6 = match action {
+        Action.StateSubject => true,
+        Action.StateLabel => true,
+        Action.StateRangeLo => true,
+        Action.StateRangeHi => true,
+        Action.StateCase => true,
+        _ => false
+    }
 
     if (condition_6) {
         return selection({

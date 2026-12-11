@@ -1,0 +1,185 @@
+import integers from "std:integer"
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import tuple from "../../../collections/building/tuple"
+import lowerLimitInit from "./lower_limit_init"
+
+import type { Captures } from "../../../collections/model"
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    captures: Captures
+}
+
+export type Output = {
+    state: Prepared,
+    state_init_sym: u32,
+    node_init_sym: u32,
+    ctx_init_sym: u32,
+    local_init_sym: u32,
+    env_sym: u32,
+    env_is_tuple: bool,
+    symbols: u32?[],
+    values: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const { frame, captures } = in
+    const { span } = frame
+
+    const sym_state_init = symbol({
+        state: in.state,
+        name: "$walk_state_init",
+        type_id: frame.state_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_node_init = symbol({
+        state: sym_state_init.state,
+        name: "$walk_node_init",
+        type_id: frame.node_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_ctx_init = symbol({
+        state: sym_node_init.state,
+        name: "$walk_ctx_init",
+        type_id: frame.context_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const sym_local_init = symbol({
+        state: sym_ctx_init.state,
+        name: "$walk_local_init",
+        type_id: frame.local_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const base_syms: u32?[] = [
+        sym_state_init.symbol,
+        sym_node_init.symbol,
+        sym_ctx_init.symbol,
+        sym_local_init.symbol
+    ]
+
+    const base_vals = [
+        frame.state_expr,
+        frame.node_expr,
+        frame.context_expr,
+        frame.local_expr
+    ]
+
+    const base_borrows = [
+        false,
+        false,
+        false,
+        false
+    ]
+
+    const limit_expr = frame.limit_expr
+    const env_is_tuple = limit_expr != null || captures.sources.length != 0
+
+    if (!env_is_tuple) {
+        const r_local = reference({
+            state: sym_local_init.state,
+            symbol: sym_local_init.symbol,
+            span
+        })
+
+        const sym_env = symbol({
+            state: r_local.state,
+            name: "$walk_env",
+            type_id: frame.local_type,
+            ownership: Ownership.Borrowed,
+            span
+        })
+
+        return {
+            state: sym_env.state,
+            state_init_sym: sym_state_init.symbol,
+            node_init_sym: sym_node_init.symbol,
+            ctx_init_sym: sym_ctx_init.symbol,
+            local_init_sym: sym_local_init.symbol,
+            env_sym: sym_env.symbol,
+            env_is_tuple: false,
+            symbols: base_syms.push(sym_env.symbol)[0],
+            values: base_vals.push(r_local.value)[0],
+            borrows: base_borrows.push(true)[0]
+        }
+    }
+
+    const r_local_t = reference({
+        state: sym_local_init.state,
+        symbol: sym_local_init.symbol,
+        span
+    })
+
+    const built_lim = lowerLimitInit({
+        state: r_local_t.state,
+        limit_expr,
+        items: [r_local_t.value],
+        syms: base_syms,
+        vals: base_vals,
+        borrows: base_borrows,
+        span
+    })
+
+    const with_caps = loop({
+        state: built_lim.state,
+        items: built_lim.items,
+        idx: 0
+    }, {
+        while: c => c.idx < captures.sources.length,
+        next: c => {
+            const rc = reference({
+                state: c.state,
+                symbol: captures.sources[c.idx],
+                span
+            })
+
+            c.state = rc.state
+            c.items = c.items.push(rc.value)[0]
+            c.idx += 1
+        }
+    })
+
+    const env_tuple = tuple({
+        state: with_caps.state,
+        values: with_caps.items,
+        span
+    })
+
+    const env_type =
+        env_tuple.state.local.expressions.types[integers.widen(env_tuple.value)]
+
+    const sym_env = symbol({
+        state: env_tuple.state,
+        name: "$walk_env",
+        type_id: env_type,
+        ownership: Ownership.Borrowed,
+        span
+    })
+
+    return {
+        state: sym_env.state,
+        state_init_sym: sym_state_init.symbol,
+        node_init_sym: sym_node_init.symbol,
+        ctx_init_sym: sym_ctx_init.symbol,
+        local_init_sym: sym_local_init.symbol,
+        env_sym: sym_env.symbol,
+        env_is_tuple: true,
+        symbols: built_lim.syms.push(sym_env.symbol)[0],
+        values: built_lim.vals.push(env_tuple.value)[0],
+        borrows: built_lim.borrows.push(true)[0]
+    }
+}

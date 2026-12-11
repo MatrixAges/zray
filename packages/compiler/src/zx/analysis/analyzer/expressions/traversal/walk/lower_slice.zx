@@ -1,0 +1,77 @@
+import { CollectionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "../../../collections/building/reference"
+import symbol from "../../../collections/building/symbol"
+import listFinish from "../../calls/list/finish"
+import buildLength from "./build_length"
+
+import type { Prepared } from "../../../model"
+import type { WalkFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: WalkFrame,
+    vals_sym: u32,
+    base_sym: u32
+}
+
+export type Output = {
+    state: Prepared,
+    slice_sym: u32,
+    slice_expr: u32
+}
+
+export default function (in: Input): Output {
+    const { span, types } = in.frame
+
+    const sym_slice = symbol({
+        state: in.state,
+        name: "$walk_slice",
+        type_id: types.value_list,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref_vals1 = reference({
+        state: sym_slice.state,
+        symbol: in.vals_sym,
+        span
+    })
+
+    const ref_vals2 = reference({
+        state: ref_vals1.state,
+        symbol: in.vals_sym,
+        span
+    })
+
+    const ref_base1 = reference({
+        state: ref_vals2.state,
+        symbol: in.base_sym,
+        span
+    })
+
+    const len_vals = buildLength({
+        state: ref_base1.state,
+        target: ref_vals2.value,
+        span
+    })
+
+    const sliced = listFinish({
+        state: len_vals.state,
+        target: ref_vals1.value,
+        kind: CollectionKind.Slice,
+        replacement: false,
+        values: [
+            ref_base1.value,
+            len_vals.value
+        ],
+        span
+    })
+
+    return {
+        state: sliced.state,
+        slice_sym: sym_slice.symbol,
+        slice_expr: sliced.value
+    }
+}

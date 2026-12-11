@@ -1,0 +1,108 @@
+import { Kind } from "core/type_table/model"
+
+import construct from "../../../types/construct"
+import constructObject from "./construct_object"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+
+export type Input = {
+    state: Prepared,
+    state_type: u32,
+    node_type: u32,
+    context_type: u32,
+    local_type: u32,
+    value_type: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    visit_payload: u32,
+    step_union: u32,
+    step_result: u32
+}
+
+export default function (in: Input): Output {
+    const empty: {
+        visit_payload: u32,
+        step_union: u32,
+        step_result: u32
+    } = {
+        visit_payload: 0,
+        step_union: 0,
+        step_result: 0
+    }
+
+    const visit_payload = constructObject({
+        state: in.state,
+        names: [
+            "context",
+            "node"
+        ],
+        types: [
+            in.context_type,
+            in.node_type
+        ],
+        span: in.span
+    })
+
+    if (visit_payload.state.diagnostic.message != "") {
+        return {
+            state: visit_payload.state,
+            ...empty
+        }
+    }
+
+    const step_union = construct({
+        state: visit_payload.state,
+        candidate: {
+            kind: Kind.TaggedUnion,
+            first: 0,
+            second: 0,
+            label: "WalkStep",
+            children: [],
+            fields: {
+                names: [
+                    "Visit",
+                    "Done"
+                ],
+                types: [
+                    visit_payload.id,
+                    in.value_type
+                ]
+            },
+            names: []
+        },
+        span: in.span
+    })
+
+    if (step_union.state.diagnostic.message != "") {
+        return {
+            state: step_union.state,
+            ...empty
+        }
+    }
+
+    const step_result = constructObject({
+        state: step_union.state,
+        names: [
+            "local",
+            "next",
+            "state"
+        ],
+        types: [
+            in.local_type,
+            step_union.id,
+            in.state_type
+        ],
+        span: in.span
+    })
+
+    return {
+        state: step_result.state,
+        visit_payload: visit_payload.id,
+        step_union: step_union.id,
+        step_result: step_result.id
+    }
+}
