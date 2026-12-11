@@ -1,0 +1,44 @@
+import strings from "std:string"
+
+import selectAlias from "@/zx/modules/path/alias/select"
+import { module_extension } from "@/zx/modules/path/const"
+
+import resolvePath from "./path"
+import hasPrefix from "./prefix"
+
+import type { Table } from "core/bytes/index/slot"
+import type { Rows } from "../select"
+
+export type Input = {
+    name: string,
+    root: string,
+    prefixes: Rows,
+    index: Table
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in.index.capacity == 0 || !hasPrefix(in.pick("prefixes", "name"))) {
+        return null
+    }
+
+    const base = resolvePath({
+        root: in.root,
+        path: strings.join("", [
+            in.name,
+            module_extension
+        ])
+    })
+
+    const selected = selectAlias({
+        path: base,
+        index: in.index
+    })
+
+    if (selected.row == null) {
+        return null
+    }
+
+    return selected.fallback ?? base
+}

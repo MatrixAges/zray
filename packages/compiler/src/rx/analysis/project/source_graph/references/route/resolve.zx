@@ -1,11 +1,13 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
+import { Target } from "@/rx/dependency_graph/reference/model"
 import normalize from "@/rx/path_segments/normalize"
 import {
     directory_separator,
     root_prefix
 } from "@/zx/modules/path/const"
+import hasPrefix from "@/zx/modules/project/target/package/prefix"
 import select from "@/zx/modules/project/target/select"
 
 import resolvePath from "../../resolve_path"
@@ -34,6 +36,46 @@ export default function (in: Input): Output {
 
     const placement = pathKind(in.target)
     const ref_bytes = bytes.fromText(in.reference)
+
+    if (in.package_allowed && in.package_prefixes.length != 0) {
+        const matched_prefix = hasPrefix({
+            prefixes: in.package_prefixes,
+            name: in.reference
+        })
+
+        if (matched_prefix) {
+            const empty_dir: u8[] = []
+
+            const resolved = normalize({
+                kind: placement.path,
+                directory: empty_dir,
+                path: ref_bytes,
+                suffix: "",
+                collect: true,
+                spelling: {
+                    directory: "",
+                    path: in.reference
+                }
+            })
+
+            if (!resolved.valid) {
+                return {
+                    kind: Kind.Invalid,
+                    first: null,
+                    duplicate: false,
+                    path: ""
+                }
+            }
+
+            return {
+                kind: placement.destination,
+                first: null,
+                duplicate: false,
+                path: resolved.spelling ?? "",
+                package_fallback: in.target == Target.Module
+            }
+        }
+    }
 
     if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
         const tail_text =

@@ -474,6 +474,7 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
         .source = try resolveOneShotSource(owned, resident, doc.path, doc.source),
         .alias_root = (compiler.project.Options{ .entry = "", .alias_roots = alias_roots }).aliasRoot(doc.path, ""),
         .packages = packages,
+        .package_prefixes = alias_roots,
     };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;

@@ -1,4 +1,7 @@
+import strings from "std:string"
+
 import { Target } from "@/rx/dependency_graph/reference/model"
+import { module_extension } from "@/zx/modules/path/const"
 import classify from "@/zx/modules/project/target/classify"
 import { Route as ImportRoute } from "@/zx/modules/project/target/model"
 
@@ -15,7 +18,7 @@ import type { Scan } from "./model"
 import type { Input as Route } from "./route/model"
 import type { ReferenceDelivery, Site } from "./send"
 
-export type Input = Route.Omit("packages", "reference") & {
+export type Input = Route.Omit("packages", "package_prefixes", "reference") & {
     scan: Scan,
     owner: string,
     reference?: string,
@@ -43,6 +46,7 @@ export default function (in: Input): Output {
         target: in.target,
         package_allowed: in.package_allowed,
         packages: scan.packages,
+        package_prefixes: scan.package_prefixes,
         reference
     })
 
@@ -85,10 +89,26 @@ export default function (in: Input): Output {
             }
 
             if (registration != null) {
-                return register({
+                const primary = register({
                     registration,
                     site,
                     path: route.path,
+                    member_width: export_name == null ? null : export_name.length
+                })
+
+                const fallback = route.package_fallback ?? false
+
+                if (!fallback || primary.kind != DeliveryKind.Diagnostic) {
+                    return primary
+                }
+
+                return register({
+                    registration,
+                    site,
+                    path: strings.join("", [
+                        reference,
+                        module_extension
+                    ]),
                     member_width: export_name == null ? null : export_name.length
                 })
             }

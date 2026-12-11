@@ -22,6 +22,7 @@ export type Source = Edge.Pick("directory", "alias_root", "packages") & {
 export type Sources = {
     nodes: ReadColumn,
     alias_roots: Rows,
+    package_prefixes: Rows,
     packages: ListColumn,
     indices: u8[]?[],
     reference_layout: ReferenceLayout,
@@ -37,6 +38,7 @@ export type Batch = {
 
 export type Input = {
     source: Source,
+    package_prefixes: Rows,
     registry: Registry,
     layout: Layout
 }
@@ -127,6 +129,7 @@ export default function (in: Input): Output {
                     reference: candidate.value,
                     package_allowed: candidate.allowed,
                     packages: source.packages,
+                    package_prefixes: in.package_prefixes,
                     registry
                 })
 

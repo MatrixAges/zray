@@ -319,8 +319,10 @@ pub const Derivation = struct {
         if (self.project_options.package_scopes.len == 0) {
             for (items) |*source| {
                 source.packages = self.project_options.packages;
+                source.package_prefixes = self.project_options.alias_roots;
 
                 const raw_root = self.project_options.aliasRoot(source.path, "");
+
                 source.alias_root = if (raw_root.len == 0) "" else try relativeAliasRoot(allocator, self.project_options.root_dir, raw_root);
             }
         } else {

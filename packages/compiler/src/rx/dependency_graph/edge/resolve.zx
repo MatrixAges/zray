@@ -6,6 +6,7 @@ import {
     directory_separator,
     root_prefix
 } from "@/zx/modules/path/const"
+import hasPrefix from "@/zx/modules/project/target/package/prefix"
 import select from "@/zx/modules/project/target/select"
 
 import { Kind } from "../../path_kind/model"
@@ -25,6 +26,21 @@ export default function (in: Input): Output {
         })
 
         if (found.first != null) {
+            return {
+                included: false,
+                target: 0,
+                issue: Issue.None
+            }
+        }
+    }
+
+    if (in.package_allowed && in.package_prefixes.length != 0) {
+        const matched_prefix = hasPrefix({
+            prefixes: in.package_prefixes,
+            name: in.reference
+        })
+
+        if (matched_prefix) {
             return {
                 included: false,
                 target: 0,

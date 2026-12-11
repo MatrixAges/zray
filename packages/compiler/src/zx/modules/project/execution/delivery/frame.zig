@@ -102,10 +102,13 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     }
 
     const package_names = zx.memory.borrowTextColumn("specifier", frame.packages);
+    const prefix_slice: []const []const u8 = if (frame.scope.scopes.len == 0) project.options.alias_roots else &.{};
+    const prefix_names = zx.memory.borrowTextSlice(prefix_slice);
     const PackageRows = @FieldType(DeliveryInput, "packages");
     const Sources = @FieldType(DeliveryInput, "sources");
     const Buckets = @FieldType(Sources, "buckets");
     const packages_view: PackageRows = .{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &package_names), .length = package_names.count };
+    const prefixes_view: PackageRows = .{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &prefix_names), .length = prefix_names.count };
     const buckets_view: Buckets = .{ .values = index.buckets };
 
     const sources_view: Sources = .{
@@ -125,6 +128,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .legacy = if (has_legacy) legacy else null,
         .file = if (completed == null) file.input else null,
         .packages = packages_view,
+        .package_prefixes = prefixes_view,
         .package_root = project.options.root_dir,
         .selected_package = null,
         .depth = walk.cursor.depth,

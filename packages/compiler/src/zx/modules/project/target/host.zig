@@ -36,7 +36,7 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
 
     return switch (route) {
         .File => resolveFile(memory.source, from, path, options.aliasRoot(from, scope.root(options.root_dir)), options.source_index, scope, allow_rx, true, reporter, span),
-        .Package => .{ .target = try resolvePackage(memory, options.root_dir, scope.dependencies(options.packages), path, matched_package, allow_rx, reporter, span) },
+        .Package => resolvePackage(memory, options, scope.dependencies(options.packages), scope.scopes.len == 0, path, matched_package, allow_rx, reporter, span),
         .Intrinsic, .Interface => reporter.fail(.module, span, "native and standard imports must use the interface registry"),
         .Invalid => unreachable,
     };
@@ -101,34 +101,76 @@ pub fn FileView(comptime Input: type) type {
     };
 }
 
-fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Package, name: []const u8, matched: ?PackageMatch, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
+fn matchesAliasPrefix(prefixes: []const []const u8, name: []const u8) bool {
+    for (prefixes) |raw| {
+        const prefix = std.mem.trimEnd(u8, raw, "/");
+
+        if (prefix.len != 0 and name.len > prefix.len + 1 and name[prefix.len] == '/' and std.mem.startsWith(u8, name, prefix)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+fn resolveConventionPackage(allocator: std.mem.Allocator, root_dir: []const u8, prefixes: []const []const u8, index: ?*const source_index.Map, name: []const u8, allow_rx: bool) zx.Error!?Resolved {
+    if (!matchesAliasPrefix(prefixes, name)) return null;
+
+    const base = if (root_dir.len == 0 or std.mem.eql(u8, root_dir, "."))
+        try allocator.dupe(u8, name)
+    else
+        try std.fs.path.resolve(allocator, &.{ root_dir, name });
+
+    defer allocator.free(base);
+
+    const suffixes: []const []const u8 = if (allow_rx)
+        &.{ ".zx", "/index.zx", ".rx", "/index.rx" }
+
+    else
+        &.{ ".zx", "/index.zx" };
+
+    if (index) |map| {
+        for (suffixes) |suffix| {
+            const candidate = try std.mem.concat(allocator, u8, &.{ base, suffix });
+
+            if (map.get(candidate)) |row| {
+                return .{ .target = .{ .source = candidate }, .source_row = row };
+            }
+
+            allocator.free(candidate);
+        }
+
+        return null;
+    }
+
+    return .{ .target = .{ .source = try std.mem.concat(allocator, u8, &.{ base, ".zx" }) }, .source_row = null };
+}
+
+fn resolvePackage(memory: Memory, options: anytype, packages: []const scopes.Package, unscoped: bool, name: []const u8, matched: ?PackageMatch, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageAdmission", "project_package_admission");
     const Input = rule.ValueInput;
 
     const selected: PackageMatch = matched orelse blk: {
+        if (packages.len == 0) break :blk .{};
+
+        const select_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageSelect", "project_package_select");
         const names = zx.memory.borrowTextColumn("specifier", packages);
-        const Lookup = @typeInfo(@FieldType(Input, "lookup")).optional.child;
+        const Lookup = select_rule.ValueInput;
         const Specifiers = @FieldType(Lookup, "specifiers");
         const specifiers: Specifiers = .{ .items = zx.columns.pointer(@FieldType(Specifiers, "items"), &names), .length = names.count };
         const lookup: Lookup = .{ .specifiers = specifiers, .name = name, .check_duplicates = true };
         var buffer: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const found = zx.columns.invoke(select_rule.executeCanonical, scratch.allocator(), &lookup) catch unreachable;
 
-        const found = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &Input{
-            .present = false,
-            .missing_owner = false,
-            .entry = "",
-            .members = null,
-            .duplicate = false,
-            .allow_rx = allow_rx,
-            .root = root,
-            .lookup = lookup,
-        }) catch unreachable;
-
-        if (found.issue) |issue| return reporter.fail(.module, span, issue);
-
-        break :blk .{ .first = @intCast(found.selected.?), .duplicate = false };
+        break :blk .{ .first = if (found.first) |index| @intCast(index) else null, .duplicate = found.duplicate };
     };
+
+    if (selected.first == null and !selected.duplicate and unscoped and options.alias_roots.len != 0) {
+        if (try resolveConventionPackage(memory.source, options.root_dir, options.alias_roots, options.source_index, name, allow_rx)) |convention| {
+            return convention;
+        }
+    }
 
     const package = if (selected.first) |index| &packages[index] else null;
     const compiled_target = if (package) |value| value.compiled else null;
@@ -143,7 +185,7 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
         .members = members_view,
         .duplicate = selected.duplicate,
         .allow_rx = allow_rx,
-        .root = root,
+        .root = options.root_dir,
         .lookup = null,
     };
 
@@ -153,12 +195,12 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
 
     errdefer allocator.free(result.path);
 
-    const library = result.compiled orelse return .{ .source = result.path };
+    const library = result.compiled orelse return .{ .target = .{ .source = result.path } };
     const instance = try allocator.dupe(u8, library.instance);
 
     errdefer allocator.free(instance);
 
-    return .{ .compiled = .{ .artifact = library.artifact, .instance = instance, .name = try allocator.dupe(u8, library.name) } };
+    return .{ .target = .{ .compiled = .{ .artifact = library.artifact, .instance = instance, .name = try allocator.dupe(u8, library.name) } } };
 }
 
 pub const Specifier = struct {

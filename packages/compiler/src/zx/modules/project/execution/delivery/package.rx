@@ -87,6 +87,43 @@
         />
     </If>
 
+    <If
+        on={$ctx.select.first == null && !$ctx.select.duplicate &&
+            $in.file.roots.length == 0 && $in.package_prefixes.length != 0}
+    >
+        <Call
+            fn="../../target/package/convention"
+            in={{
+                name: $in.file.path,
+                root: $in.package_root,
+                prefixes: $in.package_prefixes,
+                index: {
+                    keys: $in.sources.keys,
+                    buckets: $in.sources.buckets,
+                    capacity: $in.sources.buckets.values.length
+                }
+            }}
+        />
+
+        <If on={$ctx.convention != null}>
+            <Call
+                module="source"
+                in={{
+                    ...$in.pick(
+                        "signature",
+                        "exported",
+                        "function_import",
+                        "depth",
+                        "sources"
+                    ),
+                    path: $ctx.convention
+                }}
+            />
+
+            <Return value={$ctx.source} />
+        </If>
+    </If>
+
     <Call
         fn="../../target/package/admit"
         in={{

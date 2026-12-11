@@ -320,6 +320,14 @@ pub const references = struct {
         const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
         const registration = if (discovering) {} else RegistrationView.init(collector);
+
+        const prefix_slice: []const []const u8 = if (comptime !discovering)
+            if (registration.scope.scopes.len == 0) collector.options.alias_roots else &.{}
+
+        else
+            &.{};
+
+        const package_prefixes = zx.memory.borrowTextSlice(prefix_slice);
         var boundary: Scope = undefined;
         var roots: Roots = undefined;
         var index_table: Table = undefined;
@@ -336,12 +344,14 @@ pub const references = struct {
         const PackagesField = @FieldType(ScanInput, "packages");
         const Packages = zx.facade.DerefOne(PackagesField);
         const packages_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &packages), .length = packages.count };
+        const prefixes_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &package_prefixes), .length = package_prefixes.count };
 
         const scan_val: ScanInput = .{
             .internal = if (discovering) null else internal_val,
             .registration = if (discovering) null else reg_val,
             .owner = if (discovering or input.imports == null) null else owner_val,
             .packages = packages_val,
+            .package_prefixes = prefixes_val,
             .intrinsic = intrinsic,
             .discover = discovering,
         };

@@ -175,6 +175,8 @@ cursor.frames.splice(top, 1, [{ ...frame, target: work.value }])
 5. `cli`/`pkgs` 的 `source.json` 按同一规则收敛：`packages` 中的恒等映射删除，只保留例外。
 6. **验收**：生成结果逐字节不变（同一输入生成的 Zig 文件零差异），`smoke_stage1.py` 通过。预计删除约 195 行生产 Zig，在波次记录中登记。
 
+> **进度（Wave 294 完成编译器侧前缀解析 + 全清单零差异证明；删表等待下一次合并 Tier 2 晋升 `stage0`）**：Wave 294 已确认固定 `stage0` (`w280-stage3`) 尚未支持未登记恒等映射回退，已于编译器端补齐 ZX/RX 四处前缀约定解析（`target/package/{prefix,convention}.zx`、`execution/delivery/*`、`target/host.zig`、`source_graph` 含 `<Call module>` 回退 `.zx`、`dependency_graph` 与 `resident/modules.zig`），并以 `w294-stage1` 实测剥离 `main`/`execution`/`io`/`host` 清单全部 202 条恒等映射（仅保留 11 条别名）与全量清单逐字节零差异（`9,872` 个 `.zig` 文件 `0` 差异）且 `smoke_stage1.py` 通过（`11.20s / 253MB / 11.31MB`）。待下一次合并 Tier 2 晋升新 `stage0` 后，立即执行第 3–5 步物理清理 `source_packages.zig` 与 `cli`/`pkgs` `source.json` 恒等条目。
+
 ---
 
 ## H3：宿主 `IntegerOverflow → OutOfMemory` 伪装清理

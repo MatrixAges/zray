@@ -265,3 +265,175 @@ test "multi-package package_scopes and alias_roots scope RX @/ and reject escape
         return error.TestUnexpectedDiagnostic;
     }
 }
+
+test "prefix-convention resolves RX module, function-package fallback, barrel, type, and explicit override" {
+    const alloc = std.testing.allocator;
+    const roots = [_][]const u8{ "core/", "genz" };
+
+    const conv_sources = [_]compiler.project.Source{
+        .{
+            .path = "core/shared/types.zx",
+            .source = "export type Pair = {\n    value: u64\n}\n",
+        },
+        .{
+            .path = "core/only_zx.zx",
+            .source =
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in + 3
+            \\}
+            \\
+            ,
+        },
+        .{
+            .path = "core/shared/dual.zx",
+            .source =
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in + 2
+            \\}
+            \\
+            ,
+        },
+        .{
+            .path = "genz/barrel/index.zx",
+            .source = "export { default } from \"./impl\"\n",
+        },
+        .{
+            .path = "genz/barrel/impl.zx",
+            .source =
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in + 1
+            \\}
+            \\
+            ,
+        },
+        .{
+            .path = "core/custom/override.zx",
+            .source =
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in + 10
+            \\}
+            \\
+            ,
+        },
+        .{
+            .path = "core/override_target.zx",
+            .source =
+            \\export type Input = u64
+            \\
+            \\export type Output = string
+            \\
+            \\export default function (in: Input): Output {
+            \\    return "shadowed"
+            \\}
+            \\
+            ,
+        },
+    };
+
+    const conv_mods = [_]ModuleDef{
+        .{
+            .path = "genz/main.rx",
+            .source =
+            \\<Module>
+            \\    <Type from="core/shared/types" as="Types" />
+            \\    <Args in={Types.Pair} out={u64} />
+            \\    <Call module="core/only_zx" in={$in.value} />
+            \\    <Call module="genz/barrel" in={$ctx.only_zx} />
+            \\    <Call module="core/shared/dual" in={$ctx.barrel} />
+            \\    <Call module="core/override_target" in={$ctx.dual} />
+            \\    <Return value={$ctx.override_target} />
+            \\</Module>
+            ,
+        },
+        .{
+            .path = "core/shared/dual.rx",
+            .source = "<Module><Args in={u64} out={u64}/><Call fn=\"./dual\" in={$in}/><Return value={$ctx.dual}/></Module>",
+        },
+    };
+
+    var conv_parsed: [2]ParsedXml = undefined;
+    const conv_items = try parseModules(alloc, &conv_mods, &conv_parsed);
+
+    defer {
+        deinitParsed(&conv_parsed);
+        alloc.free(conv_items);
+    }
+
+    const override_pkgs = [_]compiler.project.Package{
+        .{ .specifier = "core/override_target", .entry = "core/custom/override.zx" },
+    };
+
+    var inferred = try rx_analysis.project.infer(alloc, .{
+        .entry = "genz/main.rx",
+        .modules = conv_items,
+        .sources = &conv_sources,
+        .project = .{ .entry = "genz/main.rx", .root_dir = ".", .alias_roots = &roots, .packages = &override_pkgs },
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("prefix rx error: {s}:{d}:{d}: {s}\n", .{ inferred.value.diagnostic.path, inferred.value.diagnostic.location.line, inferred.value.diagnostic.location.column, inferred.value.diagnostic.message });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    const pure_roots_mods = [_]ModuleDef{
+        .{
+            .path = "genz/pure.rx",
+            .source =
+            \\<Module>
+            \\    <Type from="core/shared/types" as="Types" />
+            \\    <Args in={Types.Pair} out={u64} />
+            \\    <Call module="core/only_zx" in={$in.value} />
+            \\    <Call module="genz/barrel" in={$ctx.only_zx} />
+            \\    <Call module="core/shared/dual" in={$ctx.barrel} />
+            \\    <Return value={$ctx.dual} />
+            \\</Module>
+            ,
+        },
+        .{
+            .path = "core/shared/dual.rx",
+            .source = "<Module><Args in={u64} out={u64}/><Call fn=\"./dual\" in={$in}/><Return value={$ctx.dual}/></Module>",
+        },
+    };
+
+    var pure_parsed: [2]ParsedXml = undefined;
+    const pure_items = try parseModules(alloc, &pure_roots_mods, &pure_parsed);
+
+    defer {
+        deinitParsed(&pure_parsed);
+        alloc.free(pure_items);
+    }
+
+    var pure_inferred = try rx_analysis.project.infer(alloc, .{
+        .entry = "genz/pure.rx",
+        .modules = pure_items,
+        .sources = &conv_sources,
+        .project = .{ .entry = "genz/pure.rx", .root_dir = ".", .alias_roots = &roots },
+    });
+
+    defer pure_inferred.deinit();
+
+    if (pure_inferred.value == .diagnostic) {
+        std.debug.print("pure prefix rx error: {s}: {s}\n", .{ pure_inferred.value.diagnostic.path, pure_inferred.value.diagnostic.message });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+}

@@ -12,6 +12,7 @@ pub const Source = struct {
     alias_root: []const u8 = "",
     node: dsl.ast.Node,
     packages: []const @import("frontend").project.Package = &.{},
+    package_prefixes: []const []const u8 = &.{},
     references: ?*const references.Index = null,
     schema: ?*const ValidatedSchema = null,
     pub fn indexedReferences(self: *const Source) ?[]const references.Entry {
@@ -210,6 +211,8 @@ const DependencyGraph = struct {
         const layout = comptime @import("root.zig").astLayout(zx.facade.DerefOne(@FieldType(Input, "layout")));
         const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
         const alias_roots = memory.borrowTextColumn("alias_root", sources);
+        const prefix_slice: []const []const u8 = if (sources.len != 0) sources[0].package_prefixes else &.{};
+        const package_prefixes = memory.borrowTextSlice(prefix_slice);
         const packages = memory.borrowListPath([]const u8, &.{"packages"}, &.{"specifier"}, sources);
         const indices = try temporary.alloc(?[]const u8, sources.len);
 
@@ -235,10 +238,12 @@ const DependencyGraph = struct {
         const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = registry.buckets };
         const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = buckets_val, .capacity = registry.buckets.len };
         const alias_roots_val: AliasRootsInput = .{ .items = zx.columns.pointer(@FieldType(AliasRootsInput, "items"), &alias_roots), .length = alias_roots.count };
+        const package_prefixes_val: AliasRootsInput = .{ .items = zx.columns.pointer(@FieldType(AliasRootsInput, "items"), &package_prefixes), .length = package_prefixes.count };
 
         const sources_val: Input = .{
             .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
             .alias_roots = alias_roots_val,
+            .package_prefixes = package_prefixes_val,
             .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
             .indices = indices,
             .reference_layout = ref_layout,
@@ -285,7 +290,7 @@ const DependencyGraph = struct {
 pub const Text = struct {
     const SourceRow = ModuleSyntax.Source;
     const Validation = ModuleSyntax.Result;
-    pub const TextSource = struct { path: []const u8, source: []const u8, alias_root: []const u8 = "", packages: []const @import("frontend").project.Package = &.{} };
+    pub const TextSource = struct { path: []const u8, source: []const u8, alias_root: []const u8 = "", packages: []const @import("frontend").project.Package = &.{}, package_prefixes: []const []const u8 = &.{} };
 
     pub const TextResult = struct {
         arena: std.heap.ArenaAllocator,
@@ -325,7 +330,7 @@ pub const Text = struct {
 
             switch (item.xml.value) {
                 .diagnostic => |issue| return .{ .arena = arena, .parsed = parsed.items, .value = .{ .diagnostic = .{ .source_index = index, .issue = issue } } },
-                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .alias_root = source.alias_root, .packages = source.packages, .references = item.references },
+                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .alias_root = source.alias_root, .packages = source.packages, .package_prefixes = source.package_prefixes, .references = item.references },
             }
         }
 

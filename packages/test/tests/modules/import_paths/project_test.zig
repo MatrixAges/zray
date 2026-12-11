@@ -197,3 +197,57 @@ test "extensionless root alias selects longest matching alias root without cross
     try std.testing.expectEqualStrings("genz/shared/helper.zx", genz_result.modules[0].path);
     try std.testing.expectEqualStrings("genz/shared/helper.zx", genz_result.modules[1].imports[0].target.path);
 }
+
+test "prefix-convention package resolution covers direct files, barrel indexes, explicit overrides, and failures" {
+    const roots = [_][]const u8{ "core/", "genz" };
+    const main = "import direct from \"core/math/helper\"\nimport barrel from \"genz/barrel\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return direct(barrel(in))\n}\n";
+
+    var ok_result = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "app/main.zx", .source = main },
+        .{ .path = "core/math/helper.zx", .source = f.helper },
+        .{ .path = "genz/barrel/index.zx", .source = "export { default } from \"./impl\"\n" },
+        .{ .path = "genz/barrel/impl.zx", .source = f.helper },
+    }, .{ .entry = "app/main.zx", .root_dir = ".", .alias_roots = &roots });
+
+    defer ok_result.deinit();
+
+    try std.testing.expect(ok_result.value == .ir);
+    try std.testing.expectEqualStrings("core/math/helper.zx", ok_result.modules[3].imports[0].target.path);
+    try std.testing.expectEqualStrings("genz/barrel/index.zx", ok_result.modules[3].imports[1].target.path);
+
+    const override_pkgs = [_]compiler.project.Package{
+        .{ .specifier = "core/math/helper", .entry = "core/custom/override.zx" },
+    };
+
+    var override_result = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "app/main.zx", .source = main },
+        .{ .path = "core/math/helper.zx", .source = f.helper },
+        .{ .path = "core/custom/override.zx", .source = f.identity },
+        .{ .path = "genz/barrel/index.zx", .source = "export { default } from \"./impl\"\n" },
+        .{ .path = "genz/barrel/impl.zx", .source = f.helper },
+    }, .{ .entry = "app/main.zx", .root_dir = ".", .alias_roots = &roots, .packages = &override_pkgs });
+
+    defer override_result.deinit();
+
+    try std.testing.expect(override_result.value == .ir);
+    try std.testing.expectEqualStrings("core/custom/override.zx", override_result.modules[3].imports[0].target.path);
+
+    try f.expectFailure(&.{
+        .{ .path = "app/main.zx", .source = "import missing from \"core/missing\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return missing(in)\n}\n" },
+    }, .{ .entry = "app/main.zx", .root_dir = ".", .alias_roots = &roots }, "ZX package is not declared in the project dependencies");
+
+    try f.expectFailure(&.{
+        .{ .path = "app/main.zx", .source = "import unknown from \"other/helper\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return unknown(in)\n}\n" },
+        .{ .path = "other/helper.zx", .source = f.helper },
+    }, .{ .entry = "app/main.zx", .root_dir = ".", .alias_roots = &roots }, "ZX package is not declared in the project dependencies");
+
+    const scopes = [_]compiler.project.PackageScope{
+        .{ .root = "/project/app", .packages = &.{} },
+        .{ .root = "/project/core", .packages = &.{} },
+    };
+
+    try f.expectFailure(&.{
+        .{ .path = "app/main.zx", .source = "import helper from \"core/helper\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return helper(in)\n}\n" },
+        .{ .path = "core/helper.zx", .source = f.helper },
+    }, .{ .entry = "app/main.zx", .root_dir = "/project", .alias_roots = &roots, .package_scopes = &scopes }, "ZX package is not declared in the project dependencies");
+}
