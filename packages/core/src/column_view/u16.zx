@@ -1,5 +1,4 @@
-import integers from "std:integer"
-import os from "std:os"
+import bytes from "std:bytes"
 
 import type { ReadColumn } from "memory"
 
@@ -10,20 +9,14 @@ export type Input = ReadColumn & {
 export type Output = u16
 
 export default function (in: Input): Output {
-    const { bytes, count, offset, row, stride } = in
+    const { count, offset, row, stride } = in
+
+    const storage = in.bytes
 
     const position = match {
         row < count => row * stride + offset,
-        _ => bytes.length
+        _ => storage.length
     }
 
-    const first = integers.widenByte(bytes[position])
-    const second = integers.widenByte(bytes[position + 1])
-
-    const word = match {
-        os.endianness() == "LE" => first + second * 256,
-        _ => first * 256 + second
-    }
-
-    return integers.narrowShort(word)
+    return bytes.readU16Native(storage, position)
 }

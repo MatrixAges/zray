@@ -1,7 +1,5 @@
-import os from "std:os"
+import bytes from "std:bytes"
 import columns from "memory/columns"
-
-import readU64 from "../bytes/read_u64"
 
 import type { ReadColumn } from "memory"
 
@@ -12,13 +10,9 @@ export type Input = ReadColumn & {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { bytes, count, offset, row, stride } = in
+    const { count, offset, row, stride } = in
 
     columns.requireColumnBounds(row < count)
 
-    return readU64({
-        source: bytes,
-        offset: row * stride + offset,
-        little_endian: os.endianness() == "LE"
-    })
+    return bytes.readU64Native(in.bytes, row * stride + offset)
 }

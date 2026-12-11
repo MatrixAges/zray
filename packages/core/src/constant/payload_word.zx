@@ -1,8 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import os from "std:os"
 
-import readU64 from "../bytes/read_u64"
 import { scalar_boolean, scalar_enumeration } from "./const"
 
 export type Input = {
@@ -17,12 +15,7 @@ export default function (in: Input): Output {
 
     return match kind {
         scalar_boolean => integers.widenByte(payload[0]),
-        scalar_enumeration =>
-            integers.widen(bytes.readU32(payload, 0, os.endianness() == "LE")),
-        _ => readU64({
-            source: payload,
-            offset: 0,
-            little_endian: os.endianness() == "LE"
-        })
+        scalar_enumeration => integers.widen(bytes.readU32Native(payload, 0)),
+        _ => bytes.readU64Native(payload, 0)
     }
 }

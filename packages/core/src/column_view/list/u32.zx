@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import os from "std:os"
 import memory from "memory"
 
 import list from "../list"
@@ -14,5 +13,5 @@ export default function (in: Input): Output {
     const position = list(in)
     const storage = memory.borrowListBytes(in.column, in.row)
 
-    return bytes.readU32(storage, position, os.endianness() == "LE")
+    return bytes.readU32Native(storage, position)
 }

@@ -128,7 +128,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         _ = files.addCopyDirectory(pkgs.path(b.fmt("src/{s}", .{directory})), b.fmt("package_rules/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 
-    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/borrow_text.zx", "bytes/read_u64.zx", "bytes/map/capacity.zx", "column_view/byte.zx", "column_view/bool.zx", "column_view/u32.zx", "column_view/u64.zx", "column_view/referenced_bytes.zx", "column_view/list.zx", "column_view/list/byte.zx", "column_view/list/bool.zx" }) |file| {
+    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/borrow_text.zx", "bytes/map/capacity.zx", "column_view/byte.zx", "column_view/bool.zx", "column_view/u32.zx", "column_view/u64.zx", "column_view/referenced_bytes.zx", "column_view/list.zx", "column_view/list/byte.zx", "column_view/list/bool.zx" }) |file| {
         _ = files.addCopyFile(core.path(b.fmt("src/{s}", .{file})), b.fmt("core/{s}", .{file}));
     }
 

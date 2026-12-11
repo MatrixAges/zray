@@ -1,6 +1,6 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-11 (after Wave 298 = **Merged Tier 2 Clean-Cache Fixpoint `stage0` Promotion (`w298-stage3`) + End-to-End `zray -> bin` Cold/Hot Benchmarks + Cache Cleanup**: Clean-cache 3-stage `stage1` `102.21s / 988.5 MiB` -> `stage2` `101.64s / 995.8 MiB` -> `stage3` `102.88s / 989.0 MiB` converged bitwise identically on `w298-stage2 == w298-stage3` [`11.33 MB` / `11,880,416 B`, SHA-256 `70ac70cf6c29582ccaf8e3462424d3e8e9c96c55154c32628abb4066e09f57cd`]; 6-manifest parity passed with `0` diffs across `10,456` generated `.zig` files and `[ownership-audit] total=0` on all 6 manifests; 3× cold `smoke_stage1.py` **`10.09–10.16s / 252–253MB / 11.33MB`**; `report_unreferenced.py --fail-on-findings` **`manifests=7 files=0 exports=0`**; `calc.zx` `B1` cold **`1.41–1.42s / 310.2–312.1 MiB / 167,264 B`** and hot **`0.00s / 12.2 MiB`**; `22/22` Tier 2 `packages/test` suites, `compiler`, `cli`, `pkgs`, CLI `16/16` + `watch_test`, and `test_repo_rules.py` `22/22` all exited `0`; promoted `w298-stage3` in `.cleanup-keep` and pruned old artifacts)
+> **Updated**: 2026-12-11 (after Wave 299 = **`H1` Part 2 + `G2` Final Closure — `docs/zx_low_hanging_cleanup_plan.md` 100% `[x]` COMPLETE**: Stripped `187` identity entries from `packages/compiler/build/source_packages.zig` (`198 -> 11`), `40` from `packages/cli/build/source.json` (`43 -> 3`), and `11` from `packages/pkgs/build/source.json` (`11 -> 0`) with zero `.zig` diffs across all 6 manifests under `w298-stage3`; migrated all `6` self-hosted hot readers in `core/column_view/*`, `core/constant/payload_word.zx`, and `genz/ast/rows/read_position.zx` to `bytes.readU{16,32,64}Native` and dropped `cli/build/source.zig` `"bytes/read_u64.zx"` copy (`ZERO_ENDIANNESS_HITS=PASS`); `smoke_stage1.py` **`10.49s / 253MB / 11.33MB`**; `report_unreferenced.py --fail-on-findings` **`manifests=7 files=0 exports=0`**; `compiler`, `cli`, `pkgs`, `12/12` `packages/test` suites, CLI `store_paths_test` `16/16` + `watch_test` `1/1`, and `test_repo_rules.py` `22/22` all exited `0`)
 > **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w298-stage3/bin/zxc-bootstrap` (`w298-stage3`, `11.33 MB` / `11,880,416 B`, SHA-256 `70ac70cf6c29582ccaf8e3462424d3e8e9c96c55154c32628abb4066e09f57cd`, 3-stage clean-cache `stage2 == stage3` fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
@@ -60,13 +60,10 @@
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **`docs/zx_low_hanging_cleanup_plan.md` Wave 3 Final Closures — `w298-stage3` NOW PROMOTED (`H3 [x]`, `H4 [x]` complete; `H1` + `G2` now unblocked!)**:
-    - Next wave (`H1` Part 2 + `G2` Closure — completes 100% of `docs/zx_low_hanging_cleanup_plan.md`!):
-        1. Delete all `202` identity entries from `packages/compiler/build/source_packages.zig` and `40 + 12` identity entries from `packages/cli/build/source.json` & `packages/pkgs/build/source.json` (proving `0` generated `.zig` diffs), ticking `H1` `[x]`.
-        2. Migrate the `6` self-hosted hot readers (`bytes/read_u16.zx` -> `readU16`, column/row readers -> `readU32Native`/`readU64Native`, removing `os.endianness() == "LE"`), ticking `G2` `[x]`!
-        3. Immediately afterwards: rewrite the deferred `182` `genz` `.rx` files (`385` imports) to `@/` (closing `todos_self_hosted.md` line 155 `[x]`), then advance `widen` / ergonomics D1–D2 / `C1`–`C3` / `A-2` / `B-2` -> `zx_pipeline_lint_plan.md` -> `zx_generators_plan.md` -> `zx_state_hooks_plan.md` -> `SH-Phase 0`..`5.2`.
+1. **`docs/zx_low_hanging_cleanup_plan.md` `100% [x]` COMPLETE! Next Immediate Wave = `docs/zx_package_root_imports_plan.md` Final Closure (Wave 300)**:
+    - Rewrite the deferred `182` `packages/genz/src/**/*.rx` files (`~385` `>=3`-level relative imports) to `@/` package-root imports under `w298-stage3`, proving `0` generated `.zig` byte diffs across all 6 manifests and ticking the final `[x]` on `@/` import migration (`docs/todos_self_hosted.md` / `docs/zx_package_root_imports_plan.md`).
 2. **Follow-Up Queues**:
-    - All subsequent queues see `§4` below (keeping `docs/zx_formal_verification_plan.md` out of active schedule per `docs/behavior_health_diagnosis.md`).
+    - Immediately afterwards: `widen` / ergonomics D1–D2 / `C1`–`C3` / `A-2` / `B-2` -> `zx_pipeline_lint_plan.md` -> `zx_generators_plan.md` -> `zx_state_hooks_plan.md` -> `SH-Phase 0`..`5.2` (see `§4` below; keeping `docs/zx_formal_verification_plan.md` out of active schedule per `docs/behavior_health_diagnosis.md`).
 
 ## 4. 后续排期 / Next Stage Queue
 

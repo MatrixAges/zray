@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import os from "std:os"
 
 import type { ReadColumn } from "memory"
 
@@ -19,5 +18,5 @@ export default function (in: Input): Output {
         _ => storage.length
     }
 
-    return bytes.readU32(storage, position, os.endianness() == "LE")
+    return bytes.readU32Native(storage, position)
 }

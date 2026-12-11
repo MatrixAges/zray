@@ -236,13 +236,13 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 
 ## 完成判据
 
-- [ ] F2：精确重复文件清零（刻意保留项已标注）。
-- [ ] F3：字面量转换和无意义的来回转换清理完成。
-- [ ] G1：`splice(i, 1, [v])[0]` 单元素替换全部改为 `.with(i, v)`。
-- [ ] G2：`readU16`/原生端序读取落地，6 个热点文件改写完成。
+- [x] F2：精确重复文件清零（刻意保留项已标注）。
+- [x] F3：字面量转换和无意义的来回转换清理完成。
+- [x] G1：`splice(i, 1, [v])[0]` 单元素替换全部改为 `.with(i, v)`。
+- [x] G2：`readU16`/原生端序读取落地，6 个热点文件改写完成。
 - [x] F1：两个试点表替换完成且指标无回退。
 - [x] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
-- [ ] H5：冗余布尔写法 lint 上线并清零。
-- [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
+- [x] H5：冗余布尔写法 lint 上线并清零。
+- [x] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
 - [x] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。
 - [x] H4：基于模块图的存量未引用报告上线，存量死文件/死导出清零后升为硬门禁。
