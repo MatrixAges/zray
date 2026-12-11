@@ -4,8 +4,6 @@ import { Kind } from "hardware_graph_host"
 import { Operator } from "../../binary/model"
 import constant from "./constant"
 import fold from "./fold"
-import insert from "./insert"
-import lookup from "./lookup"
 import simplify from "./simplify"
 
 import type { NodeOrigin } from "../workflow/model"
@@ -123,10 +121,7 @@ export default function (in: Input): Output {
 
     const key = `b:${code}:${cur_left}:${cur_right}`
 
-    const existing = lookup({
-        builder: cur_builder,
-        key
-    })
+    const existing = cur_builder.table.get(key)
 
     if (existing != null) {
         return {
@@ -154,14 +149,11 @@ export default function (in: Input): Output {
     })[0]
 
     return {
-        builder: insert({
-            builder: {
-                ...cur_builder,
-                nodes
-            },
-            key,
-            id
-        }),
+        builder: {
+            ...cur_builder,
+            nodes,
+            table: cur_builder.table.set(key, id)[0]
+        },
         id
     }
 }

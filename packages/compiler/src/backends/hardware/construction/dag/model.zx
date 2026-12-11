@@ -2,8 +2,6 @@ import type { Node } from "hardware_graph_host"
 import type { WideInt } from "../wide/model"
 import type { NodeOrigin, Port } from "../workflow/model"
 
-export const empty_slot: u32 = 4294967295
-
 export const op_add: u8 = 3
 
 export const op_multiply: u8 = 5
@@ -19,9 +17,7 @@ export type BuilderNode = {
 export type Builder = {
     nodes: BuilderNode[],
     inputs: Port[],
-    keys: string[],
-    ids: u32[],
-    buckets: u32[]
+    table: Map<string, u32>
 }
 
 export type EmitResult = {

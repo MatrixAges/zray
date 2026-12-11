@@ -1,9 +1,7 @@
 import readText from "../../metadata/text"
 import { count, read } from "../manifest/declarations"
-import insertName from "./insert_name"
 import { Status } from "./model"
 import resolve from "./target"
-import zeroBuckets from "./zero_buckets"
 
 import type { Edge, Members, OwnerResult } from "./model"
 
@@ -32,18 +30,13 @@ export default function (in: Input): Output {
         row
     ])
 
-    const empty_buckets: u64[] = []
+    const empty_seen: Set<string> = Set.empty()
     const empty_edges: Edge[] = []
-
-    const initial_buckets = match {
-        length > 1 => zeroBuckets(length),
-        _ => empty_buckets
-    }
 
     return loop({
         edge: 0,
         status: Status.Valid,
-        buckets: initial_buckets,
+        seen: empty_seen,
         edges: empty_edges
     }, {
         while: s => s.edge < length && s.status == Status.Valid,
@@ -62,24 +55,15 @@ export default function (in: Input): Output {
                 index
             ])
 
-            const inserted = match {
-                length > 1 => insertName({
-                    keys: s.edges,
-                    buckets: s.buckets,
-                    name,
-                    edge
-                }),
-                _ => {
-                    duplicate: false,
-                    buckets: s.buckets
-                }
-            }
+            const duplicate = length > 1 && s.seen.has(name)
 
-            s.buckets = inserted.buckets
-
-            if (inserted.duplicate) {
+            if (duplicate) {
                 s.status = Status.Duplicate
             } else {
+                if (length > 1) {
+                    s.seen = s.seen.add(name)[0]
+                }
+
                 const target = resolve({
                     ...in.omit("row"),
                     name,

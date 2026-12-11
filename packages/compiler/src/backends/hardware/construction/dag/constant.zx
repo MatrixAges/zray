@@ -3,8 +3,6 @@ import { Kind } from "hardware_graph_host"
 
 import mask from "../wide/mask"
 import traits from "../wide/traits"
-import insert from "./insert"
-import lookup from "./lookup"
 import { op_add, op_multiply, shift32_factor } from "./model"
 
 import type { WideInt } from "../wide/model"
@@ -33,10 +31,7 @@ export default function (in: Input): Output {
     const b_flag = boolean ? 1 : 0
     const key = `c:${width}:${b_flag}:${value.l0}:${value.l1}:${value.l2}:${value.l3}`
 
-    const existing = lookup({
-        builder,
-        key
-    })
+    const existing = builder.table.get(key)
 
     if (existing != null) {
         return {
@@ -65,14 +60,11 @@ export default function (in: Input): Output {
         })[0]
 
         return {
-            builder: insert({
-                builder: {
-                    ...builder,
-                    nodes
-                },
-                key,
-                id
-            }),
+            builder: {
+                ...builder,
+                nodes,
+                table: builder.table.set(key, id)[0]
+            },
             id
         }
     }
@@ -238,14 +230,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        builder: insert({
-            builder: {
-                ...builder,
-                nodes: built.nodes
-            },
-            key,
-            id: built.acc
-        }),
+        builder: {
+            ...builder,
+            nodes: built.nodes,
+            table: builder.table.set(key, built.acc)[0]
+        },
         id: built.acc
     }
 }

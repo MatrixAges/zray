@@ -6,8 +6,6 @@ import extendWide from "../wide/extend"
 import { ArithOp } from "../wide/model"
 import traits from "../wide/traits"
 import constant from "./constant"
-import insert from "./insert"
-import lookup from "./lookup"
 import { UnaryKind } from "./model"
 
 import type { NodeOrigin } from "../workflow/model"
@@ -55,10 +53,7 @@ export default function (in: Input): Output {
         const s_flag = signed ? 1 : 0
         const key = `e:${operand}:${s_flag}:${extra}`
 
-        const existing = lookup({
-            builder,
-            key
-        })
+        const existing = builder.table.get(key)
 
         if (existing != null) {
             return {
@@ -86,14 +81,11 @@ export default function (in: Input): Output {
         })[0]
 
         return {
-            builder: insert({
-                builder: {
-                    ...builder,
-                    nodes
-                },
-                key,
-                id
-            }),
+            builder: {
+                ...builder,
+                nodes,
+                table: builder.table.set(key, id)[0]
+            },
             id
         }
     }
@@ -123,10 +115,7 @@ export default function (in: Input): Output {
 
         const key = `i:${operand}`
 
-        const existing = lookup({
-            builder,
-            key
-        })
+        const existing = builder.table.get(key)
 
         if (existing != null) {
             return {
@@ -154,14 +143,11 @@ export default function (in: Input): Output {
         })[0]
 
         return {
-            builder: insert({
-                builder: {
-                    ...builder,
-                    nodes
-                },
-                key,
-                id
-            }),
+            builder: {
+                ...builder,
+                nodes,
+                table: builder.table.set(key, id)[0]
+            },
             id
         }
     }
@@ -190,10 +176,7 @@ export default function (in: Input): Output {
 
     const key = `n:${operand}`
 
-    const existing = lookup({
-        builder,
-        key
-    })
+    const existing = builder.table.get(key)
 
     if (existing != null) {
         return {
@@ -221,14 +204,11 @@ export default function (in: Input): Output {
     })[0]
 
     return {
-        builder: insert({
-            builder: {
-                ...builder,
-                nodes
-            },
-            key,
-            id
-        }),
+        builder: {
+            ...builder,
+            nodes,
+            table: builder.table.set(key, id)[0]
+        },
         id
     }
 }

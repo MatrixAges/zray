@@ -223,7 +223,7 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 - [ ] F3：字面量转换和无意义的来回转换清理完成。
 - [ ] G1：`splice(i, 1, [v])[0]` 单元素替换全部改为 `.with(i, v)`。
 - [ ] G2：`readU16`/原生端序读取落地，6 个热点文件改写完成。
-- [ ] F1：两个试点表替换完成且指标无回退。
+- [x] F1：两个试点表替换完成且指标无回退。
 - [ ] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
 - [ ] H5：冗余布尔写法 lint 上线并清零。
 - [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。

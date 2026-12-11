@@ -4,8 +4,6 @@ import { Kind } from "hardware_graph_host"
 import { Operator } from "../../binary/model"
 import traits from "../wide/traits"
 import binary from "./binary"
-import insert from "./insert"
-import lookup from "./lookup"
 import { UnaryKind } from "./model"
 import unary from "./unary"
 
@@ -93,10 +91,7 @@ export default function (in: Input): Output {
 
     const key = `s:${c}:${t}:${f}`
 
-    const existing = lookup({
-        builder,
-        key
-    })
+    const existing = builder.table.get(key)
 
     if (existing != null) {
         return {
@@ -124,14 +119,11 @@ export default function (in: Input): Output {
     })[0]
 
     return {
-        builder: insert({
-            builder: {
-                ...builder,
-                nodes
-            },
-            key,
-            id
-        }),
+        builder: {
+            ...builder,
+            nodes,
+            table: builder.table.set(key, id)[0]
+        },
         id
     }
 }
