@@ -1,11 +1,11 @@
 <Module>
-    <Type from="../../../uniqueness/order/placement_model" as="Placement" />
+    <Type from="@/analysis/uniqueness/order/placement_model" as="Placement" />
 
     <Args in={Placement.Request} out={Placement.Output} />
 
     <If on={!$in.tasks}>
         <Call
-            fn="../../../uniqueness/order/placement_prefilter"
+            fn="@/analysis/uniqueness/order/placement_prefilter"
             in={{
                 expressions: $in.expressions,
                 store_count: $in.store_count
@@ -13,10 +13,10 @@
         />
 
         <If on={$ctx.placement_prefilter}>
-            <Call fn="../../../uniqueness/order/placement_range" in={$in} />
+            <Call fn="@/analysis/uniqueness/order/placement_range" in={$in} />
 
             <Call
-                module="../../../uniqueness/order/build"
+                module="@/analysis/uniqueness/order/build"
                 in={{
                     source: $ctx.placement_range,
                     capture_setters: true

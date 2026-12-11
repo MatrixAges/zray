@@ -3,7 +3,7 @@
 
     <Args in={Parallel.Label} out={u8[]} />
 
-    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.writer} />
+    <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.writer} />
 
     <Call
         fn="../label"
@@ -14,7 +14,7 @@
     />
 
     <Call
-        fn="../../../tasks/rows.retainText"
+        fn="@/analysis/tasks/rows.retainText"
         in={[
             $in.writer,
             $ctx.label.name
@@ -22,7 +22,7 @@
     />
 
     <Call
-        fn="../../../../ast/rows/effects"
+        fn="@/ast/rows/effects"
         in={[
             $ctx.label.serial,
             false
@@ -30,7 +30,7 @@
     />
 
     <Call
-        fn="../../../../ast/rows/effects.publishAstRows"
+        fn="@/ast/rows/effects.publishAstRows"
         in={[
             $in.writer,
             {

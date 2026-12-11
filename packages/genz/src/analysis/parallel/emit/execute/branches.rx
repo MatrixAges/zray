@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Parallel" />
-    <Type from="../../../tasks/rows" as="AST" />
+    <Type from="@/analysis/tasks/rows" as="AST" />
 
     <Args in={Parallel.Active} out={Parallel.Outcome} />
 
     <If on={$in.cursor.running}>
-        <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
+        <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.source.writer} />
 
         <Call
             fn="lead_names"
@@ -29,7 +29,7 @@
         />
     </If>
 
-    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
+    <Call fn="@/analysis/tasks/rows.readAstOrigin" in={$in.source.writer} />
 
     <Call
         module="../build"
@@ -41,10 +41,10 @@
         }}
     />
 
-    <Call fn="../../../tasks/rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="@/analysis/tasks/rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../../../tasks/rows.appendExpressionRows"
+        fn="@/analysis/tasks/rows.appendExpressionRows"
         in={[
             $in.source.writer,
             {
@@ -58,7 +58,7 @@
     />
 
     <Call
-        fn="../../../tasks/rows.appendAstFields"
+        fn="@/analysis/tasks/rows.appendAstFields"
         in={[
             $in.source.writer,
             {
@@ -70,10 +70,10 @@
         ]}
     />
 
-    <Call fn="../../../tasks/rows.astStatementCount" in={$in.source.writer} />
+    <Call fn="@/analysis/tasks/rows.astStatementCount" in={$in.source.writer} />
 
     <Call
-        fn="../../../tasks/rows.appendStatementRows"
+        fn="@/analysis/tasks/rows.appendStatementRows"
         in={[
             $in.source.writer,
             {

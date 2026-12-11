@@ -5,22 +5,22 @@
 
     <If on={$in.uses_parallel}>
         <Call
-            module="../../../allocator/emit"
+            module="@/analysis/allocator/emit"
             in={{
                 writer: $in.writer,
                 with_io: false
             }}
         />
 
-        <Call fn="../../../parallel/emit/allocator_alias" />
+        <Call fn="@/analysis/parallel/emit/allocator_alias" />
 
         <Task name="start" out={$ctx.declarations}>
-            <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+            <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
         </Task>
 
         <If on={$in.function_file}>
             <Call
-                fn="../../../../ast/rows/publish"
+                fn="@/ast/rows/publish"
                 in={[
                     $in.writer,
                     {
@@ -32,7 +32,7 @@
                 ]}
             />
 
-            <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+            <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
 
             <Return value={$ctx.declarations} />
         </If>
@@ -52,7 +52,7 @@
         <Return value={$ctx.task.start} />
     </If>
 
-    <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
 
     <Return value={$ctx.declarations} />
 </Module>

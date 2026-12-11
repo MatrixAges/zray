@@ -1,6 +1,6 @@
 <Module>
     <Type from="execute_model" as="Emission" />
-    <Type from="../../../functions/requests/model" as="Requests" />
+    <Type from="@/analysis/functions/requests/model" as="Requests" />
 
     <Args in={Emission.Execute} out={u32} />
 
@@ -13,7 +13,7 @@
 
     <If on={$ctx.build.request}>
         <Call
-            fn="../../../functions/requests/enqueue"
+            fn="@/analysis/functions/requests/enqueue"
             in={{
                 id: $in.target.id,
                 variant: Requests.Variant.Regular
@@ -21,7 +21,7 @@
         />
 
         <Call
-            fn="../../../functions/requests/enqueue.publishAstRows"
+            fn="@/analysis/functions/requests/enqueue.publishAstRows"
             in={[
                 $in.writer,
                 {
@@ -40,7 +40,7 @@
     />
 
     <Call
-        fn="../../../functions/publish_effects"
+        fn="@/analysis/functions/publish_effects"
         in={{
             allocation: true,
             io: $in.io,
@@ -49,7 +49,7 @@
     />
 
     <Call
-        fn="../../../functions/publish_effects.publishAstRows"
+        fn="@/analysis/functions/publish_effects.publishAstRows"
         in={[
             $in.writer,
             {

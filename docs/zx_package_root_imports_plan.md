@@ -64,6 +64,6 @@
 
 ## 6. 完成判据
 
-- [ ] 确认（或补齐）多包自举构建中 `@/` = 当前包源码根的语义，测试全绿（如需新 `stage0`，已随合并 Tier 2 晋升）。
-- [ ] `genz`、`compiler`、`cli`、`lint` 中 ≥3 层相对导入全部改写为 `@/`，生成物逐字节不变。
-- [ ] 规范、lint 规则、skills 文档同步。
+- [x] 确认（或补齐）多包自举构建中 `@/` = 当前包源码根的语义，测试全绿（Wave 282 补齐 `rx.TextSource.alias_root`，Wave 298 晋升 `w298-stage3`）。
+- [x] `genz`、`compiler`、`cli`、`lint` 中 ≥3 层相对导入全部改写为 `@/`，生成物逐字节不变（Wave 281 完成 `lint`/`cli`/`compiler`/`genz` `.zx` 共 9,475 处，Wave 300 完成最后 178 个 `genz` `.rx` 共 375 处；跨包路径如 `core/...` 依 §2 保留）。
+- [x] 规范、lint 规则、skills 文档同步（Wave 282）。

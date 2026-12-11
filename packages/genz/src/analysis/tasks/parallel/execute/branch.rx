@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Parallel" />
-    <Type from="../../../expressions/fresh_name" as="Names" />
+    <Type from="@/analysis/expressions/fresh_name" as="Names" />
 
     <Args in={Parallel.Current} out={Parallel.Dispatch} />
 
     <If on={$in.cursor.running}>
         <Call
-            fn="../../../expressions/fresh_name"
+            fn="@/analysis/expressions/fresh_name"
             in={[
                 $in.source.writer,
                 Names.Role.Future

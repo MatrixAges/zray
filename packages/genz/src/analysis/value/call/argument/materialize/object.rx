@@ -4,7 +4,7 @@
     <Args in={Argument.Fields} out={Argument.Output} />
 
     <Call
-        fn="../../../../aggregate/execute/retire_operands"
+        fn="@/analysis/aggregate/execute/retire_operands"
         in={{
             evaluation: $in.observation.source.evaluation,
             prior: $in.observation.observed.counts,
@@ -14,12 +14,12 @@
     />
 
     <Call
-        fn="../../../../statements/rows.requireAllocation"
+        fn="@/analysis/statements/rows.requireAllocation"
         in={$ctx.retire_operands.valid}
     />
 
     <Call
-        fn="../../../../aggregate/execute/publish_retired"
+        fn="@/analysis/aggregate/execute/publish_retired"
         in={{
             writer: $in.observation.source.writer,
             rows: $ctx.retire_operands.rows

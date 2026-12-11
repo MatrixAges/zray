@@ -1,11 +1,11 @@
 <Module>
     <Type from="sequence_run_model" as="Sequence" />
-    <Type from="../../../state/elements/execute_model" as="Element" />
+    <Type from="@/analysis/state/elements/execute_model" as="Element" />
 
     <Args in={Sequence.Progress} out={Sequence.Cursor} />
 
     <Call
-        fn="../../../aggregate/execute/publish_operand"
+        fn="@/analysis/aggregate/execute/publish_operand"
         in={{
             ...$in.cursor.source.pick("frame", "writer"),
             value: $in.value
@@ -13,7 +13,7 @@
     />
 
     <Call
-        module="../../../state/elements/execute"
+        module="@/analysis/state/elements/execute"
         in={{
             source: $in.cursor.conversion,
             list: $in.cursor.source.type_id,

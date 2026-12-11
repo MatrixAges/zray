@@ -15,7 +15,7 @@
         />
 
         <Call
-            module="../../../iteration_value/growth/finish"
+            module="@/analysis/iteration_value/growth/finish"
             in={{
                 frame: $in.frame,
                 writer: $in.writer,
@@ -250,7 +250,7 @@
 
                         <If on={$ctx.unwrap_tagged_union != null}>
                             <Call
-                                fn="../../../expressions/tagged_union/resume"
+                                fn="@/analysis/expressions/tagged_union/resume"
                                 in={{
                                     cursor: $ctx.unwrap_tagged_union,
                                     value: $in.resume.receipt.expression,
@@ -274,7 +274,7 @@
 
                         <If on={$ctx.unwrap_collection != null}>
                             <Call
-                                module="../../../collections/workflow/resume"
+                                module="@/analysis/collections/workflow/resume"
                                 in={{
                                     work: $ctx.unwrap_collection,
                                     value: $in.resume.receipt.expression
@@ -282,7 +282,7 @@
                             />
 
                             <Call
-                                fn="../../../collections/workflow/dispatch"
+                                fn="@/analysis/collections/workflow/dispatch"
                                 in={{
                                     outcome: $ctx.resume,
                                     comparisons: $in.comparisons
@@ -303,7 +303,7 @@
 
                         <If on={$ctx.unwrap_read != null}>
                             <Call
-                                module="../../../expressions/read/resume"
+                                module="@/analysis/expressions/read/resume"
                                 in={{
                                     receipt: {
                                         cursor: $ctx.unwrap_read,
@@ -313,7 +313,7 @@
                                 }}
                             />
 
-                            <Call fn="../../../expressions/read/dispatch" />
+                            <Call fn="@/analysis/expressions/read/dispatch" />
 
                             <Return value={$ctx.dispatch} />
                         </If>
@@ -329,14 +329,14 @@
 
                         <If on={$ctx.unwrap_update != null}>
                             <Call
-                                module="../../../collections/update/evaluate"
+                                module="@/analysis/collections/update/evaluate"
                                 in={{
                                     cursor: $ctx.unwrap_update,
                                     value: $in.resume.receipt.expression
                                 }}
                             />
 
-                            <Call fn="../../../collections/update/dispatch" />
+                            <Call fn="@/analysis/collections/update/dispatch" />
 
                             <Return value={$ctx.dispatch} />
                         </If>
@@ -352,7 +352,7 @@
 
                         <If on={$ctx.unwrap_sequence != null}>
                             <Call
-                                module="../../../expressions/aggregate/execute/sequence_resume"
+                                module="@/analysis/expressions/aggregate/execute/sequence_resume"
                                 in={{
                                     cursor: $ctx.unwrap_sequence,
                                     value: $in.resume.receipt.expression
@@ -360,7 +360,7 @@
                             />
 
                             <Call
-                                fn="../../../expressions/aggregate/execute/sequence_dispatch"
+                                fn="@/analysis/expressions/aggregate/execute/sequence_dispatch"
                             />
 
                             <Return value={$ctx.sequence_dispatch} />
@@ -377,7 +377,7 @@
 
                         <If on={$ctx.unwrap_conditional != null}>
                             <Call
-                                module="../../../expressions/evaluate/conditional_run"
+                                module="@/analysis/expressions/evaluate/conditional_run"
                                 in={{
                                     pending: $ctx.unwrap_conditional,
                                     value: $in.resume.receipt.expression
@@ -398,7 +398,7 @@
 
                         <If on={$ctx.unwrap_operands != null}>
                             <Call
-                                module="../../../expressions/evaluate/operator_result"
+                                module="@/analysis/expressions/evaluate/operator_result"
                                 in={{
                                     state: $ctx.unwrap_operands,
                                     value: $in.resume.receipt.expression
@@ -419,7 +419,7 @@
 
                         <If on={$ctx.unwrap_capture != null}>
                             <Call
-                                fn="../../../capture/publish"
+                                fn="@/analysis/capture/publish"
                                 in={{
                                     plan: $ctx.unwrap_capture,
                                     value: $in.resume.receipt.expression
@@ -523,7 +523,7 @@
 
                     <If on={$ctx.unwrap_future != null}>
                         <Call
-                            module="../../../expressions/evaluate/resume_future"
+                            module="@/analysis/expressions/evaluate/resume_future"
                             in={{
                                 pending: $ctx.unwrap_future,
                                 receipt: $in.resume.receipt
@@ -624,7 +624,7 @@
     </If>
 
     <Call
-        fn="../../../types/type_expression"
+        fn="@/analysis/types/type_expression"
         in={[
             $in.frame,
             $ctx.header.type_id,
@@ -634,7 +634,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Capture}>
         <Call
-            fn="../../../capture/lower"
+            fn="@/analysis/capture/lower"
             in={{
                 ...$in.pick(
                     "frame",
@@ -686,7 +686,7 @@
             $ctx.header.kind == Parallel.ExpressionKind.CancelTask}
     >
         <Call
-            fn="../../../expressions/evaluate/future_source"
+            fn="@/analysis/expressions/evaluate/future_source"
             in={{
                 ...$in.pick("frame", "writer", "id"),
                 expressions: $in.expressions.pick("kinds", "lhs"),
@@ -694,7 +694,7 @@
             }}
         />
 
-        <Call module="../../../expressions/evaluate/future" />
+        <Call module="@/analysis/expressions/evaluate/future" />
 
         <Call fn="pending/make_future" in={$ctx.future.pending} />
 
@@ -728,7 +728,7 @@
             $ctx.header.kind == Parallel.ExpressionKind.Template}
     >
         <Call
-            module="../../../expressions/aggregate/execute/sequence_run"
+            module="@/analysis/expressions/aggregate/execute/sequence_run"
             in={{
                 ...$in.pick("frame", "writer", "types"),
                 ...$ctx.header,
@@ -749,16 +749,16 @@
             }}
         />
 
-        <Call fn="../../../expressions/aggregate/execute/sequence_dispatch" />
+        <Call fn="@/analysis/expressions/aggregate/execute/sequence_dispatch" />
 
         <Return value={$ctx.sequence_dispatch} />
     </If>
 
-    <Call fn="../../../expressions/evaluate/literal_kind" in={$ctx.header.kind} />
+    <Call fn="@/analysis/expressions/evaluate/literal_kind" in={$ctx.header.kind} />
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Index}>
         <Call
-            fn="../../../expressions/evaluate/read_request"
+            fn="@/analysis/expressions/evaluate/read_request"
             in={{
                 ...$in.pick(
                     "frame",
@@ -781,14 +781,14 @@
         />
 
         <Call
-            fn="../../../expressions/read/prepare"
+            fn="@/analysis/expressions/read/prepare"
             in={{
                 ...$ctx.read_request,
                 action: Parallel.ReadAction.Index
             }}
         />
 
-        <Call fn="../../../expressions/read/dispatch" />
+        <Call fn="@/analysis/expressions/read/dispatch" />
 
         <Return value={$ctx.dispatch} />
     </If>
@@ -797,7 +797,7 @@
         <Call fn="../../rows.astExpressionCount" in={$in.writer} />
 
         <Call
-            fn="../../../expressions/evaluate/literal"
+            fn="@/analysis/expressions/evaluate/literal"
             in={{
                 expressions: $in.expressions.pick(
                     "kinds",
@@ -840,7 +840,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.StoreGet}>
         <Call
-            module="../../../expressions/evaluate/store_read"
+            module="@/analysis/expressions/evaluate/store_read"
             in={{
                 ...$in.pick(
                     "frame",
@@ -866,7 +866,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Binary}>
         <Call
-            module="../../../expressions/evaluate/endianness_run"
+            module="@/analysis/expressions/evaluate/endianness_run"
             in={{
                 ...$in.pick(
                     "writer",
@@ -897,7 +897,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Conditional}>
         <Call
-            fn="../../../expressions/evaluate/conditional_operands"
+            fn="@/analysis/expressions/evaluate/conditional_operands"
             in={{
                 ...$in.pick("frame", "writer", "id"),
                 expressions: $in.expressions.pick("rhs", "lhs", "extra")
@@ -905,7 +905,7 @@
         />
 
         <Call
-            module="../../../expressions/evaluate/conditional_run"
+            module="@/analysis/expressions/evaluate/conditional_run"
             in={{
                 pending: {
                     writer: $in.writer,
@@ -923,7 +923,7 @@
             $ctx.header.kind == Parallel.ExpressionKind.Binary}
     >
         <Call
-            fn="../../../expressions/evaluate/operator"
+            fn="@/analysis/expressions/evaluate/operator"
             in={{
                 ...$in.pick(
                     "frame",
@@ -980,7 +980,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.ListUpdate}>
         <Call
-            module="../../../collections/update/run"
+            module="@/analysis/collections/update/run"
             in={{
                 id: $in.id,
                 ast: {
@@ -1011,7 +1011,7 @@
             }}
         />
 
-        <Call fn="../../../collections/update/dispatch" />
+        <Call fn="@/analysis/collections/update/dispatch" />
 
         <Return value={$ctx.dispatch} />
     </If>
@@ -1022,7 +1022,7 @@
             $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
     >
         <Call
-            module="../../../collections/workflow/lower"
+            module="@/analysis/collections/workflow/lower"
             in={{
                 id: $in.id,
                 ast: {
@@ -1054,7 +1054,7 @@
         />
 
         <Call
-            fn="../../../collections/workflow/dispatch"
+            fn="@/analysis/collections/workflow/dispatch"
             in={{
                 outcome: $ctx.lower,
                 comparisons: $in.comparisons
@@ -1069,7 +1069,7 @@
             $ctx.header.kind == Parallel.ExpressionKind.UnionMatch}
     >
         <Call
-            fn="../../../expressions/tagged_union/start"
+            fn="@/analysis/expressions/tagged_union/start"
             in={{
                 frame: $in.frame,
                 writer: $in.writer,
@@ -1098,7 +1098,7 @@
     </If>
 
     <Call
-        fn="../../../expressions/evaluate/regular"
+        fn="@/analysis/expressions/evaluate/regular"
         in={{
             ...$in.omit(
                 "expressions",
@@ -1141,9 +1141,9 @@
     />
 
     <If on={$ctx.regular.read != null}>
-        <Call fn="../../../expressions/read/prepare" in={$ctx.regular.read} />
+        <Call fn="@/analysis/expressions/read/prepare" in={$ctx.regular.read} />
 
-        <Call fn="../../../expressions/read/dispatch" />
+        <Call fn="@/analysis/expressions/read/dispatch" />
 
         <Return value={$ctx.dispatch} />
     </If>

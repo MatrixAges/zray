@@ -4,8 +4,8 @@
     <Args in={Body.Publication} out={Body.Published} />
 
     <If on={$in.body != null}>
-        <Call fn="../../../../ast/rows/count/fields" in={$in.writer} />
-        <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+        <Call fn="@/ast/rows/count/fields" in={$in.writer} />
+        <Call fn="@/ast/rows/count/declarations" in={$in.writer} />
 
         <Call
             fn="body_declaration"
@@ -20,7 +20,7 @@
         <Call fn="body_declaration.requireAllocation" in={$ctx.body_declaration.valid} />
 
         <Call
-            fn="../../../../ast/rows/publish"
+            fn="@/ast/rows/publish"
             in={[
                 $in.writer,
                 {
@@ -33,7 +33,7 @@
         />
 
         <Call
-            fn="../../../entry/public/publish_wrapper"
+            fn="@/analysis/entry/public/publish_wrapper"
             in={{
                 writer: $in.writer,
                 declarations: $ctx.body_declaration.table
@@ -41,7 +41,7 @@
         />
 
         <Call
-            fn="../../../../ast/rows/effects.publishAstRows"
+            fn="@/ast/rows/effects.publishAstRows"
             in={[
                 $in.writer,
                 {

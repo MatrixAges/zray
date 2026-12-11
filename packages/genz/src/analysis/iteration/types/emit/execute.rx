@@ -9,7 +9,7 @@
     />
 
     <If on={$ctx.types != null}>
-        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+        <Call fn="@/ast/rows/origin" in={$in.writer} />
 
         <Call
             fn="build_input"
@@ -22,10 +22,10 @@
 
         <Call module="build" />
 
-        <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
+        <Call fn="@/analysis/statements/rows.requireAllocation" in={$ctx.build.valid} />
 
         <Call
-            fn="../../../statements/rows.appendExpressionRows"
+            fn="@/analysis/statements/rows.appendExpressionRows"
             in={[
                 $in.writer,
                 {
@@ -41,7 +41,7 @@
         />
 
         <Call
-            fn="../../../statements/rows.appendAstFields"
+            fn="@/analysis/statements/rows.appendAstFields"
             in={[
                 $in.writer,
                 {
@@ -54,7 +54,7 @@
         />
 
         <Call
-            fn="../../../../ast/statements/publish_span"
+            fn="@/ast/statements/publish_span"
             in={{
                 writer: $in.writer,
                 rows: $ctx.build.statements,
@@ -64,7 +64,7 @@
         />
 
         <Call
-            fn="../../../../ast/rows/effects"
+            fn="@/ast/rows/effects"
             in={[
                 $ctx.build.serial,
                 false
@@ -72,7 +72,7 @@
         />
 
         <Call
-            fn="../../../../ast/rows/effects.publishAstRows"
+            fn="@/ast/rows/effects.publishAstRows"
             in={[
                 $in.writer,
                 {
@@ -92,7 +92,7 @@
     </If>
 
     <Call
-        fn="../../../types/type_expression"
+        fn="@/analysis/types/type_expression"
         in={[
             $in.frame,
             $in.source.root,

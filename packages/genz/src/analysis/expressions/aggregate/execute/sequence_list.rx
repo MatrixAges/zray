@@ -4,7 +4,7 @@
     <Args in={Sequence.Cursor} out={u32} />
 
     <Call
-        fn="../../../state/elements/materialize_type"
+        fn="@/analysis/state/elements/materialize_type"
         in={{
             frame: $in.source.frame,
             source: {
@@ -15,10 +15,10 @@
         }}
     />
 
-    <Call fn="../../../../ast/rows/origin" in={$in.source.writer} />
+    <Call fn="@/ast/rows/origin" in={$in.source.writer} />
 
     <Call
-        module="../../../aggregate/list/build"
+        module="@/analysis/aggregate/list/build"
         in={{
             values: $in.values,
             element: $ctx.materialize_type,
@@ -38,7 +38,7 @@
     />
 
     <Call
-        module="../../../state/list/wrap"
+        module="@/analysis/state/list/wrap"
         in={{
             lower: $in.source.frame,
             writer: $in.source.writer,
@@ -52,7 +52,7 @@
     />
 
     <Call
-        fn="../../../aggregate/execute/finish_spans"
+        fn="@/analysis/aggregate/execute/finish_spans"
         in={{
             frame: $in.source.frame,
             writer: $in.source.writer,

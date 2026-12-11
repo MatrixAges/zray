@@ -8,7 +8,7 @@
 
     <Call module="object" in={$in} />
 
-    <Call fn="../../../aggregate/binding/reference" in={$ctx.prepare.binding} />
+    <Call fn="@/analysis/aggregate/binding/reference" in={$ctx.prepare.binding} />
     <Call fn="rows.requireAllocation" in={$ctx.prepare.valid && $ctx.reference.valid} />
 
     <Call
@@ -20,7 +20,7 @@
     />
 
     <Call
-        fn="../../../aggregate/binding/operand_rows"
+        fn="@/analysis/aggregate/binding/operand_rows"
         in={{
             name: $ctx.retainText,
             value: $ctx.prepare.value
@@ -54,7 +54,7 @@
     </If>
 
     <Call
-        fn="../../../../ast/statements/publish_binding"
+        fn="@/ast/statements/publish_binding"
         in={{
             writer: $in.writer,
             rows: $ctx.operand_rows.statements
@@ -76,7 +76,7 @@
     />
 
     <Call
-        fn="../../../../ast/rows/effects"
+        fn="@/ast/rows/effects"
         in={[
             $ctx.reference.serial,
             false
@@ -84,7 +84,7 @@
     />
 
     <Call
-        fn="../../../../ast/rows/effects.publishAstRows"
+        fn="@/ast/rows/effects.publishAstRows"
         in={[
             $in.writer,
             {
@@ -94,7 +94,7 @@
     />
 
     <Call
-        fn="../../../../ast/statements/published"
+        fn="@/ast/statements/published"
         in={[
             $ctx.result.root,
             $ctx.publish_binding

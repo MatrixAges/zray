@@ -5,7 +5,7 @@
     <Args in={Program.Queue} out={Program.Next} />
 
     <Call
-        fn="../../../functions/requests/take"
+        fn="@/analysis/functions/requests/take"
         in={{
             ids: $in.reply.queued_ids,
             forms: $in.reply.queued_forms,
@@ -31,7 +31,7 @@
 
     <If on={$ctx.take.form == Workflow.Request.Native}>
         <Call
-            module="../../../external/function_declaration"
+            module="@/analysis/external/function_declaration"
             in={{
                 ...$in.source.pick("frame", "writer", "aliases"),
                 id: $ctx.take.id,
@@ -42,7 +42,7 @@
         />
 
         <Call
-            fn="../../../../ast/rows/publish"
+            fn="@/ast/rows/publish"
             in={[
                 $in.source.writer,
                 {
@@ -77,7 +77,7 @@
     />
 
     <Call
-        fn="../../../../ast/rows/retain_text"
+        fn="@/ast/rows/retain_text"
         in={[
             $in.source.writer,
             $ctx.request_names.pending

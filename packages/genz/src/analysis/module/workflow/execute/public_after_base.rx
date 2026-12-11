@@ -4,7 +4,7 @@
     <Args in={Program.Exposed} out={Program.Next?} />
 
     <Call
-        fn="../../../entry/public/base"
+        fn="@/analysis/entry/public/base"
         in={{
             tasks: $in.source.facts.tasks
         }}
@@ -12,7 +12,7 @@
 
     <If on={$ctx.base.forward && $in.body != null}>
         <Call
-            module="../../../entry/public/arena/execute"
+            module="@/analysis/entry/public/arena/execute"
             in={{
                 writer: $in.source.writer,
                 inner: $in.body.pick("name", "parameters", "return_type")
@@ -20,7 +20,7 @@
         />
 
         <Call
-            fn="../../../../ast/rows/publish"
+            fn="@/ast/rows/publish"
             in={[
                 $in.source.writer,
                 {

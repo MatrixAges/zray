@@ -3,7 +3,7 @@
 
     <Args in={Import.Source} out={u8[][]} />
 
-    <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="@/ast/rows/origin" in={$in.writer} />
 
     <Call
         fn="function_import"
@@ -14,14 +14,14 @@
     />
 
     <Call
-        fn="../../../exports/source.requireAllocation"
+        fn="@/analysis/module/exports/source.requireAllocation"
         in={$ctx.function_import.rows.valid}
     />
 
-    <Call fn="../../../exports/publication" in={$ctx.function_import.rows} />
+    <Call fn="@/analysis/module/exports/publication" in={$ctx.function_import.rows} />
 
     <Call
-        fn="../../../exports/source.publishAstRows"
+        fn="@/analysis/module/exports/source.publishAstRows"
         in={[
             $in.writer,
             $ctx.publication
@@ -29,7 +29,7 @@
     />
 
     <Call
-        fn="../../../../../ast/rows/publish"
+        fn="@/ast/rows/publish"
         in={[
             $in.writer,
             {

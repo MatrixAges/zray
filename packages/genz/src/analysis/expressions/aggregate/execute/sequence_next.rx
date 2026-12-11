@@ -14,7 +14,7 @@
 
     <If on={$in.static_list}>
         <Call
-            fn="../../../static_list/lower"
+            fn="@/analysis/static_list/lower"
             in={{
                 ...$in.source.pick(
                     "frame",
@@ -27,7 +27,7 @@
         />
 
         <Call
-            module="../../../state/list/wrap"
+            module="@/analysis/state/list/wrap"
             in={{
                 lower: $in.source.frame,
                 writer: $in.source.writer,
@@ -75,7 +75,7 @@
         />
 
         <Call
-            fn="../../../aggregate/execute/finish_spans"
+            fn="@/analysis/aggregate/execute/finish_spans"
             in={{
                 ...$in.source.pick("frame", "writer"),
                 value: $ctx.sequence_template,
@@ -101,7 +101,7 @@
     />
 
     <Call
-        fn="../../../aggregate/execute/finish_spans"
+        fn="@/analysis/aggregate/execute/finish_spans"
         in={{
             ...$in.source.pick("frame", "writer"),
             value: $ctx.sequence_value,

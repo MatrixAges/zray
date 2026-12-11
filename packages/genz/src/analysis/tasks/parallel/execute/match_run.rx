@@ -4,7 +4,7 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <Call
-        fn="../../../match/match_request"
+        fn="@/analysis/match/match_request"
         in={{
             frame: $in.frame,
             writer: $in.writer,
@@ -28,7 +28,7 @@
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Subject}>
                 <If on={$in.resume.receipt.expression != null}>
                     <Call
-                        module="../../../match/subject"
+                        module="@/analysis/match/subject"
                         in={{
                             ...$ctx.match_request.pick("source", "frame", "writer"),
                             value: $in.resume.receipt.expression
@@ -89,7 +89,7 @@
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Fallback}>
                 <If on={$in.resume.receipt.expression != null}>
                     <Call
-                        module="../../../match/arms"
+                        module="@/analysis/match/arms"
                         in={{
                             source: $ctx.match_request,
                             spans: $ctx.unwrap_match.spans,
@@ -146,7 +146,7 @@
                     </If>
 
                     <Call
-                        module="../../../match/arms"
+                        module="@/analysis/match/arms"
                         in={{
                             source: $ctx.match_request,
                             spans: $ctx.unwrap_match.spans,
@@ -183,7 +183,7 @@
                             $ctx.unwrap_match.left != null}
                     >
                         <Call
-                            module="../../../match/arms"
+                            module="@/analysis/match/arms"
                             in={{
                                 source: $ctx.match_request,
                                 spans: $ctx.unwrap_match.spans,

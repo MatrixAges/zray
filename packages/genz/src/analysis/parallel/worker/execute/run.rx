@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Worker" />
-    <Type from="../../../tasks/rows" as="AST" />
+    <Type from="@/analysis/tasks/rows" as="AST" />
 
     <Args in={Worker.Input} out={Worker.Output} />
 
@@ -22,8 +22,8 @@
         ]}
     />
 
-    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="../../../tasks/rows.astDeclarationCount" in={$in.writer} />
+    <Call fn="@/ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="@/analysis/tasks/rows.astDeclarationCount" in={$in.writer} />
 
     <Call
         module="../build"
@@ -38,11 +38,11 @@
         }}
     />
 
-    <Call fn="../../../tasks/rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="@/analysis/tasks/rows.requireAllocation" in={$ctx.build.valid} />
     <Call fn="extensions" in={$ctx.build.extra} />
 
     <Call
-        fn="../../../tasks/rows.appendExpressionRows"
+        fn="@/analysis/tasks/rows.appendExpressionRows"
         in={[
             $in.writer,
             {
@@ -59,7 +59,7 @@
     />
 
     <Call
-        fn="../../../tasks/rows.appendStatementRows"
+        fn="@/analysis/tasks/rows.appendStatementRows"
         in={[
             $in.writer,
             {
@@ -72,7 +72,7 @@
     />
 
     <Call
-        fn="../../../tasks/rows.publishAstDeclarations"
+        fn="@/analysis/tasks/rows.publishAstDeclarations"
         in={[
             $in.writer,
             {
@@ -84,7 +84,7 @@
     />
 
     <Call
-        fn="../../../tasks/rows.appendAstFields"
+        fn="@/analysis/tasks/rows.appendAstFields"
         in={[
             $in.writer,
             {

@@ -5,7 +5,7 @@
 
     <If on={$in.renewals.emit && $in.renewal_source != null}>
         <Call
-            fn="../../../growth/delivery/renewal_request"
+            fn="@/analysis/growth/delivery/renewal_request"
             in={{
                 ...$in.pick("frame", "writer", "type_id"),
                 source: $in.renewal_source,
@@ -18,10 +18,10 @@
             }}
         />
 
-        <Call module="../../../growth/delivery/execute" />
+        <Call module="@/analysis/growth/delivery/execute" />
 
         <Call
-            fn="../../../growth/delivery/span"
+            fn="@/analysis/growth/delivery/span"
         />
 
         <Return value={$ctx.span} />
