@@ -5,6 +5,7 @@ import emptyExpressions from "../../../ast/expressions/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
 import emitUnary from "../../operators/unary"
+import emitBorrowed from "../../state/list/emit_borrowed"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
 import walkLimitResult from "./walk_limit"
@@ -25,6 +26,15 @@ export default function (in: Input): Output {
 
     if (in.operator == UnaryOperator.WalkLimit) {
         return walkLimitResult(in)
+    }
+
+    if (in.operator == UnaryOperator.StringBytes && in.wrap_bytes) {
+        return emitBorrowed({
+            lower: in.frame,
+            writer: in.writer,
+            type_id: in.type_id,
+            value: in.value
+        })
     }
 
     const identity_cast = match in.operator {

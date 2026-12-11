@@ -1,6 +1,6 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-11 (after Wave 275 = **Ergonomics Wave C2 (`docs/zx_ergonomics_and_builtin_properties_plan.md` Wave C Part 2 — COMPLETE `[x]`)**: Delivered E6 syntax-level (`packages/lint/src/syntax/style/shortcut/*`, RX attribute expression hook in `expression.zig`) and semantic-level (`packages/lint/src/semantic/shortcut/*`) shortcut property lint rules behind non-blocking CLI `--warn-shortcuts` (`lint`, `lint --semantic`, `check`), with `TupleField` bracket guards and `skip_children` span deduplication ensuring zero false positives and zero duplicate warnings; `w275-stage1` `smoke_stage1.py` **`wall=11.19s, max_rss=298MB, bin=11.22MB`** [`STAGE1_SMOKE=PASS`, confirming `-319 to -330 MB` RSS reduction from pre-Wave 274 `617–628 MB`]; `packages/test` 13/13 suites [`test-shortcut-lint` 4/4], `compiler`, `cli`, `pkgs`, and 4-mode CLI `--warn-shortcuts` E2E smoke all passed; `REPO_RULES=PASS`, `AUDIT=PASS`, `MAX_SINGLE=+50 <= 50`; closed Ergonomics Wave C `[x]` in `docs/todos_self_hosted.md`)
+> **Updated**: 2026-12-11 (after Wave 276 = **`genz` `UnaryOperator.StringBytes` Growth-Wrapped Lowering Fix (`PROD_ZIG NET=0`)**: Wired `state_active`/`represented` through `run.rx` -> `operator.zx` -> `unary_result.zx` so `UnaryOperator.StringBytes` (`"literal".bytes`, `b"..."`, `s.bytes`, `string -> u8[]` coercion) wraps as borrowed `zx.Slice(u8)` via `emitBorrowed` whenever `selectListType(...)` marks the target `u8[]` as growth-wrapped; verified with E2E native runner & `compileZxModules` tests in `builtin_properties_test.zig`; `w276-stage1` `smoke_stage1.py` **`wall=11.21s, max_rss=298MB, bin=11.22MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 13/13 suites, `compiler`, `cli`, `pkgs` all passed; `REPO_RULES=PASS`, `AUDIT=PASS`)
 > **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w272-stage3/bin/zxc-bootstrap` (`w272-stage3`, `11.22 MB`, SHA-256 `df62316a8473700e031fdd77e04f12cca838db245cfa7ab82a8f6ee087592b9a`, 3-stage clean-cache `stage1 == stage2 == stage3` fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
@@ -48,21 +48,21 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 275 Summary & Verified Metrics
+## 2. Wave 276 Summary & Verified Metrics
 
-- **E6 Syntax-Level & Semantic-Level Shortcut Property Lint (`--warn-shortcuts`, Wave C Closed `[x]`)**:
-    - Implemented Layer 1 syntax checks (`packages/lint/src/syntax/style/shortcut/*` + `facade/{model.zx,facade.rx}` + `source.zig` + `expression.zig:collectShortcuts` for RX attributes) and Layer 2 semantic checks (`packages/lint/src/semantic/shortcut/{model,collect}.zx` over IR `TupleField` with `]` source guard), wired to non-blocking `--warn-shortcuts` across `packages/cli/src/{arguments,package/command,cli/{shortcuts,loop_copy}.zig,main.zig}` (`MAX_SINGLE=+50 <= 50`).
-    - Fixed `shortcuts.zig` `.document` tag check and `loop_copy.zig` entry-function `program.expressions` inspection, `#private_fn` stripping, and `resolved_entry` deduplication.
-- **Verified Benchmarks & Regressions (`w275-stage1`, `11.22 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: **`wall=11.19s, max_rss=298MB, bin=11.22MB`** (`infer 5039ms, emit 4226ms, write 282ms`), **`STAGE1_SMOKE=PASS`** (`298 MB` confirms Wave 274 eliminated the `617–628 MB` spike with all shortcut lint modules & private functions compiled in `main.json`).
-    - **Tier 1 Matrix & CLI E2E**: `packages/test` 13/13 suites (`test-shortcut-lint` 4/4 + 12 existing), `packages/compiler` (`test-rx test`), `packages/cli` (`zig build` + `test test-stores`), `packages/pkgs` (`zig build`), and 4-mode CLI `--warn-shortcuts` E2E smoke -> all `exit 0` (`0` leaks); `REPO_RULES=PASS`, `AUDIT=PASS`.
+- **`genz` `UnaryOperator.StringBytes` Borrowed `zx.Slice(u8)` Lowering (`PROD_ZIG NET=0`)**:
+    - Updated [run.rx](../../../packages/genz/src/analysis/tasks/parallel/execute/run.rx), [operator.zx](../../../packages/genz/src/analysis/expressions/evaluate/operator.zx), and [unary_result.zx](../../../packages/genz/src/analysis/expressions/evaluate/unary_result.zx) to compute `wrap_bytes = operator == UnaryOperator.StringBytes && selectListType(...)` and wrap the expression with `emitBorrowed` when growth-wrapped `u8[]` is active, unblocking `"literal".bytes` usage for Wave D1 once a Tier 2 `stage0` promotion includes Wave 276.
+    - Added E2E native execution + `compileZxModules` regression coverage in [builtin_properties_test.zig](../../../packages/test/tests/ergonomics/builtin_properties_test.zig) (`"hello".bytes`, `b"world"`, `in.s.bytes`, `copy(...)` + `.push(...)`, `string -> u8[]` coercions, `std:bytes` import).
+- **Verified Benchmarks & Regressions (`w276-stage1`, `11.22 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: **`wall=11.21s, max_rss=298MB, bin=11.22MB`** (`infer 4995ms, emit 4232ms, write 286ms`), **`STAGE1_SMOKE=PASS`**.
+    - **Tier 1 Matrix**: `packages/test` 13/13 suites (`0` leaks), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build` + `zig build test test-stores`), and `packages/pkgs` (`zig build`) -> all passed (`exit 0`); `REPO_RULES=PASS`, `AUDIT=PASS`.
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **Wave 276 (`genz` `UnaryOperator.StringBytes` Lowering Fix Before Wave D1)**:
-    - Fix `packages/genz/src/analysis/expressions/evaluate/unary_result.zx` (`UnaryOperator.StringBytes`, line 33) so `"literal".bytes` emits `zx.Slice(u8)` instead of raw `[]const u8` when lowered for `.zx` bootstrap/app compilation, and verify `b"..."` lowering parity — unblocking `"literal".bytes` usage in Wave D1 across self-hosted packages.
+1. **Wave 277 (`redundant-widen` Semantic Warning Lint + `@/` Package-Root Imports Readiness)**:
+    - Implement non-blocking `redundant-widen` semantic warning lint item under `docs/todos_self_hosted.md` (`packages/lint` + CLI wiring), and audit readiness for `docs/zx_package_root_imports_plan.md` (`@/` package-root aliases before bulk file moves).
 2. **Subsequent Queue**:
-    - Warning lints (`redundant-widen`, C2/C3/private-fn) -> `docs/zx_package_root_imports_plan.md` (`@/` package-root aliases before file moves) -> staged self-hosted migrations (Ergonomics Wave D1–D2 / widening / `A-2` / `B-2` / `C1`–`C3`) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
+    - `docs/zx_package_root_imports_plan.md` (`@/` package-root aliases) -> Tier 2 `stage0` promotion (baking in Wave 276 `StringBytes` fix) -> Ergonomics Wave D1–D2 & staged self-hosted migrations (`A-2` / `B-2` / `C1`–`C3`) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
 
 ## 4. 后续排期 / Next Stage Queue
 

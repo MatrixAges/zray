@@ -1809,3 +1809,110 @@ test "Wave B: RX builtin unary property inference and codegen" {
     try expectRxError(allocator, rx_neg_bswap, &.{.{ .path = "types.zx", .source = types_src }}, "byteSwap");
     try expectRxError(allocator, rx_neg_try, &.{.{ .path = "types.zx", .source = types_src }}, "wider or signed");
 }
+
+test "Wave 276: StringBytes wraps literal, byte-string, string .bytes and coercion as borrowed zx.Slice(u8) when growth-wrapped" {
+    const allocator = std.testing.allocator;
+
+    const zx_src =
+        \\export type Input = {
+        \\    s: string,
+        \\    n: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    lit_push: u8[],
+        \\    bstr_push: u8[],
+        \\    str_push: u8[],
+        \\    read_bytes: u64,
+        \\    coerced_lit: u64,
+        \\    coerced_str: u64,
+        \\    grown: u8[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const seed: u8[] = []
+        \\
+        \\    const grown = loop({
+        \\        i: 0,
+        \\        xs: seed
+        \\    }, {
+        \\        while: st => st.i < in.n,
+        \\        next: st => {
+        \\            st.xs = st.xs.push(65)[0]
+        \\            st.i += 1
+        \\        },
+        \\        return: st => st.xs
+        \\    })
+        \\
+        \\    const lit_push = copy("hello".bytes).push(33).value
+        \\    const bstr_push = copy(b"world").push(33).value
+        \\    const str_push = copy(in.s.bytes).push(63).value
+        \\    const rb_lit = "hello".bytes
+        \\    const rb_bstr = b"world"
+        \\    const rb_str = in.s.bytes
+        \\    const read_bytes = rb_lit.length + rb_bstr.length + rb_str.length
+        \\    const c_lit: u8[] = "abc"
+        \\    const c_str: u8[] = in.s
+        \\    const coerced_lit = c_lit.length
+        \\    const coerced_str = c_str.length
+        \\
+        \\    return {
+        \\        lit_push,
+        \\        bstr_push,
+        \\        str_push,
+        \\        read_bytes,
+        \\        coerced_lit,
+        \\        coerced_str,
+        \\        grown
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, zx_src);
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "fromSlice") != null);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "StringBytes growth-wrapped runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .s = "hi", .n = 3 });
+        \\    try std.testing.expectEqualStrings("hello!", out.lit_push);
+        \\    try std.testing.expectEqualStrings("world!", out.bstr_push);
+        \\    try std.testing.expectEqualStrings("hi?", out.str_push);
+        \\    try std.testing.expectEqual(@as(u64, 12), out.read_bytes);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.coerced_lit);
+        \\    try std.testing.expectEqual(@as(u64, 2), out.coerced_str);
+        \\    try std.testing.expectEqualStrings("AAA", out.grown);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    var bundle = try compileZxModules(allocator, &.{
+        .{
+            .path = "main.zx",
+            .source =
+            \\import bytes from "std:bytes"
+            \\
+            \\export type Input = string
+            \\
+            \\export type Output = bool
+            \\
+            \\export default function (in: Input): Output {
+            \\    const xs: u8[] = []
+            \\    const pushed = xs.push(65).value
+            \\
+            \\    return bytes.equals(in.bytes, "ok".bytes) && pushed.length == 1
+            \\}
+            ,
+        },
+    });
+
+    bundle.deinit();
+}

@@ -1,9 +1,11 @@
 import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { UnaryOperator } from "core/expression_table/kinds"
+
+import selectListType from "../../state/list/select_type"
 
 import type { AstWriter } from "ast_rows"
-import type { UnaryOperator } from "core/expression_table/kinds"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Input as Binary } from "./binary/model"
@@ -18,14 +20,19 @@ export type Input = {
     binary: bool,
     type_expr: u32,
     shared: bool,
-    scratch?: bool
+    scratch?: bool,
+    state_active: bool,
+    represented: bool[]
 }
 
 export type Unary = {
+    frame: Lowering,
     writer: AstWriter,
     operator: UnaryOperator,
     operand: u32,
+    type_id: u32,
     type_expr: u32,
+    wrap_bytes: bool,
     shared: bool,
     scratch?: bool
 }
@@ -65,12 +72,27 @@ export default function (in: Input): Output {
         }
     }
 
+    const operator = decodeUnaryOperator(expressions.rhs[integers.widen(id)])
+    const type_id = expressions.types[integers.widen(id)]
+
+    const wrap_bytes =
+        operator == UnaryOperator.StringBytes &&
+        selectListType({
+            type_id,
+            state_active: in.state_active,
+            represented: in.represented,
+            type_kinds: types.kinds
+        })
+
     return {
         unary: {
+            frame,
             writer,
-            operator: decodeUnaryOperator(expressions.rhs[integers.widen(id)]),
+            operator,
             operand: expressions.lhs[integers.widen(id)],
+            type_id,
             type_expr: in.type_expr,
+            wrap_bytes,
             shared: in.shared,
             scratch: in.scratch
         }
