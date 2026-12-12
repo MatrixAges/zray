@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { walk_step_label } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -22,10 +23,12 @@ export default function (in: Input): Output {
     const mapped = state.count
     const type_kind = kind(request.table.kinds[index])
 
-    const nominal =
-        type_kind == Kind.Enumeration ||
-        type_kind == Kind.NativeReference ||
-        type_kind == Kind.TaggedUnion
+    const nominal = match type_kind {
+        Kind.Enumeration => true,
+        Kind.NativeReference => true,
+        Kind.TaggedUnion => request.table.labels[index] != walk_step_label,
+        _ => false
+    }
 
     const selected: u64? = match {
         nominal => origin({

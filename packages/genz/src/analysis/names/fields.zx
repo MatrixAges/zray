@@ -11,6 +11,7 @@ import {
     type_name_f64,
     type_name_string
 } from "core/const"
+import { walk_step_label } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -116,15 +117,23 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_nominal = match tag {
+        Kind.Enumeration => true,
+        Kind.NativeReference => true,
+        Kind.TaggedUnion => types.labels[in.index] != walk_step_label,
+        _ => false
+    }
+
     const base_fields = match {
-        tag == Kind.Enumeration ||
-            tag == Kind.TaggedUnion ||
-            tag == Kind.NativeReference => nominal({
-                source: in.source,
-                index: in.index,
-                position: in.position,
-                fields
-            }),
+        is_nominal => nominal({
+            source: in.source,
+            index: in.index,
+            position: in.position,
+            fields
+        }),
+        tag == Kind.TaggedUnion => fields.push(
+            types.labels[in.index].bytes
+        ).value,
         _ => fields
     }
 

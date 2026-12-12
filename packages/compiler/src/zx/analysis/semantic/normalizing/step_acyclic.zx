@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { walk_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { Status } from "../types/nominal/model"
@@ -71,11 +72,12 @@ export default function (in: Input): Output {
         _ => in.delta
     }
 
-    const enum_or_ref =
-        in.source.kind == Kind.Enumeration ||
-        in.source.kind == Kind.NativeReference
-
-    const is_nom = enum_or_ref || in.source.kind == Kind.TaggedUnion
+    const is_nom = match in.source.kind {
+        Kind.Enumeration => true,
+        Kind.NativeReference => true,
+        Kind.TaggedUnion => in.source.label != walk_step_label,
+        _ => false
+    }
 
     const next_origins = match {
         found.status == Status.Missing && is_nom => {

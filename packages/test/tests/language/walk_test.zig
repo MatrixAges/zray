@@ -1582,3 +1582,331 @@ test "walk: RX shared-context project links multiple ZX modules using built-in w
 
     try std.testing.expect(bundle.source.len > 0);
 }
+
+test "walk: artifact extraction and library Zig emission support multi-module and multi-walk projects" {
+    const allocator = std.testing.allocator;
+
+    const u64_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const dual_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    sum: u64,
+        \\    all_positive: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const sum_res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    const ok_res: { state: u64, value: bool } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child_ok = frame.values.last ?? true
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return {
+        \\        sum: sum_res.value,
+        \\        all_positive: ok_res.value
+        \\    }
+        \\}
+    ;
+
+    const main_source =
+        \\import walkA from "./walk_a"
+        \\import walkDual from "./walk_dual"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    total: u64,
+        \\    all_positive: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const dual = walkDual(in)
+        \\
+        \\    return {
+        \\        total: walkA(in) + dual.sum,
+        \\        all_positive: dual.all_positive
+        \\    }
+        \\}
+    ;
+
+    var analyzed = try compiler.project.analyze(
+        allocator,
+        &.{
+            .{ .path = "main.zx", .source = main_source },
+            .{ .path = "walk_a.zx", .source = u64_walker },
+            .{ .path = "walk_dual.zx", .source = dual_walker },
+        },
+        .{ .entry = "main.zx" },
+    );
+
+    defer analyzed.deinit();
+
+    try std.testing.expect(analyzed.value == .ir);
+
+    for (0..analyzed.modules.len) |idx| {
+        var extracted = try compiler.project.artifact.extract(allocator, &analyzed, idx);
+
+        defer extracted.deinit();
+    }
+
+    var linked = try compiler.library.link(
+        allocator,
+        &.{.{ .name = ".", .analysis = &analyzed }},
+    );
+
+    defer linked.deinit();
+
+    var emitted = try compiler.zig.emitLibrary(allocator, &linked);
+
+    defer emitted.deinit();
+
+    try std.testing.expectEqual(@as(usize, 1), emitted.public_modules.len);
+    try std.testing.expectEqualStrings(".", emitted.public_modules[0].name);
+}
+
+test "walk: multi-module dual-walk project compiles and runs accurately" {
+    const allocator = std.testing.allocator;
+
+    const u64_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const dual_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    sum: u64,
+        \\    all_positive: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const sum_res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    const ok_res: { state: u64, value: bool } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child_ok = frame.values.last ?? true
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return {
+        \\        sum: sum_res.value,
+        \\        all_positive: ok_res.value
+        \\    }
+        \\}
+    ;
+
+    const main_source =
+        \\import walkA from "./walk_a"
+        \\import walkDual from "./walk_dual"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    total: u64,
+        \\    all_positive: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const dual = walkDual(in)
+        \\
+        \\    return {
+        \\        total: walkA(in) + dual.sum,
+        \\        all_positive: dual.all_positive
+        \\    }
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "main.zx", .source = main_source },
+        .{ .path = "walk_a.zx", .source = u64_walker },
+        .{ .path = "walk_dual.zx", .source = dual_walker },
+    });
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "dual walk multi-module runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const items = [_]u64{ 4, 6, 8 };
+        \\    const out = try gen.executeIn(arena.allocator(), &items);
+        \\    try std.testing.expectEqual(@as(u64, 36), out.total);
+        \\    try std.testing.expect(out.all_positive);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}

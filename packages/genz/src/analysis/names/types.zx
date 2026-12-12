@@ -1,5 +1,6 @@
 import strings from "std:string"
 import fromBytes from "core/hash/base36/from_bytes"
+import { walk_step_label } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -38,10 +39,13 @@ export default function (in: Input): Output {
         next: current => {
             const tag = kind(current.source.types.kinds[current.index])
             const position = current.positions[current.index]
-            const nominal =
-                tag == Kind.Enumeration ||
-                tag == Kind.TaggedUnion ||
-                tag == Kind.NativeReference
+            const nominal = match tag {
+                Kind.Enumeration => true,
+                Kind.NativeReference => true,
+                Kind.TaggedUnion =>
+                    current.source.types.labels[current.index] != walk_step_label,
+                _ => false
+            }
 
             if (nominal && position.isNull) {
                 current.valid = false

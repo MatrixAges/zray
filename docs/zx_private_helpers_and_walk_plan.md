@@ -148,7 +148,7 @@ const result = walk({
 ### B.5 存量迁移原则
 
 - 一次只迁移**一个完整状态机目录**，做到端到端迁移：删除对应的 `Action`/`Phase` 枚举、帧类型、入栈和出栈文件，物理 `git rm`，**不保留双轨**。
-- 推荐顺序：先拿小目录试点 `compiler/src/zx/analysis/analyzer/statements/traversal`（14 文件 / 1,123 行，纯 ZX），再做 `genz/src/printer`、`zx/ir/canonical/scopes`、`zx/frontend/parser/body`，最后做 `analyzer/expressions/traversal`（7,342 行，收益最大，风险也最高，单独占一波）。
+- 推荐顺序：先试点纯 ZX 目录 `zx/ir/canonical/scopes`（35 文件 / 2,859 行、`17` 变体 `Phase` + `Frame`/`Frames` 四列栈；原列 `compiler/src/zx/analysis/analyzer/statements/traversal` 因 `step.rx:20` 需在每条表达式处让渡给 RX `../../expressions/traversal/advance` 而不属于纯 ZX 状态机），再依次迁移 `zx/frontend/parser/body`、`rx/syntax/document`、`genz/src/analysis/uniqueness/order`、`genz/src/printer` 等目录，最后处理 `analyzer/expressions/traversal`（7,342 行，收益最大，风险也最高，单独占一波）。
 - 含 RX `Loop` 编排的遍历（如 `rx/analysis/program/statements/traversal` 里的 `loop.rx`/`step.rx`），迁移时让 ZX `walk` 端到端吸收，同时删除对应的 RX 跳板。
 - 每个目录都要量化：文件数、行数、帧类型数、`smoke_stage1.py` 指标、`ZXC_CHECK_OWNERSHIP` 计数（**不得增加**）、生成体积。
 
