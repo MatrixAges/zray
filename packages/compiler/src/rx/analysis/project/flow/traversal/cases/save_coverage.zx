@@ -1,3 +1,4 @@
+import type { Frame } from "../model"
 import type { Coverage } from "../operation"
 import type { Walk } from "../workflow"
 
@@ -16,15 +17,16 @@ export default function (in: Input): Output {
 
     const { frames } = walk
 
+    const empty_frames: Frame[] = []
     const last = frames.length - 1
 
     return {
-        frames: frames.with(last, {
+        frames: empty_frames.concat(frames.slice(0, last)).value.push({
             ...frames[last],
             coverage: {
                 stopped,
                 remaining: update.remaining
             }
-        })
+        }).value
     }
 }

@@ -3,7 +3,7 @@ import loweredRow from "./lowered_row"
 import { Action, Region } from "./model"
 import move from "./move"
 
-import type { Walk as Output } from "./model"
+import type { Frame, Walk as Output } from "./model"
 import type { Pending } from "./operation"
 import type { Request } from "./workflow"
 
@@ -38,8 +38,10 @@ export default function (in: Input): Output {
         step
     ]).frames
 
+    const empty_frames: Frame[] = []
+
     return {
-        frames: frames.push(emptyFrame([
+        frames: empty_frames.concat(frames).value.push(emptyFrame([
             opened,
             {
                 region,

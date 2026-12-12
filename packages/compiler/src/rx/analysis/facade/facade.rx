@@ -1,28 +1,265 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="group" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.SourceGraphOrderedRows}>
+            <Call
+                fn="../project/source_graph/ordered_rows"
+                in={$in.SourceGraphOrderedRows}
+            />
 
-    <Switch on={$ctx.group}>
-        <Case value={Dispatch.Group.Project}>
-            <Call module="dispatch_project" in={$in} />
-
-            <Return value={$ctx.dispatch_project} />
+            <Return
+                value={Facade.Response.SourceGraphOrderedRows($ctx.ordered_rows)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.Program}>
-            <Call module="dispatch_program" in={$in} />
+        <Case value={Facade.Request.RxSourceGraphCycleEdge}>
+            <Call
+                fn="../project/source_graph/cycle_edge"
+                in={$in.RxSourceGraphCycleEdge}
+            />
 
-            <Return value={$ctx.dispatch_program} />
+            <Return
+                value={Facade.Response.RxSourceGraphCycleEdge($ctx.cycle_edge)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.Inference}>
-            <Call module="dispatch_inference" in={$in} />
+        <Case value={Facade.Request.RxPublishSignatureIndex}>
+            <Call
+                fn="../project/references/index/publish"
+                in={$in.RxPublishSignatureIndex}
+            />
 
-            <Return value={$ctx.dispatch_inference} />
+            <Return
+                value={Facade.Response.RxPublishSignatureIndex($ctx.publish)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxGatewayRoutes}>
+            <Call
+                module="../gateway/routes/analyze.rx"
+                in={$in.RxGatewayRoutes}
+            />
+
+            <Return value={Facade.Response.RxGatewayRoutes($ctx.analyze)} />
+        </Case>
+
+        <Case value={Facade.Request.RxHistoryDigestSource}>
+            <Call
+                fn="../project/history/digest/source"
+                in={$in.RxHistoryDigestSource}
+            />
+
+            <Return
+                value={Facade.Response.RxHistoryDigestSource($ctx.source)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxHistorySignatures}>
+            <Call
+                module="../project/history/signatures.rx"
+                in={$in.RxHistorySignatures}
+            />
+
+            <Return
+                value={Facade.Response.RxHistorySignatures($ctx.signatures)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxHistoryBudget}>
+            <Call fn="../project/history/budget" in={$in.RxHistoryBudget} />
+
+            <Return value={Facade.Response.RxHistoryBudget($ctx.budget)} />
+        </Case>
+
+        <Case value={Facade.Request.RxHistoryBorrows}>
+            <Call
+                fn="../project/history/borrows"
+                in={$in.RxHistoryBorrows}
+            />
+
+            <Return value={Facade.Response.RxHistoryBorrows($ctx.borrows)} />
+        </Case>
+
+        <Case value={Facade.Request.RxHistoryParent}>
+            <Call
+                module="../project/history/resident/choose.rx"
+                in={$in.RxHistoryParent}
+            />
+
+            <Return value={Facade.Response.RxHistoryParent($ctx.choose)} />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedBodyAccept}>
+            <Call
+                fn="../project/mixed/body/accept"
+                in={$in.RxMixedBodyAccept}
+            />
+
+            <Return
+                value={Facade.Response.RxMixedBodyAccept($ctx.accept)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxSourceModule}>
+            <Call fn="../source_map/module_at" in={$in.RxSourceModule} />
+
+            <Return value={Facade.Response.RxSourceModule($ctx.module_at)} />
+        </Case>
+
+        <Case value={Facade.Request.RxSourceMapLocate}>
+            <Call fn="../source_map/locate" in={$in.RxSourceMapLocate} />
+
+            <Return value={Facade.Response.RxSourceMapLocate($ctx.locate)} />
+        </Case>
+
+        <Case value={Facade.Request.RxSourceMapExtent}>
+            <Call fn="../source_map/extent" in={$in.RxSourceMapExtent} />
+
+            <Return value={Facade.Response.RxSourceMapExtent($ctx.extent)} />
+        </Case>
+
+        <Case value={Facade.Request.RxNamedRequests}>
+            <Call fn="../call/named/requests" in={$in.RxNamedRequests} />
+
+            <Return value={Facade.Response.RxNamedRequests($ctx.requests)} />
+        </Case>
+
+        <Case value={Facade.Request.RxNamedRecord}>
+            <Call module="../call/named/record.rx" in={$in.RxNamedRecord} />
+
+            <Return
+                value={Facade.Response.RxNamedRecord({ value: $ctx.record })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxResultNameNode}>
+            <Call
+                fn="../result_name/resolve_node"
+                in={$in.RxResultNameNode}
+            />
+
+            <Return
+                value={Facade.Response.RxResultNameNode($ctx.resolve_node)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxStoreInitializerSelection}>
+            <Call
+                fn="../store/selection/collect"
+                in={$in.RxStoreInitializerSelection}
+            />
+
+            <Return
+                value={Facade.Response.RxStoreInitializerSelection(
+                    $ctx.collect
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxStoreScopeBindings}>
+            <Call
+                fn="../store/bindings/scope"
+                in={$in.RxStoreScopeBindings}
+            />
+
+            <Return
+                value={Facade.Response.RxStoreScopeBindings($ctx.scope)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxShortcutLower}>
+            <Call
+                module="../project/shorthand/lower.rx"
+                in={$in.RxShortcutLower}
+            />
+
+            <Return value={Facade.Response.RxShortcutLower($ctx.lower)} />
+        </Case>
+
+        <Case value={Facade.Request.RxResultBinding}>
+            <Call fn="../result_name/bind" in={$in.RxResultBinding} />
+
+            <Return value={Facade.Response.RxResultBinding($ctx.bind)} />
+        </Case>
+
+        <Case value={Facade.Request.RxRelocateExpressionSpans}>
+            <Call
+                fn="../expression/relocate"
+                in={$in.RxRelocateExpressionSpans}
+            />
+
+            <Return
+                value={Facade.Response.RxRelocateExpressionSpans(
+                    $ctx.relocate
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxParseExpressionAttr}>
+            <Call
+                module="../expression/parse_attr/run.rx"
+                in={$in.RxParseExpressionAttr}
+            />
+
+            <Return value={Facade.Response.RxParseExpressionAttr($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.RxCaptureArgument}>
+            <Call
+                module="../program/capture/argument.rx"
+                in={$in.RxCaptureArgument}
+            />
+
+            <Return
+                value={Facade.Response.RxCaptureArgument($ctx.argument)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxProgramCheckFunction}>
+            <Call
+                module="../program/functions/check.rx"
+                in={$in.RxProgramCheckFunction}
+            />
+
+            <Return
+                value={Facade.Response.RxProgramCheckFunction($ctx.check)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxExpressionScope}>
+            <Call
+                module="../expression_scope/select.rx"
+                in={$in.RxExpressionScope}
+            />
+
+            <Return value={Facade.Response.RxExpressionScope($ctx.select)} />
+        </Case>
+
+        <Case value={Facade.Request.RxResolveContracts}>
+            <Call
+                module="../project/contracts/resolve.rx"
+                in={$in.RxResolveContracts}
+            />
+
+            <Return
+                value={Facade.Response.RxResolveContracts($ctx.resolve)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxResolveStoreFields}>
+            <Call
+                module="../store/type/resolve_fields.rx"
+                in={$in.RxResolveStoreFields}
+            />
+
+            <Return
+                value={Facade.Response.RxResolveStoreFields(
+                    $ctx.resolve_fields
+                )}
+            />
         </Case>
     </Switch>
 </Module>

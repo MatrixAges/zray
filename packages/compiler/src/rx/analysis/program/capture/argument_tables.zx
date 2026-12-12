@@ -20,10 +20,13 @@ export type Output = ArgumentOutput
 export default function (in: Input): Output {
     const { symbols, names, expressions, control } = in
 
+    const count =
+        symbols.types.length < names.length ? symbols.types.length : names.length
+
     return {
         symbols: {
             ...symbols,
-            names: names.splice(0, symbols.types.length, []).part
+            names: names.slice(0, count)
         },
         expressions: {
             ...emptyExpressions(),

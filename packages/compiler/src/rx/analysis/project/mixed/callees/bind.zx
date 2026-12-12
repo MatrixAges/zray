@@ -73,9 +73,11 @@ export default function (in: Input): Output {
 
     const function_id = resumed.function_id
 
+    const base_ids = copy(cursor.ids)
+
     const ids = match {
-        function_id.isNotNull => cursor.ids.push(function_id).value,
-        _ => cursor.ids
+        function_id.isNotNull => base_ids.push(function_id).value,
+        _ => base_ids
     }
 
     const function_id_u64: u64 = function_id.orZero

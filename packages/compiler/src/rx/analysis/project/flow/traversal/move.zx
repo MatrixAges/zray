@@ -1,4 +1,4 @@
-import type { Batch, Walk } from "./model"
+import type { Batch, Frame, Walk } from "./model"
 
 export type Input = [Walk, Batch]
 
@@ -8,9 +8,11 @@ export default function (in: Input): Output {
     const [walk, step] = in
     const { frames } = walk
 
+    const empty_frames: Frame[] = []
+
     if (step.pop) {
         return {
-            frames: frames.pop().value
+            frames: frames.slice(0, frames.length - 1)
         }
     }
 
@@ -18,12 +20,12 @@ export default function (in: Input): Output {
     const frame = frames[last]
 
     return {
-        frames: frames.with(last, {
+        frames: empty_frames.concat(frames.slice(0, last)).value.push({
             ...frame,
             cursor: {
                 ...frame.cursor,
                 first: step.next
             }
-        })
+        }).value
     }
 }
