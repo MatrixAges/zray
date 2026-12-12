@@ -98,7 +98,8 @@ export default function (in: Input): Output {
         readonly: empty_readonly,
         iter_index: 0,
         slot: 0,
-        base: zero
+        base: zero,
+        ro_len: zero
     }, {
         while: state => state.iter_index < compute_scope.sorted.length,
         next: state => {
@@ -134,7 +135,7 @@ export default function (in: Input): Output {
 
                 state.iter_index += 1
                 state.slot = 0
-                state.base = integers.narrow(state.readonly.length)
+                state.base = state.ro_len
             } else {
                 const slot_readonly = iterationSlotReadOnly({
                     plan: compute_scope.plan,
@@ -158,7 +159,10 @@ export default function (in: Input): Output {
                     slot: state.slot
                 })
 
-                state.readonly = state.readonly.push(slot_readonly).value
+                const [next_ro, ro_id] = state.readonly.append(slot_readonly)
+
+                state.readonly = next_ro
+                state.ro_len = ro_id + 1
                 state.slot += 1
             }
         }

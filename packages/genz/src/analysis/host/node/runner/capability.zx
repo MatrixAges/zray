@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import path from "@/ast/context/path"
@@ -74,6 +72,8 @@ export default function (in: Input): Output {
 
     const body = close(guarded)
 
+    const [comptime_start, scope_off] = in.comptime_start.append(body.first)
+
     return {
         ...in,
         tree: {
@@ -86,15 +86,11 @@ export default function (in: Input): Output {
                     ...in.tree.ast.declarations,
                     tags: in.tree.ast.declarations.tags.push(D.ComptimeScope).value,
                     offsets:
-                        in.tree.ast.declarations.offsets.push(
-                            integers.narrow(
-                                in.comptime_start.length
-                            )
-                        ).value
+                        in.tree.ast.declarations.offsets.push(scope_off).value
                 }
             }
         },
-        comptime_start: in.comptime_start.push(body.first).value,
+        comptime_start,
         comptime_len: in.comptime_len.push(body.count).value
     }
 }

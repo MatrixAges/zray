@@ -31,19 +31,19 @@ export default function (in: Input): Output {
     }
 
     if (in.target == Kind.Enumeration) {
-        return {
-            ...state,
-            tags: state.tags.push(ExpressionsKind.EnumType).value,
-            offsets:
-                state.offsets.push(integers.narrow(
-                    state.enum_type_members.length
-                )).value,
-            enum_type_base: state.enum_type_base.push(null).value,
-            enum_type_members: state.enum_type_members.push(members({
+        const [enum_type_members, enum_off] =
+            state.enum_type_members.append(members({
                 names: state.source.types.names,
                 start: in.first,
                 count: in.count
-            })).value
+            }))
+
+        return {
+            ...state,
+            tags: state.tags.push(ExpressionsKind.EnumType).value,
+            offsets: state.offsets.push(enum_off).value,
+            enum_type_base: state.enum_type_base.push(null).value,
+            enum_type_members
         }
     }
 
@@ -55,12 +55,13 @@ export default function (in: Input): Output {
             count: in.count
         })
 
+        const [tuple_type, tuple_off] = state.tuple_type.append(children)
+
         return {
             ...state,
             tags: state.tags.push(ExpressionsKind.TupleType).value,
-            offsets:
-                state.offsets.push(integers.narrow(state.tuple_type.length)).value,
-            tuple_type: state.tuple_type.push(children).value
+            offsets: state.offsets.push(tuple_off).value,
+            tuple_type
         }
     }
 
@@ -75,25 +76,29 @@ export default function (in: Input): Output {
     )
 
     if (in.target == Kind.TaggedUnion) {
+        const [union_type_start, union_off] =
+            state.union_type_start.append(start_value)
+
         return {
             ...state,
             valid: state.valid && field_end <= max_u32,
             tags: state.tags.push(ExpressionsKind.UnionType).value,
-            offsets:
-                state.offsets.push(integers.narrow(state.union_type_start.length)).value,
-            union_type_start: state.union_type_start.push(start_value).value,
+            offsets: state.offsets.push(union_off).value,
+            union_type_start,
             union_type_len: state.union_type_len.push(in.count).value,
             field_count: state.field_count + in.count
         }
     }
 
+    const [struct_type_start, struct_off] =
+        state.struct_type_start.append(start_value)
+
     return {
         ...state,
         valid: state.valid && field_end <= max_u32,
         tags: state.tags.push(ExpressionsKind.StructType).value,
-        offsets:
-            state.offsets.push(integers.narrow(state.struct_type_start.length)).value,
-        struct_type_start: state.struct_type_start.push(start_value).value,
+        offsets: state.offsets.push(struct_off).value,
+        struct_type_start,
         struct_type_len: state.struct_type_len.push(in.count).value,
         field_count: state.field_count + in.count
     }

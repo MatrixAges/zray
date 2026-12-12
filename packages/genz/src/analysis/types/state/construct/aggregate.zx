@@ -25,13 +25,7 @@ export default function (in: Input): Output {
     const has_origin = !in.view && !pruned
 
     const optional = match {
-        has_origin => {
-            ...state,
-            tags: state.tags.push(ExpressionsKind.OptionalType).value,
-            offsets:
-                state.offsets.push(integers.narrow(state.optional_type.length)).value,
-            optional_type: state.optional_type.push(source.abi_types[index]).value
-        },
+        has_origin => optionalWrap(state, source.abi_types[index]),
         _ => state
     }
 
@@ -49,19 +43,17 @@ export default function (in: Input): Output {
 
         const field_total = has_origin ? second + 1 : second
 
+        const [struct_type_start, struct_off] = nullable.struct_type_start.append(
+            integers.narrow(
+                source.field_base + nullable.field_count
+            )
+        )
+
         return {
             ...nullable,
             tags: nullable.tags.push(ExpressionsKind.StructType).value,
-            offsets: nullable.offsets.push(
-                integers.narrow(
-                    nullable.struct_type_start.length
-                )
-            ).value,
-            struct_type_start: nullable.struct_type_start.push(
-                integers.narrow(
-                    source.field_base + nullable.field_count
-                )
-            ).value,
+            offsets: nullable.offsets.push(struct_off).value,
+            struct_type_start,
             struct_type_len: nullable.struct_type_len.push(field_total).value,
             records: nullable.records.push({
                 owner: index,
@@ -84,11 +76,23 @@ export default function (in: Input): Output {
         origin: origin_value
     })
 
+    const [tuple_type, tuple_off] = optional.tuple_type.append(items)
+
     return {
         ...optional,
         tags: optional.tags.push(ExpressionsKind.TupleType).value,
-        offsets:
-            optional.offsets.push(integers.narrow(optional.tuple_type.length)).value,
-        tuple_type: optional.tuple_type.push(items).value
+        offsets: optional.offsets.push(tuple_off).value,
+        tuple_type
+    }
+}
+
+function optionalWrap(state: Build, item: u32): Build {
+    const [optional_type, opt_off] = state.optional_type.append(item)
+
+    return {
+        ...state,
+        tags: state.tags.push(ExpressionsKind.OptionalType).value,
+        offsets: state.offsets.push(opt_off).value,
+        optional_type
     }
 }

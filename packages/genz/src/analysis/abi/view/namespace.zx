@@ -11,7 +11,7 @@ import {
     scoped_layouts_namespace
 } from "../../native_namespaces/const"
 
-import type { State } from "./model"
+import type { Expressions, State } from "./model"
 
 export type Input = {
     state: State,
@@ -33,31 +33,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const expressions = in.state.expressions
-
-    const target = match {
-        in.state.source.imported => {
-            ...expressions,
-            tags: expressions.tags.push(ExpressionsKind.Field).value,
-            offsets: expressions.offsets.push(
-                integers.narrow(
-                    expressions.field_target.length
-                )
-            ).value,
-            field_target: expressions.field_target.push(0).value,
-            field_name: expressions.field_name.push(scoped.bytes).value
-        },
-        _ => {
-            ...expressions,
-            tags: expressions.tags.push(ExpressionsKind.Identifier).value,
-            offsets: expressions.offsets.push(
-                integers.narrow(
-                    expressions.identifier.length
-                )
-            ).value,
-            identifier: expressions.identifier.push(scoped.bytes).value
-        }
-    }
+    const target = buildTarget(
+        in.state.expressions,
+        in.state.source.imported,
+        scoped
+    )
 
     const members = loop({
         ...in.state,
@@ -73,16 +53,14 @@ export default function (in: Input): Output {
             if (id >= max_u32) {
                 current.valid = false
             } else {
+                const [field_target, offset] =
+                    current.expressions.field_target.append(current.target)
+
                 current.expressions = {
                     ...current.expressions,
                     tags: current.expressions.tags.push(ExpressionsKind.Field).value,
-                    offsets: current.expressions.offsets.push(
-                        integers.narrow(
-                            current.expressions.field_target.length
-                        )
-                    ).value,
-                    field_target:
-                        current.expressions.field_target.push(current.target).value,
+                    offsets: current.expressions.offsets.push(offset).value,
+                    field_target,
                     field_name: current.expressions.field_name.push(
                         alias.identity.bytes
                     ).value
@@ -124,5 +102,32 @@ export default function (in: Input): Output {
             exported: true
         }).value,
         valid: members.valid && value.valid
+    }
+}
+
+function buildTarget(
+    expressions: Expressions,
+    imported: bool,
+    scoped: string
+): Expressions {
+    if (imported) {
+        const [field_target, offset] = expressions.field_target.append(0)
+
+        return {
+            ...expressions,
+            tags: expressions.tags.push(ExpressionsKind.Field).value,
+            offsets: expressions.offsets.push(offset).value,
+            field_target,
+            field_name: expressions.field_name.push(scoped.bytes).value
+        }
+    }
+
+    const [identifier, offset] = expressions.identifier.append(scoped.bytes)
+
+    return {
+        ...expressions,
+        tags: expressions.tags.push(ExpressionsKind.Identifier).value,
+        offsets: expressions.offsets.push(offset).value,
+        identifier
     }
 }

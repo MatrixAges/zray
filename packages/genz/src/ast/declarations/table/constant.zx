@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { DeclarationsKind } from "@/printer/model/declarations"
@@ -13,16 +12,16 @@ export default function (in: Input): Output {
         }
     }
 
-    const offset = integers.narrow(in.state.constant_name.length)
-
     const { name, type_expr, value, exported } = in.value
+
+    const [constant_name, offset] = in.state.constant_name.append(name)
 
     return {
         state: {
             ...in.state,
             tags: in.state.tags.push(DeclarationsKind.Constant).value,
             offsets: in.state.offsets.push(offset).value,
-            constant_name: in.state.constant_name.push(name).value,
+            constant_name,
             constant_type_expr: in.state.constant_type_expr.push(type_expr).value,
             constant_value: in.state.constant_value.push(value).value,
             constant_exported: in.state.constant_exported.push(exported).value

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -36,6 +35,16 @@ export default function (in: Input): Output {
         _ => source.abi_types[child]
     }
 
+    const [const_slice, cs_off] = state.const_slice.append(element)
+
+    const [identifier, ident_off] =
+        state.identifier.append(namespace_name.bytes)
+
+    const [field_target, field_off] =
+        state.field_target.append(in.start + 1)
+
+    const [call_callee, call_off] = state.call_callee.append(in.start + 2)
+
     return {
         ...state,
         tags: state.tags.concat([
@@ -45,16 +54,16 @@ export default function (in: Input): Output {
             ExpressionsKind.Call
         ]).value,
         offsets: state.offsets.concat([
-            integers.narrow(state.const_slice.length),
-            integers.narrow(state.identifier.length),
-            integers.narrow(state.field_target.length),
-            integers.narrow(state.call_callee.length)
+            cs_off,
+            ident_off,
+            field_off,
+            call_off
         ]).value,
-        const_slice: state.const_slice.push(element).value,
-        identifier: state.identifier.push(namespace_name.bytes).value,
-        field_target: state.field_target.push(in.start + 1).value,
+        const_slice,
+        identifier,
+        field_target,
         field_name: state.field_name.push(slice_type.bytes).value,
-        call_callee: state.call_callee.push(in.start + 2).value,
+        call_callee,
         call_arguments: state.call_arguments.push([element]).value
     }
 }

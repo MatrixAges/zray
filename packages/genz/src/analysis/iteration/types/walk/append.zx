@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import put from "@/analysis/expressions/cache/put"
 
 import { Operation } from "../model"
@@ -33,7 +31,7 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    const id = integers.narrow(state.plan.kinds.length)
+    const [kinds, id] = state.plan.kinds.append(in.kind)
 
     const cache = match {
         in.named => put({
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
             result_count: first,
             plan: {
                 ...state.plan,
-                kinds: state.plan.kinds.push(in.kind).value,
+                kinds,
                 types: state.plan.types.push(in.type_id).value,
                 first: state.plan.first.push(state.plan.children.length).value,
                 count: state.plan.count.push(state.result_count - first).value,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { namespace_name } from "@/analysis/runtime/const"
 import { ExpressionsKind } from "@/printer/model/expressions"
 
@@ -37,27 +35,32 @@ export default function (in: Input): Output {
         ExpressionsKind.Call
     ]).value
 
+    const [identifier, ident_off] = table.identifier.append(abi_binding.bytes)
+
+    const [ft1, field_off0] = table.field_target.append(start)
+
+    const [field_target, field_off1] = ft1.append(start + 1)
+
+    const [call_callee, call_off] = table.call_callee.append(start + 2)
+
     const offsets = table.offsets.concat([
-        integers.narrow(table.identifier.length),
-        integers.narrow(table.field_target.length),
-        integers.narrow(table.field_target.length + 1),
-        integers.narrow(table.call_callee.length)
+        ident_off,
+        field_off0,
+        field_off1,
+        call_off
     ]).value
 
     return {
         ...table,
         tags,
         offsets,
-        identifier: table.identifier.push(abi_binding.bytes).value,
-        field_target: table.field_target.concat([
-            start,
-            start + 1
-        ]).value,
+        identifier,
+        field_target,
         field_name: table.field_name.concat([
             namespace_name.bytes,
             callee_name.bytes
         ]).value,
-        call_callee: table.call_callee.push(start + 2).value,
+        call_callee,
         call_arguments: table.call_arguments.push(arguments).value
     }
 }

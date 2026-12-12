@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
@@ -134,17 +132,17 @@ export default function (in: Input): Output {
 
     const never = unreachableValue(integer_input.state)
 
-    const input_value_node_first =
-        integers.narrow(invalid_return.state.arms.value.length)
-
     const input_value_node_label_0 = text({
         state: never.state,
         kind: K.EnumLiteral,
         value: bool_tag.bytes
     })
 
+    const [arms_value_0, input_value_node_first] =
+        invalid_return.state.arms.value.append(input_value_node_label_0.id)
+
     const input_value_node_arm_0 = {
-        value: invalid_return.state.arms.value.push(input_value_node_label_0.id).value,
+        value: arms_value_0,
         capture: invalid_return.state.arms.capture.push(null).value,
         result: invalid_return.state.arms.result.push(boolean_input.id).value
     }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import bindStep from "./bind_step"
@@ -112,10 +111,12 @@ export default function (in: Input): Output {
                 const t_idx: u64 = c.queue_target
 
                 if (c.node_pops[t_idx] < max_node_pops) {
-                    const entry_idx = integers.narrow(c.pending_frames.length)
                     const old_head = c.node_heads[t_idx]
 
-                    c.pending_frames = c.pending_frames.push(c.queue_frame).value
+                    const [pending_frames, entry_idx] =
+                        c.pending_frames.append(c.queue_frame)
+
+                    c.pending_frames = pending_frames
                     c.pending_next = c.pending_next.push(old_head).value
                     c.node_heads[t_idx] = entry_idx
 

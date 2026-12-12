@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "../model"
 import operation from "../operation"
 
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    const node = integers.narrow(state.plan.kinds.length)
+    const [kinds, node] = state.plan.kinds.append(selected)
 
     const stack = match {
         state.depth < state.stack.length => state.stack.with(state.depth, node),
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
     return {
         plan: {
             ...state.plan,
-            kinds: state.plan.kinds.push(selected).value,
+            kinds,
             types: state.plan.types.push(in.type_id).value,
             parents: state.plan.parents.push(in.parent).value,
             names: state.plan.names.push(in.name).value,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import { standard_binding, io_member, future_member } from "../../abi/const"
@@ -21,57 +19,47 @@ export default function (in: Input): Output {
     const first = in.child
     const errors: u64 = in.errors
 
+    const [identifier, ident_off] =
+        in.state.identifier.append(standard_binding.bytes)
+
     const standard = {
         ...in.state,
         tags: in.state.tags.push(ExpressionsKind.Identifier).value,
-        offsets: in.state.offsets.push(
-            integers.narrow(
-                in.state.identifier.length
-            )
-        ).value,
-        identifier: in.state.identifier.push(
-            standard_binding.bytes
-        ).value
+        offsets: in.state.offsets.push(ident_off).value,
+        identifier
     }
+
+    const [io_ft, io_off] = standard.field_target.append(start)
 
     const io = {
         ...standard,
         tags: standard.tags.push(ExpressionsKind.Field).value,
-        offsets: standard.offsets.push(
-            integers.narrow(
-                standard.field_target.length
-            )
-        ).value,
-        field_target: standard.field_target.push(start).value,
+        offsets: standard.offsets.push(io_off).value,
+        field_target: io_ft,
         field_name:
             standard.field_name.push(io_member.bytes).value
     }
 
+    const [fut_ft, fut_off] = io.field_target.append(start + 1)
+
     const future = {
         ...io,
         tags: io.tags.push(ExpressionsKind.Field).value,
-        offsets: io.offsets.push(
-            integers.narrow(
-                io.field_target.length
-            )
-        ).value,
-        field_target: io.field_target.push(start + 1).value,
+        offsets: io.offsets.push(fut_off).value,
+        field_target: fut_ft,
         field_name: io.field_name.push(
             future_member.bytes
         ).value
     }
 
+    const [error_union_payload, eu_off] =
+        future.error_union_payload.append(future.values[first])
+
     const error_union = {
         ...future,
         tags: future.tags.push(ExpressionsKind.ErrorUnion).value,
-        offsets: future.offsets.push(
-            integers.narrow(
-                future.error_union_payload.length
-            )
-        ).value,
-        error_union_payload: future.error_union_payload.push(
-            future.values[first]
-        ).value,
+        offsets: future.offsets.push(eu_off).value,
+        error_union_payload,
         error_union_errors: future.error_union_errors.push(members({
             names: future.source.types.names,
             start: future.source.types.first[errors],
@@ -81,15 +69,13 @@ export default function (in: Input): Output {
             future.error_union_inferred.push(false).value
     }
 
+    const [call_callee, call_off] = error_union.call_callee.append(start + 2)
+
     const call = {
         ...error_union,
         tags: error_union.tags.push(ExpressionsKind.Call).value,
-        offsets: error_union.offsets.push(
-            integers.narrow(
-                error_union.call_callee.length
-            )
-        ).value,
-        call_callee: error_union.call_callee.push(start + 2).value
+        offsets: error_union.offsets.push(call_off).value,
+        call_callee
     }
 
     const arguments: u32[] = [start + 3]

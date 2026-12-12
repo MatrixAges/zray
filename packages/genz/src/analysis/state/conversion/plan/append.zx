@@ -22,7 +22,6 @@ export default function append(in: Input): Output {
         operation: selected
     })
 
-    const node = integers.narrow(in.plan.types.length)
     const first = in.plan.children.length
 
     const children = loop(in.plan.children, {
@@ -30,10 +29,12 @@ export default function append(in: Input): Output {
         next: values => { values = values.push(0).value }
     })
 
+    const [next_types, node] = in.plan.types.append(in.type_id)
+
     const entered: Output = {
         kinds: in.plan.kinds.push(selected).value,
         modes: in.plan.modes.push(source.mode).value,
-        types: in.plan.types.push(in.type_id).value,
+        types: next_types,
         parents: in.plan.parents.push(in.parent).value,
         names: in.plan.names.push(in.name).value,
         first: in.plan.first.push(first).value,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import conditional from "@/ast/context/conditional"
@@ -182,12 +180,14 @@ export default function (in: Input): Output {
 
     const exports_scope_body = close(scalar_guarded)
 
+    const [comptime_scope_start, scope_off] =
+        result_exported.declarations.comptime_scope_start.append(
+            exports_scope_body.first
+        )
+
     const exports_scope_extra = {
         ...result_exported.declarations,
-        comptime_scope_start:
-            result_exported.declarations.comptime_scope_start.push(
-                exports_scope_body.first
-            ).value,
+        comptime_scope_start,
         comptime_scope_len:
             result_exported.declarations.comptime_scope_len.push(
                 exports_scope_body.count
@@ -201,11 +201,7 @@ export default function (in: Input): Output {
                 DeclarationsKind.ComptimeScope
             ).value,
         offsets:
-            result_exported.tree.ast.declarations.offsets.push(
-                integers.narrow(
-                    result_exported.declarations.comptime_scope_start.length
-                )
-            ).value
+            result_exported.tree.ast.declarations.offsets.push(scope_off).value
     }
 
     return {

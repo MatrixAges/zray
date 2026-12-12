@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
@@ -100,16 +98,17 @@ export default function (in: Input): Output {
         value: P.U32
     })
 
-    const selected_first = integers.narrow(in.arms.value.length)
-
     const selected_label_0 = text({
         state: unsigned.state,
         kind: K.EnumLiteral,
         value: int_tag.bytes
     })
 
+    const [arms_value_0, selected_first] =
+        in.arms.value.append(selected_label_0.id)
+
     const selected_arm_0 = {
-        value: in.arms.value.push(selected_label_0.id).value,
+        value: arms_value_0,
         capture: in.arms.capture.push(value_name.bytes).value,
         result: in.arms.result.push(integer.id).value
     }

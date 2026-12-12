@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import type { Expressions } from "../model"
@@ -16,19 +14,22 @@ export default function (in: Input): Output {
     const { table, child } = in
 
     if (in.slice) {
+        const [const_slice, off] = table.const_slice.append(child)
+
         return {
             ...table,
             tags: table.tags.push(ExpressionsKind.ConstSlice).value,
-            offsets:
-                table.offsets.push(integers.narrow(table.const_slice.length)).value,
-            const_slice: table.const_slice.push(child).value
+            offsets: table.offsets.push(off).value,
+            const_slice
         }
     }
+
+    const [optional_type, off] = table.optional_type.append(child)
 
     return {
         ...table,
         tags: table.tags.push(ExpressionsKind.OptionalType).value,
-        offsets: table.offsets.push(integers.narrow(table.optional_type.length)).value,
-        optional_type: table.optional_type.push(child).value
+        offsets: table.offsets.push(off).value,
+        optional_type
     }
 }

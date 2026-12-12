@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { DeclarationsKind } from "@/printer/model/declarations"
@@ -24,16 +23,17 @@ export default function (in: Input): Output {
             const index = current.tags.length - first
             const row: u64 = in.source.offsets[index]
             const name = in.source.constant_name[row]
-            const offset = integers.narrow(current.constant_name.length)
 
             const owned = match {
                 in.borrow_text => name,
                 _ => bytes.readU8s(name, 0, name.length)
             }
 
+            const [constant_name, offset] = current.constant_name.append(owned)
+
             current.tags = current.tags.push(DeclarationsKind.Constant).value
             current.offsets = current.offsets.push(offset).value
-            current.constant_name = current.constant_name.push(owned).value
+            current.constant_name = constant_name
             current.constant_type_expr = current.constant_type_expr.push(
                 in.source.constant_type_expr[row]
             ).value

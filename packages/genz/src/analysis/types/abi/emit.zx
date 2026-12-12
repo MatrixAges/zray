@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_string } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
@@ -47,11 +46,14 @@ export default function (in: Input): Output {
     }
 
     if (target == Kind.Scalar) {
+        const [primitive_rows, primitive_off] =
+            table.primitive.append(scalar(first))
+
         const primitive = {
             ...table,
             tags: table.tags.push(ExpressionsKind.Primitive).value,
-            offsets: table.offsets.push(integers.narrow(table.primitive.length)).value,
-            primitive: table.primitive.push(scalar(first)).value
+            offsets: table.offsets.push(primitive_off).value,
+            primitive: primitive_rows
         }
 
         if (first == scalar_string) {
@@ -63,6 +65,21 @@ export default function (in: Input): Output {
         }
 
         return primitive
+    }
+
+    if (target == Kind.ErrorSet) {
+        const [error_set, err_off] = table.error_set.append(members({
+            names: source.types.names,
+            start: first,
+            count: second
+        }))
+
+        return {
+            ...table,
+            tags: table.tags.push(ExpressionsKind.ErrorSet).value,
+            offsets: table.offsets.push(err_off).value,
+            error_set
+        }
     }
 
     return match target {
@@ -90,16 +107,6 @@ export default function (in: Input): Output {
             key: child,
             value: 0
         }),
-        Kind.ErrorSet => {
-            ...table,
-            tags: table.tags.push(ExpressionsKind.ErrorSet).value,
-            offsets: table.offsets.push(integers.narrow(table.error_set.length)).value,
-            error_set: table.error_set.push(members({
-                names: source.types.names,
-                start: first,
-                count: second
-            })).value
-        },
         _ => task({
             table,
             types: source.types,

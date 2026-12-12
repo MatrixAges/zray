@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { DeclarationsKind } from "@/printer/model/declarations"
@@ -51,31 +50,33 @@ export default function (in: Input): Output {
             } else {
                 const file = in.source.paths[row].bytes
                 const name = in.source.names[row].bytes
-                const file_id = integers.narrow(current.expr_tags.length)
-                const str_off = integers.narrow(current.strings.length)
 
-                current.expr_tags =
-                    current.expr_tags.push(ExpressionsKind.String).value
+                const [next_tags1, file_id] =
+                    current.expr_tags.append(ExpressionsKind.String)
+
+                const [next_strings, str_off] = current.strings.append(file)
+
                 current.expr_offsets = current.expr_offsets.push(str_off).value
-                current.strings = current.strings.push(file).value
+                current.strings = next_strings
 
-                const imp_id = integers.narrow(current.expr_tags.length)
-                const bi_off = integers.narrow(current.builtin_name.length)
+                const [next_tags2, imp_id] =
+                    next_tags1.append(ExpressionsKind.Builtin)
 
-                current.expr_tags =
-                    current.expr_tags.push(ExpressionsKind.Builtin).value
+                const [next_bi, bi_off] =
+                    current.builtin_name.append(ExpressionsBuiltinName.Import)
+
+                current.expr_tags = next_tags2
                 current.expr_offsets = current.expr_offsets.push(bi_off).value
-                current.builtin_name =
-                    current.builtin_name.push(ExpressionsBuiltinName.Import).value
+                current.builtin_name = next_bi
                 current.builtin_arguments =
                     current.builtin_arguments.push([file_id]).value
 
-                const const_off = integers.narrow(current.constant_name.length)
+                const [next_names, const_off] = current.constant_name.append(name)
 
                 current.decl_tags =
                     current.decl_tags.push(DeclarationsKind.Constant).value
                 current.decl_offsets = current.decl_offsets.push(const_off).value
-                current.constant_name = current.constant_name.push(name).value
+                current.constant_name = next_names
                 current.constant_type_expr =
                     current.constant_type_expr.push(no_type).value
                 current.constant_value = current.constant_value.push(imp_id).value

@@ -60,18 +60,17 @@ export default function (in: Input): Output {
                 st.tarjan_len = next_t
                 st.on_stack[w] = false
                 st.scc_of[w] = st.scc_count
-                st.scc_nodes = st.scc_nodes.push(w_u32).value
+
+                const [scc_nodes, scc_end_prev] = st.scc_nodes.append(w_u32)
+
+                st.scc_nodes = scc_nodes
 
                 if (st.pop_cycle) {
                     st.in_scc[w] = true
                 }
 
                 if (w == st.pop_root) {
-                    st.scc_starts = st.scc_starts.push(
-                        integers.narrow(
-                            st.scc_nodes.length
-                        )
-                    ).value
+                    st.scc_starts = st.scc_starts.push(scc_end_prev + 1).value
                     st.scc_count += 1
                     st.popping = false
                 }

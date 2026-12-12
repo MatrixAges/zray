@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import type { Build } from "../model"
@@ -11,21 +9,25 @@ export type Output = Build
 export default function (in: Input): Output {
     const child: u64 = in.source.source.types.first[in.index]
 
+    const [val_opt, val_off] = in.optional_type.append(in.values[child])
+
     const value = {
         ...in,
         tags: in.tags.push(ExpressionsKind.OptionalType).value,
-        offsets: in.offsets.push(integers.narrow(in.optional_type.length)).value,
-        optional_type: in.optional_type.push(in.values[child]).value
+        offsets: in.offsets.push(val_off).value,
+        optional_type: val_opt
     }
 
     if (!in.source.changed[in.index]) {
         return value
     }
 
+    const [view_opt, view_off] = value.optional_type.append(value.views[child])
+
     return {
         ...value,
         tags: value.tags.push(ExpressionsKind.OptionalType).value,
-        offsets: value.offsets.push(integers.narrow(value.optional_type.length)).value,
-        optional_type: value.optional_type.push(value.views[child]).value
+        offsets: value.offsets.push(view_off).value,
+        optional_type: view_opt
     }
 }

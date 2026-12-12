@@ -125,10 +125,12 @@ export default function (in: Input): Output {
 
                     if (arm_next.push_region) {
                         const r = arm_next.region
-                        current.active_region =
-                            integers.narrow(current.region_parent.length)
-                        current.region_parent =
-                            current.region_parent.push(r.parent).value
+
+                        const [region_parent, reg_id] =
+                            current.region_parent.append(r.parent)
+
+                        current.active_region = reg_id
+                        current.region_parent = region_parent
                         current.region_fork = current.region_fork.push(r.fork).value
                         current.region_arm = current.region_arm.push(r.arm).value
                         current.region_depth = current.region_depth.push(r.depth).value
@@ -139,14 +141,16 @@ export default function (in: Input): Output {
                     current.push_batch = arm_next.batch
 
                 case Action.Repeat:
-                    const active = integers.narrow(current.rep_owner.length)
                     const rep = repetition({
                         table: expressions,
                         parent: current.active_loop,
                         event
                     })
 
-                    current.rep_owner = current.rep_owner.push(rep.owner).value
+                    const [rep_owner, active] =
+                        current.rep_owner.append(rep.owner)
+
+                    current.rep_owner = rep_owner
                     current.rep_parent = current.rep_parent.push(rep.parent).value
                     current.rep_concurrent =
                         current.rep_concurrent.push(rep.concurrent).value

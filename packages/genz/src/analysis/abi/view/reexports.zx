@@ -48,15 +48,14 @@ export default function (in: Input): Output {
             } else {
                 const name = current.source.names[current.index].bytes
 
+                const [field_target, offset] =
+                    current.expressions.field_target.append(0)
+
                 current.expressions = {
                     ...current.expressions,
                     tags: current.expressions.tags.push(ExpressionsKind.Field).value,
-                    offsets: current.expressions.offsets.push(
-                        integers.narrow(
-                            current.expressions.field_target.length
-                        )
-                    ).value,
-                    field_target: current.expressions.field_target.push(0).value,
+                    offsets: current.expressions.offsets.push(offset).value,
+                    field_target,
                     field_name: current.expressions.field_name.push(name).value
                 }
                 current.roots = current.roots.push({

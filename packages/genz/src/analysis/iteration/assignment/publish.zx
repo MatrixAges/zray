@@ -9,7 +9,7 @@ import retainText from "@/ast/rows/retain_text"
 import emptyStatements from "@/ast/statements/empty"
 import { StatementsKind } from "@/printer/model/statements"
 
-import type { Assignments, Publication as Input } from "./model"
+import type { Assignments, Publication as Input, Write } from "./model"
 
 export type Output = u32
 
@@ -20,19 +20,7 @@ export default function (in: Input): Output {
 
     const { snapshots, assignments } = state
 
-    const writes: Assignments = match {
-        mark.isNotNull => {
-            tags: assignments.tags.push(StatementsKind.Assignment).value,
-            offsets: assignments.offsets.push(
-                integers.narrow(
-                    assignments.assignment_target.length
-                )
-            ).value,
-            assignment_target: assignments.assignment_target.push(mark.target).value,
-            assignment_value: assignments.assignment_value.push(mark.value).value
-        },
-        _ => assignments
-    }
+    const writes = writeAssignment(assignments, mark)
 
     const tags = match {
         snapshots.tags.isEmpty => writes.tags,
@@ -126,4 +114,20 @@ export default function (in: Input): Output {
     ])
 
     return integers.narrow(tags.length)
+}
+
+function writeAssignment(assignments: Assignments, mark: Write?): Assignments {
+    if (mark.isNull) {
+        return assignments
+    }
+
+    const [assignment_target, target_off] =
+        assignments.assignment_target.append(mark.target)
+
+    return {
+        tags: assignments.tags.push(StatementsKind.Assignment).value,
+        offsets: assignments.offsets.push(target_off).value,
+        assignment_target,
+        assignment_value: assignments.assignment_value.push(mark.value).value
+    }
 }

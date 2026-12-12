@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import count from "../plan/count"
@@ -13,7 +12,6 @@ export type Input = {
 export default function (in: Input): Output {
     const state = in.step.state
     const pending = state.pending
-    const node = integers.narrow(state.plan.types.length)
     const first = state.plan.children.length
 
     const size = count({
@@ -30,6 +28,8 @@ export default function (in: Input): Output {
         next: values => { values = values.push(0).value }
     })
 
+    const [types, node] = state.plan.types.append(pending.type_id)
+
     const linked = match {
         pending.parent != max_u32 => children.with(pending.slot, node),
         _ => children
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         plan: {
             kinds: state.plan.kinds.push(in.decision.operation).value,
             modes: state.plan.modes.push(in.decision.mode).value,
-            types: state.plan.types.push(pending.type_id).value,
+            types,
             parents: state.plan.parents.push(pending.parent).value,
             names: state.plan.names.push(pending.name).value,
             first: state.plan.first.push(first).value,

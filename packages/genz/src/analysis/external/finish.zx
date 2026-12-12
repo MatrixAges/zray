@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import identifier from "../../ast/context/identifier"
 import emptyStatements from "../../ast/statements/empty"
 import { StatementsKind } from "../../printer/model/statements"
@@ -42,13 +40,30 @@ export default function (in: Input): Output {
         discard: initial.discard
     }
 
-    const final = match {
-        !in.uses_allocator => {
-            tags: bound.tags.push(StatementsKind.Discard).value,
-            offsets: bound.offsets.push(integers.narrow(bound.discard.length)).value,
-            discard: bound.discard.push(in.state.allocator).value
-        },
-        _ => bound
+    if (!in.uses_allocator) {
+        const [discard, discard_off] = bound.discard.append(in.state.allocator)
+
+        return {
+            expressions: result.state.expressions,
+            forms: result.state.forms,
+            statements: {
+                ...emptyStatements({}),
+                tags:
+                    bound.tags.push(StatementsKind.Discard).value.push(
+                        StatementsKind.Result
+                    ).value,
+                offsets:
+                    bound.offsets.push(discard_off).value.push(0).value,
+                discard,
+                constant_name: [result_name.bytes],
+                constant_type_expr: [null],
+                constant_value: [in.returned],
+                constant_exported: [false],
+                result: [result.id]
+            },
+            uses_allocator: in.uses_allocator,
+            valid: result.state.valid
+        }
     }
 
     return {
@@ -56,9 +71,9 @@ export default function (in: Input): Output {
         forms: result.state.forms,
         statements: {
             ...emptyStatements({}),
-            tags: final.tags.push(StatementsKind.Result).value,
-            offsets: final.offsets.push(0).value,
-            discard: final.discard,
+            tags: bound.tags.push(StatementsKind.Result).value,
+            offsets: bound.offsets.push(0).value,
+            discard: bound.discard,
             constant_name: [result_name.bytes],
             constant_type_expr: [null],
             constant_value: [in.returned],

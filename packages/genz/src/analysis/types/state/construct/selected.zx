@@ -64,18 +64,15 @@ export default function (in: Input): Output {
         }
     }
 
+    const [ident1, ident_off1] = constructed.identifier.append(name.bytes)
+
     const named = {
         ...constructed,
         declarations: declaration.table,
         valid: constructed.valid && declaration.valid,
         tags: constructed.tags.push(ExpressionsKind.Identifier).value,
-        offsets:
-            constructed.offsets.push(
-                integers.narrow(
-                    constructed.identifier.length
-                )
-            ).value,
-        identifier: constructed.identifier.push(name.bytes).value
+        offsets: constructed.offsets.push(ident_off1).value,
+        identifier: ident1
     }
 
     if (target != Kind.Object && target != Kind.Tuple) {
@@ -123,11 +120,12 @@ export default function (in: Input): Output {
         return published
     }
 
+    const [ident2, ident_off2] = published.identifier.append(view_name.bytes)
+
     return {
         ...published,
         tags: published.tags.push(ExpressionsKind.Identifier).value,
-        offsets:
-            published.offsets.push(integers.narrow(published.identifier.length)).value,
-        identifier: published.identifier.push(view_name.bytes).value
+        offsets: published.offsets.push(ident_off2).value,
+        identifier: ident2
     }
 }

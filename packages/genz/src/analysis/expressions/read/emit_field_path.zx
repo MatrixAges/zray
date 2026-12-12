@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
@@ -56,9 +55,9 @@ export default function (in: Input): Output {
         next: current => {
             current.remaining -= 1
 
-            const offset = integers.narrow(current.tags.length)
+            const [next_tags, offset] = current.tags.append(ExpressionsKind.Field)
 
-            current.tags = current.tags.push(ExpressionsKind.Field).value
+            current.tags = next_tags
             current.offsets = current.offsets.push(offset).value
             current.field_target = current.field_target.push(current.root).value
             current.field_name =

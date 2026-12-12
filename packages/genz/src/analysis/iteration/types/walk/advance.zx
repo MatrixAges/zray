@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import lookup from "@/analysis/expressions/cache/lookup"
 
 import { Operation } from "../model"
@@ -54,17 +52,19 @@ export default function (in: Input): Output {
     })
 
     if (selected == Operation.Native) {
+        const [leaves, value] = state.plan.leaves.append(id)
+
         return append({
             state: {
                 ...state,
                 plan: {
                     ...state.plan,
-                    leaves: state.plan.leaves.push(id).value
+                    leaves
                 }
             },
             kind: selected,
             type_id: id,
-            value: integers.narrow(state.plan.leaves.length),
+            value,
             named: false
         })
     }

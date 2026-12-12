@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import { standard_binding, io_member, future_member } from "../const"
@@ -25,10 +23,18 @@ export default function (in: Input): Output {
     const io = start + 1
     const future = start + 2
     const error_union = start + 3
-    const identifier_slot = integers.narrow(table.identifier.length)
-    const field_slot = integers.narrow(table.field_target.length)
-    const error_union_slot = integers.narrow(table.error_union_payload.length)
-    const call_slot = integers.narrow(table.call_callee.length)
+
+    const [identifier, identifier_slot] =
+        table.identifier.append(standard_binding.bytes)
+
+    const [ft1, field_slot] = table.field_target.append(start)
+
+    const [field_target, field_slot_next] = ft1.append(io)
+
+    const [error_union_payload, error_union_slot] =
+        table.error_union_payload.append(child)
+
+    const [call_callee, call_slot] = table.call_callee.append(future)
 
     const tags = table.tags.concat([
         ExpressionsKind.Identifier,
@@ -41,7 +47,7 @@ export default function (in: Input): Output {
     const offsets = table.offsets.concat([
         identifier_slot,
         field_slot,
-        field_slot + 1,
+        field_slot_next,
         error_union_slot,
         call_slot
     ]).value
@@ -50,23 +56,20 @@ export default function (in: Input): Output {
         ...table,
         tags,
         offsets,
-        identifier: table.identifier.push(standard_binding.bytes).value,
-        field_target: table.field_target.concat([
-            start,
-            io
-        ]).value,
+        identifier,
+        field_target,
         field_name: table.field_name.concat([
             io_member.bytes,
             future_member.bytes
         ]).value,
-        error_union_payload: table.error_union_payload.push(child).value,
+        error_union_payload,
         error_union_errors: table.error_union_errors.push(members({
             names: types.names,
             start: types.first[errors],
             count: types.second[errors]
         })).value,
         error_union_inferred: table.error_union_inferred.push(false).value,
-        call_callee: table.call_callee.push(future).value,
+        call_callee,
         call_arguments: table.call_arguments.push([error_union]).value
     }
 }

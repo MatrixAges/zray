@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -179,18 +178,23 @@ export default function (in: Input): Output {
 
             if (keep) {
                 const existing = s.field_to_slot[f_idx]
-                const next_slot: u32 = integers.narrow(s.slots.length)
-                const slot: u32 = existing.isNull ? next_slot : existing
 
                 if (existing.isNull) {
-                    s.slots = s.slots.push(entry.field_index).value
-                    s.field_to_slot[f_idx] = slot
-                }
 
-                s.matches = s.matches.push({
-                    ...entry,
-                    buf_slot: slot
-                }).value
+                    const [slots, next_slot] = s.slots.append(entry.field_index)
+
+                    s.slots = slots
+                    s.field_to_slot[f_idx] = next_slot
+                    s.matches = s.matches.push({
+                        ...entry,
+                        buf_slot: next_slot
+                    }).value
+                } else {
+                    s.matches = s.matches.push({
+                        ...entry,
+                        buf_slot: existing
+                    }).value
+                }
             }
 
             s.pos += 1

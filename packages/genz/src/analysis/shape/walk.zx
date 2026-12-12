@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -62,11 +61,11 @@ export default function (in: Input): Output {
                         current.cursors = current.cursors.push(0).value
                     }
                 } else {
-                    current.numbers[index] =
-                        integers.narrow(
-                            current.type_ids.length
-                        )
-                    current.type_ids = current.type_ids.push(node).value
+
+                    const [type_ids, type_id] = current.type_ids.append(node)
+
+                    current.numbers[index] = type_id
+                    current.type_ids = type_ids
                     current.nodes = current.nodes.pop().value
                     current.cursors = current.cursors.pop().value
                 }

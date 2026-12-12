@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import cell from "./cell"
 import grow from "./pending/grow"
 import lookup from "./pending/lookup"
@@ -63,12 +61,15 @@ export default function (in: Input): Output {
             })
 
             if (updated.isNotNull) {
-                state.pending.updates = state.pending.updates.push({
+
+                const [updates, upd_id] = state.pending.updates.append({
                     row,
                     slot,
                     output,
                     value: updated
-                }).value
+                })
+
+                state.pending.updates = updates
                 state.changed = state.changed.push(row).value
 
                 if (output) {
@@ -82,8 +83,7 @@ export default function (in: Input): Output {
                 if (grown.isNotNull) {
                     state.pending.buckets = grown
                 } else if (state.pending.buckets.isNotEmpty) {
-                    state.pending.buckets[previous.bucket] =
-                        integers.narrow(state.pending.updates.length)
+                    state.pending.buckets[previous.bucket] = upd_id + 1
                 }
             }
 

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionsKind } from "@/printer/model/expressions"
 
 import { abi_binding, named_layout_offset } from "../const"
@@ -19,15 +17,19 @@ export type Output = Expressions
 export default function (in: Input): Output {
     const { table, name, start } = in
 
+    const [identifier, ident_off] = table.identifier.append(abi_binding.bytes)
+
+    const [field_target, field_off] = table.field_target.append(start)
+
     const tags = table.tags.push(ExpressionsKind.Identifier).value
-    const offsets = table.offsets.push(integers.narrow(table.identifier.length)).value
+    const offsets = table.offsets.push(ident_off).value
 
     const selected = {
         ...table,
         tags: tags.push(ExpressionsKind.Field).value,
-        offsets: offsets.push(integers.narrow(table.field_target.length)).value,
-        identifier: table.identifier.push(abi_binding.bytes).value,
-        field_target: table.field_target.push(start).value,
+        offsets: offsets.push(field_off).value,
+        identifier,
+        field_target,
         field_name: table.field_name.push(name).value
     }
 
@@ -36,20 +38,24 @@ export default function (in: Input): Output {
     }
 
     if (in.mutable) {
+        const [pointer, ptr_off] =
+            selected.pointer.append(start + named_layout_offset)
+
         return {
             ...selected,
             tags: selected.tags.push(ExpressionsKind.Pointer).value,
-            offsets:
-                selected.offsets.push(integers.narrow(selected.pointer.length)).value,
-            pointer: selected.pointer.push(start + named_layout_offset).value
+            offsets: selected.offsets.push(ptr_off).value,
+            pointer
         }
     }
+
+    const [const_pointer, cptr_off] =
+        selected.const_pointer.append(start + named_layout_offset)
 
     return {
         ...selected,
         tags: selected.tags.push(ExpressionsKind.ConstPointer).value,
-        offsets:
-            selected.offsets.push(integers.narrow(selected.const_pointer.length)).value,
-        const_pointer: selected.const_pointer.push(start + named_layout_offset).value
+        offsets: selected.offsets.push(cptr_off).value,
+        const_pointer
     }
 }

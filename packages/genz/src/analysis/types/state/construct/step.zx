@@ -132,25 +132,26 @@ export default function (in: Input): Output {
         _ => value
     }
 
-    const referenced = match {
-        borrowed => {
+    if (!borrowed) {
+        return {
             ...constructed,
-            tags: constructed.tags.push(ExpressionsKind.ConstPointer).value,
-            offsets: constructed.offsets.push(
-                integers.narrow(
-                    constructed.const_pointer.length
-                )
-            ).value,
-            const_pointer: constructed.const_pointer.push(value).value
-        },
-        _ => constructed
+            values: constructed.values.push(value).value,
+            layouts: constructed.layouts.push(layout).value,
+            views: constructed.views.push(view).value,
+            index: constructed.index + 1
+        }
     }
 
+    const [const_pointer, cptr_off] = constructed.const_pointer.append(value)
+
     return {
-        ...referenced,
-        values: referenced.values.push(borrowed ? reference : value).value,
-        layouts: referenced.layouts.push(layout).value,
-        views: referenced.views.push(view).value,
-        index: referenced.index + 1
+        ...constructed,
+        tags: constructed.tags.push(ExpressionsKind.ConstPointer).value,
+        offsets: constructed.offsets.push(cptr_off).value,
+        const_pointer,
+        values: constructed.values.push(reference).value,
+        layouts: constructed.layouts.push(layout).value,
+        views: constructed.views.push(view).value,
+        index: constructed.index + 1
     }
 }

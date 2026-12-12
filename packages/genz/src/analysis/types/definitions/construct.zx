@@ -104,91 +104,83 @@ export default function (in: Input): Output {
                         }
                     }
 
+                    const [identifier, ident_off] =
+                        current.identifier.append(name)
+
                     current = {
                         ...current,
                         tags: current.tags.push(ExpressionsKind.Identifier).value,
-                        offsets: current.offsets.push(
-                            integers.narrow(
-                                current.identifier.length
-                            )
-                        ).value,
-                        identifier: current.identifier.push(name).value
+                        offsets: current.offsets.push(ident_off).value,
+                        identifier
                     }
 
                     if (target == Kind.NativeReference && first.isNotZero) {
+
+                        const [pointer, ptr_off] = current.pointer.append(start + 1)
+
                         current = {
                             ...current,
                             tags: current.tags.push(ExpressionsKind.Pointer).value,
-                            offsets: current.offsets.push(
-                                integers.narrow(
-                                    current.pointer.length
-                                )
-                            ).value,
-                            pointer: current.pointer.push(start + 1).value
+                            offsets: current.offsets.push(ptr_off).value,
+                            pointer
                         }
                     } else if (target == Kind.NativeReference) {
+
+                        const [const_pointer, cptr_off] =
+                            current.const_pointer.append(start + 1)
+
                         current = {
                             ...current,
                             tags: current.tags.push(ExpressionsKind.ConstPointer).value,
-                            offsets: current.offsets.push(
-                                integers.narrow(
-                                    current.const_pointer.length
-                                )
-                            ).value,
-                            const_pointer: current.const_pointer.push(
-                                start + 1
-                            ).value
+                            offsets: current.offsets.push(cptr_off).value,
+                            const_pointer
                         }
                     }
                 } else if (target == Kind.Scalar) {
+
+                    const [primitive, prim_off] =
+                        current.primitive.append(scalar(first))
+
                     current = {
                         ...current,
                         tags: current.tags.push(ExpressionsKind.Primitive).value,
-                        offsets: current.offsets.push(
-                            integers.narrow(
-                                current.primitive.length
-                            )
-                        ).value,
-                        primitive: current.primitive.push(scalar(first)).value
+                        offsets: current.offsets.push(prim_off).value,
+                        primitive
                     }
 
                     if (string) {
+
+                        const [const_slice, cs_off] =
+                            current.const_slice.append(start)
+
                         current = {
                             ...current,
                             tags: current.tags.push(ExpressionsKind.ConstSlice).value,
-                            offsets: current.offsets.push(
-                                integers.narrow(
-                                    current.const_slice.length
-                                )
-                            ).value,
-                            const_slice: current.const_slice.push(start).value
+                            offsets: current.offsets.push(cs_off).value,
+                            const_slice
                         }
                     }
                 } else if (target == Kind.Optional) {
+
+                    const [optional_type, opt_off] =
+                        current.optional_type.append(current.values[first])
+
                     current = {
                         ...current,
                         tags: current.tags.push(ExpressionsKind.OptionalType).value,
-                        offsets: current.offsets.push(
-                            integers.narrow(
-                                current.optional_type.length
-                            )
-                        ).value,
-                        optional_type: current.optional_type.push(
-                            current.values[first]
-                        ).value
+                        offsets: current.offsets.push(opt_off).value,
+                        optional_type
                     }
                 } else if (target == Kind.List) {
+
+                    const [const_slice, cs_off] =
+                        current.const_slice.append(current.values[first])
+
                     current = {
                         ...current,
                         tags: current.tags.push(ExpressionsKind.ConstSlice).value,
-                        offsets: current.offsets.push(
-                            integers.narrow(
-                                current.const_slice.length
-                            )
-                        ).value,
-                        const_slice: current.const_slice.push(
-                            current.values[first]
-                        ).value
+                        offsets: current.offsets.push(cs_off).value,
+                        const_slice
                     }
                 } else if (target == Kind.Map || target == Kind.Set) {
                     current = mapSet({
@@ -199,19 +191,18 @@ export default function (in: Input): Output {
                         second
                     })
                 } else if (target == Kind.ErrorSet) {
+
+                    const [error_set, err_off] = current.error_set.append(members({
+                        names: current.source.types.names,
+                        start: first,
+                        count: second
+                    }))
+
                     current = {
                         ...current,
                         tags: current.tags.push(ExpressionsKind.ErrorSet).value,
-                        offsets: current.offsets.push(
-                            integers.narrow(
-                                current.error_set.length
-                            )
-                        ).value,
-                        error_set: current.error_set.push(members({
-                            names: current.source.types.names,
-                            start: first,
-                            count: second
-                        })).value
+                        offsets: current.offsets.push(err_off).value,
+                        error_set
                     }
                 } else {
                     current = task({
