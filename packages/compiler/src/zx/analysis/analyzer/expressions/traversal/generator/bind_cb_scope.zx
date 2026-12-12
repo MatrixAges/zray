@@ -1,0 +1,88 @@
+import appendScope from "core/expression_table/append/scope"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    body: u32,
+    params: u32[],
+    param_vals: u32[],
+    cap_targets: u32[],
+    cap_values: u32[],
+    cap_borrows: bool[],
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const empty_syms: u32?[] = []
+    const empty_vals: u32[] = []
+    const empty_borrows: bool[] = []
+
+    const p_count = match (in.params.length < in.param_vals.length) {
+        true => in.params.length,
+        _ => in.param_vals.length
+    }
+
+    const with_params = loop({
+        pos: 0,
+        syms: empty_syms,
+        vals: empty_vals,
+        borrows: empty_borrows
+    }, {
+        while: cur => cur.pos < p_count,
+        next: cur => {
+            cur.syms = cur.syms.push(in.params[cur.pos]).value
+            cur.vals = cur.vals.push(in.param_vals[cur.pos]).value
+            cur.borrows = cur.borrows.push(true).value
+            cur.pos += 1
+        },
+        return: cur => cur
+    })
+
+    const combined = loop({
+        pos: 0,
+        syms: with_params.syms
+    }, {
+        while: cur => cur.pos < in.cap_targets.length,
+        next: cur => {
+            cur.syms = cur.syms.push(in.cap_targets[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.syms
+    })
+
+    const vals = with_params.vals.concat(in.cap_values).value
+    const borrows = with_params.borrows.concat(in.cap_borrows).value
+
+    if (combined.isEmpty) {
+        return {
+            state: in.state,
+            value: in.body
+        }
+    }
+
+    const res = appendScope({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: in.state.local.expressions.types[in.body],
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: in.body,
+        symbols: combined,
+        values: vals,
+        borrows
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local.expressions: res.table
+        },
+        value: res.id
+    }
+}

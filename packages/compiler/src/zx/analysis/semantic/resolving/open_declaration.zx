@@ -7,6 +7,7 @@ import { Operation } from "./model"
 import recursiveDecl from "./recursive_decl"
 import replace from "./replace"
 import shellReserve from "./shell_reserve"
+import item from "./source/item"
 import { NodeKind } from "./source/model"
 import node from "./source/node"
 
@@ -141,6 +142,26 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_app = value.kind == NodeKind.Application
+    const is_seq = value.name.text == "Seq"
+
+    const output_seq = (
+        - name == "Output"
+        - and is_app
+        - and is_seq
+        - and value.count <= 1
+    )
+
+    const target_ref = match {
+        output_seq && value.count == 1 => item({
+            source: in.state.context.source,
+            position: value.position,
+            reference: declared.value
+        }).value,
+        output_seq => value.child,
+        _ => declared.value
+    }
+
     const child = frame({
         operation: Operation.Node,
         name: {
@@ -148,7 +169,7 @@ export default function (in: Input): Output {
             start: 0,
             end: 0
         },
-        reference: declared.value
+        reference: target_ref
     })
 
     return {

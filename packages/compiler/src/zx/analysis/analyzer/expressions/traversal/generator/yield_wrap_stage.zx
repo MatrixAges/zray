@@ -1,0 +1,150 @@
+import appendConditional from "core/expression_table/append/conditional"
+import appendScope from "core/expression_table/append/scope"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import boolean from "@/zx/analysis/analyzer/expressions/boolean"
+
+import bindCbScope from "./bind_cb_scope"
+import { StageKind } from "./model"
+import updateState from "./update_state"
+import wrapStateStage from "./yield_wrap_state_stage"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+import type { StageWrapper } from "./model"
+
+export type StagePair = {
+    in_sym: u32,
+    out_sym: u32
+}
+
+export type Input = {
+    state: Prepared,
+    wrapper: StageWrapper,
+    pair: StagePair,
+    acc_expr: u32,
+    gen_sym: u32,
+    gen_state_type: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const w = in.wrapper
+
+    if (w.kind == StageKind.Map) {
+        const in_ref = reference(
+            { state: in.state, symbol: in.pair.in_sym, span: w.span }
+        )
+
+        const p_arr = paramList(w.param)
+
+        const mapped = bindCbScope({
+            state: in_ref.state,
+            body: w.raw_body,
+            params: p_arr,
+            param_vals: [in_ref.value],
+            cap_targets: w.cap_targets,
+            cap_values: w.cap_values,
+            cap_borrows: w.cap_borrows,
+            span: w.span
+        })
+
+        const scoped = appendScope({
+            table: mapped.state.local.expressions,
+            metadata: {
+                type_id: in.gen_state_type,
+                span_start: w.span.start,
+                span_end: w.span.end
+            },
+            result: in.acc_expr,
+            symbols: [in.pair.out_sym],
+            values: [mapped.value],
+            borrows: [false]
+        })
+
+        return {
+            state: { ...mapped.state, local.expressions: scoped.table },
+            value: scoped.id
+        }
+    }
+
+    if (w.kind == StageKind.Filter || w.kind == StageKind.TakeWhile) {
+        const in_ref = reference(
+            { state: in.state, symbol: in.pair.in_sym, span: w.span }
+        )
+
+        const p_arr = paramList(w.param)
+
+        const cond = bindCbScope({
+            state: in_ref.state,
+            body: w.raw_body,
+            params: p_arr,
+            param_vals: [in_ref.value],
+            cap_targets: w.cap_targets,
+            cap_values: w.cap_values,
+            cap_borrows: w.cap_borrows,
+            span: w.span
+        })
+
+        const no_branch = match (w.kind == StageKind.Filter) {
+            true => reference({ state: cond.state, symbol: in.gen_sym, span: w.span }),
+            _ => stopGenState({
+                state: cond.state,
+                gen_sym: in.gen_sym,
+                span: w.span
+            })
+        }
+
+        const branched = appendConditional({
+            table: no_branch.state.local.expressions,
+            metadata: {
+                type_id: in.gen_state_type,
+                span_start: w.span.start,
+                span_end: w.span.end
+            },
+            condition: cond.value,
+            yes: in.acc_expr,
+            no: no_branch.value
+        })
+
+        return {
+            state: { ...no_branch.state, local.expressions: branched.table },
+            value: branched.id
+        }
+    }
+
+    return wrapStateStage({
+        state: in.state,
+        wrapper: w,
+        in_sym: in.pair.in_sym,
+        out_sym: in.pair.out_sym,
+        acc_expr: in.acc_expr,
+        gen_sym: in.gen_sym,
+        gen_state_type: in.gen_state_type
+    })
+}
+
+function stopGenState(arg: { state: Prepared, gen_sym: u32, span: Span }): Result {
+    const t_val = boolean({ state: arg.state, value: true, span: arg.span })
+
+    const g_ref = reference(
+        { state: t_val.state, symbol: arg.gen_sym, span: arg.span }
+    )
+
+    return updateState({
+        state: g_ref.state,
+        target: g_ref.value,
+        updates: [{ name: "$done", value: t_val.value }],
+        span: arg.span
+    })
+}
+
+function paramList(p: u32?): u32[] {
+    if (p.isNull) {
+        return []
+    }
+
+    return [p]
+}

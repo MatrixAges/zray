@@ -1,0 +1,54 @@
+import { Phase, Action } from "../model"
+import probeStages from "./probe_stages"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const frame = in.frames.generators[pos]
+    const item = frame.pending[frame.pending_index]
+
+    const next_frame = match item.kind {
+        0 => {
+            ...frame,
+            args: frame.args.push(in.value).value,
+            pending_index: frame.pending_index + 1
+        },
+        1 => {
+            ...frame,
+            stages: frame.stages.with(item.index, {
+                ...frame.stages[item.index],
+                take_value: in.value
+            }),
+            pending_index: frame.pending_index + 1
+        },
+        _ => {
+            ...frame,
+            terminal.init_value: in.value,
+            pending_index: frame.pending_index + 1
+        }
+    }
+
+    const work: Work = {
+        ...in,
+        frames.generators: in.frames.generators.with(pos, next_frame)
+    }
+
+    if (next_frame.pending_index < next_frame.pending.length) {
+        const next_item = next_frame.pending[next_frame.pending_index]
+
+        return {
+            ...work,
+            node: next_item.node,
+            expected: next_item.expected,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.GenArg).value
+        }
+    }
+
+    return probeStages(work)
+}

@@ -7,6 +7,7 @@ import bindingName from "@/zx/analysis/analyzer/statements/scopes/binding_name"
 import annotation from "@/zx/analysis/analyzer/types/annotation"
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
+import yieldEnter from "../generator/yield_enter"
 import { Phase, Action } from "../model"
 import complete from "./complete"
 
@@ -46,6 +47,23 @@ export default function (in: Input): Output {
 
     const is_yield =
         statement.kind == StatementKind.Yield || statement.kind == StatementKind.YieldAll
+
+    const in_active_gen =
+        !frame.value_block &&
+        work.frames.generators.isNotEmpty &&
+        frame.gen_symbol.isNotNull
+
+    const active_yield = in_active_gen && is_yield
+
+    if (active_yield && statement.first.isNotZero) {
+        return yieldEnter({
+            work,
+            is_all: statement.kind == StatementKind.YieldAll,
+            node: statement.first - 1,
+            start: statement.span.start,
+            end: statement.span.end
+        })
+    }
 
     if (is_yield) {
         const message = match (frame.value_block) {
@@ -107,16 +125,17 @@ export default function (in: Input): Output {
     ) {
         const returning = statement.kind == StatementKind.Result
 
+        const ret_msg = match {
+            !returning => "Store writes are not allowed in loop callbacks",
+            in_active_gen => "generator functions cannot return a value; use yield",
+            _ => "loop steps yield state at the block end; return is not allowed",
+        }
+
         return {
             ...work,
             state.diagnostic: {
                 code: returning ? "return_path" : "capability",
-                message:
-                    match {
-                        returning =>
-                            "loop steps yield state at the block end; return is not allowed",
-                        _ => "Store writes are not allowed in loop callbacks"
-                    },
+                message: ret_msg,
                 start: statement.span.start,
                 end: statement.span.end
             }

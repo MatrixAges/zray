@@ -1,0 +1,97 @@
+import { Ownership } from "core/symbol_table/model"
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import construct from "@/zx/analysis/analyzer/types/construct"
+
+import { StageKind } from "./model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { StageWrapper } from "./model"
+import type { StagePair } from "./yield_wrap_stage"
+
+export type Input = {
+    state: Prepared,
+    v0_sym: u32,
+    wrappers: StageWrapper[]
+}
+
+export type Output = {
+    state: Prepared,
+    cur_sym: u32,
+    pairs: StagePair[]
+}
+
+export default function (in: Input): Output {
+    const empty_pairs: StagePair[] = []
+
+    return loop({
+        state: in.state,
+        cur_sym: in.v0_sym,
+        pairs: empty_pairs,
+        idx: 0
+    }, {
+        while: cur => cur.idx < in.wrappers.length,
+        next: cur => {
+            const w = in.wrappers[cur.idx]
+            const in_sym = cur.cur_sym
+
+            if (w.kind == StageKind.Map) {
+                const res_ty = cur.state.local.expressions.types[w.raw_body]
+
+                const m_sym = symbol({
+                    state: cur.state,
+                    name: `$gen_m_${cur.idx}`,
+                    type_id: res_ty,
+                    ownership: Ownership.Copy,
+                    span: w.span
+                })
+
+                cur.state = m_sym.state
+                cur.cur_sym = m_sym.symbol
+            } else if (w.kind == StageKind.Enumerate) {
+                const in_ty = cur.state.local.symbols.types[in_sym]
+
+                const pair_ty = construct({
+                    state: cur.state,
+                    candidate: {
+                        kind: Kind.Tuple,
+                        first: 0,
+                        second: 0,
+                        label: "",
+                        children: [scalar_u64, in_ty],
+                        fields: {
+                            names: [],
+                            types: []
+                        },
+                        names: []
+                    },
+                    span: w.span
+                })
+
+                const e_sym = symbol({
+                    state: pair_ty.state,
+                    name: `$gen_e_${cur.idx}`,
+                    type_id: pair_ty.id,
+                    ownership: Ownership.Copy,
+                    span: w.span
+                })
+
+                cur.state = e_sym.state
+                cur.cur_sym = e_sym.symbol
+            }
+
+            cur.pairs = cur.pairs.push({
+                in_sym,
+                out_sym: cur.cur_sym
+            }).value
+            cur.idx += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            cur_sym: cur.cur_sym,
+            pairs: cur.pairs
+        })
+    })
+}

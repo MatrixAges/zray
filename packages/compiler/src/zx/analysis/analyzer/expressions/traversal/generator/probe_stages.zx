@@ -1,0 +1,159 @@
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
+import construct from "@/zx/analysis/analyzer/types/construct"
+import markFacts from "@/zx/ir/canonical/refinement/facts/mark"
+
+import { Phase, Action } from "../model"
+import enterConsumer from "./enter_consumer"
+import initState from "./init_state"
+import leaveConsumer from "./leave_consumer"
+import { StageKind } from "./model"
+
+import type { Work } from "../model"
+import type { GeneratorFrame, ProbeMark } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const base_frame = in.frames.generators[pos]
+
+    const adv = loop({
+        state: in.state,
+        idx: base_frame.probe_idx,
+        elem_type: base_frame.elem_type
+    }, {
+        while: cur =>
+            cur.idx < base_frame.stages.length &&
+            base_frame.stages[cur.idx].kind != StageKind.Map &&
+            cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const st = base_frame.stages[cur.idx]
+
+            if (st.kind == StageKind.Enumerate) {
+                const pair_ty = construct({
+                    state: cur.state,
+                    candidate: {
+                        kind: Kind.Tuple,
+                        first: 0,
+                        second: 0,
+                        label: "",
+                        children: [scalar_u64, cur.elem_type],
+                        fields: {
+                            names: [],
+                            types: []
+                        },
+                        names: []
+                    },
+                    span: in.source.tree.nodes[st.node].span
+                })
+
+                cur.state = pair_ty.state
+                cur.elem_type = pair_ty.id
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    if (adv.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state: adv.state
+        }
+    }
+
+    const updated_frame: GeneratorFrame = {
+        ...base_frame,
+        probe_idx: adv.idx,
+        elem_type: adv.elem_type
+    }
+
+    if (adv.idx == base_frame.stages.length) {
+        return initState({
+            ...in,
+            state: adv.state,
+            frames.generators: in.frames.generators.with(pos, updated_frame)
+        })
+    }
+
+    const st = updated_frame.stages[adv.idx]
+    const arg_node = st.arg_node
+
+    if (arg_node.isNull) {
+        return {
+            ...in,
+            state: adv.state,
+            frames.generators: in.frames.generators.with(pos, updated_frame)
+        }
+    }
+
+    const adv_state = adv.state
+
+    const mark_pos: ProbeMark = {
+        expr_len: adv_state.local.expressions.kinds.length,
+        extra_len: adv_state.local.expressions.extra.length,
+        spans_len: adv_state.local.expressions.spans.length,
+        strings_len: adv_state.local.expressions.strings.length,
+        sym_len: adv_state.local.symbols.names.length,
+        active_len: adv_state.local.active.length,
+        facts_mark: markFacts(adv_state.local.refinement.facts),
+        cb_frame: 0
+    }
+
+    const entered_cons = enterConsumer({
+        local: adv_state.local,
+        frame: updated_frame
+    })
+
+    const entered_cb = callbackEnter({
+        state: {
+            ...adv_state,
+            local: entered_cons.local
+        },
+        source: in.source,
+        node: arg_node,
+        types: [adv.elem_type]
+    })
+
+    if (entered_cb.state.diagnostic.message.isNotEmpty) {
+        const left = leaveConsumer({
+            local: entered_cb.state.local,
+            saved: entered_cons.saved,
+            end: updated_frame.consumer_active_end
+        })
+
+        return {
+            ...in,
+            state: {
+                ...entered_cb.state,
+                local: left
+            },
+            frames.generators: in.frames.generators.with(pos, updated_frame)
+        }
+    }
+
+    const final_frame: GeneratorFrame = {
+        ...updated_frame,
+        probe_mark: {
+            ...mark_pos,
+            cb_frame: entered_cb.frame
+        },
+        probe_saved_consumer: entered_cons.saved
+    }
+
+    return {
+        ...in,
+        state: entered_cb.state,
+        node: entered_cb.body,
+        expected: null,
+        phase: Phase.Evaluate,
+        frames.generators: in.frames.generators.with(pos, final_frame),
+        frames.actions: in.frames.actions.push(Action.GenProbe).value
+    }
+}

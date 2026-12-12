@@ -5,6 +5,7 @@ import type { Complete } from "core/function_table/complete"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { FunctionBinding } from "@/zx/modules/binding/model"
 import type { ModuleInput } from "../../context"
+import type { GeneratorInfo } from "../../expressions/traversal/generator/model"
 import type { Prepared } from "../../model"
 import type { LoopState, ResolvedSignature } from "./model"
 
@@ -39,12 +40,38 @@ export default function (in: Input): Output {
     const empty_bindings: FunctionBinding[] = []
     const empty_tuples: bool[] = []
     const empty_spans: Span[] = []
+    const empty_generators: GeneratorInfo[] = []
+
+    const generators = loop({
+        pos: 0,
+        items: empty_generators
+    }, {
+        while: cur => cur.pos < in.signatures.length,
+        next: cur => {
+            const sig = in.signatures[cur.pos]
+
+            if (sig.generator) {
+                cur.items = cur.items.push({
+                    name: sig.name,
+                    span: sig.span,
+                    name_span: sig.name_span,
+                    params: sig.params,
+                    element_type: sig.output_type,
+                    body: sig.body
+                }).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
 
     return {
         module: in.module,
         state: in.state,
         base_functions: in.module.context.functions,
         signatures: in.signatures,
+        generators,
         order: in.order,
         pos: 0,
         constant_scope: in.constant_scope,

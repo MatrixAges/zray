@@ -1,0 +1,88 @@
+import leave from "@/zx/analysis/analyzer/captures/leave"
+import restore from "@/zx/ir/canonical/refinement/facts/restore"
+
+import leaveConsumer from "./leave_consumer"
+import probeStages from "./probe_stages"
+
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { Work } from "../model"
+import type { GeneratorFrame, ProbeMark } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const frame = in.frames.generators[pos]
+    const mark = frame.probe_mark
+    const saved = frame.probe_saved_consumer
+
+    if (mark.isNull || saved.isNull) {
+        return probeStages(in)
+    }
+
+    const res_ty = in.state.local.expressions.types[in.value]
+
+    const left = leave({
+        local: in.state.local,
+        frame: mark.cb_frame
+    })
+
+    const left_cons = leaveConsumer({
+        local: left,
+        saved,
+        end: frame.consumer_active_end
+    })
+
+    const restored_local = truncateLocal(left_cons, mark)
+
+    const next_frame: GeneratorFrame = {
+        ...frame,
+        elem_type: res_ty,
+        probe_idx: frame.probe_idx + 1,
+        probe_mark: null,
+        probe_saved_consumer: null
+    }
+
+    if (in.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state.local: restored_local,
+            frames.generators: in.frames.generators.with(pos, next_frame)
+        }
+    }
+
+    return probeStages({
+        ...in,
+        state.local: restored_local,
+        frames.generators: in.frames.generators.with(pos, next_frame)
+    })
+}
+
+function truncateLocal(local: Local, m: ProbeMark): Local {
+    return {
+        ...local,
+        expressions: {
+            kinds: local.expressions.kinds.slice(0, m.expr_len),
+            types: local.expressions.types.slice(0, m.expr_len),
+            lhs: local.expressions.lhs.slice(0, m.expr_len),
+            rhs: local.expressions.rhs.slice(0, m.expr_len),
+            extra: local.expressions.extra.slice(0, m.extra_len),
+            spans: local.expressions.spans.slice(0, m.spans_len),
+            strings: local.expressions.strings.slice(0, m.strings_len)
+        },
+        symbols: {
+            names: local.symbols.names.slice(0, m.sym_len),
+            types: local.symbols.types.slice(0, m.sym_len),
+            span_start: local.symbols.span_start.slice(0, m.sym_len),
+            span_end: local.symbols.span_end.slice(0, m.sym_len),
+            ownership: local.symbols.ownership.slice(0, m.sym_len)
+        },
+        active: local.active.slice(0, m.active_len),
+        refinement.facts: restore({
+            facts: local.refinement.facts,
+            mark: m.facts_mark
+        })
+    }
+}

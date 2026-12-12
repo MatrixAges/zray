@@ -1,4 +1,5 @@
 import bind from "./bind"
+import bindInternal from "./bind_internal"
 
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -28,13 +29,25 @@ export default function (in: Input): Output {
         end: in.span.end
     }
 
-    const result = bind({
-        scopes: in.scopes,
-        local: in.local,
-        name: name,
-        value: in.value,
-        scope_start: in.local.active.length
-    })
+    const is_internal_gen =
+        frame.gen_symbol.isNotNull && frame.gen_symbol == frame.state_symbol
+
+    const result = match {
+        is_internal_gen =>
+            bindInternal({
+                scopes: in.scopes,
+                local: in.local,
+                name: name,
+                value: in.value
+            }),
+        _ => bind({
+            scopes: in.scopes,
+            local: in.local,
+            name: name,
+            value: in.value,
+            scope_start: in.local.active.length
+        })
+    }
 
     if (result.diagnostic.message.isNotEmpty) {
         return {
@@ -44,9 +57,16 @@ export default function (in: Input): Output {
         }
     }
 
+    const next_gen: u32? = match {
+        frame.gen_symbol.isNotNull && frame.gen_symbol == frame.state_symbol =>
+            result.symbol,
+        _ => frame.gen_symbol
+    }
+
     const frames = result.scopes.frames.with(index, {
         ...frame,
-        state_symbol: result.symbol
+        state_symbol: result.symbol,
+        gen_symbol: next_gen
     })
 
     return {

@@ -16,12 +16,20 @@ export default function (in: Input): Output {
     const token = in.expression.control.token
 
     if (token.symbol == Symbol.Star) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "yield* is not supported; use yield ...expr instead"
+        })
+    }
+
+    if (token.symbol == Symbol.Spread && in.frame.statement != StatementKind.YieldAll) {
         return consume({
             state: {
                 ...in,
                 frame.statement: StatementKind.YieldAll
             },
-            phase: Phase.BeginValue
+            phase: Phase.YieldValue
         })
     }
 

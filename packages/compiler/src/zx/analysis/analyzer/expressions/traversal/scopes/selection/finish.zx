@@ -1,9 +1,8 @@
 import append from "core/expression_table/append/match"
 
-import reference from "@/zx/analysis/analyzer/collections/building/reference"
-import advance from "@/zx/analysis/analyzer/statements/scopes/advance"
-
 import { Phase } from "../../model"
+import joinState from "../join_state"
+import pairState from "../pair_state"
 import rangeFinish from "./range_finish"
 
 import type { Work } from "../../model"
@@ -17,10 +16,12 @@ export default function (in: Input): Output {
     const span = in.source.blocks.statements[frame.statement].span
     const fallback = frame.fallback
 
+    const parent_frame = in.scopes.frames[in.scopes.frames.length - 1]
+
     const value = match {
-        fallback.isNull => reference({
+        fallback.isNull => pairState({
             state: in.state,
-            symbol: frame.state_symbol,
+            frame: parent_frame,
             span
         }),
         _ => {
@@ -42,8 +43,7 @@ export default function (in: Input): Output {
     const result = append({
         table: value.state.local.expressions,
         metadata: {
-            type_id:
-                value.state.local.symbols.types[frame.state_symbol],
+            type_id: value.state.local.expressions.types[value.value],
             span_start: span.start,
             span_end: span.end
         },
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         results: frame.results
     })
 
-    const advanced = advance({
+    const advanced = joinState({
         scopes: in.scopes,
         local: {
             ...value.state.local,

@@ -1,0 +1,100 @@
+import appendBinary from "core/expression_table/append/binary"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
+
+import integer from "@/zx/analysis/analyzer/collections/building/integer"
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import boolean from "@/zx/analysis/analyzer/expressions/boolean"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    state: Prepared,
+    take_symbols: u32[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    if (in.take_symbols.isEmpty) {
+        return boolean({
+            state: in.state,
+            value: false,
+            span: in.span
+        })
+    }
+
+    const zero_u32: u32 = 0
+
+    return loop({
+        state: in.state,
+        pos: 0,
+        cur_val: zero_u32
+    }, {
+        while: cur => cur.pos < in.take_symbols.length,
+        next: cur => {
+            const sym_ref = reference({
+                state: cur.state,
+                symbol: in.take_symbols[cur.pos],
+                span: in.span
+            })
+
+            const zero = integer({
+                state: sym_ref.state,
+                value: 0,
+                span: in.span
+            })
+
+            const is_zero = appendBinary({
+                table: zero.state.local.expressions,
+                metadata: {
+                    type_id: scalar_bool,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                operator: BinaryOperator.Equal,
+                left: sym_ref.value,
+                right: zero.value
+            })
+
+            const next_state = {
+                ...zero.state,
+                local.expressions: is_zero.table
+            }
+
+            if (cur.pos.isZero) {
+                cur.state = next_state
+                cur.cur_val = is_zero.id
+            } else {
+                const combined = appendBinary({
+                    table: next_state.local.expressions,
+                    metadata: {
+                        type_id: scalar_bool,
+                        span_start: in.span.start,
+                        span_end: in.span.end
+                    },
+                    operator: BinaryOperator.LogicalOr,
+                    left: cur.cur_val,
+                    right: is_zero.id
+                })
+
+                cur.state = {
+                    ...next_state,
+                    local.expressions: combined.table
+                }
+                cur.cur_val = combined.id
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            value: cur.cur_val
+        })
+    })
+}

@@ -1,0 +1,158 @@
+import appendBinary from "core/expression_table/append/binary"
+import appendConditional from "core/expression_table/append/conditional"
+import { ValueKind } from "core/expression_table/append/model"
+import appendScope from "core/expression_table/append/scope"
+import appendValue from "core/expression_table/append/value"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_u64 } from "core/type_table/const"
+
+import integer from "@/zx/analysis/analyzer/collections/building/integer"
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import boolean from "@/zx/analysis/analyzer/expressions/boolean"
+
+import projectField from "./project_field"
+import updateState from "./update_state"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+import type { GeneratorFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: GeneratorFrame,
+    pred: u32,
+    gen_sym: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const t_val = boolean({ state: in.state, value: true, span: in.span })
+    const g_idx = reference({ state: t_val.state, symbol: in.gen_sym, span: in.span })
+
+    const idx_proj = projectField({
+        state: g_idx.state,
+        target: g_idx.value,
+        name: "$idx",
+        span: in.span
+    })
+
+    const cur_idx_sym = symbol({
+        state: idx_proj.state,
+        name: "$cur_idx",
+        type_id: scalar_u64,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    const cur_r = reference(
+        {
+            state: cur_idx_sym.state,
+            symbol: cur_idx_sym.symbol,
+            span: in.span
+        }
+    )
+
+    const some_idx = appendValue({
+        table: cur_r.state.local.expressions,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Some,
+        value: cur_r.value
+    })
+
+    const hit_next = addOne({
+        state: { ...cur_r.state, local.expressions: some_idx.table },
+        sym: cur_idx_sym.symbol,
+        span: in.span
+    })
+
+    const miss_next = addOne({
+        state: hit_next.state,
+        sym: cur_idx_sym.symbol,
+        span: in.span
+    })
+
+    const g_hit = reference(
+        { state: miss_next.state, symbol: in.gen_sym, span: in.span }
+    )
+
+    const g_miss = reference({ state: g_hit.state, symbol: in.gen_sym, span: in.span })
+
+    const hit_st = updateState({
+        state: g_miss.state,
+        target: g_hit.value,
+        updates: [
+            { name: "$acc", value: some_idx.id },
+            { name: "$idx", value: hit_next.value },
+            { name: "$done", value: t_val.value }
+        ],
+        span: in.span
+    })
+
+    const miss_st = updateState({
+        state: hit_st.state,
+        target: g_miss.value,
+        updates: [{ name: "$idx", value: miss_next.value }],
+        span: in.span
+    })
+
+    const cond = appendConditional({
+        table: miss_st.state.local.expressions,
+        metadata: {
+            type_id: in.frame.gen_state_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        condition: in.pred,
+        yes: hit_st.value,
+        no: miss_st.value
+    })
+
+    const scoped = appendScope({
+        table: cond.table,
+        metadata: {
+            type_id: in.frame.gen_state_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: cond.id,
+        symbols: [cur_idx_sym.symbol],
+        values: [idx_proj.value],
+        borrows: [false]
+    })
+
+    return {
+        state: { ...miss_st.state, local.expressions: scoped.table },
+        value: scoped.id
+    }
+}
+
+function addOne(arg: { state: Prepared, sym: u32, span: Span }): Result {
+    const ref = reference({ state: arg.state, symbol: arg.sym, span: arg.span })
+    const one = integer({ state: ref.state, value: 1, span: arg.span })
+
+    const sum = appendBinary({
+        table: one.state.local.expressions,
+        metadata: {
+            type_id: scalar_u64,
+            span_start: arg.span.start,
+            span_end: arg.span.end
+        },
+        operator: BinaryOperator.Add,
+        left: ref.value,
+        right: one.value
+    })
+
+    return {
+        state: { ...one.state, local.expressions: sum.table },
+        value: sum.id
+    }
+}

@@ -20,9 +20,15 @@ export type Output = Scopes
 export default function (in: Input): Output {
     const source = in.tree.blocks[in.block]
 
+    const parent_gen: u32? = match {
+        in.value_block || in.scopes.frames.isEmpty => null,
+        _ => in.scopes.frames[in.scopes.frames.length - 1].gen_symbol
+    }
+
     const frame: Frame = {
         source_block: in.block,
         state_symbol: in.state_symbol,
+        gen_symbol: parent_gen,
         value_block: in.value_block,
         expected: in.expected,
         result: null,

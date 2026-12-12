@@ -15,79 +15,21 @@ import type {
 import type { Scopes } from "../../statements/scopes/model"
 import type { Entries } from "../objects/model"
 import type { Source } from "../request"
+import type {
+    GeneratorInfo,
+    GeneratorFrame,
+    YieldWork,
+    YieldAllFrame
+} from "./generator/model"
 import type { Frame as MapLiteral } from "./map/model"
 import type { Selection } from "./matching/frame_model"
 import type { AsyncFrame, ParallelFrame } from "./parallel/model"
+import type { Phase, Action } from "./phase"
 import type { Frame as PipelineFrame } from "./pipeline/model"
 import type { Template } from "./templates/frame_model"
 import type { WalkContext, WalkFrame } from "./walk/model"
 
-export enum Phase {
-    Evaluate,
-    Complete,
-    StateBlock,
-    ScopeNext,
-    StateSwitch,
-    Intrinsic,
-    Transform,
-    Done
-}
-
-export enum Action {
-    PipelineInput,
-    PipelineStage,
-    Coerce,
-    Unary,
-    Copy,
-    Field,
-    IndexTarget,
-    IndexValue,
-    BinaryLeft,
-    BinaryRight,
-    Condition,
-    Yes,
-    No,
-    MatchSubject,
-    MatchCondition,
-    MatchRangeLo,
-    MatchRangeHi,
-    MatchResult,
-    MatchFallback,
-    Sequence,
-    Map,
-    Object,
-    Imported,
-    MethodTarget,
-    UnionPayload,
-    ListArgument,
-    Template,
-    TaskValue,
-    CaptureValue,
-    PropagateValue,
-    AsyncBody,
-    ParallelBody,
-    TransformSecond,
-    TransformBody,
-    IterationInitial,
-    IterationCondition,
-    IterationStep,
-    IterationReturn,
-    Walk,
-    StateEvaluate,
-    StateConstant,
-    StateDestructure,
-    StateTarget,
-    StateValue,
-    StateCondition,
-    StateYes,
-    StateNo,
-    StateSubject,
-    StateLabel,
-    StateRangeLo,
-    StateRangeHi,
-    StateCase,
-    ValueReturn
-}
+export { Phase, Action } from "./phase"
 
 export type Coercion = {
     expected: u32,
@@ -195,6 +137,9 @@ export type Frames = {
     templates: Template[]
     transforms: Frame[]
     iterations: IterationFrame[]
+    generators: GeneratorFrame[]
+    yields: YieldWork[]
+    yield_alls: YieldAllFrame[]
     walks: WalkFrame[]
     statements: u64[]
     updates: StateUpdate[]
@@ -210,6 +155,7 @@ export type Work = {
     imports: FunctionImports
     functions: Functions
     extra_functions?: Complete
+    generators: GeneratorInfo[]
     scopes: Scopes
     context: Context
     frames: Frames

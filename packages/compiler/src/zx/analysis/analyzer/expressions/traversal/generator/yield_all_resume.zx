@@ -1,0 +1,139 @@
+import appendConditional from "core/expression_table/append/conditional"
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
+
+import { Phase } from "../model"
+import projectField from "./project_field"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const ya_pos = in.frames.yield_alls.length - 1
+    const ya = in.frames.yield_alls[ya_pos]
+    const g_pos = in.frames.generators.length - 1
+    const gframe = in.frames.generators[g_pos]
+
+    const next_gframe = {
+        ...gframe,
+        yield_depth: gframe.yield_depth - 1,
+        active_gens: gframe.active_gens.pop().value
+    }
+
+    const next_gens = in.frames.generators.with(g_pos, next_gframe)
+    const next_yas = in.frames.yield_alls.pop().value
+
+    if (in.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state.local.scope_floor: ya.prev_scope_floor,
+            state.local.lambda_depth: ya.prev_lambda_depth,
+            state.local.captures.current: ya.prev_captures,
+            frames.generators: next_gens,
+            frames.yield_alls: next_yas
+        }
+    }
+
+    const prev_sym = ya.prev_gen_sym
+
+    const g_done_ref = reference({
+        state: in.state,
+        symbol: prev_sym,
+        span: ya.span
+    })
+
+    const done_field = projectField({
+        state: g_done_ref.state,
+        target: g_done_ref.value,
+        name: "$done",
+        span: ya.span
+    })
+
+    const not_done = appendUnary({
+        table: done_field.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: ya.span.start,
+            span_end: ya.span.end
+        },
+        operator: UnaryOperator.Not,
+        operand: done_field.value
+    })
+
+    const g_skip_ref = reference({
+        state: {
+            ...done_field.state,
+            local.expressions: not_done.table
+        },
+        symbol: prev_sym,
+        span: ya.span
+    })
+
+    const guarded = appendConditional({
+        table: g_skip_ref.state.local.expressions,
+        metadata: {
+            type_id: gframe.gen_state_type,
+            span_start: ya.span.start,
+            span_end: ya.span.end
+        },
+        condition: not_done.id,
+        yes: in.value,
+        no: g_skip_ref.value
+    })
+
+    const state_with_cond: Prepared = {
+        ...g_skip_ref.state,
+        local.expressions: guarded.table,
+        local.scope_floor: ya.prev_scope_floor,
+        local.lambda_depth: ya.prev_lambda_depth,
+        local.captures.current: ya.prev_captures
+    }
+
+    const s_pos = in.scopes.frames.length - 1
+    const s_frame = in.scopes.frames[s_pos]
+
+    const bound = bindInternal({
+        scopes: in.scopes,
+        local: state_with_cond.local,
+        name: {
+            text: state_with_cond.local.symbols.names[prev_sym],
+            start: ya.span.start,
+            end: ya.span.end
+        },
+        value: guarded.id
+    })
+
+    const next_state_sym = match (s_frame.state_symbol == prev_sym) {
+        true => bound.symbol,
+        _ => s_frame.state_symbol
+    }
+
+    const updated_frames = bound.scopes.frames.with(s_pos, {
+        ...s_frame,
+        state_symbol: next_state_sym,
+        gen_symbol: bound.symbol
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state_with_cond,
+            local: bound.local
+        },
+        scopes: {
+            ...bound.scopes,
+            frames: updated_frames
+        },
+        phase: Phase.ScopeNext,
+        frames.generators: next_gens,
+        frames.yield_alls: next_yas
+    }
+}

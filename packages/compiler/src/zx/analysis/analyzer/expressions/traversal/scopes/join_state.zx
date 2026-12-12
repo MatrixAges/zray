@@ -1,0 +1,158 @@
+import { ValueKind } from "core/expression_table/append/model"
+import project from "core/expression_table/append/projection"
+import appendValue from "core/expression_table/append/value"
+
+import advance from "@/zx/analysis/analyzer/statements/scopes/advance"
+import bind from "@/zx/analysis/analyzer/statements/scopes/bind"
+import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
+
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    scopes: Scopes,
+    local: Local,
+    value: u32,
+    span: Span
+}
+
+export type Output = {
+    scopes: Scopes,
+    local: Local,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const index = in.scopes.frames.length - 1
+    const frame = in.scopes.frames[index]
+    const prev_gen = frame.gen_symbol
+
+    if (prev_gen.isNull || prev_gen == frame.state_symbol) {
+        return advance(in)
+    }
+
+    const pair_bound = bindInternal({
+        scopes: in.scopes,
+        local: in.local,
+        name: {
+            text: "$gen_branch_pair",
+            start: in.span.start,
+            end: in.span.end
+        },
+        value: in.value
+    })
+
+    if (pair_bound.diagnostic.message.isNotEmpty) {
+        return {
+            scopes: pair_bound.scopes,
+            local: pair_bound.local,
+            diagnostic: pair_bound.diagnostic
+        }
+    }
+
+    const pair_ty = pair_bound.local.expressions.types[in.value]
+
+    const ref_u = appendValue({
+        table: pair_bound.local.expressions,
+        metadata: {
+            type_id: pair_ty,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Reference,
+        value: pair_bound.symbol
+    })
+
+    const ref_g = appendValue({
+        table: ref_u.table,
+        metadata: {
+            type_id: pair_ty,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Reference,
+        value: pair_bound.symbol
+    })
+
+    const u_type = pair_bound.local.symbols.types[frame.state_symbol]
+    const g_type = pair_bound.local.symbols.types[prev_gen]
+
+    const u_proj = project({
+        table: ref_g.table,
+        metadata: {
+            type_id: u_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: ref_u.id,
+        index: 0,
+        tuple: true
+    })
+
+    const g_proj = project({
+        table: u_proj.table,
+        metadata: {
+            type_id: g_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: ref_g.id,
+        index: 1,
+        tuple: true
+    })
+
+    const u_name = {
+        text: pair_bound.local.symbols.names[frame.state_symbol],
+        start: in.span.start,
+        end: in.span.end
+    }
+
+    const g_name = {
+        text: pair_bound.local.symbols.names[prev_gen],
+        start: in.span.start,
+        end: in.span.end
+    }
+
+    const u_bound = bind({
+        scopes: pair_bound.scopes,
+        local: {
+            ...pair_bound.local,
+            expressions: g_proj.table
+        },
+        name: u_name,
+        value: u_proj.id,
+        scope_start: pair_bound.local.active.length
+    })
+
+    if (u_bound.diagnostic.message.isNotEmpty) {
+        return {
+            scopes: u_bound.scopes,
+            local: u_bound.local,
+            diagnostic: u_bound.diagnostic
+        }
+    }
+
+    const g_bound = bindInternal({
+        scopes: u_bound.scopes,
+        local: u_bound.local,
+        name: g_name,
+        value: g_proj.id
+    })
+
+    const updated_frames = g_bound.scopes.frames.with(index, {
+        ...frame,
+        state_symbol: u_bound.symbol,
+        gen_symbol: g_bound.symbol
+    })
+
+    return {
+        scopes: {
+            ...g_bound.scopes,
+            frames: updated_frames
+        },
+        local: g_bound.local,
+        diagnostic: g_bound.diagnostic
+    }
+}

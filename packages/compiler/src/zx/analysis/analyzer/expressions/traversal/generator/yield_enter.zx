@@ -1,0 +1,76 @@
+import { Phase, Action } from "../model"
+import yieldAllEnter from "./yield_all_enter"
+
+import type { Work } from "../model"
+import type { StageWrapper, YieldWork } from "./model"
+
+export type Input = {
+    work: Work,
+    is_all: bool,
+    node: u64,
+    start: u64,
+    end: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    if (in.is_all) {
+        return yieldAllEnter({
+            work: in.work,
+            node: in.node,
+            start: in.start,
+            end: in.end
+        })
+    }
+
+    const gen_frame =
+        in.work.frames.generators[in.work.frames.generators.length - 1]
+
+    const active_gen = gen_frame.active_gens[gen_frame.active_gens.length - 1]
+
+    const empty_wrappers: StageWrapper[] = []
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+
+    const ywork: YieldWork = {
+        span: {
+            start: in.start,
+            end: in.end
+        },
+        initialized: false,
+        producer_val: 0,
+        cur_type: active_gen.element_type,
+        wrappers: empty_wrappers,
+        stage_idx: 0,
+        in_terminal: false,
+        term_body: 0,
+        term_params: empty_u32,
+        term_cap_targets: empty_u32,
+        term_cap_values: empty_u32,
+        term_cap_borrows: empty_bool,
+        has_saved_consumer: false,
+        saved_consumer: {
+            active_tail: empty_u32,
+            scope_floor: 0,
+            lambda_depth: 0,
+            captures: null
+        },
+        callback_frame: null,
+        callback_params: empty_u32,
+        callback_capture_frame: null,
+        callback_span: {
+            start: in.start,
+            end: in.end
+        }
+    }
+
+    return {
+        ...in.work,
+        node: in.node,
+        expected: active_gen.element_type,
+        phase: Phase.Evaluate,
+        frames.yields: in.work.frames.yields.push(ywork).value,
+        frames.actions: in.work.frames.actions.push(Action.GenYieldValue).value
+    }
+}

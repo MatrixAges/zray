@@ -1,0 +1,144 @@
+import { scalar_u64 } from "core/type_table/const"
+
+import { NameKind } from "@/zx/analysis/analyzer/source/model"
+import readName from "@/zx/analysis/analyzer/source/name"
+
+import { StageKind } from "./model"
+import validateLambda from "./validate_lambda"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Source } from "../../request"
+import type { PendingExpr, Stage } from "./model"
+
+export type Input = {
+    source: Source,
+    stage_nodes: u64[],
+    pending: PendingExpr[]
+}
+
+export type Output = {
+    diagnostic: Diagnostic,
+    stages: Stage[],
+    pending: PendingExpr[]
+}
+
+export default function (in: Input): Output {
+    const empty_stages: Stage[] = []
+    const count = in.stage_nodes.length
+
+    return loop({
+        pos: 0,
+        stages: empty_stages,
+        pending: in.pending,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }, {
+        while: cur => cur.pos < count && cur.diagnostic.message.isEmpty,
+        next: cur => {
+            const s_node_id = in.stage_nodes[count - 1 - cur.pos]
+            const s_node = in.source.tree.nodes[s_node_id]
+
+            const s_name = readName({
+                source: in.source,
+                kind: NameKind.Expression,
+                index: s_node.first
+            })
+
+            const kind = stageKindFor(s_name.text)
+
+            if (kind.isNull) {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message: "unknown Seq<T> method",
+                    start: s_name.start,
+                    end: s_name.end
+                }
+            } else {
+                const need: u64 = kind == StageKind.Enumerate ? 0 : 1
+
+                if (s_node.count != need) {
+                    cur.diagnostic = {
+                        code: "type_mismatch",
+                        message: "wrong number of arguments",
+                        start: s_node.span.start,
+                        end: s_node.span.end
+                    }
+                } else {
+                    const has_arg = need.isNotZero
+
+                    const arg_val = match has_arg {
+                        true => in.source.tree.extra_data[s_node.head],
+                        _ => 0
+                    }
+
+                    const needs_cb =
+                        kind == StageKind.Map ||
+                        kind == StageKind.Filter ||
+                        kind == StageKind.TakeWhile
+
+                    const cb_diag: Diagnostic = match (needs_cb && has_arg) {
+                        true => validateLambda({
+                            source: in.source,
+                            arg_node: arg_val,
+                            max_params: 1
+                        }),
+                        _ => {
+                            code: "",
+                            message: "",
+                            start: 0,
+                            end: 0
+                        }
+                    }
+
+                    if (cb_diag.message.isNotEmpty) {
+                        cur.diagnostic = cb_diag
+                    } else {
+                        const field_name = match kind {
+                            StageKind.Take => `$t_${cur.pos}`,
+                            _ => `$e_${cur.pos}`,
+                        }
+
+                        cur.stages = cur.stages.push({
+                            kind,
+                            node: s_node_id,
+                            arg_node: has_arg ? arg_val : null,
+                            take_value: null,
+                            field_name
+                        }).value
+
+                        if (kind == StageKind.Take && has_arg) {
+                            cur.pending = cur.pending.push({
+                                node: arg_val,
+                                expected: scalar_u64,
+                                kind: 1,
+                                index: cur.pos
+                            }).value
+                        }
+
+                        cur.pos += 1
+                    }
+                }
+            }
+        },
+        return: cur => ({
+            diagnostic: cur.diagnostic,
+            stages: cur.stages,
+            pending: cur.pending
+        })
+    })
+}
+
+function stageKindFor(name: string): StageKind? {
+    return match name {
+        "map" => StageKind.Map,
+        "filter" => StageKind.Filter,
+        "take" => StageKind.Take,
+        "takeWhile" => StageKind.TakeWhile,
+        "enumerate" => StageKind.Enumerate,
+        _ => null,
+    }
+}

@@ -1,0 +1,183 @@
+import appendConditional from "core/expression_table/append/conditional"
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import boolean from "@/zx/analysis/analyzer/expressions/boolean"
+
+import bindCbScope from "./bind_cb_scope"
+import { TerminalKind } from "./model"
+import updateState from "./update_state"
+import yieldFindIndex from "./yield_find_index"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+import type { GeneratorFrame, YieldWork } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: GeneratorFrame,
+    ywork: YieldWork,
+    cur_sym: u32,
+    gen_sym: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const c_ref = reference({
+        state: in.state,
+        symbol: in.cur_sym,
+        span: in.span
+    })
+
+    const pred = bindCbScope({
+        state: c_ref.state,
+        body: in.ywork.term_body,
+        params: in.ywork.term_params,
+        param_vals: [c_ref.value],
+        cap_targets: in.ywork.term_cap_targets,
+        cap_values: in.ywork.term_cap_values,
+        cap_borrows: in.ywork.term_cap_borrows,
+        span: in.span
+    })
+
+    const kind = in.frame.terminal.kind
+
+    if (kind == TerminalKind.FindIndex) {
+        return yieldFindIndex({
+            state: pred.state,
+            frame: in.frame,
+            pred: pred.value,
+            gen_sym: in.gen_sym,
+            span: in.span
+        })
+    }
+
+    const t_val = boolean({ state: pred.state, value: true, span: in.span })
+    const f_val = boolean({ state: t_val.state, value: false, span: in.span })
+
+    if (kind == TerminalKind.Every) {
+        const g_ok = reference(
+            { state: f_val.state, symbol: in.gen_sym, span: in.span }
+        )
+
+        const g_bad = reference(
+            { state: g_ok.state, symbol: in.gen_sym, span: in.span }
+        )
+
+        const fail_st = updateState({
+            state: g_bad.state,
+            target: g_bad.value,
+            updates: [
+                { name: "$acc", value: f_val.value },
+                { name: "$done", value: t_val.value }
+            ],
+            span: in.span
+        })
+
+        return wrapCond({
+            state: fail_st.state,
+            cond: pred.value,
+            yes: g_ok.value,
+            no: fail_st.value,
+            ty: in.frame.gen_state_type,
+            span: in.span
+        })
+    }
+
+    const g_hit = reference({ state: f_val.state, symbol: in.gen_sym, span: in.span })
+    const g_miss = reference({ state: g_hit.state, symbol: in.gen_sym, span: in.span })
+
+    const hit_acc = match kind {
+        TerminalKind.Some => { state: g_miss.state, value: t_val.value },
+        _ => wrapSome({
+            state: g_miss.state,
+            val_sym: in.cur_sym,
+            acc_type: in.frame.acc_type,
+            span: in.span
+        })
+    }
+
+    const hit_st = updateState({
+        state: hit_acc.state,
+        target: g_hit.value,
+        updates: [
+            { name: "$acc", value: hit_acc.value },
+            { name: "$done", value: t_val.value }
+        ],
+        span: in.span
+    })
+
+    return wrapCond({
+        state: hit_st.state,
+        cond: pred.value,
+        yes: hit_st.value,
+        no: g_miss.value,
+        ty: in.frame.gen_state_type,
+        span: in.span
+    })
+}
+
+function wrapSome(arg: {
+    state: Prepared,
+    val_sym: u32,
+    acc_type: u32,
+    span: Span
+}): Result {
+    const v_ref = reference({
+        state: arg.state,
+        symbol: arg.val_sym,
+        span: arg.span
+    })
+
+    const some_v = appendValue({
+        table: v_ref.state.local.expressions,
+        metadata: {
+            type_id: arg.acc_type,
+            span_start: arg.span.start,
+            span_end: arg.span.end
+        },
+        kind: ValueKind.Some,
+        value: v_ref.value
+    })
+
+    return {
+        state: {
+            ...v_ref.state,
+            local.expressions: some_v.table
+        },
+        value: some_v.id
+    }
+}
+
+function wrapCond(arg: {
+    state: Prepared,
+    cond: u32,
+    yes: u32,
+    no: u32,
+    ty: u32,
+    span: Span
+}): Result {
+    const res = appendConditional({
+        table: arg.state.local.expressions,
+        metadata: {
+            type_id: arg.ty,
+            span_start: arg.span.start,
+            span_end: arg.span.end
+        },
+        condition: arg.cond,
+        yes: arg.yes,
+        no: arg.no
+    })
+
+    return {
+        state: {
+            ...arg.state,
+            local.expressions: res.table
+        },
+        value: res.id
+    }
+}

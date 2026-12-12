@@ -1,0 +1,192 @@
+import appendProjection from "core/expression_table/append/projection"
+import appendScope from "core/expression_table/append/scope"
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import tuple from "@/zx/analysis/analyzer/collections/building/tuple"
+
+import type { IterationFrame } from "@/zx/analysis/analyzer/iteration/model"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Projection = {
+    parameter: u32,
+    body: u32
+}
+
+export type Input = {
+    state: Prepared,
+    frame: IterationFrame,
+    gen_sym: u32,
+    step_body: u32,
+    projection?: Projection,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    frame: IterationFrame,
+    body: u32,
+    projection?: Projection
+}
+
+export default function (in: Input): Output {
+    const g_step = in.frame.gen_step_symbol
+
+    if (g_step.isNull) {
+        return {
+            state: in.state,
+            frame: in.frame,
+            body: in.step_body,
+            projection: in.projection
+        }
+    }
+
+    const pair_ty = in.frame.gen_wrapper_type
+    const g_ty = in.state.local.symbols.types[in.gen_sym]
+
+    const step_pair = symbol({
+        state: in.state,
+        name: "$gen_step_pair",
+        type_id: pair_ty,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    const sp_u = reference(
+        { state: step_pair.state, symbol: step_pair.symbol, span: in.span }
+    )
+
+    const sp_g = reference(
+        { state: sp_u.state, symbol: step_pair.symbol, span: in.span }
+    )
+
+    const u_proj = appendProjection({
+        table: sp_g.state.local.expressions,
+        metadata: {
+            type_id: in.frame.gen_user_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: sp_u.value,
+        index: 0,
+        tuple: true
+    })
+
+    const g_proj = appendProjection({
+        table: u_proj.table,
+        metadata: { type_id: g_ty, span_start: in.span.start, span_end: in.span.end },
+        target: sp_g.value,
+        index: 1,
+        tuple: true
+    })
+
+    const wrapped_step = appendScope({
+        table: g_proj.table,
+        metadata: {
+            type_id: pair_ty,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: in.step_body,
+        symbols: [in.frame.parameter, g_step],
+        values: [u_proj.id, g_proj.id],
+        borrows: [false, false]
+    })
+
+    const state_after_step: Prepared = {
+        ...sp_g.state,
+        local.expressions: wrapped_step.table
+    }
+
+    const next_frame: IterationFrame = {
+        ...in.frame,
+        parameter: step_pair.symbol
+    }
+
+    const proj = in.projection
+
+    if (proj.isNull) {
+        return {
+            state: state_after_step,
+            frame: next_frame,
+            body: wrapped_step.id,
+            projection: null
+        }
+    }
+
+    const ret_pair_sym = symbol({
+        state: state_after_step,
+        name: "$gen_ret_pair",
+        type_id: pair_ty,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    const rp_u = reference(
+        {
+            state: ret_pair_sym.state,
+            symbol: ret_pair_sym.symbol,
+            span: in.span
+        }
+    )
+
+    const rp_g = reference(
+        { state: rp_u.state, symbol: ret_pair_sym.symbol, span: in.span }
+    )
+
+    const ru_proj = appendProjection({
+        table: rp_g.state.local.expressions,
+        metadata: {
+            type_id: in.frame.gen_user_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: rp_u.value,
+        index: 0,
+        tuple: true
+    })
+
+    const rg_proj = appendProjection({
+        table: ru_proj.table,
+        metadata: { type_id: g_ty, span_start: in.span.start, span_end: in.span.end },
+        target: rp_g.value,
+        index: 1,
+        tuple: true
+    })
+
+    const ret_user_ty = rg_proj.table.types[proj.body]
+
+    const user_ret = appendScope({
+        table: rg_proj.table,
+        metadata: {
+            type_id: ret_user_ty,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: proj.body,
+        symbols: [proj.parameter],
+        values: [ru_proj.id],
+        borrows: [true]
+    })
+
+    const ret_tuple = tuple({
+        state: {
+            ...rp_g.state,
+            local.expressions: user_ret.table
+        },
+        values: [user_ret.id, rg_proj.id],
+        span: in.span
+    })
+
+    return {
+        state: ret_tuple.state,
+        frame: next_frame,
+        body: wrapped_step.id,
+        projection: {
+            parameter: ret_pair_sym.symbol,
+            body: ret_tuple.value
+        }
+    }
+}

@@ -1,0 +1,211 @@
+import { TerminalKind } from "./model"
+import parseStages from "./parse_stages"
+import validateLambda from "./validate_lambda"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Source } from "../../request"
+import type { GeneratorInfo, PendingExpr, Stage, Terminal } from "./model"
+
+export type RawChain = {
+    stage_nodes: u64[],
+    root_node: u64
+}
+
+export type Input = {
+    source: Source,
+    raw: RawChain,
+    term_node: u64,
+    term_kind: TerminalKind,
+    gen: GeneratorInfo
+}
+
+export type Output = {
+    diagnostic: Diagnostic,
+    stages: Stage[],
+    terminal: Terminal,
+    pending: PendingExpr[]
+}
+
+export default function (in: Input): Output {
+    const empty_pending: PendingExpr[] = []
+
+    const dummy_terminal: Terminal = {
+        kind: in.term_kind,
+        node: in.term_node,
+        fn_node: null,
+        init_node: null,
+        init_value: null,
+        seeded: false
+    }
+
+    const root = in.source.tree.nodes[in.raw.root_node]
+
+    if (root.type_argument.isNotZero) {
+        return diagFail(dummy_terminal, {
+            code: "unsupported",
+            message: "generic calls and database operations are not available",
+            start: root.span.start,
+            end: root.span.end
+        })
+    }
+
+    if (root.count != in.gen.params.length) {
+        return argCountFail(dummy_terminal, root.span)
+    }
+
+    const parsed_args = loop({
+        idx: 0,
+        pending: empty_pending
+    }, {
+        while: cur => cur.idx < root.count,
+        next: cur => {
+            const arg = in.source.tree.extra_data[root.head + cur.idx]
+
+            cur.pending = cur.pending.push({
+                node: arg,
+                expected: in.gen.params[cur.idx].type_id,
+                kind: 0,
+                index: cur.idx
+            }).value
+            cur.idx += 1
+        },
+        return: cur => cur.pending
+    })
+
+    const stage_res = parseStages({
+        source: in.source,
+        stage_nodes: in.raw.stage_nodes,
+        pending: parsed_args
+    })
+
+    if (stage_res.diagnostic.message.isNotEmpty) {
+        return diagFail(dummy_terminal, stage_res.diagnostic)
+    }
+
+    const t_node = in.source.tree.nodes[in.term_node]
+
+    if (in.term_kind == TerminalKind.Collect) {
+        if (t_node.count.isNotZero) {
+            return argCountFail(dummy_terminal, t_node.span)
+        }
+
+        return okChain(stage_res.stages, dummy_terminal, stage_res.pending)
+    }
+
+    if (in.term_kind == TerminalKind.Reduce) {
+        if (t_node.count != 1 && t_node.count != 2) {
+            return argCountFail(dummy_terminal, t_node.span)
+        }
+
+        const fn_node = in.source.tree.extra_data[t_node.head]
+
+        const cb_diag = validateLambda({
+            source: in.source,
+            arg_node: fn_node,
+            max_params: 2
+        })
+
+        if (cb_diag.message.isNotEmpty) {
+            return diagFail(dummy_terminal, cb_diag)
+        }
+
+        const seeded = t_node.count == 2
+
+        if (seeded) {
+            const init_val = in.source.tree.extra_data[t_node.head + 1]
+
+            return okChain(
+                stage_res.stages,
+                {
+                    kind: TerminalKind.Reduce,
+                    node: in.term_node,
+                    fn_node,
+                    init_node: init_val,
+                    init_value: null,
+                    seeded: true
+                },
+                stage_res.pending.push({
+                    node: init_val,
+                    expected: null,
+                    kind: 2,
+                    index: 0
+                }).value
+            )
+        }
+
+        return okChain(
+            stage_res.stages,
+            {
+                kind: TerminalKind.Reduce,
+                node: in.term_node,
+                fn_node,
+                init_node: null,
+                init_value: null,
+                seeded: false
+            },
+            stage_res.pending
+        )
+    }
+
+    if (t_node.count != 1) {
+        return argCountFail(dummy_terminal, t_node.span)
+    }
+
+    const fn_node = in.source.tree.extra_data[t_node.head]
+
+    const cb_diag = validateLambda({
+        source: in.source,
+        arg_node: fn_node,
+        max_params: 1
+    })
+
+    if (cb_diag.message.isNotEmpty) {
+        return diagFail(dummy_terminal, cb_diag)
+    }
+
+    return okChain(
+        stage_res.stages,
+        {
+            kind: in.term_kind,
+            node: in.term_node,
+            fn_node,
+            init_node: null,
+            init_value: null,
+            seeded: false
+        },
+        stage_res.pending
+    )
+}
+
+function okChain(stages: Stage[], terminal: Terminal, pending: PendingExpr[]): Output {
+    return {
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        },
+        stages,
+        terminal,
+        pending
+    }
+}
+
+function argCountFail(terminal: Terminal, span: Span): Output {
+    return diagFail(terminal, {
+        code: "type_mismatch",
+        message: "wrong number of arguments",
+        start: span.start,
+        end: span.end
+    })
+}
+
+function diagFail(terminal: Terminal, diagnostic: Diagnostic): Output {
+    return {
+        diagnostic,
+        stages: [],
+        terminal,
+        pending: []
+    }
+}

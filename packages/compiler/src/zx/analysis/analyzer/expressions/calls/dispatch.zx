@@ -12,13 +12,15 @@ import { Route } from "./model"
 import type { FunctionImports } from "../../context"
 import type { Prepared } from "../../model"
 import type { Source } from "../request"
+import type { GeneratorInfo } from "../traversal/generator/model"
 import type { Dispatch } from "./model"
 
 export type Input = {
     state: Prepared,
     source: Source,
     node: u64,
-    imports: FunctionImports
+    imports: FunctionImports,
+    generators: GeneratorInfo[]
 }
 
 export type Output = Dispatch
@@ -48,6 +50,7 @@ export default function (in: Input): Output {
             state: in.state,
             constants: in.source.constant_values,
             imports: in.imports,
+            generators: in.generators,
             name: readName({
                 source: in.source,
                 kind: NameKind.Expression,

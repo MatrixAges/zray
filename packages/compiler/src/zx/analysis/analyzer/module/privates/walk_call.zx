@@ -58,11 +58,16 @@ export default function (in: Input): Output {
     })
 
     if (found < count && found == in.owner) {
+        const message = match signatures[found].generator {
+            true => "generator functions cannot be recursive",
+            _ => "private function call cycle"
+        }
+
         return {
             seen: in.seen,
             diagnostic: {
                 code: "contract",
-                message: "private function call cycle",
+                message,
                 start: callee.span.start,
                 end: callee.span.end
             }

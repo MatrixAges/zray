@@ -1,0 +1,151 @@
+import appendBinary from "core/expression_table/append/binary"
+import appendProjection from "core/expression_table/append/projection"
+import appendScope from "core/expression_table/append/scope"
+import appendUnary from "core/expression_table/append/unary"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool } from "core/type_table/const"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import contains from "@/zx/analysis/semantic/querying/contains"
+
+import projectField from "../generator/project_field"
+
+import type { IterationFrame } from "@/zx/analysis/analyzer/iteration/model"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    state: Prepared,
+    frame: IterationFrame,
+    gen_sym?: u32,
+    cond_body: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    condition_parameter: u32,
+    condition: u32,
+    gen_step_symbol?: u32
+}
+
+export default function (in: Input): Output {
+    const gen_sym = in.gen_sym
+
+    if (gen_sym.isNull) {
+        return {
+            state: in.state,
+            condition_parameter: in.frame.condition_parameter,
+            condition: in.cond_body,
+            gen_step_symbol: in.frame.gen_step_symbol
+        }
+    }
+
+    const pair_ty = in.frame.gen_wrapper_type
+    const g_ty = in.state.local.symbols.types[gen_sym]
+
+    const need_borrow = contains({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: pair_ty,
+        native_references: false
+    })
+
+    const cond_sym = symbol({
+        state: in.state,
+        name: "$gen_cond_pair",
+        type_id: pair_ty,
+        ownership: need_borrow ? Ownership.Borrowed : Ownership.Copy,
+        span: in.span
+    })
+
+    const p_ref_u = reference(
+        { state: cond_sym.state, symbol: cond_sym.symbol, span: in.span }
+    )
+
+    const p_ref_g = reference(
+        { state: p_ref_u.state, symbol: cond_sym.symbol, span: in.span }
+    )
+
+    const u_proj = appendProjection({
+        table: p_ref_g.state.local.expressions,
+        metadata: {
+            type_id: in.frame.gen_user_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: p_ref_u.value,
+        index: 0,
+        tuple: true
+    })
+
+    const g_proj = appendProjection({
+        table: u_proj.table,
+        metadata: { type_id: g_ty, span_start: in.span.start, span_end: in.span.end },
+        target: p_ref_g.value,
+        index: 1,
+        tuple: true
+    })
+
+    const done_field = projectField({
+        state: { ...p_ref_g.state, local.expressions: g_proj.table },
+        target: g_proj.id,
+        name: "$done",
+        span: in.span
+    })
+
+    const not_done = appendUnary({
+        table: done_field.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: UnaryOperator.Not,
+        operand: done_field.value
+    })
+
+    const user_cond = appendScope({
+        table: not_done.table,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: in.cond_body,
+        symbols: [in.frame.condition_parameter],
+        values: [u_proj.id],
+        borrows: [true]
+    })
+
+    const combined = appendBinary({
+        table: user_cond.table,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: BinaryOperator.LogicalAnd,
+        left: not_done.id,
+        right: user_cond.id
+    })
+
+    const step_sym = symbol({
+        state: { ...done_field.state, local.expressions: combined.table },
+        name: "$gen_state",
+        type_id: g_ty,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    return {
+        state: step_sym.state,
+        condition_parameter: cond_sym.symbol,
+        condition: combined.id,
+        gen_step_symbol: step_sym.symbol
+    }
+}

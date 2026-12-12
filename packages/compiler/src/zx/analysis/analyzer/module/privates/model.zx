@@ -4,15 +4,15 @@ import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { FunctionBinding } from "@/zx/modules/binding/model"
 import type { ModuleInput } from "../../context"
+import type {
+    GeneratorInfo,
+    GeneratorParam
+} from "../../expressions/traversal/generator/model"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
 import type { Body } from "../../statements/traversal/model"
 
-export type ResolvedParam = {
-    name: string,
-    span: Span,
-    type_id: u32
-}
+export type ResolvedParam = GeneratorParam
 
 export type ResolvedSignature = {
     name: string,
@@ -21,7 +21,8 @@ export type ResolvedSignature = {
     params: ResolvedParam[],
     input_type: u32,
     output_type: u32,
-    body: u64
+    body: u64,
+    generator: bool
 }
 
 export type LoopState = {
@@ -29,6 +30,7 @@ export type LoopState = {
     state: Prepared,
     base_functions: Functions,
     signatures: ResolvedSignature[],
+    generators: GeneratorInfo[],
     order: u64[],
     pos: u64,
     constant_scope?: Values,

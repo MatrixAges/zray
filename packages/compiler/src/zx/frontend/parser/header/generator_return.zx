@@ -1,5 +1,9 @@
+import bytes from "std:bytes"
+
+import { Kind } from "../../lexer/token_model"
 import parseType from "../program/private/parse_type"
 import isSeqType from "../types/is_seq"
+import fail from "./fail"
 import { HeaderPhase } from "./model"
 
 import type { State } from "./model"
@@ -9,6 +13,21 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    const token = in.control.token
+    const source = in.expression.prepared.source
+
+    const is_seq_ident =
+        token.kind == Kind.Identifier &&
+        bytes.equals(source.slice(token.span.start, token.span.end), b"Seq")
+
+    if (!is_seq_ident) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "Output"
+        })
+    }
+
     const tokens = in.expression.prepared.lexical.lexed.tokens
 
     const ret = parseType({
@@ -37,15 +56,15 @@ export default function (in: Input): Output {
     }
 
     const valid_seq = isSeqType({
-        source: in.expression.prepared.source,
+        source,
         tree: ret.types.tree,
         id: ret.result
     })
 
     if (!valid_seq) {
         const node = ret.types.tree.nodes[ret.result]
-        const start = in.control.token.span.start
-        const end = node.name.end > start ? node.name.end : in.control.token.span.end
+        const start = token.span.start
+        const end = node.name.end > start ? node.name.end : token.span.end
 
         return {
             expression: next_expr,
@@ -64,6 +83,24 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.control.has_store) {
+        return {
+            expression: next_expr,
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "contract",
+                    start: token.span.start,
+                    end: token.span.end,
+                    message: "generator functions cannot access Store"
+                }
+            }
+        }
+    }
+
     return {
         expression: next_expr,
         body: in.body,
@@ -71,6 +108,7 @@ export default function (in: Input): Output {
         control: {
             ...in.control,
             phase: HeaderPhase.Contract,
+            generator: true,
             generator_return_type: ret.result
         }
     }

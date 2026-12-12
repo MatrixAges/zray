@@ -1,0 +1,196 @@
+import integer from "@/zx/analysis/analyzer/collections/building/integer"
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
+import enterScope from "@/zx/analysis/analyzer/statements/scopes/enter"
+import mark from "@/zx/ir/canonical/refinement/facts/mark"
+
+import { Phase, Action } from "../model"
+import initAcc from "./init_acc"
+import initDone from "./init_done"
+import initEnterBody from "./init_enter_body"
+import { StageKind } from "./model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const frame = in.frames.generators[pos]
+
+    const acc = initAcc({
+        state: in.state,
+        kind: frame.terminal.kind,
+        init_value: frame.terminal.init_value,
+        elem_type: frame.elem_type,
+        span: frame.span
+    })
+
+    if (acc.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state: acc.state
+        }
+    }
+
+    const entered = enterScope({
+        scopes: in.scopes,
+        active_mark: frame.consumer_active_end,
+        facts_mark: mark(acc.state.local.refinement.facts),
+        tree: in.source.blocks,
+        block: frame.gen.body,
+        state_symbol: 0,
+        value_block: false,
+        expected: null
+    })
+
+    const empty_u32: u32[] = []
+
+    const bound_takes = loop({
+        state: acc.state,
+        scopes: entered,
+        take_syms: empty_u32,
+        idx: 0
+    }, {
+        while: cur => cur.idx < frame.stages.length,
+        next: cur => {
+            const st = frame.stages[cur.idx]
+            const t_val = st.take_value
+
+            if (st.kind == StageKind.Take && t_val.isNotNull) {
+                const bound = bindInternal({
+                    scopes: cur.scopes,
+                    local: cur.state.local,
+                    name: {
+                        text: `$take_arg_${cur.idx}`,
+                        start: frame.span.start,
+                        end: frame.span.end
+                    },
+                    value: t_val
+                })
+
+                cur.state.local = bound.local
+                cur.scopes = bound.scopes
+                cur.take_syms = cur.take_syms.push(bound.symbol).value
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const done_init = initDone({
+        state: bound_takes.state,
+        take_symbols: bound_takes.take_syms,
+        span: frame.span
+    })
+
+    const base_names: string[] = ["$acc", "$done"]
+    const base_values: u32[] = [acc.value, done_init.value]
+
+    const fields_start = match frame.has_idx {
+        true => addIdxField({
+            state: done_init.state,
+            names: base_names,
+            values: base_values,
+            start: frame.span.start,
+            end: frame.span.end
+        }),
+        _ => {
+            state: done_init.state,
+            names: base_names,
+            values: base_values
+        }
+    }
+
+    const fields_built = loop({
+        state: fields_start.state,
+        names: fields_start.names,
+        values: fields_start.values,
+        take_pos: 0,
+        idx: 0
+    }, {
+        while: cur => cur.idx < frame.stages.length,
+        next: cur => {
+            const st = frame.stages[cur.idx]
+
+            if (st.kind == StageKind.Take && st.take_value.isNotNull) {
+                const ref = reference({
+                    state: cur.state,
+                    symbol: bound_takes.take_syms[cur.take_pos],
+                    span: frame.span
+                })
+
+                cur.state = ref.state
+                cur.names = cur.names.push(st.field_name).value
+                cur.values = cur.values.push(ref.value).value
+                cur.take_pos += 1
+            } else if (st.kind == StageKind.Enumerate) {
+                const z = integer({
+                    state: cur.state,
+                    value: 0,
+                    span: frame.span
+                })
+
+                cur.state = z.state
+                cur.names = cur.names.push(st.field_name).value
+                cur.values = cur.values.push(z.value).value
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const body = initEnterBody({
+        state: fields_built.state,
+        scopes: bound_takes.scopes,
+        names: fields_built.names,
+        values: fields_built.values,
+        acc_type: acc.acc_type,
+        frame
+    })
+
+    if (body.failed) {
+        return {
+            ...in,
+            state: body.state,
+            scopes: body.scopes
+        }
+    }
+
+    return {
+        ...in,
+        state: body.state,
+        scopes: body.scopes,
+        phase: Phase.ScopeNext,
+        frames.generators: in.frames.generators.with(pos, body.frame),
+        frames.actions: in.frames.actions.push(Action.GenBody).value
+    }
+}
+
+function addIdxField(arg: {
+    state: Prepared,
+    names: string[],
+    values: u32[],
+    start: u64,
+    end: u64
+}): { state: Prepared, names: string[], values: u32[] } {
+    const z = integer({
+        state: arg.state,
+        value: 0,
+        span: {
+            start: arg.start,
+            end: arg.end
+        }
+    })
+
+    return {
+        state: z.state,
+        names: arg.names.push("$idx").value,
+        values: arg.values.push(z.value).value
+    }
+}

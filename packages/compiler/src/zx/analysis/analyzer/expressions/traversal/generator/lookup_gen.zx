@@ -1,0 +1,95 @@
+import lookup from "@/zx/analysis/analyzer/bindings/lookup"
+import find from "@/zx/analysis/analyzer/expressions/calls/find"
+import constant from "@/zx/analysis/constants/lookup"
+
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { Source } from "../../request"
+import type { GeneratorInfo } from "./model"
+
+export type Input = {
+    local: Local,
+    source: Source,
+    imports: FunctionImports,
+    generators: GeneratorInfo[],
+    name: string
+}
+
+export type Output = GeneratorInfo?
+
+export default function (in: Input): Output {
+    const matched = loop({
+        pos: 0,
+        found: false
+    }, {
+        while: cur => !cur.found && cur.pos < in.generators.length,
+        next: cur => {
+            if (in.generators[cur.pos].name == in.name) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur
+    })
+
+    if (!matched.found) {
+        return null
+    }
+
+    if (in.source.constant_values.isNotNull && constant({
+        active: in.local.active,
+        names: in.local.symbols.names,
+        constants: in.source.constant_values,
+        name: in.name
+    }).isNotNull) {
+        return null
+    }
+
+    if (lookup({
+        active: in.local.active,
+        names: in.local.symbols.names,
+        scope_floor: in.local.scope_floor,
+        name: in.name
+    }).isNotNull) {
+        return null
+    }
+
+    if (isCapturedName({
+        active: in.local.active,
+        names: in.local.symbols.names,
+        floor: in.local.scope_floor,
+        name: in.name
+    })) {
+        return null
+    }
+
+    if (find({
+        imports: in.imports,
+        namespace: null,
+        name: in.name
+    }).found) {
+        return null
+    }
+
+    return in.generators[matched.pos]
+}
+
+function isCapturedName(arg: {
+    active: u32[],
+    names: string[],
+    floor: u64,
+    name: string
+}): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: cur => cur.index < arg.floor && !cur.found,
+        next: cur => {
+            cur.found = arg.names[arg.active[cur.index]] == arg.name
+            cur.index += 1
+        },
+        return: cur => cur.found
+    })
+}

@@ -1,0 +1,161 @@
+import { Ownership } from "core/symbol_table/model"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import borrow from "@/zx/analysis/analyzer/statements/scopes/borrow"
+import enterScope from "@/zx/analysis/analyzer/statements/scopes/enter"
+import contains from "@/zx/analysis/semantic/querying/contains"
+import markFacts from "@/zx/ir/canonical/refinement/facts/mark"
+
+import { Phase, Action } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const g_pos = in.frames.generators.length - 1
+    const gframe = in.frames.generators[g_pos]
+    const ya_pos = in.frames.yield_alls.length - 1
+    const ya = in.frames.yield_alls[ya_pos]
+    const callee = ya.callee
+
+    const s_pos = in.scopes.frames.length - 1
+    const s_frame = in.scopes.frames[s_pos]
+    const prev_gen_sym = s_frame.gen_symbol
+
+    if (prev_gen_sym.isNull) {
+        return in
+    }
+
+    const saved_active_end = in.state.local.active.length
+    const prev_scope_floor = in.state.local.scope_floor
+    const prev_lambda_depth = in.state.local.lambda_depth
+    const prev_captures = in.state.local.captures.current
+
+    const gen_param = symbol({
+        state: in.state,
+        name: "$gen_state",
+        type_id: gframe.gen_state_type,
+        ownership: Ownership.Copy,
+        span: ya.span
+    })
+
+    const g_ref = reference({
+        state: gen_param.state,
+        symbol: prev_gen_sym,
+        span: ya.span
+    })
+
+    const entered = enterScope({
+        scopes: in.scopes,
+        active_mark: saved_active_end,
+        facts_mark: markFacts(g_ref.state.local.refinement.facts),
+        tree: in.source.blocks,
+        block: callee.body,
+        state_symbol: gen_param.symbol,
+        value_block: false,
+        expected: null
+    })
+
+    const top_pos = entered.frames.length - 1
+    const top_frame = entered.frames[top_pos]
+
+    const scopes_with_gen = {
+        ...entered,
+        frames: entered.frames.with(top_pos, {
+            ...top_frame,
+            gen_symbol: gen_param.symbol
+        })
+    }
+
+    const bound_params = loop({
+        state: g_ref.state,
+        scopes: scopes_with_gen,
+        idx: 0
+    }, {
+        while: cur => cur.idx < callee.params.length,
+        next: cur => {
+            const p = callee.params[cur.idx]
+            const arg_val = ya.arg_vals[cur.idx]
+
+            const need_borrow = contains({
+                tables: {
+                    base: cur.state.types.context.base,
+                    delta: cur.state.types.delta
+                },
+                id: p.type_id,
+                native_references: false
+            })
+
+            const ownership = need_borrow ? Ownership.Borrowed : Ownership.Copy
+
+            const sym = symbol({
+                state: cur.state,
+                name: p.name,
+                type_id: p.type_id,
+                ownership,
+                span: p.span
+            })
+
+            const b = borrow(sym.state.local.expressions.kinds[arg_val])
+
+            cur.state = {
+                ...sym.state,
+                local.active: sym.state.local.active.push(sym.symbol).value
+            }
+            cur.scopes = {
+                ...cur.scopes,
+                bindings: {
+                    symbols: cur.scopes.bindings.symbols.push(sym.symbol).value,
+                    values: cur.scopes.bindings.values.push(arg_val).value,
+                    borrows: cur.scopes.bindings.borrows.push(b).value
+                }
+            }
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const final_scopes = {
+        ...bound_params.scopes,
+        bindings: {
+            symbols:
+                bound_params.scopes.bindings.symbols.push(gen_param.symbol).value,
+            values:
+                bound_params.scopes.bindings.values.push(g_ref.value).value,
+            borrows: bound_params.scopes.bindings.borrows.push(false).value
+        }
+    }
+
+    const next_ya = {
+        ...ya,
+        prev_scope_floor,
+        prev_lambda_depth,
+        prev_captures,
+        prev_gen_sym
+    }
+
+    const next_gframe = {
+        ...gframe,
+        yield_depth: gframe.yield_depth + 1,
+        active_gens: gframe.active_gens.push(callee).value
+    }
+
+    return {
+        ...in,
+        state: {
+            ...bound_params.state,
+            local.scope_floor: saved_active_end,
+            local.lambda_depth: 0,
+            local.captures.current: null
+        },
+        scopes: final_scopes,
+        phase: Phase.ScopeNext,
+        frames.generators: in.frames.generators.with(g_pos, next_gframe),
+        frames.yield_alls: in.frames.yield_alls.with(ya_pos, next_ya),
+        frames.actions: in.frames.actions.push(Action.GenYieldAllBody).value
+    }
+}

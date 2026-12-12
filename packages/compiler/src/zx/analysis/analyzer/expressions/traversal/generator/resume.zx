@@ -1,0 +1,40 @@
+import { Action } from "../model"
+import genFinish from "./finish"
+import probeResume from "./probe_resume"
+import genArg from "./resume_arg"
+import yieldAll from "./yield_all"
+import yieldAllResume from "./yield_all_resume"
+import genYield from "./yield_step"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    action: Action
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    if (in.action == Action.GenArg) {
+        return genArg(in.work)
+    }
+
+    if (in.action == Action.GenProbe) {
+        return probeResume(in.work)
+    }
+
+    if (in.action == Action.GenBody) {
+        return genFinish(in.work)
+    }
+
+    if (in.action == Action.GenYieldAllArg) {
+        return yieldAll(in.work)
+    }
+
+    if (in.action == Action.GenYieldAllBody) {
+        return yieldAllResume(in.work)
+    }
+
+    return genYield(in.work)
+}

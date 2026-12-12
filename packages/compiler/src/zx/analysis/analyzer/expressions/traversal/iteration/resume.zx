@@ -1,12 +1,13 @@
 import gather from "@/zx/analysis/analyzer/captures/gather"
 import callback from "@/zx/analysis/analyzer/iteration/callback"
-import environment from "@/zx/analysis/analyzer/iteration/environment"
-import finish from "@/zx/analysis/analyzer/iteration/finish"
 import leave from "@/zx/analysis/analyzer/iteration/leave"
 
 import { Phase, Action } from "../model"
+import genCond from "./gen_cond"
+import genFinishIter from "./gen_finish_iter"
 import start from "./start"
 
+import type { GeneratorFrame } from "../generator/model"
 import type { Work } from "../model"
 
 export type Input = {
@@ -53,18 +54,46 @@ export default function (in: Input): Output {
     }
 
     if (in.action == Action.IterationCondition) {
-        const entered = callback({
+        const s_gen = match (frame.gen_wrapped && !work.scopes.frames.isEmpty) {
+            true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
+            _ => null,
+        }
+
+        const span = work.source.tree.nodes[frame.node].span
+
+        const cond_res = genCond({
             state,
+            frame,
+            gen_sym: s_gen,
+            cond_body: body.value,
+            span
+        })
+
+        const step_input_type = match frame.gen_wrapped {
+            true => frame.gen_user_type,
+            _ => cond_res.state.local.expressions.types[frame.initial],
+        }
+
+        const entered = callback({
+            state: cond_res.state,
             source: work.source,
             node: frame.step_node,
-            type_id: state.local.expressions.types[frame.initial],
+            type_id: step_input_type,
             updating: true
+        })
+
+        const generators = pushLoopCapture({
+            generators: work.frames.generators,
+            gen_wrapped: frame.gen_wrapped,
+            capture_frame: entered.context.capture_frame
         })
 
         const iterations = work.frames.iterations.with(position, {
             ...frame,
-            condition: body.value,
+            condition_parameter: cond_res.condition_parameter,
+            condition: cond_res.condition,
             condition_captures: captures,
+            gen_step_symbol: cond_res.gen_step_symbol,
             parameter: entered.parameter,
             context: entered.context
         })
@@ -75,17 +104,31 @@ export default function (in: Input): Output {
             node: entered.body,
             expected: null,
             phase: Phase.StateBlock,
+            frames.generators: generators,
             frames.iterations: iterations,
             frames.actions: work.frames.actions.push(Action.IterationStep).value
         }
     }
 
+    const generators_after = popLoopCapture({
+        generators: work.frames.generators,
+        should_pop:
+            in.action == Action.IterationStep &&
+            frame.gen_wrapped &&
+            frame.context.capture_frame.isNotNull
+    })
+
     if (in.action == Action.IterationStep && frame.result_node.isNotNull) {
+        const ret_input_type = match frame.gen_wrapped {
+            true => frame.gen_user_type,
+            _ => state.local.expressions.types[frame.initial],
+        }
+
         const entered = callback({
             state,
             source: work.source,
             node: frame.result_node,
-            type_id: state.local.expressions.types[frame.initial],
+            type_id: ret_input_type,
             updating: false
         })
 
@@ -95,6 +138,7 @@ export default function (in: Input): Output {
             node: entered.body,
             expected: frame.expected,
             phase: Phase.Evaluate,
+            frames.generators: generators_after,
             frames.iterations: work.frames.iterations.with(position, {
                 ...frame,
                 step_body: body.value,
@@ -106,48 +150,54 @@ export default function (in: Input): Output {
         }
     }
 
-    const span = work.source.tree.nodes[frame.node].span
-
-    const prepared = environment({
+    return genFinishIter({
+        work,
         state,
-        frame: {
-            ...frame,
-            step_captures: match {
-                in.action == Action.IterationStep => captures,
-                _ => frame.step_captures
-            }
-        },
-        body: in.action == Action.IterationReturn ? frame.step_body : body.value,
-        projection:
-            match {
-                in.action == Action.IterationReturn && frame.result_parameter.isNotNull =>
-                    {
-                        parameter: frame.result_parameter,
-                        body: body.value
-                    },
-                _ => null
-            },
+        frame,
+        action: in.action,
+        body_value: body.value,
         captures,
-        span
+        generators: generators_after
     })
+}
 
-    const result = finish({
-        local: prepared.state.local,
-        frame: prepared.frame,
-        body: prepared.body,
-        projection: prepared.projection,
-        start: span.start,
-        end: span.end
-    })
+function pushLoopCapture(arg: {
+    generators: GeneratorFrame[],
+    gen_wrapped: bool,
+    capture_frame?: u32
+}): GeneratorFrame[] {
+    const skip = !arg.gen_wrapped || arg.generators.isEmpty
 
-    return {
-        ...work,
-        state: {
-            ...prepared.state,
-            local: result.local
-        },
-        value: result.value,
-        phase: Phase.Complete,
-        frames.iterations: work.frames.iterations.pop().value
+    if (skip || arg.capture_frame.isNull) {
+        return arg.generators
     }
+
+    const pos = arg.generators.length - 1
+    const g = arg.generators[pos]
+
+    return arg.generators.with(pos, {
+        ...g,
+        loop_frames: g.loop_frames.push(arg.capture_frame).value
+    })
+}
+
+function popLoopCapture(arg: {
+    generators: GeneratorFrame[],
+    should_pop: bool
+}): GeneratorFrame[] {
+    if (!arg.should_pop || arg.generators.isEmpty) {
+        return arg.generators
+    }
+
+    const pos = arg.generators.length - 1
+    const g = arg.generators[pos]
+
+    if (g.loop_frames.isEmpty) {
+        return arg.generators
+    }
+
+    return arg.generators.with(pos, {
+        ...g,
+        loop_frames: g.loop_frames.pop().value
+    })
 }

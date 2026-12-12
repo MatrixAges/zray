@@ -1,0 +1,186 @@
+import appendBinary from "core/expression_table/append/binary"
+import appendScope from "core/expression_table/append/scope"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+
+import integer from "@/zx/analysis/analyzer/collections/building/integer"
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+
+import { StageKind } from "./model"
+import projectField from "./project_field"
+import updateState from "./update_state"
+import wrapEnumerate from "./yield_wrap_enumerate"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Result } from "../../model"
+import type { StageWrapper } from "./model"
+
+export type Input = {
+    state: Prepared,
+    wrapper: StageWrapper,
+    in_sym: u32,
+    out_sym: u32,
+    acc_expr: u32,
+    gen_sym: u32,
+    gen_state_type: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    if (in.wrapper.kind != StageKind.Take) {
+        return wrapEnumerate(in)
+    }
+
+    const w = in.wrapper
+
+    const s_sym = symbol({
+        state: in.state,
+        name: "$take_step",
+        type_id: in.gen_state_type,
+        ownership: Ownership.Copy,
+        span: w.span
+    })
+
+    const g_ref = reference({
+        state: s_sym.state,
+        symbol: in.gen_sym,
+        span: w.span
+    })
+
+    const rem_val = projectField({
+        state: g_ref.state,
+        target: g_ref.value,
+        name: w.take_field,
+        span: w.span
+    })
+
+    const one = integer({
+        state: rem_val.state,
+        value: 1,
+        span: w.span
+    })
+
+    const next_rem = appendBinary({
+        table: one.state.local.expressions,
+        metadata: {
+            type_id: scalar_u64,
+            span_start: w.span.start,
+            span_end: w.span.end
+        },
+        operator: BinaryOperator.Subtract,
+        left: rem_val.value,
+        right: one.value
+    })
+
+    const next_rem_sym = symbol({
+        state: {
+            ...one.state,
+            local.expressions: next_rem.table
+        },
+        name: "$take_next",
+        type_id: scalar_u64,
+        ownership: Ownership.Copy,
+        span: w.span
+    })
+
+    const rem_r1 = reference({
+        state: next_rem_sym.state,
+        symbol: next_rem_sym.symbol,
+        span: w.span
+    })
+
+    const rem_r2 = reference({
+        state: rem_r1.state,
+        symbol: next_rem_sym.symbol,
+        span: w.span
+    })
+
+    const zero = integer({
+        state: rem_r2.state,
+        value: 0,
+        span: w.span
+    })
+
+    const hit_zero = appendBinary({
+        table: zero.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: w.span.start,
+            span_end: w.span.end
+        },
+        operator: BinaryOperator.Equal,
+        left: rem_r2.value,
+        right: zero.value
+    })
+
+    const s_ref_done = reference({
+        state: {
+            ...zero.state,
+            local.expressions: hit_zero.table
+        },
+        symbol: s_sym.symbol,
+        span: w.span
+    })
+
+    const prev_done = projectField({
+        state: s_ref_done.state,
+        target: s_ref_done.value,
+        name: "$done",
+        span: w.span
+    })
+
+    const done_or = appendBinary({
+        table: prev_done.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: w.span.start,
+            span_end: w.span.end
+        },
+        operator: BinaryOperator.LogicalOr,
+        left: prev_done.value,
+        right: hit_zero.id
+    })
+
+    const s_ref_upd = reference({
+        state: {
+            ...prev_done.state,
+            local.expressions: done_or.table
+        },
+        symbol: s_sym.symbol,
+        span: w.span
+    })
+
+    const upd = updateState({
+        state: s_ref_upd.state,
+        target: s_ref_upd.value,
+        updates: [
+            { name: w.take_field, value: rem_r1.value },
+            { name: "$done", value: done_or.id }
+        ],
+        span: w.span
+    })
+
+    const scoped = appendScope({
+        table: upd.state.local.expressions,
+        metadata: {
+            type_id: in.gen_state_type,
+            span_start: w.span.start,
+            span_end: w.span.end
+        },
+        result: upd.value,
+        symbols: [s_sym.symbol, next_rem_sym.symbol],
+        values: [in.acc_expr, next_rem.id],
+        borrows: [false, false]
+    })
+
+    return {
+        state: {
+            ...upd.state,
+            local.expressions: scoped.table
+        },
+        value: scoped.id
+    }
+}

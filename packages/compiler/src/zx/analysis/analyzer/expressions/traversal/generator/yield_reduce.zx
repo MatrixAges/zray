@@ -1,0 +1,227 @@
+import appendBinary from "core/expression_table/append/binary"
+import appendConditional from "core/expression_table/append/conditional"
+import appendEmpty from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import appendScope from "core/expression_table/append/scope"
+import appendValue from "core/expression_table/append/value"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool } from "core/type_table/const"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+
+import bindCbScope from "./bind_cb_scope"
+import projectField from "./project_field"
+import updateState from "./update_state"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+import type { GeneratorFrame, YieldWork } from "./model"
+
+export type Input = {
+    state: Prepared,
+    frame: GeneratorFrame,
+    ywork: YieldWork,
+    cur_sym: u32,
+    gen_sym: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const g_ref = reference({
+        state: in.state,
+        symbol: in.gen_sym,
+        span: in.span
+    })
+
+    const acc_in = projectField({
+        state: g_ref.state,
+        target: g_ref.value,
+        name: "$acc",
+        span: in.span
+    })
+
+    if (in.frame.terminal.seeded) {
+        const c_ref = reference({
+            state: acc_in.state,
+            symbol: in.cur_sym,
+            span: in.span
+        })
+
+        const scoped = bindCbScope({
+            state: c_ref.state,
+            body: in.ywork.term_body,
+            params: in.ywork.term_params,
+            param_vals: [acc_in.value, c_ref.value],
+            cap_targets: in.ywork.term_cap_targets,
+            cap_values: in.ywork.term_cap_values,
+            cap_borrows: in.ywork.term_cap_borrows,
+            span: in.span
+        })
+
+        const g_ref2 = reference({
+            state: scoped.state,
+            symbol: in.gen_sym,
+            span: in.span
+        })
+
+        return updateState({
+            state: g_ref2.state,
+            target: g_ref2.value,
+            updates: [{ name: "$acc", value: scoped.value }],
+            span: in.span
+        })
+    }
+
+    const opt_sym = symbol({
+        state: acc_in.state,
+        name: "$opt_acc",
+        type_id: in.frame.acc_type,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    const opt_chk = reference({
+        state: opt_sym.state,
+        symbol: opt_sym.symbol,
+        span: in.span
+    })
+
+    const empty_opt = appendEmpty({
+        table: opt_chk.state.local.expressions,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        optional: true
+    })
+
+    const is_null = appendBinary({
+        table: empty_opt.table,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: BinaryOperator.Equal,
+        left: opt_chk.value,
+        right: empty_opt.id
+    })
+
+    const c_first = reference({
+        state: {
+            ...opt_chk.state,
+            local.expressions: is_null.table
+        },
+        symbol: in.cur_sym,
+        span: in.span
+    })
+
+    const first_some = appendValue({
+        table: c_first.state.local.expressions,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Some,
+        value: c_first.value
+    })
+
+    const opt_val_ref = reference({
+        state: {
+            ...c_first.state,
+            local.expressions: first_some.table
+        },
+        symbol: opt_sym.symbol,
+        span: in.span
+    })
+
+    const unwrapped = appendValue({
+        table: opt_val_ref.state.local.expressions,
+        metadata: {
+            type_id: in.ywork.cur_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.OptionalValue,
+        value: opt_val_ref.value
+    })
+
+    const c_second = reference({
+        state: {
+            ...opt_val_ref.state,
+            local.expressions: unwrapped.table
+        },
+        symbol: in.cur_sym,
+        span: in.span
+    })
+
+    const scoped = bindCbScope({
+        state: c_second.state,
+        body: in.ywork.term_body,
+        params: in.ywork.term_params,
+        param_vals: [unwrapped.id, c_second.value],
+        cap_targets: in.ywork.term_cap_targets,
+        cap_values: in.ywork.term_cap_values,
+        cap_borrows: in.ywork.term_cap_borrows,
+        span: in.span
+    })
+
+    const next_some = appendValue({
+        table: scoped.state.local.expressions,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        kind: ValueKind.Some,
+        value: scoped.value
+    })
+
+    const branched = appendConditional({
+        table: next_some.table,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        condition: is_null.id,
+        yes: first_some.id,
+        no: next_some.id
+    })
+
+    const wrapped_opt = appendScope({
+        table: branched.table,
+        metadata: {
+            type_id: in.frame.acc_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        result: branched.id,
+        symbols: [opt_sym.symbol],
+        values: [acc_in.value],
+        borrows: [false]
+    })
+
+    const g_ref2 = reference({
+        state: {
+            ...scoped.state,
+            local.expressions: wrapped_opt.table
+        },
+        symbol: in.gen_sym,
+        span: in.span
+    })
+
+    return updateState({
+        state: g_ref2.state,
+        target: g_ref2.value,
+        updates: [{ name: "$acc", value: wrapped_opt.id }],
+        span: in.span
+    })
+}

@@ -1,0 +1,22 @@
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { SavedScope } from "./model"
+
+export type Input = {
+    local: Local,
+    saved: SavedScope,
+    end: u64
+}
+
+export type Output = Local
+
+export default function (in: Input): Output {
+    const tail = in.saved.active_tail
+
+    return {
+        ...in.local,
+        active: in.local.active.slice(0, in.end).concat(tail).value,
+        scope_floor: in.saved.scope_floor,
+        lambda_depth: in.saved.lambda_depth,
+        captures.current: in.saved.captures
+    }
+}

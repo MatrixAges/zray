@@ -1,0 +1,184 @@
+import { NameKind } from "@/zx/analysis/analyzer/source/model"
+import readName from "@/zx/analysis/analyzer/source/name"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { Phase, Action } from "../model"
+import lookupGen from "./lookup_gen"
+import yieldAllEnterBody from "./yield_all_enter_body"
+
+import type { Work } from "../model"
+import type { GeneratorInfo, YieldAllFrame } from "./model"
+
+export type Input = {
+    work: Work,
+    node: u64,
+    start: u64,
+    end: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const expr = work.source.tree.nodes[in.node]
+
+    const is_ident_call =
+        expr.kind == ExprKind.Call &&
+        work.source.tree.nodes[expr.first].kind == ExprKind.Identifier
+
+    if (!is_ident_call) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "yield ... requires a direct call to a generator function",
+                start: in.start,
+                end: in.end
+            }
+        }
+    }
+
+    const name = readName({
+        source: work.source,
+        kind: NameKind.Expression,
+        index: expr.first
+    })
+
+    const callee = lookupGen({
+        local: work.state.local,
+        source: work.source,
+        imports: work.imports,
+        generators: work.generators,
+        name: name.text
+    })
+
+    if (callee.isNull) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "name",
+                message: "yield ... requires a generator function",
+                start: name.start,
+                end: name.end
+            }
+        }
+    }
+
+    const g_pos = work.frames.generators.length - 1
+    const gframe = work.frames.generators[g_pos]
+    const active_gen = gframe.active_gens[gframe.active_gens.length - 1]
+
+    if (callee.element_type != active_gen.element_type) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "yield ... element type does not match enclosing generator",
+                start: in.start,
+                end: in.end
+            }
+        }
+    }
+
+    if (expr.count != callee.params.length) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "wrong number of arguments",
+                start: expr.span.start,
+                end: expr.span.end
+            }
+        }
+    }
+
+    if (isActiveGenerator(gframe.active_gens, callee.name)) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "contract",
+                message: "recursive generator call is not allowed",
+                start: in.start,
+                end: in.end
+            }
+        }
+    }
+
+    if (gframe.yield_depth >= 16) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "contract",
+                message: "yield ... nesting depth exceeds limit (16)",
+                start: in.start,
+                end: in.end
+            }
+        }
+    }
+
+    const empty_u64: u64[] = []
+    const empty_u32: u32[] = []
+
+    const arg_nodes = loop({
+        idx: 0,
+        nodes: empty_u64
+    }, {
+        while: cur => cur.idx < expr.count,
+        next: cur => {
+            cur.nodes = cur.nodes.push(
+                work.source.tree.extra_data[expr.head + cur.idx]
+            ).value
+            cur.idx += 1
+        },
+        return: cur => cur.nodes
+    })
+
+    const ya: YieldAllFrame = {
+        callee,
+        arg_nodes,
+        arg_vals: empty_u32,
+        arg_idx: 0,
+        span: {
+            start: in.start,
+            end: in.end
+        },
+        prev_scope_floor: work.state.local.scope_floor,
+        prev_lambda_depth: work.state.local.lambda_depth,
+        prev_captures: work.state.local.captures.current,
+        prev_gen_sym: 0
+    }
+
+    const next_work: Work = {
+        ...work,
+        frames.yield_alls: work.frames.yield_alls.push(ya).value
+    }
+
+    if (arg_nodes.isEmpty) {
+        return yieldAllEnterBody(next_work)
+    }
+
+    return {
+        ...next_work,
+        node: arg_nodes[0],
+        expected: callee.params[0].type_id,
+        phase: Phase.Evaluate,
+        frames.actions: next_work.frames.actions.push(Action.GenYieldAllArg).value
+    }
+}
+
+function isActiveGenerator(gens: GeneratorInfo[], target: string): bool {
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: cur => cur.idx < gens.length && !cur.found,
+        next: cur => {
+            if (gens[cur.idx].name == target) {
+                cur.found = true
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.found
+    })
+}

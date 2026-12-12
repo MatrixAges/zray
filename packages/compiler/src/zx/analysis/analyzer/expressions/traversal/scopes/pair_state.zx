@@ -1,0 +1,46 @@
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import tuple from "@/zx/analysis/analyzer/collections/building/tuple"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Frame } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    state: Prepared,
+    frame: Frame,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const u_ref = reference({
+        state: in.state,
+        symbol: in.frame.state_symbol,
+        span: in.span
+    })
+
+    const gen_sym = in.frame.gen_symbol
+
+    if (gen_sym.isNull || gen_sym == in.frame.state_symbol) {
+        return u_ref
+    }
+
+    const g_ref = reference({
+        state: u_ref.state,
+        symbol: gen_sym,
+        span: in.span
+    })
+
+    return tuple({
+        state: g_ref.state,
+        values: [
+            u_ref.value,
+            g_ref.value
+        ],
+        span: in.span
+    })
+}

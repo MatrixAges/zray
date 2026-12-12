@@ -126,16 +126,31 @@ export default function (in: Input): Output {
         }
     }
 
-    const async_gen = match {
+    const async_fn = match {
         token.word != Keyword.Export => false,
-        index + 4 >= tokens.length => false,
+        index + 2 >= tokens.length => false,
         tokens[index + 1].word != Keyword.Default => false,
-        tokens[index + 2].word != Keyword.Async => false,
-        tokens[index + 3].word != Keyword.Function => false,
-        _ => tokens[index + 4].symbol == Symbol.Star
+        _ => tokens[index + 2].word == Keyword.Async
     }
 
-    if (async_gen) {
+    if (async_fn) {
+        const has_fn =
+            index + 3 < tokens.length && tokens[index + 3].word == Keyword.Function
+
+        const has_star =
+            has_fn && index + 4 < tokens.length && tokens[index + 4].symbol == Symbol.Star
+
+        const end = match {
+            has_star => tokens[index + 4].span.end,
+            has_fn => tokens[index + 3].span.end,
+            _ => tokens[index + 2].span.end
+        }
+
+        const message = match has_star {
+            true => "async generators are not supported; function* is not supported",
+            _ => "async functions are not supported"
+        }
+
         return {
             index: index + 2,
             start: token.span.start,
@@ -145,8 +160,8 @@ export default function (in: Input): Output {
             diagnostic: {
                 code: "contract",
                 start: tokens[index + 2].span.start,
-                end: tokens[index + 4].span.end,
-                message: "async generators are not supported"
+                end,
+                message
             }
         }
     }
@@ -192,15 +207,32 @@ export default function (in: Input): Output {
     }
 
     const after_fn = index + 3
-    const generator = after_fn < tokens.length && tokens[after_fn].symbol == Symbol.Star
-    const slot = generator ? after_fn + 1 : after_fn
+
+    if (after_fn < tokens.length && tokens[after_fn].symbol == Symbol.Star) {
+        return {
+            index: after_fn,
+            start: token.span.start,
+            generator: false,
+            present: false,
+            name: null,
+            diagnostic: {
+                code: "contract",
+                start: function_token.span.start,
+                end: tokens[after_fn].span.end,
+                message:
+                    "function* is not supported; declare a generator with plain function and return type Seq<T>"
+            }
+        }
+    }
+
+    const slot = after_fn
     const named = slot < tokens.length && tokens[slot].kind == Kind.Identifier
     const name: Span? = named ? tokens[slot].span : null
 
     return {
         index: named ? slot + 1 : slot,
         start: token.span.start,
-        generator,
+        generator: false,
         present: true,
         name,
         diagnostic

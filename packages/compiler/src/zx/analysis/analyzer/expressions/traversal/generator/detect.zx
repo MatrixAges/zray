@@ -1,0 +1,188 @@
+import { NameKind } from "@/zx/analysis/analyzer/source/model"
+import readName from "@/zx/analysis/analyzer/source/name"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { Phase, Action } from "../model"
+import lookupGen from "./lookup_gen"
+import { TerminalKind } from "./model"
+import parseChain from "./parse_chain"
+import probeStages from "./probe_stages"
+
+import type { Source } from "../../request"
+import type { Work } from "../model"
+import type { GeneratorFrame } from "./model"
+
+export type Input = Work
+
+export type Output = {
+    handled: bool,
+    work: Work
+}
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+    const callee = in.source.tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return { handled: false, work: in }
+    }
+
+    const term_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const term_kind = terminalKindFor(term_name.text)
+
+    if (term_kind.isNull) {
+        return { handled: false, work: in }
+    }
+
+    const empty_u64: u64[] = []
+
+    const peeled = loop({
+        cur: callee.first,
+        stages: empty_u64
+    }, {
+        while: state => isMethodCallNode(in.source, state.cur),
+        next: state => {
+            const n = in.source.tree.nodes[state.cur]
+            const c = in.source.tree.nodes[n.first]
+
+            state.stages = state.stages.push(state.cur).value
+            state.cur = c.first
+        },
+        return: state => state
+    })
+
+    const root_node = in.source.tree.nodes[peeled.cur]
+
+    const root_callee = match (root_node.kind == ExprKind.Call) {
+        true => in.source.tree.nodes[root_node.first],
+        _ => root_node
+    }
+
+    if (root_node.kind != ExprKind.Call || root_callee.kind != ExprKind.Identifier) {
+        return { handled: false, work: in }
+    }
+
+    const root_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: root_node.first
+    })
+
+    const matched = lookupGen({
+        local: in.state.local,
+        source: in.source,
+        imports: in.imports,
+        generators: in.generators,
+        name: root_name.text
+    })
+
+    if (matched.isNull) {
+        return { handled: false, work: in }
+    }
+
+    const gen = matched
+
+    const chain = parseChain({
+        source: in.source,
+        raw: {
+            stage_nodes: peeled.stages,
+            root_node: peeled.cur
+        },
+        term_node: in.node,
+        term_kind,
+        gen
+    })
+
+    if (chain.diagnostic.message.isNotEmpty) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state.diagnostic: chain.diagnostic
+            }
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const frame: GeneratorFrame = {
+        gen,
+        call_node: in.node,
+        span: node.span,
+        args: empty_u32,
+        stages: chain.stages,
+        terminal: chain.terminal,
+        pending: chain.pending,
+        pending_index: 0,
+        probe_idx: 0,
+        probe_mark: null,
+        probe_saved_consumer: null,
+        acc_type: 0,
+        elem_type: gen.element_type,
+        gen_state_type: 0,
+        has_idx: term_kind == TerminalKind.FindIndex,
+        consumer_active_end: in.state.local.active.length,
+        consumer_floor: in.state.local.scope_floor,
+        consumer_depth: in.state.local.lambda_depth,
+        consumer_captures: in.state.local.captures.current,
+        entry_symbol_count: 0,
+        gen_scope_floor: 0,
+        in_consumer: true,
+        yield_depth: 0,
+        active_gens: [gen],
+        node_start: in.state.local.expressions.kinds.length,
+        loop_frames: empty_u32
+    }
+
+    const work: Work = {
+        ...in,
+        frames.generators: in.frames.generators.push(frame).value
+    }
+
+    if (chain.pending.isEmpty) {
+        return {
+            handled: true,
+            work: probeStages(work)
+        }
+    }
+
+    const first = chain.pending[0]
+
+    return {
+        handled: true,
+        work: {
+            ...work,
+            node: first.node,
+            expected: first.expected,
+            phase: Phase.Evaluate,
+            frames.actions: work.frames.actions.push(Action.GenArg).value
+        }
+    }
+}
+
+function terminalKindFor(name: string): TerminalKind? {
+    return match name {
+        "reduce" => TerminalKind.Reduce,
+        "every" => TerminalKind.Every,
+        "some" => TerminalKind.Some,
+        "find" => TerminalKind.Find,
+        "findIndex" => TerminalKind.FindIndex,
+        "collect" => TerminalKind.Collect,
+        _ => null,
+    }
+}
+
+function isMethodCallNode(source: Source, id: u64): bool {
+    const n = source.tree.nodes[id]
+
+    if (n.kind != ExprKind.Call) {
+        return false
+    }
+
+    return source.tree.nodes[n.first].kind == ExprKind.Field
+}

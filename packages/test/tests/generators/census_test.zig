@@ -378,4 +378,5 @@ test "generator G0: G2 incremental-machine detects enum phase push loops and exc
 
 comptime {
     _ = @import("syntax_test.zig");
+    _ = @import("fusion_test.zig");
 }

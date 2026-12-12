@@ -1,9 +1,13 @@
 import { scalar_bool } from "core/type_table/const"
 
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import tuple from "@/zx/analysis/analyzer/collections/building/tuple"
 import callback from "@/zx/analysis/analyzer/iteration/callback"
 
 import { Phase, Action } from "../model"
 
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Work } from "../model"
 
 export type Input = {
@@ -32,13 +36,28 @@ export default function (in: Input): Output {
         }
     }
 
+    const s_gen = match (current.gen_wrapped && !work.scopes.frames.isEmpty) {
+        true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
+        _ => null,
+    }
+
+    const wrapped = wrapInitial({
+        state: work.state,
+        value: work.value,
+        gen_sym: s_gen,
+        span: work.source.tree.nodes[current.node].span
+    })
+
     const frame = {
         ...current,
-        initial: work.value
+        initial: wrapped.initial,
+        gen_wrapped: current.gen_wrapped && s_gen.isNotNull,
+        gen_wrapper_type: wrapped.wrapper_type,
+        gen_user_type: type_id
     }
 
     const entered = callback({
-        state: work.state,
+        state: wrapped.state,
         source: work.source,
         node: frame.condition_node,
         type_id,
@@ -59,5 +78,38 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames.iterations: iterations,
         frames.actions: work.frames.actions.push(Action.IterationCondition).value
+    }
+}
+
+function wrapInitial(arg: {
+    state: Prepared,
+    value: u32,
+    gen_sym?: u32,
+    span: Span
+}): { state: Prepared, initial: u32, wrapper_type: u32 } {
+    if (arg.gen_sym.isNull) {
+        return {
+            state: arg.state,
+            initial: arg.value,
+            wrapper_type: 0
+        }
+    }
+
+    const g_ref = reference({
+        state: arg.state,
+        symbol: arg.gen_sym,
+        span: arg.span
+    })
+
+    const p = tuple({
+        state: g_ref.state,
+        values: [arg.value, g_ref.value],
+        span: arg.span
+    })
+
+    return {
+        state: p.state,
+        initial: p.value,
+        wrapper_type: p.state.local.expressions.types[p.value]
     }
 }

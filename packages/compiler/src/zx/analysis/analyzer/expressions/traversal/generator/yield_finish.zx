@@ -1,0 +1,210 @@
+import appendConditional from "core/expression_table/append/conditional"
+import appendScope from "core/expression_table/append/scope"
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool } from "core/type_table/const"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
+import borrow from "@/zx/analysis/analyzer/statements/scopes/borrow"
+
+import { Phase } from "../model"
+import projectField from "./project_field"
+import yieldFwdSyms from "./yield_fwd_syms"
+import yieldTerminal from "./yield_terminal"
+import wrapStage from "./yield_wrap_stage"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const g_pos = in.frames.generators.length - 1
+    const gframe = in.frames.generators[g_pos]
+    const ywork = in.frames.yields[in.frames.yields.length - 1]
+    const active_gen = gframe.active_gens[gframe.active_gens.length - 1]
+
+    if (in.state.local.expressions.kinds.length - gframe.node_start > 4096) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "unsupported",
+                message: "generator fusion expansion exceeds limit (4096)",
+                start: ywork.span.start,
+                end: ywork.span.end
+            },
+            frames.yields: in.frames.yields.pop().value
+        }
+    }
+
+    const s_pos = in.scopes.frames.length - 1
+    const s_frame = in.scopes.frames[s_pos]
+    const gen_sym = s_frame.gen_symbol
+
+    if (gen_sym.isNull) {
+        return in
+    }
+
+    const v0 = symbol({
+        state: in.state,
+        name: "$gen_v0",
+        type_id: active_gen.element_type,
+        ownership: Ownership.Copy,
+        span: ywork.span
+    })
+
+    const fwd = yieldFwdSyms({
+        state: v0.state,
+        v0_sym: v0.symbol,
+        wrappers: ywork.wrappers
+    })
+
+    const term = yieldTerminal({
+        state: fwd.state,
+        frame: gframe,
+        ywork,
+        cur_sym: fwd.cur_sym,
+        gen_sym,
+        span: ywork.span
+    })
+
+    if (term.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            state: term.state,
+            frames.yields: in.frames.yields.pop().value
+        }
+    }
+
+    const back = loop({
+        state: term.state,
+        acc_expr: term.value,
+        rem: ywork.wrappers.length
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const idx = cur.rem - 1
+
+            const wrapped = wrapStage({
+                state: cur.state,
+                wrapper: ywork.wrappers[idx],
+                pair: fwd.pairs[idx],
+                acc_expr: cur.acc_expr,
+                gen_sym,
+                gen_state_type: gframe.gen_state_type
+            })
+
+            cur.state = wrapped.state
+            cur.acc_expr = wrapped.value
+            cur.rem = idx
+        },
+        return: cur => cur
+    })
+
+    const v0_scoped = appendScope({
+        table: back.state.local.expressions,
+        metadata: {
+            type_id: gframe.gen_state_type,
+            span_start: ywork.span.start,
+            span_end: ywork.span.end
+        },
+        result: back.acc_expr,
+        symbols: [v0.symbol],
+        values: [ywork.producer_val],
+        borrows: [borrow(back.state.local.expressions.kinds[ywork.producer_val])]
+    })
+
+    const g_done_ref = reference({
+        state: {
+            ...back.state,
+            local.expressions: v0_scoped.table
+        },
+        symbol: gen_sym,
+        span: ywork.span
+    })
+
+    const done_field = projectField({
+        state: g_done_ref.state,
+        target: g_done_ref.value,
+        name: "$done",
+        span: ywork.span
+    })
+
+    const not_done = appendUnary({
+        table: done_field.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: ywork.span.start,
+            span_end: ywork.span.end
+        },
+        operator: UnaryOperator.Not,
+        operand: done_field.value
+    })
+
+    const g_skip_ref = reference({
+        state: {
+            ...done_field.state,
+            local.expressions: not_done.table
+        },
+        symbol: gen_sym,
+        span: ywork.span
+    })
+
+    const guarded = appendConditional({
+        table: g_skip_ref.state.local.expressions,
+        metadata: {
+            type_id: gframe.gen_state_type,
+            span_start: ywork.span.start,
+            span_end: ywork.span.end
+        },
+        condition: not_done.id,
+        yes: v0_scoped.id,
+        no: g_skip_ref.value
+    })
+
+    const state_with_cond: Prepared = {
+        ...g_skip_ref.state,
+        local.expressions: guarded.table
+    }
+
+    const bound = bindInternal({
+        scopes: in.scopes,
+        local: state_with_cond.local,
+        name: {
+            text: state_with_cond.local.symbols.names[gen_sym],
+            start: ywork.span.start,
+            end: ywork.span.end
+        },
+        value: guarded.id
+    })
+
+    const next_state_sym = match (s_frame.state_symbol == gen_sym) {
+        true => bound.symbol,
+        _ => s_frame.state_symbol
+    }
+
+    const updated_frames = bound.scopes.frames.with(s_pos, {
+        ...s_frame,
+        state_symbol: next_state_sym,
+        gen_symbol: bound.symbol
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state_with_cond,
+            local: bound.local
+        },
+        scopes: {
+            ...bound.scopes,
+            frames: updated_frames
+        },
+        phase: Phase.ScopeNext,
+        frames.yields: in.frames.yields.pop().value
+    }
+}

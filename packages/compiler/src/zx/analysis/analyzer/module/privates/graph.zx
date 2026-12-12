@@ -193,23 +193,38 @@ export default function (in: Input): Output {
     })
 
     if (topo.order.length < count) {
-        const cycle_idx = loop({
-            idx: 0
+        const cycle = loop({
+            idx: 0,
+            first: count,
+            has_generator: false
         }, {
-            while: s => s.idx < count && topo.deg[s.idx].isZero,
+            while: s => s.idx < count,
             next: s => {
+                if (topo.deg[s.idx].isNotZero) {
+                    if (s.first == count) {
+                        s.first = s.idx
+                    }
+
+                    if (signatures[s.idx].generator) {
+                        s.has_generator = true
+                    }
+                }
+
                 s.idx += 1
             },
-            return: s => s.idx
+            return: s => s
         })
 
-        const span = signatures[cycle_idx].name_span
+        const span = signatures[cycle.first].name_span
 
         return {
             order: empty_u64s,
             diagnostic: {
                 code: "contract",
-                message: "private function call cycle",
+                message: match cycle.has_generator {
+                    true => "generator functions cannot be recursive",
+                    _ => "private function call cycle"
+                },
                 start: span.start,
                 end: span.end
             }

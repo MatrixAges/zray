@@ -33,7 +33,9 @@ export default function (in: Input): Output {
 
     const idx = loop_state.order[loop_state.pos]
     const sig = loop_state.signatures[idx]
-    const fn_id = integers.narrow(loop_state.base_count + loop_state.pos)
+
+    const fn_id =
+        integers.narrow(loop_state.base_count + loop_state.privates.files.length)
 
     const unique_file = strings.join("", [
         loop_state.module.file_name,

@@ -30,26 +30,24 @@ fn expectDiagnostic(
     }
 }
 
-test "generator G1a: parse function*, private function*, yield, yield* and Seq<T>" {
+test "generator G1a: parse plain function returning Seq<T>, Output = Seq<T>, private helper, yield and yield ..." {
     const allocator = std.testing.allocator;
 
-    const source =
+    const direct_source =
         \\export type Input = u64
         \\
-        \\export type Output = u64
-        \\
-        \\function* helper(limit: u64): Seq<u64> {
+        \\function helper(limit: u64): Seq<u64> {
         \\    yield limit + 1
         \\}
         \\
-        \\export default function* (in: Input): Seq<u64> {
+        \\export default function (in: Input): Seq<u64> {
         \\    yield in
-        \\    yield* helper(in)
+        \\    yield ...helper(in)
         \\}
         \\
     ;
 
-    var parsed = try compiler.parse(allocator, source, "main.zx");
+    var parsed = try compiler.parse(allocator, direct_source, "main.zx");
 
     defer parsed.deinit();
 
@@ -69,23 +67,40 @@ test "generator G1a: parse function*, private function*, yield, yield* and Seq<T
     try std.testing.expectEqual(@as(usize, 2), body.statements.len);
     try std.testing.expect(body.statements[0].value == .yield_value);
     try std.testing.expect(body.statements[1].value == .yield_all);
+
+    const alias_source =
+        \\export type Input = u64
+        \\
+        \\export type Output = Seq<u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    yield in
+        \\}
+        \\
+    ;
+
+    var alias_parsed = try compiler.parse(allocator, alias_source, "alias.zx");
+
+    defer alias_parsed.deinit();
+
+    try std.testing.expect(alias_parsed.value == .parsed);
+    try std.testing.expect(alias_parsed.value.parsed.ast.generator);
+    try std.testing.expect(alias_parsed.value.parsed.ast.generator_return_type != null);
 }
 
-test "generator G1a: format preserves function*, yield, yield* and is idempotent" {
+test "generator G1a: format preserves function Seq<T>, yield, yield ...expr and is idempotent" {
     const allocator = std.testing.allocator;
 
     const unformatted =
         \\export type Input = u64
         \\
-        \\export type Output = u64
-        \\
-        \\function* helper(n: u64): Seq<u64> {
+        \\function helper(n: u64): Seq<u64> {
         \\yield n + 1
         \\}
         \\
-        \\export default function* (in: Input): Seq<u64> {
+        \\export default function (in: Input): Seq<u64> {
         \\yield in
-        \\yield* helper(in)
+        \\yield ...helper(in)
         \\}
         \\
     ;
@@ -103,15 +118,13 @@ test "generator G1a: format preserves function*, yield, yield* and is idempotent
     const expected =
         \\export type Input = u64
         \\
-        \\export type Output = u64
-        \\
-        \\export default function* (in: Input): Seq<u64> {
+        \\export default function (in: Input): Seq<u64> {
         \\    yield in
         \\
-        \\    yield* helper(in)
+        \\    yield ...helper(in)
         \\}
         \\
-        \\function* helper(n: u64): Seq<u64> {
+        \\function helper(n: u64): Seq<u64> {
         \\    yield n + 1
         \\}
         \\
@@ -127,38 +140,22 @@ test "generator G1a: format preserves function*, yield, yield* and is idempotent
     try std.testing.expectEqualStrings(first.source, second.source);
 }
 
-test "generator G1a: diagnostics for async function*, non-Seq return, $store, contracts, yield placement, Seq boundary, and yield keyword" {
+test "generator G1a: diagnostics reject function*, yield*, async, $store, contracts, yield placement, Seq boundary, and yield keyword" {
     const allocator = std.testing.allocator;
 
-    // 1. async function* rejected
+    // 1. exported function* rejected
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
         \\
-        \\export type Output = u64
-        \\
-        \\export default async function* (in: Input): Seq<u64> {
+        \\export default function* (in: Input): Seq<u64> {
         \\    yield in
         \\}
         ,
-        "async generators are not supported",
+        "function* is not supported",
     );
 
-    // 2. exported generator without Seq<T>
-    try expectDiagnostic(
-        allocator,
-        \\export type Input = u64
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function* (in: Input): Output {
-        \\    yield in
-        \\}
-        ,
-        "generator functions must return Seq<T>",
-    );
-
-    // 3. private generator without Seq<T>
+    // 2. private function* rejected
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
@@ -169,35 +166,85 @@ test "generator G1a: diagnostics for async function*, non-Seq return, $store, co
         \\    return in
         \\}
         \\
-        \\function* bad(n: u64): u64 {
+        \\function* helper(n: u64): Seq<u64> {
         \\    yield n
         \\}
         ,
-        "generator functions must return Seq<T>",
+        "function* is not supported",
     );
 
-    // 4. generator accessing $store
+    // 3. yield* rejected
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
         \\
-        \\export type Output = u64
+        \\function helper(n: u64): Seq<u64> {
+        \\    yield n
+        \\}
         \\
-        \\export default function* (in: Input, { $store }): Seq<u64> {
+        \\export default function (in: Input): Seq<u64> {
+        \\    yield* helper(in)
+        \\}
+        ,
+        "yield* is not supported",
+    );
+
+    // 4. async function* rejected
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export default async function* (in: Input): Seq<u64> {
+        \\    yield in
+        \\}
+        ,
+        "async generators are not supported",
+    );
+
+    // 5. async function returning Seq<T> rejected
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export default async function (in: Input): Seq<u64> {
+        \\    yield in
+        \\}
+        ,
+        "async functions are not supported",
+    );
+
+    // 6. generator accessing $store (direct Seq<T>)
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input, { $store }): Seq<u64> {
         \\    yield in
         \\}
         ,
         "generator functions cannot access Store",
     );
 
-    // 5. generator with contracts
+    // 7. generator accessing $store via export type Output = Seq<T>
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
         \\
-        \\export type Output = u64
+        \\export type Output = Seq<u64>
         \\
-        \\export default function* (in: Input): Seq<u64>
+        \\export default function (in: Input, { $store }): Output {
+        \\    yield in
+        \\}
+        ,
+        "generator functions cannot access Store",
+    );
+
+    // 8. generator with contracts
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Seq<u64>
         \\    requires in > 0
         \\{
         \\    yield in
@@ -206,7 +253,19 @@ test "generator G1a: diagnostics for async function*, non-Seq return, $store, co
         "generator functions do not support contracts",
     );
 
-    // 6. yield outside generator
+    // 9. generator returning Seq with wrong arity
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Seq<u64, u8> {
+        \\    yield in
+        \\}
+        ,
+        "generator functions must return Seq<T>",
+    );
+
+    // 10. yield outside generator
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
@@ -220,14 +279,12 @@ test "generator G1a: diagnostics for async function*, non-Seq return, $store, co
         "yield can only be used inside a generator function",
     );
 
-    // 7. yield inside callback block even inside generator
+    // 11. yield inside callback block even inside generator
     try expectDiagnostic(
         allocator,
         \\export type Input = u64[]
         \\
-        \\export type Output = u64
-        \\
-        \\export default function* (in: Input): Seq<u64> {
+        \\export default function (in: Input): Seq<u64> {
         \\    const xs = in.map(v => {
         \\        yield v
         \\    }).value
@@ -238,12 +295,14 @@ test "generator G1a: diagnostics for async function*, non-Seq return, $store, co
         "yield cannot be used inside a callback",
     );
 
-    // 8. Seq<T> outside generator return position
+    // 12. Seq<T> in non-Output type declaration rejected
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
         \\
-        \\export type Output = Seq<u64>
+        \\export type Bad = Seq<u64>
+        \\
+        \\export type Output = Bad
         \\
         \\export default function (in: Input): Output {
         \\    return in
@@ -252,7 +311,21 @@ test "generator G1a: diagnostics for async function*, non-Seq return, $store, co
         "Seq<T> can only be used as a generator return type",
     );
 
-    // 9. yield is reserved as a keyword and cannot name a private function
+    // 13. nested Seq<T> inside Output object rejected
+    try expectDiagnostic(
+        allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = { s: Seq<u64> }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { s: in }
+        \\}
+        ,
+        "Seq<T> can only be used as a generator return type",
+    );
+
+    // 14. yield is reserved as a keyword and cannot name a private function
     var kw_result = try compiler.parse(
         allocator,
         \\export type Input = u64

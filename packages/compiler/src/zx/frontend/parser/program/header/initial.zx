@@ -1,5 +1,8 @@
+import bytes from "std:bytes"
+
 import expression from "../../expressions/state/start"
 import initial from "../../header/initial"
+import isSeqType from "../../types/is_seq"
 import functionInfo from "../function"
 
 import type { Output as PrivateStage } from "../pre_private"
@@ -13,6 +16,36 @@ export default function (in: Input): Output {
     const info = functionInfo(in)
     const decls = in.declarations
     const type_diagnostic = decls.declarations.control.type_diagnostic
+    const source = decls.prefix.prepared.source
+    const decl_list = decls.declarations.declarations
+    const empty_seq: u64? = null
+
+    const output_seq_type = loop({
+        pos: 0,
+        found: empty_seq
+    }, {
+        while: cur => cur.pos < decl_list.length && cur.found.isNull,
+        next: cur => {
+            const decl = decl_list[cur.pos]
+            const name_bytes = source.slice(decl.name.start, decl.name.end)
+
+            const matches_seq =
+                !decl.enumeration &&
+                bytes.equals(name_bytes, b"Output") &&
+                isSeqType({
+                    source,
+                    tree: in.privates.types.tree,
+                    id: decl.value
+                })
+
+            if (matches_seq) {
+                cur.found = decl.value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
 
     const base_header = initial(expression({
         prepared: decls.prefix.prepared,
@@ -48,7 +81,8 @@ export default function (in: Input): Output {
         header: {
             ...base_header,
             body: in.privates.blocks,
-            control.generator: info.generator
+            control.generator: info.generator,
+            control.output_seq_type: output_seq_type
         }
     }
 }

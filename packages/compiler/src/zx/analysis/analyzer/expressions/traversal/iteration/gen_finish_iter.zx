@@ -1,0 +1,166 @@
+import environment from "@/zx/analysis/analyzer/iteration/environment"
+import finish from "@/zx/analysis/analyzer/iteration/finish"
+
+import { Phase, Action } from "../model"
+import genBody from "./gen_body"
+import genExit from "./gen_exit"
+
+import type { Captures } from "@/zx/analysis/analyzer/collections/model"
+import type { IterationFrame } from "@/zx/analysis/analyzer/iteration/model"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { GeneratorFrame } from "../generator/model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    state: Prepared,
+    frame: IterationFrame,
+    action: Action,
+    body_value: u32,
+    captures: Captures,
+    generators: GeneratorFrame[]
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const span = work.source.tree.nodes[in.frame.node].span
+
+    const base_frame = {
+        ...in.frame,
+        step_captures: match {
+            in.action == Action.IterationStep => in.captures,
+            _ => in.frame.step_captures,
+        }
+    }
+
+    const raw_step = match (in.action == Action.IterationReturn) {
+        true => in.frame.step_body,
+        _ => in.body_value,
+    }
+
+    const raw_proj = buildProj(
+        in.action == Action.IterationReturn,
+        in.frame.result_parameter,
+        in.body_value
+    )
+
+    const s_gen = match (base_frame.gen_wrapped && !work.scopes.frames.isEmpty) {
+        true => work.scopes.frames[work.scopes.frames.length - 1].gen_symbol,
+        _ => null,
+    }
+
+    const wrapped = wrapStepAndProj({
+        state: in.state,
+        frame: base_frame,
+        gen_sym: s_gen,
+        raw_step,
+        raw_proj,
+        span
+    })
+
+    const prepared = environment({
+        state: wrapped.state,
+        frame: wrapped.frame,
+        body: wrapped.body,
+        projection: wrapped.projection,
+        captures: in.captures,
+        span
+    })
+
+    const result = finish({
+        local: prepared.state.local,
+        frame: prepared.frame,
+        body: prepared.body,
+        projection: prepared.projection,
+        start: span.start,
+        end: span.end
+    })
+
+    const after_finish_state = {
+        ...prepared.state,
+        local: result.local
+    }
+
+    if (base_frame.gen_wrapped) {
+        const user_out_ty = match (in.action == Action.IterationReturn) {
+            true => after_finish_state.local.expressions.types[in.body_value],
+            _ => base_frame.gen_user_type,
+        }
+
+        const exited = genExit({
+            state: after_finish_state,
+            scopes: work.scopes,
+            pair_value: result.value,
+            user_type: user_out_ty,
+            span
+        })
+
+        return {
+            ...work,
+            state: exited.state,
+            scopes: exited.scopes,
+            value: exited.value,
+            phase: Phase.Complete,
+            frames.generators: in.generators,
+            frames.iterations: work.frames.iterations.pop().value
+        }
+    }
+
+    return {
+        ...work,
+        state: after_finish_state,
+        value: result.value,
+        phase: Phase.Complete,
+        frames.generators: in.generators,
+        frames.iterations: work.frames.iterations.pop().value
+    }
+}
+
+function wrapStepAndProj(arg: {
+    state: Prepared,
+    frame: IterationFrame,
+    gen_sym?: u32,
+    raw_step: u32,
+    raw_proj?: { parameter: u32, body: u32 },
+    span: { start: u64, end: u64 }
+}): {
+    state: Prepared,
+    frame: IterationFrame,
+    body: u32,
+    projection?: { parameter: u32, body: u32 }
+} {
+    if (arg.gen_sym.isNull) {
+        return {
+            state: arg.state,
+            frame: arg.frame,
+            body: arg.raw_step,
+            projection: arg.raw_proj
+        }
+    }
+
+    return genBody({
+        state: arg.state,
+        frame: arg.frame,
+        gen_sym: arg.gen_sym,
+        step_body: arg.raw_step,
+        projection: arg.raw_proj,
+        span: arg.span
+    })
+}
+
+function buildProj(
+    is_return: bool,
+    res_param: u32?,
+    body: u32
+): { parameter: u32, body: u32 }? {
+    if (!is_return || res_param.isNull) {
+        return null
+    }
+
+    return {
+        parameter: res_param,
+        body
+    }
+}

@@ -9,12 +9,14 @@ import type { Values } from "core/constant/model"
 import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
 import type { FunctionImports } from "../../context"
 import type { Prepared } from "../../model"
+import type { GeneratorInfo } from "../traversal/generator/model"
 import type { Dispatch } from "./model"
 
 export type Input = {
     state: Prepared,
     constants?: Values,
     imports: FunctionImports,
+    generators: GeneratorInfo[],
     name: Name
 }
 
@@ -130,6 +132,23 @@ export default function (in: Input): Output {
         }
     }
 
+    if (hasGenerator(in.generators, in.name.text)) {
+        return {
+            state: {
+                ...capture.state,
+                diagnostic: {
+                    code: "contract",
+                    message:
+                        "Seq<T> must be consumed immediately by a terminal operation (reduce, every, some, find, findIndex, or collect)",
+                    start: in.name.start,
+                    end: in.name.end
+                }
+            },
+            route: Route.Failed,
+            index: 0
+        }
+    }
+
     return {
         state: {
             ...capture.state,
@@ -143,4 +162,21 @@ export default function (in: Input): Output {
         route: Route.Failed,
         index: 0
     }
+}
+
+function hasGenerator(list: GeneratorInfo[], name: string): bool {
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: cur => !cur.found && cur.pos < list.length,
+        next: cur => {
+            if (list[cur.pos].name == name) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur.found
+    })
 }

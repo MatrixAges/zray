@@ -1,0 +1,33 @@
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { GeneratorFrame, SavedScope } from "./model"
+
+export type Input = {
+    local: Local,
+    frame: GeneratorFrame
+}
+
+export type Output = {
+    local: Local,
+    saved: SavedScope
+}
+
+export default function (in: Input): Output {
+    const end = in.frame.consumer_active_end
+    const active = in.local.active
+
+    return {
+        saved: {
+            active_tail: active.slice(end, active.length),
+            scope_floor: in.local.scope_floor,
+            lambda_depth: in.local.lambda_depth,
+            captures: in.local.captures.current
+        },
+        local: {
+            ...in.local,
+            active: active.slice(0, end),
+            scope_floor: in.frame.consumer_floor,
+            lambda_depth: in.frame.consumer_depth,
+            captures.current: in.frame.consumer_captures
+        }
+    }
+}

@@ -1,0 +1,135 @@
+import emptyExpr from "core/expression_table/append/empty"
+import { SequenceKind } from "core/expression_table/append/model"
+import sequenceExpr from "core/expression_table/append/sequence"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import boolean from "@/zx/analysis/analyzer/expressions/boolean"
+import construct from "@/zx/analysis/analyzer/types/construct"
+
+import { TerminalKind } from "./model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    state: Prepared,
+    kind: TerminalKind,
+    init_value?: u32,
+    elem_type: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    acc_type: u32,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const init_val = in.init_value
+
+    if (in.kind == TerminalKind.Reduce && init_val.isNotNull) {
+        return {
+            state: in.state,
+            acc_type: in.state.local.expressions.types[init_val],
+            value: init_val
+        }
+    }
+
+    if (in.kind == TerminalKind.Every || in.kind == TerminalKind.Some) {
+        const res = boolean({
+            state: in.state,
+            value: in.kind == TerminalKind.Every,
+            span: in.span
+        })
+
+        return {
+            state: res.state,
+            acc_type: scalar_bool,
+            value: res.value
+        }
+    }
+
+    if (in.kind == TerminalKind.Collect) {
+        const ty = constructSingle({
+            state: in.state,
+            kind: Kind.List,
+            child: in.elem_type,
+            span: in.span
+        })
+
+        const seq = sequenceExpr({
+            table: ty.state.local.expressions,
+            metadata: {
+                type_id: ty.id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: SequenceKind.List,
+            values: []
+        })
+
+        return {
+            state: {
+                ...ty.state,
+                local.expressions: seq.table
+            },
+            acc_type: ty.id,
+            value: seq.id
+        }
+    }
+
+    const opt_child =
+        in.kind == TerminalKind.FindIndex ? scalar_u64 : in.elem_type
+
+    const ty = constructSingle({
+        state: in.state,
+        kind: Kind.Optional,
+        child: opt_child,
+        span: in.span
+    })
+
+    const empty = emptyExpr({
+        table: ty.state.local.expressions,
+        metadata: {
+            type_id: ty.id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        optional: true
+    })
+
+    return {
+        state: {
+            ...ty.state,
+            local.expressions: empty.table
+        },
+        acc_type: ty.id,
+        value: empty.id
+    }
+}
+
+function constructSingle(arg: {
+    state: Prepared,
+    kind: Kind,
+    child: u32,
+    span: Span
+}): { state: Prepared, id: u32 } {
+    return construct({
+        state: arg.state,
+        candidate: {
+            kind: arg.kind,
+            first: arg.child,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        },
+        span: arg.span
+    })
+}

@@ -1,0 +1,36 @@
+import { Phase, Action } from "../model"
+import yieldAllEnterBody from "./yield_all_enter_body"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.yield_alls.length - 1
+    const ya = in.frames.yield_alls[pos]
+    const next_idx = ya.arg_idx + 1
+    const vals = ya.arg_vals.push(in.value).value
+
+    const next_work: Work = {
+        ...in,
+        frames.yield_alls: in.frames.yield_alls.with(pos, {
+            ...ya,
+            arg_vals: vals,
+            arg_idx: next_idx
+        })
+    }
+
+    if (next_idx < ya.arg_nodes.length) {
+        return {
+            ...next_work,
+            node: ya.arg_nodes[next_idx],
+            expected: ya.callee.params[next_idx].type_id,
+            phase: Phase.Evaluate,
+            frames.actions: next_work.frames.actions.push(Action.GenYieldAllArg).value
+        }
+    }
+
+    return yieldAllEnterBody(next_work)
+}

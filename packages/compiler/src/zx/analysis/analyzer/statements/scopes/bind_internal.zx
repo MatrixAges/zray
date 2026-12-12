@@ -1,0 +1,85 @@
+import appendSymbol from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool } from "core/type_table/const"
+
+import bindPredicate from "@/zx/ir/canonical/refinement/bind"
+
+import borrow from "./borrow"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
+import type { Local } from "../../local"
+import type { Scopes } from "./model"
+
+export type Input = {
+    scopes: Scopes,
+    local: Local,
+    name: Name,
+    value: u32
+}
+
+export type Output = {
+    scopes: Scopes,
+    local: Local,
+    symbol: u32,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const type_id = in.local.expressions.types[in.value]
+
+    const appended = appendSymbol({
+        table: in.local.symbols,
+        name: in.name.text,
+        type_id,
+        span_start: in.name.start,
+        span_end: in.name.end,
+        ownership: Ownership.Copy
+    })
+
+    const next_local: Local = {
+        ...in.local,
+        symbols: appended.table
+    }
+
+    const local = match {
+        type_id == scalar_bool => {
+            ...next_local,
+            refinement.facts: bindPredicate({
+                facts: next_local.refinement.facts,
+                expressions: next_local.expressions,
+                value: in.value,
+                count: 1,
+                err: appended.id,
+                result: null
+            })
+        },
+        _ => next_local
+    }
+
+    const bindings = {
+        symbols: in.scopes.bindings.symbols.push(appended.id).value,
+        values: in.scopes.bindings.values.push(in.value).value,
+        borrows:
+            in.scopes.bindings.borrows.push(
+                borrow(
+                    local.expressions.kinds[in.value]
+                )
+            ).value
+    }
+
+    return {
+        scopes: {
+            ...in.scopes,
+            bindings: bindings
+        },
+        local,
+        symbol: appended.id,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }
+}

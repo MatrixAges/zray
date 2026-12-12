@@ -1,0 +1,44 @@
+import { Phase } from "../model"
+import projectField from "./project_field"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const frame = in.frames.generators[pos]
+
+    const restored = {
+        ...in.state,
+        local.scope_floor: frame.consumer_floor,
+        local.lambda_depth: frame.consumer_depth,
+        local.captures.current: frame.consumer_captures
+    }
+
+    const popped = {
+        ...in,
+        state: restored,
+        frames.generators: in.frames.generators.pop().value
+    }
+
+    if (restored.diagnostic.message.isNotEmpty) {
+        return popped
+    }
+
+    const acc = projectField({
+        state: restored,
+        target: in.value,
+        name: "$acc",
+        span: frame.span
+    })
+
+    return {
+        ...popped,
+        state: acc.state,
+        value: acc.value,
+        phase: Phase.Complete
+    }
+}

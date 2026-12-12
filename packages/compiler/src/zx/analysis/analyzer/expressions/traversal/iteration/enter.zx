@@ -23,6 +23,16 @@ export default function (in: Input): Output {
         }
     }
 
+    const active_gen =
+        !in.frames.generators.isEmpty &&
+        !in.frames.generators[in.frames.generators.length - 1].in_consumer
+
+    const scope_has_gen =
+        !in.scopes.frames.isEmpty &&
+        in.scopes.frames[in.scopes.frames.length - 1].gen_symbol.isNotNull
+
+    const gen_wrapped = active_gen && scope_has_gen
+
     const frame: IterationFrame = {
         node: in.node,
         initial_node: prepared.initial,
@@ -37,6 +47,10 @@ export default function (in: Input): Output {
             targets: [],
             values: []
         },
+        gen_wrapped,
+        gen_wrapper_type: 0,
+        gen_user_type: 0,
+        gen_step_symbol: null,
         condition_node: prepared.condition,
         step_node: prepared.step,
         result_node: prepared.result_node,

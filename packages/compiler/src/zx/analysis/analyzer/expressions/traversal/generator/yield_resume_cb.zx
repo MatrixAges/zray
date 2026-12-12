@@ -1,0 +1,148 @@
+import { scalar_bool } from "core/type_table/const"
+
+import gather from "@/zx/analysis/analyzer/captures/gather"
+import leave from "@/zx/analysis/analyzer/captures/leave"
+
+import leaveConsumer from "./leave_consumer"
+import { StageKind, TerminalKind } from "./model"
+import threadCaptures from "./thread_captures"
+
+import type { Work } from "../model"
+import type { StageWrapper, YieldWork } from "./model"
+
+export type Input = {
+    work: Work,
+    ywork: YieldWork,
+    g_pos: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const cb_frame = in.ywork.callback_frame
+
+    if (cb_frame.isNull) {
+        return in.work
+    }
+
+    const gframe = in.work.frames.generators[in.g_pos]
+
+    const cb_captures = gather({
+        captures: in.work.state.local.captures,
+        frame: cb_frame
+    })
+
+    const left_local = leave({
+        local: in.work.state.local,
+        frame: cb_frame
+    })
+
+    const restored_local = leaveConsumer({
+        local: left_local,
+        saved: in.ywork.saved_consumer,
+        end: gframe.consumer_active_end
+    })
+
+    const g_idle = {
+        ...gframe,
+        in_consumer: false
+    }
+
+    const threaded = threadCaptures({
+        state: {
+            ...in.work.state,
+            local: restored_local
+        },
+        gen_frame: g_idle,
+        sources: cb_captures.sources,
+        targets: cb_captures.targets,
+        span: in.ywork.callback_span
+    })
+
+    const next_work: Work = {
+        ...in.work,
+        state: threaded.state,
+        frames.generators: in.work.frames.generators.with(in.g_pos, g_idle)
+    }
+
+    if (threaded.state.diagnostic.message.isNotEmpty) {
+        return next_work
+    }
+
+    const y_pos = in.work.frames.yields.length - 1
+    const body_id = in.work.value
+    const body_ty = threaded.state.local.expressions.types[body_id]
+
+    if (in.ywork.in_terminal) {
+        if (gframe.terminal.kind != TerminalKind.Reduce && body_ty != scalar_bool) {
+            return {
+                ...next_work,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "collection predicate must return bool",
+                    start: in.ywork.callback_span.start,
+                    end: in.ywork.callback_span.end
+                }
+            }
+        }
+
+        const updated_y: YieldWork = {
+            ...in.ywork,
+            term_body: body_id,
+            term_params: in.ywork.callback_params,
+            term_cap_targets: threaded.symbols,
+            term_cap_values: threaded.values,
+            term_cap_borrows: threaded.borrows,
+            has_saved_consumer: false,
+            callback_frame: null
+        }
+
+        return {
+            ...next_work,
+            frames.yields: next_work.frames.yields.with(y_pos, updated_y)
+        }
+    }
+
+    const st = gframe.stages[in.ywork.stage_idx]
+    const needs_bool = st.kind == StageKind.Filter || st.kind == StageKind.TakeWhile
+
+    if (needs_bool && body_ty != scalar_bool) {
+        return {
+            ...next_work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "collection predicate must return bool",
+                start: in.ywork.callback_span.start,
+                end: in.ywork.callback_span.end
+            }
+        }
+    }
+
+    const wrapper: StageWrapper = {
+        kind: st.kind,
+        raw_body: body_id,
+        param: in.ywork.callback_params.isEmpty ? null : in.ywork.callback_params[0],
+        cap_targets: threaded.symbols,
+        cap_values: threaded.values,
+        cap_borrows: threaded.borrows,
+        take_field: st.field_name,
+        enum_field: st.field_name,
+        span: in.ywork.callback_span
+    }
+
+    const next_type = st.kind == StageKind.Map ? body_ty : in.ywork.cur_type
+
+    const updated_y: YieldWork = {
+        ...in.ywork,
+        cur_type: next_type,
+        wrappers: in.ywork.wrappers.push(wrapper).value,
+        stage_idx: in.ywork.stage_idx + 1,
+        has_saved_consumer: false,
+        callback_frame: null
+    }
+
+    return {
+        ...next_work,
+        frames.yields: next_work.frames.yields.with(y_pos, updated_y)
+    }
+}

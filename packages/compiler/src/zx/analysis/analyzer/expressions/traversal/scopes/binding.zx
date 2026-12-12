@@ -5,10 +5,12 @@ import readName from "@/zx/analysis/analyzer/source/name"
 import bind from "@/zx/analysis/analyzer/statements/scopes/bind"
 import destructure from "@/zx/analysis/analyzer/statements/scopes/destructure"
 import evaluate from "@/zx/analysis/analyzer/statements/scopes/evaluate"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import coerce from "../../coerce"
 import { Phase, Action } from "../model"
 
+import type { Source } from "../../request"
 import type { Work } from "../model"
 
 export type Input = {
@@ -29,13 +31,22 @@ export default function (in: Input): Output {
     }
 
     if (in.action == Action.StateEvaluate) {
+        const cur_frame = work.scopes.frames[work.scopes.frames.length - 1]
+
+        const is_iter =
+            work.state.local.expressions.kinds[work.value] ==
+            ExpressionKind.Iteration
+
+        const is_gen_loop =
+            cur_frame.gen_symbol.isNotNull &&
+            isLoopCall(work.source, statement.first)
+
         const result =
             match {
-                work.state.local.expressions.kinds[work.value] ==
-                    ExpressionKind.Iteration => {
-                        state: work.state,
-                        value: work.value
-                    },
+                is_iter || is_gen_loop => {
+                    state: work.state,
+                    value: work.value
+                },
                 _ => coerce({
                     state: work.state,
                     value: work.value,
@@ -44,15 +55,17 @@ export default function (in: Input): Output {
                 })
             }
 
+        const skip_void_push = is_gen_loop || result.state.diagnostic.message.isNotEmpty
+
         return {
             ...work,
             state: result.state,
-            scopes: match {
-                result.state.diagnostic.message.isEmpty => evaluate({
+            scopes: match skip_void_push {
+                true => work.scopes,
+                _ => evaluate({
                     scopes: work.scopes,
                     value: result.value
                 }),
-                _ => work.scopes
             }
         }
     }
@@ -93,4 +106,24 @@ export default function (in: Input): Output {
         state.local: result.local,
         state.diagnostic: result.diagnostic
     }
+}
+
+function isLoopCall(source: Source, node_id: u64): bool {
+    const node = source.tree.nodes[node_id]
+
+    if (node.kind != ExprKind.Call) {
+        return false
+    }
+
+    const callee = source.tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return readName({
+        source,
+        kind: NameKind.Expression,
+        index: node.first
+    }).text == "loop"
 }

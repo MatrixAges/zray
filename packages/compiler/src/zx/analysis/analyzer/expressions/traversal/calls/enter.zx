@@ -1,5 +1,6 @@
 import dispatch from "../../calls/dispatch"
 import { Route } from "../../calls/model"
+import generatorDetect from "../generator/detect"
 import imported from "../imported/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
@@ -21,7 +22,8 @@ export default function (in: Input): Output {
         state: in.state,
         source: in.source,
         node: in.node,
-        imports: in.imports
+        imports: in.imports,
+        generators: in.generators
     })
 
     const work = {
@@ -42,7 +44,13 @@ export default function (in: Input): Output {
             return union.work
         }
 
-        const collection = emptyCollection(union.work)
+        const gen = generatorDetect(union.work)
+
+        if (gen.handled) {
+            return gen.work
+        }
+
+        const collection = emptyCollection(gen.work)
 
         if (collection.handled) {
             return collection.work

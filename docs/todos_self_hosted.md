@@ -168,12 +168,12 @@ flowchart TD
     - [x] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（已完成 ZX/RX `@/` 与多根前缀解析，并随合并三阶段固定点晋升新 `stage0`）
     - [x] `genz` → `compiler` → `cli` → `lint` 中 ≥3 层相对导入机械改写为 `@/`，生成物逐字节不变（Wave 281 + Wave 300 全量清零包内 `>=3` 层相对导入；跨包导入保留）
     - [x] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
-- [ ] **ZX 生成器 `function*` / `yield`（[方案](zx_generators_plan.md)；G1 前置：P0 生命周期模型收口 + C3 `find`/`indexOf` 落地；G2 前置：`walk` B-1 + G2 评估通过；G1 排在 State 与 Hooks 方案 S0 之前；每阶段独立功能波；新 `stage0` 晋升前自举源码严禁使用）**
+- [ ] **ZX 生成器 `Seq<T>` / `yield`（[方案](zx_generators_plan.md)；G1 前置：P0 生命周期模型收口 + C3 `find`/`indexOf` 落地；G2 前置：`walk` B-1 + G2 评估通过；G1 排在 State 与 Hooks 方案 S0 之前；每阶段独立功能波；新 `stage0` 晋升前自举源码严禁使用）**
     - [x] G0：基于编译器语义信息输出候选报告（只为一次遍历而构建的局部数组、增量产出型手写游标/状态机），warning 不阻断，不需要新 `stage0`
-    - [ ] G1：融合式生成器——`function*` / `yield` / `yield*`、内建二等类型 `Seq<T>`、中间操作 `map`/`filter`/`take`/`takeWhile`/`enumerate` 与终止操作 `reduce`/`every`/`some`/`find`/`findIndex`/`collect()`；推式融合内联为现有 Iteration IR（零新 `ExpressionKind`、零分配），提前终止复用 C3 带 `break` 循环；`packages/test/tests/generators/**` 等价性、零分配、提前终止与反例套件（自举源码零使用）
-    - [ ] G1 晋升与迁移：并入合并 Tier 2 晋升新 `stage0`；按 G0 报告单目录试点后逐目录扩面，语义 lint + 结构化改写（严禁正则），指标无回退
+    - [ ] G1：融合式生成器——普通 `function` 返回 `Seq<T>`（含 `export type Output = Seq<T>` + `: Output`） / `yield` / `yield ...expr`（明确拒绝 `function*` 与 `yield*`）、内建二等类型 `Seq<T>`、中间操作 `map`/`filter`/`take`/`takeWhile`/`enumerate` 与终止操作 `reduce`/`every`/`some`/`find`/`findIndex`/`collect()`；推式融合内联为现有 Iteration IR（零新 `ExpressionKind`、零分配），提前终止复用 C3 带 `break` 循环；`packages/test/tests/generators/**` 等价性、零分配、提前终止与反例套件（自举源码零使用）
+    - [ ] G1 晋升与迁移：并入合并 Tier 2 晋升新 `stage0`；将 G1 组 5 条语义 lint 规则（`prefer-generator-single-pass` / `prefer-generator-producer` / `prefer-yield-spread` / `generator-unnecessary-collect` / `generator-trivial-passthrough`）以 `warning[generator]` 接入常规 `zxc lint`；按报告单目录试点后逐目录扩面，语义 lint + 结构化改写（严禁正则），指标无回退；同步 `rules/代码规范.md` 与 `packages/skills/rx/编码约定.md`
     - [ ] G2 评估：依据 G0 与 G1 迁移后的剩余候选数据，把实施 / 暂缓 / 放弃结论写回方案 §4
-    - [ ] G2（仅评估通过后）：拉取式生成器 `Cursor<T>`（仿射值、`next()` 返回 `[Cursor<T>, T?]`、无栈协程变换复用 `walk` B-1 合成状态基础设施），同步文档
+    - [ ] G2（仅评估通过后）：拉取式生成器 `Cursor<T>`（仿射值、`next()` 返回 `[Cursor<T>, T?]`、无栈协程变换复用 `walk` B-1 合成状态基础设施），清洗 `cursor-step` 配置初始化对象误报后在常规 `zxc lint` 启用 G2 组规则（`prefer-cursor-step` / `prefer-cursor-machine`），同步文档
 - [ ] **State 与 Hooks 重设计：Store → State（[方案](zx_state_hooks_plan.md)；前置：P0 生命周期模型收口；排在上述已登记语言能力方案之后、`SH-5.2` 之前；S0–S6 每阶段为独立功能波，与 P0 / ABI / 性能波及其它语言能力方案分离；对应阶段新 `stage0` 晋升前自举源码严禁使用新语法）**
     - [ ] S0：`*.state.zx` + `createState` / `createSelector` / `createAction` 解析（与 State hooks 一样从 `std:state` 导入）；`useState` / `setState` / `useSelector` / `useDispatch` 降级到现有 Store 后端；RX `<State from as>` 取代 `<Store>`、`$state` 读取、`<Dispatch>`；`packages/test` 正反例 + `watch/driver` 端到端试点，RSS/墙钟无回退
     - [ ] S1：单一根指针 `RootCell` 取代逐 Object 的 `StoreCell.published`，一个事务可原子写多个 slice（解除 `maximum_store_changes = 1`）、`<Transaction>`（私有根草稿 + 提交时日志重放）；updater 去函数化为写集结构 + `apply`，在提交锁内对最新状态求值并直接分配在 State 区域；绝对值写入自动改写为 updater，改写不了时按 slice 版本号检测冲突；FBIP 只原地写未发布节点；`createAdapter`（基于内建 `Map`）；核实初值整体落在 `.rodata`

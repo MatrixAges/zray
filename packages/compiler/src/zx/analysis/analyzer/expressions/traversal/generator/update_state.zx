@@ -1,0 +1,122 @@
+import integers from "std:integer"
+import appendObject from "core/expression_table/append/object"
+import project from "core/expression_table/append/projection"
+import row from "core/type_table/row"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Result } from "../../model"
+
+export type FieldUpdate = {
+    name: string,
+    value: u32
+}
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    updates: FieldUpdate[],
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const type_id = in.state.local.expressions.types[in.target]
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const target = row({
+        tables,
+        id: type_id
+    })
+
+    const table = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
+    const empty_u32: u32[] = []
+
+    const built = loop({
+        expressions: in.state.local.expressions,
+        table,
+        first,
+        count,
+        target: in.target,
+        updates: in.updates,
+        span: in.span,
+        indices: empty_u32,
+        values: empty_u32,
+        index: 0
+    }, {
+        while: cur => cur.index < cur.count,
+        next: cur => {
+            const fname = cur.table.field_names[cur.first + cur.index]
+
+            const zero_u32: u32 = 0
+
+            const match_res = loop({
+                pos: 0,
+                found: false,
+                value: zero_u32
+            }, {
+                while: m => !m.found && m.pos < cur.updates.length,
+                next: m => {
+                    if (cur.updates[m.pos].name == fname) {
+                        m.found = true
+                        m.value = cur.updates[m.pos].value
+                    }
+
+                    m.pos += 1
+                },
+                return: m => m
+            })
+
+            const field_val = match {
+                match_res.found => {
+                    table: cur.expressions,
+                    id: match_res.value
+                },
+                _ => project({
+                    table: cur.expressions,
+                    metadata: {
+                        type_id: cur.table.field_types[cur.first + cur.index],
+                        span_start: cur.span.start,
+                        span_end: cur.span.end
+                    },
+                    target: cur.target,
+                    index: integers.narrow(cur.index),
+                    tuple: false
+                })
+            }
+
+            cur.expressions = field_val.table
+            cur.indices = cur.indices.push(integers.narrow(cur.index)).value
+            cur.values = cur.values.push(field_val.id).value
+            cur.index += 1
+        },
+        return: cur => cur
+    })
+
+    const obj = appendObject({
+        table: built.expressions,
+        metadata: {
+            type_id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        indices: built.indices,
+        values: built.values,
+        evaluation: built.values
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local.expressions: obj.table
+        },
+        value: obj.id
+    }
+}

@@ -1,4 +1,4 @@
-# ZX 生成器（`function*` / `yield`）执行计划
+# ZX 生成器（`Seq<T>` / `yield`）执行计划
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
@@ -11,7 +11,7 @@
 
 ## 1. 背景与证据（2026-12-10 盘点）
 
-- ZX 目前有 `loop`、数组的 `.map`/`.filter`/`.reduce`/`.every`/`.some`（静态展开为普通循环）、Task 句柄，以及计划中的 `walk`（[私有函数与 walk 方案](zx_private_helpers_and_walk_plan.md)）和 `find`/`indexOf`（[联合分派/字面量/查找方案](zx_union_switch_literals_find_plan.md) C3），但**没有** `function*` / `yield`。
+- ZX 目前有 `loop`、数组的 `.map`/`.filter`/`.reduce`/`.every`/`.some`（静态展开为普通循环）、Task 句柄，以及计划中的 `walk`（[私有函数与 walk 方案](zx_private_helpers_and_walk_plan.md)）和 `find`/`indexOf`（[联合分派/字面量/查找方案](zx_union_switch_literals_find_plan.md) C3），但**没有** `Seq<T>` 生成器 / `yield`。
 - 结果是：“边生产边消费”的逻辑只能先把结果全部 `push` 进中间数组再消费，或者手写游标/状态机。
 - 粗略规模（文本统计，仅作量级参考，准确数字由 G0 的编译器语义统计给出）：
     - ZX 源码中 `loop(` 调用约 4,264 处；同时含 `loop(` 与 `.push(` 的 ZX 文件约 1,224 个，是“构建中间数组”的上界；
@@ -37,9 +37,29 @@
 
 **不做**
 
-- 不做异步生成器（`async function*`），也不做把生成器当作通用协程使用。
+- 不做异步生成器（`async function (...): Seq<T>`），也不做把生成器当作通用协程使用。
 - 不放开递归：生成器不能直接或间接调用自身，树遍历继续使用 `walk`。
 - 不开放用户泛型：序列类型 `Seq<T>` 是和 Task 同级的内建类型，类型参数全部推导。
+
+### 2.1 目标改造场景与不适用边界
+
+**4 类目标改造场景**
+
+1. **零分配单次消费流水线（G1 `Seq<T>`）**：
+    - _同函数内_：`loop` + `push` 构建局部数组后紧随单次集合链（`.filter`/`.map`/`.take`/`.takeWhile`/`.find`/`.some`/`.every`/`.reduce`）或单次顺序循环消费，数组不逃逸、无随机索引且不取 `.length`；
+    - _跨私有函数/模块边界_：生产者函数仅 `push` 构建并返回 `T[]`，所有调用方均仅做单次流式或短路消费（尤其含 `.take`/`.find`/`.some`/`.every`）→ 改为返回 `Seq<T>` 并用 `yield` 惰性产出，消除中间数组与多余计算。
+2. **大数据流、分块 I/O 与无限序列（G1 / G2）**：
+    - 逐行/逐块扫描大文件、分页拉取、按块解包网络流、递增序列/组合枚举：结合能力字段传入，每次仅持有当前元素/分块，内存占用维持 O(1)，避免整批读入大数组后再二次遍历。
+3. **替代手写游标与增量状态机（G2 `Cursor<T>`）**：
+    - 双路/多路有序流归并、`zip` 并行步进、增量分块协议解析，以及手写 `Phase` 枚举 + `index` 游标结构体 + `next()` 步进返回可空元素的逻辑（对应 G0 普查的 `162` 处 `cursor-step` 与 `34` 处 `incremental-machine`），改用顺序 `if`/`loop` + `yield`，由编译器合成无栈状态机。
+4. **多层嵌套数据摊平与组合（G1 `Seq<T>` + `yield ...`）**：
+    - 嵌套循环将多个子数组/子序列 `push`/`append` 拼成扁平数组后仅单次消费，或在生成器内手写循环逐个转发现有生成器元素 → 改用 `yield ...sub(args)` 直接组合转发。
+
+**明确不改造的场景（反例边界）**
+
+- 需要随机访问（如 parser `tokens[i + 1]` 前瞻）、多次遍历、排序或提前读取 `.length` 的集合；
+- 树 / DAG 的递归遍历（生成器禁止递归，继续使用内建 `walk`）；
+- 对现成数组做简单 `.map`/`.filter`/`.reduce` 变换（直接调用集合方法，不为用而包一层生成器）。
 
 ## 3. Part G1：融合式生成器（第一阶段）
 
@@ -51,7 +71,7 @@ export type Input = {
     limit: u64
 }
 
-export default function* (in: Input): Seq<u64> {
+export default function (in: Input): Seq<u64> {
     loop({
         index: 0
     }, {
@@ -69,7 +89,7 @@ export default function* (in: Input): Seq<u64> {
 import evens from "./evens"
 
 export default function (in: Input): Output {
-    const [_, total] = evens({ limit: in.limit })
+    const total = evens({ limit: in.limit })
         .filter(value => value % 3 != 0)
         .take(100)
         .reduce((sum, value) => sum + value, 0)
@@ -78,8 +98,9 @@ export default function (in: Input): Output {
 }
 ```
 
-- `function*` 声明生成器，返回类型写 `Seq<T>`。`yield expr` 产出一个元素；`yield* other(args)` 把另一个生成器的元素原样转发。
-- 生成器可以有 `in` 输入（遵守 ZX 单输入规则），可以从输入字段接收能力句柄（[State 与 Hooks 方案](zx_state_hooks_plan.md) §7.3），用于“逐块读取大文件”这类有副作用的生产者。生成器体内**不能调用 hook**。
+- 默认导出与文件内私有生成器一律使用普通 `function`，由返回类型 `Seq<T>`（含 `export type Output = Seq<T>` 时的 `: Output`；未来 G2 同步覆盖 `Cursor<T>`）判定；**明确拒绝** `function*` 与 `yield*`。`yield expr` 产出一个元素；`yield ...other(args)` 把另一个生成器的元素原样转发。
+- 生成器可以有 `in` 输入（遵守 ZX 单输入规则），可以从输入字段接收能力句柄（[State 与 Hooks 方案](zx_state_hooks_plan.md) §7.3），用于“逐块读取大文件”这类有副作用的生产者。生成器体内**不能调用 hook**，也不能访问 `$store` 或声明 `requires`/`ensures` 契约，且禁止使用 `async function`。
+- `Seq<T>` 终止操作（`reduce` / `every` / `some` / `find` / `findIndex` / `collect()`）直接返回结果值（`Acc` / `T?` / `bool` / `T?` / `u64?` / `T[]`），因为 `Seq<T>` 为不可存留、不可入元组的二等值，已在当前表达式处消耗完毕。
 
 ### 3.2 语义
 
@@ -96,15 +117,16 @@ export default function (in: Input): Output {
 
 - **推式融合（push fusion）**：在分析器中把生成器体**内联**到消费处，每个 `yield e` 替换为“消费者处理一个元素的代码块”。中间操作在内联时组合成同一个代码块，终止操作把累积值放进外层 `loop` 状态。最终交给现有 `loop` 的 Iteration IR、所有权分析和 genz 路径，**不新增 `ExpressionKind`**。
 - **提前终止**：复用 C3 `find`/`indexOf` 仿 `Some` 路径的“带 `break` 循环”降级。若 C3 尚未落地，G1 必须排在其后。
-- **`yield*`**：静态内联被转发的生成器；嵌套深度有编译期上限，防止代码膨胀。
+- **`yield ...expr`**：静态内联被转发的生成器；嵌套深度有编译期上限，防止代码膨胀。
 - **体积控制**：每个消费处都会复制一份生成器体。编译器统计内联后的节点数，超过阈值时报错，提示使用 `collect()` 或拆分；`smoke_stage1.py` 的 13 MB 体积红线同样适用。
 - **与 scratch 回收协同**：每轮产生的临时值天然适合 P0 机制 3 的“循环迭代级 scratch arena 回收”。
 
 ### 3.4 诊断
 
-- `yield` 出现在非 `function*` 中、出现在集合回调或嵌套 lambda 中：编译错误。
+- `function*` 与 `yield*`：直接报编译错误并引导改用普通 `function (...): Seq<T>` 与 `yield ...expr`。
+- `yield` 出现在非生成器函数中、出现在集合回调或嵌套 lambda 中：编译错误。
 - `Seq<T>` 逃逸、重复消费：编译错误，span 指向逃逸点。
-- 生成器递归（含经由 `yield*` 的间接递归）：编译错误。
+- 生成器递归（含经由 `yield ...expr` 的间接递归）：编译错误。
 - 内联体积超限：编译错误，并给出估算节点数。
 
 ## 4. Part G2：拉取式生成器（评估后实施）
@@ -133,7 +155,7 @@ export default function (in: Input): Output {
 
 ## 6. 自举顺序硬约束
 
-自举源码（`compiler`/`genz`/`core`/`lint`/`cli`）由固定 `stage0` 编译，当前 `stage0` 不认识 `function*` / `yield` / `Seq`。因此：
+自举源码（`compiler`/`genz`/`core`/`lint`/`cli`）由固定 `stage0` 编译，当前 `stage0` 不认识 `yield` / `Seq` / `yield ...expr`。因此：
 
 1. 先在编译器中实现并通过 `packages/test` 套件（自举源码零使用）；
 2. 执行 Tier 2 三阶段不动点并晋升新 `stage0`（优先与其它语言能力方案合并为同一次 Tier 2）；
@@ -145,12 +167,34 @@ export default function (in: Input): Output {
     - **等价性**：每个用例同时提供生成器写法和手写融合循环写法，运行结果逐字节一致；
     - **零分配**：融合流水线用 `CountingAllocator` 断言不分配中间数组；
     - **提前终止**：`take`/`find` 之后，生产者不再执行（用计数探针验证）；
-    - **嵌套 `yield*`、错误传播、能力字段**；
+    - **嵌套 `yield ...expr`、错误传播、能力字段**；
     - **反例**：`Seq` 逃逸、重复消费、递归、`yield` 位置非法、内联体积超限。
 - 性能：`smoke_stage1.py` 默认红线（RSS ≤ 1200 MB、墙钟 ≤ 12s、体积 ≤ 13 MB），严禁放宽。
 - 所有权：`ZXC_CHECK_OWNERSHIP` 计数不得增加。
 
-## 8. 存量迁移原则
+## 8. Lint 提示规范与存量迁移原则
+
+### 8.1 语义 Lint 规则设计
+
+所有规则均基于编译器 AST / 类型 / IR 信息实现于 `packages/lint/src/semantic/generator/`（**严禁正则**），默认级别为非阻断 `warning`（语法/逃逸/递归等硬约束仍由编译器直接报错）：
+
+| 规则 ID                         | 性质                                                | 触发条件                                                                                                                                                               | 提示动作                                                       |
+| ------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `prefer-generator-single-pass`  | 正面引导（G1，G0 已实现基线 `single-pass-list`）    | 同函数内 `loop` + `push` 局部数组无随机索引 / `.length` / 逃逸，且仅被单次集合变换或顺序循环消费                                                                       | 提示提取为私有 `function (...): Seq<T>` + `yield` 消除中间数组 |
+| `prefer-generator-producer`     | 正面引导（G1 扩展）                                 | 私有函数/内部生产者仅通过 `loop` + `push` 构建并返回 `T[]`，所有调用点均仅做单次流式或短路消费（`.take`/`.find`/`.some`/`.every`/`.reduce` 等）且不索引/不取 `.length` | 提示改返回 `Seq<T>` 并使用 `yield` 惰性产出                    |
+| `prefer-yield-spread`           | 正面引导（G1）                                      | 在 `Seq<T>` 生成器内循环原样转发另一生成器（或先 `.collect()` 再循环 `yield`），或嵌套循环 `push`/`append` 摊平多个子数组后仅单次消费                                  | 提示改用 `yield ...other(args)` 直接组合转发                   |
+| `prefer-cursor-step`            | 正面引导（G2，G0 已实现基线 `cursor-step`）         | 函数推进游标索引/偏移并返回 `[NextState, T?]` 或含可空元素的结果对象（须先过滤带可选配置字段的纯初始化对象误报，如 `arguments/initial.zx`）                            | 提示改用 `Cursor<T>` 生成器                                    |
+| `prefer-cursor-machine`         | 正面引导（G2，G0 已实现基线 `incremental-machine`） | 排除树遍历栈的显式枚举 `Phase` 状态机 `loop` 增量 `push` 产出                                                                                                          | 提示改用 `Cursor<T>` 生成器                                    |
+| `generator-unnecessary-collect` | 反模式纠偏（G1）                                    | 调用生成器后未经过任何中间操作（`filter`/`map`/`take`/`takeWhile`/`enumerate`）直接 `.collect()`，且生产者全部调用点均仅物化                                           | 提示直接返回数组或将消费融合进流水线，避免多余 `Seq<T>` 包装   |
+| `generator-trivial-passthrough` | 反模式纠偏（G1）                                    | 生成器体仅对单一输入数组做顺序 `loop` 原样 `yield arr[i]`（无过滤、无短路、无多源组合）                                                                                | 提示直接对数组调用集合方法，无需包装生成器                     |
+
+### 8.2 分阶段启用策略（防无效噪音）
+
+- **G1 晋升 `stage0` 前**：仅通过 `ZXC_REPORT_GENERATOR_CANDIDATES` 离线普查输出，不接入常规 `zxc lint`（避免语法尚未可用时产生无法消除的告警）。
+- **G1 晋升 `stage0` 后**：参照 `packages/cli/src/cli/shortcuts.zig` 语义 lint 接入方式，在常规 `zxc lint` 中以 `warning[generator]: ...` 仅启用 G1 组 5 条规则（`prefer-generator-single-pass`、`prefer-generator-producer`、`prefer-yield-spread`、`generator-unnecessary-collect`、`generator-trivial-passthrough`）。
+- **G2 评估通过并晋升 `stage0` 后**：先清洗 `cursor-step` 配置初始化对象误报，再在常规 `zxc lint` 中启用 G2 组 2 条规则（`prefer-cursor-step`、`prefer-cursor-machine`）。
+
+### 8.3 存量迁移原则
 
 - **G0 语义统计**（不需要新 `stage0`，可任意插入）：基于编译器语义信息，输出两类候选报告：
     1. “只为一次遍历而构建的局部数组”：在函数内通过 `push` 构建、恰好被消费一次、不逃逸；
@@ -162,19 +206,19 @@ export default function (in: Input): Output {
 
 ## 9. 分阶段排期（全部待实现）
 
-| 阶段    | 内容                                                          | 前置                    | 是否需要新 `stage0`      |
-| ------- | ------------------------------------------------------------- | ----------------------- | ------------------------ |
-| G0      | 语义统计报告（两类候选）                                      | 无                      | 否，可在任意两波之间插入 |
-| G1      | 融合式生成器语言能力 + `packages/test` 套件（自举源码零使用） | P0 收口、C3 落地        | 是（并入合并 Tier 2）    |
-| G1 迁移 | 单目录试点 → 按报告逐目录扩面                                 | G1 晋升                 | —                        |
-| G2 评估 | 依据数据写回 §4 的结论                                        | G1 迁移试点完成         | —                        |
-| G2      | 拉取式生成器（仅在评估通过后）                                | `walk` B-1、G2 评估通过 | 是                       |
+| 阶段    | 内容                                                                            | 前置                    | 是否需要新 `stage0`      |
+| ------- | ------------------------------------------------------------------------------- | ----------------------- | ------------------------ |
+| G0      | 语义统计报告（两类候选）                                                        | 无                      | 否，可在任意两波之间插入 |
+| G1      | 融合式生成器语言能力 + `packages/test` 套件（自举源码零使用）                   | P0 收口、C3 落地        | 是（并入合并 Tier 2）    |
+| G1 迁移 | 接入常规 `zxc lint`（G1 组 5 条引导/反模式规则）+ 单目录试点 → 按报告逐目录扩面 | G1 晋升                 | —                        |
+| G2 评估 | 依据数据写回 §4 的结论                                                          | G1 迁移试点完成         | —                        |
+| G2      | 拉取式生成器 + 清洗 `cursor-step` 误报后启用 G2 组 lint 规则（仅在评估通过后）  | `walk` B-1、G2 评估通过 | 是                       |
 
 **顺延位置**：G1 排在 C3 与 `walk` B-1 之后、[State 与 Hooks 方案](zx_state_hooks_plan.md) S0 之前。G1 是小型独立功能波，不与 State 方案任何阶段混入同一未提交工作树。
 
 ## 10. 落地后必须同步的文档
 
-`zx_design_doc.md`（语法白名单与类型）、`rules/代码规范.md`、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`（集合工具与流水线章节）、本方案状态与 [todos_self_hosted.md](todos_self_hosted.md) 勾选。
+`zx_design_doc.md`（语法白名单与类型）、`rules/代码规范.md`（同步 4 类改造场景、不适用边界与已启用 lint 规则）、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`（集合工具、4 类适用场景与反例章节；未落地晋升 `stage0` 前不写入 `packages/skills/`，遵循 `rules/文档分工.md`）、本方案状态与 [todos_self_hosted.md](todos_self_hosted.md) 勾选。
 
 ## 11. 完成判据
 

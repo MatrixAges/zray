@@ -4,6 +4,8 @@ import target from "./calls/target"
 import unionPayload from "./calls/union_resume"
 import coercion from "./coercion"
 import conditional from "./conditional"
+import isGenAction from "./generator/is_action"
+import genResume from "./generator/resume"
 import imported from "./imported/resume"
 import iteration from "./iteration/resume"
 import list from "./lists/resume"
@@ -56,6 +58,13 @@ export default function (in: Input): Output {
             }),
             phase: Phase.ScopeNext
         }
+    }
+
+    if (isGenAction(action)) {
+        return genResume({
+            work,
+            action
+        })
     }
 
     if (action == Action.PipelineInput || action == Action.PipelineStage) {

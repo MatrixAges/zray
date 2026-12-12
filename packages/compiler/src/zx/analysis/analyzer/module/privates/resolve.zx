@@ -119,11 +119,16 @@ export default function (in: Input): Output {
                 cur.state = param_res.state
 
                 if (cur.state.diagnostic.message.isEmpty) {
+                    const ret_type_idx = match pf.generator {
+                        true => syntax.types.nodes[pf.return_type].child,
+                        _ => pf.return_type
+                    }
+
                     const ret = annotation({
                         state: cur.state,
                         reference: {
                             enumeration: false,
-                            index: pf.return_type
+                            index: ret_type_idx
                         }
                     })
 
@@ -166,7 +171,8 @@ export default function (in: Input): Output {
                                 params: param_res.params,
                                 input_type: input_res.id,
                                 output_type: ret.id,
-                                body: pf.body
+                                body: pf.body,
+                                generator: pf.generator
                             }).value
                         }
                     }

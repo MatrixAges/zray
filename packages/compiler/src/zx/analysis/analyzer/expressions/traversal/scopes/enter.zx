@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const block = in.source.tree.nodes[in.node].first
 
-    const scopes = enter({
+    const base_scopes = enter({
         scopes: in.scopes,
         active_mark: in.state.local.active.length,
         facts_mark: mark(in.state.local.refinement.facts),
@@ -25,9 +25,27 @@ export default function (in: Input): Output {
         expected: null
     })
 
+    const g_sym = frame.gen_step_symbol
+
+    if (frame.gen_wrapped && g_sym.isNotNull) {
+        const top = base_scopes.frames.length - 1
+
+        return {
+            ...in,
+            scopes: {
+                ...base_scopes,
+                frames: base_scopes.frames.with(top, {
+                    ...base_scopes.frames[top],
+                    gen_symbol: g_sym
+                })
+            },
+            phase: Phase.ScopeNext
+        }
+    }
+
     return {
         ...in,
-        scopes: scopes,
+        scopes: base_scopes,
         phase: Phase.ScopeNext
     }
 }

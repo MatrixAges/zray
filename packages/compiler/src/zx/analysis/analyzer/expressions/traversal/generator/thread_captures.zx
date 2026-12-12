@@ -1,0 +1,97 @@
+import ensure from "@/zx/analysis/analyzer/captures/ensure"
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { GeneratorFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    gen_frame: GeneratorFrame,
+    sources: u32[],
+    targets: u32[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    symbols: u32[],
+    values: u32[],
+    borrows: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+
+    return loop({
+        state: in.state,
+        sources: in.sources,
+        targets: in.targets,
+        loop_frames: in.gen_frame.loop_frames,
+        entry_symbols: in.gen_frame.entry_symbol_count,
+        span: in.span,
+        symbols: empty_u32,
+        values: empty_u32,
+        borrows: empty_bool,
+        idx: 0
+    }, {
+        while: cur =>
+            cur.idx < cur.sources.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const raw_src = cur.sources[cur.idx]
+            const target = cur.targets[cur.idx]
+
+            const threaded = match {
+                cur.loop_frames.isNotEmpty =>
+                    loop({
+                        state: cur.state,
+                        sym: raw_src,
+                        pos: 0
+                    }, {
+                        while: l =>
+                            l.pos < cur.loop_frames.length &&
+                            l.state.diagnostic.message.isEmpty,
+                        next: l => {
+                            const ensured = ensure({
+                                state: l.state,
+                                frame: cur.loop_frames[l.pos],
+                                source: l.sym,
+                                span: cur.span
+                            })
+
+                            l.state = ensured.state
+                            l.sym = ensured.symbol
+                            l.pos += 1
+                        },
+                        return: l => ({
+                            state: l.state,
+                            sym: l.sym
+                        })
+                    }),
+                _ => {
+                    state: cur.state,
+                    sym: raw_src
+                }
+            }
+
+            const ref_val = reference({
+                state: threaded.state,
+                symbol: threaded.sym,
+                span: cur.span
+            })
+
+            cur.state = ref_val.state
+            cur.symbols = cur.symbols.push(target).value
+            cur.values = cur.values.push(ref_val.value).value
+            cur.borrows = cur.borrows.push(true).value
+            cur.idx += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            symbols: cur.symbols,
+            values: cur.values,
+            borrows: cur.borrows
+        })
+    })
+}

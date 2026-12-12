@@ -1,0 +1,123 @@
+import appendProjection from "core/expression_table/append/projection"
+
+import reference from "@/zx/analysis/analyzer/collections/building/reference"
+import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    state: Prepared,
+    scopes: Scopes,
+    pair_value: u32,
+    user_type: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    scopes: Scopes,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const s_pos = in.scopes.frames.length - 1
+    const s_frame = in.scopes.frames[s_pos]
+    const prev_gen = s_frame.gen_symbol
+
+    if (prev_gen.isNull) {
+        return {
+            state: in.state,
+            scopes: in.scopes,
+            value: in.pair_value
+        }
+    }
+
+    const g_ty = in.state.local.symbols.types[prev_gen]
+
+    const pair_bound = bindInternal({
+        scopes: in.scopes,
+        local: in.state.local,
+        name: {
+            text: "$gen_iter_pair",
+            start: in.span.start,
+            end: in.span.end
+        },
+        value: in.pair_value
+    })
+
+    const p_ref_u = reference({
+        state: {
+            ...in.state,
+            local: pair_bound.local
+        },
+        symbol: pair_bound.symbol,
+        span: in.span
+    })
+
+    const p_ref_g = reference({
+        state: p_ref_u.state,
+        symbol: pair_bound.symbol,
+        span: in.span
+    })
+
+    const u_out = appendProjection({
+        table: p_ref_g.state.local.expressions,
+        metadata: {
+            type_id: in.user_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: p_ref_u.value,
+        index: 0,
+        tuple: true
+    })
+
+    const g_out = appendProjection({
+        table: u_out.table,
+        metadata: { type_id: g_ty, span_start: in.span.start, span_end: in.span.end },
+        target: p_ref_g.value,
+        index: 1,
+        tuple: true
+    })
+
+    const next_state: Prepared = {
+        ...p_ref_g.state,
+        local.expressions: g_out.table
+    }
+
+    const g_bound = bindInternal({
+        scopes: pair_bound.scopes,
+        local: next_state.local,
+        name: {
+            text: next_state.local.symbols.names[prev_gen],
+            start: in.span.start,
+            end: in.span.end
+        },
+        value: g_out.id
+    })
+
+    const next_state_sym = match (s_frame.state_symbol == prev_gen) {
+        true => g_bound.symbol,
+        _ => s_frame.state_symbol
+    }
+
+    const updated_frames = g_bound.scopes.frames.with(s_pos, {
+        ...s_frame,
+        state_symbol: next_state_sym,
+        gen_symbol: g_bound.symbol
+    })
+
+    return {
+        state: {
+            ...next_state,
+            local: g_bound.local
+        },
+        scopes: {
+            ...g_bound.scopes,
+            frames: updated_frames
+        },
+        value: u_out.id
+    }
+}

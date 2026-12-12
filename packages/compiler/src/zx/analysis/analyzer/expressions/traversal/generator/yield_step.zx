@@ -1,0 +1,239 @@
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
+import construct from "@/zx/analysis/analyzer/types/construct"
+
+import { Phase, Action } from "../model"
+import enterConsumer from "./enter_consumer"
+import leaveConsumer from "./leave_consumer"
+import { StageKind, TerminalKind } from "./model"
+import yieldFinish from "./yield_finish"
+import yieldResumeCb from "./yield_resume_cb"
+
+import type { Work } from "../model"
+import type { StageWrapper, YieldWork } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const y_pos = in.frames.yields.length - 1
+    const raw_y = in.frames.yields[y_pos]
+    const g_pos = in.frames.generators.length - 1
+
+    const work = match raw_y.initialized {
+        true => yieldResumeCb({
+            work: in,
+            ywork: raw_y,
+            g_pos
+        }),
+        _ => {
+            ...in,
+            frames.yields: in.frames.yields.with(y_pos, {
+                ...raw_y,
+                initialized: true,
+                producer_val: in.value
+            })
+        }
+    }
+
+    if (work.state.diagnostic.message.isNotEmpty) {
+        return work
+    }
+
+    const gframe = work.frames.generators[g_pos]
+    const ywork = work.frames.yields[y_pos]
+
+    if (ywork.in_terminal) {
+        return yieldFinish(work)
+    }
+
+    const stepped = loop({
+        work,
+        ywork
+    }, {
+        while: cur =>
+            cur.ywork.stage_idx < gframe.stages.length &&
+            isPassthrough(gframe.stages[cur.ywork.stage_idx].kind),
+        next: cur => {
+            const st = gframe.stages[cur.ywork.stage_idx]
+
+            const wrapper: StageWrapper = {
+                kind: st.kind,
+                raw_body: 0,
+                param: null,
+                cap_targets: [],
+                cap_values: [],
+                cap_borrows: [],
+                take_field: st.field_name,
+                enum_field: st.field_name,
+                span: cur.ywork.span
+            }
+
+            if (st.kind == StageKind.Enumerate) {
+                const pair_ty = construct({
+                    state: cur.work.state,
+                    candidate: {
+                        kind: Kind.Tuple,
+                        first: 0,
+                        second: 0,
+                        label: "",
+                        children: [scalar_u64, cur.ywork.cur_type],
+                        fields: {
+                            names: [],
+                            types: []
+                        },
+                        names: []
+                    },
+                    span: cur.ywork.span
+                })
+
+                cur.work.state = pair_ty.state
+                cur.ywork.cur_type = pair_ty.id
+            }
+
+            cur.ywork = {
+                ...cur.ywork,
+                wrappers: cur.ywork.wrappers.push(wrapper).value,
+                stage_idx: cur.ywork.stage_idx + 1
+            }
+        },
+        return: cur => cur
+    })
+
+    const w2: Work = {
+        ...stepped.work,
+        frames.yields: stepped.work.frames.yields.with(y_pos, stepped.ywork)
+    }
+
+    const y2 = stepped.ywork
+
+    if (y2.stage_idx < gframe.stages.length) {
+        const st = gframe.stages[y2.stage_idx]
+        const cb_node = st.arg_node
+
+        if (cb_node.isNull) {
+            return w2
+        }
+
+        const expected: u32? = st.kind == StageKind.Map ? null : scalar_bool
+
+        return launchConsumerCallback({
+            work: w2,
+            cb_node,
+            param_types: [y2.cur_type],
+            expected,
+            in_terminal: false
+        })
+    }
+
+    if (gframe.terminal.kind == TerminalKind.Collect) {
+        return yieldFinish(w2)
+    }
+
+    const term = gframe.terminal
+    const cb_node = term.fn_node
+
+    if (cb_node.isNull) {
+        return yieldFinish(w2)
+    }
+
+    const reduce_params: u32[] = match term.seeded {
+        true => [gframe.acc_type, y2.cur_type],
+        _ => [y2.cur_type, y2.cur_type],
+    }
+
+    const param_types: u32[] = match term.kind {
+        TerminalKind.Reduce => reduce_params,
+        _ => [y2.cur_type],
+    }
+
+    const term_expected: u32? = match term.kind {
+        TerminalKind.Reduce => term.seeded ? gframe.acc_type : y2.cur_type,
+        _ => scalar_bool,
+    }
+
+    return launchConsumerCallback({
+        work: w2,
+        cb_node,
+        param_types,
+        expected: term_expected,
+        in_terminal: true
+    })
+}
+
+function isPassthrough(kind: StageKind): bool {
+    return kind == StageKind.Take || kind == StageKind.Enumerate
+}
+
+function launchConsumerCallback(arg: {
+    work: Work,
+    cb_node: u64,
+    param_types: u32[],
+    expected?: u32,
+    in_terminal: bool
+}): Work {
+    const g_pos = arg.work.frames.generators.length - 1
+    const gframe = arg.work.frames.generators[g_pos]
+    const y_pos = arg.work.frames.yields.length - 1
+    const ywork = arg.work.frames.yields[y_pos]
+
+    const entered_cons = enterConsumer({
+        local: arg.work.state.local,
+        frame: gframe
+    })
+
+    const entered_cb = callbackEnter({
+        state: {
+            ...arg.work.state,
+            local: entered_cons.local
+        },
+        source: arg.work.source,
+        node: arg.cb_node,
+        types: arg.param_types
+    })
+
+    if (entered_cb.state.diagnostic.message.isNotEmpty) {
+        const left_cons = leaveConsumer({
+            local: entered_cb.state.local,
+            saved: entered_cons.saved,
+            end: gframe.consumer_active_end
+        })
+
+        return {
+            ...arg.work,
+            state.diagnostic: entered_cb.state.diagnostic,
+            state.local: left_cons
+        }
+    }
+
+    const cb_span = arg.work.source.tree.nodes[arg.cb_node].span
+
+    const next_y: YieldWork = {
+        ...ywork,
+        in_terminal: arg.in_terminal,
+        has_saved_consumer: true,
+        saved_consumer: entered_cons.saved,
+        callback_frame: entered_cb.frame,
+        callback_params: entered_cb.parameters,
+        callback_span: cb_span
+    }
+
+    const g_busy = {
+        ...gframe,
+        in_consumer: true
+    }
+
+    return {
+        ...arg.work,
+        state: entered_cb.state,
+        node: entered_cb.body,
+        expected: arg.expected,
+        phase: Phase.Evaluate,
+        frames.generators: arg.work.frames.generators.with(g_pos, g_busy),
+        frames.yields: arg.work.frames.yields.with(y_pos, next_y),
+        frames.actions: arg.work.frames.actions.push(Action.GenYieldValue).value
+    }
+}

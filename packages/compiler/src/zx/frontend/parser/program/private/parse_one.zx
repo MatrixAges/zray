@@ -25,8 +25,21 @@ export default function (in: Input): Output {
     const tok = tokenAt({ prepared, index: state.index })
     const start = tok.span.start
     const maybe_star = tokenAt({ prepared, index: state.index + 1 })
-    const generator = maybe_star.symbol == Symbol.Star
-    const name_index = generator ? state.index + 2 : state.index + 1
+
+    if (maybe_star.symbol == Symbol.Star) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                start,
+                end: maybe_star.span.end,
+                message:
+                    "function* is not supported; declare a generator with plain function and return type Seq<T>"
+            }
+        }
+    }
+
+    const name_index = state.index + 1
     const name_tok = tokenAt({ prepared, index: name_index })
 
     if (name_tok.symbol == Symbol.Less) {
@@ -113,31 +126,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const valid_gen_ret =
-        !generator ||
-        isSeqType({
-            source: prepared.source,
-            tree: ret.types.tree,
-            id: ret.result
-        })
-
-    if (!valid_gen_ret) {
-        const ret_node = ret.types.tree.nodes[ret.result]
-        const start = colon.span.end
-        const end = ret_node.name.end > start ? ret_node.name.end : start
-
-        return {
-            ...state,
-            types: ret.types,
-            index: ret.index,
-            diagnostic: {
-                code: "contract",
-                start,
-                end,
-                message: "generator functions must return Seq<T>"
-            }
-        }
-    }
+    const generator = isSeqType({
+        source: prepared.source,
+        tree: ret.types.tree,
+        id: ret.result
+    })
 
     const after_ret = tokenAt({ prepared, index: ret.index })
 

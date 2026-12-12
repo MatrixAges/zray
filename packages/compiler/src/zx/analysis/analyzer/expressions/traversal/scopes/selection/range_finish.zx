@@ -3,12 +3,12 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import reference from "@/zx/analysis/analyzer/collections/building/reference"
 import reusable from "@/zx/analysis/analyzer/expressions/selection/reusable"
-import advance from "@/zx/analysis/analyzer/statements/scopes/advance"
 import bindSubject from "@/zx/analysis/analyzer/statements/selection/bind_subject"
 import rangeCondition from "@/zx/analysis/analyzer/statements/selection/range_condition"
 
 import conditional from "../../matching/conditional"
 import { Phase } from "../../model"
+import joinState from "../join_state"
 
 import type { Work } from "../../model"
 
@@ -90,6 +90,9 @@ export default function (in: Input): Output {
         }
     })
 
+    const scope_type =
+        conds.state.local.expressions.types[in.fallback]
+
     const chained = conditional({
         table: conds.state.local.expressions,
         conditions: conds.built,
@@ -98,9 +101,6 @@ export default function (in: Input): Output {
         start: span.start,
         end: span.end
     })
-
-    const scope_type =
-        conds.state.local.symbols.types[frame.state_symbol]
 
     const final_expr = match {
         can_reuse => {
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const advanced = advance({
+    const advanced = joinState({
         scopes: work.scopes,
         local: {
             ...conds.state.local,
@@ -133,11 +133,8 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...conds.state,
-            local: advanced.local,
-            diagnostic: advanced.diagnostic
-        },
+        state.local: advanced.local,
+        state.diagnostic: advanced.diagnostic,
         scopes: advanced.scopes,
         phase: Phase.ScopeNext,
         frames.switches: work.frames.switches.pop().value

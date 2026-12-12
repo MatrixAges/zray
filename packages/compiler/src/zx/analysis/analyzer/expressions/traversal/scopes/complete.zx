@@ -1,6 +1,7 @@
 import finish from "@/zx/analysis/analyzer/statements/scopes/finish"
 
 import { Phase } from "../model"
+import pairState from "./pair_state"
 
 import type { Work } from "../model"
 
@@ -9,7 +10,8 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const frame = in.scopes.frames[in.scopes.frames.length - 1]
+    const position = in.scopes.frames.length - 1
+    const frame = in.scopes.frames[position]
 
     if (frame.value_block && frame.result.isNull) {
         return {
@@ -23,10 +25,48 @@ export default function (in: Input): Output {
         }
     }
 
+    const span = in.source.blocks.blocks[frame.source_block].span
+
+    const pair_block = !frame.value_block && frame.result.isNull
+
+    const has_gen_state =
+        frame.gen_symbol.isNotNull && frame.gen_symbol != frame.state_symbol
+
+    if (pair_block && has_gen_state) {
+        const paired = pairState({
+            state: in.state,
+            frame,
+            span
+        })
+
+        const result = finish({
+            scopes: {
+                ...in.scopes,
+                frames: in.scopes.frames.with(position, {
+                    ...frame,
+                    result: paired.value
+                })
+            },
+            local: paired.state.local,
+            span
+        })
+
+        return {
+            ...in,
+            scopes: result.scopes,
+            state: {
+                ...paired.state,
+                local: result.local
+            },
+            value: result.value,
+            phase: Phase.Complete
+        }
+    }
+
     const result = finish({
         scopes: in.scopes,
         local: in.state.local,
-        span: in.source.blocks.blocks[frame.source_block].span
+        span
     })
 
     return {

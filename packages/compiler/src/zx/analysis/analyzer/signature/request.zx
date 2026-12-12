@@ -1,12 +1,14 @@
 import type { Bindings, Origin } from "core/type_table/nominal"
 import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Request } from "../../semantic/resolving/model"
 import type { Types } from "../types/model"
 
 export type Input = {
     types: Types,
     span: Span,
-    name: string
+    name: string,
+    syntax?: Program
 }
 
 export type Output = {
@@ -17,6 +19,48 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const syntax = in.syntax
+
+    if (syntax.isNotNull) {
+        const ret_type = syntax.generator_return_type
+
+        if (syntax.generator && ret_type.isNotNull) {
+            const child = syntax.types.nodes[ret_type].child
+
+            return {
+                request: {
+                    context: in.types.context,
+                    delta: in.types.delta,
+                    delta_index: in.types.delta_index,
+                    cache: in.types.cache,
+                    initialize: false,
+                    named: false,
+                    name: {
+                        text: in.name,
+                        start: in.span.start,
+                        end: in.span.end
+                    },
+                    reference: {
+                        enumeration: false,
+                        index: child
+                    }
+                },
+                shared: false,
+                origins: {
+                    ids: [],
+                    kinds: [],
+                    owners: [],
+                    members: []
+                },
+                origin: {
+                    kind: 0,
+                    owner: "",
+                    member: ""
+                }
+            }
+        }
+    }
+
     return {
         request: {
             context: in.types.context,

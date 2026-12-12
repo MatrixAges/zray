@@ -3,6 +3,20 @@
 
     <Args in={Privates.Traversal} out={Privates.Traversal} />
 
+    <Call fn="skip_generator" in={$in} />
+
+    <If on={$ctx.skip_generator}>
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    pos: $in.state.pos + 1
+                },
+                running: $in.state.pos + 1 < $in.state.order.length
+            }}
+        />
+    </If>
+
     <Call fn="prepare_one" in={$in.state} />
 
     <If on={$ctx.prepare_one.body.expression.state.diagnostic.message.isNotEmpty}>

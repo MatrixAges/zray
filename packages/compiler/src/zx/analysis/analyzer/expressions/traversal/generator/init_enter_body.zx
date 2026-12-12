@@ -1,0 +1,150 @@
+import { Ownership } from "core/symbol_table/model"
+
+import object from "@/zx/analysis/analyzer/collections/building/object"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import borrow from "@/zx/analysis/analyzer/statements/scopes/borrow"
+import contains from "@/zx/analysis/semantic/querying/contains"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { GeneratorFrame } from "./model"
+
+export type Input = {
+    state: Prepared,
+    scopes: Scopes,
+    names: string[],
+    values: u32[],
+    acc_type: u32,
+    frame: GeneratorFrame
+}
+
+export type Output = {
+    failed: bool,
+    state: Prepared,
+    scopes: Scopes,
+    frame: GeneratorFrame
+}
+
+export default function (in: Input): Output {
+    const gen_obj = object({
+        state: in.state,
+        fields: {
+            names: in.names,
+            values: in.values
+        },
+        span: in.frame.span
+    })
+
+    if (gen_obj.state.diagnostic.message.isNotEmpty) {
+        return {
+            failed: true,
+            state: gen_obj.state,
+            scopes: in.scopes,
+            frame: in.frame
+        }
+    }
+
+    const gen_state_type = gen_obj.state.local.expressions.types[gen_obj.value]
+
+    const gen_param = symbol({
+        state: gen_obj.state,
+        name: "$gen_state",
+        type_id: gen_state_type,
+        ownership: Ownership.Copy,
+        span: in.frame.span
+    })
+
+    const s_pos = in.scopes.frames.length - 1
+    const s_frame = in.scopes.frames[s_pos]
+
+    const scopes_with_gen = {
+        ...in.scopes,
+        frames: in.scopes.frames.with(s_pos, {
+            ...s_frame,
+            state_symbol: gen_param.symbol,
+            gen_symbol: gen_param.symbol
+        })
+    }
+
+    const bound_params = loop({
+        state: gen_param.state,
+        scopes: scopes_with_gen,
+        idx: 0
+    }, {
+        while: cur => cur.idx < in.frame.gen.params.length,
+        next: cur => {
+            const p = in.frame.gen.params[cur.idx]
+            const arg_val = in.frame.args[cur.idx]
+
+            const need_borrow = contains({
+                tables: {
+                    base: cur.state.types.context.base,
+                    delta: cur.state.types.delta
+                },
+                id: p.type_id,
+                native_references: false
+            })
+
+            const ownership = need_borrow ? Ownership.Borrowed : Ownership.Copy
+
+            const sym = symbol({
+                state: cur.state,
+                name: p.name,
+                type_id: p.type_id,
+                ownership,
+                span: p.span
+            })
+
+            const b = borrow(sym.state.local.expressions.kinds[arg_val])
+
+            cur.state = {
+                ...sym.state,
+                local.active: sym.state.local.active.push(sym.symbol).value
+            }
+            cur.scopes = {
+                ...cur.scopes,
+                bindings: {
+                    symbols: cur.scopes.bindings.symbols.push(sym.symbol).value,
+                    values: cur.scopes.bindings.values.push(arg_val).value,
+                    borrows: cur.scopes.bindings.borrows.push(b).value
+                }
+            }
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const final_scopes = {
+        ...bound_params.scopes,
+        bindings: {
+            symbols:
+                bound_params.scopes.bindings.symbols.push(gen_param.symbol).value,
+            values:
+                bound_params.scopes.bindings.values.push(gen_obj.value).value,
+            borrows: bound_params.scopes.bindings.borrows.push(false).value
+        }
+    }
+
+    const final_state: Prepared = {
+        ...bound_params.state,
+        local.scope_floor: in.frame.consumer_active_end,
+        local.lambda_depth: 0,
+        local.captures.current: null
+    }
+
+    const updated_frame = {
+        ...in.frame,
+        acc_type: in.acc_type,
+        gen_state_type,
+        entry_symbol_count: final_state.local.symbols.names.length,
+        gen_scope_floor: in.frame.consumer_active_end,
+        in_consumer: false
+    }
+
+    return {
+        failed: false,
+        state: final_state,
+        scopes: final_scopes,
+        frame: updated_frame
+    }
+}

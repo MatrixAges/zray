@@ -1,0 +1,41 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Source } from "../../request"
+
+export type Input = {
+    source: Source,
+    arg_node: u64,
+    max_params: u64
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.arg_node]
+
+    if (node.kind != ExprKind.Lambda) {
+        return {
+            code: "type_mismatch",
+            message: "collection callback must be an inline lambda",
+            start: node.span.start,
+            end: node.span.end
+        }
+    }
+
+    if (node.count > in.max_params) {
+        return {
+            code: "type_mismatch",
+            message: "too many collection callback parameters",
+            start: node.span.start,
+            end: node.span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}

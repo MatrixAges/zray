@@ -75,14 +75,6 @@ export default function (in: Input): Output {
                 message: "{"
             })
         case HeaderPhase.StoreName:
-            if (in.control.generator) {
-                return fail({
-                    state: in,
-                    code: "contract",
-                    message: "generator functions cannot access Store"
-                })
-            }
-
             const token = in.control.token
             const source = in.expression.prepared.source
             const is_identifier = token.kind == Kind.Identifier
@@ -155,7 +147,26 @@ export default function (in: Input): Output {
             message: ":"
         })
         default:
-            if (!in.control.generator) {
+            if (in.control.token.word == Keyword.UpperOutput) {
+                if (in.control.output_seq_type.isNotNull) {
+                    if (in.control.has_store) {
+                        return fail({
+                            state: in,
+                            code: "contract",
+                            message: "generator functions cannot access Store"
+                        })
+                    }
+
+                    return consume({
+                        state: {
+                            ...in,
+                            control.generator: true,
+                            control.generator_return_type: in.control.output_seq_type
+                        },
+                        phase: HeaderPhase.Contract
+                    })
+                }
+
                 return expect({
                     state: in,
                     word: Keyword.UpperOutput,

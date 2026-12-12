@@ -1,0 +1,150 @@
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Mark } from "@/zx/ir/canonical/refinement/facts/model"
+
+export type GeneratorParam = {
+    name: string,
+    span: Span,
+    type_id: u32
+}
+
+export type GeneratorInfo = {
+    name: string,
+    span: Span,
+    name_span: Span,
+    params: GeneratorParam[],
+    element_type: u32,
+    body: u64
+}
+
+export enum StageKind {
+    Map,
+    Filter,
+    Take,
+    TakeWhile,
+    Enumerate
+}
+
+export enum TerminalKind {
+    Reduce,
+    Every,
+    Some,
+    Find,
+    FindIndex,
+    Collect
+}
+
+export type Stage = {
+    kind: StageKind,
+    node: u64,
+    arg_node?: u64,
+    take_value?: u32,
+    field_name: string
+}
+
+export type Terminal = {
+    kind: TerminalKind,
+    node: u64,
+    fn_node?: u64,
+    init_node?: u64,
+    init_value?: u32,
+    seeded: bool
+}
+
+export type PendingExpr = {
+    node: u64,
+    expected?: u32,
+    kind: u8,
+    index: u64
+}
+
+export type StageWrapper = {
+    kind: StageKind,
+    raw_body: u32,
+    param?: u32,
+    cap_targets: u32[],
+    cap_values: u32[],
+    cap_borrows: bool[],
+    take_field: string,
+    enum_field: string,
+    span: Span
+}
+
+export type YieldWork = {
+    span: Span,
+    initialized: bool,
+    producer_val: u32,
+    cur_type: u32,
+    wrappers: StageWrapper[],
+    stage_idx: u64,
+    in_terminal: bool,
+    term_body: u32,
+    term_params: u32[],
+    term_cap_targets: u32[],
+    term_cap_values: u32[],
+    term_cap_borrows: bool[],
+    has_saved_consumer: bool,
+    saved_consumer: SavedScope,
+    callback_frame?: u32,
+    callback_params: u32[],
+    callback_capture_frame?: u32,
+    callback_span: Span
+}
+
+export type ProbeMark = {
+    expr_len: u64,
+    extra_len: u64,
+    spans_len: u64,
+    strings_len: u64,
+    sym_len: u64,
+    active_len: u64,
+    facts_mark: Mark,
+    cb_frame: u32
+}
+
+export type YieldAllFrame = {
+    callee: GeneratorInfo,
+    arg_nodes: u64[],
+    arg_vals: u32[],
+    arg_idx: u64,
+    span: Span,
+    prev_scope_floor: u64,
+    prev_lambda_depth: u64,
+    prev_captures?: u32,
+    prev_gen_sym: u32
+}
+
+export type GeneratorFrame = {
+    gen: GeneratorInfo,
+    call_node: u64,
+    span: Span,
+    args: u32[],
+    stages: Stage[],
+    terminal: Terminal,
+    pending: PendingExpr[],
+    pending_index: u64,
+    probe_idx: u64,
+    probe_mark?: ProbeMark,
+    probe_saved_consumer?: SavedScope,
+    acc_type: u32,
+    elem_type: u32,
+    gen_state_type: u32,
+    has_idx: bool,
+    consumer_active_end: u64,
+    consumer_floor: u64,
+    consumer_depth: u64,
+    consumer_captures?: u32,
+    entry_symbol_count: u64,
+    gen_scope_floor: u64,
+    in_consumer: bool,
+    yield_depth: u64,
+    active_gens: GeneratorInfo[],
+    node_start: u64,
+    loop_frames: u32[]
+}
+
+export type SavedScope = {
+    active_tail: u32[],
+    scope_floor: u64,
+    lambda_depth: u64,
+    captures?: u32
+}
