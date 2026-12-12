@@ -222,7 +222,7 @@ const Transaction = struct {
 
         return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -274,7 +274,7 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
 
     const plan = rule.executeCanonical(state.scratch.allocator(), .{ .roots = zx.columns.pointer(@FieldType(rule.ValueInput, "roots"), &rows), .compiled = state.finished.present, .names = zx.columns.pointer(@FieldType(rule.ValueInput, "names"), &names) }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -347,7 +347,7 @@ pub const Body = struct {
         const plan = rule.executeCanonical(scratch.allocator(), .{
             .source = flow_location == null,
             .boundary = boundary_val,
-        }) catch |err| switch (err) {
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

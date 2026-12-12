@@ -168,7 +168,7 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
         .flowed = zx.facade.ref(@FieldType(ReadInput, "flowed"), &flowed_p),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow => return,
+        error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow, error.TableFull => return,
         else => std.debug.panic("memo disk read failed: {s}", .{@errorName(err)}),
     }) orelse return;
 

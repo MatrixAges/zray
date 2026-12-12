@@ -93,7 +93,7 @@ fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Ver
 
     return generated.executeCanonical(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => return null,
     };
 }
@@ -152,7 +152,7 @@ fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bo
         .purity = purity_in,
     });
 
-    const result = generated.executeCanonical(arena.allocator(), v_in) catch |err| switch (err) {
+    const result = generated.executeCanonical(arena.allocator(), v_in) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };

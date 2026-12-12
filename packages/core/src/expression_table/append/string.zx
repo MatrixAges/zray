@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -15,12 +13,12 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const lhs = integers.narrow(in.table.strings.length)
+    const [strings, lhs] = in.table.strings.append(in.value)
 
     return header({
         table: {
             ...in.table,
-            strings: in.table.strings.push(in.value).value
+            strings
         },
         metadata: in.metadata,
         kind: ExpressionKind.String,

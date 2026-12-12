@@ -128,7 +128,7 @@ pub const Route = struct {
 fn generatedError(err: anyerror) rx.HostError {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => unreachable,
     };
 }

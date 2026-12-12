@@ -22,12 +22,12 @@ fn collectZxSemantic(allocator: std.mem.Allocator, source: []const u8) ![]lint.s
     const program = result.value.ir;
     var out: std.ArrayList(lint.source.ShortcutWarning) = .empty;
 
-    for (try lint.source.collectSemanticShortcuts(allocator, source, program.expressions, program.body.control.*, program.types)) |item| {
+    for (try lint.source.collectSemanticShortcuts(allocator, source, program.expressions, program.body.control.*, program.functions, program.native_modules, program.types)) |item| {
         try out.append(allocator, item);
     }
 
     for (program.functions.expressions, 0..) |exprs, idx| {
-        for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.functions.control[idx], program.types)) |item| {
+        for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.functions.control[idx], program.functions, program.native_modules, program.types)) |item| {
             try out.append(allocator, item);
         }
     }
@@ -545,6 +545,69 @@ test "C2 semantic lint flags u8 ASCII byte magic numbers while preserving char l
         \\    const right = del || wide
         \\
         \\    return (left || right) ? sw + opcode : 0
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), negative.len);
+}
+
+test "C3 semantic lint flags integers.narrow(xs.length) paired with push or single-item concat while allowing pure length narrow and append" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive = try collectZxSemantic(alloc,
+        \\import integers from "std:integer"
+        \\
+        \\export type Input = {
+        \\    xs: u64[],
+        \\    ys: u64[]
+        \\}
+        \\
+        \\export type Output = {
+        \\    xs: u64[],
+        \\    ys: u64[],
+        \\    id: u32,
+        \\    id2: u32
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const id = integers.narrow(in.xs.length)
+        \\    const next = in.xs.push(1).value
+        \\    const id2 = integers.narrow(in.ys.length)
+        \\    const next2 = in.ys.concat([2]).value
+        \\
+        \\    return {
+        \\        xs: next,
+        \\        ys: next2,
+        \\        id,
+        \\        id2
+        \\    }
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 2), positive.len);
+    try expectHasMessage(positive, "use xs.append(v)");
+
+    const negative = try collectZxSemantic(alloc,
+        \\import integers from "std:integer"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    xs: u64[],
+        \\    id: u32,
+        \\    count: u32
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const count = integers.narrow(in.length)
+        \\
+        \\    const [xs, id] = in.append(1)
+        \\
+        \\    return { xs, id, count }
         \\}
     );
 

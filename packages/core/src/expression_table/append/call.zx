@@ -17,10 +17,9 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] = in.table.extra.append(in.function_id)
 
-    const extra = in.table.extra
-        .push(in.function_id).value
+    const extra = pushed
         .push(in.argument).value
         .concat(
             in.stores

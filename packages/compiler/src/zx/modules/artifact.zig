@@ -150,7 +150,7 @@ pub const Error = zx.HostError || error{ InvalidAnalysis, InvalidModule, Invalid
 pub fn publicationError(err: anyerror) Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => error.InvalidModule,
     };
 }

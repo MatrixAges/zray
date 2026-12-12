@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import insert from "../../../core/bytes/index/insert"
 
@@ -18,15 +17,17 @@ export default function (in: Input, {
 }): Output {
     const { entries, release } = in
 
+    const [identities, next_id] = entries.identities.append({
+        name: release.name,
+        version: release.version
+    })
+
     $store.cache.entries = {
         index: insert({
             index: entries.index,
             key: release.sha256.bytes,
-            value: integers.narrow(entries.identities.length)
+            value: next_id
         }),
-        identities: entries.identities.push({
-            name: release.name,
-            version: release.version
-        }).value
+        identities
     }
 }

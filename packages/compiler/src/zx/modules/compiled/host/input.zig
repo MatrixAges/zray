@@ -152,7 +152,7 @@ pub const Validation = struct {
 
         const accepted = rule.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => return error.InvalidLibrary,
         };
 
@@ -173,7 +173,7 @@ pub const Validation = struct {
 
         const status = rule.executeCanonical(temporary, .{ .graph = graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => return error.InvalidIr,
         };
 
@@ -221,7 +221,7 @@ pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) zx
         row.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = graph.input };
     }
 
-    const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow) error.InternalOverflow else unreachable;
+    const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow or err == error.TableFull) error.InternalOverflow else unreachable;
 
     return result[0..32].*;
 }

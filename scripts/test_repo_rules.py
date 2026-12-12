@@ -172,6 +172,15 @@ class StaticFileRuleTests(unittest.TestCase):
                 rules.check_overflow_to_oom_files(root, ["packages/compiler/src/sample.zig"]),
                 [],
             )
+            self.assertEqual(
+                len(rules.check_overflow_to_oom_diff("+        error.TableFull => return error.OutOfMemory,\n")),
+                1,
+            )
+            p.write_text("error.TableFull => return error.OutOfMemory,\n", encoding="utf-8")
+            self.assertEqual(
+                len(rules.check_overflow_to_oom_files(root, ["packages/compiler/src/sample.zig"])),
+                1,
+            )
 
     def test_store_contract_mixing_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:

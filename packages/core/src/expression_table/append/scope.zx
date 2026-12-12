@@ -23,10 +23,9 @@ export default function (in: Input): Output {
     const one: u32 = 1
     const borrows = in.borrows.map(borrow => borrow ? one : 0).value
 
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] = in.table.extra.append(in.result)
 
-    const extra = in.table.extra
-        .push(in.result).value
+    const extra = pushed
         .concat(symbols).value
         .concat(
             in.values

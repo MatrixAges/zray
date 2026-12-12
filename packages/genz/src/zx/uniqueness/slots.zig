@@ -25,7 +25,7 @@ pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId,
 
     return query(slot_path, allocator, self, type_id, slot) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => unreachable,
     };
 }

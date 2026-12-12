@@ -17,7 +17,7 @@ pub const Solver = struct {
 
     pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, request.*) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => frontend.project.executionError(err),
         };
     }
@@ -102,7 +102,7 @@ pub const Solver = struct {
         };
 
         const declared = contracts_rule.executeCanonical(temp, contracts_req) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => return frontend.project.executionError(err),
         };
 

@@ -86,7 +86,7 @@ fn finish(allocator: std.mem.Allocator, table: *frontend.types, reporter: *zx.Re
         .void_type = @backingInt(input_type), .output_type = @backingInt(output), .copy_tag = @backingInt(zx.ir.SymbolTable.Ownership.Copy),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -134,7 +134,7 @@ pub const FieldTypes = struct {
 
         const result = rule.executeCanonical(temporary, req) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

@@ -103,7 +103,7 @@ pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Ca
 
     const wrapper = zx.columns.invoke(generated.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

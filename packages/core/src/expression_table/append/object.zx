@@ -19,10 +19,9 @@ export type Output = Result
 export default function (in: Input): Output {
     const eval_count = integers.narrow(in.evaluation.length)
 
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] = in.table.extra.append(eval_count)
 
-    const extra = in.table.extra
-        .push(eval_count).value
+    const extra = pushed
         .concat(in.indices).value
         .concat(
             in.values

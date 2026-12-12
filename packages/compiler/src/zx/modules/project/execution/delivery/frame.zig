@@ -341,7 +341,7 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
         .binding = binding_view,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "internal compiler error: generated external delivery failed with {s}", .{@errorName(err)})),
     };
 

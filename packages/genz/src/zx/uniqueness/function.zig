@@ -47,7 +47,7 @@ pub const Plan = struct {
             .plan = zx.facade.ref(@FieldType(Input, "plan"), &plan_val),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
         }).?;
 

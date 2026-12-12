@@ -9,7 +9,7 @@ pub const values = struct {
 
         defer arena.deinit();
 
-        const output = zx.columns.invoke(decode, arena.allocator(), &.{ .source = source, .parts = parts, .length = length }) catch |err| switch (err) {
+        const output = zx.columns.invoke(decode, arena.allocator(), &.{ .source = source, .parts = parts, .length = length }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -58,7 +58,7 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
 
     const published = rules.publish(temporary, publication) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

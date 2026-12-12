@@ -168,7 +168,7 @@ pub const Installation = struct {
             .destination = dest_view,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => error.InvalidModule,
         };
 
@@ -213,9 +213,9 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
         .member_targets = members_view,
     };
 
-    const delivered = generated.executeCanonical(allocator, input) catch |err| switch (err) {
+    const delivered = generated.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "{s}:1:1: internal compiler error: generated native delivery failed with {s}", .{ entry.path, @errorName(err) })),
     };
 
@@ -244,7 +244,7 @@ pub const Context = struct {
 
         const copied = entry.executeCanonical(allocator, source) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

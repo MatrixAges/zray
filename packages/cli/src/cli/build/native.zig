@@ -153,7 +153,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const result = while (true) {
         const step = application_entry.executeIn(execution, invocation, &store_host, context.io) catch |err| {
             if (invocation.phase == .Prepare) switch (@as(anyerror, err)) {
-                error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+                error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
                 else => {},
             };
 

@@ -303,7 +303,7 @@ const Reuse = struct {
     fn run(allocator: std.mem.Allocator, input: Input) Error!@typeInfo(entry.ValueOutput).optional.child {
         return (entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => std.debug.panic("ownership visit reuse failed: {s}", .{@errorName(err)}),
         }).?;
     }
@@ -417,7 +417,7 @@ fn retainVisit(comptime kind: Memo.Kind, owner: std.mem.Allocator, retain_settle
         .renewed = if (copy_ren) zx.facade.ref(@FieldType(RetainInput, "renewed"), &ret_ren) else null,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
     };
 
@@ -471,7 +471,7 @@ pub const Analysis = struct {
     fn invoke(allocator: std.mem.Allocator, input: BodyInput) Error!generated.ValueOutput {
         return generated.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => std.debug.panic("ownership body visit failed: {s}", .{@errorName(err)}),
         };
     }

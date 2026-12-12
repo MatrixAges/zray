@@ -128,7 +128,7 @@ const Indexed = struct {
     fn expansionError(err: anyerror) zx.HostError {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }

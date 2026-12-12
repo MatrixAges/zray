@@ -98,7 +98,7 @@ pub const SourceMap = struct {
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

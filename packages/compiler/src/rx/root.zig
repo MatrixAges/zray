@@ -364,7 +364,7 @@ pub const Paths = struct {
     fn run(allocator: std.mem.Allocator, input: PathRequest) Error!PathResult {
         const result = path_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

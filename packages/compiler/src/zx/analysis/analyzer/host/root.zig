@@ -118,9 +118,9 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .borrow_body = analyzer.body_scratch != null,
     };
 
-    const output = generated.executeCanonical(scratch.allocator(), input) catch |err| switch (err) {
+    const output = generated.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => return analyzer.reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(analyzer.allocator, "internal compiler error: generated analyzer failed with {s}", .{@errorName(err)})),
     };
 
@@ -158,7 +158,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
 
     const published = entry.executeCanonical(allocator, publication) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

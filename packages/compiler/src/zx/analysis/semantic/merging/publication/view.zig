@@ -57,7 +57,7 @@ pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTabl
 
     const plan = Rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

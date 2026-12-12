@@ -220,9 +220,9 @@ pub const ExportNames = struct {
             .keys = std.mem.sliceAsBytes(state_plan.keys),
         };
 
-        return generated.executeCanonical(owned, input) catch |err| switch (err) {
+        return generated.executeCanonical(owned, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
     }

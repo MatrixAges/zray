@@ -37,7 +37,7 @@ pub const Window = struct {
     pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
         self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
-        const bound = binding_entry.executeCanonical(self.owned.allocator(), self.view.input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow) error.InternalOverflow else error.InvalidModule;
+        const bound = binding_entry.executeCanonical(self.owned.allocator(), self.view.input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow or err == error.TableFull) error.InternalOverflow else error.InvalidModule;
 
         switch (bound.status) {
             .Ready => {},

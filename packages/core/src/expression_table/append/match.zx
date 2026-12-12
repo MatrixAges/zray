@@ -19,10 +19,9 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] = in.table.extra.append(encodeOptional(in.subject))
 
-    const extra = in.table.extra
-        .push(encodeOptional(in.subject)).value
+    const extra = pushed
         .push(
             in.fallback
         ).value

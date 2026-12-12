@@ -93,9 +93,9 @@ fn build(comptime Span: type, allocator: std.mem.Allocator, scratch: std.mem.All
         .sources = zx.facade.ref(@FieldType(Input, "sources"), &sources),
     };
 
-    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| switch (err) {
+    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

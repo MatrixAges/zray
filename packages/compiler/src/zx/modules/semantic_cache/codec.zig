@@ -130,7 +130,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         .function = if (module.function != null) function else null,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -167,7 +167,7 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
         .max_offset = std.math.maxInt(usize),
     }) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => error.InvalidCache,
     };
 

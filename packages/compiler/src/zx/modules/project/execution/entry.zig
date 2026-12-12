@@ -54,7 +54,7 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
         .verified = project.verified.functions,
     }) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
         else => unreachable,
     };
 
@@ -120,7 +120,7 @@ fn publishCache(project: *Project, result: *Analysis.Result) zx.HostError!void {
 
         const plan = CacheRule.executeCanonical(temporary.allocator(), slot_input) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
 

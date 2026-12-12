@@ -6,6 +6,7 @@ import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import collectByteMagic from "./byte_magic"
+import collectNarrowAppend from "./narrow_append"
 
 import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
@@ -40,12 +41,14 @@ export default function (in: Input): Output {
     })
 
     const magic = collectByteMagic(in)
+    const after_magic = magic.isEmpty ? base : base.concat(magic).value
+    const narrow_items = collectNarrowAppend(in)
 
-    if (magic.isEmpty) {
-        return base
+    if (narrow_items.isEmpty) {
+        return after_magic
     }
 
-    return base.concat(magic).value
+    return after_magic.concat(narrow_items).value
 }
 
 function ordinalHint(index: u32, arity: u32): string? {

@@ -32,7 +32,7 @@ pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptio
         .module_name = options.module_name,
         .skid_buffer = options.skid_buffer,
         .multi_cycle_div = options.multi_cycle_div,
-    }) catch |err| switch (err) {
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -96,7 +96,7 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
         .has_stores = program.stores.count() != 0,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -120,7 +120,7 @@ fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) H
 
     const published = publication.executeCanonical(allocator, graph) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

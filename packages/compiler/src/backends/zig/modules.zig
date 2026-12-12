@@ -181,7 +181,7 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
         },
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -213,7 +213,7 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
 
     const result = zx.columns.invoke(write.executeCanonical, owned, &source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -232,7 +232,7 @@ pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: references.Reac
 
     const planned = zx.columns.invoke(plan.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -792,7 +792,7 @@ pub const Sources = struct {
     fn generationError(err: anyerror) generating.Error {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             error.InvalidNames => error.InvalidNames,
             error.InvalidFunction => error.InvalidFunction,
             else => unreachable,
@@ -834,7 +834,7 @@ pub const Sources = struct {
             .values = batch.analysis.value.value.values,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -867,7 +867,7 @@ pub const Sources = struct {
                 .unit_values = planned.unit_values,
             }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             };
 
@@ -1030,7 +1030,7 @@ pub const state = struct {
     fn failure(err: anyerror) (std.mem.Allocator.Error || error{InternalOverflow}) {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }

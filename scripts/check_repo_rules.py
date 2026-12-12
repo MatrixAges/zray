@@ -62,7 +62,7 @@ STD_OPAQUE_RE = re.compile(
 CONSTCAST_ANYOPAQUE_RE = re.compile(r"^\+.*@constCast\([^)]*anyopaque", re.M)
 RAWCODE_BYPASS_RE = re.compile(r"^\+.*\bRawCode\b", re.M)
 OVERFLOW_TO_OOM_LINE_PATTERN = (
-    r"\berror\.(?:Integer)?Overflow\b[^\n]*(?:=>[^\n]*|\)\s*(?:return\s+)?)\berror\.OutOfMemory\b"
+    r"\berror\.(?:(?:Integer)?Overflow|TableFull)\b[^\n]*(?:=>[^\n]*|\)\s*(?:return\s+)?)\berror\.OutOfMemory\b"
 )
 OVERFLOW_TO_OOM_RE = re.compile(r"^\+.*" + OVERFLOW_TO_OOM_LINE_PATTERN, re.M)
 OVERFLOW_TO_OOM_LINE_RE = re.compile(OVERFLOW_TO_OOM_LINE_PATTERN)

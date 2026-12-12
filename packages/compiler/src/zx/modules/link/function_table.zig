@@ -99,7 +99,7 @@ pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.Fu
         .shared = shared_view,
     };
 
-    const selected = rule.executeCanonical(scratch.allocator(), input) catch |err| switch (err) {
+    const selected = rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -157,7 +157,7 @@ pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_mod
 
     const result = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

@@ -22,10 +22,9 @@ export type Output = Result
 export default function (in: Input): Output {
     const symbols = in.symbols.map(symbol => encodeOptional(symbol)).value
 
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] = in.table.extra.append(in.subject)
 
-    const extra = in.table.extra
-        .push(in.subject).value
+    const extra = pushed
         .push(
             encodeOptional(
                 in.fallback

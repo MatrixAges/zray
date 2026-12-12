@@ -57,7 +57,7 @@ pub const Fixed = struct {
 
         const indexed = unique.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -133,7 +133,7 @@ pub fn Growing(comptime Value: type) type {
 
             const prepared = (rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             }) orelse return error.OutOfMemory;
 

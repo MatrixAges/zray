@@ -90,7 +90,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
         .target = zx.columns.pointer(@FieldType(rule.ValueInput, "target"), @as(*const TypeTail.Target, &tail.target)),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -127,7 +127,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
     if (plan.replacement == null) try slot.stage(plan.bucket);
 
-    const restored = current.target.restore(current.origins, &slot.value.?.result.value, entry, false) catch |err| return switch (err) {
+    const restored = current.target.restore(current.origins, &slot.value.?.result.value, entry, false) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
         error.InvalidIr => reporter.fail(.module, span, "native declarations produced invalid interface IR"),
         else => reporter.fail(.module, span, "native interface artifact could not be mapped into the project"),

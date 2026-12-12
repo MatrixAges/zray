@@ -13,13 +13,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const id = integers.narrow(in.table.block_first.length)
+    const [block_first, id] = in.table.block_first.append(
+        integers.narrow(in.first)
+    )
 
     return {
         table: {
             ...in.table,
-            block_first:
-                in.table.block_first.push(integers.narrow(in.first)).value,
+            block_first,
             block_count:
                 in.table.block_count.push(
                     integers.narrow(

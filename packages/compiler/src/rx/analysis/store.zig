@@ -37,7 +37,7 @@ pub const GetterScope = struct {
 
         return scope_rule.executeCanonical(allocator, .{ .getters = columns, .known = if (known) |k| k.* else null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -153,7 +153,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
 
     const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -208,7 +208,7 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
         .table = object_table, .owner = path,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

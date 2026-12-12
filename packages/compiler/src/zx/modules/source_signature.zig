@@ -162,7 +162,7 @@ pub const Project = struct {
             .paths = if (entries == .paths) entries.paths else &.{},
             .root = if (entries == .paths and !registered) state.options.root_dir else null,
             .index = index_view,
-        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow) error.InternalOverflow else unreachable;
+        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow or err == error.TableFull) error.InternalOverflow else unreachable;
 
         if (!loaded.complete) return missing_entry;
 
@@ -171,7 +171,7 @@ pub const Project = struct {
 
             Walk.run(state, row, .signature) catch |err| return switch (@as(anyerror, err)) {
                 error.OutOfMemory => error.OutOfMemory,
-                error.Overflow, error.IntegerOverflow, error.InternalOverflow => error.InternalOverflow,
+                error.Overflow, error.IntegerOverflow, error.TableFull, error.InternalOverflow => error.InternalOverflow,
                 error.InvalidSource => diagnostic(state),
                 else => unreachable,
             };
@@ -282,9 +282,9 @@ pub const Generated = struct {
         const analyzed = generated.executeCanonical(allocator, .{
             .request = req_view,
             .surface = null,
-        }) catch |err| switch (err) {
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => return types.reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(types.allocator, "internal compiler error: generated signature analysis failed with {s}", .{@errorName(err)})),
         };
 
@@ -313,7 +313,7 @@ pub const Generated = struct {
             };
         }
 
-        const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else unreachable;
+        const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else unreachable;
 
         return .{
             .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },

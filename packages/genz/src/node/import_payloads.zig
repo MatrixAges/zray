@@ -302,7 +302,7 @@ pub fn status(check: anytype) Error!void {
 pub fn failure(err: anyerror) Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
         error.IndexOutOfBounds => error.InvalidAst,
         else => unreachable,
     };

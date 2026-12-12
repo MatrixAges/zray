@@ -31,9 +31,9 @@ pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Alloca
     const rendered = (if (comptime info == .pointer and info.pointer.size == .slice)
         entry.executeValue(scratch, input)
     else
-        zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| switch (err) {
+        zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -266,7 +266,7 @@ pub const Generated = struct {
     fn failure(err: anyerror) Error {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }

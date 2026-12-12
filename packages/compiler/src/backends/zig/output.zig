@@ -226,7 +226,7 @@ const Mirror = struct {
 
     fn generationFailure(err: anyerror) anyerror {
         return switch (err) {
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => err,
         };
     }

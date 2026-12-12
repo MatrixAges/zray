@@ -311,7 +311,7 @@ pub const Callees = struct {
 
             const next = rule.executeCanonical(scratch.allocator(), request) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             };
 

@@ -579,7 +579,7 @@ pub const ParallelTask = struct {
 
         return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }

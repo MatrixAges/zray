@@ -1,0 +1,201 @@
+import bytes from "std:bytes"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input } from "./model"
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const push_targets = collectPushTargets(in)
+
+    if (push_targets.isEmpty) {
+        return []
+    }
+
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        index: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.index < in.expr_kinds.length,
+        next: state => {
+            const candidate = inspectCall(in, state.index, push_targets)
+
+            if (
+                candidate.isNotNull &&
+                    !state.issues.some(
+                        item =>
+                            item.span.start == candidate.start &&
+                            item.span.end == candidate.end
+                    )
+            ) {
+                state.issues = state.issues.push({
+                    span: candidate,
+                    message:
+                        "use xs.append(v) instead of integers.narrow(xs.length) paired with push"
+                }).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function collectPushTargets(req: Input): u8[][] {
+    const empty: u8[][] = []
+
+    return loop({
+        index: 0,
+        targets: empty
+    }, {
+        while: state => state.index < req.expr_kinds.length,
+        next: state => {
+            const row = state.index
+
+            if (req.expr_kinds[row] == ExpressionKind.ListOperation) {
+                const target_row = matchPushTarget(req, row)
+
+                if (target_row.isNotNull) {
+                    const text = normalizedExprText(req, target_row)
+
+                    if (
+                        text.isNotEmpty &&
+                            !state.targets.some(
+                                existing => bytes.equals(existing, text)
+                            )
+                    ) {
+                        state.targets = state.targets.push(text).value
+                    }
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.targets
+    })
+}
+
+function matchPushTarget(req: Input, row: u64): u64? {
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const kind = decodeCollectionKind(req.expr_extra[first])
+    const target: u64 = req.expr_extra[first + 1]
+
+    if (kind == CollectionKind.Push) {
+        return target
+    }
+
+    if (kind != CollectionKind.Concat || req.expr_rhs[row] != 1) {
+        return null
+    }
+
+    if (first + 2 >= req.expr_extra.length) {
+        return null
+    }
+
+    const arg0: u64 = req.expr_extra[first + 2]
+
+    if (arg0 >= req.expr_kinds.length || arg0 >= req.expr_rhs.length) {
+        return null
+    }
+
+    if (req.expr_kinds[arg0] == ExpressionKind.List && req.expr_rhs[arg0] == 1) {
+        return target
+    }
+
+    return null
+}
+
+function inspectCall(req: Input, row: u64, push_targets: u8[][]): Span? {
+    if (req.expr_kinds[row] != ExpressionKind.Call) {
+        return null
+    }
+
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const callee: u64 = req.expr_extra[first]
+    const arg: u64 = req.expr_extra[first + 1]
+
+    if (callee >= req.narrow_callees.length || !req.narrow_callees[callee]) {
+        return null
+    }
+
+    if (arg >= req.expr_kinds.length || arg >= req.expr_lhs.length) {
+        return null
+    }
+
+    if (req.expr_kinds[arg] != ExpressionKind.Length) {
+        return null
+    }
+
+    const recv: u64 = req.expr_lhs[arg]
+    const recv_text = normalizedExprText(req, recv)
+
+    if (
+        recv_text.isEmpty ||
+            !push_targets.some(target => bytes.equals(target, recv_text))
+    ) {
+        return null
+    }
+
+    return validSpan(req, row)
+}
+
+function normalizedExprText(req: Input, row: u64): u8[] {
+    const span = validSpan(req, row)
+
+    if (span.isNull) {
+        return []
+    }
+
+    const empty: u8[] = []
+
+    return loop({
+        pos: span.start,
+        out: empty
+    }, {
+        while: state => state.pos < span.end,
+        next: state => {
+            const b = req.source[state.pos]
+            const blank = b == ' ' || b == '\t' || b == '\n'
+            const is_ws = blank || b == '\r'
+
+            if (!is_ws) {
+                state.out = state.out.push(b).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+}
+
+function validSpan(req: Input, index: u64): Span? {
+    const span_index = index * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}

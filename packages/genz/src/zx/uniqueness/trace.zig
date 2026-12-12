@@ -71,7 +71,7 @@ pub const Replay = struct {
             .callees = callees,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -129,7 +129,7 @@ pub const Replay = struct {
 
             const result = zx.columns.invoke(Recording.writing, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             };
 
@@ -301,7 +301,7 @@ const Publication = struct {
 
         const built = zx.columns.invoke(build, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

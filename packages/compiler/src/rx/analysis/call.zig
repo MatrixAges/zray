@@ -30,7 +30,7 @@ pub const result_name = struct {
         const output = zx.columns.invoke(rule.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.InvalidUtf8 => return .invalid,
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

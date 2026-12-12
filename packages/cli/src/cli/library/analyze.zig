@@ -72,7 +72,7 @@ pub const Result = struct {
         const sources = memory.borrowListColumn([]const u8, "sources", "path", modules);
 
         const layout = rules.library_sources.executeIn(temporary, .{ .sources = zx.columns.columns(@FieldType(rules.library_sources.Input, "sources"), sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => return err,
         };
 
@@ -306,7 +306,7 @@ fn loadCompiled(allocator: std.mem.Allocator, options: Options, plan: CompiledLo
 fn legacySingle(allocator: std.mem.Allocator, options: Options, path: []const u8) !bool {
     if (options.inputs) |inputs| try inputs.add(options.io, path);
 
-    @import("../../package/project.zig").validateWithInputs(options.io, allocator, path, options.loaded.project.package_scopes, options.inputs) catch |err| switch (err) {
+    @import("../../package/project.zig").validateWithInputs(options.io, allocator, path, options.loaded.project.package_scopes, options.inputs) catch |err| switch (@as(anyerror, err)) {
         error.FileNotFound => return false,
         else => return err,
     };
@@ -315,7 +315,7 @@ fn legacySingle(allocator: std.mem.Allocator, options: Options, path: []const u8
 
     defer scratch.deinit();
 
-    const read = rules.library_legacy_output.executeIn(scratch.allocator(), path, options.io) catch |err| switch (err) {
+    const read = rules.library_legacy_output.executeIn(scratch.allocator(), path, options.io) catch |err| switch (@as(anyerror, err)) {
         error.FileNotFound => return false,
         else => return err,
     };

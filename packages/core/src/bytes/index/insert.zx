@@ -61,12 +61,11 @@ export default function (in: Input): Output {
         key: in.key
     })
 
+    const [keys, index] = prepared.keys.append(in.key)
+
     return {
-        keys: prepared.keys.push(in.key).value,
+        keys,
         values: prepared.values.push(in.value).value,
-        buckets: prepared.buckets.with(
-            slot,
-            integers.narrow(prepared.keys.length)
-        )
+        buckets: prepared.buckets.with(slot, index)
     }
 }

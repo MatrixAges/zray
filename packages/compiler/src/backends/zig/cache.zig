@@ -129,7 +129,7 @@ pub fn fetchWithScratch(self: *const Self, name: []const u8, key: [32]u8, owner:
 
     if (storage.empty_disk.load(.acquire)) return .{};
 
-    const source = storage.read(self.sourceAllocator(owner), key, scratch) catch |err| switch (err) {
+    const source = storage.read(self.sourceAllocator(owner), key, scratch) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidCache => return .{ .kind = .invalid },
         else => return .{ .failure = err, .kind = .failed },
@@ -407,7 +407,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         .needs_write = enqueue,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -472,7 +472,7 @@ pub fn loadMemoFor(cache: ?*Self, allocator: std.mem.Allocator, key: [32]u8) std
 
     errdefer memo.deinit();
 
-    const bytes = storage.read(allocator, key, null) catch |err| switch (err) {
+    const bytes = storage.read(allocator, key, null) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => null,
     } orelse return memo;
@@ -493,7 +493,7 @@ pub fn saveMemoFor(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Mem
 
     defer allocator.free(bytes);
 
-    _ = storage.write(allocator, key, bytes) catch |err| switch (err) {
+    _ = storage.write(allocator, key, bytes) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
     };
@@ -515,7 +515,7 @@ const Storage = struct {
     empty_disk: *std.atomic.Value(bool),
     /// Checks once at open time whether the cache directory has no persisted entries yet.
     fn isDirectoryEmpty(io: std.Io, directory: []const u8) bool {
-        var dir = std.Io.Dir.cwd().openDir(io, directory, .{ .iterate = true }) catch |err| switch (err) {
+        var dir = std.Io.Dir.cwd().openDir(io, directory, .{ .iterate = true }) catch |err| switch (@as(anyerror, err)) {
             error.FileNotFound => return true,
             else => return false,
         };
@@ -542,7 +542,7 @@ const Storage = struct {
 
         const path = location.path;
 
-        const file = std.Io.Dir.cwd().openFile(self.io, path, .{}) catch |err| switch (err) {
+        const file = std.Io.Dir.cwd().openFile(self.io, path, .{}) catch |err| switch (@as(anyerror, err)) {
             error.FileNotFound => return null,
             else => return err,
         };
@@ -594,7 +594,7 @@ const Storage = struct {
                 .source = source,
             }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
                 else => unreachable,
             }) orelse return false;
 

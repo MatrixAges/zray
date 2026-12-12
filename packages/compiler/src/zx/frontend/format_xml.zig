@@ -71,7 +71,7 @@ fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document:
         .prepared = zx.columns.view(@FieldType(Input, "prepared"), document),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => {
             if (document != null) unreachable;
 
@@ -262,7 +262,7 @@ pub const IndexedSyntax = struct {
 
         const output = generated.executeCanonical(arena.allocator(), .{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => {
                 const message = try failureMessage(arena.allocator(), err);
 

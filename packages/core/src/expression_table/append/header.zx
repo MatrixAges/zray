@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { ExpressionKind } from "../kinds"
 import type { Expressions } from "../model"
 import type { Metadata, Result } from "./model"
@@ -15,12 +13,12 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const id = integers.narrow(in.table.kinds.length)
+    const [kinds, id] = in.table.kinds.append(in.kind)
 
     return {
         table: {
             ...in.table,
-            kinds: in.table.kinds.push(in.kind).value,
+            kinds,
             types: in.table.types.push(in.metadata.type_id).value,
             lhs: in.table.lhs.push(in.lhs).value,
             rhs: in.table.rhs.push(in.rhs).value,

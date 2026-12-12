@@ -63,7 +63,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     const result = generated.executeCanonical(arena.allocator(), .{
         .plan = input.input,
         .installation = installation.input,
-    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else error.InvalidModule;
+    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else error.InvalidModule;
 
     const plan = result.plan;
 
@@ -94,7 +94,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     const published = generated_publish.executeCanonical(owner, .{
         .installation = installation.input,
         .plan = plan,
-    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else error.InvalidModule;
+    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else error.InvalidModule;
 
     for (published.functions, 0..) |row, index| try destination.functions.publishColumns(owner, row, index);
 

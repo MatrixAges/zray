@@ -152,7 +152,7 @@ const Decode = struct {
 
         const registered = rule.executeCanonical(self.allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             error.InvalidDsl => return error.InvalidDsl,
             else => unreachable,
         };
@@ -256,7 +256,7 @@ const DependencyGraph = struct {
             .selection = null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

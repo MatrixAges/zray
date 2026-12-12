@@ -220,7 +220,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -245,7 +245,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .root_decl_names = planned.root_decl_names,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
     } else null;
@@ -312,7 +312,7 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
         },
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -334,7 +334,7 @@ fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) Ho
 
     return publish.executeIn(allocator, names) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 }
@@ -365,7 +365,7 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
         .file_imports = file_imports,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -486,7 +486,7 @@ pub const InitializerPublication = struct {
             .store_mode = @fromBackingInt(@backingInt(batch.program.store_mode)),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -569,7 +569,7 @@ pub const Gateway = struct {
             .routes = data,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         }) orelse return error.MissingGatewayService;
 
@@ -687,7 +687,7 @@ pub const Gateway = struct {
     fn render(owned: std.mem.Allocator, input: *const Request) HostError!rule.ValueOutput {
         return rule.executeCanonical(owned, input.*) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => @panic("invalid Gateway entry AST"),
         };
     }
@@ -802,7 +802,7 @@ pub const store_initializers = struct {
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             error.InvalidInitializer, error.InvalidAnalysis, error.ConflictingFunction, error.InvalidNames, error.InvalidFunction, error.MissingNominalOrigin, error.InvalidNominalOrigin => @errorCast(err),
             else => unreachable,
         };

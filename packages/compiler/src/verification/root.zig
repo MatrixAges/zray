@@ -82,7 +82,7 @@ pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.A
 
     const outcome = verify_op.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => return .{ .arena = arena, .value = .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid symbolic value shape" } } },
     };
 

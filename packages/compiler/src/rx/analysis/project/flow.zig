@@ -135,7 +135,7 @@ pub const Shorthand = struct {
             .function_name = @import("../call.zig").result_name.resolve(node).name,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
 
@@ -284,7 +284,7 @@ const TraversalRuntime = struct {
 
         while (true) {
             const dispatched = entry.executeCanonical(alloc, input) catch |err| switch (@as(anyerror, err)) {
-                error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+                error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
                 error.OutOfMemory, error.InvalidSource, error.InvalidFlow => return @errorCast(err),
                 else => unreachable,
             };

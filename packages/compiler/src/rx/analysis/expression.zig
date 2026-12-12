@@ -28,7 +28,7 @@ fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) rx.HostErr
 
     const items = rule.executeCanonical(scratch, .{ .tree = tree, .root = root_val }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -110,7 +110,7 @@ fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: [
         .is_expression = true,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -198,7 +198,7 @@ fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.
         .symbols = symbols_val,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -260,7 +260,7 @@ pub const Scope = struct {
 
         const selected = zx.columns.invoke(rule.executeCanonical, allocator, &request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

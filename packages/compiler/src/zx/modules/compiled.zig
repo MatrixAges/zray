@@ -52,7 +52,7 @@ pub const InitializerRegistry = struct {
             .range = range_view,
             .functions = table.input,
             .end = values.len,
-        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else error.InvalidModule;
+        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else error.InvalidModule;
 
         try @import("compiled/host/root.zig").installInitializers(self, allocator, plan, own);
 

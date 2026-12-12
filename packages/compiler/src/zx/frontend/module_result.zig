@@ -214,7 +214,7 @@ pub const IndexedSyntax = struct {
     fn generationError(err: anyerror) zx.HostError {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -433,7 +433,7 @@ pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) zx.HostErr
 
     const parsed = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeSyntax", "native_syntax").executeCanonical(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

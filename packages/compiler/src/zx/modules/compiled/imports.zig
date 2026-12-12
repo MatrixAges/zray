@@ -57,7 +57,7 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
 
     const result = Rule.executeCanonical(scratch.allocator(), input) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => unreachable,
     };
 

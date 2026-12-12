@@ -99,7 +99,7 @@ const Generated = struct {
         defer scratch.deinit();
 
         const output = execute(mode, &scratch, parsed, options) catch |err| {
-            if (err == error.IntegerOverflow or err == error.Overflow) return error.InternalOverflow;
+            if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) return error.InternalOverflow;
 
             const issue = try diagnostic.generatedFailure(arena.allocator(), "expression analysis", err);
 
@@ -126,7 +126,7 @@ const Generated = struct {
 
         const published = borrow.invoke(rule.executeCanonical, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

@@ -77,7 +77,7 @@ fn execute(frame: *Frame) Error!ir.Program {
 
     const graph = Rule.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => return error.InvalidModule,
     };
 

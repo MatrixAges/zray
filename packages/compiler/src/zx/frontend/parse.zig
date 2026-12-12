@@ -140,7 +140,7 @@ pub const Diagnostics = struct {
     pub fn generatedFailure(allocator: std.mem.Allocator, comptime stage: []const u8, err: anyerror) zx.HostError!zx.Diagnostic {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => .{
                 .code = .contract,
                 .span = .{ .start = 0, .end = 0 },
@@ -376,7 +376,7 @@ pub const Retention = struct {
     fn retentionError(err: anyerror) zx.HostError {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         };
     }

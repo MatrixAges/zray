@@ -35,7 +35,7 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
 
     const quoted = zx.facade.Operation(@import("generated_parser"), "ExpressionQuote", "expression_quote").executeCanonical(temporary, value) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

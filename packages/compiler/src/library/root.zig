@@ -234,7 +234,7 @@ pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?
 
     const body = (zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     }) orelse return;
 
@@ -311,7 +311,7 @@ const Link = struct {
 
     fn step(allocator: std.mem.Allocator, input: rule.ValueInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => return @errorCast(err),
         };
     }

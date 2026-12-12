@@ -167,7 +167,7 @@ pub fn lower(allocator: std.mem.Allocator, contract: Options) Error!Result {
         .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy), .borrowed_tag = @backingInt(ir.SymbolTable.Ownership.Borrowed), .retain_metadata = contract.retain_metadata,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         error.UnreachableFlow => return error.UnreachableFlow,
         error.IncompleteFlow => return error.IncompleteFlow,
         else => return error.InvalidModule,

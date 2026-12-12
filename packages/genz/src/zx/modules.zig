@@ -271,9 +271,9 @@ const AbiView = struct {
         const temporary = arena.allocator();
         const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
-        const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (err) {
+        const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

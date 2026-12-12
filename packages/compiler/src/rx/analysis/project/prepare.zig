@@ -31,7 +31,7 @@ pub const Calls = std.MultiArrayList(Call);
 pub fn loadError(err: anyerror) Loader.Error {
     return switch (err) {
         error.OutOfMemory, error.WriteFailed => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         error.InvalidFlow => error.InvalidFlow,
         else => unreachable,
     };
@@ -470,7 +470,7 @@ const InvocationPreparation = struct {
         if (checked.flow_issue) |issue| return failIssue(loader, issue);
 
         const publication = if (checked.compiled_row) |row| compiled: {
-            state.compiled.binding = loader.libraries.bound.get(@intCast(row)) orelse (loader.libraries.link(&loader.project, @intCast(row)) catch |err| switch (err) {
+            state.compiled.binding = loader.libraries.bound.get(@intCast(row)) orelse (loader.libraries.link(&loader.project, @intCast(row)) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return failLibrary(&state, .{ .code = "module", .message = "compiled library cannot be linked to the shared type table" }),
             });
@@ -758,7 +758,7 @@ pub const Declarations = struct {
             .exports = if (kind == .TypeImport) export_columns else null,
             .signatures = if (kind == .TypeImport) sigs_val else null,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

@@ -116,7 +116,7 @@ pub const Prepared = struct {
             .prepare = zx.facade.ref(@FieldType(BodyInput, "prepare"), &request),
             .intake = null,
             .visit = null,
-        }) catch |err| switch (err) {
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Overflow => return error.InternalOverflow,
             else => unreachable,
@@ -126,7 +126,7 @@ pub const Prepared = struct {
 
         ptr.* = retain_fn(owner, &first) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => std.debug.panic("prepare retention failed: {s}", .{@errorName(err)}),
         };
 

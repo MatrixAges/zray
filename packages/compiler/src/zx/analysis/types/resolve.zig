@@ -64,9 +64,9 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         .origin = identity,
     };
 
-    const result = generated.executeCanonical(arena.allocator(), input) catch |err| switch (err) {
+    const result = generated.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     };
 

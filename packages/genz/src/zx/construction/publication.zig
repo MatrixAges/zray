@@ -259,7 +259,7 @@ pub fn unpackSpan(span: u64) node.Block {
 pub fn failure(err: anyerror) Lower.Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
         error.InvalidAst => @panic("invalid AST fragment publication"),
         else => unreachable,
     };

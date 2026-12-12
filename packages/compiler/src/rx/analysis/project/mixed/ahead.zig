@@ -238,7 +238,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
     while (true) {
         const step = collect_plan.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
 

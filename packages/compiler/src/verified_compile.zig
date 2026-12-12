@@ -110,7 +110,7 @@ fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types:
 
     const aliases = (rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => unreachable,
     }) orelse return error.OutOfMemory;
 

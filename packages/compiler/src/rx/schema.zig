@@ -223,7 +223,7 @@ pub const Tree = struct {
 
         return zx.columns.invoke(Rule.executeCanonical, allocator, request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => unreachable,
         };
     }

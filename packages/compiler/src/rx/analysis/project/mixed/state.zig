@@ -61,7 +61,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
             .names = options.context.nominal_types.names,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory => error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
             else => unreachable,
         }) orelse return error.InvalidSourceGraph;
 

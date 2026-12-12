@@ -130,7 +130,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 
     const result = Merge.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
         else => return error.InvalidModule,
     };
 

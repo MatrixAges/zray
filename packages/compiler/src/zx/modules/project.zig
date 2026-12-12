@@ -383,7 +383,7 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx
 
     const opened = zx.columns.invoke(generated.executeCanonical, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull => error.InternalOverflow,
         else => unreachable,
     };
 
@@ -629,7 +629,7 @@ pub const PackageMatch = Target.PackageMatch;
 pub fn executionError(err: anyerror) zx.Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.InternalOverflow => error.InternalOverflow,
+        error.Overflow, error.IntegerOverflow, error.TableFull, error.InternalOverflow => error.InternalOverflow,
         error.InvalidSource => error.InvalidSource,
         else => unreachable,
     };

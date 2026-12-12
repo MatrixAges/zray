@@ -113,7 +113,7 @@ fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: z
 
         const items = switch (kind) {
             .widen => try lint.source.collectRedundantWidens(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
-            .shortcuts => try lint.source.collectSemanticShortcuts(alloc, text, exprs, fns.control[idx], types),
+            .shortcuts => try lint.source.collectSemanticShortcuts(alloc, text, exprs, fns.control[idx], fns, native_modules, types),
         };
 
         for (items) |w| try rows.append(alloc, .{ .path = path, .start = w.span.start, .end = w.span.end, .message = w.message });

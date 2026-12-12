@@ -19,10 +19,10 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const lhs = integers.narrow(in.table.extra.length)
+    const [pushed, lhs] =
+        in.table.extra.append(encodeCollectionKind(in.kind))
 
-    const extra = in.table.extra
-        .push(encodeCollectionKind(in.kind)).value
+    const extra = pushed
         .push(
             in.target
         ).value

@@ -94,15 +94,31 @@ pub fn collectIndexedExpressionShortcuts(allocator: std.mem.Allocator, text: []c
     return collectShortcutsView(allocator, text, {}, {}, expression);
 }
 
-pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
+fn isNarrowCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) bool {
+    const ext = functions.externals[fn_index] orelse return false;
+    const mod = functions.external.modules[ext];
+
+    if (mod >= native_modules.specifiers.len or !std.mem.eql(u8, native_modules.specifiers[mod], "std:integer")) return false;
+
+    const members = functions.external.members[ext];
+
+    return members.len > 0 and std.mem.eql(u8, members[members.len - 1], "narrow");
+}
+
+pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const Req = semantic_shortcuts_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_case_values = control.case_values, .type_kinds = types.kinds, .type_second = types.second };
+    const tmp = arena.allocator();
+    const narrow_callees = try tmp.alloc(bool, functions.count());
 
-    const res = semantic_shortcuts_op.executeCanonical(arena.allocator(), req) catch |err| switch (err) {
+    for (0..functions.count()) |i| narrow_callees[i] = isNarrowCallee(functions, native_modules, i);
+
+    const Req = semantic_shortcuts_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_case_values = control.case_values, .type_kinds = types.kinds, .type_second = types.second, .narrow_callees = narrow_callees };
+
+    const res = semantic_shortcuts_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

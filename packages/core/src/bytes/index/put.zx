@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import probe from "./probe"
 
 import type { Index } from "./model"
@@ -24,12 +22,11 @@ export default function (in: Input): Output {
         }
     }
 
+    const [keys, index] = in.index.keys.append(in.key)
+
     return {
-        keys: in.index.keys.push(in.key).value,
+        keys,
         values: in.index.values.push(in.value).value,
-        buckets: in.index.buckets.with(
-            slot,
-            integers.narrow(in.index.keys.length)
-        )
+        buckets: in.index.buckets.with(slot, index)
     }
 }
