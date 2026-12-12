@@ -1,5 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const rx = @import("rx");
+const analysis = @import("rx_analysis");
 
 fn compileProject(
     allocator: std.mem.Allocator,
@@ -1222,4 +1224,361 @@ test "walk: negative compile errors for mismatched Done/Visit, mutation, and inv
         "type_mismatch",
         "cannot infer walk result type from Walk.Done",
     );
+}
+
+test "walk: multi-module ZX project imports helper using built-in walk" {
+    const allocator = std.testing.allocator;
+
+    const walker_source =
+        \\export type Node = {
+        \\    weight: u64,
+        \\    children: u64[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    nodes: Node[],
+        \\    root: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: in.root,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const n = in.nodes[frame.node]
+        \\
+        \\            return match {
+        \\                frame.local < n.children.length => {
+        \\                    state: frame.state,
+        \\                    local: frame.local + 1,
+        \\                    next: Walk.Visit({
+        \\                        node: n.children[frame.local],
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(n.weight + sum(frame.values))
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value + res.state
+        \\}
+        \\
+        \\function sum(values: u64[]): u64 {
+        \\    return loop({
+        \\        i: 0,
+        \\        acc: 0
+        \\    }, {
+        \\        while: cur => cur.i < values.length,
+        \\        next: cur => {
+        \\            cur.acc += values[cur.i]
+        \\            cur.i += 1
+        \\        },
+        \\        return: cur => cur.acc
+        \\    })
+        \\}
+    ;
+
+    const main_source =
+        \\import walker from "./walker"
+        \\
+        \\import type { Node } from "./walker"
+        \\
+        \\export type Input = Node[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return walker({
+        \\        nodes: in,
+        \\        root: 0
+        \\    })
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "main.zx", .source = main_source },
+        .{ .path = "walker.zx", .source = walker_source },
+    });
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "multi-module walk executes cleanly" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const children0 = [_]u64{ 1, 2 };
+        \\    const empty = [_]u64{};
+        \\    const nodes = [_]std.meta.Elem(gen.Input){
+        \\        .{ .weight = 10, .children = &children0 },
+        \\        .{ .weight = 4, .children = &empty },
+        \\        .{ .weight = 6, .children = &empty },
+        \\    };
+        \\    const out = try gen.executeIn(arena.allocator(), &nodes);
+        \\    try std.testing.expectEqual(@as(u64, 23), out);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
+
+test "walk: deduplicates identical $WalkStep shapes and isolates distinct result shapes" {
+    const allocator = std.testing.allocator;
+
+    const u64_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const bool_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: bool } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child_ok = frame.values.last ?? true
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const main_source =
+        \\import walkA from "./walk_a"
+        \\import walkB from "./walk_b"
+        \\import walkCheck from "./walk_check"
+        \\
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    total: u64,
+        \\    all_positive: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        total: walkA(in) + walkB(in),
+        \\        all_positive: walkCheck(in)
+        \\    }
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "main.zx", .source = main_source },
+        .{ .path = "walk_a.zx", .source = u64_walker },
+        .{ .path = "walk_b.zx", .source = u64_walker },
+        .{ .path = "walk_check.zx", .source = bool_walker },
+    });
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "structural deduplication and shape isolation" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const items = [_]u64{ 3, 5, 7 };
+        \\    const out = try gen.executeIn(arena.allocator(), &items);
+        \\    try std.testing.expectEqual(@as(u64, 30), out.total);
+        \\    try std.testing.expect(out.all_positive);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
+
+test "walk: RX shared-context project links multiple ZX modules using built-in walk" {
+    const allocator = std.testing.allocator;
+
+    const u64_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: u64 } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child = frame.values.last ?? 0
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node] + child)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const bool_walker =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res: { state: u64, value: bool } = walk({
+        \\        state: 0,
+        \\        node: 0,
+        \\        context: 0,
+        \\        local: 0
+        \\    }, {
+        \\        step: frame => {
+        \\            const next_idx = frame.node + 1
+        \\            const child_ok = frame.values.last ?? true
+        \\
+        \\            return match {
+        \\                frame.local.isZero && next_idx < in.length => {
+        \\                    state: frame.state,
+        \\                    local: 1,
+        \\                    next: Walk.Visit({
+        \\                        node: next_idx,
+        \\                        context: 0
+        \\                    })
+        \\                },
+        \\                _ => {
+        \\                    state: frame.state + 1,
+        \\                    local: frame.local,
+        \\                    next: Walk.Done(in[frame.node].isNotZero && child_ok)
+        \\                }
+        \\            }
+        \\        }
+        \\    })
+        \\
+        \\    return res.value
+        \\}
+    ;
+
+    const rx_text =
+        \\<Module>
+        \\    <Args in={u64[]} out={{ sum: u64, ok: bool }} />
+        \\    <Call fn="walk_sum" in={$in} />
+        \\    <Call fn="walk_check" in={$in} />
+        \\    <Return value={{ sum: $ctx.walk_sum, ok: $ctx.walk_check }} />
+        \\</Module>
+    ;
+
+    var parsed = try rx.parseXml(allocator, rx_text);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var result = try analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = &.{
+            .{ .path = "walk_sum.zx", .source = u64_walker },
+            .{ .path = "walk_check.zx", .source = bool_walker },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        const issue = result.value.diagnostic;
+
+        std.debug.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const program = result.value.contract.program;
+
+    if (try compiler.validateIr(allocator, program) != null) return error.TestInvalidIr;
+
+    const bundle = try compiler.zig.emitBundle(allocator, program);
+
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(bundle.source.len > 0);
 }

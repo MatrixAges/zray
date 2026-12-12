@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { walk_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import entry from "../entries/candidate"
@@ -23,10 +24,12 @@ export type Output = Search
 export default function (in: Input): Output {
     const { tables, candidate, base_index, delta_index } = in
 
-    const is_nominal =
-        candidate.kind == Kind.Enumeration ||
-        candidate.kind == Kind.NativeReference ||
-        candidate.kind == Kind.TaggedUnion
+    const is_nominal = match candidate.kind {
+        Kind.Enumeration => true,
+        Kind.NativeReference => true,
+        Kind.TaggedUnion => candidate.label != walk_step_label,
+        _ => false
+    }
 
     if (is_nominal) {
         return {

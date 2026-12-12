@@ -1,3 +1,4 @@
+import { walk_step_label } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -56,7 +57,9 @@ export default function (in: Input): Output {
         next: current => {
             const type_kind = kind(current.table.kinds[current.index])
             const is_enum = type_kind == Kind.Enumeration
-            const is_tagged = type_kind == Kind.TaggedUnion
+            const is_tagged =
+                type_kind == Kind.TaggedUnion &&
+                current.table.labels[current.index] != walk_step_label
             const is_native = type_kind == Kind.NativeReference
             const is_declared = current.declared[current.index]
 

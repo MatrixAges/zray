@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { walk_step_label } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -43,10 +44,12 @@ export default function (in: Input): Output {
         next: cur => {
             const index = cur.index
             const type_kind = kind(request.source.kinds[index])
-            const is_nom =
-                type_kind == Kind.Enumeration ||
-                type_kind == Kind.NativeReference ||
-                type_kind == Kind.TaggedUnion
+            const is_nom = match type_kind {
+                Kind.Enumeration => true,
+                Kind.NativeReference => true,
+                Kind.TaggedUnion => request.source.labels[index] != walk_step_label,
+                _ => false
+            }
 
             if (is_nom && request.origin_indices[index].isZero) {
                 cur.state = {
@@ -88,7 +91,7 @@ export default function (in: Input): Output {
                 }
 
                 if (is_fwd) {
-                    if (type_kind == Kind.TaggedUnion) {
+                    if (type_kind == Kind.TaggedUnion && is_nom) {
                         const hit_id = findIdentity({
                             tables,
                             origins: {
