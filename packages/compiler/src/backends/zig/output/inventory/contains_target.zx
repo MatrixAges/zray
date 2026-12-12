@@ -5,31 +5,5 @@ export type Output = bool
 export default function (in: Input): Output {
     const [groups, target] = in
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < groups.length,
-        next: state => {
-            const entries = groups[state.row]
-
-            state.found = loop({
-                pos: 0,
-                matched: false
-            }, {
-                while: item => !item.matched && item.pos < entries.length,
-                next: item => {
-                    if (entries[item.pos] == target) {
-                        item.matched = true
-                    }
-
-                    item.pos += 1
-                },
-                return: item => item.matched
-            })
-
-            state.row += 1
-        },
-        return: state => state.found
-    })
+    return groups.some(entries => entries.includes(target))
 }

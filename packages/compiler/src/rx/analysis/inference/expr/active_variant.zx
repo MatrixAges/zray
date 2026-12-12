@@ -24,22 +24,7 @@ export default function (in: Input): Output {
 
             const fact = state.facts[state.index]
             const raw = fact.bytes
-            const no_pos: u64? = null
-
-            const found = loop({
-                pos: 0,
-                hash_at: no_pos
-            }, {
-                while: scan => scan.hash_at.isNull && scan.pos < raw.length,
-                next: scan => {
-                    if (raw[scan.pos] == ascii_hash) {
-                        scan.hash_at = scan.pos
-                    }
-
-                    scan.pos += 1
-                },
-                return: scan => scan.hash_at
-            })
+            const found = raw.indexOf(ascii_hash)
 
             if (found.isNotNull) {
                 const fact_path = encoding.sliceBytes(fact, 0, found)

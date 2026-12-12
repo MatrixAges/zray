@@ -32,8 +32,6 @@ export default function (in: Input): Output {
         return in.fallback
     }
 
-    const missing: u32? = null
-
     const preferred: u32[] = [
         scalar_i64,
         scalar_f64,
@@ -45,23 +43,10 @@ export default function (in: Input): Output {
         scalar_u8
     ]
 
-    return loop({
-        index: 0,
-        selected: missing
-    }, {
-        while: state => state.selected.isNull && state.index < preferred.length,
-        next: state => {
-            const scalar = preferred[state.index]
-
-            if (contains({
-                allowed,
-                scalar
-            })) {
-                state.selected = scalar
-            }
-
-            state.index += 1
-        },
-        return: state => state.selected
-    })
+    return preferred.find(
+        scalar => contains({
+            allowed,
+            scalar
+        })
+    )
 }

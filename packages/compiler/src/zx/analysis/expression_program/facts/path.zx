@@ -30,22 +30,7 @@ export type Output = State
 export default function (in: Input): Output {
     const bytes = encoding.encodeUtf8(in.name)
     const missing: u32? = null
-    const no_pos: u64? = null
-
-    const hash_at = loop({
-        pos: 0,
-        hash_at: no_pos
-    }, {
-        while: scan => scan.hash_at.isNull && scan.pos < bytes.length,
-        next: scan => {
-            if (bytes[scan.pos] == ascii_hash) {
-                scan.hash_at = scan.pos
-            }
-
-            scan.pos += 1
-        },
-        return: scan => scan.hash_at
-    })
+    const hash_at = bytes.indexOf(ascii_hash)
 
     const path_len = hash_at ?? bytes.length
 

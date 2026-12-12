@@ -8,16 +8,7 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    return loop({
-        index: 0,
-        found: false
-    }, {
-        while: current =>
-            !current.found && current.index < in.cache.names.length,
-        next: current => {
-            current.found = in.cache.names[current.index] == in.name
-            current.index += 1
-        },
-        return: state => state.found ? in.cache.ids[state.index - 1] : null
-    })
+    const pos = in.cache.names.indexOf(in.name)
+
+    return pos.isNotNull ? in.cache.ids[pos] : null
 }

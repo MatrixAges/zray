@@ -6,19 +6,7 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const found = loop({
-        index: 0,
-        found: false
-    }, {
-        while: current => !current.found && current.index < in.slots.length,
-        next: current => {
-            current.found = in.slots[current.index] == in.slot
-            current.index += 1
-        },
-        return: current => current.found
-    })
-
-    if (found) {
+    if (in.slots.includes(in.slot)) {
         return in.slots
     }
 

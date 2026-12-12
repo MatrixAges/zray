@@ -71,19 +71,8 @@ export default function (in: Input): Output {
                 _ => input_type
             }
 
-            const inner_lists = loop_scope.lists
-
-            const holds = text || (loop_scope.row.external && loop({
-                index: 0,
-                found: false
-            }, {
-                while: scan => !scan.found && scan.index < inner_lists.length,
-                next: scan => {
-                    scan.found = inner_lists[scan.index] == target
-                    scan.index += 1
-                },
-                return: state => state.found
-            }))
+            const holds =
+                text || (loop_scope.row.external && loop_scope.lists.includes(target))
 
             state.held = state.held.push(holds).value
             state.written = state.written.push(false).value

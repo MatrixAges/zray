@@ -27,20 +27,7 @@ export default function (in: Input): Output {
         next: state => {
             const id = operands[state.index]
 
-            const in_fields = loop({
-                pos: 0,
-                found: false
-            }, {
-                while: scan => !scan.found && scan.pos < field_values.length,
-                next: scan => {
-                    if (field_values[scan.pos] == id) {
-                        scan.found = true
-                    } else {
-                        scan.pos += 1
-                    }
-                },
-                return: scan => scan.found
-            })
+            const in_fields = field_values.includes(id)
 
             const trivial = match {
                 !in_fields => false,

@@ -88,41 +88,21 @@ export default function (in: Input): Output {
                                 in.types.first[ft_idx] == scalar_string
 
                             if (is_str) {
-                                const hit = loop({
-                                    s_i: 0,
-                                    matched: false
-                                }, {
-                                    while: c =>
-                                        !c.matched && c.s_i < state.chain_syms.length,
-                                    next: c => {
-                                        const m = matchTemplate({
+                                const hit = state.chain_syms.some(
+                                    chain_sym =>
+                                        matchTemplate({
                                             types: in.types,
                                             expressions: in.expressions,
                                             expr_id: f_val,
-                                            symbol_id: state.chain_syms[c.s_i],
+                                            symbol_id: chain_sym,
                                             field_index: fld_index
-                                        })
-
-                                        c.matched = m.matched
-                                        c.s_i += 1
-                                    },
-                                    return: c => c.matched
-                                })
+                                        }).matched
+                                )
 
                                 if (hit) {
-                                    const fused = loop({
-                                        m_i: 0,
-                                        ok: false
-                                    }, {
-                                        while: u => !u.ok && u.m_i < fused_matches.length,
-                                        next: u => {
-                                            u.ok =
-                                                fused_matches[u.m_i].template_expr ==
-                                                f_val
-                                            u.m_i += 1
-                                        },
-                                        return: u => u.ok
-                                    })
+                                    const fused = fused_matches.some(
+                                        entry => entry.template_expr == f_val
+                                    )
 
                                     f.sites = f.sites.push({
                                         expr_id: f_val,

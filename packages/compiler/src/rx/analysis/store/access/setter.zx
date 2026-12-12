@@ -41,29 +41,16 @@ export default function (in: Input): Output {
 
     const { names, paths, types } = in.scope
 
-    const position: u64? = null
-
-    const selected = loop({
-        position,
-        index: 0
-    }, {
-        while: state => state.position.isNull && state.index < names.length,
-        next: state => {
-            if (matches({
-                source,
-                nodes: tree.nodes,
-                native_names: null,
-                node: path,
-                path: names[state.index],
-                rooted: false
-            })) {
-                state.position = state.index
-            }
-
-            state.index += 1
-        },
-        return: state => state.position
-    })
+    const selected = names.findIndex(
+        name => matches({
+            source,
+            nodes: tree.nodes,
+            native_names: null,
+            node: path,
+            path: name,
+            rooted: false
+        })
+    )
 
     if (selected.isNull) {
         return {

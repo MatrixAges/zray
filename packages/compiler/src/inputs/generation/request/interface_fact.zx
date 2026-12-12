@@ -14,7 +14,6 @@ export type Output = Observation?
 
 export default function (in: Input): Output {
     const name = in
-    const missing: Observation? = null
     const parent = path.dirname(name)
     const basename = path.basename(name)
     const directory = parent.isEmpty ? "." : parent
@@ -25,32 +24,25 @@ export default function (in: Input): Output {
         return null
     }
 
-    return loop({
-        row: 0,
-        found: missing
-    }, {
-        while: state => state.found.isNull && state.row < entries.length,
-        next: state => {
-            const entry = entries[state.row]
+    const matched = entries.find(
+        entry => entry.kind == Kind.File && entry.name == basename
+    )
 
-            if (entry.kind == Kind.File && entry.name == basename) {
-                const key = resolvePath({
-                    root: "",
-                    path: name
-                })
+    if (matched.isNull) {
+        return null
+    }
 
-                state.found = {
-                    path: key,
-                    key,
-                    inode: entry.inode,
-                    size: entry.size,
-                    mtime_ns: orderedTime(entry.mtime_ns),
-                    ctime_ns: orderedTime(entry.ctime_ns)
-                }
-            }
-
-            state.row += 1
-        },
-        return: state => state.found
+    const key = resolvePath({
+        root: "",
+        path: name
     })
+
+    return {
+        path: key,
+        key,
+        inode: matched.inode,
+        size: matched.size,
+        mtime_ns: orderedTime(matched.mtime_ns),
+        ctime_ns: orderedTime(matched.ctime_ns)
+    }
 }

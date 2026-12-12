@@ -27,19 +27,7 @@ export default function (in: Input): Output {
                 columns,
                 row
             })) {
-                const seen = loop({
-                    position: 0,
-                    found: false
-                }, {
-                    while: check => !check.found && check.position < state.touched.length,
-                    next: check => {
-                        check.found = state.touched[check.position] == row
-                        check.position += 1
-                    },
-                    return: check => check.found
-                })
-
-                if (!seen) {
+                if (!state.touched.includes(row)) {
                     state.touched = state.touched.push(row).value
                 }
             }

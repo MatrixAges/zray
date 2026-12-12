@@ -20,24 +20,16 @@ export default function (in: Input): Output {
         while: state => state.index < names.length,
         next: state => {
             const name = names[state.index]
-            const used = loop({
-                index: 0,
-                found: false
-            }, {
-                while: probe => !probe.found && probe.index < paths.length,
-                next: probe => {
-                    probe.found = matches({
-                        source,
-                        nodes: tree.nodes,
-                        native_names: null,
-                        node: paths[probe.index],
-                        path: name,
-                        rooted: false
-                    })
-                    probe.index += 1
-                },
-                return: probe => probe.found
-            })
+            const used = paths.some(
+                node => matches({
+                    source,
+                    nodes: tree.nodes,
+                    native_names: null,
+                    node,
+                    path: name,
+                    rooted: false
+                })
+            )
 
             if (used) {
                 state.positions = state.positions.push(state.index).value

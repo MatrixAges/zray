@@ -12,20 +12,10 @@ export default function (in: Input): Output {
 
     const { values } = in.source
 
-    return loop({
-        index: 0,
-        missing: false
-    }, {
-        while: state => !state.missing && state.index < values.length,
-        next: state => {
-            const known = lookup({
-                known: in.field_view.known,
-                type_id: values[state.index]
-            })
-
-            state.missing = known.isNull
-            state.index += 1
-        },
-        return: state => state.missing
-    })
+    return values.some(
+        type_id => lookup({
+            known: in.field_view.known,
+            type_id
+        }).isNull
+    )
 }

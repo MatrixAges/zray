@@ -74,17 +74,7 @@ export default function (in: Input): Output {
             const slot: u64 = node
             const has_head = slot < in.watch.head.length && in.watch.head[slot].isNotZero
 
-            const seen = has_head && loop({
-                i: 0,
-                found: false
-            }, {
-                while: check => !check.found && check.i < state.cleared.length,
-                next: check => {
-                    check.found = state.cleared[check.i] == node
-                    check.i += 1
-                },
-                return: check => check.found
-            })
+            const seen = has_head && state.cleared.includes(node)
 
             if (has_head && !seen) {
                 state.cleared = state.cleared.push(node).value

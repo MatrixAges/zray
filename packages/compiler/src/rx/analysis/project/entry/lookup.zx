@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 export type Input = {
     path: string,
     modules: string[]
@@ -8,25 +6,5 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const { modules } = in
-
-    const path = in.path.bytes
-    const absent: u64? = null
-
-    return loop({
-        row: 0,
-        found: absent
-    }, {
-        while: state => state.found.isNull && state.row < modules.length,
-        next: state => {
-            const row = state.row
-
-            if (bytes.equals(path, modules[row].bytes)) {
-                state.found = row
-            }
-
-            state.row += 1
-        },
-        return: state => state.found
-    })
+    return in.modules.indexOf(in.path)
 }

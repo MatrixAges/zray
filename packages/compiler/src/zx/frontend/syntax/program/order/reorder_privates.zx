@@ -24,17 +24,7 @@ export default function (in: Input): Output {
         return in.source
     }
 
-    const has_before = loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < in.private_before.length,
-        next: state => {
-            state.found = in.private_before[state.row]
-            state.row += 1
-        },
-        return: state => state.found
-    })
+    const has_before = in.private_before.includes(true)
 
     if (!has_before) {
         return in.source

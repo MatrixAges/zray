@@ -122,17 +122,7 @@ export default function (in: Input): Output {
 
     const variant_id = integers.narrow(found)
 
-    const duplicate = loop({
-        index: 0,
-        matched: false
-    }, {
-        while: state => !state.matched && state.index < frame.variants.length,
-        next: state => {
-            state.matched = frame.variants[state.index] == variant_id
-            state.index += 1
-        },
-        return: state => state.matched
-    })
+    const duplicate = frame.variants.includes(variant_id)
 
     if (duplicate) {
         return {

@@ -18,15 +18,5 @@ export default function (in: Input): Output {
 
     const calls = callIds(in.expressions)
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < calls.length,
-        next: state => {
-            state.found = calls[state.row] == candidate
-            state.row += 1
-        },
-        return: state => state.found ? candidate : null
-    })
+    return calls.includes(candidate) ? candidate : null
 }

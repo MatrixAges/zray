@@ -13,8 +13,6 @@ export type Output = Observation[]?
 export default function (in: Input): Output {
     const { declarations, source } = in
 
-    const missing: Observation? = null
-
     const found = loop({
         row: 0,
         valid: true,
@@ -23,22 +21,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < declarations.length,
         next: state => {
             const name = declarations[state.row].path
-            const match_source = loop({
-                row: 0,
-                fact: missing
-            }, {
-                while: search => search.fact.isNull && search.row < source.length,
-                next: search => {
-                    const fact = source[search.row]
-
-                    if (fact.key == name) {
-                        search.fact = fact
-                    }
-
-                    search.row += 1
-                },
-                return: search => search.fact
-            })
+            const match_source = findFact(source, name)
 
             const fact: Observation? = match {
                 match_source.isNotNull => match_source,
@@ -57,4 +40,8 @@ export default function (in: Input): Output {
     })
 
     return found.valid ? found.facts : null
+}
+
+function findFact(facts: Observation[], key: string): Observation? {
+    return facts.find(fact => fact.key == key)
 }

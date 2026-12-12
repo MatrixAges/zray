@@ -98,17 +98,7 @@ export default function (in: Input): Output {
                     }
 
                     if (sym_opt.isNotNull) {
-                        const hit = loop({
-                            r: 0,
-                            ok: false
-                        }, {
-                            while: c => !c.ok && c.r < in.related.length,
-                            next: c => {
-                                c.ok = in.related[c.r] == sym_opt
-                                c.r += 1
-                            },
-                            return: c => c.ok
-                        })
+                        const hit = in.related.includes(sym_opt)
 
                         if (hit) {
                             const si: u64 = sym_opt

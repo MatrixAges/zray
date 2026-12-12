@@ -45,47 +45,19 @@ export default function (in: Input): Output {
         return true
     }
 
-    const length = in.name.length
+    return in.facts.some(raw_fact => overlapsFact(in.name, raw_fact))
+}
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.index < in.facts.length,
-        next: state => {
-            const raw_fact = in.facts[state.index]
-            const raw_bytes = raw_fact.bytes
-            const no_hash: u64? = null
+function overlapsFact(name: string, raw_fact: string): bool {
+    const hash_at = raw_fact.bytes.indexOf(ascii_hash)
 
-            const hash_at = loop({
-                pos: 0,
-                hash_at: no_hash
-            }, {
-                while: scan => scan.hash_at.isNull && scan.pos < raw_bytes.length,
-                next: scan => {
-                    if (raw_bytes[scan.pos] == ascii_hash) {
-                        scan.hash_at = scan.pos
-                    }
+    const fact = match {
+        hash_at.isNotNull => encoding.sliceBytes(raw_fact, 0, hash_at),
+        _ => raw_fact
+    }
 
-                    scan.pos += 1
-                },
-                return: scan => scan.hash_at
-            })
-
-            const fact = match {
-                hash_at.isNotNull => encoding.sliceBytes(raw_fact, 0, hash_at),
-                _ => raw_fact
-            }
-
-            if (length <= fact.length) {
-                state.found = overlaps({
-                    left: in.name,
-                    right: fact
-                })
-            }
-
-            state.index += 1
-        },
-        return: state => state.found
+    return name.length <= fact.length && overlaps({
+        left: name,
+        right: fact
     })
 }

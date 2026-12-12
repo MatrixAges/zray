@@ -87,17 +87,7 @@ export default function (in: Input): Output {
                     if (bindings.has_rhs[s.sym]) {
                         const rhs_id = bindings.rhs[s.sym]
                         const sym_u32 = integers.narrow(s.sym)
-                        const already = loop({
-                            r: 0,
-                            seen: false
-                        }, {
-                            while: c => !c.seen && c.r < s.related.length,
-                            next: c => {
-                                c.seen = s.related[c.r] == sym_u32
-                                c.r += 1
-                            },
-                            return: c => c.seen
-                        })
+                        const already = s.related.includes(sym_u32)
 
                         const fresh_rhs = !already && rhs_id != in.op_expr_id
 

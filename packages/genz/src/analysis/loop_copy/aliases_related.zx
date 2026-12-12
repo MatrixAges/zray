@@ -56,17 +56,9 @@ export default function (in: Input): Output {
     if (b_kind == ExpressionKind.Reference) {
         const sym = in.expressions.lhs[base_idx]
 
-        return (in.root_field.isNull || sym != in.related[0]) && loop({
-            r: 0,
-            hit: false
-        }, {
-            while: c => !c.hit && c.r < in.related.length,
-            next: c => {
-                c.hit = in.related[c.r] == sym
-                c.r += 1
-            },
-            return: c => c.hit
-        })
+        return (in.root_field.isNull || sym != in.related[0]) && in.related.includes(
+            sym
+        )
     }
 
     const is_field = b_kind == ExpressionKind.Field
@@ -79,17 +71,7 @@ export default function (in: Input): Output {
         if (in.expressions.kinds[tgt] == ExpressionKind.Reference) {
             const sym = in.expressions.lhs[tgt]
 
-            return loop({
-                r: 0,
-                hit: false
-            }, {
-                while: c => !c.hit && c.r < in.related.length,
-                next: c => {
-                    c.hit = in.related[c.r] == sym
-                    c.r += 1
-                },
-                return: c => c.hit
-            })
+            return in.related.includes(sym)
         }
     }
 

@@ -44,35 +44,9 @@ export default function (in: Input): Output {
                 hash: crypto.sha256Parts(libraryParts(library))
             }
 
-            const item_inst = item.instance.bytes
-            const item_art = item.artifact.bytes
-
-            const pos = loop({
-                cursor: 0,
-                done: false
-            }, {
-                while: scan => !scan.done && scan.cursor < state.entries.length,
-                next: scan => {
-                    const existing = state.entries[scan.cursor]
-                    const existing_inst = existing.instance.bytes
-                    const existing_art = existing.artifact.bytes
-
-                    const before = match {
-                        !bytes.equals(existing_inst, item_inst) =>
-                            bytes.lessThan(existing_inst, item_inst),
-                        !bytes.equals(existing_art, item_art) =>
-                            bytes.lessThan(existing_art, item_art),
-                        _ => bytes.lessThan(existing.hash, item.hash)
-                    }
-
-                    if (before) {
-                        scan.cursor += 1
-                    } else {
-                        scan.done = true
-                    }
-                },
-                return: scan => scan.cursor
-            })
+            const pos =
+                state.entries.findIndex(existing => !entryBefore(existing, item)) ??
+                state.entries.length
 
             const rebuilt = loop({
                 cursor: 0,
@@ -119,4 +93,22 @@ export default function (in: Input): Output {
     })
 
     return crypto.sha256Parts(parts)
+}
+
+function entryBefore(existing: Entry, item: Entry): bool {
+    const existing_inst = existing.instance.bytes
+    const item_inst = item.instance.bytes
+
+    if (!bytes.equals(existing_inst, item_inst)) {
+        return bytes.lessThan(existing_inst, item_inst)
+    }
+
+    const existing_art = existing.artifact.bytes
+    const item_art = item.artifact.bytes
+
+    if (!bytes.equals(existing_art, item_art)) {
+        return bytes.lessThan(existing_art, item_art)
+    }
+
+    return bytes.lessThan(existing.hash, item.hash)
 }

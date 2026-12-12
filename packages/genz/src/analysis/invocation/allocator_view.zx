@@ -29,19 +29,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        index: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.index < in.arguments.length,
-        next: state => {
-            state.found = identifier({
-                expressions,
-                base: in.base,
-                id: in.arguments[state.index]
-            })
-            state.index += 1
-        },
-        return: state => state.found
-    })
+    return in.arguments.some(
+        id => identifier({
+            expressions,
+            base: in.base,
+            id
+        })
+    )
 }

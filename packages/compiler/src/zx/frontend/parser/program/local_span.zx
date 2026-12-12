@@ -6,27 +6,10 @@ export type Output = Span?
 export default function (in: Input): Output {
     const { prefix, header } = in
 
-    const found: Span? = null
-
-    const first_import = loop({
-        index: 0,
-        found
-    }, {
-        while: state => state.index < prefix.imports.length && state.found.isNull,
-        next: state => {
-            const item = prefix.imports[state.index]
-
-            if (!item.exported) {
-                state.found = item.span
-            }
-
-            state.index += 1
-        },
-        return: state => state.found
-    })
+    const first_import = prefix.imports.find(item => !item.exported)
 
     if (first_import.isNotNull) {
-        return first_import
+        return first_import.span
     }
 
     if (prefix.declarations.isNotEmpty) {

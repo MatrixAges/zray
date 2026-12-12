@@ -24,21 +24,10 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < names.length,
-        next: state => {
-            const root = names[state.row].bytes
-
-            state.found = startsAtRoot({
-                path,
-                root
-            })
-
-            state.row += 1
-        },
-        return: state => state.found
-    })
+    return names.some(
+        name => startsAtRoot({
+            path,
+            root: name.bytes
+        })
+    )
 }

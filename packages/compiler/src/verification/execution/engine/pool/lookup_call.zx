@@ -15,75 +15,61 @@ export type Pair = {
 }
 
 export default function (in: Input): Output {
-    const { cache, pool, target, arg } = in
+    return in.cache.find(entry => sameCallEntry(in, entry))
+}
 
-    const empty: CallEntry? = null
+function sameCallEntry(req: Input, entry: CallEntry): bool {
+    const { pool, target, arg } = req
+
+    if (entry.target != target) {
+        return false
+    }
+
+    const init: Pair[] = [
+        {
+            a: entry.arg,
+            b: arg
+        }
+    ]
 
     return loop({
-        i: 0,
-        found: empty
+        stack: init,
+        ok: true
     }, {
-        while: s => s.found.isNull && s.i < cache.length,
-        next: s => {
-            const entry = cache[s.i]
+        while: q => q.ok && q.stack.isNotEmpty,
+        next: q => {
+            const p = q.stack[q.stack.length - 1]
 
-            if (entry.target == target) {
-                const init: Pair[] = [
-                    {
-                        a: entry.arg,
-                        b: arg
-                    }
-                ]
-                const same = loop({
-                    stack: init,
-                    ok: true
-                }, {
-                    while: q => q.ok && q.stack.isNotEmpty,
-                    next: q => {
-                        const p = q.stack[q.stack.length - 1]
+            q.stack = q.stack.pop().value
 
-                        q.stack = q.stack.pop().value
+            if (p.a != p.b) {
+                const na = pool.nodes[p.a]
+                const nb = pool.nodes[p.b]
 
-                        if (p.a != p.b) {
-                            const na = pool.nodes[p.a]
-                            const nb = pool.nodes[p.b]
+                if (na.scalar != nb.scalar || na.count != nb.count) {
+                    q.ok = false
+                } else if (na.count.isPositive) {
+                    const cnt: u64 = na.count
+                    const af: u64 = na.first
+                    const bf: u64 = nb.first
 
-                            if (
-                                na.scalar != nb.scalar || na.count != nb.count
-                            ) {
-                                q.ok = false
-                            } else if (na.count.isPositive) {
-                                const cnt: u64 = na.count
-                                const af: u64 = na.first
-                                const bf: u64 = nb.first
-
-                                q.stack = loop({
-                                    j: 0,
-                                    arr: q.stack
-                                }, {
-                                    while: r => r.j < cnt,
-                                    next: r => {
-                                        r.arr = r.arr.push({
-                                            a: pool.children[af + r.j],
-                                            b: pool.children[bf + r.j]
-                                        }).value
-                                        r.j += 1
-                                    },
-                                    return: r => r.arr
-                                })
-                            }
-                        }
-                    },
-                    return: q => q.ok
-                })
-
-                if (same) {
-                    s.found = entry
+                    q.stack = loop({
+                        j: 0,
+                        arr: q.stack
+                    }, {
+                        while: r => r.j < cnt,
+                        next: r => {
+                            r.arr = r.arr.push({
+                                a: pool.children[af + r.j],
+                                b: pool.children[bf + r.j]
+                            }).value
+                            r.j += 1
+                        },
+                        return: r => r.arr
+                    })
                 }
             }
-
-            s.i += 1
         },
-        return: s => s.found
+        return: q => q.ok
     })
 }
