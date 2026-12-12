@@ -1,0 +1,93 @@
+import { max_u32 } from "core/const"
+
+import type { Work } from "../model"
+import type { SavedModule } from "./model"
+
+export type Input = {
+    work: Work,
+    target?: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const target = in.target
+
+    if (target.isNull) {
+        return in.work
+    }
+
+    const cur_mod = in.work.current_module
+
+    if (target == max_u32) {
+        if (cur_mod.isNull) {
+            return in.work
+        }
+
+        const root = in.work.root_module
+
+        if (root.isNull) {
+            return in.work
+        }
+
+        return {
+            ...in.work,
+            source: root.source,
+            imports: root.imports,
+            extra_functions: root.extra_functions,
+            generators: root.generators,
+            current_module: null,
+            root_module: null,
+            state.types.context: root.types_context,
+            state.types.cache: {
+                names: [],
+                ids: []
+            }
+        }
+    }
+
+    if (cur_mod.isNotNull && cur_mod == target) {
+        return in.work
+    }
+
+    const gm = in.work.gen_modules[target]
+
+    if (cur_mod.isNull && in.work.root_module.isNull) {
+        const saved: SavedModule = {
+            source: in.work.source,
+            imports: in.work.imports,
+            extra_functions: in.work.extra_functions,
+            generators: in.work.generators,
+            types_context: in.work.state.types.context
+        }
+
+        return {
+            ...in.work,
+            source: gm.source,
+            imports: gm.imports,
+            extra_functions: null,
+            generators: gm.generators,
+            current_module: target,
+            root_module: saved,
+            state.types.context: gm.types_context,
+            state.types.cache: {
+                names: [],
+                ids: []
+            }
+        }
+    }
+
+    return {
+        ...in.work,
+        source: gm.source,
+        imports: gm.imports,
+        extra_functions: null,
+        generators: gm.generators,
+        current_module: target,
+        state.types.context: gm.types_context,
+        state.types.cache: {
+            names: [],
+            ids: []
+        }
+    }
+}

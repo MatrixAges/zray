@@ -1,0 +1,116 @@
+import { max_u32 } from "core/const"
+
+import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
+
+import { Phase, Action } from "../model"
+import enterConsumer from "./enter_consumer"
+import leaveConsumer from "./leave_consumer"
+import switchModule from "./switch_module"
+
+import type { Work } from "../model"
+import type { YieldWork } from "./model"
+
+export type Input = {
+    work: Work,
+    cb_node: u64,
+    param_types: u32[],
+    expected?: u32,
+    in_terminal: bool
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const g_pos = in.work.frames.generators.length - 1
+    const gframe = in.work.frames.generators[g_pos]
+    const y_pos = in.work.frames.yields.length - 1
+    const ywork = in.work.frames.yields[y_pos]
+    const c_mod = gframe.consumer_module
+
+    const cur_mod = in.work.current_module
+
+    const active_mod: u32? = match c_mod.isNotNull {
+        true => match cur_mod.isNotNull {
+            true => cur_mod,
+            _ => max_u32
+        },
+        _ => null
+    }
+
+    const work_cb = match c_mod.isNotNull {
+        true => switchModule({
+            work: in.work,
+            target: c_mod
+        }),
+        _ => in.work
+    }
+
+    const entered_cons = enterConsumer({
+        local: work_cb.state.local,
+        frame: gframe
+    })
+
+    const entered_cb = callbackEnter({
+        state: {
+            ...work_cb.state,
+            local: entered_cons.local
+        },
+        source: work_cb.source,
+        node: in.cb_node,
+        types: in.param_types
+    })
+
+    if (entered_cb.state.diagnostic.message.isNotEmpty) {
+        const left_cons = leaveConsumer({
+            local: entered_cb.state.local,
+            saved: entered_cons.saved,
+            end: gframe.consumer_active_end
+        })
+
+        const err_work: Work = {
+            ...work_cb,
+            state.diagnostic: entered_cb.state.diagnostic,
+            state.local: left_cons
+        }
+
+        if (active_mod.isNotNull) {
+            return switchModule({
+                work: err_work,
+                target: active_mod
+            })
+        }
+
+        return err_work
+    }
+
+    const cb_span = work_cb.source.tree.nodes[in.cb_node].span
+
+    const next_y: YieldWork = {
+        ...ywork,
+        in_terminal: in.in_terminal,
+        has_saved_consumer: true,
+        saved_consumer: {
+            ...entered_cons.saved,
+            saved_module: active_mod
+        },
+        callback_frame: entered_cb.frame,
+        callback_params: entered_cb.parameters,
+        callback_span: cb_span
+    }
+
+    const g_busy = {
+        ...gframe,
+        in_consumer: true
+    }
+
+    return {
+        ...work_cb,
+        state: entered_cb.state,
+        node: entered_cb.body,
+        expected: in.expected,
+        phase: Phase.Evaluate,
+        frames.generators: work_cb.frames.generators.with(g_pos, g_busy),
+        frames.yields: work_cb.frames.yields.with(y_pos, next_y),
+        frames.actions: work_cb.frames.actions.push(Action.GenYieldValue).value
+    }
+}

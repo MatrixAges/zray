@@ -5,7 +5,8 @@ import type { Analysis } from "./model"
 
 export type Input = {
     state: Prepared,
-    type_only: bool
+    type_only: bool,
+    generator: bool
 }
 
 export type Output = Analysis
@@ -21,6 +22,8 @@ export default function (in: Input): Output {
         private_tuples: [],
         private_spans: [],
         private_generators: [],
+        gen_modules: [],
+        imported_generators: [],
         contracts: {
             kinds: [],
             predicates: [],
@@ -32,6 +35,7 @@ export default function (in: Input): Output {
         names: [],
         types: [],
         ownership: Ownership.Copy,
-        type_only: in.type_only
+        type_only: in.type_only,
+        is_generator_module: !in.type_only && in.generator
     }
 }

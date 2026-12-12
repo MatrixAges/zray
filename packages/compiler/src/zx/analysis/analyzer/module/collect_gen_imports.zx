@@ -1,0 +1,68 @@
+import { type_id_void } from "core/const"
+
+import type { ExternalGenerator } from "../context"
+import type {
+    GeneratorInfo,
+    GeneratorParam
+} from "../expressions/traversal/generator/model"
+
+export type Input = {
+    base: GeneratorInfo[],
+    names: string[],
+    targets: u32[],
+    ext_mods: ExternalGenerator[]
+}
+
+export type Output = GeneratorInfo[]
+
+export default function (in: Input): Output {
+    const empty: GeneratorInfo[] = []
+
+    const copied = loop({
+        pos: 0,
+        items: empty
+    }, {
+        while: cur => cur.pos < in.base.length,
+        next: cur => {
+            cur.items = cur.items.push(in.base[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+
+    return loop({
+        pos: 0,
+        items: copied
+    }, {
+        while: cur => cur.pos < in.names.length,
+        next: cur => {
+            const target_idx = in.targets[cur.pos]
+            const target = in.ext_mods[target_idx]
+            const span = target.syntax.blocks.blocks[target.syntax.body.orZero].span
+
+            const params: GeneratorParam[] = match (target.input_type == type_id_void) {
+                true => [],
+                _ => [
+                    {
+                        name: "in",
+                        span,
+                        type_id: target.input_type
+                    }
+                ]
+            }
+
+            cur.items = cur.items.push({
+                name: in.names[cur.pos],
+                span,
+                name_span: span,
+                params,
+                element_type: target.element_type,
+                body: target.syntax.body.orZero,
+                module_idx: target_idx
+            }).value
+
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+}

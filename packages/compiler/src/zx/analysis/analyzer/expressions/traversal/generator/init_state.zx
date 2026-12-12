@@ -1,3 +1,5 @@
+import { max_u32 } from "core/const"
+
 import integer from "@/zx/analysis/analyzer/collections/building/integer"
 import reference from "@/zx/analysis/analyzer/collections/building/reference"
 import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
@@ -9,6 +11,7 @@ import initAcc from "./init_acc"
 import initDone from "./init_done"
 import initEnterBody from "./init_enter_body"
 import { StageKind } from "./model"
+import switchModule from "./switch_module"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Work } from "../model"
@@ -19,10 +22,39 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const pos = in.frames.generators.length - 1
-    const frame = in.frames.generators[pos]
+    const base_frame = in.frames.generators[pos]
+    const target_mod = base_frame.gen.module_idx
+    const cur_mod = in.current_module
+
+    const need_swap =
+        target_mod.isNotNull && (cur_mod.isNull || cur_mod != target_mod)
+
+    const consumer_mod: u32? = match need_swap {
+        true => match cur_mod.isNotNull {
+            true => cur_mod,
+            _ => max_u32
+        },
+        _ => null
+    }
+
+    const w0 = match need_swap {
+        true => switchModule({
+            work: in,
+            target: target_mod
+        }),
+        _ => in
+    }
+
+    const frame = match need_swap {
+        true => {
+            ...w0.frames.generators[pos],
+            consumer_module: consumer_mod
+        },
+        _ => w0.frames.generators[pos]
+    }
 
     const acc = initAcc({
-        state: in.state,
+        state: w0.state,
         kind: frame.terminal.kind,
         init_value: frame.terminal.init_value,
         elem_type: frame.elem_type,
@@ -31,16 +63,17 @@ export default function (in: Input): Output {
 
     if (acc.state.diagnostic.message.isNotEmpty) {
         return {
-            ...in,
-            state: acc.state
+            ...w0,
+            state: acc.state,
+            frames.generators: w0.frames.generators.with(pos, frame)
         }
     }
 
     const entered = enterScope({
-        scopes: in.scopes,
+        scopes: w0.scopes,
         active_mark: frame.consumer_active_end,
         facts_mark: mark(acc.state.local.refinement.facts),
-        tree: in.source.blocks,
+        tree: w0.source.blocks,
         block: frame.gen.body,
         state_symbol: 0,
         value_block: false,
@@ -156,19 +189,20 @@ export default function (in: Input): Output {
 
     if (body.failed) {
         return {
-            ...in,
+            ...w0,
             state: body.state,
-            scopes: body.scopes
+            scopes: body.scopes,
+            frames.generators: w0.frames.generators.with(pos, body.frame)
         }
     }
 
     return {
-        ...in,
+        ...w0,
         state: body.state,
         scopes: body.scopes,
         phase: Phase.ScopeNext,
-        frames.generators: in.frames.generators.with(pos, body.frame),
-        frames.actions: in.frames.actions.push(Action.GenBody).value
+        frames.generators: w0.frames.generators.with(pos, body.frame),
+        frames.actions: w0.frames.actions.push(Action.GenBody).value
     }
 }
 

@@ -1,0 +1,235 @@
+import borrowedValues from "../../constants/borrowed_values"
+import collectGenImports from "./collect_gen_imports"
+import resolvePrivates from "./privates/resolve"
+
+import type { FunctionBinding } from "@/zx/modules/binding/model"
+import type {
+    Diagnostic,
+    Context as ResolvingContext
+} from "../../semantic/resolving/model"
+import type {
+    ExternalGenerator,
+    FunctionImports,
+    ModuleInput
+} from "../context"
+import type {
+    GeneratorInfo,
+    PreparedGenModule
+} from "../expressions/traversal/generator/model"
+import type { Local } from "../local"
+import type { Prepared } from "../model"
+import type { Types } from "../types/model"
+import type { ResolvedSignature } from "./privates/model"
+
+export type Input = {
+    ext: ExternalGenerator,
+    ext_mods: ExternalGenerator[],
+    mod_idx: u32,
+    base_local: Local,
+    base_input_type: u32,
+    base_diagnostic: Diagnostic,
+    base_module: ModuleInput,
+    types: Types
+}
+
+export type Output = {
+    types: Types,
+    diagnostic: Diagnostic,
+    module?: PreparedGenModule
+}
+
+export default function (in: Input): Output {
+    const ext = in.ext
+
+    const types_context: ResolvingContext = {
+        source: {
+            indexed: {
+                bytes: ext.bytes,
+                types: ext.syntax.types,
+                declarations: ext.syntax.declarations,
+                members: ext.syntax.members,
+                member_types: ext.syntax.member_types
+            },
+            native: null
+        },
+        base: in.types.context.base,
+        base_index: in.types.context.base_index,
+        resolved: {
+            names: [],
+            ids: []
+        },
+        aliases: {
+            rows: ext.alias_rows.count.isZero ? null : ext.alias_rows,
+            row_count: ext.alias_rows.count,
+            names: [],
+            ids: []
+        },
+        visiting: [],
+        native_interface: false
+    }
+
+    const ext_state: Prepared = {
+        types: {
+            ...in.types,
+            context: types_context,
+            cache: {
+                names: [],
+                ids: []
+            }
+        },
+        local: in.base_local,
+        input_type: in.base_input_type,
+        diagnostic: in.base_diagnostic
+    }
+
+    const ext_mod: ModuleInput = {
+        bytes: ext.bytes,
+        source_text: "",
+        file_name: ext.path,
+        syntax: ext.syntax,
+        native: null,
+        context: in.base_module.context
+    }
+
+    const res_privs = match ext.syntax.private_functions.isEmpty {
+        true => {
+            state: ext_state,
+            signatures: [],
+            default_name: null
+        },
+        _ => resolvePrivates({
+            module: ext_mod,
+            state: ext_state
+        })
+    }
+
+    const next_types: Types = {
+        ...in.types,
+        delta: res_privs.state.types.delta,
+        delta_index: res_privs.state.types.delta_index,
+        nominal_delta: res_privs.state.types.nominal_delta
+    }
+
+    if (res_privs.state.diagnostic.message.isNotEmpty) {
+        return {
+            types: next_types,
+            diagnostic: res_privs.state.diagnostic,
+            module: null
+        }
+    }
+
+    const priv_gens = collectPrivateGens(res_privs.signatures, in.mod_idx)
+
+    const sub_gens = collectGenImports({
+        base: priv_gens,
+        names: ext.gen_import_names,
+        targets: ext.gen_import_targets,
+        ext_mods: in.ext_mods
+    })
+
+    const priv_tuples = collectTuples(
+        ext.private_bindings,
+        res_privs.signatures
+    )
+
+    const tuples: bool[]? = priv_tuples.isEmpty ? null : priv_tuples
+    const locals: FunctionBinding[] = ext.private_bindings
+
+    const imports: FunctionImports = {
+        columns: ext.import_columns,
+        locals,
+        local_tuples: tuples,
+        count: ext.import_columns.count + locals.length
+    }
+
+    return {
+        types: next_types,
+        diagnostic: res_privs.state.diagnostic,
+        module: {
+            path: ext.path,
+            source: {
+                bytes: ext.bytes,
+                tree: ext.syntax.expressions,
+                blocks: ext.syntax.blocks,
+                constant_values: borrowedValues(ext.constant_rows),
+                native: null
+            },
+            imports,
+            generators: sub_gens,
+            types_context
+        }
+    }
+}
+
+function collectPrivateGens(
+    sigs: ResolvedSignature[],
+    mod_idx: u32
+): GeneratorInfo[] {
+    const empty_gens: GeneratorInfo[] = []
+
+    return loop({
+        p: 0,
+        items: empty_gens
+    }, {
+        while: st => st.p < sigs.length,
+        next: st => {
+            const sig = sigs[st.p]
+
+            if (sig.generator) {
+                st.items = st.items.push({
+                    name: sig.name,
+                    span: sig.span,
+                    name_span: sig.name_span,
+                    params: sig.params,
+                    element_type: sig.output_type,
+                    body: sig.body,
+                    module_idx: mod_idx
+                }).value
+            }
+
+            st.p += 1
+        },
+        return: st => st.items
+    })
+}
+
+function collectTuples(
+    bindings: FunctionBinding[],
+    sigs: ResolvedSignature[]
+): bool[] {
+    const empty_tuples: bool[] = []
+
+    return loop({
+        k: 0,
+        items: empty_tuples
+    }, {
+        while: st => st.k < bindings.length,
+        next: st => {
+            const name = bindings[st.k].name
+            const tup = findSigIsTuple(sigs, name)
+
+            st.items = st.items.push(tup).value
+            st.k += 1
+        },
+        return: st => st.items
+    })
+}
+
+function findSigIsTuple(sigs: ResolvedSignature[], name: string): bool {
+    return loop({
+        idx: 0,
+        result: false,
+        done: false
+    }, {
+        while: cur => !cur.done && cur.idx < sigs.length,
+        next: cur => {
+            if (sigs[cur.idx].name == name) {
+                cur.result = sigs[cur.idx].params.length > 1
+                cur.done = true
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.result
+    })
+}

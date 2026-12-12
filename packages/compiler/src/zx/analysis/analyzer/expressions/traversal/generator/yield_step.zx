@@ -1,14 +1,12 @@
 import { scalar_bool, scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import callbackEnter from "@/zx/analysis/analyzer/collections/callback/enter"
 import construct from "@/zx/analysis/analyzer/types/construct"
 
-import { Phase, Action } from "../model"
-import enterConsumer from "./enter_consumer"
-import leaveConsumer from "./leave_consumer"
+import { Phase } from "../model"
 import { StageKind, TerminalKind } from "./model"
 import yieldFinish from "./yield_finish"
+import yieldLaunchCb from "./yield_launch_cb"
 import yieldResumeCb from "./yield_resume_cb"
 
 import type { Work } from "../model"
@@ -120,7 +118,7 @@ export default function (in: Input): Output {
 
         const expected: u32? = st.kind == StageKind.Map ? null : scalar_bool
 
-        return launchConsumerCallback({
+        return yieldLaunchCb({
             work: w2,
             cb_node,
             param_types: [y2.cur_type],
@@ -155,7 +153,7 @@ export default function (in: Input): Output {
         _ => scalar_bool,
     }
 
-    return launchConsumerCallback({
+    return yieldLaunchCb({
         work: w2,
         cb_node,
         param_types,
@@ -166,74 +164,4 @@ export default function (in: Input): Output {
 
 function isPassthrough(kind: StageKind): bool {
     return kind == StageKind.Take || kind == StageKind.Enumerate
-}
-
-function launchConsumerCallback(arg: {
-    work: Work,
-    cb_node: u64,
-    param_types: u32[],
-    expected?: u32,
-    in_terminal: bool
-}): Work {
-    const g_pos = arg.work.frames.generators.length - 1
-    const gframe = arg.work.frames.generators[g_pos]
-    const y_pos = arg.work.frames.yields.length - 1
-    const ywork = arg.work.frames.yields[y_pos]
-
-    const entered_cons = enterConsumer({
-        local: arg.work.state.local,
-        frame: gframe
-    })
-
-    const entered_cb = callbackEnter({
-        state: {
-            ...arg.work.state,
-            local: entered_cons.local
-        },
-        source: arg.work.source,
-        node: arg.cb_node,
-        types: arg.param_types
-    })
-
-    if (entered_cb.state.diagnostic.message.isNotEmpty) {
-        const left_cons = leaveConsumer({
-            local: entered_cb.state.local,
-            saved: entered_cons.saved,
-            end: gframe.consumer_active_end
-        })
-
-        return {
-            ...arg.work,
-            state.diagnostic: entered_cb.state.diagnostic,
-            state.local: left_cons
-        }
-    }
-
-    const cb_span = arg.work.source.tree.nodes[arg.cb_node].span
-
-    const next_y: YieldWork = {
-        ...ywork,
-        in_terminal: arg.in_terminal,
-        has_saved_consumer: true,
-        saved_consumer: entered_cons.saved,
-        callback_frame: entered_cb.frame,
-        callback_params: entered_cb.parameters,
-        callback_span: cb_span
-    }
-
-    const g_busy = {
-        ...gframe,
-        in_consumer: true
-    }
-
-    return {
-        ...arg.work,
-        state: entered_cb.state,
-        node: entered_cb.body,
-        expected: arg.expected,
-        phase: Phase.Evaluate,
-        frames.generators: arg.work.frames.generators.with(g_pos, g_busy),
-        frames.yields: arg.work.frames.yields.with(y_pos, next_y),
-        frames.actions: arg.work.frames.actions.push(Action.GenYieldValue).value
-    }
 }

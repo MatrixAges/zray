@@ -24,7 +24,8 @@
         fn="module/initial"
         in={{
             state: $ctx.prepare,
-            type_only: $in.syntax.body.isNull
+            type_only: $in.syntax.body.isNull,
+            generator: $in.syntax.generator
         }}
     />
 
@@ -37,10 +38,18 @@
     />
 
     <Call
-        module="module/privates"
+        fn="module/prepare_external_gens"
         in={{
             module: $in,
             analysis: $ctx.constants
+        }}
+    />
+
+    <Call
+        module="module/privates"
+        in={{
+            module: $in,
+            analysis: $ctx.prepare_external_gens
         }}
     />
 

@@ -27,6 +27,8 @@ pub const Context = struct {
     function_imports: []const FunctionImport = &.{},
     store_bindings: []const @import("../../analyze.zig").StoreBinding = &.{},
     store_type_count: usize = 0,
+    generator_modules: []const @import("../../../modules/project.zig").GeneratorModule = &.{},
+    generator_imports: []const @import("../../../modules/project.zig").GeneratorImport = &.{},
 };
 
 const store_columns = .{
@@ -58,6 +60,7 @@ pub const Analysis = struct {
     program: ir.Program,
     entry: ?ir.FunctionId = null,
     suffix: ?*const ir.FunctionTable = null,
+    generator_constants: []const ir.Constant = &.{},
 };
 
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8, finish: ?Entry) zx.Error!Analysis {
@@ -92,6 +95,21 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     const import_columns = imports.bind(@FieldType(AnalysisContext, "import_columns"));
     const native_modules = borrow.columns(@FieldType(AnalysisContext, "native_modules"), analyzer.native_modules);
     const store_bindings = stores.bind(@FieldType(AnalysisContext, "store_bindings"));
+    const ExtGen = std.meta.Elem(@FieldType(AnalysisContext, "generator_modules"));
+    var gen_mods: []ExtGen = &.{};
+    var gen_names: []const []const u8 = &.{};
+    var gen_targets: []const u32 = &.{};
+
+    if (analyzer.generator_imports.len != 0 and analyzer.generator_modules.len != 0) {
+        const scratch_alloc = arena.allocator();
+        const mod_buf = try scratch_alloc.alloc(ExtGen, analyzer.generator_modules.len);
+
+        for (analyzer.generator_modules, mod_buf) |m, *slot| slot.* = try marshalGenMod(scratch_alloc, ExtGen, m);
+
+        gen_mods = mod_buf;
+
+        gen_names, gen_targets = try marshalGenImports(scratch_alloc, analyzer.generator_imports);
+    }
 
     const context: AnalysisContext = .{
         .mode = @fromBackingInt(@backingInt(analyzer.mode)),
@@ -107,6 +125,9 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .native_modules = native_modules,
         .store_bindings = store_bindings,
         .store_type_count = analyzer.store_type_count,
+        .generator_modules = gen_mods,
+        .gen_import_names = gen_names,
+        .gen_import_targets = gen_targets,
     };
 
     const input: Input = .{
@@ -220,7 +241,65 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         result.program.functions = borrow.view(ir.FunctionTable, privates);
     }
 
+    if (syntax.generator) if (output.analysis.constant_scope) |scope| {
+        result.generator_constants = try copyGenConstants(allocator, scope);
+    };
+
     return result;
+}
+
+fn marshalGenImports(allocator: std.mem.Allocator, items: []const @import("../../../modules/project.zig").GeneratorImport) std.mem.Allocator.Error!struct { []const []const u8, []const u32 } {
+    const names = try allocator.alloc([]const u8, items.len);
+    const targets = try allocator.alloc(u32, items.len);
+
+    for (items, names, targets) |item, *n, *t| {
+        n.* = item.name;
+        t.* = item.module_idx;
+    }
+
+    return .{ names, targets };
+}
+
+fn marshalGenMod(allocator: std.mem.Allocator, comptime ExtGen: type, m: @import("../../../modules/project.zig").GeneratorModule) std.mem.Allocator.Error!ExtGen {
+    const PrivRow = std.meta.Elem(@FieldType(ExtGen, "private_bindings"));
+    const Holder = struct { aliases: @TypeOf(ir.Export.borrowNames(m.aliases)), constants: ConstantRows, imports: FunctionImport.Columns };
+    const h = try allocator.create(Holder);
+
+    h.* = .{ .aliases = ir.Export.borrowNames(m.aliases), .constants = ConstantRows.borrow(m.constants), .imports = FunctionImport.borrowColumns(m.function_imports) };
+    const privs = try allocator.alloc(PrivRow, m.privates.len);
+
+    for (m.privates, privs) |*p, *slot| slot.* = p.borrow(PrivRow);
+
+    const g_names, const g_targets = try marshalGenImports(allocator, m.generator_imports);
+
+    return .{
+        .path = m.path,
+        .bytes = m.bytes,
+        .syntax = switch (m.parsed.result.*) {
+            .native => |*r| borrow.pointer(@FieldType(ExtGen, "syntax"), &r.value.parsed.output),
+            .indexed => |*r| borrow.pointer(@FieldType(ExtGen, "syntax"), &r.output),
+        },
+        .input_type = @backingInt(m.input_type),
+        .element_type = @backingInt(m.element_type),
+        .alias_rows = borrow.pointer(@FieldType(ExtGen, "alias_rows"), &h.aliases),
+        .constant_rows = h.constants.view(@FieldType(ExtGen, "constant_rows")),
+        .import_columns = h.imports.bind(@FieldType(ExtGen, "import_columns")),
+        .private_bindings = privs,
+        .gen_import_names = g_names,
+        .gen_import_targets = g_targets,
+    };
+}
+
+fn copyGenConstants(allocator: std.mem.Allocator, scope: anytype) std.mem.Allocator.Error![]const ir.Constant {
+    if (scope.names.len == 0) return &.{};
+
+    const rows = try allocator.alloc(ir.Constant, scope.names.len);
+
+    for (scope.names, scope.values, rows) |name, row, *slot| {
+        slot.* = .{ .name = try allocator.dupe(u8, name), .type_id = @fromBackingInt(row.type_id), .value = if (row.kind == .String) .{ .string = try allocator.dupe(u8, row.text) } else @import("../../constants/input.zig").view(row) };
+    }
+
+    return rows;
 }
 
 pub const Published = struct {

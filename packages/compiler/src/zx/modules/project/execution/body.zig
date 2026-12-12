@@ -19,10 +19,18 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     const first_type = project.types.count();
     const declared = input.header().functionName() != null;
     var restored: ?restore.Result = null;
+    var analysis_res: @import("../../../analysis/analyze.zig").BodyAnalysis = undefined;
     var program: ir.Program = undefined;
     var arena = std.heap.ArenaAllocator.init(project.scratch());
 
     defer arena.deinit();
+
+    var gen_constants: []const ir.Constant = &.{};
+
+    const is_generator = switch (frame.parsed.result.*) {
+        .native => |r| r.value.parsed.output.generator,
+        .indexed => |*r| r.output.generator,
+    };
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
@@ -91,10 +99,17 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             store.reused += 1;
         } else {
             store.analyzed += 1;
-            program = try analyzeParsed(project, frame, unit.path, is_entry);
+            analysis_res = try analyzeParsed(project, frame, unit.path, is_entry);
+            program = analysis_res.program;
+            gen_constants = analysis_res.generator_constants;
         }
-    } else program = try analyzeParsed(project, frame, unit.path, is_entry);
+    } else {
+        analysis_res = try analyzeParsed(project, frame, unit.path, is_entry);
+        program = analysis_res.program;
+        gen_constants = analysis_res.generator_constants;
+    }
 
+    const first_function = project.functions.count();
     const has_privates = restored == null and program.functions.count() > 0;
 
     if (has_privates) {
@@ -182,6 +197,8 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
         unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
 
+        if (restored == null and is_generator) try registerGenModule(project, frame, unit, program, first_function, gen_constants);
+
         project.modules.appendAssumeCapacity(.{
             .path = unit.path,
             .source_digest = frame.parsed.digest,
@@ -208,42 +225,66 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         }
     }
 
-    if (!has_privates) {
+    const skip_cache = has_privates or is_generator or frame.generator_imports.items.len != 0;
+
+    if (!skip_cache) {
         if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
     }
 
     if (outcome.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, issue);
 
-    if (!has_privates) {
+    if (!skip_cache) {
         if (outcome.cache_root) |root| project.cache_root = @intCast(root);
     }
 }
 
-fn analyzeParsed(project: *Project, frame: *LoadFrame, path: []const u8, is_entry: bool) zx.Error!ir.Program {
+fn analyzeParsed(project: *Project, frame: *LoadFrame, path: []const u8, is_entry: bool) zx.Error!@import("../../../analysis/analyze.zig").BodyAnalysis {
+    const has_gens = frame.generator_imports.items.len != 0;
+
     var analyzer: @import("../../../analysis/analyzer/host/root.zig").Context = .{
-        .allocator = project.allocator,
-        .scratch_allocator = project.scratch(),
-        .reporter = project.reporter,
-        .mode = .project,
-        .base_types = project.types.view(),
-        .base_index = &project.type_index,
-        .base_origins = project.nominal_origins.items.view(),
-        .native_modules = project.native_modules.view(),
-        .types = &project.types,
-        .aliases = frame.aliases.items,
-        .origins = &project.nominal_origins,
-        .origin = .{ .source = path },
-        .function_imports = frame.imports.items,
-        .constant_imports = frame.constant_imports.items,
-        .functions = project.functions.view(),
-        .store_bindings = if (is_entry) project.options.context.stores else &.{},
+        .allocator = project.allocator, .scratch_allocator = project.scratch(), .reporter = project.reporter, .mode = .project,
+        .base_types = project.types.view(), .base_index = &project.type_index, .base_origins = project.nominal_origins.items.view(),
+        .native_modules = project.native_modules.view(), .types = &project.types, .aliases = frame.aliases.items, .origins = &project.nominal_origins,
+        .origin = .{ .source = path }, .function_imports = frame.imports.items, .constant_imports = frame.constant_imports.items,
+        .functions = project.functions.view(), .store_bindings = if (is_entry) project.options.context.stores else &.{},
         .store_type_count = project.options.context.types.count(),
+        .generator_modules = if (has_gens) project.generator_modules.items else &.{}, .generator_imports = frame.generator_imports.items,
     };
 
     return switch (frame.parsed.result.*) {
-        .native => |result| @import("../../../analysis/analyze.zig").analyzeBody(result.value.parsed, &analyzer, path),
-        .indexed => |*result| @import("../../../analysis/analyze.zig").analyzeBody(result, &analyzer, path),
+        .native => |result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result.value.parsed, &analyzer, path),
+        .indexed => |*result| @import("../../../analysis/analyze.zig").analyzeBodyResult(result, &analyzer, path),
     };
+}
+
+fn registerGenModule(project: *Project, frame: *const LoadFrame, unit: *project_api.Unit, program: ir.Program, first_function: usize, constants: []const ir.Constant) std.mem.Allocator.Error!void {
+    const allocator = project.allocator;
+    const privs = try allocator.alloc(project_api.FunctionImport, project.functions.count() - first_function);
+
+    for (first_function..project.functions.count(), 0..) |fn_idx, k| {
+        const file = project.functions.files.items[fn_idx];
+        const short = if (std.mem.lastIndexOfScalar(u8, file, '#')) |sep| file[sep + 1 ..] else file;
+
+        privs[k] = .{ .name = try allocator.dupe(u8, short), .id = @fromBackingInt(@as(u32, @intCast(fn_idx))), .input_type = @fromBackingInt(project.functions.input_types.items[fn_idx]), .output_type = @fromBackingInt(project.functions.output_types.items[fn_idx]) };
+    }
+
+    const aliases = if (unit.exports.len == 0) frame.aliases.items else if (frame.aliases.items.len == 0) unit.exports else blk: {
+        const merged = try allocator.alloc(ir.Export, frame.aliases.items.len + unit.exports.len);
+
+        @memcpy(merged[0..frame.aliases.items.len], frame.aliases.items);
+        @memcpy(merged[frame.aliases.items.len..], unit.exports);
+
+        break :blk merged;
+    };
+
+    const bytes = switch (frame.parsed.result.*) {
+        .native => |r| r.value.parsed.source,
+        .indexed => |*r| r.source,
+    };
+
+    unit.generator_module = @intCast(project.generator_modules.items.len);
+
+    try project.generator_modules.append(allocator, .{ .path = unit.path, .bytes = bytes, .parsed = frame.parsed, .input_type = program.input_type, .element_type = program.output_type, .aliases = aliases, .constants = constants, .function_imports = frame.imports.items, .privates = privs, .generator_imports = frame.generator_imports.items });
 }
 
 fn capacity(comptime Rows: type, list: anytype) Rows {

@@ -10,7 +10,12 @@
         out={Model.Analysis}
     />
 
-    <If on={$in.analysis.state.diagnostic.message.isEmpty}>
+    <If
+        on={
+        $in.analysis.state.diagnostic.message.isEmpty &&
+            !$in.analysis.is_generator_module
+    }
+    >
         <Call
             module="../ownership"
             in={{

@@ -1,5 +1,6 @@
 import { Phase } from "../model"
 import projectField from "./project_field"
+import switchModule from "./switch_module"
 
 import type { Work } from "../model"
 
@@ -10,6 +11,8 @@ export type Output = Work
 export default function (in: Input): Output {
     const pos = in.frames.generators.length - 1
     const frame = in.frames.generators[pos]
+    const span = frame.span
+    const c_mod = frame.consumer_module
 
     const restored = {
         ...in.state,
@@ -25,6 +28,13 @@ export default function (in: Input): Output {
     }
 
     if (restored.diagnostic.message.isNotEmpty) {
+        if (c_mod.isNotNull) {
+            return switchModule({
+                work: popped,
+                target: c_mod
+            })
+        }
+
         return popped
     }
 
@@ -32,13 +42,22 @@ export default function (in: Input): Output {
         state: restored,
         target: in.value,
         name: "$acc",
-        span: frame.span
+        span
     })
 
-    return {
+    const done_work: Work = {
         ...popped,
         state: acc.state,
         value: acc.value,
         phase: Phase.Complete
     }
+
+    if (c_mod.isNotNull) {
+        return switchModule({
+            work: done_work,
+            target: c_mod
+        })
+    }
+
+    return done_work
 }

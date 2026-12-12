@@ -5,6 +5,7 @@ import leave from "@/zx/analysis/analyzer/captures/leave"
 
 import leaveConsumer from "./leave_consumer"
 import { StageKind, TerminalKind } from "./model"
+import switchModule from "./switch_module"
 import threadCaptures from "./thread_captures"
 
 import type { Work } from "../model"
@@ -19,10 +20,11 @@ export type Input = {
 export type Output = Work
 
 export default function (in: Input): Output {
+    const saved_mod = in.ywork.saved_consumer.saved_module
     const cb_frame = in.ywork.callback_frame
 
     if (cb_frame.isNull) {
-        return in.work
+        return restoreModule(in.work, saved_mod)
     }
 
     const gframe = in.work.frames.generators[in.g_pos]
@@ -66,7 +68,7 @@ export default function (in: Input): Output {
     }
 
     if (threaded.state.diagnostic.message.isNotEmpty) {
-        return next_work
+        return restoreModule(next_work, saved_mod)
     }
 
     const y_pos = in.work.frames.yields.length - 1
@@ -75,7 +77,7 @@ export default function (in: Input): Output {
 
     if (in.ywork.in_terminal) {
         if (gframe.terminal.kind != TerminalKind.Reduce && body_ty != scalar_bool) {
-            return {
+            return restoreModule({
                 ...next_work,
                 state.diagnostic: {
                     code: "type_mismatch",
@@ -83,7 +85,7 @@ export default function (in: Input): Output {
                     start: in.ywork.callback_span.start,
                     end: in.ywork.callback_span.end
                 }
-            }
+            }, saved_mod)
         }
 
         const updated_y: YieldWork = {
@@ -97,17 +99,17 @@ export default function (in: Input): Output {
             callback_frame: null
         }
 
-        return {
+        return restoreModule({
             ...next_work,
             frames.yields: next_work.frames.yields.with(y_pos, updated_y)
-        }
+        }, saved_mod)
     }
 
     const st = gframe.stages[in.ywork.stage_idx]
     const needs_bool = st.kind == StageKind.Filter || st.kind == StageKind.TakeWhile
 
     if (needs_bool && body_ty != scalar_bool) {
-        return {
+        return restoreModule({
             ...next_work,
             state.diagnostic: {
                 code: "type_mismatch",
@@ -115,7 +117,7 @@ export default function (in: Input): Output {
                 start: in.ywork.callback_span.start,
                 end: in.ywork.callback_span.end
             }
-        }
+        }, saved_mod)
     }
 
     const wrapper: StageWrapper = {
@@ -141,8 +143,19 @@ export default function (in: Input): Output {
         callback_frame: null
     }
 
-    return {
+    return restoreModule({
         ...next_work,
         frames.yields: next_work.frames.yields.with(y_pos, updated_y)
+    }, saved_mod)
+}
+
+function restoreModule(w: Work, m: u32?): Work {
+    if (m.isNull) {
+        return w
     }
+
+    return switchModule({
+        work: w,
+        target: m
+    })
 }

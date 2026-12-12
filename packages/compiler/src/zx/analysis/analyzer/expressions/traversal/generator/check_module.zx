@@ -1,0 +1,213 @@
+import { Ownership } from "core/symbol_table/model"
+
+import object from "@/zx/analysis/analyzer/collections/building/object"
+import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import enterScope from "@/zx/analysis/analyzer/statements/scopes/enter"
+import mark from "@/zx/ir/canonical/refinement/facts/mark"
+
+import traversalInit from "../initial"
+import { Phase, Action } from "../model"
+import initAcc from "./init_acc"
+import { TerminalKind } from "./model"
+
+import type { Complete } from "core/function_table/complete"
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Functions } from "@/zx/analysis/analyzer/functions"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Source } from "../../request"
+import type { Work } from "../model"
+import type {
+    GeneratorFrame,
+    GeneratorInfo,
+    GeneratorParam,
+    PreparedGenModule
+} from "./model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    imports: FunctionImports,
+    functions: Functions,
+    extra_functions?: Complete,
+    generators: GeneratorInfo[],
+    imported_generators: GeneratorInfo[],
+    gen_modules: PreparedGenModule[],
+    block: u64,
+    span: Span
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const elem_type = in.state.local.output_type
+    const scope_floor = in.state.local.scope_floor
+    const lambda_depth = in.state.local.lambda_depth
+    const active_end = in.state.local.active.length
+
+    const acc = initAcc({
+        state: in.state,
+        kind: TerminalKind.Collect,
+        init_value: null,
+        elem_type,
+        span: in.span
+    })
+
+    if (acc.state.diagnostic.message.isNotEmpty) {
+        return traversalInit({
+            request: {
+                state: acc.state,
+                source: in.source,
+                node: 0,
+                expected: null
+            },
+            imports: in.imports,
+            functions: in.functions
+        })
+    }
+
+    const gen_obj = object({
+        state: acc.state,
+        fields: {
+            names: ["$acc"],
+            values: [acc.value]
+        },
+        span: in.span
+    })
+
+    if (gen_obj.state.diagnostic.message.isNotEmpty) {
+        return traversalInit({
+            request: {
+                state: gen_obj.state,
+                source: in.source,
+                node: 0,
+                expected: null
+            },
+            imports: in.imports,
+            functions: in.functions
+        })
+    }
+
+    const gen_state_type = gen_obj.state.local.expressions.types[gen_obj.value]
+
+    const gen_param = symbol({
+        state: gen_obj.state,
+        name: "$gen_state",
+        type_id: gen_state_type,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+
+    const empty_scopes: Scopes = {
+        bindings: {
+            symbols: [],
+            values: [],
+            borrows: []
+        },
+        frames: []
+    }
+
+    const entered = enterScope({
+        scopes: empty_scopes,
+        active_mark: active_end,
+        facts_mark: mark(gen_param.state.local.refinement.facts),
+        tree: in.source.blocks,
+        block: in.block,
+        state_symbol: gen_param.symbol,
+        value_block: false,
+        expected: null
+    })
+
+    const s_pos = entered.frames.length - 1
+    const s_frame = entered.frames[s_pos]
+
+    const final_scopes: Scopes = {
+        bindings: {
+            symbols: entered.bindings.symbols.push(gen_param.symbol).value,
+            values: entered.bindings.values.push(gen_obj.value).value,
+            borrows: entered.bindings.borrows.push(false).value
+        },
+        frames: entered.frames.with(s_pos, {
+            ...s_frame,
+            gen_symbol: gen_param.symbol
+        })
+    }
+
+    const empty_params: GeneratorParam[] = []
+    const empty_u32: u32[] = []
+
+    const self_gen: GeneratorInfo = {
+        name: "$default",
+        span: in.span,
+        name_span: in.span,
+        params: empty_params,
+        element_type: elem_type,
+        body: in.block,
+        module_idx: null
+    }
+
+    const gframe: GeneratorFrame = {
+        gen: self_gen,
+        call_node: 0,
+        span: in.span,
+        args: empty_u32,
+        stages: [],
+        terminal: {
+            kind: TerminalKind.Collect,
+            node: 0,
+            fn_node: null,
+            init_node: null,
+            init_value: null,
+            seeded: false
+        },
+        pending: [],
+        pending_index: 0,
+        probe_idx: 0,
+        probe_mark: null,
+        probe_saved_consumer: null,
+        acc_type: acc.acc_type,
+        elem_type,
+        gen_state_type,
+        has_idx: false,
+        consumer_active_end: active_end,
+        consumer_floor: scope_floor,
+        consumer_depth: lambda_depth,
+        consumer_captures: null,
+        entry_symbol_count: gen_param.state.local.symbols.names.length,
+        gen_scope_floor: scope_floor,
+        in_consumer: false,
+        yield_depth: 0,
+        active_gens: [self_gen],
+        node_start: 0,
+        loop_frames: empty_u32,
+        consumer_module: null
+    }
+
+    const base_work = traversalInit({
+        request: {
+            state: gen_param.state,
+            source: in.source,
+            node: 0,
+            expected: null
+        },
+        imports: in.imports,
+        functions: in.functions
+    })
+
+    const merged_gens = match in.imported_generators.isEmpty {
+        true => in.generators,
+        _ => copy(in.generators).concat(in.imported_generators).value
+    }
+
+    return {
+        ...base_work,
+        extra_functions: in.extra_functions,
+        generators: merged_gens,
+        gen_modules: in.gen_modules,
+        scopes: final_scopes,
+        phase: Phase.ScopeNext,
+        frames.generators: [gframe],
+        frames.actions: [Action.GenBody]
+    }
+}

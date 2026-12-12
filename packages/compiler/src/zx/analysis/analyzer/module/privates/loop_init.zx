@@ -5,7 +5,10 @@ import type { Complete } from "core/function_table/complete"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { FunctionBinding } from "@/zx/modules/binding/model"
 import type { ModuleInput } from "../../context"
-import type { GeneratorInfo } from "../../expressions/traversal/generator/model"
+import type {
+    GeneratorInfo,
+    PreparedGenModule
+} from "../../expressions/traversal/generator/model"
 import type { Prepared } from "../../model"
 import type { LoopState, ResolvedSignature } from "./model"
 
@@ -15,7 +18,9 @@ export type Input = {
     constant_scope?: Values,
     signatures: ResolvedSignature[],
     order: u64[],
-    default_name?: string
+    default_name?: string,
+    gen_modules: PreparedGenModule[],
+    imported_generators: GeneratorInfo[]
 }
 
 export type Output = LoopState
@@ -40,11 +45,11 @@ export default function (in: Input): Output {
     const empty_bindings: FunctionBinding[] = []
     const empty_tuples: bool[] = []
     const empty_spans: Span[] = []
-    const empty_generators: GeneratorInfo[] = []
+    const base_generators: GeneratorInfo[] = []
 
-    const generators = loop({
+    const own_generators = loop({
         pos: 0,
-        items: empty_generators
+        items: base_generators
     }, {
         while: cur => cur.pos < in.signatures.length,
         next: cur => {
@@ -57,7 +62,8 @@ export default function (in: Input): Output {
                     name_span: sig.name_span,
                     params: sig.params,
                     element_type: sig.output_type,
-                    body: sig.body
+                    body: sig.body,
+                    module_idx: null
                 }).value
             }
 
@@ -66,12 +72,16 @@ export default function (in: Input): Output {
         return: cur => cur.items
     })
 
+    const generators = own_generators
+
     return {
         module: in.module,
         state: in.state,
         base_functions: in.module.context.functions,
         signatures: in.signatures,
         generators,
+        imported_generators: in.imported_generators,
+        gen_modules: in.gen_modules,
         order: in.order,
         pos: 0,
         constant_scope: in.constant_scope,

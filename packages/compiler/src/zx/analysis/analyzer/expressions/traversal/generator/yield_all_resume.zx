@@ -8,6 +8,7 @@ import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal
 
 import { Phase } from "../model"
 import projectField from "./project_field"
+import switchModule from "./switch_module"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Work } from "../model"
@@ -19,6 +20,7 @@ export type Output = Work
 export default function (in: Input): Output {
     const ya_pos = in.frames.yield_alls.length - 1
     const ya = in.frames.yield_alls[ya_pos]
+    const prev_mod = ya.prev_module
     const g_pos = in.frames.generators.length - 1
     const gframe = in.frames.generators[g_pos]
 
@@ -32,7 +34,7 @@ export default function (in: Input): Output {
     const next_yas = in.frames.yield_alls.pop().value
 
     if (in.state.diagnostic.message.isNotEmpty) {
-        return {
+        const err_work: Work = {
             ...in,
             state.local.scope_floor: ya.prev_scope_floor,
             state.local.lambda_depth: ya.prev_lambda_depth,
@@ -40,6 +42,15 @@ export default function (in: Input): Output {
             frames.generators: next_gens,
             frames.yield_alls: next_yas
         }
+
+        if (prev_mod.isNotNull) {
+            return switchModule({
+                work: err_work,
+                target: prev_mod
+            })
+        }
+
+        return err_work
     }
 
     const prev_sym = ya.prev_gen_sym
@@ -122,7 +133,7 @@ export default function (in: Input): Output {
         gen_symbol: bound.symbol
     })
 
-    return {
+    const done_work: Work = {
         ...in,
         state: {
             ...state_with_cond,
@@ -136,4 +147,13 @@ export default function (in: Input): Output {
         frames.generators: next_gens,
         frames.yield_alls: next_yas
     }
+
+    if (prev_mod.isNotNull) {
+        return switchModule({
+            work: done_work,
+            target: prev_mod
+        })
+    }
+
+    return done_work
 }

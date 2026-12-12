@@ -6,7 +6,7 @@ import type { Table } from "core/type_table/model"
 import type { Bindings, Origin } from "core/type_table/nominal"
 import type { NamedRows, ReadColumn, TextColumn } from "memory"
 import type { Program } from "../../frontend/parser/syntax/model"
-import type { BindingColumns } from "../../modules/binding/model"
+import type { BindingColumns, FunctionBinding } from "../../modules/binding/model"
 import type { Aliases } from "../semantic/resolving/model"
 import type { TypeHashIndex } from "../semantic/types/index/model"
 import type { Mode } from "./admission/model"
@@ -15,6 +15,20 @@ import type { FunctionImports as Imports } from "./imports/model"
 import type { NativeModule } from "./source/model"
 
 export type FunctionImports = Imports
+
+export type ExternalGenerator = {
+    path: string,
+    bytes: u8[],
+    syntax: Program,
+    input_type: u32,
+    element_type: u32,
+    alias_rows: NamedRows,
+    constant_rows: Rows,
+    import_columns: BindingColumns,
+    private_bindings: FunctionBinding[],
+    gen_import_names: string[],
+    gen_import_targets: u32[]
+}
 
 export type StoreBindings = {
     handles: TextColumn,
@@ -44,6 +58,9 @@ export type Context = {
     maximum_count: u64
     store_bindings: StoreBindings
     store_type_count: u64
+    generator_modules: ExternalGenerator[]
+    gen_import_names: string[]
+    gen_import_targets: u32[]
 }
 
 export type ModuleInput = {

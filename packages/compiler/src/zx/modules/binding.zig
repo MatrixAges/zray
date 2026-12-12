@@ -11,6 +11,21 @@ pub const Target = enum { source, compiled, native };
 
 pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype, imported: owner.Imported, target: Target, signature: bool, exported: bool) zx.Error!void {
     const allocator = project.allocator;
+
+    if (imported.generator_module) |gen_idx| {
+        if (item.exported and (item.kind == .function or reexportsDefault(item))) {
+            return project.reporter.fail(.module, item.span, "re-exporting a generator function is not supported");
+        }
+
+        if (item.kind == .function) {
+            if (item.wildcard) return project.reporter.fail(.module, item.span, "namespace import of a generator module is not supported");
+            if (item.nameCount() != 1) return project.reporter.fail(.module, item.span, "default generator import requires one binding");
+            if (!signature) try active.generator_imports.append(allocator, .{ .name = try allocator.dupe(u8, item.nameAt(0).text), .module_idx = gen_idx });
+
+            return;
+        }
+    }
+
     const temporary = project.bindingAllocator();
     const Input = Delivery.ValueInput;
     const Reexports = @typeInfo(@FieldType(Input, "reexports")).optional.child;
@@ -159,4 +174,25 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
             }
         }
     }
+}
+
+fn reexportsDefault(item: anytype) bool {
+    if (!item.exported) return false;
+
+    if (comptime @hasField(@TypeOf(item.header), "storage")) {
+        for (0..item.nameCount()) |k| {
+            if (std.mem.eql(u8, item.header.importSourceAt(item.index, k).text, "default")) return true;
+        }
+
+        return false;
+    }
+
+    const declaration = item.header.program.imports[item.index];
+    const originals = if (declaration.source_names.len == 0) declaration.names else declaration.source_names;
+
+    for (originals) |orig| {
+        if (std.mem.eql(u8, orig.text, "default")) return true;
+    }
+
+    return false;
 }

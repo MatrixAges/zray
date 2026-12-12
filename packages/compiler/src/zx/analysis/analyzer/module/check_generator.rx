@@ -1,0 +1,51 @@
+<Module>
+    <Type from="core/function_table/complete" as="FunctionComplete" />
+    <Type from="../../../frontend/lexer/token_model" as="Token" />
+    <Type from="../context" as="Context" />
+    <Type from="../expressions/request" as="Request" />
+    <Type from="../expressions/traversal/generator/model" as="GeneratorModel" />
+    <Type from="../functions" as="Functions" />
+    <Type from="../model" as="Model" />
+    <Type from="../statements/traversal/finish" as="Finish" />
+
+    <Args
+        in={{
+            block: u64,
+            functions: Functions.Functions,
+            extra_functions?: FunctionComplete.Complete,
+            generators: GeneratorModel.GeneratorInfo[],
+            imported_generators: GeneratorModel.GeneratorInfo[],
+            gen_modules: GeneratorModel.PreparedGenModule[],
+            imports: Context.FunctionImports,
+            source: Request.Source,
+            span: Token.Span,
+            state: Model.Prepared
+        }}
+        out={Finish.Output}
+    />
+
+    <Call
+        fn="../expressions/traversal/generator/check_module"
+        in={$in}
+    />
+
+    <If on={$ctx.check_module.state.diagnostic.message.isNotEmpty}>
+        <Return
+            value={{
+                state: $ctx.check_module.state
+            }}
+        />
+    </If>
+
+    <Call
+        module="../expressions/traversal/advance"
+        in={$ctx.check_module}
+    />
+
+    <Return
+        value={{
+            state: $ctx.advance.state,
+            root: $ctx.advance.value
+        }}
+    />
+</Module>

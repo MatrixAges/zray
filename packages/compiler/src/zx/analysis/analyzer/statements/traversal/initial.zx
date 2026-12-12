@@ -8,7 +8,10 @@ import { Phase } from "./model"
 import type { Complete } from "core/function_table/complete"
 import type { FunctionImports } from "../../context"
 import type { Source } from "../../expressions/request"
-import type { GeneratorInfo } from "../../expressions/traversal/generator/model"
+import type {
+    GeneratorInfo,
+    PreparedGenModule
+} from "../../expressions/traversal/generator/model"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
 import type { Body } from "./model"
@@ -20,6 +23,8 @@ export type Input = {
     functions: Functions,
     extra_functions?: Complete,
     generators: GeneratorInfo[],
+    imported_generators: GeneratorInfo[],
+    gen_modules: PreparedGenModule[],
     block: u64
 }
 
@@ -37,10 +42,16 @@ export default function (in: Input): Output {
         functions: in.functions
     })
 
+    const merged_gens = match in.imported_generators.isEmpty {
+        true => in.generators,
+        _ => copy(in.generators).concat(in.imported_generators).value
+    }
+
     const expression = {
         ...base_expression,
         extra_functions: in.extra_functions,
-        generators: in.generators
+        generators: merged_gens,
+        gen_modules: in.gen_modules
     }
 
     const blocks = enter({

@@ -1,5 +1,9 @@
+import type { Complete } from "core/function_table/complete"
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Context as ResolvingContext } from "@/zx/analysis/semantic/resolving/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Mark } from "@/zx/ir/canonical/refinement/facts/model"
+import type { Source } from "../../request"
 
 export type GeneratorParam = {
     name: string,
@@ -13,7 +17,24 @@ export type GeneratorInfo = {
     name_span: Span,
     params: GeneratorParam[],
     element_type: u32,
-    body: u64
+    body: u64,
+    module_idx?: u32
+}
+
+export type SavedModule = {
+    source: Source,
+    imports: FunctionImports,
+    extra_functions?: Complete,
+    generators: GeneratorInfo[],
+    types_context: ResolvingContext
+}
+
+export type PreparedGenModule = {
+    path: string,
+    source: Source,
+    imports: FunctionImports,
+    generators: GeneratorInfo[],
+    types_context: ResolvingContext
 }
 
 export enum StageKind {
@@ -110,7 +131,8 @@ export type YieldAllFrame = {
     prev_scope_floor: u64,
     prev_lambda_depth: u64,
     prev_captures?: u32,
-    prev_gen_sym: u32
+    prev_gen_sym: u32,
+    prev_module?: u32
 }
 
 export type GeneratorFrame = {
@@ -139,12 +161,14 @@ export type GeneratorFrame = {
     yield_depth: u64,
     active_gens: GeneratorInfo[],
     node_start: u64,
-    loop_frames: u32[]
+    loop_frames: u32[],
+    consumer_module?: u32
 }
 
 export type SavedScope = {
     active_tail: u32[],
     scope_floor: u64,
     lambda_depth: u64,
-    captures?: u32
+    captures?: u32,
+    saved_module?: u32
 }

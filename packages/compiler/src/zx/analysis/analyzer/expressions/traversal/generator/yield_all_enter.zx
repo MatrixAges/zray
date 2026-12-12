@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (isActiveGenerator(gframe.active_gens, callee.name)) {
+    if (isActiveGenerator(gframe.active_gens, callee.name, callee.module_idx)) {
         return {
             ...work,
             state.diagnostic: {
@@ -145,7 +145,8 @@ export default function (in: Input): Output {
         prev_scope_floor: work.state.local.scope_floor,
         prev_lambda_depth: work.state.local.lambda_depth,
         prev_captures: work.state.local.captures.current,
-        prev_gen_sym: 0
+        prev_gen_sym: 0,
+        prev_module: null
     }
 
     const next_work: Work = {
@@ -166,14 +167,20 @@ export default function (in: Input): Output {
     }
 }
 
-function isActiveGenerator(gens: GeneratorInfo[], target: string): bool {
+function isActiveGenerator(
+    gens: GeneratorInfo[],
+    target: string,
+    target_mod: u32?
+): bool {
     return loop({
         idx: 0,
         found: false
     }, {
         while: cur => cur.idx < gens.length && !cur.found,
         next: cur => {
-            if (gens[cur.idx].name == target) {
+            const g = gens[cur.idx]
+
+            if (g.name == target && sameOptionalIdx(g.module_idx, target_mod)) {
                 cur.found = true
             }
 
@@ -181,4 +188,16 @@ function isActiveGenerator(gens: GeneratorInfo[], target: string): bool {
         },
         return: cur => cur.found
     })
+}
+
+function sameOptionalIdx(a: u32?, b: u32?): bool {
+    if (a.isNull && b.isNull) {
+        return true
+    }
+
+    if (a.isNotNull && b.isNotNull) {
+        return a == b
+    }
+
+    return false
 }

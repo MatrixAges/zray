@@ -1,0 +1,93 @@
+import collectGenImports from "./collect_gen_imports"
+import prepareOne from "./prepare_external_one"
+
+import type { ModuleInput } from "../context"
+import type {
+    GeneratorInfo,
+    PreparedGenModule
+} from "../expressions/traversal/generator/model"
+import type { Analysis } from "./model"
+
+export type Input = {
+    module: ModuleInput,
+    analysis: Analysis
+}
+
+export type Output = Analysis
+
+export default function (in: Input): Output {
+    const ext_mods = in.module.context.generator_modules
+    const imp_names = in.module.context.gen_import_names
+    const imp_targets = in.module.context.gen_import_targets
+
+    const skip =
+        in.analysis.state.diagnostic.message.isNotEmpty ||
+        in.analysis.type_only ||
+        ext_mods.isEmpty
+
+    if (skip) {
+        return in.analysis
+    }
+
+    const empty_mods: PreparedGenModule[] = []
+    const base_local = in.analysis.state.local
+    const base_input_type = in.analysis.state.input_type
+
+    const built = loop({
+        idx: 0,
+        types: in.analysis.state.types,
+        diagnostic: in.analysis.state.diagnostic,
+        modules: empty_mods
+    }, {
+        while: cur => cur.diagnostic.message.isEmpty && cur.idx < ext_mods.length,
+        next: cur => {
+            const one = prepareOne({
+                ext: ext_mods[cur.idx],
+                ext_mods,
+                mod_idx: cur.idx.tryU32.orZero,
+                base_local,
+                base_input_type,
+                base_diagnostic: cur.diagnostic,
+                base_module: in.module,
+                types: cur.types
+            })
+
+            cur.types = one.types
+            cur.diagnostic = one.diagnostic
+
+            const mod = one.module
+
+            if (cur.diagnostic.message.isEmpty && mod.isNotNull) {
+                cur.modules = cur.modules.push(mod).value
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    if (built.diagnostic.message.isNotEmpty) {
+        return {
+            ...in.analysis,
+            state.types: built.types,
+            state.diagnostic: built.diagnostic
+        }
+    }
+
+    const empty_imported: GeneratorInfo[] = []
+
+    const imported_generators = collectGenImports({
+        base: empty_imported,
+        names: imp_names,
+        targets: imp_targets,
+        ext_mods
+    })
+
+    return {
+        ...in.analysis,
+        state.types: built.types,
+        state.diagnostic: built.diagnostic,
+        gen_modules: built.modules,
+        imported_generators
+    }
+}

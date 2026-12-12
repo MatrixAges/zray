@@ -38,9 +38,14 @@ pub const ResolvedResult = struct {
 
 pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_name: ?[]const u8 = null, type_id: ?zx.ir.TypeId = null, readable: bool = true, writable: bool = true };
 pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origins.Table = .{}, native_modules: zx.ir.NativeModuleTable = .{}, stores: []const StoreBinding = &.{}, base_index: ?*const ConstructionIndex = null };
+pub const BodyAnalysis = host.Analysis;
 
 pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!zx.ir.Program {
     return (try host.analyze(context, input.source, input.output, file_name, null)).program;
+}
+
+pub fn analyzeBodyResult(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!BodyAnalysis {
+    return host.analyze(context, input.source, input.output, file_name, null);
 }
 
 pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed) zx.HostError!Result {

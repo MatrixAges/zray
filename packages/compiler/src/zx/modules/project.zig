@@ -112,6 +112,21 @@ pub const SourceStoreInitializer = struct {
     }
 };
 
+pub const GeneratorImport = struct { name: []const u8, module_idx: u32 };
+
+pub const GeneratorModule = struct {
+    path: []const u8,
+    bytes: []const u8,
+    parsed: ParseCache.Version,
+    input_type: ir.TypeId,
+    element_type: ir.TypeId,
+    aliases: []const ir.Export,
+    constants: []const ir.Constant,
+    function_imports: []const FunctionImport,
+    privates: []const FunctionImport,
+    generator_imports: []const GeneratorImport,
+};
+
 pub const Unit = struct {
     path: []const u8,
     signature: ?@import("source_signature.zig").Result = null,
@@ -120,13 +135,14 @@ pub const Unit = struct {
     signature_reexports: []const FunctionImport = &.{},
     signature_constant_imports: []const ir.Constant = &.{},
     function: ?ir.FunctionId = null,
+    generator_module: ?u32 = null,
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
     members: []const FunctionImport = &.{},
 };
 
 pub const NativeUnit = struct { exports: []const ir.Export, members: []const FunctionImport };
-pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{} };
+pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{}, generator_module: ?u32 = null };
 pub const ImportTarget = Target.Target;
 
 pub const LoadFrame = struct {
@@ -137,6 +153,7 @@ pub const LoadFrame = struct {
     aliases: std.ArrayList(ir.Export) = .empty,
     imported_names: @import("project/load/host.zig").ImportIndex = .{},
     imports: std.ArrayList(FunctionImport) = .empty,
+    generator_imports: std.ArrayList(GeneratorImport) = .empty,
     constant_imports: std.ArrayList(ir.Constant) = .empty,
     dependencies: std.ArrayList(ModuleRecord.Import) = .empty,
     export_aliases: std.ArrayList(ir.Export) = .empty,
@@ -186,6 +203,7 @@ pub const Project = struct {
     nominal_origins: NominalOrigins,
     modules: std.ArrayList(ModuleRecord) = .empty,
     functions: ir.FunctionStorage = .{},
+    generator_modules: std.ArrayList(GeneratorModule) = .empty,
     verified: Validate.Verified = .{},
     native_modules: ir.NativeModuleStorage = .{},
     native_units: std.StringHashMapUnmanaged(NativeUnit) = .empty,
@@ -287,7 +305,7 @@ pub const Project = struct {
             return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members };
         }
 
-        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members };
+        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module };
     }
     pub fn rememberImport(self: *Project, frame: *LoadFrame, item: anytype, target: ModuleRecord.Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!void {
         const dependency = try ModuleRecord.copyImport(self.allocator, item, target, identity);
