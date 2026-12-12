@@ -15,14 +15,8 @@ export default function (in: Input): Output {
         codec: {
             ...codec,
             supported: in.plan.supported,
-            tree: {
-                ...codec.tree,
-                ast: {
-                    ...codec.tree.ast,
-                    context: in.plan.context,
-                    valid: in.plan.valid
-                }
-            }
+            tree.ast.context: in.plan.context,
+            tree.ast.valid: in.plan.valid
         },
         ...in.plan.pick("aliases", "reads", "writes")
     }

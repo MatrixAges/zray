@@ -40,17 +40,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        prepared: {
-            ...in.prepared,
-            state: {
-                ...in.prepared.state,
-                context: binding({
-                    state: cast.state,
-                    name: self_name.bytes,
-                    type_expr: type_node.id,
-                    value: cast.id
-                })
-            }
-        }
+        prepared.state.context: binding({
+            state: cast.state,
+            name: self_name.bytes,
+            type_expr: type_node.id,
+            value: cast.id
+        })
     }
 }

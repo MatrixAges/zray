@@ -20,10 +20,7 @@ export default function (in: Input): Output {
     const called = executeValue({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: input.state
-            }
+            ast.context: input.state
         },
         input: input.id
     })
@@ -69,13 +66,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state,
-                statements: bound
-            }
-        }
+        tree.ast.context: value.state,
+        tree.ast.statements: bound
     }
 }

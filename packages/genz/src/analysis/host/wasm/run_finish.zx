@@ -16,10 +16,7 @@ export default function (in: Input): Output {
     const return_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: void_type.state
-            },
+            ast.context: void_type.state,
             extra: in.tree.extra
         },
         payload: void_type.id,
@@ -29,14 +26,11 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state.ast.context,
-                statements: return_type.state.ast.statements,
-                fields: return_type.state.ast.fields,
-                declarations: return_type.state.ast.declarations,
-                valid: return_type.state.ast.valid
-            },
+            ast.context: return_type.state.ast.context,
+            ast.statements: return_type.state.ast.statements,
+            ast.fields: return_type.state.ast.fields,
+            ast.declarations: return_type.state.ast.declarations,
+            ast.valid: return_type.state.ast.valid,
             extra: return_type.state.extra
         },
         name: run_name,

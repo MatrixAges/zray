@@ -27,14 +27,8 @@ export default function (in: Input): Output {
     const checked = failure({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: prepare.state.ast.context
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: prepare.state.ast.context,
+            tree.extra: in.tree.extra
         },
         value: prepare.id,
         code: failure_code
@@ -70,14 +64,8 @@ export default function (in: Input): Output {
 
     return {
         ...checked.state,
-        tree: {
-            ...checked.state.tree,
-            ast: {
-                ...checked.state.tree.ast,
-                context: current_address.state,
-                statements: current_declared
-            },
-            extra: checked.state.tree.extra
-        }
+        tree.ast.context: current_address.state,
+        tree.ast.statements: current_declared,
+        tree.extra: checked.state.tree.extra
     }
 }

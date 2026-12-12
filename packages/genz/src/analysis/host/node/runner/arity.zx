@@ -87,14 +87,8 @@ export default function (in: Input): Output {
     const guarded = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: wrong.state,
-                    statements: bound
-                }
-            }
+            tree.ast.context: wrong.state,
+            tree.ast.statements: bound
         },
         condition: wrong.id,
         error: invalid_argc

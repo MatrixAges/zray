@@ -48,14 +48,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: {
-            ...in.state,
-            context: flushed.state,
-            statements: evaluate({
-                state: statements,
-                value: flushed.id,
-                discard: false
-            })
-        }
+        state.context: flushed.state,
+        state.statements: evaluate({
+            state: statements,
+            value: flushed.id,
+            discard: false
+        })
     }
 }

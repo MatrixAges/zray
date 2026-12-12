@@ -14,14 +14,8 @@ export default function (in: Input): Output {
     const ready_declared = variable({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: no.state
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: no.state,
+            tree.extra: in.tree.extra
         },
         name: ready_name,
         value: no.id
@@ -30,13 +24,10 @@ export default function (in: Input): Output {
     const executing_declared = variable({
         state: {
             ...ready_declared,
-            tree: {
-                ...ready_declared.tree,
-                ast: {
-                    ...ready_declared.tree.ast,
-                },
-                extra: ready_declared.tree.extra
-            }
+            tree.ast: {
+                ...ready_declared.tree.ast,
+            },
+            tree.extra: ready_declared.tree.extra
         },
         name: executing_name,
         value: no.id
@@ -44,12 +35,9 @@ export default function (in: Input): Output {
 
     return {
         ...executing_declared,
-        tree: {
-            ...executing_declared.tree,
-            ast: {
-                ...executing_declared.tree.ast,
-            },
-            extra: executing_declared.tree.extra
-        }
+        tree.ast: {
+            ...executing_declared.tree.ast,
+        },
+        tree.extra: executing_declared.tree.extra
     }
 }

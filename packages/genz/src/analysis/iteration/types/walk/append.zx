@@ -47,15 +47,12 @@ export default function (in: Input): Output {
             ...state,
             cache,
             result_count: first,
-            plan: {
-                ...state.plan,
-                kinds,
-                types: state.plan.types.push(in.type_id).value,
-                first: state.plan.first.push(state.plan.children.length).value,
-                count: state.plan.count.push(state.result_count - first).value,
-                values: state.plan.values.push(in.value).value,
-                children
-            }
+            plan.kinds: kinds,
+            plan.types: state.plan.types.push(in.type_id).value,
+            plan.first: state.plan.first.push(state.plan.children.length).value,
+            plan.count: state.plan.count.push(state.result_count - first).value,
+            plan.values: state.plan.values.push(in.value).value,
+            plan.children: children
         },
         value: id
     })

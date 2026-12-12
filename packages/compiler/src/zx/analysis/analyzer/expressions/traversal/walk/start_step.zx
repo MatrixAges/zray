@@ -79,17 +79,11 @@ export default function (in: Input): Output {
     return {
         ...in,
         state: entered.state,
-        context: {
-            ...in.context,
-            walks: in.context.walks.push(walk_context).value
-        },
+        context.walks: in.context.walks.push(walk_context).value,
         node: entered.body,
         expected: built.types.step_result,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            walks: in.frames.walks.with(position, updated_frame),
-            actions: in.frames.actions.push(Action.Walk).value
-        }
+        frames.walks: in.frames.walks.with(position, updated_frame),
+        frames.actions: in.frames.actions.push(Action.Walk).value
     }
 }

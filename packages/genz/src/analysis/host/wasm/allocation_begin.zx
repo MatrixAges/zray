@@ -28,11 +28,8 @@ export default function (in: Input): Output {
     const reset = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: zero.state,
-                statements: busy_guard
-            },
+            ast.context: zero.state,
+            ast.statements: busy_guard,
             extra: in.tree.extra
         },
         path: [zxc_reset],
@@ -48,14 +45,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: reset.state.ast.context,
-                statements: reset_called
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: reset.state.ast.context,
+        tree.ast.statements: reset_called,
+        tree.extra: in.tree.extra
     }
 }

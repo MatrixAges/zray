@@ -35,19 +35,13 @@ export default function (in: Input): Output {
                 ...in.state.expressions,
                 ...node.table.omit("tags", "offsets")
             },
-            tree: {
-                ...in.state.tree,
-                ast: {
-                    ...in.state.tree.ast,
-                    context: {
-                        ...context,
-                        expressions: {
-                            ...context.expressions,
-                            ...node.table.pick("tags", "offsets")
-                        },
-                        valid: context.valid && node.valid
-                    }
-                }
+            tree.ast.context: {
+                ...context,
+                expressions: {
+                    ...context.expressions,
+                    ...node.table.pick("tags", "offsets")
+                },
+                valid: context.valid && node.valid
             }
         }
     }

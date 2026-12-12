@@ -43,10 +43,7 @@ export default function (in: Input): Output {
     const finite = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [
             std_name,
@@ -79,10 +76,7 @@ export default function (in: Input): Output {
     const minimum = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: not_integral.state
-            }
+            ast.context: not_integral.state
         },
         path: [
             std_name,
@@ -103,10 +97,7 @@ export default function (in: Input): Output {
     const maximum = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: low.state
-            }
+            ast.context: low.state
         },
         path: [
             std_name,
@@ -148,13 +139,7 @@ export default function (in: Input): Output {
     const guarded = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: bad.state
-                }
-            }
+            tree.ast.context: bad.state
         },
         condition: bad.id,
         error: integer_out_of_range
@@ -173,13 +158,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: cast.state,
-                statements: returned
-            }
-        }
+        tree.ast.context: cast.state,
+        tree.ast.statements: returned
     }
 }

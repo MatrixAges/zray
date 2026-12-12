@@ -165,15 +165,9 @@ export default function (in: Input): Output {
         caught: caught.id,
         state: {
             ...state,
-            context: {
-                ...state.context,
-                expressions: {
-                    ...state.context.expressions,
-                    tags: caught.table.tags,
-                    offsets: caught.table.offsets
-                },
-                valid: state.context.valid && caught.valid
-            },
+            context.expressions.tags: caught.table.tags,
+            context.expressions.offsets: caught.table.offsets,
+            context.valid: state.context.valid && caught.valid,
             extra: {
                 ...state.extra,
                 ...caught.table.omit("tags", "offsets")

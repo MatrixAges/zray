@@ -28,19 +28,13 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        tree: {
-            ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: value.state,
-                statements: branch({
-                    scope: {
-                        ...scope,
-                        state: returned
-                    },
-                    condition: in.condition
-                })
-            }
-        }
+        tree.ast.context: value.state,
+        tree.ast.statements: branch({
+            scope: {
+                ...scope,
+                state: returned
+            },
+            condition: in.condition
+        })
     }
 }

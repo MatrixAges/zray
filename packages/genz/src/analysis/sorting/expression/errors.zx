@@ -32,19 +32,10 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...in.context,
-            expressions: {
-                ...in.context.expressions,
-                tags: value.tags,
-                offsets: value.offsets
-            },
-            valid: in.context.valid && value.valid
-        },
-        extra: {
-            ...in.extra,
-            error_set: in.extra.error_set.push(errors).value
-        },
+        context.expressions.tags: value.tags,
+        context.expressions.offsets: value.offsets,
+        context.valid: in.context.valid && value.valid,
+        extra.error_set: in.extra.error_set.push(errors).value,
         failure_type: value.id
     }
 }

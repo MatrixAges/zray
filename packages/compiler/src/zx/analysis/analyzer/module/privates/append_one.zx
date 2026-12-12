@@ -24,11 +24,8 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...loop_state,
-                state: {
-                    ...loop_state.state,
-                    types: state.types,
-                    diagnostic: state.diagnostic
-                }
+                state.types: state.types,
+                state.diagnostic: state.diagnostic
             },
             running: false
         }
@@ -112,10 +109,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...loop_state,
-            state: {
-                ...loop_state.state,
-                types: state.types
-            },
+            state.types: state.types,
             pos: next_pos,
             privates,
             bindings,

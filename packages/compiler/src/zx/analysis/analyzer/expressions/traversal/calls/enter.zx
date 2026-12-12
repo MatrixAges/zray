@@ -58,15 +58,12 @@ export default function (in: Input): Output {
             node: callee.first,
             expected: null,
             phase: Phase.Evaluate,
-            frames: {
-                ...current.frames,
-                actions: current.frames.actions.push(Action.MethodTarget).value,
-                methods: current.frames.methods.push({
-                    node: current.node,
-                    expected: current.expected,
-                    target: 0
-                }).value
-            }
+            frames.actions: current.frames.actions.push(Action.MethodTarget).value,
+            frames.methods: current.frames.methods.push({
+                node: current.node,
+                expected: current.expected,
+                target: 0
+            }).value
         }
     }
 

@@ -55,12 +55,9 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: {
-                    ...state,
-                    local
-                }
+            expression.state: {
+                ...state,
+                local
             },
             blocks,
             branches: branches,
@@ -107,12 +104,9 @@ export default function (in: Input): Output {
 
             return {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: {
-                        ...state,
-                        local: result.local
-                    }
+                expression.state: {
+                    ...state,
+                    local: result.local
                 },
                 blocks: result.blocks,
                 branches,
@@ -132,12 +126,9 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: {
-                    ...state,
-                    local
-                }
+            expression.state: {
+                ...state,
+                local
             },
             blocks: blocks,
             branches,
@@ -175,20 +166,11 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        expression: {
-            ...body.expression,
-            state: {
-                ...state,
-                local: {
-                    ...state.local,
-                    refinement
-                }
-            }
+        expression.state: {
+            ...state,
+            local.refinement: refinement
         },
-        blocks: {
-            ...body.blocks,
-            pending: pending
-        },
+        blocks.pending: pending,
         branches: body.branches.pop().value,
         phase: Phase.Next
     }

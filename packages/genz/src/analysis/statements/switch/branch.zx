@@ -43,10 +43,7 @@ export default function (in: Input): Output {
                     branch_capture_reference,
                     branch_error_capture
                 },
-                context: {
-                    ...state.context,
-                    valid: false
-                }
+                context.valid: false
             }
         }
 
@@ -55,10 +52,7 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            context: {
-                ...state.context,
-                valid: state.context.valid
-            },
+            context.valid: state.context.valid,
             branches: {
                 tags,
                 offsets,
@@ -112,10 +106,7 @@ export default function (in: Input): Output {
                 branch_capture_reference,
                 branch_error_capture
             },
-            context: {
-                ...state.context,
-                valid: false
-            }
+            context.valid: false
         }
     }
 
@@ -137,10 +128,7 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        context: {
-            ...state.context,
-            valid: state.context.valid && row.valid
-        },
+        context.valid: state.context.valid && row.valid,
         branches: result,
         tail: {
             start: first,

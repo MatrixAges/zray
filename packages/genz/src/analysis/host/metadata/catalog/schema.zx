@@ -62,12 +62,9 @@ export default function (in: Input): Output {
     const declared = constant({
         state: {
             ...ast,
-            context: {
-                ...ast.context,
-                expressions: {
-                    ...ast.context.expressions,
-                    ...result.pick("tags", "offsets")
-                }
+            context.expressions: {
+                ...ast.context.expressions,
+                ...result.pick("tags", "offsets")
             },
             forms: {
                 struct_type_start: [0],

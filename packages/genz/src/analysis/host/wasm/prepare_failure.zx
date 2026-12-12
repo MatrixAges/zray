@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     const deinit = invoke({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                statements: failure_scope_opened.state
-            },
+            ast.statements: failure_scope_opened.state,
             extra: in.state.tree.extra
         },
         path: [
@@ -60,11 +57,8 @@ export default function (in: Input): Output {
     const reset = invoke({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: mode.state,
-                statements: deinitialized
-            },
+            ast.context: mode.state,
+            ast.statements: deinitialized,
             extra: in.state.tree.extra
         },
         path: [
@@ -94,11 +88,8 @@ export default function (in: Input): Output {
     const caught = catchScope({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: error_value.state,
-                statements: failed
-            },
+            ast.context: error_value.state,
+            ast.statements: failed,
             extra: in.state.tree.extra
         },
         parent_tags: failure_scope.parent_tags,
@@ -111,18 +102,12 @@ export default function (in: Input): Output {
         id: caught.id,
         state: {
             ...in.state,
-            tree: {
-                ...in.state.tree,
-                ast: {
-                    ...in.state.tree.ast,
-                    context: caught.state.ast.context,
-                    statements: caught.state.ast.statements,
-                    fields: caught.state.ast.fields,
-                    declarations: caught.state.ast.declarations,
-                    valid: caught.state.ast.valid
-                },
-                extra: caught.state.extra
-            }
+            tree.ast.context: caught.state.ast.context,
+            tree.ast.statements: caught.state.ast.statements,
+            tree.ast.fields: caught.state.ast.fields,
+            tree.ast.declarations: caught.state.ast.declarations,
+            tree.ast.valid: caught.state.ast.valid,
+            tree.extra: caught.state.extra
         }
     }
 }

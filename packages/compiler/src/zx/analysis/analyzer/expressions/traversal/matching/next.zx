@@ -29,14 +29,11 @@ export default function (in: Input): Output {
             if (frame.variants.length < target.second) {
                 return {
                     ...in,
-                    state: {
-                        ...in.state,
-                        diagnostic: {
-                            code: "type_mismatch",
-                            message: "non-exhaustive match on tagged union",
-                            start: node.span.start,
-                            end: node.span.end
-                        }
+                    state.diagnostic: {
+                        code: "type_mismatch",
+                        message: "non-exhaustive match on tagged union",
+                        start: node.span.start,
+                        end: node.span.end
                     }
                 }
             }
@@ -52,10 +49,7 @@ export default function (in: Input): Output {
             node: node.second,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.MatchFallback).value
-            }
+            frames.actions: in.frames.actions.push(Action.MatchFallback).value
         }
     }
 
@@ -71,14 +65,11 @@ export default function (in: Input): Output {
         if (subject.isNull) {
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "range patterns require a match subject",
-                        start: arm_node.span.start,
-                        end: arm_node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "range patterns require a match subject",
+                    start: arm_node.span.start,
+                    end: arm_node.span.end
                 }
             }
         }
@@ -86,14 +77,11 @@ export default function (in: Input): Output {
         if (frame.subject_type < 2 || frame.subject_type > 7) {
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "range patterns require an integer match subject",
-                        start: arm_node.span.start,
-                        end: arm_node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "range patterns require an integer match subject",
+                    start: arm_node.span.start,
+                    end: arm_node.span.end
                 }
             }
         }
@@ -103,10 +91,7 @@ export default function (in: Input): Output {
             node: arm_node.first,
             expected: frame.subject_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.MatchRangeLo).value
-            }
+            frames.actions: in.frames.actions.push(Action.MatchRangeLo).value
         }
     }
 
@@ -120,9 +105,6 @@ export default function (in: Input): Output {
         node: arm.condition,
         expected,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.MatchCondition).value
-        }
+        frames.actions: in.frames.actions.push(Action.MatchCondition).value
     }
 }

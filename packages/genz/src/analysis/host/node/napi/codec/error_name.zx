@@ -28,10 +28,7 @@ export default function (in: Input): Output {
     const name = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [string_name],
         arguments: [
@@ -57,11 +54,8 @@ export default function (in: Input): Output {
     const free = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: name_value.state,
-                statements: declared
-            }
+            ast.context: name_value.state,
+            ast.statements: declared
         },
         path: [
             allocator_name,
@@ -74,25 +68,16 @@ export default function (in: Input): Output {
     const deferred = deferValue({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: free.state.ast.context,
-                statements: declared
-            }
+            ast.context: free.state.ast.context,
+            ast.statements: declared
         },
         id: free.id
     })
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deferred.ast.context,
-                statements: deferred.ast.statements
-            },
-            extra: deferred.extra
-        }
+        tree.ast.context: deferred.ast.context,
+        tree.ast.statements: deferred.ast.statements,
+        tree.extra: deferred.extra
     }
 }

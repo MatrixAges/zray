@@ -72,11 +72,8 @@ export default function (in: Input): Output {
     const fetched = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: get_element,
         arguments: [
@@ -135,14 +132,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: target_value.state,
-                statements: assigned
-            },
-            extra: fetched.extra
-        }
+        tree.ast.context: target_value.state,
+        tree.ast.statements: assigned,
+        tree.extra: fetched.extra
     }
 }

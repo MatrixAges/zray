@@ -19,13 +19,7 @@ export default function (in: Input): Output {
     const available = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: closing.state
-                }
-            }
+            tree.ast.context: closing.state
         },
         condition: closing.id,
         error: environment_closing
@@ -42,13 +36,7 @@ export default function (in: Input): Output {
     return guard({
         state: {
             ...available,
-            tree: {
-                ...available.tree,
-                ast: {
-                    ...available.tree.ast,
-                    context: busy.state
-                }
-            }
+            tree.ast.context: busy.state
         },
         condition: busy.id,
         error: reentrant_invocation

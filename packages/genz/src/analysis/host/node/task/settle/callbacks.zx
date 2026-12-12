@@ -65,11 +65,8 @@ export default function (in: Input): Output {
     const settled_deferred = check({
         state: {
             ...in,
-            ast: {
-                ...in.ast,
-                context: value_node.state,
-                statements: deferred_scope.state
-            }
+            ast.context: value_node.state,
+            ast.statements: deferred_scope.state
         },
         name: settle_deferred,
         arguments: [
@@ -147,11 +144,8 @@ export default function (in: Input): Output {
     const resolved = check({
         state: {
             ...settled_deferred,
-            ast: {
-                ...settled_deferred.ast,
-                context: callback_pointer.state,
-                statements: bindings
-            }
+            ast.context: callback_pointer.state,
+            ast.statements: bindings
         },
         name: get_reference,
         arguments: [
@@ -174,10 +168,7 @@ export default function (in: Input): Output {
     const received = check({
         state: {
             ...resolved,
-            ast: {
-                ...resolved.ast,
-                context: receiver_pointer.state
-            }
+            ast.context: receiver_pointer.state
         },
         name: get_undefined,
         arguments: [

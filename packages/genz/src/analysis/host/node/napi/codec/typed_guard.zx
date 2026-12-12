@@ -46,11 +46,8 @@ export default function (in: Input): Output {
     const queried = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: is_typed,
         arguments: [
@@ -62,14 +59,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: queried.ast.context,
-                statements: queried.ast.statements
-            },
-            extra: queried.extra
-        }
+        tree.ast.context: queried.ast.context,
+        tree.ast.statements: queried.ast.statements,
+        tree.extra: queried.extra
     }
 }

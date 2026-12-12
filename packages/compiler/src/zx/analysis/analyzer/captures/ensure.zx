@@ -50,10 +50,7 @@ export default function (in: Input): Output {
 
     const state = {
         ...in.state,
-        local: {
-            ...in.state.local,
-            expressions: value.expressions
-        }
+        local.expressions: value.expressions
     }
 
     const type_id = state.local.expressions.types[value.value]
@@ -102,11 +99,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...state,
-            local: {
-                ...state.local,
-                symbols: bound.table,
-                captures: captures
-            }
+            local.symbols: bound.table,
+            local.captures: captures
         },
         symbol: bound.id
     }

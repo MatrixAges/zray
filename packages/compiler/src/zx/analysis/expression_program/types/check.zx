@@ -45,15 +45,12 @@ export default function (in: Input): Output {
     if (!aliases_valid) {
         return {
             ...in.analysis,
-            state: {
-                ...in.analysis.state,
-                diagnostic: {
-                    code: "contract",
-                    message:
-                        "expression type alias is missing from the shared type table",
-                    start: in.analysis.span.start,
-                    end: in.analysis.span.end
-                }
+            state.diagnostic: {
+                code: "contract",
+                message:
+                    "expression type alias is missing from the shared type table",
+                start: in.analysis.span.start,
+                end: in.analysis.span.end
             }
         }
     }
@@ -69,14 +66,11 @@ export default function (in: Input): Output {
     if (!values_valid) {
         return {
             ...in.analysis,
-            state: {
-                ...in.analysis.state,
-                diagnostic: {
-                    code: "contract",
-                    message: "invalid typed constant bindings",
-                    start: in.analysis.span.start,
-                    end: in.analysis.span.end
-                }
+            state.diagnostic: {
+                code: "contract",
+                message: "invalid typed constant bindings",
+                start: in.analysis.span.start,
+                end: in.analysis.span.end
             }
         }
     }
@@ -105,15 +99,12 @@ export default function (in: Input): Output {
     if (!valid) {
         return {
             ...in.analysis,
-            state: {
-                ...in.analysis.state,
-                diagnostic: {
-                    code: "contract",
-                    message:
-                        "expression binding type is missing from the shared type table",
-                    start: span.start,
-                    end: span.end
-                }
+            state.diagnostic: {
+                code: "contract",
+                message:
+                    "expression binding type is missing from the shared type table",
+                start: span.start,
+                end: span.end
             }
         }
     }
@@ -123,14 +114,11 @@ export default function (in: Input): Output {
     if (expected.isNotNull && expected >= count) {
         return {
             ...in.analysis,
-            state: {
-                ...in.analysis.state,
-                diagnostic: {
-                    code: "contract",
-                    message: "expected type is missing from the shared type table",
-                    start: span.start,
-                    end: span.end
-                }
+            state.diagnostic: {
+                code: "contract",
+                message: "expected type is missing from the shared type table",
+                start: span.start,
+                end: span.end
             }
         }
     }

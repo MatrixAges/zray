@@ -72,27 +72,18 @@ export default function (in: Input): Output {
     return {
         state: {
             ...added.state,
-            buf: {
-                ...added.state.buf,
-                core: {
-                    ...core,
-                    kinds: core.kinds.with(root_idx, Kind.Object),
-                    arguments: core.arguments.with(root_idx, 0),
-                    members: core.members.with(root_idx, next_members),
-                    fields: core.fields.with(root_idx, next_storage)
-                }
+            buf.core: {
+                ...core,
+                kinds: core.kinds.with(root_idx, Kind.Object),
+                arguments: core.arguments.with(root_idx, 0),
+                members: core.members.with(root_idx, next_members),
+                fields: core.fields.with(root_idx, next_storage)
             },
-            watch: {
-                ...added.state.watch,
-                events: next_events
-            },
-            meta: {
-                ...added.state.meta,
-                rev: {
-                    ...prev_rev,
-                    object_revision: prev_rev.object_revision + obj_rev,
-                    revision: prev_rev.revision + (outcome.revise ? 1 : 0)
-                }
+            watch.events: next_events,
+            meta.rev: {
+                ...prev_rev,
+                object_revision: prev_rev.object_revision + obj_rev,
+                revision: prev_rev.revision + (outcome.revise ? 1 : 0)
             }
         },
         value: added.id

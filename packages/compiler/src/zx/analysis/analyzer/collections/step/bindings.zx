@@ -112,10 +112,7 @@ export default function (in: Input): Output {
     const item_symbol = symbol({
         state: {
             ...current.state,
-            local: {
-                ...current.state.local,
-                expressions: element.table
-            },
+            local.expressions: element.table,
             diagnostic: previous.diagnostic
         },
         name: "$collection_item",
@@ -163,10 +160,7 @@ export default function (in: Input): Output {
     const captured = captureBindings({
         state: {
             ...item.state,
-            local: {
-                ...item.state.local,
-                expressions: context.expressions
-            },
+            local.expressions: context.expressions,
             diagnostic: context.diagnostic
         },
         context: context.value,

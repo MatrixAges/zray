@@ -25,18 +25,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: {
-            ...in.state,
-            local: {
-                ...in.state.local,
-                expressions: result.table
-            }
-        },
+        state.local.expressions: result.table,
         value: result.id,
         phase: Phase.Complete,
-        frames: {
-            ...in.frames,
-            union_values: in.frames.union_values.pop().value
-        }
+        frames.union_values: in.frames.union_values.pop().value
     }
 }

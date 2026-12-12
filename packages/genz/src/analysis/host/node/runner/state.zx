@@ -58,12 +58,9 @@ export default function (in: Input): Output {
     const initialized = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: target.state,
-                statements: assigned,
-                fields: arena_field
-            }
+            ast.context: target.state,
+            ast.statements: assigned,
+            ast.fields: arena_field
         },
         path: [
             context_name,
@@ -82,14 +79,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: initialized.state.ast.context,
-                statements: done,
-                fields: arena_field
-            }
-        }
+        tree.ast.context: initialized.state.ast.context,
+        tree.ast.statements: done,
+        tree.ast.fields: arena_field
     }
 }

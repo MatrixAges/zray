@@ -66,11 +66,8 @@ export default function (in: Input): Output {
     const queried = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pending_pointer.state,
-                statements: declared
-            }
+            ast.context: pending_pointer.state,
+            ast.statements: declared
         },
         path: [
             api_name,
@@ -127,11 +124,8 @@ export default function (in: Input): Output {
     const thrown = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: message.state,
-                statements: scope.state
-            }
+            ast.context: message.state,
+            ast.statements: scope.state
         },
         path: [
             api_name,
@@ -188,11 +182,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state,
-                statements: returned
-            }
+            ast.context: return_type.state,
+            ast.statements: returned
         },
         name: fail_name,
         parameters: [

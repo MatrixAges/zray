@@ -19,14 +19,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        ast: {
-            ...in.state.ast,
-            statements
-        },
-        extra: {
-            ...in.state.extra,
-            defer_scope_start: in.state.extra.defer_scope_start.push(body.first).value,
-            defer_scope_len: in.state.extra.defer_scope_len.push(body.count).value
-        }
+        ast.statements: statements,
+        extra.defer_scope_start: in.state.extra.defer_scope_start.push(body.first).value,
+        extra.defer_scope_len: in.state.extra.defer_scope_len.push(body.count).value
     }
 }

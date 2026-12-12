@@ -24,11 +24,8 @@ export default function (in: Input): Output {
             id: result.id,
             state: {
                 ...in.state,
-                expressions: {
-                    ...in.state.expressions,
-                    tags: result.tags,
-                    offsets: result.offsets
-                },
+                expressions.tags: result.tags,
+                expressions.offsets: result.offsets,
                 valid: false
             }
         }
@@ -38,18 +35,12 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in.state,
-            expressions: {
-                ...in.state.expressions,
-                tags: result.tags,
-                offsets: result.offsets
-            },
-            forms: {
-                ...in.state.forms,
-                fixed_array_type_length:
-                    in.state.forms.fixed_array_type_length.push(in.length).value,
-                fixed_array_type_element:
-                    in.state.forms.fixed_array_type_element.push(in.element).value
-            }
+            expressions.tags: result.tags,
+            expressions.offsets: result.offsets,
+            forms.fixed_array_type_length:
+                in.state.forms.fixed_array_type_length.push(in.length).value,
+            forms.fixed_array_type_element:
+                in.state.forms.fixed_array_type_element.push(in.element).value
         }
     }
 }

@@ -34,14 +34,8 @@ export default function (in: Input): Output {
     const standard_declared = constant({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: standard_import.state
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: standard_import.state,
+            tree.extra: in.tree.extra
         },
         name: std_name,
         value: standard_import.id
@@ -62,14 +56,8 @@ export default function (in: Input): Output {
     const application_declared = constant({
         state: {
             ...standard_declared,
-            tree: {
-                ...standard_declared.tree,
-                ast: {
-                    ...standard_declared.tree.ast,
-                    context: application_import.state
-                },
-                extra: standard_declared.tree.extra
-            }
+            tree.ast.context: application_import.state,
+            tree.extra: standard_declared.tree.extra
         },
         name: application_name,
         value: application_import.id
@@ -97,14 +85,8 @@ export default function (in: Input): Output {
     const state_declared = constant({
         state: {
             ...application_declared,
-            tree: {
-                ...application_declared.tree,
-                ast: {
-                    ...application_declared.tree.ast,
-                    context: void_type.state
-                },
-                extra: application_declared.tree.extra
-            }
+            tree.ast.context: void_type.state,
+            tree.extra: application_declared.tree.extra
         },
         name: state_type,
         value: state_type_node
@@ -113,13 +95,10 @@ export default function (in: Input): Output {
     const request_declared = constant({
         state: {
             ...state_declared,
-            tree: {
-                ...state_declared.tree,
-                ast: {
-                    ...state_declared.tree.ast,
-                },
-                extra: state_declared.tree.extra
-            }
+            tree.ast: {
+                ...state_declared.tree.ast,
+            },
+            tree.extra: state_declared.tree.extra
         },
         name: request_type,
         value: state_declared.request_type
@@ -127,12 +106,9 @@ export default function (in: Input): Output {
 
     return {
         ...request_declared,
-        tree: {
-            ...request_declared.tree,
-            ast: {
-                ...request_declared.tree.ast,
-            },
-            extra: request_declared.tree.extra
-        }
+        tree.ast: {
+            ...request_declared.tree.ast,
+        },
+        tree.extra: request_declared.tree.extra
     }
 }

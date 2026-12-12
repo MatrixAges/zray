@@ -51,11 +51,8 @@ export default function (in: Input): Output {
     const checked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: get_double,
         arguments: [
@@ -67,14 +64,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: checked.ast.context,
-                statements: checked.ast.statements
-            },
-            extra: checked.extra
-        }
+        tree.ast.context: checked.ast.context,
+        tree.ast.statements: checked.ast.statements,
+        tree.extra: checked.extra
     }
 }

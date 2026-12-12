@@ -68,11 +68,8 @@ export default function (in: Input): Output {
     const with_tag = check({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: label.state,
-                statements: scope.state
-            }
+            ast.context: label.state,
+            ast.statements: scope.state
         },
         name: define_tag_property,
         arguments: [
@@ -110,10 +107,7 @@ export default function (in: Input): Output {
         ...in.state,
         tree: {
             ...after_payload.tree,
-            ast: {
-                ...after_payload.tree.ast,
-                statements: branched
-            }
+            ast.statements: branched
         },
         scopes: after_payload.scopes
     }

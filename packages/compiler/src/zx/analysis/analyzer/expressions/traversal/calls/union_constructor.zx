@@ -61,14 +61,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "enum members do not take payload arguments",
-                        start: node.span.start,
-                        end: node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "enum members do not take payload arguments",
+                    start: node.span.start,
+                    end: node.span.end
                 }
             }
         }
@@ -102,14 +99,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "name",
-                        message: "unknown enum member",
-                        start: variant_name.start,
-                        end: variant_name.end
-                    }
+                state.diagnostic: {
+                    code: "name",
+                    message: "unknown enum member",
+                    start: variant_name.start,
+                    end: variant_name.end
                 }
             }
         }
@@ -122,14 +116,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "unit enum variant does not take a payload",
-                        start: node.span.start,
-                        end: node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "unit enum variant does not take a payload",
+                    start: node.span.start,
+                    end: node.span.end
                 }
             }
         }
@@ -146,14 +137,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "enum variant constructor requires 1 payload argument",
-                        start: node.span.start,
-                        end: node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "enum variant constructor requires 1 payload argument",
+                    start: node.span.start,
+                    end: node.span.end
                 }
             }
         }
@@ -166,15 +154,12 @@ export default function (in: Input): Output {
             node: arguments[0],
             expected: payload_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.UnionPayload).value,
-                union_values: in.frames.union_values.push({
-                    node: in.node,
-                    type_id: owner.id,
-                    variant: integers.narrow(found)
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.UnionPayload).value,
+            frames.union_values: in.frames.union_values.push({
+                node: in.node,
+                type_id: owner.id,
+                variant: integers.narrow(found)
+            }).value
         }
     }
 }

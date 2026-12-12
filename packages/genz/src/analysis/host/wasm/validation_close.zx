@@ -57,22 +57,16 @@ export default function (in: Input): Output {
     return {
         ...state,
         loops: in.checked.loops,
-        tree: {
-            ...state.tree,
-            ast: {
-                ...state.tree.ast,
-                context: empty_text.state,
-                statements: elseBranch({
-                    scope: {
-                        state: no_assigned,
-                        parent_tags: in.prepared.parent_tags,
-                        parent_offsets: in.prepared.parent_offsets
-                    },
-                    condition: in.prepared.enabled,
-                    yes_first: yes_closed.first,
-                    yes_count: yes_closed.count
-                })
-            }
-        }
+        tree.ast.context: empty_text.state,
+        tree.ast.statements: elseBranch({
+            scope: {
+                state: no_assigned,
+                parent_tags: in.prepared.parent_tags,
+                parent_offsets: in.prepared.parent_offsets
+            },
+            condition: in.prepared.enabled,
+            yes_first: yes_closed.first,
+            yes_count: yes_closed.count
+        })
     }
 }

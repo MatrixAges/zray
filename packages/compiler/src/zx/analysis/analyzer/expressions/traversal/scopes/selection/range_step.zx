@@ -64,14 +64,11 @@ export default function (in: Input): Output {
             node: val_node.second,
             expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.StateRangeHi).value,
-                switches: work.frames.switches.with(position, {
-                    ...frame,
-                    pending_lo: folded.value
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.StateRangeHi).value,
+            frames.switches: work.frames.switches.with(position, {
+                ...frame,
+                pending_lo: folded.value
+            })
         }
     }
 
@@ -149,10 +146,7 @@ export default function (in: Input): Output {
         state: checked.state,
         scopes,
         phase: Phase.ScopeNext,
-        frames: {
-            ...work.frames,
-            switches,
-            actions: work.frames.actions.push(Action.StateCase).value
-        }
+        frames.switches: switches,
+        frames.actions: work.frames.actions.push(Action.StateCase).value
     }
 }

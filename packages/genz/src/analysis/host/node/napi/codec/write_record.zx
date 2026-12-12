@@ -49,11 +49,8 @@ export default function (in: Input): Output {
     const created = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: length.state,
-                statements: statements
-            }
+            ast.context: length.state,
+            ast.statements: statements
         },
         name: in.kind == Kind.Tuple ? create_array : create_object,
         arguments: match in.kind { Kind.Tuple => [
@@ -68,14 +65,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: created.ast.context,
-                statements: created.ast.statements
-            },
-            extra: created.extra
-        }
+        tree.ast.context: created.ast.context,
+        tree.ast.statements: created.ast.statements,
+        tree.extra: created.extra
     }
 }

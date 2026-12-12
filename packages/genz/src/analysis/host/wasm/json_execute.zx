@@ -141,11 +141,8 @@ export default function (in: Input): Output {
     const deferred = deferScope({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: yes.state,
-                statements: left
-            },
+            ast.context: yes.state,
+            ast.statements: left,
             extra: in.tree.extra
         },
         parent_tags: executing_scope.parent_tags,
@@ -155,14 +152,11 @@ export default function (in: Input): Output {
     const run = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deferred.ast.context,
-                statements: deferred.ast.statements,
-                fields: deferred.ast.fields,
-                declarations: deferred.ast.declarations,
-                valid: deferred.ast.valid
-            },
+            ast.context: deferred.ast.context,
+            ast.statements: deferred.ast.statements,
+            ast.fields: deferred.ast.fields,
+            ast.declarations: deferred.ast.declarations,
+            ast.valid: deferred.ast.valid,
             extra: deferred.extra
         },
         path: [run_name],
@@ -173,18 +167,12 @@ export default function (in: Input): Output {
     const caught = failure({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: run.state.ast.context,
-                    statements: deferred.ast.statements,
-                    fields: deferred.ast.fields,
-                    declarations: deferred.ast.declarations,
-                    valid: deferred.ast.valid
-                },
-                extra: deferred.extra
-            }
+            tree.ast.context: run.state.ast.context,
+            tree.ast.statements: deferred.ast.statements,
+            tree.ast.fields: deferred.ast.fields,
+            tree.ast.declarations: deferred.ast.declarations,
+            tree.ast.valid: deferred.ast.valid,
+            tree.extra: deferred.extra
         },
         value: run.id,
         code: failure_code
@@ -209,11 +197,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...caught.state.tree,
-            ast: {
-                ...caught.state.tree.ast,
-                context: success.state,
-                statements: returned
-            },
+            ast.context: success.state,
+            ast.statements: returned,
             extra: caught.state.tree.extra
         },
         name: zxc_execute,

@@ -63,19 +63,16 @@ export default function (in: Input): Output {
     if (!valid || excessive) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: match {
-                        excessive =>
-                            "tuple binding contains more positions than the tuple",
-                        sequence => "sequence binding requires a list, tuple or string",
-                        _ => "object binding requires an object or existing named members"
-                    },
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: match {
+                    excessive =>
+                        "tuple binding contains more positions than the tuple",
+                    sequence => "sequence binding requires a list, tuple or string",
+                    _ => "object binding requires an object or existing named members"
+                },
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }

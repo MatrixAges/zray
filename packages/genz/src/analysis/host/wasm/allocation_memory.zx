@@ -50,14 +50,8 @@ export default function (in: Input): Output {
     const checked_prepare = failure({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: prepare.state.ast.context
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: prepare.state.ast.context,
+            tree.extra: in.tree.extra
         },
         value: prepare.id,
         code: null_pointer
@@ -96,11 +90,8 @@ export default function (in: Input): Output {
     const allocated = invoke({
         state: {
             ...checked_prepare.state.tree,
-            ast: {
-                ...checked_prepare.state.tree.ast,
-                context: amount.state,
-                statements: prepared
-            },
+            ast.context: amount.state,
+            ast.statements: prepared,
             extra: checked_prepare.state.tree.extra
         },
         path: [
@@ -119,15 +110,9 @@ export default function (in: Input): Output {
     const checked_allocation = failure({
         state: {
             ...checked_prepare.state,
-            tree: {
-                ...checked_prepare.state.tree,
-                ast: {
-                    ...checked_prepare.state.tree.ast,
-                    context: allocated.state.ast.context,
-                    statements: prepared
-                },
-                extra: checked_prepare.state.tree.extra
-            }
+            tree.ast.context: allocated.state.ast.context,
+            tree.ast.statements: prepared,
+            tree.extra: checked_prepare.state.tree.extra
         },
         value: allocated.id,
         code: null_pointer
@@ -208,11 +193,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...checked_allocation.state.tree,
-            ast: {
-                ...checked_allocation.state.tree.ast,
-                context: result_type.state,
-                statements: returned
-            },
+            ast.context: result_type.state,
+            ast.statements: returned,
             extra: checked_allocation.state.tree.extra
         },
         name: zxc_alloc,

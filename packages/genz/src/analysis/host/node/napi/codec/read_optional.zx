@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     const kind = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [kind_name],
         arguments: [
@@ -153,13 +150,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: read.state,
-                statements: returned
-            }
-        }
+        tree.ast.context: read.state,
+        tree.ast.statements: returned
     }
 }

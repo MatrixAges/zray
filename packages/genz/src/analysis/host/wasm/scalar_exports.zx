@@ -52,14 +52,8 @@ export default function (in: Input): Output {
     const supported = scalarSupported({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: void_type_node.state
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: void_type_node.state,
+            tree.extra: in.tree.extra
         },
         input_id: input_type_node.id,
         output_id: output_type_node.id
@@ -110,15 +104,9 @@ export default function (in: Input): Output {
     const call_exported = exportBinding({
         state: {
             ...supported.state,
-            tree: {
-                ...supported.state.tree,
-                ast: {
-                    ...supported.state.tree.ast,
-                    context: call_target.state,
-                    statements: body_opened.state
-                },
-                extra: supported.state.tree.extra
-            }
+            tree.ast.context: call_target.state,
+            tree.ast.statements: body_opened.state,
+            tree.extra: supported.state.tree.extra
         },
         target: call_target.id,
         name: zxc_call
@@ -148,15 +136,9 @@ export default function (in: Input): Output {
     const result_exported = exportBinding({
         state: {
             ...call_exported,
-            tree: {
-                ...call_exported.tree,
-                ast: {
-                    ...call_exported.tree.ast,
-                    context: result_address.state,
-                    statements: result_scope_opened.state
-                },
-                extra: call_exported.tree.extra
-            }
+            tree.ast.context: result_address.state,
+            tree.ast.statements: result_scope_opened.state,
+            tree.extra: call_exported.tree.extra
         },
         target: result_address.id,
         name: zxc_scalar_result
@@ -206,19 +188,13 @@ export default function (in: Input): Output {
 
     return {
         ...result_exported,
-        tree: {
-            ...result_exported.tree,
-            ast: {
-                ...result_exported.tree.ast,
-                statements: {
-                    ...exports_scope_body.state,
-                    root_tags: outer.parent_tags,
-                    root_offsets: outer.parent_offsets
-                },
-                declarations: exports_scope_declarations
-            },
-            extra: result_exported.tree.extra
+        tree.ast.statements: {
+            ...exports_scope_body.state,
+            root_tags: outer.parent_tags,
+            root_offsets: outer.parent_offsets
         },
+        tree.ast.declarations: exports_scope_declarations,
+        tree.extra: result_exported.tree.extra,
         declarations: exports_scope_extra
     }
 }

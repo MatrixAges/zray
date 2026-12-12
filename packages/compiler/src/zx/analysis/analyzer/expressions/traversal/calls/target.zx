@@ -57,14 +57,11 @@ export default function (in: Input): Output {
     if (message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: unsupported_code,
-                    message,
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: unsupported_code,
+                message,
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -122,14 +119,11 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "collection methods require a list",
-                    start: name.start,
-                    end: name.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "collection methods require a list",
+                start: name.start,
+                end: name.end
             }
         }
     }
@@ -181,17 +175,14 @@ export default function (in: Input): Output {
             tuple_result,
             work: {
                 ...in,
-                frames: {
-                    ...in.frames,
-                    methods: in.frames.methods.pop().value,
-                    indices: match {
-                        hint.projection.isNull => in.frames.indices,
-                        _ =>
-                            in.frames.indices.with(in.frames.indices.length - 1, {
-                                ...in.frames.indices[in.frames.indices.length - 1],
-                                target: max_u32
-                            })
-                    }
+                frames.methods: in.frames.methods.pop().value,
+                frames.indices: match {
+                    hint.projection.isNull => in.frames.indices,
+                    _ =>
+                        in.frames.indices.with(in.frames.indices.length - 1, {
+                            ...in.frames.indices[in.frames.indices.length - 1],
+                            target: max_u32
+                        })
                 }
             },
             node: frame.node,
@@ -216,14 +207,11 @@ export default function (in: Input): Output {
     if (planned.message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: planned.code,
-                    message: planned.message,
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: planned.code,
+                message: planned.message,
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -248,10 +236,7 @@ export default function (in: Input): Output {
 
     return next({
         ...in,
-        frames: {
-            ...in.frames,
-            methods: in.frames.methods.pop().value,
-            lists: in.frames.lists.push(call).value
-        }
+        frames.methods: in.frames.methods.pop().value,
+        frames.lists: in.frames.lists.push(call).value
     })
 }

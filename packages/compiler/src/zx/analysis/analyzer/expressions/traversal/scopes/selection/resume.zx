@@ -62,28 +62,22 @@ export default function (in: Input): Output {
 
             return {
                 ...work,
-                state: {
-                    ...work.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message:
-                            "switch requires an enum, finite error, integer, bool or string",
-                        start: span.start,
-                        end: span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "switch requires an enum, finite error, integer, bool or string",
+                    start: span.start,
+                    end: span.end
                 }
             }
         }
 
         return next({
             ...work,
-            frames: {
-                ...work.frames,
-                switches: work.frames.switches.with(position, {
-                    ...frame,
-                    subject: work.value
-                })
-            }
+            frames.switches: work.frames.switches.with(position, {
+                ...frame,
+                subject: work.value
+            })
         })
     }
 
@@ -138,11 +132,8 @@ export default function (in: Input): Output {
             state: checked.state,
             scopes,
             phase: Phase.ScopeNext,
-            frames: {
-                ...work.frames,
-                switches: switches,
-                actions: work.frames.actions.push(Action.StateCase).value
-            }
+            frames.switches: switches,
+            frames.actions: work.frames.actions.push(Action.StateCase).value
         }
     }
 
@@ -160,9 +151,6 @@ export default function (in: Input): Output {
 
     return next({
         ...work,
-        frames: {
-            ...work.frames,
-            switches: work.frames.switches.with(position, updated)
-        }
+        frames.switches: work.frames.switches.with(position, updated)
     })
 }

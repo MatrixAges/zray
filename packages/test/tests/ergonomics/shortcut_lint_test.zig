@@ -803,3 +803,92 @@ test "C3 semantic lint flags pure linear-search loops while allowing multi-state
 
     try std.testing.expectEqual(@as(usize, 0), negative.len);
 }
+
+test "Part D-2 syntax shortcut lint flags nested object spreads while allowing valid exceptions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive = try collectZxSyntax(alloc,
+        \\export type Leaf = { z: u64 }
+        \\export type Mid = { x: u64, y: u64, b: Leaf }
+        \\export type Input = { a: Mid, tag: u64 }
+        \\export type Output = { two: Input, multi: Input, three: Input }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const two: Input = {
+        \\        ...in,
+        \\        a: {
+        \\            ...in.a,
+        \\            x: 1
+        \\        }
+        \\    }
+        \\
+        \\    const multi: Input = {
+        \\        ...in,
+        \\        a: {
+        \\            ...in.a,
+        \\            x: 1,
+        \\            y: 2
+        \\        }
+        \\    }
+        \\
+        \\    const three: Input = {
+        \\        ...in,
+        \\        a: {
+        \\            ...in.a,
+        \\            b: {
+        \\                ...in.a.b,
+        \\                z: 3
+        \\            }
+        \\        }
+        \\    }
+        \\
+        \\    return { two, multi, three }
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 4), positive.len);
+    try expectHasMessage(positive, "use dot-path object spread");
+
+    const negative = try collectZxSyntax(alloc,
+        \\export type Mid = { x: u64, y: u64 }
+        \\export type Item = { a: Mid, tag: u64 }
+        \\export type Input = { cur: Item, other: Item, extra: Mid }
+        \\export type Output = { dot: Item, diff: Item, multi_spread: Item, late_spread: Item, call_recv: Item, conflict: Item }
+        \\
+        \\function make(x: Item): Item {
+        \\    return x
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const dot: Item = { ...in.cur, a.x: 1 }
+        \\    const diff: Item = { ...in.cur, a: { ...in.other.a, x: 1 } }
+        \\    const multi_spread: Item = { ...in.cur, a: { ...in.cur.a, ...in.extra, x: 1 } }
+        \\    const late_spread: Item = { ...in.cur, a: { x: 1, ...in.cur.a } }
+        \\    const call_recv: Item = { ...make(in.cur), a: { ...make(in.cur).a, x: 1 } }
+        \\    const conflict: Item = { ...in.cur, a: { ...in.cur.a, x: 1 }, a.y: 2 }
+        \\
+        \\    return { dot, diff, multi_spread, late_spread, call_recv, conflict }
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), negative.len);
+
+    const rx_src =
+        \\<Module>
+        \\  <Type from="model" as="Model" />
+        \\  <Args in="Model.Input" out="Model.Output" />
+        \\  <Call fn="run" in={{ ...$in, a: { ...$in.a, x: 1 } }} />
+        \\</Module>
+    ;
+    var parsed = try rx.document.parse(alloc, rx_src, true);
+
+    defer parsed.deinit();
+
+    const rx_issues = try rx_analysis.expression.collectShortcuts(alloc, rx.document.schemaRoot(&parsed), "main.rx");
+
+    try std.testing.expectEqual(@as(usize, 0), rx_issues.len);
+}

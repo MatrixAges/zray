@@ -25,14 +25,11 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "template interpolation requires a scalar value",
-                    start: span.start,
-                    end: span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "template interpolation requires a scalar value",
+                start: span.start,
+                end: span.end
             }
         }
     }
@@ -45,9 +42,6 @@ export default function (in: Input): Output {
 
     return next({
         ...in,
-        frames: {
-            ...in.frames,
-            templates: templates
-        }
+        frames.templates: templates
     })
 }

@@ -37,17 +37,11 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            tree: {
-                ...state.tree,
-                nodes: state.tree.nodes.with(state.control.result, node)
-            },
-            control: {
-                ...state.control,
-                boundary: in.frame.maximum,
-                boundary_stream: in.frame.cursor,
-                depth: in.frame.depth,
-                phase: Phase.Returning
-            }
+            tree.nodes: state.tree.nodes.with(state.control.result, node),
+            control.boundary: in.frame.maximum,
+            control.boundary_stream: in.frame.cursor,
+            control.depth: in.frame.depth,
+            control.phase: Phase.Returning
         }
     }
 
@@ -84,6 +78,7 @@ export default function (in: Input): Output {
     }
 
     const index = state.control.index + 2
+    const root_index = state.control.stream.isZero ? index : state.control.root_index
 
     return {
         ...state,
@@ -93,18 +88,15 @@ export default function (in: Input): Output {
             count: in.frame.count + 1,
             connector: joining
         }).value,
-        control: {
-            ...state.control,
-            index,
-            root_index: state.control.stream.isZero ? index : state.control.root_index,
-            last_end: relation.span.end,
-            boundary: boundary({
-                tokens,
-                start: index
-            }),
-            minimum: 0,
-            fresh_family: true,
-            phase: Phase.BeginBinary
-        }
+        control.index: index,
+        control.root_index: root_index,
+        control.last_end: relation.span.end,
+        control.boundary: boundary({
+            tokens,
+            start: index
+        }),
+        control.minimum: 0,
+        control.fresh_family: true,
+        control.phase: Phase.BeginBinary
     }
 }

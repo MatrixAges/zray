@@ -86,10 +86,7 @@ export default function (in: Input): Output {
     const queried = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: offset_pointer.state
-            }
+            ast.context: offset_pointer.state
         },
         name: get_typed,
         arguments: [
@@ -137,15 +134,9 @@ export default function (in: Input): Output {
     const guarded = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: bad.state,
-                    statements: queried.ast.statements
-                },
-                extra: queried.extra
-            }
+            tree.ast.context: bad.state,
+            tree.ast.statements: queried.ast.statements,
+            tree.extra: queried.extra
         },
         condition: bad.id,
         error: expected_byte_array
@@ -153,14 +144,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: guarded.tree.ast.context,
-                statements: guarded.tree.ast.statements
-            },
-            extra: queried.extra
-        }
+        tree.ast.context: guarded.tree.ast.context,
+        tree.ast.statements: guarded.tree.ast.statements,
+        tree.extra: queried.extra
     }
 }

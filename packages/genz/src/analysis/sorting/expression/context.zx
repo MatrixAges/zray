@@ -51,11 +51,8 @@ export default function (in: Input): Output {
     const value = object({
         state: {
             ...fields.context,
-            expressions: {
-                ...fields.context.expressions,
-                tags: type_value.tags,
-                offsets: type_value.offsets
-            },
+            expressions.tags: type_value.tags,
+            expressions.offsets: type_value.offsets,
             valid: fields.context.valid && type_value.valid
         },
         type_expr: null,
@@ -82,14 +79,10 @@ export default function (in: Input): Output {
         ...in,
         context,
         fields: fields.fields,
-        extra: {
-            ...in.extra,
-            struct_type_start:
-                in.extra.struct_type_start.push(
-                    in.source.bases.field_base + in.values_count
-                ).value,
-            struct_type_len: in.extra.struct_type_len.push(in.values_count).value
-        },
+        extra.struct_type_start: in.extra.struct_type_start.push(
+            in.source.bases.field_base + in.values_count
+        ).value,
+        extra.struct_type_len: in.extra.struct_type_len.push(in.values_count).value,
         name: name.name
     }
 }

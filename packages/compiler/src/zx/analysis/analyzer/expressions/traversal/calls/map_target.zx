@@ -29,14 +29,11 @@ export default function (in: Input): Output {
     if (planned.message.isNotEmpty) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: planned.code,
-                    message: planned.message,
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: planned.code,
+                message: planned.message,
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -61,10 +58,7 @@ export default function (in: Input): Output {
 
     return next({
         ...work,
-        frames: {
-            ...work.frames,
-            methods: work.frames.methods.pop().value,
-            lists: work.frames.lists.push(call).value
-        }
+        frames.methods: work.frames.methods.pop().value,
+        frames.lists: work.frames.lists.push(call).value
     })
 }

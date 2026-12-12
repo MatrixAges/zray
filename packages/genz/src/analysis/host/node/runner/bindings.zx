@@ -33,10 +33,7 @@ export default function (in: Input): Output {
             const created = binding({
                 state: {
                     ...current.tree,
-                    ast: {
-                        ...current.tree.ast,
-                        statements: child.state
-                    }
+                    ast.statements: child.state
                 },
                 name: names[current.index],
                 callback: callbacks[current.index]
@@ -57,10 +54,7 @@ export default function (in: Input): Output {
 
             current.tree = {
                 ...defined,
-                ast: {
-                    ...defined.ast,
-                    statements: closed.state
-                }
+                ast.statements: closed.state
             }
             current.scopes = closed.columns
             current.index += 1

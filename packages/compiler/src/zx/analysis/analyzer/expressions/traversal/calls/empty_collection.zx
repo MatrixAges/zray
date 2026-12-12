@@ -148,14 +148,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: bad_name ? "name" : "type_mismatch",
-                        message: error_message,
-                        start: bad_name ? method_name.start : node.span.start,
-                        end: bad_name ? method_name.end : node.span.end
-                    }
+                state.diagnostic: {
+                    code: bad_name ? "name" : "type_mismatch",
+                    message: error_message,
+                    start: bad_name ? method_name.start : node.span.start,
+                    end: bad_name ? method_name.end : node.span.end
                 }
             }
         }
@@ -178,13 +175,7 @@ export default function (in: Input): Output {
         handled: true,
         work: {
             ...in,
-            state: {
-                ...in.state,
-                local: {
-                    ...in.state.local,
-                    expressions: result.table
-                }
-            },
+            state.local.expressions: result.table,
             value: result.id,
             phase: Phase.Complete
         }

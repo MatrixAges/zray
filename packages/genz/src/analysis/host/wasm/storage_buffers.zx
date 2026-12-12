@@ -19,14 +19,8 @@ export default function (in: Input): Output {
     const mutable_bytes = mutableSlice({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: byte.state
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: byte.state,
+            tree.extra: in.tree.extra
         },
         value: byte.id
     })
@@ -44,14 +38,8 @@ export default function (in: Input): Output {
     const storage_declared = variable({
         state: {
             ...mutable_bytes.state,
-            tree: {
-                ...mutable_bytes.state.tree,
-                ast: {
-                    ...mutable_bytes.state.tree.ast,
-                    context: empty_address.state
-                },
-                extra: mutable_bytes.state.tree.extra
-            }
+            tree.ast.context: empty_address.state,
+            tree.extra: mutable_bytes.state.tree.extra
         },
         name: input_storage,
         value: empty_address.id,
@@ -61,13 +49,10 @@ export default function (in: Input): Output {
     const input_declared = variable({
         state: {
             ...storage_declared,
-            tree: {
-                ...storage_declared.tree,
-                ast: {
-                    ...storage_declared.tree.ast,
-                },
-                extra: storage_declared.tree.extra
-            }
+            tree.ast: {
+                ...storage_declared.tree.ast,
+            },
+            tree.extra: storage_declared.tree.extra
         },
         name: input_name,
         value: empty_address.id,
@@ -82,14 +67,8 @@ export default function (in: Input): Output {
     const result_declared = variable({
         state: {
             ...input_declared,
-            tree: {
-                ...input_declared.tree,
-                ast: {
-                    ...input_declared.tree.ast,
-                    context: const_bytes.state
-                },
-                extra: input_declared.tree.extra
-            }
+            tree.ast.context: const_bytes.state,
+            tree.extra: input_declared.tree.extra
         },
         name: result_name,
         value: empty_address.id,
@@ -98,12 +77,9 @@ export default function (in: Input): Output {
 
     return {
         ...result_declared,
-        tree: {
-            ...result_declared.tree,
-            ast: {
-                ...result_declared.tree.ast,
-            },
-            extra: result_declared.tree.extra
-        }
+        tree.ast: {
+            ...result_declared.tree.ast,
+        },
+        tree.extra: result_declared.tree.extra
     }
 }

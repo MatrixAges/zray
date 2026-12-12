@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     const settled = invoke({
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: env.state
-            }
+            ast.context: env.state
         },
         path: [settle_name],
         arguments: [
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
     const closed = evaluate(invoke({
         state: {
             ...settled.state,
-            ast: {
-                ...settled.state.ast,
-                statements: scope.state
-            }
+            ast.statements: scope.state
         },
         path: [
             context_name,

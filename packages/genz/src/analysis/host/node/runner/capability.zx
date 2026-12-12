@@ -76,20 +76,12 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: failure.state,
-                statements: body.state,
-                declarations: {
-                    ...in.tree.ast.declarations,
-                    tags: in.tree.ast.declarations.tags.push(D.ComptimeScope).value,
-                    offsets:
-                        in.tree.ast.declarations.offsets.push(scope_off).value
-                }
-            }
-        },
+        tree.ast.context: failure.state,
+        tree.ast.statements: body.state,
+        tree.ast.declarations.tags:
+            in.tree.ast.declarations.tags.push(D.ComptimeScope).value,
+        tree.ast.declarations.offsets:
+            in.tree.ast.declarations.offsets.push(scope_off).value,
         comptime_start,
         comptime_len: in.comptime_len.push(body.count).value
     }

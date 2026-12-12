@@ -50,18 +50,15 @@ export default function (in: Input): Output {
     const signature: Signature = {
         types: {
             ...in.types,
-            context: {
-                ...in.types.context,
-                source: {
-                    indexed: {
-                        bytes: in.bytes,
-                        types: in.constant.types,
-                        declarations: [],
-                        members: [],
-                        member_types: []
-                    },
-                    native: native.isNotNull ? native.types : null
-                }
+            context.source: {
+                indexed: {
+                    bytes: in.bytes,
+                    types: in.constant.types,
+                    declarations: [],
+                    members: [],
+                    member_types: []
+                },
+                native: native.isNotNull ? native.types : null
             }
         },
         span: in.constant.span,

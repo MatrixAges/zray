@@ -1,0 +1,220 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sliceSpan from "./slice_span"
+
+import type { Span } from "@/source/model"
+import type {
+    ExprNode,
+    ExprTree
+} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const exprs = in.body.expressions
+
+    if (in.row >= exprs.nodes.length) {
+        return []
+    }
+
+    const node = exprs.nodes[in.row]
+
+    if (node.kind != ExprKind.Object || node.count < 2) {
+        return []
+    }
+
+    if (node.head + node.count > exprs.extra_data.length) {
+        return []
+    }
+
+    const f0 = exprs.fields[exprs.extra_data[node.head]]
+
+    if (!f0.spread || hasExtraSpread(exprs, node)) {
+        return []
+    }
+
+    if (!isPurePath(exprs, f0.value)) {
+        return []
+    }
+
+    const base_text = normalizedSpan(in.source, exprs.nodes[f0.value].span)
+
+    if (base_text.isEmpty) {
+        return []
+    }
+
+    const empty: ShortcutIssue[] = []
+
+    return loop({
+        pos: 1,
+        issues: empty
+    }, {
+        while: state => state.pos < node.count,
+        next: state => {
+            const issue = nestedTarget(in, state.pos, base_text)
+
+            if (issue.isNotNull) {
+                state.issues = state.issues.push(issue).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function nestedTarget(
+    req: Input,
+    field_pos: u64,
+    base_text: u8[]
+): ShortcutIssue? {
+    const exprs = req.body.expressions
+    const node = exprs.nodes[req.row]
+    const f = exprs.fields[exprs.extra_data[node.head + field_pos]]
+    const fname = sliceSpan({ source: req.source, span: f.name })
+
+    if (fname.isEmpty || fname.includes('.')) {
+        return null
+    }
+
+    if (hasSiblingConflict(req, field_pos, fname) || f.value >= exprs.nodes.length) {
+        return null
+    }
+
+    const inner = exprs.nodes[f.value]
+
+    if (inner.kind != ExprKind.Object || inner.count < 2) {
+        return null
+    }
+
+    if (inner.head + inner.count > exprs.extra_data.length) {
+        return null
+    }
+
+    const if0 = exprs.fields[exprs.extra_data[inner.head]]
+
+    if (!if0.spread || hasExtraSpread(exprs, inner)) {
+        return null
+    }
+
+    if (if0.value >= exprs.nodes.length) {
+        return null
+    }
+
+    const if0_node = exprs.nodes[if0.value]
+
+    if (if0_node.kind != ExprKind.Field || !isPurePath(exprs, if0_node.first)) {
+        return null
+    }
+
+    const recv_text = normalizedSpan(req.source, exprs.nodes[if0_node.first].span)
+    const inner_name = sliceSpan({ source: req.source, span: if0_node.name })
+
+    const same_target =
+        bytes.equals(recv_text, base_text) && bytes.equals(inner_name, fname)
+
+    if (!same_target) {
+        return null
+    }
+
+    return {
+        span: {
+            start: f.name.start,
+            end: inner.span.end
+        },
+        message:
+            "use dot-path object spread ({ ...base, field.sub: value }) instead of nested object spread"
+    }
+}
+
+function hasExtraSpread(exprs: ExprTree, obj: ExprNode): bool {
+    return exprs.extra_data
+        .slice(obj.head + 1, obj.head + obj.count)
+        .some(fid => exprs.fields[fid].spread)
+}
+
+function hasSiblingConflict(
+    req: Input,
+    field_pos: u64,
+    fname: u8[]
+): bool {
+    const exprs = req.body.expressions
+    const node = exprs.nodes[req.row]
+
+    return loop({
+        pos: 1,
+        conflict: false
+    }, {
+        while: state => !state.conflict && state.pos < node.count,
+        next: state => {
+            if (state.pos != field_pos) {
+                const sibling = exprs.fields[exprs.extra_data[node.head + state.pos]]
+                const sname = sliceSpan({ source: req.source, span: sibling.name })
+                const dot = sname.indexOf('.')
+                const root = dot.isNotNull ? sname.slice(0, dot) : sname
+
+                if (bytes.equals(root, fname)) {
+                    state.conflict = true
+                }
+            }
+
+            state.pos += 1
+        },
+        return: state => state.conflict
+    })
+}
+
+function isPurePath(exprs: ExprTree, row: u64): bool {
+    return loop({
+        cur: row,
+        ok: true,
+        done: false
+    }, {
+        while: state => !state.done && state.ok,
+        next: state => {
+            if (state.cur >= exprs.nodes.length) {
+                state.ok = false
+            } else {
+                const n = exprs.nodes[state.cur]
+
+                if (n.kind == ExprKind.Identifier) {
+                    state.done = true
+                } else if (n.kind == ExprKind.Field) {
+                    state.cur = n.first
+                } else {
+                    state.ok = false
+                }
+            }
+        },
+        return: state => state.ok
+    })
+}
+
+function normalizedSpan(source: u8[], span: Span): u8[] {
+    const empty: u8[] = []
+
+    if (span.end <= span.start || span.end > source.length) {
+        return empty
+    }
+
+    return loop({
+        pos: span.start,
+        out: empty
+    }, {
+        while: state => state.pos < span.end,
+        next: state => {
+            const b = source[state.pos]
+            const blank = b == ' ' || b == '\t'
+            const eol = b == '\n' || b == '\r'
+
+            if (!(blank || eol)) {
+                state.out = state.out.push(b).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+}

@@ -31,13 +31,7 @@ export default function (in: Input): Output {
     const body = {
         ...in,
         blocks: stepped.blocks,
-        expression: {
-            ...in.expression,
-            state: {
-                ...in.expression.state,
-                diagnostic: stepped.diagnostic
-            }
-        },
+        expression.state.diagnostic: stepped.diagnostic,
         statement: stepped.source
     }
 
@@ -54,13 +48,7 @@ export default function (in: Input): Output {
         return {
             ...body,
             blocks: done.blocks,
-            expression: {
-                ...body.expression,
-                state: {
-                    ...body.expression.state,
-                    local: done.local
-                }
-            },
+            expression.state.local: done.local,
             value: done.id,
             phase: body.actions.isEmpty ? Phase.Done : Phase.Resume
         }
@@ -72,16 +60,13 @@ export default function (in: Input): Output {
     if (statement.kind == StatementKind.StateUpdate) {
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: {
-                    ...state,
-                    diagnostic: {
-                        code: "unsupported",
-                        message: "state updates are only allowed in loop",
-                        start: statement.span.start,
-                        end: statement.span.end
-                    }
+            expression.state: {
+                ...state,
+                diagnostic: {
+                    code: "unsupported",
+                    message: "state updates are only allowed in loop",
+                    start: statement.span.start,
+                    end: statement.span.end
                 }
             }
         }
@@ -97,12 +82,9 @@ export default function (in: Input): Output {
         if (diagnostic.message.isNotEmpty) {
             return {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: {
-                        ...state,
-                        diagnostic
-                    }
+                expression.state: {
+                    ...state,
+                    diagnostic
                 }
             }
         }
@@ -127,10 +109,7 @@ export default function (in: Input): Output {
         return request({
             body: {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: resolved.state
-                }
+                expression.state: resolved.state
             },
             node: statement.first,
             expected: statement.annotation.isZero ? null : resolved.id,
@@ -148,10 +127,7 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: completed.state
-            },
+            expression.state: completed.state,
             blocks: completed.blocks
         }
     }
@@ -166,10 +142,7 @@ export default function (in: Input): Output {
 
         const prepared = {
             ...body,
-            expression: {
-                ...body.expression,
-                state: resolved.state
-            },
+            expression.state: resolved.state,
             slot: resolved.slot
         }
 

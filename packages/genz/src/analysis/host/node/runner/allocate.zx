@@ -36,10 +36,7 @@ export default function (in: Input): Output {
     const allocated = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: context_type_node.state
-            }
+            ast.context: context_type_node.state
         },
         path: [
             api_name,
@@ -78,11 +75,8 @@ export default function (in: Input): Output {
     const arena = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: allocator.state,
-                statements: declared
-            }
+            ast.context: allocator.state,
+            ast.statements: declared
         },
         path: [
             std_name,
@@ -135,12 +129,9 @@ export default function (in: Input): Output {
     const release = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: initialized.state,
-                statements: stored,
-                fields: env_field
-            }
+            ast.context: initialized.state,
+            ast.statements: stored,
+            ast.fields: env_field
         },
         path: [
             context_name,
@@ -153,12 +144,9 @@ export default function (in: Input): Output {
     const deferred = deferValue({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: release.state.ast.context,
-                statements: stored,
-                fields: env_field
-            }
+            ast.context: release.state.ast.context,
+            ast.statements: stored,
+            ast.fields: env_field
         },
         id: release.id
     })
@@ -182,15 +170,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: cache_init.state.ast.context,
-                statements: cache_done,
-                fields: env_field
-            },
-            extra: deferred.extra
-        }
+        tree.ast.context: cache_init.state.ast.context,
+        tree.ast.statements: cache_done,
+        tree.ast.fields: env_field,
+        tree.extra: deferred.extra
     }
 }

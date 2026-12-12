@@ -59,11 +59,8 @@ export default function (in: Input): Output {
             expected: prepared.state.local.expressions
                 .types[target],
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                updates: updates,
-                actions: work.frames.actions.push(Action.StateValue).value
-            }
+            frames.updates: updates,
+            frames.actions: work.frames.actions.push(Action.StateValue).value
         }
     }
 
@@ -79,14 +76,11 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "compound updates require numeric state values",
-                    start: statement.span.start,
-                    end: statement.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "compound updates require numeric state values",
+                start: statement.span.start,
+                end: statement.span.end
             }
         }
     }
@@ -112,10 +106,7 @@ export default function (in: Input): Output {
     const replaced = replace({
         state: {
             ...work.state,
-            local: {
-                ...work.state.local,
-                expressions: value.table
-            }
+            local.expressions: value.table
         },
         places: frame.places,
         value: value.id
@@ -137,9 +128,6 @@ export default function (in: Input): Output {
         },
         scopes: result.scopes,
         phase: Phase.ScopeNext,
-        frames: {
-            ...work.frames,
-            updates: work.frames.updates.pop().value
-        }
+        frames.updates: work.frames.updates.pop().value
     }
 }

@@ -146,11 +146,8 @@ export default function (in: Input): Output {
     const zero = integer({
         state: {
             ...undef.state,
-            expressions: {
-                ...undef.state.expressions,
-                tags: rs_hdr.tags,
-                offsets: rs_hdr.offsets
-            },
+            expressions.tags: rs_hdr.tags,
+            expressions.offsets: rs_hdr.offsets,
             valid: undef.state.valid && rs_hdr.valid
         },
         value: 0
@@ -232,11 +229,8 @@ export default function (in: Input): Output {
     const pfk_ref = identifier({
         state: {
             ...zero.state,
-            expressions: {
-                ...zero.state.expressions,
-                tags: pfk_hdr.tags,
-                offsets: pfk_hdr.offsets
-            },
+            expressions.tags: pfk_hdr.tags,
+            expressions.offsets: pfk_hdr.offsets,
             valid: zero.state.valid && ps_hdr.valid && pfk_hdr.valid
         },
         name: ptr_forward_key_name.bytes
@@ -370,23 +364,20 @@ export default function (in: Input): Output {
                 .push(
                     map_decl_id
                 ).value,
-            extra: {
-                ...in.extra,
-                struct_type_start: in.extra.struct_type_start
-                    .push(rs_fields_start).value
-                    .push(
-                        ps_fields_start
-                    ).value
-                    .push(
-                        pfk_fields_start
-                    ).value,
-                struct_type_len: in.extra.struct_type_len
-                    .push(2).value
-                    .push(1).value
-                    .push(
-                        2
-                    ).value
-            },
+            extra.struct_type_start: in.extra.struct_type_start
+                .push(rs_fields_start).value
+                .push(
+                    ps_fields_start
+                ).value
+                .push(
+                    pfk_fields_start
+                ).value,
+            extra.struct_type_len: in.extra.struct_type_len
+                .push(2).value
+                .push(1).value
+                .push(
+                    2
+                ).value,
             valid: [
                 in.valid,
                 rs_decl.valid,

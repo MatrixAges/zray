@@ -45,14 +45,8 @@ export default function (in: Input): Output {
 
     const initial: Input = {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: not_deferred.state,
-                statements: scope.state
-            }
-        }
+        tree.ast.context: not_deferred.state,
+        tree.ast.statements: scope.state
     }
 
     const built = loop({
@@ -116,10 +110,7 @@ export default function (in: Input): Output {
             const tree = check({
                 state: {
                     ...current.state.tree,
-                    ast: {
-                        ...current.state.tree.ast,
-                        context: pointer.state
-                    }
+                    ast.context: pointer.state
                 },
                 name: create_reference,
                 arguments: [
@@ -141,18 +132,12 @@ export default function (in: Input): Output {
 
     return {
         ...built,
-        tree: {
-            ...built.tree,
-            ast: {
-                ...built.tree.ast,
-                statements: branch({
-                    scope: {
-                        ...scope,
-                        state: built.tree.ast.statements
-                    },
-                    condition: not_deferred.id
-                })
-            }
-        }
+        tree.ast.statements: branch({
+            scope: {
+                ...scope,
+                state: built.tree.ast.statements
+            },
+            condition: not_deferred.id
+        })
     }
 }

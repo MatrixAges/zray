@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     const read = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [
             api_name,
@@ -101,11 +98,8 @@ export default function (in: Input): Output {
     const return_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: bytes_type.state,
-                statements: returned
-            },
+            ast.context: bytes_type.state,
+            ast.statements: returned,
             extra: read.state.extra
         },
         payload: bytes_type.id,
@@ -115,11 +109,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state.ast.context,
-                statements: returned
-            },
+            ast.context: return_type.state.ast.context,
+            ast.statements: returned,
             extra: return_type.state.extra
         },
         name: string_name,

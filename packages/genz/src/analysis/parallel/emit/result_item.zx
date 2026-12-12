@@ -59,16 +59,10 @@ export default function (in: Input): Output {
         ...in.state,
         context: {
             ...context,
-            statements: {
-                ...context.statements,
-                tags: discarded.tags,
-                offsets: discarded.offsets
-            },
+            statements.tags: discarded.tags,
+            statements.offsets: discarded.offsets,
             valid: context.valid && discarded.valid
         },
-        extra: {
-            ...in.state.extra,
-            discard: in.state.extra.discard.push(value.id).value
-        }
+        extra.discard: in.state.extra.discard.push(value.id).value
     }
 }

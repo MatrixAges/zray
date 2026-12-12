@@ -60,14 +60,11 @@ export default function (in: Input): Output {
             node: arm_node.second,
             expected: frame.subject_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.MatchRangeHi).value,
-                selections: work.frames.selections.with(position, {
-                    ...frame,
-                    pending_lo: folded.value
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.MatchRangeHi).value,
+            frames.selections: work.frames.selections.with(position, {
+                ...frame,
+                pending_lo: folded.value
+            })
         }
     }
 
@@ -126,18 +123,15 @@ export default function (in: Input): Output {
         node: arm.result,
         expected: frame.expected,
         phase: Phase.Evaluate,
-        frames: {
-            ...work.frames,
-            actions: work.frames.actions.push(Action.MatchResult).value,
-            selections: work.frames.selections.with(position, {
-                ...frame,
-                has_range: true,
-                range_lo: frame.range_lo.push(lo_opt).value,
-                range_hi: frame.range_hi.push(hi_opt).value,
-                intervals: checked.intervals,
-                conditions: frame.conditions.push(0).value,
-                branch_mark: mark(checked.state.local.refinement.facts)
-            })
-        }
+        frames.actions: work.frames.actions.push(Action.MatchResult).value,
+        frames.selections: work.frames.selections.with(position, {
+            ...frame,
+            has_range: true,
+            range_lo: frame.range_lo.push(lo_opt).value,
+            range_hi: frame.range_hi.push(hi_opt).value,
+            intervals: checked.intervals,
+            conditions: frame.conditions.push(0).value,
+            branch_mark: mark(checked.state.local.refinement.facts)
+        })
     }
 }

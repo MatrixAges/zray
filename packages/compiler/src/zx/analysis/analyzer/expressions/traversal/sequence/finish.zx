@@ -62,16 +62,10 @@ export default function (in: Input): Output {
         ...in,
         state: {
             ...type_id.state,
-            local: {
-                ...type_id.state.local,
-                expressions: result.table
-            }
+            local.expressions: result.table
         },
         value: result.id,
         phase: Phase.Complete,
-        frames: {
-            ...in.frames,
-            sequences: in.frames.sequences.pop().value
-        }
+        frames.sequences: in.frames.sequences.pop().value
     }
 }

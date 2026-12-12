@@ -79,11 +79,8 @@ export default function (in: Input): Output {
     const created = check({
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: create_function,
         arguments: [
@@ -104,11 +101,8 @@ export default function (in: Input): Output {
     const finalized = check({
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: finalizer.state,
-                statements: created.ast.statements
-            },
+            ast.context: finalizer.state,
+            ast.statements: created.ast.statements,
             extra: created.extra
         },
         name: add_finalizer,
@@ -125,11 +119,8 @@ export default function (in: Input): Output {
     const retained = invoke({
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: finalized.ast.context,
-                statements: finalized.ast.statements
-            },
+            ast.context: finalized.ast.context,
+            ast.statements: finalized.ast.statements,
             extra: finalized.extra
         },
         path: [
@@ -148,11 +139,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        ast: {
-            ...in.state.ast,
-            context: retained.state.ast.context,
-            statements: done
-        },
+        ast.context: retained.state.ast.context,
+        ast.statements: done,
         extra: finalized.extra
     }
 }

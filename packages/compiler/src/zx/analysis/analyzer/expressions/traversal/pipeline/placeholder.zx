@@ -137,10 +137,7 @@ export default function (in: Input): Output {
 
     const state = {
         ...captured.state,
-        local: {
-            ...captured.state.local,
-            expressions: value.expressions
-        }
+        local.expressions: value.expressions
     }
 
     const result = match {
@@ -163,13 +160,10 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            context: {
-                ...in.context,
-                pipelines: in.context.pipelines.with(index, {
-                    ...frame,
-                    uses: frame.uses + 1
-                })
-            }
+            context.pipelines: in.context.pipelines.with(index, {
+                ...frame,
+                uses: frame.uses + 1
+            })
         }
     }
 }

@@ -72,10 +72,7 @@ export default function (in: Input): Output {
     const allocator = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: env.state
-            }
+            ast.context: env.state
         },
         path: [
             task_capture,
@@ -137,11 +134,8 @@ export default function (in: Input): Output {
     const read = invoke({
         state: {
             ...allocator.state,
-            ast: {
-                ...allocator.state.ast,
-                context: bridge.state,
-                fields: with_pins
-            }
+            ast.context: bridge.state,
+            ast.fields: with_pins
         },
         path: [
             napi_name,
@@ -168,15 +162,12 @@ export default function (in: Input): Output {
         ...in,
         tree: {
             ...read.state,
-            ast: {
-                ...read.state.ast,
-                context: target.state,
-                statements: assignment({
-                    state: read.state.ast.statements,
-                    target: target.id,
-                    value: read.id
-                })
-            }
+            ast.context: target.state,
+            ast.statements: assignment({
+                state: read.state.ast.statements,
+                target: target.id,
+                value: read.id
+            })
         }
     }
 }

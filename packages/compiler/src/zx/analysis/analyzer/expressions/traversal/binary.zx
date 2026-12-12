@@ -40,15 +40,12 @@ export default function (in: Input): Output {
             node: node.second,
             expected: result.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.BinaryRight).value,
-                binaries: work.frames.binaries.with(position, {
-                    ...frame,
-                    left: result.left,
-                    mark: before
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.BinaryRight).value,
+            frames.binaries: work.frames.binaries.with(position, {
+                ...frame,
+                left: result.left,
+                mark: before
+            })
         }
     }
 
@@ -59,13 +56,7 @@ export default function (in: Input): Output {
 
     const state = {
         ...work.state,
-        local: {
-            ...work.state.local,
-            refinement: {
-                ...work.state.local.refinement,
-                facts: facts
-            }
-        }
+        local.refinement.facts: facts
     }
 
     const result = finish({
@@ -80,9 +71,6 @@ export default function (in: Input): Output {
         ...work,
         state: result.state,
         value: result.value,
-        frames: {
-            ...work.frames,
-            binaries: work.frames.binaries.pop().value
-        }
+        frames.binaries: work.frames.binaries.pop().value
     }
 }

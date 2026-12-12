@@ -23,16 +23,13 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: {
-            ...in.state.context,
-            statements: {
-                ...st,
-                tags: result.tags,
-                offsets: result.offsets,
-                discard: st.discard.push(in.value).value
-            },
-            valid: in.state.context.valid && result.valid
+        context.statements: {
+            ...st,
+            tags: result.tags,
+            offsets: result.offsets,
+            discard: st.discard.push(in.value).value
         },
+        context.valid: in.state.context.valid && result.valid,
         valid: in.state.valid && result.valid
     }
 }

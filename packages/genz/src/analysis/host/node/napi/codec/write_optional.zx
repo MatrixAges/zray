@@ -77,11 +77,8 @@ export default function (in: Input): Output {
     const empty = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: address.state,
-                statements: yes.state
-            }
+            ast.context: address.state,
+            ast.statements: yes.state
         },
         name: get_null,
         arguments: [
@@ -103,14 +100,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: empty.ast.context,
-                statements: branched
-            },
-            extra: empty.extra
-        }
+        tree.ast.context: empty.ast.context,
+        tree.ast.statements: branched,
+        tree.extra: empty.extra
     }
 }

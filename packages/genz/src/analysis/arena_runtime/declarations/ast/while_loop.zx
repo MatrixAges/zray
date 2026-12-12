@@ -25,22 +25,19 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: {
-            ...in.state.context,
-            statements: {
-                ...st,
-                tags: result.tags,
-                offsets: result.offsets,
-                while_loop_condition:
-                    st.while_loop_condition.push(in.condition).value,
-                while_loop_body_start:
-                    st.while_loop_body_start.push(in.body_start).value,
-                while_loop_body_len:
-                    st.while_loop_body_len.push(in.body_count).value,
-                while_loop_capture: st.while_loop_capture.push(null).value
-            },
-            valid: in.state.context.valid && result.valid
+        context.statements: {
+            ...st,
+            tags: result.tags,
+            offsets: result.offsets,
+            while_loop_condition:
+                st.while_loop_condition.push(in.condition).value,
+            while_loop_body_start:
+                st.while_loop_body_start.push(in.body_start).value,
+            while_loop_body_len:
+                st.while_loop_body_len.push(in.body_count).value,
+            while_loop_capture: st.while_loop_capture.push(null).value
         },
+        context.valid: in.state.context.valid && result.valid,
         valid: in.state.valid && result.valid
     }
 }

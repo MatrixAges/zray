@@ -51,16 +51,13 @@ export default function (in: Input): Output {
 
     return {
         ...in.tree,
-        ast: {
-            ...in.tree.ast,
-            context: cast.state,
-            statements: binding({
-                state: in.tree.ast.statements,
-                name: context_name.bytes,
-                type_expr: pointed.id,
-                value: cast.id,
-                mutable: false
-            })
-        }
+        ast.context: cast.state,
+        ast.statements: binding({
+            state: in.tree.ast.statements,
+            name: context_name.bytes,
+            type_expr: pointed.id,
+            value: cast.id,
+            mutable: false
+        })
     }
 }

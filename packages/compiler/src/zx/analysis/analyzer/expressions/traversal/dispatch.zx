@@ -61,119 +61,89 @@ export default function (in: Input): Output {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.AsyncBody).value,
-                asynchronous: in.frames.asynchronous.push({
-                    node: node_id,
-                    first: async_first,
-                    symbol_count: async_symbols
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.AsyncBody).value,
+            frames.asynchronous: in.frames.asynchronous.push({
+                node: node_id,
+                first: async_first,
+                symbol_count: async_symbols
+            }).value
         },
         ExprKind.Await => {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.TaskValue).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.TaskValue).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Cancel => {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.TaskValue).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.TaskValue).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Capture => {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.CaptureValue).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.CaptureValue).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Propagate => {
             ...in,
             node: node.first,
             expected,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.PropagateValue).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.PropagateValue).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Unary => {
             ...in,
             node: node.first,
             expected: unary_expected,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.Unary).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.Unary).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Field => {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.Field).value,
-                singles: in.frames.singles.push(node_id).value
-            }
+            frames.actions: in.frames.actions.push(Action.Field).value,
+            frames.singles: in.frames.singles.push(node_id).value
         },
         ExprKind.Index => {
             ...in,
             node: node.first,
             expected: null,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.IndexTarget).value,
-                indices: in.frames.indices.push({
-                    output_hint: expected ?? max_u32,
-                    node: node_id,
-                    target: 0
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.IndexTarget).value,
+            frames.indices: in.frames.indices.push({
+                output_hint: expected ?? max_u32,
+                node: node_id,
+                target: 0
+            }).value
         },
         ExprKind.Binary => {
             ...in,
             node: node.first,
             expected: binary_expected,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.BinaryLeft).value,
-                binaries: in.frames.binaries.push({
-                    node: node_id,
-                    left: 0,
-                    mark
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.BinaryLeft).value,
+            frames.binaries: in.frames.binaries.push({
+                node: node_id,
+                left: 0,
+                mark
+            }).value
         },
         ExprKind.Conditional => {
             ...in,
             node: node.first,
             expected: scalar_bool,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.Condition).value,
-                conditionals: in.frames.conditionals.push({
-                    node: node_id,
-                    expected,
-                    condition: 0,
-                    yes: 0,
-                    mark
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.Condition).value,
+            frames.conditionals: in.frames.conditionals.push({
+                node: node_id,
+                expected,
+                condition: 0,
+                yes: 0,
+                mark
+            }).value
         },
         ExprKind.List => sequence(in),
         ExprKind.Map => mapLiteral(in),

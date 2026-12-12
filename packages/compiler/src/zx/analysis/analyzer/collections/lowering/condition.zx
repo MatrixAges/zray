@@ -91,10 +91,7 @@ export default function (in: Input): Output {
 
     const state = {
         ...current.state,
-        local: {
-            ...current.state.local,
-            expressions: bound.table
-        },
+        local.expressions: bound.table,
         diagnostic: index.diagnostic
     }
 
@@ -166,10 +163,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...state,
-                local: {
-                    ...state.local,
-                    expressions: found_cond.table
-                },
+                local.expressions: found_cond.table,
                 diagnostic: previous.diagnostic
             },
             value: found_cond.id
@@ -206,10 +200,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...state,
-            local: {
-                ...state.local,
-                expressions: result.table
-            },
+            local.expressions: result.table,
             diagnostic: previous.diagnostic
         },
         value: result.id

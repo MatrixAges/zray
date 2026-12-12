@@ -29,10 +29,7 @@ export default function (in: Input): Output {
                     source: {
                         ...prep.bindings,
                         names: e.references.names,
-                        selection: {
-                            ...prep.bindings.selection,
-                            used
-                        }
+                        selection.used: used
                     },
                     selection: null,
                     receipt: null
@@ -43,14 +40,8 @@ export default function (in: Input): Output {
             Request.Bindings({
                 bindings: {
                     ...bw.bindings,
-                    source: {
-                        ...bw.bindings.source,
-                        names: e.references.names,
-                        selection: {
-                            ...bw.bindings.source.selection,
-                            used
-                        }
-                    },
+                    source.names: e.references.names,
+                    source.selection.used: used,
                     selection: match {
                         bw.bindings.selection.isNotNull => {
                             ...bw.bindings.selection,
@@ -65,18 +56,9 @@ export default function (in: Input): Output {
             Request.Collect({
                 cursor: {
                     ...cw.cursor,
-                    source: {
-                        ...cw.cursor.source,
-                        names: e.references.names,
-                        selection: {
-                            ...cw.cursor.source.selection,
-                            used
-                        }
-                    },
-                    selection: {
-                        ...cw.cursor.selection,
-                        used
-                    }
+                    source.names: e.references.names,
+                    source.selection.used: used,
+                    selection.used: used
                 },
                 receipt
             }),
@@ -86,18 +68,9 @@ export default function (in: Input): Output {
                     Request.Iteration({
                         iteration: {
                             ...iw.iteration,
-                            source: {
-                                ...iw.iteration.source,
-                                names: e.references.names,
-                                selection: {
-                                    ...iw.iteration.source.selection,
-                                    used
-                                }
-                            },
-                            selection: {
-                                ...iw.iteration.selection,
-                                used
-                            }
+                            source.names: e.references.names,
+                            source.selection.used: used,
+                            selection.used: used
                         },
                         receipt
                     }),
@@ -112,18 +85,9 @@ export default function (in: Input): Output {
             Request.Collect({
                 cursor: {
                     ...cursor,
-                    source: {
-                        ...cursor.source,
-                        names: e.references.names,
-                        selection: {
-                            ...cursor.source.selection,
-                            used
-                        }
-                    },
-                    selection: {
-                        ...cursor.selection,
-                        used
-                    }
+                    source.names: e.references.names,
+                    source.selection.used: used,
+                    selection.used: used
                 },
                 receipt: null
             }),

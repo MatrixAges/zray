@@ -23,14 +23,11 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "loop state cannot be void",
-                    start: span.start,
-                    end: span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "loop state cannot be void",
+                start: span.start,
+                end: span.end
             }
         }
     }
@@ -60,10 +57,7 @@ export default function (in: Input): Output {
         node: entered.body,
         expected: scalar_bool,
         phase: Phase.Evaluate,
-        frames: {
-            ...work.frames,
-            iterations: iterations,
-            actions: work.frames.actions.push(Action.IterationCondition).value
-        }
+        frames.iterations: iterations,
+        frames.actions: work.frames.actions.push(Action.IterationCondition).value
     }
 }

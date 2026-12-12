@@ -53,10 +53,7 @@ export default function (in: Input): Output {
                 main: bound.statements,
                 serial: bound.serial,
                 valid: in.valid && reused.valid && bound.valid,
-                values: {
-                    ...in.values,
-                    result: bound.id
-                }
+                values.result: bound.id
             }
         }
 
@@ -124,11 +121,8 @@ export default function (in: Input): Output {
         return {
             ...in,
             expressions: checked.table,
-            main: {
-                ...in.main,
-                tags: decl.tags,
-                offsets: decl.offsets
-            },
+            main.tags: decl.tags,
+            main.offsets: decl.offsets,
             alloc_body: fallback.table,
             alloc_pos: decl.tags.length,
             variables: {
@@ -150,11 +144,8 @@ export default function (in: Input): Output {
                 - and checked.valid
                 - and fallback.valid
             ),
-            values: {
-                ...in.values,
-                alloc_cond: need_alloc.id,
-                result: res_id.id
-            }
+            values.alloc_cond: need_alloc.id,
+            values.result: res_id.id
         }
     }
 
@@ -183,9 +174,6 @@ export default function (in: Input): Output {
         main: result.statements,
         serial: result.serial,
         valid: in.valid && checked.valid && result.valid,
-        values: {
-            ...in.values,
-            result: result.id
-        }
+        values.result: result.id
     }
 }

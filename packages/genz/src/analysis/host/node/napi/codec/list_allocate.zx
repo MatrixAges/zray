@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     const length = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [length_name],
         arguments: [
@@ -61,11 +58,8 @@ export default function (in: Input): Output {
     const allocated = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: child_type.state,
-                statements: counted
-            }
+            ast.context: child_type.state,
+            ast.statements: counted
         },
         path: [
             allocator_name,
@@ -87,13 +81,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: allocated.state.ast.context,
-                statements: declared
-            }
-        }
+        tree.ast.context: allocated.state.ast.context,
+        tree.ast.statements: declared
     }
 }

@@ -65,14 +65,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "Walk only supports Visit and Done",
-                        start: callee.span.start,
-                        end: callee.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "Walk only supports Visit and Done",
+                    start: callee.span.start,
+                    end: callee.span.end
                 }
             }
         }
@@ -89,14 +86,11 @@ export default function (in: Input): Output {
             handled: true,
             work: {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "Walk constructor requires 1 argument",
-                        start: node.span.start,
-                        end: node.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "Walk constructor requires 1 argument",
+                    start: node.span.start,
+                    end: node.span.end
                 }
             }
         }
@@ -112,15 +106,12 @@ export default function (in: Input): Output {
             node: args[0],
             expected: visit ? active.visit_payload_type : active.value_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.UnionPayload).value,
-                union_values: in.frames.union_values.push({
-                    node: in.node,
-                    type_id: active.step_union_type,
-                    variant: visit ? 0 : 1
-                }).value
-            }
+            frames.actions: in.frames.actions.push(Action.UnionPayload).value,
+            frames.union_values: in.frames.union_values.push({
+                node: in.node,
+                type_id: active.step_union_type,
+                variant: visit ? 0 : 1
+            }).value
         }
     }
 }

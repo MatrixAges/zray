@@ -51,10 +51,7 @@ export default function (in: Input): Output {
     const equal = invoke({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: member.state
-            }
+            ast.context: member.state
         },
         path: [
             std_name,
@@ -73,14 +70,8 @@ export default function (in: Input): Output {
 
     const layout_type = layout({
         ...in.state,
-        tree: {
-            ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: equal.state.ast.context,
-                statements: scope.state
-            }
-        }
+        tree.ast.context: equal.state.ast.context,
+        tree.ast.statements: scope.state
     })
 
     const initial = undefinedValue(layout_type.context)
@@ -97,11 +88,8 @@ export default function (in: Input): Output {
         state: in.state,
         tree: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: initial.state,
-                statements: declared
-            }
+            ast.context: initial.state,
+            ast.statements: declared
         },
         child: in.child
     })
@@ -150,12 +138,9 @@ export default function (in: Input): Output {
         ...in.state,
         tree: {
             ...payload.tree,
-            ast: {
-                ...payload.tree.ast,
-                context: literal.state,
-                statements: branched,
-                fields: union_field
-            }
+            ast.context: literal.state,
+            ast.statements: branched,
+            ast.fields: union_field
         }
     }
 }

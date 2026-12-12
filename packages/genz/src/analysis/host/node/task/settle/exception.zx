@@ -37,11 +37,8 @@ export default function (in: Input): Output {
     const cleared = check({
         state: {
             ...in,
-            ast: {
-                ...in.ast,
-                context: pointer.state,
-                statements: scope.state
-            }
+            ast.context: pointer.state,
+            ast.statements: scope.state
         },
         name: clear_exception,
         arguments: [
@@ -54,25 +51,19 @@ export default function (in: Input): Output {
 
     const failed = createError({
         ...cleared,
-        ast: {
-            ...cleared.ast,
-            statements: yes.state
-        }
+        ast.statements: yes.state
     })
 
     return {
         ...failed,
-        ast: {
-            ...failed.ast,
-            statements: elseBranch({
-                scope: {
-                    ...scope,
-                    state: failed.ast.statements
-                },
-                condition: pending.id,
-                yes_first: yes.first,
-                yes_count: yes.count
-            })
-        }
+        ast.statements: elseBranch({
+            scope: {
+                ...scope,
+                state: failed.ast.statements
+            },
+            condition: pending.id,
+            yes_first: yes.first,
+            yes_count: yes.count
+        })
     }
 }

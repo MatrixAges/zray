@@ -1,3 +1,4 @@
+import type { Walk } from "../reachable/model"
 import type { Input } from "./model"
 
 export type Output = Input
@@ -10,14 +11,16 @@ export default function (in: Input): Output {
     }
 
     if (special.isNotNull && special.continuation.isNotNull) {
+        const next_continuation: Walk = {
+            ...special.continuation,
+            pending: source_result
+        }
+
         return {
             ...in,
             special: {
                 ...special,
-                continuation: {
-                    ...special.continuation,
-                    pending: source_result
-                }
+                continuation: next_continuation
             }
         }
     }

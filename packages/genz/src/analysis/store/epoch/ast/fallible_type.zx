@@ -25,23 +25,14 @@ export default function (in: Input): Output {
         id: hdr.id,
         state: {
             ...in.state,
-            context: {
-                ...in.state.context,
-                expressions: {
-                    ...in.state.context.expressions,
-                    tags: hdr.tags,
-                    offsets: hdr.offsets
-                },
-                valid: in.state.context.valid && hdr.valid
-            },
-            extra: {
-                ...in.state.extra,
-                error_union_payload:
-                    in.state.extra.error_union_payload.push(in.payload).value,
-                error_union_errors: in.state.extra.error_union_errors.push(null).value,
-                error_union_inferred:
-                    in.state.extra.error_union_inferred.push(true).value
-            }
+            context.expressions.tags: hdr.tags,
+            context.expressions.offsets: hdr.offsets,
+            context.valid: in.state.context.valid && hdr.valid,
+            extra.error_union_payload:
+                in.state.extra.error_union_payload.push(in.payload).value,
+            extra.error_union_errors: in.state.extra.error_union_errors.push(null).value,
+            extra.error_union_inferred:
+                in.state.extra.error_union_inferred.push(true).value
         }
     }
 }

@@ -69,14 +69,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...in.context,
-            expressions: {
-                ...in.context.expressions,
-                ...value.table.pick("tags", "offsets")
-            },
-            valid: in.context.valid && zx_container.valid && value.valid
+        context.expressions: {
+            ...in.context.expressions,
+            ...value.table.pick("tags", "offsets")
         },
+        context.valid: in.context.valid && zx_container.valid && value.valid,
         fields,
         declarations: declared.state,
         roots: in.roots.push(public_end + 1).value,

@@ -140,11 +140,8 @@ export default function (in: Input): Output {
     const returned_type = errorUnion({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: target.state,
-                statements: returned
-            }
+            ast.context: target.state,
+            ast.statements: returned
         },
         payload: in.reading ? target.id : value_type_node.id,
         inferred: false

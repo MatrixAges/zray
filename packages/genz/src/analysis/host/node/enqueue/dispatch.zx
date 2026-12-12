@@ -25,27 +25,15 @@ export default function (in: Input): Output {
 
     const linked = link({
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: running.state,
-                statements: scope.state
-            }
-        }
+        tree.ast.context: running.state,
+        tree.ast.statements: scope.state
     })
 
     const yes = close(linked.tree.ast.statements)
 
     const started = start({
         ...linked,
-        tree: {
-            ...linked.tree,
-            ast: {
-                ...linked.tree.ast,
-                statements: yes.state
-            }
-        }
+        tree.ast.statements: yes.state
     })
 
     const value = boolean({
@@ -61,21 +49,15 @@ export default function (in: Input): Output {
 
     return {
         ...started,
-        tree: {
-            ...started.tree,
-            ast: {
-                ...started.tree.ast,
-                context: value.state,
-                statements: elseBranch({
-                    scope: {
-                        ...scope,
-                        state: marked
-                    },
-                    condition: running.id,
-                    yes_first: yes.first,
-                    yes_count: yes.count
-                })
-            }
-        }
+        tree.ast.context: value.state,
+        tree.ast.statements: elseBranch({
+            scope: {
+                ...scope,
+                state: marked
+            },
+            condition: running.id,
+            yes_first: yes.first,
+            yes_count: yes.count
+        })
     }
 }

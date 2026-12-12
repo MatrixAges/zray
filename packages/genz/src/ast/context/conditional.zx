@@ -27,11 +27,8 @@ export default function (in: Input): Output {
             id: result.id,
             state: {
                 ...in.state,
-                expressions: {
-                    ...in.state.expressions,
-                    tags: result.tags,
-                    offsets: result.offsets
-                },
+                expressions.tags: result.tags,
+                expressions.offsets: result.offsets,
                 valid: false
             }
         }
@@ -41,24 +38,18 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in.state,
-            expressions: {
-                ...in.state.expressions,
-                tags: result.tags,
-                offsets: result.offsets
-            },
-            forms: {
-                ...in.state.forms,
-                conditional_condition:
-                    in.state.forms.conditional_condition.push(in.condition).value,
-                conditional_yes: in.state.forms.conditional_yes.push(in.yes).value,
-                conditional_no: in.state.forms.conditional_no.push(in.no).value,
-                conditional_capture:
-                    in.state.forms.conditional_capture.push(in.capture).value,
-                conditional_error_capture:
-                    in.state.forms.conditional_error_capture.push(
-                        in.error_capture
-                    ).value
-            }
+            expressions.tags: result.tags,
+            expressions.offsets: result.offsets,
+            forms.conditional_condition:
+                in.state.forms.conditional_condition.push(in.condition).value,
+            forms.conditional_yes: in.state.forms.conditional_yes.push(in.yes).value,
+            forms.conditional_no: in.state.forms.conditional_no.push(in.no).value,
+            forms.conditional_capture:
+                in.state.forms.conditional_capture.push(in.capture).value,
+            forms.conditional_error_capture:
+                in.state.forms.conditional_error_capture.push(
+                    in.error_capture
+                ).value
         }
     }
 }

@@ -32,18 +32,20 @@ export default function (in: Input): Output {
         name: context_binding
     })
 
+    const readonly = {
+        ...in.frame.readonly,
+        initial_symbol: initial.symbol,
+        value: in.value,
+        reference: context.reference,
+        symbol: context.symbol
+    }
+
     return {
         local: context.local,
         frame: {
             ...in.frame,
             initial: initial.reference,
-            readonly: {
-                ...in.frame.readonly,
-                initial_symbol: initial.symbol,
-                value: in.value,
-                reference: context.reference,
-                symbol: context.symbol
-            }
+            readonly
         }
     }
 }

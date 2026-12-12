@@ -14,11 +14,8 @@ export default function (in: Input): Output {
         tokens: in.prefix.prepared.lexical.lexed.tokens,
         state: {
             ...in.prefix.imports,
-            control: {
-                ...in.prefix.imports.control,
-                index,
-                start: index
-            }
+            control.index: index,
+            control.start: index
         }
     })
 
@@ -26,18 +23,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        prefix: {
-            ...in.prefix,
-            imports: parsed
-        },
+        prefix.imports: parsed,
         finished: failed,
-        declarations: {
-            ...in.declarations,
-            control: {
-                ...in.declarations.control,
-                phase: failed ? Phase.Done : Phase.Start,
-                index: parsed.control.index
-            }
-        }
+        declarations.control.phase: failed ? Phase.Done : Phase.Start,
+        declarations.control.index: parsed.control.index
     }
 }

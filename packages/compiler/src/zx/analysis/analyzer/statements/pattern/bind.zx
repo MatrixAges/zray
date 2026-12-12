@@ -66,10 +66,7 @@ export default function (in: Input): Output {
         return {
             work: {
                 ...in.work,
-                state: {
-                    ...in.work.state,
-                    diagnostic
-                }
+                state.diagnostic: diagnostic
             },
             value: in.value
         }
@@ -127,18 +124,12 @@ export default function (in: Input): Output {
         value: saved.id,
         work: {
             ...in.work,
-            state: {
-                ...in.work.state,
-                diagnostic: bound.diagnostic,
-                local: {
-                    ...local,
-                    active,
-                    expressions: saved.table,
-                    refinement: {
-                        ...local.refinement,
-                        facts
-                    }
-                }
+            state.diagnostic: bound.diagnostic,
+            state.local: {
+                ...local,
+                active,
+                expressions: saved.table,
+                refinement.facts: facts
             },
             bindings: {
                 symbols: in.work.bindings.symbols.push(bound.id).value,

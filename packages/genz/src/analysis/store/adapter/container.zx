@@ -70,14 +70,11 @@ export default function (in: Input): Output {
         zx_namespace: zx_declared.table,
         state: {
             ...state,
-            context: {
-                ...state.context,
-                expressions: {
-                    ...state.context.expressions,
-                    ...value.table.pick("tags", "offsets")
-                },
-                valid: containers_valid && value.valid
+            context.expressions: {
+                ...state.context.expressions,
+                ...value.table.pick("tags", "offsets")
             },
+            context.valid: containers_valid && value.valid,
             extra: {
                 ...state.extra,
                 ...value.table.omit("tags", "offsets")

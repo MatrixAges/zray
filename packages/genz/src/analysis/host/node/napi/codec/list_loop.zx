@@ -20,14 +20,8 @@ export default function (in: Input): Output {
 
     const state = {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: iterable.state,
-                statements: scope.state
-            }
-        }
+        tree.ast.context: iterable.state,
+        tree.ast.statements: scope.state
     }
 
     const changed = match in.source.reading { true => read(state), _ => write(state) }
@@ -46,13 +40,7 @@ export default function (in: Input): Output {
 
     return {
         ...changed,
-        tree: {
-            ...changed.tree,
-            ast: {
-                ...changed.tree.ast,
-                statements: loop.state
-            }
-        },
+        tree.ast.statements: loop.state,
         loops: loop.columns
     }
 }

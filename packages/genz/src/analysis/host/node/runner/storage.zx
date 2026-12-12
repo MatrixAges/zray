@@ -33,10 +33,7 @@ export default function (in: Input): Output {
         const reset = invoke({
             state: {
                 ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: pointer.state
-                }
+                ast.context: pointer.state
             },
             path: [
                 api_name,
@@ -53,15 +50,9 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: deferred.ast.context,
-                    statements: deferred.ast.statements
-                },
-                extra: deferred.extra
-            }
+            tree.ast.context: deferred.ast.context,
+            tree.ast.statements: deferred.ast.statements,
+            tree.extra: deferred.extra
         }
     }
 
@@ -77,11 +68,8 @@ export default function (in: Input): Output {
     const deinitialized = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: constructed.state.ast.context,
-                statements: declared
-            }
+            ast.context: constructed.state.ast.context,
+            ast.statements: declared
         },
         path: [
             request_name,
@@ -94,25 +82,16 @@ export default function (in: Input): Output {
     const deferred = deferValue({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deinitialized.state.ast.context,
-                statements: declared
-            }
+            ast.context: deinitialized.state.ast.context,
+            ast.statements: declared
         },
         id: deinitialized.id
     })
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deferred.ast.context,
-                statements: deferred.ast.statements
-            },
-            extra: deferred.extra
-        }
+        tree.ast.context: deferred.ast.context,
+        tree.ast.statements: deferred.ast.statements,
+        tree.extra: deferred.extra
     }
 }

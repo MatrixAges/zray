@@ -123,10 +123,7 @@ export default function (in: Input): Output {
     const sym_visit = symbol({
         state: {
             ...ref_step.state,
-            local: {
-                ...ref_step.state.local,
-                expressions: next_state_f.table
-            }
+            local.expressions: next_state_f.table
         },
         name: "$walk_visit",
         type_id: types.visit_payload,
@@ -237,10 +234,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...r_action.state,
-            local: {
-                ...r_action.state.local,
-                expressions: then_scope.table
-            }
+            local.expressions: then_scope.table
         },
         value: then_scope.id
     }

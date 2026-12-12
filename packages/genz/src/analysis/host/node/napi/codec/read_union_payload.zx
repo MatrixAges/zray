@@ -48,10 +48,7 @@ export default function (in: Input): Output {
         return {
             tree: {
                 ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: empty.state
-                }
+                ast.context: empty.state
             },
             id: empty.id
         }
@@ -106,11 +103,8 @@ export default function (in: Input): Output {
     const read_prop = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: cache.state,
-                statements: declared_item
-            }
+            ast.context: cache.state,
+            ast.statements: declared_item
         },
         name: get_value_property,
         arguments: [
@@ -154,10 +148,7 @@ export default function (in: Input): Output {
     return {
         tree: {
             ...read_prop,
-            ast: {
-                ...read_prop.ast,
-                context: converted.state
-            }
+            ast.context: converted.state
         },
         id: converted.id
     }

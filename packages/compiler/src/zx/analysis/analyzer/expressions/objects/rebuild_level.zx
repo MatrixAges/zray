@@ -91,10 +91,7 @@ export default function (in: Input): Output {
 
     const with_fields: Prepared = {
         ...in.state,
-        local: {
-            ...in.state.local,
-            expressions: gathered.expressions
-        }
+        local.expressions: gathered.expressions
     }
 
     if (updated_type == orig_field_type) {
@@ -113,10 +110,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...with_fields,
-                local: {
-                    ...with_fields.local,
-                    expressions: app.table
-                }
+                local.expressions: app.table
             },
             value: app.id
         }
@@ -163,10 +157,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...constructed.state,
-            local: {
-                ...constructed.state.local,
-                expressions: app.table
-            }
+            local.expressions: app.table
         },
         value: app.id
     }

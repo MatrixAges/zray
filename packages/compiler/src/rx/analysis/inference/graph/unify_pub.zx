@@ -98,38 +98,29 @@ export default function (in: Input): Output {
 
     const next_state: State = {
         ...state,
-        buf: {
-            ...state.buf,
-            core: {
-                parents: next_parents,
-                kinds: next_kinds,
-                arguments: next_arguments,
-                members: next_members,
-                fields: next_fields
-            },
-            meta: {
-                allowed: next_allowed,
-                fallback: next_fallback,
-                readiness_keys: next_keys,
-                ranks: next_ranks,
-                readiness_producers: next_producers
-            }
+        buf.core: {
+            parents: next_parents,
+            kinds: next_kinds,
+            arguments: next_arguments,
+            members: next_members,
+            fields: next_fields
         },
-        watch: {
-            ...state.watch,
-            events: next_events
+        buf.meta: {
+            allowed: next_allowed,
+            fallback: next_fallback,
+            readiness_keys: next_keys,
+            ranks: next_ranks,
+            readiness_producers: next_producers
         },
-        meta: {
-            ...state.meta,
-            rev: {
-                revision: prev_rev.revision + 1,
-                void_revision:
-                    prev_rev.void_revision + (publish.void_revision ? 1 : 0),
-                object_revision:
-                    prev_rev.object_revision + (publish.object_revision ? 1 : 0),
-                object_topology:
-                    prev_rev.object_topology + (publish.rewired ? 1 : 0)
-            }
+        watch.events: next_events,
+        meta.rev: {
+            revision: prev_rev.revision + 1,
+            void_revision:
+                prev_rev.void_revision + (publish.void_revision ? 1 : 0),
+            object_revision:
+                prev_rev.object_revision + (publish.object_revision ? 1 : 0),
+            object_topology:
+                prev_rev.object_topology + (publish.rewired ? 1 : 0)
         }
     }
 

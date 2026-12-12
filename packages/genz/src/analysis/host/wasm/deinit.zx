@@ -45,11 +45,8 @@ export default function (in: Input): Output {
     const reset = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: running.state,
-                statements: busy_guard
-            },
+            ast.context: running.state,
+            ast.statements: busy_guard,
             extra: in.tree.extra
         },
         path: [zxc_reset],
@@ -65,26 +62,14 @@ export default function (in: Input): Output {
 
     const released = match in.source.stateful { true => stateDeinit({
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: reset.state.ast.context,
-                statements: cleared
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: reset.state.ast.context,
+        tree.ast.statements: cleared,
+        tree.extra: in.tree.extra
     }), _ => {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: reset.state.ast.context,
-                statements: cleared
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: reset.state.ast.context,
+        tree.ast.statements: cleared,
+        tree.extra: in.tree.extra
     } }
 
     const deinit = invoke({
@@ -121,11 +106,8 @@ export default function (in: Input): Output {
     const arena = invoke({
         state: {
             ...released.tree,
-            ast: {
-                ...released.tree.ast,
-                context: arena_allocator.state,
-                statements: deinitialized
-            },
+            ast.context: arena_allocator.state,
+            ast.statements: deinitialized,
             extra: released.tree.extra
         },
         path: [
@@ -168,11 +150,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...released.tree,
-            ast: {
-                ...released.tree.ast,
-                context: initialized.state,
-                statements: initialization_cleared
-            },
+            ast.context: initialized.state,
+            ast.statements: initialization_cleared,
             extra: released.tree.extra
         },
         name: zxc_deinit,

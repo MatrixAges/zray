@@ -34,10 +34,7 @@ export default function (in: Input): Output {
     const created = invoke({
         state: {
             ...in,
-            ast: {
-                ...in.ast,
-                context: request.state
-            }
+            ast.context: request.state
         },
         path: [
             self_name,
@@ -91,10 +88,7 @@ export default function (in: Input): Output {
     const replaced = invoke({
         state: {
             ...created.state,
-            ast: {
-                ...created.state.ast,
-                context: allocator.state
-            }
+            ast.context: allocator.state
         },
         path: [
             std_name,
@@ -108,13 +102,10 @@ export default function (in: Input): Output {
 
     return {
         ...replaced.state,
-        ast: {
-            ...replaced.state.ast,
-            statements: assignment({
-                state: moved,
-                target: arena.id,
-                value: replaced.id
-            })
-        }
+        ast.statements: assignment({
+            state: moved,
+            target: arena.id,
+            value: replaced.id
+        })
     }
 }

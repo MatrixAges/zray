@@ -39,14 +39,11 @@ export default function (in: Input): Output {
         return check({
             state: {
                 ...in.state,
-                ast: {
-                    ...in.state.ast,
-                    statements: evaluate({
-                        state: in.state.ast.statements,
-                        value: in.value,
-                        discard: true
-                    })
-                }
+                ast.statements: evaluate({
+                    state: in.state.ast.statements,
+                    value: in.value,
+                    discard: true
+                })
             },
             name: get_undefined,
             arguments: [
@@ -72,10 +69,7 @@ export default function (in: Input): Output {
         return check({
             state: {
                 ...in.state,
-                ast: {
-                    ...in.state.ast,
-                    context: length.state
-                }
+                ast.context: length.state
             },
             name: create_string,
             arguments: [

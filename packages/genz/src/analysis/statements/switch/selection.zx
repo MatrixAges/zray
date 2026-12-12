@@ -52,15 +52,12 @@ export default function (in: Input): Output {
 
         return {
             ...after_cases,
-            context: {
-                ...after_cases.context,
-                expressions: {
-                    ...fallback.table,
-                    tags: result.tags,
-                    offsets: result.offsets
-                },
-                valid: after_cases.context.valid && fallback.valid && result.valid
+            context.expressions: {
+                ...fallback.table,
+                tags: result.tags,
+                offsets: result.offsets
             },
+            context.valid: after_cases.context.valid && fallback.valid && result.valid,
             extra: {
                 selection_subject: [after_cases.source.reference],
                 selection_arms_start: [after_cases.source.arm_base],
@@ -88,15 +85,9 @@ export default function (in: Input): Output {
 
     return {
         ...after_cases,
-        context: {
-            ...after_cases.context,
-            expressions: {
-                ...after_cases.context.expressions,
-                tags: result.tags,
-                offsets: result.offsets
-            },
-            valid: after_cases.context.valid && result.valid
-        },
+        context.expressions.tags: result.tags,
+        context.expressions.offsets: result.offsets,
+        context.valid: after_cases.context.valid && result.valid,
         extra: {
             selection_subject: [after_cases.source.reference],
             selection_arms_start: [after_cases.source.arm_base],

@@ -50,10 +50,7 @@ export default function (in: Input): Output {
     const invalid = invoke({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: parameter.state
-            },
+            ast.context: parameter.state,
             extra: in.state.tree.extra
         },
         path: [scalar_invalid],
@@ -64,14 +61,8 @@ export default function (in: Input): Output {
     const invalid_return = returnValue({
         state: {
             ...in.state,
-            tree: {
-                ...in.state.tree,
-                ast: {
-                    ...in.state.tree.ast,
-                    context: invalid.state.ast.context
-                },
-                extra: in.state.tree.extra
-            }
+            tree.ast.context: invalid.state.ast.context,
+            tree.extra: in.state.tree.extra
         },
         value: invalid.id
     })
@@ -105,10 +96,7 @@ export default function (in: Input): Output {
     const cast = invoke({
         state: {
             ...invalid_return.state.tree,
-            ast: {
-                ...invalid_return.state.tree.ast,
-                context: boolean_input.state
-            },
+            ast.context: boolean_input.state,
             extra: invalid_return.state.tree.extra
         },
         path: [
@@ -186,14 +174,8 @@ export default function (in: Input): Output {
     const input_value_node = selection({
         state: {
             ...invalid_return.state,
-            tree: {
-                ...invalid_return.state.tree,
-                ast: {
-                    ...invalid_return.state.tree.ast,
-                    context: input_value_node_info.state
-                },
-                extra: invalid_return.state.tree.extra
-            },
+            tree.ast.context: input_value_node_info.state,
+            tree.extra: invalid_return.state.tree.extra,
             arms: input_value_node_arm_3
         },
         subject: input_value_node_info.id,
@@ -205,13 +187,10 @@ export default function (in: Input): Output {
         id: input_value_node.id,
         state: {
             ...input_value_node.state,
-            tree: {
-                ...input_value_node.state.tree,
-                ast: {
-                    ...input_value_node.state.tree.ast,
-                },
-                extra: input_value_node.state.tree.extra
-            }
+            tree.ast: {
+                ...input_value_node.state.tree.ast,
+            },
+            tree.extra: input_value_node.state.tree.extra
         }
     }
 }

@@ -99,11 +99,8 @@ export default function (in: Input): Output {
     const created = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: promise_ptr.state,
-                statements: declared_promise
-            }
+            ast.context: promise_ptr.state,
+            ast.statements: declared_promise
         },
         path: [
             api_name,
@@ -153,11 +150,8 @@ export default function (in: Input): Output {
     const called = invoke({
         state: {
             ...created.state,
-            ast: {
-                ...created.state.ast,
-                context: info.state,
-                statements: guarded
-            }
+            ast.context: info.state,
+            ast.statements: guarded
         },
         path: [enqueue_name],
         arguments: [
@@ -176,10 +170,7 @@ export default function (in: Input): Output {
     const rejected = invoke({
         state: {
             ...called.state,
-            ast: {
-                ...called.state.ast,
-                context: err_node.state
-            }
+            ast.context: err_node.state
         },
         path: [
             api_name,
@@ -209,10 +200,7 @@ export default function (in: Input): Output {
     const handled = caught({
         state: {
             ...rejected.state,
-            ast: {
-                ...rejected.state.ast,
-                statements: catch_ret
-            }
+            ast.statements: catch_ret
         },
         parent_tags: catch_scope.parent_tags,
         parent_offsets: catch_scope.parent_offsets,
@@ -256,11 +244,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...handled.state,
-            ast: {
-                ...handled.state.ast,
-                context: convention.state,
-                statements: returned
-            }
+            ast.context: convention.state,
+            ast.statements: returned
         },
         name: promise_name,
         parameters: [

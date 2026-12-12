@@ -23,16 +23,13 @@ export default function (in: Input): Output {
         ...scan,
         table: updated.table,
         cursors: updated.cursors,
-        control: {
-            ...scan.control,
-            writer: {
-                parallel_symbols: updated.table.parallel_symbols,
-                cells: blockCells([
-                    updated.cursors,
-                    scan.control.layout,
-                    unit
-                ])
-            }
+        control.writer: {
+            parallel_symbols: updated.table.parallel_symbols,
+            cells: blockCells([
+                updated.cursors,
+                scan.control.layout,
+                unit
+            ])
         }
     }
 }

@@ -123,15 +123,9 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: output_value.state,
-                    statements: declared
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: output_value.state,
+            tree.ast.statements: declared,
+            tree.extra: in.tree.extra
         },
         enabled: emit.id,
         parent_tags: validation_parent.parent_tags,

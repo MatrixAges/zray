@@ -52,10 +52,7 @@ export default function (in: Input): Output {
     const result_symbol = symbol({
         state: {
             ...in.state,
-            local: {
-                ...in.state.local,
-                expressions: iterated.table
-            }
+            local.expressions: iterated.table
         },
         name: "$collection_result",
         type_id,
@@ -89,10 +86,7 @@ export default function (in: Input): Output {
     const selected = resultValue({
         state: {
             ...current.state,
-            local: {
-                ...current.state.local,
-                expressions: value.expressions
-            },
+            local.expressions: value.expressions,
             diagnostic: value.diagnostic
         },
         tuple: in.tuple,
@@ -118,10 +112,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...selected.state,
-            local: {
-                ...selected.state.local,
-                expressions: result.table
-            }
+            local.expressions: result.table
         },
         value: result.id
     }

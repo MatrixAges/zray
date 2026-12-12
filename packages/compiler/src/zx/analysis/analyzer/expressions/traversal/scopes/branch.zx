@@ -58,17 +58,11 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...work.state,
-                local
-            },
+            state.local: local,
             scopes,
             phase: Phase.ScopeNext,
-            frames: {
-                ...work.frames,
-                branches: branches,
-                actions: work.frames.actions.push(Action.StateYes).value
-            }
+            frames.branches: branches,
+            frames.actions: work.frames.actions.push(Action.StateYes).value
         }
     }
 
@@ -92,10 +86,7 @@ export default function (in: Input): Output {
 
         const state = {
             ...work.state,
-            local: {
-                ...work.state.local,
-                refinement: refinement
-            }
+            local.refinement: refinement
         }
 
         const branches = work.frames.branches.with(position, {
@@ -170,16 +161,10 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...work.state,
-            local: result.local,
-            diagnostic: result.diagnostic
-        },
+        state.local: result.local,
+        state.diagnostic: result.diagnostic,
         scopes: result.scopes,
         phase: Phase.ScopeNext,
-        frames: {
-            ...work.frames,
-            branches: work.frames.branches.pop().value
-        }
+        frames.branches: work.frames.branches.pop().value
     }
 }

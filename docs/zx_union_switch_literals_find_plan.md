@@ -223,4 +223,4 @@ C1、C2、C3 都需要新编译器支持。自举源码（`compiler`/`genz`/`cor
 - [x] C1 facade 胶水全部迁移（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）。
 - [x] C2 魔数、`fromText` 字面量、分散 ASCII 常量存量清零，lint 升为默认硬门禁。
 - [x] C3 纯线性查找 `loop` 存量清零；“`narrow(xs.length)` + 追加”配对全部改写为 `append`。
-- [ ] Part D 推广完成；§4 文档全部同步。
+- [x] Part D 推广完成；§4 文档全部同步。

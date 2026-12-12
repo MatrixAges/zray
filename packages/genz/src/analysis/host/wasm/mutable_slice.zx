@@ -22,24 +22,13 @@ export default function (in: Input): Output {
         id: node.id,
         state: {
             ...in.state,
-            expressions: {
-                ...in.state.expressions,
-                mutable_slice: in.state.expressions.mutable_slice.push(in.value).value
-            },
-            tree: {
-                ...in.state.tree,
-                ast: {
-                    ...in.state.tree.ast,
-                    context: {
-                        ...context,
-                        expressions: {
-                            ...context.expressions,
-                            tags: node.tags,
-                            offsets: node.offsets
-                        },
-                        valid: context.valid && node.valid
-                    }
-                }
+            expressions.mutable_slice:
+                in.state.expressions.mutable_slice.push(in.value).value,
+            tree.ast.context: {
+                ...context,
+                expressions.tags: node.tags,
+                expressions.offsets: node.offsets,
+                valid: context.valid && node.valid
             }
         }
     }

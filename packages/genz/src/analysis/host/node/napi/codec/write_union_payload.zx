@@ -101,11 +101,8 @@ export default function (in: Input): Output {
     const written = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: item.state,
-                statements: declared_payload
-            }
+            ast.context: item.state,
+            ast.statements: declared_payload
         },
         name: define_value_property,
         arguments: [
@@ -127,10 +124,7 @@ export default function (in: Input): Output {
     return {
         tree: {
             ...written,
-            ast: {
-                ...written.ast,
-                statements: closed.state
-            }
+            ast.statements: closed.state
         },
         scopes: closed.columns
     }

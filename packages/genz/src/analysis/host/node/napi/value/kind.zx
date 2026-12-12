@@ -56,11 +56,8 @@ export default function (in: Input): Output {
     const checked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: typeof_name,
         arguments: [
@@ -94,11 +91,8 @@ export default function (in: Input): Output {
     const return_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value_type_node.state,
-                statements: returned
-            },
+            ast.context: value_type_node.state,
+            ast.statements: returned,
             extra: checked.extra
         },
         payload: kind_type_node.id,
@@ -108,11 +102,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state.ast.context,
-                statements: returned
-            },
+            ast.context: return_type.state.ast.context,
+            ast.statements: returned,
             extra: return_type.state.extra
         },
         name: kind_name,

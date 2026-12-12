@@ -46,14 +46,11 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "match subject must be a scalar, enum or finite error",
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "match subject must be a scalar, enum or finite error",
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -61,28 +58,22 @@ export default function (in: Input): Output {
     if (!is_union && !node.flag) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "syntax",
-                    message: "match requires a final _ => result branch",
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "syntax",
+                message: "match requires a final _ => result branch",
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
 
     return prepare({
         ...work,
-        frames: {
-            ...work.frames,
-            selections: work.frames.selections.with(position, {
-                ...frame,
-                subject: work.value,
-                subject_type: in.type_id,
-                is_union
-            })
-        }
+        frames.selections: work.frames.selections.with(position, {
+            ...frame,
+            subject: work.value,
+            subject_type: in.type_id,
+            is_union
+        })
     })
 }

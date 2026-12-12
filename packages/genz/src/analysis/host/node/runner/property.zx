@@ -114,12 +114,9 @@ export default function (in: Input): Output {
     const defined = check({
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: cast.state,
-                statements: declared,
-                fields: value_field
-            }
+            ast.context: cast.state,
+            ast.statements: declared,
+            ast.fields: value_field
         },
         name: define_properties,
         arguments: [
@@ -132,12 +129,9 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        ast: {
-            ...in.state.ast,
-            context: defined.ast.context,
-            statements: defined.ast.statements,
-            fields: value_field
-        },
+        ast.context: defined.ast.context,
+        ast.statements: defined.ast.statements,
+        ast.fields: value_field,
         extra: defined.extra
     }
 }

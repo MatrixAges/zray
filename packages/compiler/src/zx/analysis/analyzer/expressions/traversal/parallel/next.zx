@@ -33,14 +33,11 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "parallel branches must be zero-argument callbacks",
-                    start: callback.span.start,
-                    end: callback.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "parallel branches must be zero-argument callbacks",
+                start: callback.span.start,
+                end: callback.span.end
             }
         }
     }
@@ -68,14 +65,11 @@ export default function (in: Input): Output {
     if (duplicate) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "name",
-                    message: "duplicate parallel branch name",
-                    start: name.start,
-                    end: name.end
-                }
+            state.diagnostic: {
+                code: "name",
+                message: "duplicate parallel branch name",
+                start: name.start,
+                end: name.end
             }
         }
     }
@@ -92,10 +86,7 @@ export default function (in: Input): Output {
         node: callback.first,
         expected: null,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            parallels: in.frames.parallels.with(position, updated),
-            actions: in.frames.actions.push(Action.ParallelBody).value
-        }
+        frames.parallels: in.frames.parallels.with(position, updated),
+        frames.actions: in.frames.actions.push(Action.ParallelBody).value
     }
 }

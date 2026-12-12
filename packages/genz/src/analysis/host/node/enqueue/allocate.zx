@@ -41,10 +41,7 @@ export default function (in: Input): Output {
     const created = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: task_type.state
-            }
+            ast.context: task_type.state
         },
         path: [
             api_name,
@@ -120,12 +117,9 @@ export default function (in: Input): Output {
         const arena_init = invoke({
             state: {
                 ...created.state,
-                ast: {
-                    ...created.state.ast,
-                    context: host_alloc.state,
-                    fields: members,
-                    statements: assigned
-                }
+                ast.context: host_alloc.state,
+                ast.fields: members,
+                ast.statements: assigned
             },
             path: [
                 std_name,
@@ -149,15 +143,12 @@ export default function (in: Input): Output {
             ...in,
             tree: {
                 ...arena_init.state,
-                ast: {
-                    ...arena_init.state.ast,
-                    context: arena_target.state,
-                    statements: assignment({
-                        state: assigned,
-                        target: arena_target.id,
-                        value: arena_init.id
-                    })
-                }
+                ast.context: arena_target.state,
+                ast.statements: assignment({
+                    state: assigned,
+                    target: arena_target.id,
+                    value: arena_init.id
+                })
             }
         }
     }
@@ -186,12 +177,9 @@ export default function (in: Input): Output {
     const backing_init = invoke({
         state: {
             ...created.state,
-            ast: {
-                ...created.state.ast,
-                context: host_alloc.state,
-                fields: members,
-                statements: assigned
-            }
+            ast.context: host_alloc.state,
+            ast.fields: members,
+            ast.statements: assigned
         },
         path: [
             std_name,
@@ -223,11 +211,8 @@ export default function (in: Input): Output {
     const backing_alloc = invoke({
         state: {
             ...backing_init.state,
-            ast: {
-                ...backing_init.state.ast,
-                context: backing_target.state,
-                statements: backing_assigned
-            }
+            ast.context: backing_target.state,
+            ast.statements: backing_assigned
         },
         path: [
             task_capture,
@@ -262,15 +247,12 @@ export default function (in: Input): Output {
         ...in,
         tree: {
             ...arena_init.state,
-            ast: {
-                ...arena_init.state.ast,
-                context: arena_target.state,
-                statements: assignment({
-                    state: arena_init.state.ast.statements,
-                    target: arena_target.id,
-                    value: arena_init.id
-                })
-            }
+            ast.context: arena_target.state,
+            ast.statements: assignment({
+                state: arena_init.state.ast.statements,
+                target: arena_target.id,
+                value: arena_init.id
+            })
         }
     }
 }

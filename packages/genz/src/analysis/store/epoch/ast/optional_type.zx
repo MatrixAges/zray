@@ -25,19 +25,10 @@ export default function (in: Input): Output {
         id: hdr.id,
         state: {
             ...in.state,
-            context: {
-                ...in.state.context,
-                expressions: {
-                    ...in.state.context.expressions,
-                    tags: hdr.tags,
-                    offsets: hdr.offsets
-                },
-                valid: in.state.context.valid && hdr.valid
-            },
-            extra: {
-                ...in.state.extra,
-                optional_type: in.state.extra.optional_type.push(in.value).value
-            }
+            context.expressions.tags: hdr.tags,
+            context.expressions.offsets: hdr.offsets,
+            context.valid: in.state.context.valid && hdr.valid,
+            extra.optional_type: in.state.extra.optional_type.push(in.value).value
         }
     }
 }

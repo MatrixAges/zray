@@ -28,10 +28,7 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            frames: {
-                ...in.frames,
-                lists: in.frames.lists.pop().value
-            }
+            frames.lists: in.frames.lists.pop().value
         }
     }
 
@@ -40,9 +37,6 @@ export default function (in: Input): Output {
         node: frame.arguments[frame.index],
         expected: frame.hints[frame.index],
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.ListArgument).value
-        }
+        frames.actions: in.frames.actions.push(Action.ListArgument).value
     }
 }

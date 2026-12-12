@@ -71,10 +71,7 @@ export default function (in: Input): Output {
 
             return {
                 ...vm,
-                state: {
-                    ...vm.state,
-                    pool: agg.pool
-                },
+                state.pool: agg.pool,
                 stack: vm.stack.pop().value,
                 evals: vm.evals.push({
                     value: agg.id,
@@ -143,12 +140,9 @@ export default function (in: Input): Output {
         if (issue.isNotNull) {
             return {
                 ...vm,
-                state: {
-                    ...vm.state,
-                    failed: true,
-                    contract_error: false,
-                    message: issue
-                }
+                state.failed: true,
+                state.contract_error: false,
+                state.message: issue
             }
         }
 
@@ -192,11 +186,8 @@ export default function (in: Input): Output {
 
     return {
         ...vm,
-        state: {
-            ...vm.state,
-            failed: true,
-            contract_error: false,
-            message: unsupported_message
-        }
+        state.failed: true,
+        state.contract_error: false,
+        state.message: unsupported_message
     }
 }

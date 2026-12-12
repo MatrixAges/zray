@@ -62,11 +62,8 @@ export default function (in: Input): Output {
     const request_deinit = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: request_value.state,
-                statements: request_scope_opened.state
-            },
+            ast.context: request_value.state,
+            ast.statements: request_scope_opened.state,
             extra: in.tree.extra
         },
         path: [
@@ -101,11 +98,8 @@ export default function (in: Input): Output {
     const free = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: storage.state,
-                statements: request_closed
-            },
+            ast.context: storage.state,
+            ast.statements: request_closed,
             extra: in.tree.extra
         },
         path: [
@@ -200,11 +194,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: scalar.state,
-                statements: scalar_cleared
-            },
+            ast.context: scalar.state,
+            ast.statements: scalar_cleared,
             extra: in.tree.extra
         },
         name: zxc_reset,

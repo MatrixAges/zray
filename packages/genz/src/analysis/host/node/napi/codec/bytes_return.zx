@@ -95,11 +95,8 @@ export default function (in: Input): Output {
     const pinned = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: buffer.state,
-                statements: pin_scope.state
-            }
+            ast.context: buffer.state,
+            ast.statements: pin_scope.state
         },
         path: [
             pin_capture,
@@ -152,13 +149,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: borrowed.state,
-                statements: returned
-            }
-        }
+        tree.ast.context: borrowed.state,
+        tree.ast.statements: returned
     }
 }

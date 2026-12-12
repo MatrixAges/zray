@@ -26,12 +26,9 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in.state,
-            context: {
-                ...in.state.context,
-                expressions: {
-                    ...in.state.context.expressions,
-                    ...result.table.pick("tags", "offsets")
-                }
+            context.expressions: {
+                ...in.state.context.expressions,
+                ...result.table.pick("tags", "offsets")
             },
             optional_type: result.table.optional_type,
             valid: in.state.valid && result.valid

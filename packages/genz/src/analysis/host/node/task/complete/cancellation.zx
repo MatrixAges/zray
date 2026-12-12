@@ -57,16 +57,13 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        ast: {
-            ...in.ast,
-            context: error.state,
-            statements: branch({
-                scope: {
-                    ...scope,
-                    state: assigned
-                },
-                condition: condition.id
-            })
-        }
+        ast.context: error.state,
+        ast.statements: branch({
+            scope: {
+                ...scope,
+                state: assigned
+            },
+            condition: condition.id
+        })
     }
 }

@@ -81,15 +81,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...in.context,
-            expressions: {
-                ...in.context.expressions,
-                tags: returned.table.tags,
-                offsets: returned.table.offsets
-            },
-            valid: in.context.valid && returned.valid
-        },
+        context.expressions.tags: returned.table.tags,
+        context.expressions.offsets: returned.table.offsets,
+        context.valid: in.context.valid && returned.valid,
         statements: body.state,
         fields,
         declarations: declarations.state,

@@ -18,11 +18,8 @@ export default function (in: Input): Output {
         return {
             ...state,
             depth,
-            plan: {
-                ...state.plan,
-                events: state.plan.events.push(node).value,
-                entering: state.plan.entering.push(false).value
-            }
+            plan.events: state.plan.events.push(node).value,
+            plan.entering: state.plan.entering.push(false).value
         }
     }
 
@@ -54,13 +51,10 @@ export default function (in: Input): Output {
             state: {
                 ...state,
                 next: state.next.with(depth, next + 1),
-                plan: {
-                    ...state.plan,
-                    children: state.plan.children.with(
-                        state.plan.first[index] + next,
-                        child_index
-                    )
-                }
+                plan.children: state.plan.children.with(
+                    state.plan.first[index] + next,
+                    child_index
+                )
             }
         },
         type_id: child,

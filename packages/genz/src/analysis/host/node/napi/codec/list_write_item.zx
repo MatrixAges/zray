@@ -68,10 +68,7 @@ export default function (in: Input): Output {
     const assigned = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: written.state
-            }
+            ast.context: written.state
         },
         name: set_element,
         arguments: [
@@ -84,14 +81,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: assigned.ast.context,
-                statements: assigned.ast.statements
-            },
-            extra: assigned.extra
-        }
+        tree.ast.context: assigned.ast.context,
+        tree.ast.statements: assigned.ast.statements,
+        tree.extra: assigned.extra
     }
 }

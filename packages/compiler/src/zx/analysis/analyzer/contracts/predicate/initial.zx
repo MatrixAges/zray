@@ -17,18 +17,12 @@ export default function (in: Input): Output {
         ...in.types,
         context: {
             ...context,
-            source: {
-                ...context.source,
-                indexed: {
-                    ...context.source.indexed,
+            source.indexed.declarations: [],
+            source.native: match {
+                native.isNull => null,
+                _ => {
+                    ...native,
                     declarations: []
-                },
-                native: match {
-                    native.isNull => null,
-                    _ => {
-                        ...native,
-                        declarations: []
-                    }
                 }
             },
             resolved: {

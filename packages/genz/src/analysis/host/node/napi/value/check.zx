@@ -39,13 +39,7 @@ export default function (in: Input): Output {
     const pending_guard = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: pending_status.state
-                }
-            }
+            tree.ast.context: pending_status.state
         },
         condition: pending_status.id,
         error: pending_exception
@@ -67,14 +61,8 @@ export default function (in: Input): Output {
     const invalid_guard = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: bad.state,
-                    statements: pending_guard.tree.ast.statements
-                }
-            }
+            tree.ast.context: bad.state,
+            tree.ast.statements: pending_guard.tree.ast.statements
         },
         condition: bad.id,
         error: invalid_node_value
@@ -96,11 +84,8 @@ export default function (in: Input): Output {
     const return_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: unit.state,
-                statements: invalid_guard.tree.ast.statements
-            }
+            ast.context: unit.state,
+            ast.statements: invalid_guard.tree.ast.statements
         },
         payload: unit.id,
         inferred: true
@@ -109,11 +94,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state.ast.context,
-                statements: invalid_guard.tree.ast.statements
-            },
+            ast.context: return_type.state.ast.context,
+            ast.statements: invalid_guard.tree.ast.statements,
             extra: return_type.state.extra
         },
         name: check_name,

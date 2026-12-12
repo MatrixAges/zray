@@ -63,11 +63,8 @@ export default function (in: Input): Output {
     const checked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: array_pointer.state,
-                statements: declared
-            }
+            ast.context: array_pointer.state,
+            ast.statements: declared
         },
         name: is_array,
         arguments: [
@@ -86,15 +83,9 @@ export default function (in: Input): Output {
     const array_guard = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: bad.state,
-                    statements: checked.ast.statements
-                },
-                extra: checked.extra
-            }
+            tree.ast.context: bad.state,
+            tree.ast.statements: checked.ast.statements,
+            tree.extra: checked.extra
         },
         condition: bad.id,
         error: expected_array
@@ -131,11 +122,8 @@ export default function (in: Input): Output {
     const counted = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: result_pointer.state,
-                statements: result_variable
-            },
+            ast.context: result_pointer.state,
+            ast.statements: result_variable,
             extra: checked.extra
         },
         name: array_length,
@@ -170,11 +158,8 @@ export default function (in: Input): Output {
     const return_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value_type_node.state,
-                statements: returned
-            },
+            ast.context: value_type_node.state,
+            ast.statements: returned,
             extra: counted.extra
         },
         payload: size_type.id,
@@ -184,11 +169,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state.ast.context,
-                statements: returned
-            },
+            ast.context: return_type.state.ast.context,
+            ast.statements: returned,
             extra: return_type.state.extra
         },
         name: length_name,

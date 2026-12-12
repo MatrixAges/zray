@@ -92,11 +92,8 @@ export default function (in: Input): Output {
     const created = check({
         state: {
             ...in,
-            ast: {
-                ...in.ast,
-                context: pointer.state,
-                statements: named
-            }
+            ast.context: pointer.state,
+            ast.statements: named
         },
         name: create_string,
         arguments: [
@@ -120,10 +117,7 @@ export default function (in: Input): Output {
     return check({
         state: {
             ...created,
-            ast: {
-                ...created.ast,
-                context: out.state
-            }
+            ast.context: out.state
         },
         name: create_error,
         arguments: [

@@ -46,10 +46,7 @@ export default function (in: Input): Output {
     const deinitialized = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: self_type_node.state
-            },
+            ast.context: self_type_node.state,
             extra: in.tree.extra
         },
         path: [
@@ -70,11 +67,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deinitialized.state.ast.context,
-                statements: deinit_called
-            },
+            ast.context: deinitialized.state.ast.context,
+            ast.statements: deinit_called,
             extra: in.tree.extra
         },
         name: deinit_name,
@@ -110,18 +104,12 @@ export default function (in: Input): Output {
     const container_type = container({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: arena_type_node.state,
-                    statements: declared.ast.statements,
-                    fields: arena_field,
-                    declarations: declared.ast.declarations,
-                    valid: declared.ast.valid
-                },
-                extra: declared.extra
-            },
+            tree.ast.context: arena_type_node.state,
+            tree.ast.statements: declared.ast.statements,
+            tree.ast.fields: arena_field,
+            tree.ast.declarations: declared.ast.declarations,
+            tree.ast.valid: declared.ast.valid,
+            tree.extra: declared.extra,
             first: prefix_count
         },
         fields_first: fields_first,
@@ -132,13 +120,10 @@ export default function (in: Input): Output {
 
     return {
         ...container_type.state,
-        tree: {
-            ...container_type.state.tree,
-            ast: {
-                ...container_type.state.tree.ast,
-            },
-            extra: container_type.state.tree.extra
+        tree.ast: {
+            ...container_type.state.tree.ast,
         },
+        tree.extra: container_type.state.tree.extra,
         request_type: container_type.id
     }
 }

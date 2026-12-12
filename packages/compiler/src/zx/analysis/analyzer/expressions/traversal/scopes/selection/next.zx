@@ -31,15 +31,12 @@ export default function (in: Input): Output {
             if (subj_type < 2 || subj_type > 7) {
                 return {
                     ...in,
-                    state: {
-                        ...in.state,
-                        diagnostic: {
-                            code: "type_mismatch",
-                            message:
-                                "range patterns require an integer switch subject",
-                            start: val_node.span.start,
-                            end: val_node.span.end
-                        }
+                    state.diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "range patterns require an integer switch subject",
+                        start: val_node.span.start,
+                        end: val_node.span.end
                     }
                 }
             }
@@ -49,10 +46,7 @@ export default function (in: Input): Output {
                 node: val_node.first,
                 expected: subj_type,
                 phase: Phase.Evaluate,
-                frames: {
-                    ...in.frames,
-                    actions: in.frames.actions.push(Action.StateRangeLo).value
-                }
+                frames.actions: in.frames.actions.push(Action.StateRangeLo).value
             }
         }
 
@@ -61,24 +55,18 @@ export default function (in: Input): Output {
             node: val_idx,
             expected: subj_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.StateLabel).value
-            }
+            frames.actions: in.frames.actions.push(Action.StateLabel).value
         }
     }
 
     if (frame.fallback.isNotNull) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "name",
-                    message: "duplicate switch default",
-                    start: source.span.start,
-                    end: source.span.end
-                }
+            state.diagnostic: {
+                code: "name",
+                message: "duplicate switch default",
+                start: source.span.start,
+                end: source.span.end
             }
         }
     }
@@ -98,9 +86,6 @@ export default function (in: Input): Output {
         ...in,
         scopes: scopes,
         phase: Phase.ScopeNext,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.StateCase).value
-        }
+        frames.actions: in.frames.actions.push(Action.StateCase).value
     }
 }

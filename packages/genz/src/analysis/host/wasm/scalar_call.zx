@@ -28,13 +28,10 @@ export default function (in: Input): Output {
     const input_value_node = scalarInput({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                },
-                extra: in.tree.extra
-            }
+            tree.ast: {
+                ...in.tree.ast,
+            },
+            tree.extra: in.tree.extra
         },
     })
 
@@ -102,11 +99,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...input_value_node.state.tree,
-            ast: {
-                ...input_value_node.state.tree.ast,
-                context: convention.state,
-                statements: returned
-            },
+            ast.context: convention.state,
+            ast.statements: returned,
             extra: input_value_node.state.tree.extra
         },
         name: scalar_call,

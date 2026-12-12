@@ -21,11 +21,8 @@ export default function (in: Input): Output {
     const deinit = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: flag.state,
-                statements: scope_opened.state
-            },
+            ast.context: flag.state,
+            ast.statements: scope_opened.state,
             extra: in.tree.extra
         },
         path: [
@@ -52,14 +49,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deinit.state.ast.context,
-                statements: closed
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: deinit.state.ast.context,
+        tree.ast.statements: closed,
+        tree.extra: in.tree.extra
     }
 }

@@ -31,15 +31,9 @@ export default function (in: Input): Output {
         id: node.id,
         state: {
             ...state,
-            context: {
-                ...state.context,
-                expressions: {
-                    ...state.context.expressions,
-                    tags: node.table.tags,
-                    offsets: node.table.offsets
-                },
-                valid: state.context.valid && node.valid
-            },
+            context.expressions.tags: node.table.tags,
+            context.expressions.offsets: node.table.offsets,
+            context.valid: state.context.valid && node.valid,
             extra: {
                 ...state.extra,
                 ...node.table.omit("tags", "offsets")

@@ -25,10 +25,7 @@ export default function (in: Input): Output {
     if (resolved.diagnostic.message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: resolved.diagnostic
-            }
+            state.diagnostic: resolved.diagnostic
         }
     }
 
@@ -40,14 +37,11 @@ export default function (in: Input): Output {
         if (payload_type != scalar_void) {
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "payload variant pattern requires a binding or _",
-                        start: pat.span.start,
-                        end: pat.span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "payload variant pattern requires a binding or _",
+                    start: pat.span.start,
+                    end: pat.span.end
                 }
             }
         }
@@ -64,25 +58,19 @@ export default function (in: Input): Output {
             node: arm.result,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.MatchResult).value,
-                selections: in.frames.selections.with(position, updated)
-            }
+            frames.actions: in.frames.actions.push(Action.MatchResult).value,
+            frames.selections: in.frames.selections.with(position, updated)
         }
     }
 
     if (payload_type == scalar_void) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "unit enum variant pattern does not take a binding",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "unit enum variant pattern does not take a binding",
+                start: pat.span.start,
+                end: pat.span.end
             }
         }
     }
@@ -96,14 +84,11 @@ export default function (in: Input): Output {
     if (args.length != 1) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "variant pattern requires a single binding or _",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "variant pattern requires a single binding or _",
+                start: pat.span.start,
+                end: pat.span.end
             }
         }
     }
@@ -113,14 +98,11 @@ export default function (in: Input): Output {
     if (in.source.tree.nodes[binding_node].kind != ExprKind.Identifier) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "variant pattern payload must be an identifier or _",
-                    start: in.source.tree.nodes[binding_node].span.start,
-                    end: in.source.tree.nodes[binding_node].span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "variant pattern payload must be an identifier or _",
+                start: in.source.tree.nodes[binding_node].span.start,
+                end: in.source.tree.nodes[binding_node].span.end
             }
         }
     }
@@ -147,11 +129,8 @@ export default function (in: Input): Output {
             node: arm.result,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                actions: in.frames.actions.push(Action.MatchResult).value,
-                selections: in.frames.selections.with(position, updated)
-            }
+            frames.actions: in.frames.actions.push(Action.MatchResult).value,
+            frames.selections: in.frames.selections.with(position, updated)
         }
     }
 
@@ -165,11 +144,8 @@ export default function (in: Input): Output {
     if (added.diagnostic.message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                local: added.local,
-                diagnostic: added.diagnostic
-            }
+            state.local: added.local,
+            state.diagnostic: added.diagnostic
         }
     }
 
@@ -185,17 +161,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: {
-            ...in.state,
-            local: added.local
-        },
+        state.local: added.local,
         node: arm.result,
         expected: frame.expected,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.MatchResult).value,
-            selections: in.frames.selections.with(position, updated)
-        }
+        frames.actions: in.frames.actions.push(Action.MatchResult).value,
+        frames.selections: in.frames.selections.with(position, updated)
     }
 }

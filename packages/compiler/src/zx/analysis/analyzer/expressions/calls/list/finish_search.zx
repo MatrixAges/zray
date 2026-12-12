@@ -214,10 +214,7 @@ export default function (in: Input): Output {
     const res_sym = symbol({
         state: {
             ...step_res.state,
-            local: {
-                ...step_res.state.local,
-                expressions: iterated.table
-            }
+            local.expressions: iterated.table
         },
         name: "$search_result",
         type_id: iter_type,
@@ -276,10 +273,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...res_ref.state,
-            local: {
-                ...res_ref.state.local,
-                expressions: wrapped.table
-            },
+            local.expressions: wrapped.table,
             diagnostic: res_field.diagnostic
         },
         value: wrapped.id

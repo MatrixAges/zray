@@ -94,11 +94,8 @@ export default function (in: Input): Output {
     const read = check({
         state: {
             ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: cache.state,
-                statements: declared
-            }
+            ast.context: cache.state,
+            ast.statements: declared
         },
         name: in.state.kind == Kind.Tuple ? get_element : get_cached_property,
         arguments: match in.state.kind == Kind.Tuple {
@@ -175,15 +172,9 @@ export default function (in: Input): Output {
 
     const result_state = {
         ...in.state,
-        tree: {
-            ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: target.state,
-                statements: closed.state
-            },
-            extra: read.extra
-        },
+        tree.ast.context: target.state,
+        tree.ast.statements: closed.state,
+        tree.extra: read.extra,
         scopes: closed.columns
     }
 

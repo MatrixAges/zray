@@ -61,17 +61,14 @@ export default function (in: Input): Output {
     const local = match {
         type_id == scalar_bool => {
             ...result.local,
-            refinement: {
-                ...result.local.refinement,
-                facts: bindPredicate({
-                    facts: result.local.refinement.facts,
-                    expressions: result.local.expressions,
-                    value: in.value,
-                    count: 1,
-                    err: result.id,
-                    result: null
-                })
-            }
+            refinement.facts: bindPredicate({
+                facts: result.local.refinement.facts,
+                expressions: result.local.expressions,
+                value: in.value,
+                count: 1,
+                err: result.id,
+                result: null
+            })
         },
         _ => result.local
     }

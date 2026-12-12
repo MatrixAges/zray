@@ -45,11 +45,8 @@ export default function (in: Input): Output {
     const reset = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: busy.state,
-                statements: busy_guard
-            },
+            ast.context: busy.state,
+            ast.statements: busy_guard,
             extra: in.tree.extra
         },
         path: [zxc_reset],
@@ -98,11 +95,8 @@ export default function (in: Input): Output {
     const declared = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: return_type.state,
-                statements: returned
-            },
+            ast.context: return_type.state,
+            ast.statements: returned,
             extra: in.tree.extra
         },
         name: scalar_invalid,

@@ -43,14 +43,8 @@ export default function (in: Input): Output {
         return {
             work: {
                 ...work,
-                state: {
-                    ...work.state,
-                    diagnostic: selected.diagnostic,
-                    local: {
-                        ...work.state.local,
-                        expressions: selected.expressions
-                    }
-                }
+                state.diagnostic: selected.diagnostic,
+                state.local.expressions: selected.expressions
             },
             value: selected.value
         }
@@ -70,10 +64,7 @@ export default function (in: Input): Output {
     const selected = index({
         state: {
             ...work.state,
-            local: {
-                ...work.state.local,
-                expressions: position.table
-            }
+            local.expressions: position.table
         },
         target: frame.value,
         index: position.id,

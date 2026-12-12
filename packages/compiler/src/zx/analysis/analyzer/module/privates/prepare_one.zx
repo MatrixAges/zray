@@ -130,10 +130,7 @@ export default function (in: Input): Output {
 
             const with_expr = {
                 ...cur.state,
-                local: {
-                    ...cur.state.local,
-                    expressions: proj_expr.table
-                }
+                local.expressions: proj_expr.table
             }
 
             const bound = constantStmt({
@@ -158,10 +155,7 @@ export default function (in: Input): Output {
         loop_state: in,
         body: {
             ...initial_body,
-            expression: {
-                ...initial_body.expression,
-                state: prelude.state
-            },
+            expression.state: prelude.state,
             blocks: prelude.blocks
         }
     }

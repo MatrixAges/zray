@@ -48,14 +48,11 @@ export default function (in: Input): Output {
         if (statement.first.isZero || frame.next + 1 != frame.statements.length) {
             return {
                 ...work,
-                state: {
-                    ...work.state,
-                    diagnostic: {
-                        code: "return_path",
-                        message: "callback blocks require a final return value",
-                        start: statement.span.start,
-                        end: statement.span.end
-                    }
+                state.diagnostic: {
+                    code: "return_path",
+                    message: "callback blocks require a final return value",
+                    start: statement.span.start,
+                    end: statement.span.end
                 }
             }
         }
@@ -64,10 +61,7 @@ export default function (in: Input): Output {
             ...work,
             node: statement.first - 1,
             expected: frame.expected,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.ValueReturn).value
-            }
+            frames.actions: work.frames.actions.push(Action.ValueReturn).value
         }
     }
 
@@ -78,15 +72,12 @@ export default function (in: Input): Output {
     if (frame.value_block && !local_statement) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "unsupported",
-                    message:
-                        "value callback blocks support local bindings and a final return",
-                    start: statement.span.start,
-                    end: statement.span.end
-                }
+            state.diagnostic: {
+                code: "unsupported",
+                message:
+                    "value callback blocks support local bindings and a final return",
+                start: statement.span.start,
+                end: statement.span.end
             }
         }
     }
@@ -98,19 +89,16 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: returning ? "return_path" : "capability",
-                    message:
-                        match {
-                            returning =>
-                                "loop steps yield state at the block end; return is not allowed",
-                            _ => "Store writes are not allowed in loop callbacks"
-                        },
-                    start: statement.span.start,
-                    end: statement.span.end
-                }
+            state.diagnostic: {
+                code: returning ? "return_path" : "capability",
+                message:
+                    match {
+                        returning =>
+                            "loop steps yield state at the block end; return is not allowed",
+                        _ => "Store writes are not allowed in loop callbacks"
+                    },
+                start: statement.span.start,
+                end: statement.span.end
             }
         }
     }
@@ -131,10 +119,7 @@ export default function (in: Input): Output {
         if (diagnostic.message.isNotEmpty) {
             return {
                 ...work,
-                state: {
-                    ...work.state,
-                    diagnostic
-                }
+                state.diagnostic: diagnostic
             }
         }
 
@@ -159,26 +144,20 @@ export default function (in: Input): Output {
             ...work,
             state: resolved.state,
             expected: statement.annotation.isZero ? null : resolved.id,
-            frames: {
-                ...work.frames,
-                statements: work.frames.statements.push(id).value,
-                actions: work.frames.actions.push(Action.StateConstant).value
-            }
+            frames.statements: work.frames.statements.push(id).value,
+            frames.actions: work.frames.actions.push(Action.StateConstant).value
         }
     }
 
     if (statement.kind == StatementKind.StateUpdate) {
         return {
             ...work,
-            frames: {
-                ...work.frames,
-                updates: work.frames.updates.push({
-                    statement: id,
-                    places: [],
-                    target: 0
-                }).value,
-                actions: work.frames.actions.push(Action.StateTarget).value
-            }
+            frames.updates: work.frames.updates.push({
+                statement: id,
+                places: [],
+                target: 0
+            }).value,
+            frames.actions: work.frames.actions.push(Action.StateTarget).value
         }
     }
 
@@ -186,20 +165,17 @@ export default function (in: Input): Output {
         return {
             ...work,
             expected: scalar_bool,
-            frames: {
-                ...work.frames,
-                branches: work.frames.branches.push({
-                    statement: id,
-                    condition: 0,
-                    yes: 0,
-                    state_symbol: frame.state_symbol,
-                    mark: {
-                        nonnull: 0,
-                        captures: 0
-                    }
-                }).value,
-                actions: work.frames.actions.push(Action.StateCondition).value
-            }
+            frames.branches: work.frames.branches.push({
+                statement: id,
+                condition: 0,
+                yes: 0,
+                state_symbol: frame.state_symbol,
+                mark: {
+                    nonnull: 0,
+                    captures: 0
+                }
+            }).value,
+            frames.actions: work.frames.actions.push(Action.StateCondition).value
         }
     }
 
@@ -213,16 +189,12 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        frames: {
-            ...work.frames,
-            statements: work.frames.statements.push(id).value,
-            actions:
-                work.frames.actions.push(
-                    match {
-                        statement.kind == StatementKind.Evaluate => Action.StateEvaluate,
-                        _ => Action.StateDestructure
-                    }
-                ).value
-        }
+        frames.statements: work.frames.statements.push(id).value,
+        frames.actions: work.frames.actions.push(
+            match {
+                statement.kind == StatementKind.Evaluate => Action.StateEvaluate,
+                _ => Action.StateDestructure
+            }
+        ).value
     }
 }

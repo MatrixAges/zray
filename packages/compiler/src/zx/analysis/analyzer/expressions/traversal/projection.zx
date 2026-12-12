@@ -71,10 +71,7 @@ export default function (in: Input): Output {
             ...work,
             state: result.state,
             value: result.value,
-            frames: {
-                ...work.frames,
-                singles: work.frames.singles.pop().value
-            }
+            frames.singles: work.frames.singles.pop().value
         }
     }
 
@@ -100,10 +97,7 @@ export default function (in: Input): Output {
             ...work,
             state: result.state,
             value: result.value,
-            frames: {
-                ...work.frames,
-                singles: work.frames.singles.pop().value
-            }
+            frames.singles: work.frames.singles.pop().value
         }
     }
 
@@ -130,10 +124,7 @@ export default function (in: Input): Output {
                 ...work,
                 state: builtin.result.state,
                 value: builtin.result.value,
-                frames: {
-                    ...work.frames,
-                    singles: work.frames.singles.pop().value
-                }
+                frames.singles: work.frames.singles.pop().value
             }
         }
 
@@ -167,17 +158,11 @@ export default function (in: Input): Output {
             ...work,
             state: {
                 ...next_state,
-                local: {
-                    ...next_state.local,
-                    expressions: result.expressions
-                },
+                local.expressions: result.expressions,
                 diagnostic
             },
             value: result.value,
-            frames: {
-                ...work.frames,
-                singles: work.frames.singles.pop().value
-            }
+            frames.singles: work.frames.singles.pop().value
         }
     }
 
@@ -190,10 +175,7 @@ export default function (in: Input): Output {
             return {
                 ...work,
                 phase: Phase.Complete,
-                frames: {
-                    ...work.frames,
-                    indices: work.frames.indices.pop().value
-                }
+                frames.indices: work.frames.indices.pop().value
             }
         }
 
@@ -209,14 +191,11 @@ export default function (in: Input): Output {
             node: node.second,
             expected: scalar_u64,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.IndexValue).value,
-                indices: work.frames.indices.with(position, {
-                    ...frame,
-                    target: work.value
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.IndexValue).value,
+            frames.indices: work.frames.indices.with(position, {
+                ...frame,
+                target: work.value
+            })
         }
     }
 
@@ -232,9 +211,6 @@ export default function (in: Input): Output {
         ...work,
         state: result.state,
         value: result.value,
-        frames: {
-            ...work.frames,
-            indices: work.frames.indices.pop().value
-        }
+        frames.indices: work.frames.indices.pop().value
     }
 }

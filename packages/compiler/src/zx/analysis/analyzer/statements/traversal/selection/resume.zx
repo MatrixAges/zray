@@ -62,17 +62,14 @@ export default function (in: Input): Output {
 
             return {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: {
-                        ...state,
-                        diagnostic: {
-                            code: "type_mismatch",
-                            message:
-                                "switch requires an enum, finite error, integer, bool or string",
-                            start: span.start,
-                            end: span.end
-                        }
+                expression.state: {
+                    ...state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "switch requires an enum, finite error, integer, bool or string",
+                        start: span.start,
+                        end: span.end
                     }
                 }
             }
@@ -109,10 +106,7 @@ export default function (in: Input): Output {
         if (checked.state.diagnostic.message.isNotEmpty) {
             return {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: checked.state
-                }
+                expression.state: checked.state
             }
         }
 
@@ -137,10 +131,7 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: checked.state
-            },
+            expression.state: checked.state,
             blocks,
             selections: selections,
             actions: body.actions.push(Action.Case).value,

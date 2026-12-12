@@ -23,19 +23,10 @@ export default function (in: Input): Output {
         id: node.id,
         state: {
             ...s,
-            extra: {
-                ...s.extra,
-                tuple_type: s.extra.tuple_type.push(in.items).value
-            },
-            context: {
-                ...s.context,
-                expressions: {
-                    ...s.context.expressions,
-                    tags: node.tags,
-                    offsets: node.offsets
-                },
-                valid: s.context.valid && node.valid
-            },
+            extra.tuple_type: s.extra.tuple_type.push(in.items).value,
+            context.expressions.tags: node.tags,
+            context.expressions.offsets: node.offsets,
+            context.valid: s.context.valid && node.valid,
             valid: s.valid && node.valid
         }
     }

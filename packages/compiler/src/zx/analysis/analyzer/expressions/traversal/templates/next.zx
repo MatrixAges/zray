@@ -62,17 +62,11 @@ export default function (in: Input): Output {
             ...in,
             state: {
                 ...text.state,
-                local: {
-                    ...text.state.local,
-                    expressions: result.table
-                }
+                local.expressions: result.table
             },
             value: result.id,
             phase: Phase.Complete,
-            frames: {
-                ...in.frames,
-                templates: in.frames.templates.pop().value
-            }
+            frames.templates: in.frames.templates.pop().value
         }
     }
 
@@ -84,10 +78,7 @@ export default function (in: Input): Output {
         node: part.value,
         expected: null,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.Template).value,
-            templates: in.frames.templates.with(position, text.frame)
-        }
+        frames.actions: in.frames.actions.push(Action.Template).value,
+        frames.templates: in.frames.templates.with(position, text.frame)
     }
 }

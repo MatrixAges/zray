@@ -10,13 +10,7 @@ export type Output = State
 export default function (in: Input): Output {
     const state = {
         ...in,
-        state: {
-            ...in.state,
-            control: {
-                ...in.state.control,
-                phase: Phase.Start
-            }
-        }
+        state.control.phase: Phase.Start
     }
 
     return loop(state, {

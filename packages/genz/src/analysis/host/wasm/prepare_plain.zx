@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     const arena = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: arena_allocator.state
-            },
+            ast.context: arena_allocator.state,
             extra: in.tree.extra
         },
         path: [
@@ -76,15 +73,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: request_target.state,
-                statements: prepared,
-                fields: request_value_field_0
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: request_target.state,
+        tree.ast.statements: prepared,
+        tree.ast.fields: request_value_field_0,
+        tree.extra: in.tree.extra
     }
 }

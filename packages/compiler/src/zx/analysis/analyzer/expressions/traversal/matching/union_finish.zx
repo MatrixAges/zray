@@ -42,25 +42,13 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...work.state,
-            local: {
-                ...work.state.local,
-                expressions: result.table,
-                refinement: {
-                    ...work.state.local.refinement,
-                    facts: restore({
-                        facts: work.state.local.refinement.facts,
-                        mark: frame.mark
-                    })
-                }
-            }
-        },
+        state.local.expressions: result.table,
+        state.local.refinement.facts: restore({
+            facts: work.state.local.refinement.facts,
+            mark: frame.mark
+        }),
         value: result.id,
         phase: Phase.Complete,
-        frames: {
-            ...work.frames,
-            selections: work.frames.selections.pop().value
-        }
+        frames.selections: work.frames.selections.pop().value
     }
 }

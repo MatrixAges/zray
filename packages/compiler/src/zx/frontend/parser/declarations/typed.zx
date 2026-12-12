@@ -44,21 +44,15 @@ export default function (in: Input): Output {
     const state = {
         ...in,
         types,
-        control: {
-            ...in.control,
-            index,
-            last_end
-        }
+        control.index: index,
+        control.last_end: last_end
     }
 
     if (failed) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                phase: Phase.Done,
-                type_diagnostic: true
-            }
+            control.phase: Phase.Done,
+            control.type_diagnostic: true
         }
     }
 

@@ -23,14 +23,11 @@ export default function (in: Input): Output {
     if (node.count != 1 || object.kind != ExprKind.Object) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "parallel requires an object of zero-argument callbacks",
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "parallel requires an object of zero-argument callbacks",
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -55,9 +52,6 @@ export default function (in: Input): Output {
 
     return next({
         ...in,
-        frames: {
-            ...in.frames,
-            parallels: in.frames.parallels.push(frame).value
-        }
+        frames.parallels: in.frames.parallels.push(frame).value
     })
 }

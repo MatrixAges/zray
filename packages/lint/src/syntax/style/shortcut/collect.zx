@@ -4,6 +4,7 @@ import children from "../children"
 import { Kind } from "../model"
 import statement from "../statement"
 import checkNode from "./check_node"
+import nestedSpread from "./nested_spread"
 
 import type { Contract } from "../../../../zx/frontend/parser/header/model"
 import type { Visit } from "../model"
@@ -129,6 +130,18 @@ export default function (in: Input): Output {
 
                     if (checked.issue.isNotNull) {
                         state.issues = state.issues.push(checked.issue).value
+                    }
+
+                    if (header.isNotNull && !checked.skip_children) {
+                        const spread_issues = nestedSpread({
+                            body,
+                            source,
+                            row: visit.row
+                        })
+
+                        if (spread_issues.isNotEmpty) {
+                            state.issues = state.issues.concat(spread_issues).value
+                        }
                     }
 
                     if (!checked.skip_children) {

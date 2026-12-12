@@ -18,11 +18,8 @@ export default function (in: Input): Output {
 
     const empty = nullValue({
         ...in.context,
-        expressions: {
-            ...in.context.expressions,
-            tags: optional.tags,
-            offsets: optional.offsets
-        },
+        expressions.tags: optional.tags,
+        expressions.offsets: optional.offsets,
         valid: in.context.valid && optional.valid
     })
 
@@ -38,10 +35,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: value.state,
-        extra: {
-            ...in.extra,
-            optional_type: in.extra.optional_type.push(in.failure_type).value
-        },
+        extra.optional_type: in.extra.optional_type.push(in.failure_type).value,
         failure: value.id
     }
 }

@@ -37,28 +37,22 @@ export default function (in: Input): Output {
 
     const failed = reject({
         ...in,
-        ast: {
-            ...in.ast,
-            context: output.state,
-            statements: yes.state
-        }
+        ast.context: output.state,
+        ast.statements: yes.state
     })
 
     return {
         ...failed,
-        ast: {
-            ...failed.ast,
-            statements: elseBranch({
-                scope: {
-                    ...scope,
-                    state: failed.ast.statements
-                },
-                condition: result.id,
-                capture: output_name.bytes,
-                error_capture: error_capture.bytes,
-                yes_first: yes.first,
-                yes_count: yes.count
-            })
-        }
+        ast.statements: elseBranch({
+            scope: {
+                ...scope,
+                state: failed.ast.statements
+            },
+            condition: result.id,
+            capture: output_name.bytes,
+            error_capture: error_capture.bytes,
+            yes_first: yes.first,
+            yes_count: yes.count
+        })
     }
 }

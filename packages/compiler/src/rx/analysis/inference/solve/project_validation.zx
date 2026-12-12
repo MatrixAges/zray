@@ -70,36 +70,24 @@ export default function (in: Input): Output {
         },
         state: {
             ...in,
-            buf: {
-                ...in.buf,
-                core: {
-                    parents: [],
-                    kinds: [],
-                    arguments: [],
-                    members: [],
-                    fields: []
-                },
-                meta: {
-                    ...meta,
-                    allowed: [],
-                    fallback: []
-                }
+            buf.core: {
+                parents: [],
+                kinds: [],
+                arguments: [],
+                members: [],
+                fields: []
             },
-            pending: {
-                ...in.pending,
-                assignments: {
-                    left: [],
-                    right: []
-                }
+            buf.meta: {
+                ...meta,
+                allowed: [],
+                fallback: []
             },
-            meta: {
-                ...in.meta,
-                env: {
-                    ...in.meta.env,
-                    tables: empty_tables,
-                    base_index: null
-                }
-            }
+            pending.assignments: {
+                left: [],
+                right: []
+            },
+            meta.env.tables: empty_tables,
+            meta.env.base_index: null
         }
     }
 }

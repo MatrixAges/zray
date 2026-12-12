@@ -51,25 +51,16 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...work.state,
-                local: {
-                    ...work.state.local,
-                    refinement: refinement
-                }
-            },
+            state.local.refinement: refinement,
             node: node.second,
             expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.Yes).value,
-                conditionals: work.frames.conditionals.with(position, {
-                    ...frame,
-                    condition: work.value,
-                    mark: before
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.Yes).value,
+            frames.conditionals: work.frames.conditionals.with(position, {
+                ...frame,
+                condition: work.value,
+                mark: before
+            })
         }
     }
 
@@ -96,24 +87,15 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            state: {
-                ...work.state,
-                local: {
-                    ...work.state.local,
-                    refinement: refinement
-                }
-            },
+            state.local.refinement: refinement,
             node: node.third,
             expected: yes_type,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.No).value,
-                conditionals: work.frames.conditionals.with(position, {
-                    ...frame,
-                    yes: work.value
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.No).value,
+            frames.conditionals: work.frames.conditionals.with(position, {
+                ...frame,
+                yes: work.value
+            })
         }
     }
 
@@ -133,18 +115,9 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...work.state,
-            local: {
-                ...work.state.local,
-                refinement: restored,
-                expressions: result.table
-            }
-        },
+        state.local.refinement: restored,
+        state.local.expressions: result.table,
         value: result.id,
-        frames: {
-            ...work.frames,
-            conditionals: work.frames.conditionals.pop().value
-        }
+        frames.conditionals: work.frames.conditionals.pop().value
     }
 }

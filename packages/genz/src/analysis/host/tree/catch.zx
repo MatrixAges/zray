@@ -37,22 +37,19 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: {
-                    ...context,
-                    expressions: {
-                        ...context.expressions,
-                        ...result.table.pick("tags", "offsets")
-                    }
-                },
-                statements: {
-                    ...body.state,
-                    root_tags: in.parent_tags,
-                    root_offsets: in.parent_offsets
-                },
-                valid: in.state.ast.valid && result.valid
+            ast.context: {
+                ...context,
+                expressions: {
+                    ...context.expressions,
+                    ...result.table.pick("tags", "offsets")
+                }
             },
+            ast.statements: {
+                ...body.state,
+                root_tags: in.parent_tags,
+                root_offsets: in.parent_offsets
+            },
+            ast.valid: in.state.ast.valid && result.valid,
             extra: {
                 ...in.state.extra,
                 ...result.table.omit("tags", "offsets")

@@ -152,14 +152,8 @@ export default function (in: Input): Output {
     return guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: wrong.state,
-                    statements: declared_extra
-                }
-            }
+            tree.ast.context: wrong.state,
+            tree.ast.statements: declared_extra
         },
         condition: wrong.id,
         error: invalid_argc

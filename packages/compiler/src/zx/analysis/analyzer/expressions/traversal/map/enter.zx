@@ -42,14 +42,11 @@ export default function (in: Input): Output {
     if (message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message,
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message,
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -70,9 +67,6 @@ export default function (in: Input): Output {
 
     return next({
         ...in,
-        frames: {
-            ...in.frames,
-            maps: in.frames.maps.push(frame).value
-        }
+        frames.maps: in.frames.maps.push(frame).value
     })
 }

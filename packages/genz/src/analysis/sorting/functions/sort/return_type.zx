@@ -39,14 +39,11 @@ export default function (in: Input): Output {
         id: returns.id,
         state: {
             ...in,
-            context: {
-                ...in.context,
-                expressions: {
-                    ...in.context.expressions,
-                    ...returns.table.pick("tags", "offsets")
-                },
-                valid: in.context.valid && slice.valid && returns.valid
+            context.expressions: {
+                ...in.context.expressions,
+                ...returns.table.pick("tags", "offsets")
             },
+            context.valid: in.context.valid && slice.valid && returns.valid,
             extra: {
                 ...in.extra,
                 mutable_slice: in.extra.mutable_slice.push(in.source.child).value,

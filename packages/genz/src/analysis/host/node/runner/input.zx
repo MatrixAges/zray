@@ -129,11 +129,8 @@ export default function (in: Input): Output {
     const read = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: bridge.state,
-                fields: with_cache
-            }
+            ast.context: bridge.state,
+            ast.fields: with_cache
         },
         path: [
             napi_name,
@@ -157,14 +154,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: read.state.ast.context,
-                fields: with_cache,
-                statements: bound
-            }
-        }
+        tree.ast.context: read.state.ast.context,
+        tree.ast.fields: with_cache,
+        tree.ast.statements: bound
     }
 }

@@ -30,20 +30,11 @@ export default function (in: Input): Output {
         id: node.id,
         state: {
             ...s,
-            extra: {
-                ...s.extra,
-                struct_type_start: s.extra.struct_type_start.push(appended.start).value,
-                struct_type_len: s.extra.struct_type_len.push(appended.count).value
-            },
-            context: {
-                ...s.context,
-                expressions: {
-                    ...s.context.expressions,
-                    tags: node.tags,
-                    offsets: node.offsets
-                },
-                valid: s.context.valid && node.valid
-            },
+            extra.struct_type_start: s.extra.struct_type_start.push(appended.start).value,
+            extra.struct_type_len: s.extra.struct_type_len.push(appended.count).value,
+            context.expressions.tags: node.tags,
+            context.expressions.offsets: node.offsets,
+            context.valid: s.context.valid && node.valid,
             valid: s.valid && node.valid
         }
     }

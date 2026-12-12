@@ -32,10 +32,7 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            frames: {
-                ...in.frames,
-                objects: in.frames.objects.pop().value
-            }
+            frames.objects: in.frames.objects.pop().value
         }
     }
 
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
         node: field.value,
         expected: null,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.Object).value
-        }
+        frames.actions: in.frames.actions.push(Action.Object).value
     }
 
     const hint = frame.hint
@@ -75,10 +69,7 @@ export default function (in: Input): Output {
         if (nested.diagnostic.message.isNotEmpty) {
             return {
                 ...work,
-                state: {
-                    ...work.state,
-                    diagnostic: nested.diagnostic
-                }
+                state.diagnostic: nested.diagnostic
             }
         }
 
@@ -122,14 +113,11 @@ export default function (in: Input): Output {
     if (found.index == found.count) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: "name",
-                    message: "unexpected object field",
-                    start: name.start,
-                    end: name.end
-                }
+            state.diagnostic: {
+                code: "name",
+                message: "unexpected object field",
+                start: name.start,
+                end: name.end
             }
         }
     }

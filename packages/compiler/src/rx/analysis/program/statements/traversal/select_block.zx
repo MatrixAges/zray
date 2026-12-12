@@ -16,16 +16,13 @@ export default function (in: Input): Output {
     return {
         ...scan,
         selected: block,
-        control: {
-            ...scan.control,
-            writer: {
-                parallel_symbols: copy(scan.table.parallel_symbols),
-                cells: blockCells([
-                    scan.cursors,
-                    scan.control.layout,
-                    block
-                ])
-            }
+        control.writer: {
+            parallel_symbols: copy(scan.table.parallel_symbols),
+            cells: blockCells([
+                scan.cursors,
+                scan.control.layout,
+                block
+            ])
         }
     }
 }

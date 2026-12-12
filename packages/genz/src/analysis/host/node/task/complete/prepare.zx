@@ -35,11 +35,8 @@ export default function (in: Input): Output {
     const retained = evaluate(invoke({
         state: {
             ...in,
-            ast: {
-                ...in.ast,
-                context: context.state,
-                statements: bound
-            }
+            ast.context: context.state,
+            ast.statements: bound
         },
         path: [
             context_name,
@@ -100,16 +97,10 @@ export default function (in: Input): Output {
     return deferScope({
         state: {
             ...release.state,
-            ast: {
-                ...release.state.ast,
-                context: no.state,
-                statements: cleared
-            },
-            extra: {
-                ...release.state.extra,
-                defer_expression:
-                    release.state.extra.defer_expression.push(release.id).value
-            }
+            ast.context: no.state,
+            ast.statements: cleared,
+            extra.defer_expression:
+                release.state.extra.defer_expression.push(release.id).value
         },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets

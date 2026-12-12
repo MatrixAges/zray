@@ -18,10 +18,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             depth,
-            plan: {
-                ...state.plan,
-                order: state.plan.order.push(node).value
-            }
+            plan.order: state.plan.order.push(node).value
         }
     }
 
@@ -53,13 +50,10 @@ export default function (in: Input): Output {
             state: {
                 ...state,
                 next: state.next.with(depth, next + 1),
-                plan: {
-                    ...state.plan,
-                    children: state.plan.children.with(
-                        state.plan.first[index] + next,
-                        child_index
-                    )
-                }
+                plan.children: state.plan.children.with(
+                    state.plan.first[index] + next,
+                    child_index
+                )
             }
         },
         type_id: child,

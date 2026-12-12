@@ -40,11 +40,8 @@ export default function (in: Input): Output {
     const allocator = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: current_address.state,
-                statements: current_declared
-            },
+            ast.context: current_address.state,
+            ast.statements: current_declared,
             extra: in.tree.extra
         },
         path: [
@@ -65,14 +62,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: allocator.state.ast.context,
-                statements: allocator_bound
-            },
-            extra: in.tree.extra
-        }
+        tree.ast.context: allocator.state.ast.context,
+        tree.ast.statements: allocator_bound,
+        tree.extra: in.tree.extra
     }
 }

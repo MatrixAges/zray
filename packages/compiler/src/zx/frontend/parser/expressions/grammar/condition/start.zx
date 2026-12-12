@@ -37,16 +37,13 @@ export default function (in: Input): Output {
         state: {
             ...in,
             frames: in.frames.push(pending).value,
-            control: {
-                ...in.control,
-                boundary: boundary({
-                    tokens,
-                    start
-                }),
-                boundary_stream: in.control.stream,
-                minimum: 0,
-                fresh_family: true
-            }
+            control.boundary: boundary({
+                tokens,
+                start
+            }),
+            control.boundary_stream: in.control.stream,
+            control.minimum: 0,
+            control.fresh_family: true
         },
         phase: Phase.BeginBinary
     })

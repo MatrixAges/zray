@@ -24,17 +24,14 @@ export default function (in: Input): Output {
     if (reject.isNotNull) {
         return {
             ...cur,
-            collect: {
-                ...cur.collect,
-                state,
-                spans,
-                reject: {
-                    type_construction: reject.type_construction,
-                    code: reject.code,
-                    message: reject.message,
-                    start: item.span.start,
-                    end: item.span.end
-                }
+            collect.state: state,
+            collect.spans: spans,
+            collect.reject: {
+                type_construction: reject.type_construction,
+                code: reject.code,
+                message: reject.message,
+                start: item.span.start,
+                end: item.span.end
             },
             idx: cur.idx + 1
         }
@@ -55,12 +52,9 @@ export default function (in: Input): Output {
 
     return {
         ...cur,
-        collect: {
-            ...cur.collect,
-            state,
-            spans,
-            ports: next_ports
-        },
+        collect.state: state,
+        collect.spans: spans,
+        collect.ports: next_ports,
         idx: cur.idx + 1
     }
 }

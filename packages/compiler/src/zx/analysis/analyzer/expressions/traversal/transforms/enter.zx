@@ -40,15 +40,12 @@ export default function (in: Input): Output {
     if (invalid) {
         return {
             ...in.work,
-            state: {
-                ...in.work.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message:
-                        "collection operation requires a callback and at most one additional argument",
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message:
+                    "collection operation requires a callback and at most one additional argument",
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -69,10 +66,7 @@ export default function (in: Input): Output {
 
     const work = {
         ...in.work,
-        frames: {
-            ...in.work.frames,
-            transforms: in.work.frames.transforms.push(frame).value
-        }
+        frames.transforms: in.work.frames.transforms.push(frame).value
     }
 
     if (arguments.isSingle) {
@@ -92,9 +86,6 @@ export default function (in: Input): Output {
         node: arguments[1],
         expected: expected,
         phase: Phase.Evaluate,
-        frames: {
-            ...work.frames,
-            actions: work.frames.actions.push(Action.TransformSecond).value
-        }
+        frames.actions: work.frames.actions.push(Action.TransformSecond).value
     }
 }

@@ -33,14 +33,11 @@ export default function (in: Input): Output {
         ...in,
         tree: {
             ...cleanup.state,
-            ast: {
-                ...cleanup.state.ast,
-                statements: header({
-                    state: cleanup.state.ast.statements,
-                    kind: S.ErrdeferExpression,
-                    offset: in.cleanup.length
-                })
-            }
+            ast.statements: header({
+                state: cleanup.state.ast.statements,
+                kind: S.ErrdeferExpression,
+                offset: in.cleanup.length
+            })
         },
         cleanup: in.cleanup.push(cleanup.id).value
     }

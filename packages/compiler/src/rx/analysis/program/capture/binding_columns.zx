@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import type { Symbols } from "core/symbol_table/model"
 import type { BindingOutput, PrefixOutput } from "./model"
 
 export type Input = {
@@ -15,13 +16,11 @@ export default function (in: Input): Output {
     const { prefix, names, constant, statement } = in
 
     const count = prefix.control.constant_symbols.length
+    const symbols: Symbols = { ...prefix.symbols, names }
 
     return {
         ...prefix,
-        symbols: {
-            ...prefix.symbols,
-            names
-        },
+        symbols,
         statement: integers.narrow(statement + count),
         constant: integers.narrow(constant + count)
     }

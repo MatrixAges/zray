@@ -46,14 +46,11 @@ export default function (in: Input): Output {
     if (!valid) {
         return {
             ...work,
-            state: {
-                ...work.state,
-                diagnostic: {
-                    code: type_code,
-                    message: arity_message,
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: type_code,
+                message: arity_message,
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -101,9 +98,6 @@ export default function (in: Input): Output {
 
     return next({
         ...work,
-        frames: {
-            ...work.frames,
-            imported: work.frames.imported.push(frame).value
-        }
+        frames.imported: work.frames.imported.push(frame).value
     })
 }

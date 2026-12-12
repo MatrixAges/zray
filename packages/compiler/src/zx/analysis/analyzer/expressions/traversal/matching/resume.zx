@@ -91,26 +91,20 @@ export default function (in: Input): Output {
             ...work,
             state: {
                 ...checked.state,
-                local: {
-                    ...checked.state.local,
-                    refinement
-                }
+                local.refinement: refinement
             },
             node: arm.result,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.MatchResult).value,
-                selections: work.frames.selections.with(position, {
-                    ...frame,
-                    conditions: frame.conditions.push(checked.value).value,
-                    range_lo: frame.range_lo.push(no_opt).value,
-                    range_hi: frame.range_hi.push(no_opt).value,
-                    intervals: checked.intervals,
-                    branch_mark: before
-                })
-            }
+            frames.actions: work.frames.actions.push(Action.MatchResult).value,
+            frames.selections: work.frames.selections.with(position, {
+                ...frame,
+                conditions: frame.conditions.push(checked.value).value,
+                range_lo: frame.range_lo.push(no_opt).value,
+                range_hi: frame.range_hi.push(no_opt).value,
+                intervals: checked.intervals,
+                branch_mark: before
+            })
         }
     }
 
@@ -148,18 +142,9 @@ export default function (in: Input): Output {
 
         return next({
             ...work,
-            state: {
-                ...work.state,
-                local: {
-                    ...work.state.local,
-                    active,
-                    refinement
-                }
-            },
-            frames: {
-                ...work.frames,
-                selections: selections
-            }
+            state.local.active: active,
+            state.local.refinement: refinement,
+            frames.selections: selections
         })
     }
 
@@ -202,25 +187,13 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...work.state,
-            local: {
-                ...work.state.local,
-                expressions: result.table,
-                refinement: {
-                    ...work.state.local.refinement,
-                    facts: restore({
-                        facts: work.state.local.refinement.facts,
-                        mark: frame.mark
-                    })
-                }
-            }
-        },
+        state.local.expressions: result.table,
+        state.local.refinement.facts: restore({
+            facts: work.state.local.refinement.facts,
+            mark: frame.mark
+        }),
         value: result.id,
         phase: Phase.Complete,
-        frames: {
-            ...work.frames,
-            selections: work.frames.selections.pop().value
-        }
+        frames.selections: work.frames.selections.pop().value
     }
 }

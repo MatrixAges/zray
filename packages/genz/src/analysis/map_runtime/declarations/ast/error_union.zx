@@ -53,14 +53,11 @@ export default function (in: Input): Output {
                 ...s.extra,
                 ...res.table.omit("tags", "offsets")
             },
-            context: {
-                ...s.context,
-                expressions: {
-                    ...s.context.expressions,
-                    ...res.table.pick("tags", "offsets")
-                },
-                valid: s.context.valid && res.valid
+            context.expressions: {
+                ...s.context.expressions,
+                ...res.table.pick("tags", "offsets")
             },
+            context.valid: s.context.valid && res.valid,
             valid: s.valid && res.valid
         }
     }

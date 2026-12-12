@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const called = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         path: [string_name],
         arguments: [
@@ -48,13 +45,7 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: called.state.ast.context,
-                statements: returned
-            }
-        }
+        tree.ast.context: called.state.ast.context,
+        tree.ast.statements: returned
     }
 }

@@ -33,18 +33,12 @@ export default function (in: Input): Output {
             if (subj_type < 2 || subj_type > 7) {
                 return {
                     ...in,
-                    expression: {
-                        ...in.expression,
-                        state: {
-                            ...in.expression.state,
-                            diagnostic: {
-                                code: "type_mismatch",
-                                message:
-                                    "range patterns require an integer switch subject",
-                                start: val_node.span.start,
-                                end: val_node.span.end
-                            }
-                        }
+                    expression.state.diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "range patterns require an integer switch subject",
+                        start: val_node.span.start,
+                        end: val_node.span.end
                     }
                 }
             }
@@ -68,17 +62,11 @@ export default function (in: Input): Output {
     if (frame.fallback) {
         return {
             ...in,
-            expression: {
-                ...in.expression,
-                state: {
-                    ...in.expression.state,
-                    diagnostic: {
-                        code: "name",
-                        message: "duplicate switch default",
-                        start: source.span.start,
-                        end: source.span.end
-                    }
-                }
+            expression.state.diagnostic: {
+                code: "name",
+                message: "duplicate switch default",
+                start: source.span.start,
+                end: source.span.end
             }
         }
     }

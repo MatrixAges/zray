@@ -38,10 +38,7 @@ export default function (in: Input): Output {
     const guarded = recordGuard({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         tuple: false,
         count: 0,
@@ -88,11 +85,8 @@ export default function (in: Input): Output {
     const read_tag = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: cache.state,
-                statements: declared_tag
-            },
+            ast.context: cache.state,
+            ast.statements: declared_tag,
             extra: guarded.extra
         },
         name: get_tag_property,
@@ -112,10 +106,7 @@ export default function (in: Input): Output {
     const name = invoke({
         state: {
             ...read_tag,
-            ast: {
-                ...read_tag.ast,
-                context: allocator.state
-            }
+            ast.context: allocator.state
         },
         path: [string_name],
         arguments: [
@@ -141,11 +132,8 @@ export default function (in: Input): Output {
     const free = invoke({
         state: {
             ...read_tag,
-            ast: {
-                ...read_tag.ast,
-                context: name_value.state,
-                statements: declared_name
-            }
+            ast.context: name_value.state,
+            ast.statements: declared_name
         },
         path: [
             allocator_name,
@@ -158,25 +146,16 @@ export default function (in: Input): Output {
     const deferred = deferValue({
         state: {
             ...read_tag,
-            ast: {
-                ...read_tag.ast,
-                context: free.state.ast.context,
-                statements: declared_name
-            }
+            ast.context: free.state.ast.context,
+            ast.statements: declared_name
         },
         id: free.id
     })
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: deferred.ast.context,
-                statements: deferred.ast.statements
-            },
-            extra: deferred.extra
-        }
+        tree.ast.context: deferred.ast.context,
+        tree.ast.statements: deferred.ast.statements,
+        tree.extra: deferred.extra
     }
 }

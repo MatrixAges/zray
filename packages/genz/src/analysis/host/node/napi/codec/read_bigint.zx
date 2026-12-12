@@ -89,11 +89,8 @@ export default function (in: Input): Output {
     const checked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: lossless_pointer.state,
-                statements: lossless
-            }
+            ast.context: lossless_pointer.state,
+            ast.statements: lossless
         },
         name: in.scalar == scalar_i64 ? get_bigint_i64 : get_bigint_u64,
         arguments: [
@@ -113,15 +110,9 @@ export default function (in: Input): Output {
     const guarded = guard({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: bad.state,
-                    statements: checked.ast.statements
-                },
-                extra: checked.extra
-            }
+            tree.ast.context: bad.state,
+            tree.ast.statements: checked.ast.statements,
+            tree.extra: checked.extra
         },
         condition: bad.id,
         error: integer_out_of_range
@@ -134,14 +125,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: guarded.tree.ast.context,
-                statements: returned
-            },
-            extra: checked.extra
-        }
+        tree.ast.context: guarded.tree.ast.context,
+        tree.ast.statements: returned,
+        tree.extra: checked.extra
     }
 }

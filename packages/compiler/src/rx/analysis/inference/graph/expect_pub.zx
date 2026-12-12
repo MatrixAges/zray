@@ -167,29 +167,14 @@ export default function (in: Input): Output {
     return {
         state: {
             ...with_known,
-            buf: {
-                ...with_known.buf,
-                assignment_keys: applied.keys,
-                assignment_buckets: applied.buckets
+            buf.assignment_keys: applied.keys,
+            buf.assignment_buckets: applied.buckets,
+            pending.assignments: {
+                left: applied.left,
+                right: applied.right
             },
-            pending: {
-                ...with_known.pending,
-                assignments: {
-                    left: applied.left,
-                    right: applied.right
-                }
-            },
-            meta: {
-                ...with_known.meta,
-                rev: {
-                    ...with_known.meta.rev,
-                    revision: with_known.meta.rev.revision + rows.length
-                },
-                sites: {
-                    ...with_known.meta.sites,
-                    assign_sites: applied.assign_sites
-                }
-            }
+            meta.rev.revision: with_known.meta.rev.revision + rows.length,
+            meta.sites.assign_sites: applied.assign_sites
         }
     }
 }

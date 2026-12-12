@@ -90,11 +90,8 @@ export default function (in: Input): Output {
                             aliases: fw.flat.symbols.aliases,
                             projected: fw.flat.symbols.projected
                         },
-                        context: {
-                            ...fw.flat.context,
-                            names: sync.names,
-                            used: sync.used
-                        }
+                        context.names: sync.names,
+                        context.used: sync.used
                     },
                     stack: fw.stack,
                     rows: fw.rows,
@@ -106,11 +103,8 @@ export default function (in: Input): Output {
                 WalkPause.Binding(_) =>
                     StmtRequest.Walk({
                         ...w.walk,
-                        context: {
-                            ...w.walk.context,
-                            names: sync.names,
-                            used: sync.used
-                        },
+                        context.names: sync.names,
+                        context.used: sync.used,
                         waiting: false,
                         pause: null
                     }),
@@ -125,11 +119,8 @@ export default function (in: Input): Output {
                                     aliases: w.walk.symbols.aliases,
                                     projected: w.walk.symbols.projected
                                 },
-                                context: {
-                                    ...w.walk.context,
-                                    names: sync.names,
-                                    used: sync.used
-                                }
+                                context.names: sync.names,
+                                context.used: sync.used
                             },
                             receipt
                         })

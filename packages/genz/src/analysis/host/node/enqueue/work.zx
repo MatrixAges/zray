@@ -27,10 +27,7 @@ export default function (in: Input): Output {
     const cached = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: env.state
-            }
+            ast.context: env.state
         },
         path: [
             context_name,
@@ -92,11 +89,8 @@ export default function (in: Input): Output {
     const tree = check({
         state: {
             ...cached.state,
-            ast: {
-                ...cached.state.ast,
-                context: output.state,
-                statements: declared
-            }
+            ast.context: output.state,
+            ast.statements: declared
         },
         name: create_async,
         arguments: [

@@ -22,11 +22,8 @@ export default function (in: Input): Output {
 
     const advanced = advance({
         ...in,
-        ast: {
-            ...in.ast,
-            context: head.state,
-            statements: scope.state
-        }
+        ast.context: head.state,
+        ast.statements: scope.state
     })
 
     const started = start(advanced)
@@ -43,10 +40,7 @@ export default function (in: Input): Output {
 
     return {
         ...started,
-        ast: {
-            ...started.ast,
-            statements: loop.state,
-            loops: loop.columns
-        }
+        ast.statements: loop.state,
+        ast.loops: loop.columns
     }
 }

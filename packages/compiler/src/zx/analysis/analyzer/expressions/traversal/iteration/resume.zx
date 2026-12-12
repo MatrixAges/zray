@@ -75,11 +75,8 @@ export default function (in: Input): Output {
             node: entered.body,
             expected: null,
             phase: Phase.StateBlock,
-            frames: {
-                ...work.frames,
-                iterations: iterations,
-                actions: work.frames.actions.push(Action.IterationStep).value
-            }
+            frames.iterations: iterations,
+            frames.actions: work.frames.actions.push(Action.IterationStep).value
         }
     }
 
@@ -98,17 +95,14 @@ export default function (in: Input): Output {
             node: entered.body,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            frames: {
-                ...work.frames,
-                iterations: work.frames.iterations.with(position, {
-                    ...frame,
-                    step_body: body.value,
-                    step_captures: captures,
-                    result_parameter: entered.parameter,
-                    context: entered.context
-                }),
-                actions: work.frames.actions.push(Action.IterationReturn).value
-            }
+            frames.iterations: work.frames.iterations.with(position, {
+                ...frame,
+                step_body: body.value,
+                step_captures: captures,
+                result_parameter: entered.parameter,
+                context: entered.context
+            }),
+            frames.actions: work.frames.actions.push(Action.IterationReturn).value
         }
     }
 
@@ -154,9 +148,6 @@ export default function (in: Input): Output {
         },
         value: result.value,
         phase: Phase.Complete,
-        frames: {
-            ...work.frames,
-            iterations: work.frames.iterations.pop().value
-        }
+        frames.iterations: work.frames.iterations.pop().value
     }
 }

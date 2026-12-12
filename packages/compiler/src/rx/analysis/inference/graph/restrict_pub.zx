@@ -27,19 +27,13 @@ export default function (in: Input): Output {
 
     const updated: State = {
         ...state,
-        buf: {
-            ...state.buf,
-            meta: {
-                ...meta,
-                allowed: next_allowed
-            }
+        buf.meta: {
+            ...meta,
+            allowed: next_allowed
         },
-        meta: {
-            ...state.meta,
-            rev: {
-                ...prev_rev,
-                revision: prev_rev.revision + (outcome.changed ? 1 : 0)
-            }
+        meta.rev: {
+            ...prev_rev,
+            revision: prev_rev.revision + (outcome.changed ? 1 : 0)
         }
     }
 

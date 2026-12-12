@@ -46,17 +46,14 @@ export default function (in: Input): Output {
         if (!folded.folded || !lo_int) {
             return {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: {
-                        ...folded.state,
-                        diagnostic: {
-                            code: "type_mismatch",
-                            message:
-                                "range pattern bounds must be compile-time integer constants",
-                            start: lo_span.start,
-                            end: lo_span.end
-                        }
+                expression.state: {
+                    ...folded.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "range pattern bounds must be compile-time integer constants",
+                        start: lo_span.start,
+                        end: lo_span.end
                     }
                 }
             }
@@ -68,10 +65,7 @@ export default function (in: Input): Output {
         return request({
             body: {
                 ...body,
-                expression: {
-                    ...body.expression,
-                    state: folded.state
-                },
+                expression.state: folded.state,
                 selections: body.selections.with(position, {
                     ...frame,
                     pending_lo: folded.value
@@ -101,17 +95,14 @@ export default function (in: Input): Output {
     if (!folded.folded || !hi_int) {
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: {
-                    ...folded.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message:
-                            "range pattern bounds must be compile-time integer constants",
-                        start: hi_span.start,
-                        end: hi_span.end
-                    }
+            expression.state: {
+                ...folded.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "range pattern bounds must be compile-time integer constants",
+                    start: hi_span.start,
+                    end: hi_span.end
                 }
             }
         }
@@ -128,10 +119,7 @@ export default function (in: Input): Output {
     if (checked.state.diagnostic.message.isNotEmpty) {
         return {
             ...body,
-            expression: {
-                ...body.expression,
-                state: checked.state
-            }
+            expression.state: checked.state
         }
     }
 
@@ -157,10 +145,7 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        expression: {
-            ...body.expression,
-            state: checked.state
-        },
+        expression.state: checked.state,
         blocks,
         selections,
         actions: body.actions.push(Action.Case).value,

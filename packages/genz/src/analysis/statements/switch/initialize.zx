@@ -69,19 +69,13 @@ export default function (in: Input): Output {
         return {
             ...empty,
             outer: row.pick("tags", "offsets"),
-            context: {
-                ...empty.context,
-                valid: row.valid
-            }
+            context.valid: row.valid
         }
     }
 
     return {
         ...empty,
-        context: {
-            ...empty.context,
-            valid: row.valid
-        },
+        context.valid: row.valid,
         branches: {
             ...empty.branches,
             ...row.pick("tags", "offsets")

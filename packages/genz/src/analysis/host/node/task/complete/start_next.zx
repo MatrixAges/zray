@@ -48,21 +48,15 @@ export default function (in: Input): Output {
     const released = releaseCompleted({
         state: {
             ...started.state,
-            ast: {
-                ...started.state.ast,
-                context: output.state,
-                statements: assigned
-            }
+            ast.context: output.state,
+            ast.statements: assigned
         },
         target: Target.Next
     })
 
     const continued_state = {
         ...released,
-        ast: {
-            ...released.ast,
-            statements: continued(released.ast.statements)
-        }
+        ast.statements: continued(released.ast.statements)
     }
 
     const recovered = evaluate(caught({
@@ -75,11 +69,8 @@ export default function (in: Input): Output {
 
     return {
         ...recovered,
-        ast: {
-            ...recovered.ast,
-            statements: result({
-                state: recovered.ast.statements
-            })
-        }
+        ast.statements: result({
+            state: recovered.ast.statements
+        })
     }
 }

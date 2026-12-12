@@ -72,16 +72,13 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: {
-            ...in.state,
-            context: flushed.state,
-            statements: branch({
-                scope: {
-                    ...scope,
-                    state: sent
-                },
-                condition: in.state.symbols.flush
-            })
-        }
+        state.context: flushed.state,
+        state.statements: branch({
+            scope: {
+                ...scope,
+                state: sent
+            },
+            condition: in.state.symbols.flush
+        })
     }
 }

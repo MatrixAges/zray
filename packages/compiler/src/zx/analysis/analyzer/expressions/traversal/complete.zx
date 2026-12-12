@@ -41,10 +41,7 @@ export default function (in: Input): Output {
 
     const work = {
         ...in,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.pop().value
-        }
+        frames.actions: in.frames.actions.pop().value
     }
 
     if (action == Action.ValueReturn) {
@@ -53,13 +50,10 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            scopes: {
-                ...work.scopes,
-                frames: work.scopes.frames.with(position, {
-                    ...frame,
-                    result: work.value
-                })
-            },
+            scopes.frames: work.scopes.frames.with(position, {
+                ...frame,
+                result: work.value
+            }),
             phase: Phase.ScopeNext
         }
     }

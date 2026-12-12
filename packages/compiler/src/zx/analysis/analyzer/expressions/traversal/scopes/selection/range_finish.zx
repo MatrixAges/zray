@@ -83,10 +83,7 @@ export default function (in: Input): Output {
 
             s.state = {
                 ...subj_ref.state,
-                local: {
-                    ...subj_ref.state.local,
-                    expressions: cond.table
-                }
+                local.expressions: cond.table
             }
             s.built = s.built.push(cond.id).value
             s.index += 1
@@ -143,9 +140,6 @@ export default function (in: Input): Output {
         },
         scopes: advanced.scopes,
         phase: Phase.ScopeNext,
-        frames: {
-            ...work.frames,
-            switches: work.frames.switches.pop().value
-        }
+        frames.switches: work.frames.switches.pop().value
     }
 }

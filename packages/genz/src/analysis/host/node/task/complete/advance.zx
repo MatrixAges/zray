@@ -61,16 +61,13 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        ast: {
-            ...in.ast,
-            context: tail.state,
-            statements: branch({
-                scope: {
-                    ...scope,
-                    state: cleared
-                },
-                condition: empty.id
-            })
-        }
+        ast.context: tail.state,
+        ast.statements: branch({
+            scope: {
+                ...scope,
+                state: cleared
+            },
+            condition: empty.id
+        })
     }
 }

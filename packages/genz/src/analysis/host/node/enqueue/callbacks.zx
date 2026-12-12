@@ -111,11 +111,8 @@ export default function (in: Input): Output {
     const checked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state,
-                statements: declared
-            }
+            ast.context: pointer.state,
+            ast.statements: declared
         },
         name: typeof_name,
         arguments: [
@@ -143,10 +140,7 @@ export default function (in: Input): Output {
             ...in,
             tree: {
                 ...checked,
-                ast: {
-                    ...checked.ast,
-                    context: condition.state
-                }
+                ast.context: condition.state
             }
         },
         condition: condition.id,
@@ -173,13 +167,7 @@ export default function (in: Input): Output {
 
     return {
         ...guarded,
-        tree: {
-            ...guarded.tree,
-            ast: {
-                ...guarded.tree.ast,
-                statements: branched
-            }
-        },
+        tree.ast.statements: branched,
         loops: loop.columns
     }
 }

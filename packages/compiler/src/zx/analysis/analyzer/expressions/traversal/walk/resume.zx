@@ -27,14 +27,11 @@ export default function (in: Input): Output {
 
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "walk state cannot be void",
-                        start: span.start,
-                        end: span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "walk state cannot be void",
+                    start: span.start,
+                    end: span.end
                 }
             }
         }
@@ -44,16 +41,13 @@ export default function (in: Input): Output {
             node: frame.node_node,
             expected: null,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                walks: in.frames.walks.with(position, {
-                    ...frame,
-                    stage: WalkStage.Node,
-                    state_expr: in.value,
-                    state_type: type_id
-                }),
-                actions: in.frames.actions.push(Action.Walk).value
-            }
+            frames.walks: in.frames.walks.with(position, {
+                ...frame,
+                stage: WalkStage.Node,
+                state_expr: in.value,
+                state_type: type_id
+            }),
+            frames.actions: in.frames.actions.push(Action.Walk).value
         }
     }
 
@@ -63,14 +57,11 @@ export default function (in: Input): Output {
 
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "walk node cannot be void",
-                        start: span.start,
-                        end: span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "walk node cannot be void",
+                    start: span.start,
+                    end: span.end
                 }
             }
         }
@@ -80,16 +71,13 @@ export default function (in: Input): Output {
             node: frame.context_node,
             expected: null,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                walks: in.frames.walks.with(position, {
-                    ...frame,
-                    stage: WalkStage.Context,
-                    node_expr: in.value,
-                    node_type: type_id
-                }),
-                actions: in.frames.actions.push(Action.Walk).value
-            }
+            frames.walks: in.frames.walks.with(position, {
+                ...frame,
+                stage: WalkStage.Context,
+                node_expr: in.value,
+                node_type: type_id
+            }),
+            frames.actions: in.frames.actions.push(Action.Walk).value
         }
     }
 
@@ -99,14 +87,11 @@ export default function (in: Input): Output {
 
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "walk context cannot be void",
-                        start: span.start,
-                        end: span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "walk context cannot be void",
+                    start: span.start,
+                    end: span.end
                 }
             }
         }
@@ -116,16 +101,13 @@ export default function (in: Input): Output {
             node: frame.local_node,
             expected: null,
             phase: Phase.Evaluate,
-            frames: {
-                ...in.frames,
-                walks: in.frames.walks.with(position, {
-                    ...frame,
-                    stage: WalkStage.Local,
-                    context_expr: in.value,
-                    context_type: type_id
-                }),
-                actions: in.frames.actions.push(Action.Walk).value
-            }
+            frames.walks: in.frames.walks.with(position, {
+                ...frame,
+                stage: WalkStage.Local,
+                context_expr: in.value,
+                context_type: type_id
+            }),
+            frames.actions: in.frames.actions.push(Action.Walk).value
         }
     }
 
@@ -135,29 +117,23 @@ export default function (in: Input): Output {
 
             return {
                 ...in,
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "type_mismatch",
-                        message: "walk local cannot be void",
-                        start: span.start,
-                        end: span.end
-                    }
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "walk local cannot be void",
+                    start: span.start,
+                    end: span.end
                 }
             }
         }
 
         const updated: Work = {
             ...in,
-            frames: {
-                ...in.frames,
-                walks: in.frames.walks.with(position, {
-                    ...frame,
-                    stage: WalkStage.Limit,
-                    local_expr: in.value,
-                    local_type: type_id
-                })
-            }
+            frames.walks: in.frames.walks.with(position, {
+                ...frame,
+                stage: WalkStage.Limit,
+                local_expr: in.value,
+                local_type: type_id
+            })
         }
 
         if (frame.limit_node.isNotNull) {
@@ -166,10 +142,7 @@ export default function (in: Input): Output {
                 node: frame.limit_node,
                 expected: scalar_u64,
                 phase: Phase.Evaluate,
-                frames: {
-                    ...updated.frames,
-                    actions: updated.frames.actions.push(Action.Walk).value
-                }
+                frames.actions: updated.frames.actions.push(Action.Walk).value
             }
         }
 
@@ -184,26 +157,20 @@ export default function (in: Input): Output {
 
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "walk limit must have type u64",
-                    start: span.start,
-                    end: span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "walk limit must have type u64",
+                start: span.start,
+                end: span.end
             }
         }
     }
 
     return startStep({
         ...in,
-        frames: {
-            ...in.frames,
-            walks: in.frames.walks.with(position, {
-                ...frame,
-                limit_expr: in.value
-            })
-        }
+        frames.walks: in.frames.walks.with(position, {
+            ...frame,
+            limit_expr: in.value
+        })
     })
 }

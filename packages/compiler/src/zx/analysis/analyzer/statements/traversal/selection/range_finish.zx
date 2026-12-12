@@ -140,11 +140,8 @@ export default function (in: Input): Output {
 
             s.state = {
                 ...subj_ref.state,
-                local: {
-                    ...subj_ref.state.local,
-                    expressions: cond.table,
-                    control: wrapped.table
-                }
+                local.expressions: cond.table,
+                local.control: wrapped.table
             }
             s.blocks = {
                 ...s.blocks,
@@ -188,15 +185,9 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        expression: {
-            ...in.expression,
-            state: {
-                ...first_ref.state,
-                local: {
-                    ...first_ref.state.local,
-                    expressions: first_cond.table
-                }
-            }
+        expression.state: {
+            ...first_ref.state,
+            local.expressions: first_cond.table
         },
         blocks: {
             ...chain.blocks,

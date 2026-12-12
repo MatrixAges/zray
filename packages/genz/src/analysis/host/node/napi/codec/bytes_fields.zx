@@ -59,14 +59,8 @@ export default function (in: Input): Output {
     const many = manyType({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: byte_type.state,
-                    statements: count_field
-                }
-            }
+            tree.ast.context: byte_type.state,
+            tree.ast.statements: count_field
         },
         value: byte_type.id
     })
@@ -113,13 +107,10 @@ export default function (in: Input): Output {
     return {
         ...in,
         many_pointer: many.state.many_pointer,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...optional_type.state,
-                context: api_type.state,
-                statements: offset_field
-            }
+        tree.ast: {
+            ...optional_type.state,
+            context: api_type.state,
+            statements: offset_field
         }
     }
 }

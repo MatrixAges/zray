@@ -70,22 +70,13 @@ export default function (in: Input): Output {
 
     const after_struct: Input = {
         ...in,
-        context: {
-            ...in.context,
-            expressions: {
-                ...in.context.expressions,
-                tags: struct_node.tags,
-                offsets: struct_node.offsets
-            },
-            valid: in.context.valid && struct_node.valid
-        },
+        context.expressions.tags: struct_node.tags,
+        context.expressions.offsets: struct_node.offsets,
+        context.valid: in.context.valid && struct_node.valid,
         fields: f3,
         declarations: struct_decl.state,
-        extra: {
-            ...in.extra,
-            struct_type_start: in.extra.struct_type_start.push(first_field).value,
-            struct_type_len: in.extra.struct_type_len.push(3).value
-        },
+        extra.struct_type_start: in.extra.struct_type_start.push(first_field).value,
+        extra.struct_type_len: in.extra.struct_type_len.push(3).value,
         valid: in.valid && struct_decl.valid
     }
 

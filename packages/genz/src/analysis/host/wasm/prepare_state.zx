@@ -82,12 +82,9 @@ export default function (in: Input): Output {
     const initialize = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: state_target.state,
-                statements: state_assigned,
-                fields: initial_state_field_0
-            },
+            ast.context: state_target.state,
+            ast.statements: state_assigned,
+            ast.fields: initial_state_field_0,
             extra: in.tree.extra
         },
         path: [
@@ -101,16 +98,10 @@ export default function (in: Input): Output {
     const initialized = prepareFailure({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: initialize.state.ast.context,
-                    statements: state_assigned,
-                    fields: initial_state_field_0
-                },
-                extra: in.tree.extra
-            }
+            tree.ast.context: initialize.state.ast.context,
+            tree.ast.statements: state_assigned,
+            tree.ast.fields: initial_state_field_0,
+            tree.extra: in.tree.extra
         },
         value: initialize.id
     })
@@ -143,11 +134,8 @@ export default function (in: Input): Output {
     const request = invoke({
         state: {
             ...initialized.state.tree,
-            ast: {
-                ...initialized.state.tree.ast,
-                context: yes.state,
-                statements: initialization_guard
-            },
+            ast.context: yes.state,
+            ast.statements: initialization_guard,
             extra: initialized.state.tree.extra
         },
         path: [
@@ -171,14 +159,8 @@ export default function (in: Input): Output {
 
     return {
         ...initialized.state,
-        tree: {
-            ...initialized.state.tree,
-            ast: {
-                ...initialized.state.tree.ast,
-                context: request_target.state,
-                statements: request_prepared
-            },
-            extra: initialized.state.tree.extra
-        }
+        tree.ast.context: request_target.state,
+        tree.ast.statements: request_prepared,
+        tree.extra: initialized.state.tree.extra
     }
 }

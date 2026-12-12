@@ -28,30 +28,21 @@ export default function (in: Input): Output {
     return {
         state: {
             ...state,
-            buf: {
-                ...state.buf,
-                core: {
-                    parents: core.parents.push(id).value,
-                    kinds,
-                    arguments: core.arguments.push(spec.argument).value,
-                    members: core.members.push(spec.members).value,
-                    fields: core.fields.push(spec.field_storage).value
-                },
-                meta: {
-                    allowed: meta.allowed.push(spec.allowed).value,
-                    fallback: meta.fallback.push(spec.fallback).value,
-                    readiness_keys: meta.readiness_keys.push(no_u32).value,
-                    ranks: meta.ranks.push(0).value,
-                    readiness_producers: meta.readiness_producers.push(false).value
-                }
+            buf.core: {
+                parents: core.parents.push(id).value,
+                kinds,
+                arguments: core.arguments.push(spec.argument).value,
+                members: core.members.push(spec.members).value,
+                fields: core.fields.push(spec.field_storage).value
             },
-            meta: {
-                ...state.meta,
-                sites: {
-                    ...state.meta.sites,
-                    node_sites: state.meta.sites.node_sites.push(origin).value
-                }
-            }
+            buf.meta: {
+                allowed: meta.allowed.push(spec.allowed).value,
+                fallback: meta.fallback.push(spec.fallback).value,
+                readiness_keys: meta.readiness_keys.push(no_u32).value,
+                ranks: meta.ranks.push(0).value,
+                readiness_producers: meta.readiness_producers.push(false).value
+            },
+            meta.sites.node_sites: state.meta.sites.node_sites.push(origin).value
         },
         id
     }

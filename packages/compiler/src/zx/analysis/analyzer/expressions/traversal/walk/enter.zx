@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     if (parsed.diagnostic.message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: parsed.diagnostic
-            }
+            state.diagnostic: parsed.diagnostic
         }
     }
 
@@ -83,10 +80,7 @@ export default function (in: Input): Output {
         node: parsed.state_node,
         expected: expected_state,
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            walks: in.frames.walks.push(frame).value,
-            actions: in.frames.actions.push(Action.Walk).value
-        }
+        frames.walks: in.frames.walks.push(frame).value,
+        frames.actions: in.frames.actions.push(Action.Walk).value
     }
 }

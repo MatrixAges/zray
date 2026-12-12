@@ -63,24 +63,18 @@ export default function (in: Input): Output {
     if (f.depth >= max_depth) {
         return {
             ...vm,
-            state: {
-                ...vm.state,
-                failed: true,
-                contract_error: false,
-                message: depth_message
-            }
+            state.failed: true,
+            state.contract_error: false,
+            state.message: depth_message
         }
     }
 
     if (vm.state.steps >= max_steps) {
         return {
             ...vm,
-            state: {
-                ...vm.state,
-                failed: true,
-                contract_error: false,
-                message: step_limit_message
-            }
+            state.failed: true,
+            state.contract_error: false,
+            state.message: step_limit_message
         }
     }
 

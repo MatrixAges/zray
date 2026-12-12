@@ -13,20 +13,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        context: {
-            ...in.context,
-            statements: {
-                ...in.context.statements,
-                tags: value.tags,
-                offsets: value.offsets
-            },
-            valid: in.context.valid && value.valid
-        },
-        extra: {
-            ...in.extra,
-            scope_start:
-                in.extra.scope_start.push(in.source.bases.statement_base).value,
-            scope_len: in.extra.scope_len.push(in.inner_count).value
-        }
+        context.statements.tags: value.tags,
+        context.statements.offsets: value.offsets,
+        context.valid: in.context.valid && value.valid,
+        extra.scope_start:
+            in.extra.scope_start.push(in.source.bases.statement_base).value,
+        extra.scope_len: in.extra.scope_len.push(in.inner_count).value
     }
 }

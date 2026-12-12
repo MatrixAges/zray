@@ -36,14 +36,11 @@ export default function (in: Input): Output {
 
             return {
                 ...next,
-                bindings: {
-                    ...next.bindings,
-                    types: copy(bindings.types).with(position, type_id),
-                    names: empty_names.concat(bindings.names).value.with(
-                        position,
-                        source.names[index]
-                    )
-                }
+                bindings.types: copy(bindings.types).with(position, type_id),
+                bindings.names: empty_names.concat(bindings.names).value.with(
+                    position,
+                    source.names[index]
+                )
             }
         }
     }

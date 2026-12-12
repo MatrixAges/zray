@@ -14,14 +14,11 @@ export default function (in: Input): Output {
     if (frame.value_block && frame.result.isNull) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "return_path",
-                    message: "callback blocks require a final return value",
-                    start: in.source.blocks.blocks[frame.source_block].span.start,
-                    end: in.source.blocks.blocks[frame.source_block].span.end
-                }
+            state.diagnostic: {
+                code: "return_path",
+                message: "callback blocks require a final return value",
+                start: in.source.blocks.blocks[frame.source_block].span.start,
+                end: in.source.blocks.blocks[frame.source_block].span.end
             }
         }
     }
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         scopes: result.scopes,
-        state: {
-            ...in.state,
-            local: result.local
-        },
+        state.local: result.local,
         value: result.value,
         phase: Phase.Complete
     }

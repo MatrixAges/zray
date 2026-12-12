@@ -74,11 +74,8 @@ export default function (in: Input): Output {
     const written = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: address.state,
-                statements: declared
-            }
+            ast.context: address.state,
+            ast.statements: declared
         },
         name: create_string,
         arguments: [
@@ -91,14 +88,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: written.ast.context,
-                statements: written.ast.statements
-            },
-            extra: written.extra
-        }
+        tree.ast.context: written.ast.context,
+        tree.ast.statements: written.ast.statements,
+        tree.extra: written.extra
     }
 }

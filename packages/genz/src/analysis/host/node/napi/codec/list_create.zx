@@ -35,10 +35,7 @@ export default function (in: Input): Output {
     const created = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: pointer.state
-            }
+            ast.context: pointer.state
         },
         name: create_array,
         arguments: [
@@ -50,14 +47,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: created.ast.context,
-                statements: created.ast.statements
-            },
-            extra: created.extra
-        }
+        tree.ast.context: created.ast.context,
+        tree.ast.statements: created.ast.statements,
+        tree.extra: created.extra
     }
 }

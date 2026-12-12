@@ -182,15 +182,12 @@ export default function (in: Input): Output {
             current.state = {
                 ...current.state,
                 members,
-                declarations: {
-                    ...current.state.declarations,
-                    tags: current.state.declarations.tags.push(D.Field).value,
-                    offsets: current.state.declarations.offsets.push(
-                        integers.narrow(
-                            current.index
-                        )
-                    ).value
-                }
+                declarations.tags: current.state.declarations.tags.push(D.Field).value,
+                declarations.offsets: current.state.declarations.offsets.push(
+                    integers.narrow(
+                        current.index
+                    )
+                ).value
             }
             current.index += 1
         },

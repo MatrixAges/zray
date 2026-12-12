@@ -67,17 +67,11 @@ export default function (in: Input): Output {
     return consume({
         state: {
             ...in,
-            tree: {
-                ...in.tree,
-                names,
-                extra_data: flushed.extra_data
-            },
+            tree.names: names,
+            tree.extra_data: flushed.extra_data,
             frames: in.frames.pop().value,
             frame: next,
-            control: {
-                ...in.control,
-                scratch
-            }
+            control.scratch: scratch
         },
         phase: match parent.kind {
             FrameKind.Pattern => Phase.PatternSeparator,

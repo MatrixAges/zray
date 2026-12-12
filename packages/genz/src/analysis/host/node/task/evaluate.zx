@@ -5,13 +5,10 @@ import type { Node as Input, State as Output } from "../../tree/model"
 export default function (in: Input): Output {
     return {
         ...in.state,
-        ast: {
-            ...in.state.ast,
-            statements: evaluate({
-                state: in.state.ast.statements,
-                value: in.id,
-                discard: false
-            })
-        }
+        ast.statements: evaluate({
+            state: in.state.ast.statements,
+            value: in.id,
+            discard: false
+        })
     }
 }

@@ -13,14 +13,11 @@ export default function (in: Input): Output {
     if (node.count != 1) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "copy expects exactly one argument",
-                    start: node.span.start,
-                    end: node.span.end
-                }
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "copy expects exactly one argument",
+                start: node.span.start,
+                end: node.span.end
             }
         }
     }
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
         ...in,
         node: args[0],
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.Copy).value,
-            singles: in.frames.singles.push(in.node).value
-        }
+        frames.actions: in.frames.actions.push(Action.Copy).value,
+        frames.singles: in.frames.singles.push(in.node).value
     }
 }

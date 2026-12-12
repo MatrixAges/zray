@@ -75,19 +75,13 @@ export default function (in: Input): Output {
     return {
         ...{
             ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: value.state,
-                    statements: {
-                        ...body.state,
-                        root_tags: outer.parent_tags,
-                        root_offsets: outer.parent_offsets
-                    }
-                },
-                extra: in.tree.extra
+            tree.ast.context: value.state,
+            tree.ast.statements: {
+                ...body.state,
+                root_tags: outer.parent_tags,
+                root_offsets: outer.parent_offsets
             },
+            tree.extra: in.tree.extra,
             breaks: exited.columns
         },
         empty_input: value.id

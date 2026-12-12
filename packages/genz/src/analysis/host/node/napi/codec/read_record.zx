@@ -29,10 +29,7 @@ export default function (in: Input): Output {
     const guarded = recordGuard({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value.state
-            }
+            ast.context: value.state
         },
         tuple,
         count,
@@ -42,15 +39,9 @@ export default function (in: Input): Output {
 
     const layout_type = layout({
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: guarded.ast.context,
-                statements: guarded.ast.statements
-            },
-            extra: guarded.extra
-        }
+        tree.ast.context: guarded.ast.context,
+        tree.ast.statements: guarded.ast.statements,
+        tree.extra: guarded.extra
     })
 
     const initial = undefinedValue(layout_type.context)
@@ -65,14 +56,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: initial.state,
-                statements: declared
-            },
-            extra: guarded.extra
-        }
+        tree.ast.context: initial.state,
+        tree.ast.statements: declared,
+        tree.extra: guarded.extra
     }
 }

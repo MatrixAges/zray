@@ -21,10 +21,7 @@ export default function (in: Input): Output {
             ...in.state,
             tree: {
                 ...tree,
-                ast: {
-                    ...tree.ast,
-                    valid: false
-                }
+                ast.valid: false
             }
         }
     }
@@ -34,27 +31,22 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        declarations: {
-            ...in.state.declarations,
-            variable_name,
-            variable_type_expr:
-                in.state.declarations.variable_type_expr.push(in.type_expr).value,
-            variable_value: in.state.declarations.variable_value.push(in.value).value,
-            variable_exported: in.state.declarations.variable_exported.push(
-                false
-            ).value
-        },
+        declarations.variable_name: variable_name,
+        declarations.variable_type_expr:
+            in.state.declarations.variable_type_expr.push(in.type_expr).value,
+        declarations.variable_value:
+            in.state.declarations.variable_value.push(in.value).value,
+        declarations.variable_exported: in.state.declarations.variable_exported.push(
+            false
+        ).value,
         tree: {
             ...tree,
-            ast: {
-                ...tree.ast,
-                declarations: {
-                    ...table,
-                    tags: table.tags.push(DeclarationsKind.Variable).value,
-                    offsets: table.offsets.push(name_off).value
-                },
-                valid: tree.ast.valid && valid
-            }
+            ast.declarations: {
+                ...table,
+                tags: table.tags.push(DeclarationsKind.Variable).value,
+                offsets: table.offsets.push(name_off).value
+            },
+            ast.valid: tree.ast.valid && valid
         }
     }
 }

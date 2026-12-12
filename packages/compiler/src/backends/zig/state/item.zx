@@ -18,12 +18,9 @@ export default function (in: Input): Output {
     if (module_name.isNull) {
         return {
             ...in.state,
-            result: {
-                ...in.state.result,
-                status: match initial.status {
-                    Initializer.Missing => Status.MissingInitializer,
-                    _ => Status.InvalidInitializer
-                }
+            result.status: match initial.status {
+                Initializer.Missing => Status.MissingInitializer,
+                _ => Status.InvalidInitializer
             }
         }
     }
@@ -35,9 +32,6 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        result: {
-            ...in.state.result,
-            imports: in.state.result.imports.push(path).value
-        }
+        result.imports: in.state.result.imports.push(path).value
     }
 }

@@ -51,15 +51,9 @@ export default function (in: Input): Output {
         id: result.id,
         state: {
             ...state,
-            context: {
-                ...state.context,
-                expressions: {
-                    ...state.context.expressions,
-                    tags: result.tags,
-                    offsets: result.offsets
-                },
-                valid: state.context.valid && result.valid && supported
-            },
+            context.expressions.tags: result.tags,
+            context.expressions.offsets: result.offsets,
+            context.valid: state.context.valid && result.valid && supported,
             extra
         }
     }

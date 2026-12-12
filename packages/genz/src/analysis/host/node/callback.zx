@@ -40,10 +40,7 @@ export default function (in: Input): Output {
     const called = invoke({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: info.state
-            }
+            ast.context: info.state
         },
         path: [in.target],
         arguments: [
@@ -61,10 +58,7 @@ export default function (in: Input): Output {
     const failure = invoke({
         state: {
             ...called.state,
-            ast: {
-                ...called.state.ast,
-                context: error.state
-            }
+            ast.context: error.state
         },
         path: [
             napi_name,
@@ -87,10 +81,7 @@ export default function (in: Input): Output {
     const handled = caught({
         state: {
             ...failure.state,
-            ast: {
-                ...failure.state.ast,
-                statements: body
-            }
+            ast.statements: body
         },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
@@ -136,11 +127,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...handled.state,
-            ast: {
-                ...handled.state.ast,
-                context: convention.state,
-                statements: returned
-            }
+            ast.context: convention.state,
+            ast.statements: returned
         },
         name: in.name,
         parameters: [

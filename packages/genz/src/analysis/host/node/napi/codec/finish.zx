@@ -117,11 +117,8 @@ export default function (in: Input): Output {
     const result = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: target.state,
-                statements: body.state
-            }
+            ast.context: target.state,
+            ast.statements: body.state
         },
         payload: in.source.reading ? target.id : value.id,
         inferred: false
@@ -178,12 +175,9 @@ export default function (in: Input): Output {
         ...in,
         tree: {
             ...result.state,
-            ast: {
-                ...result.state.ast,
-                fields,
-                declarations: declared.state,
-                valid
-            }
+            ast.fields: fields,
+            ast.declarations: declared.state,
+            ast.valid: valid
         }
     }
 }

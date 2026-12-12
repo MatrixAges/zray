@@ -104,20 +104,14 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: unsupported_error.state,
-                statements: {
-                    ...capability_scope_body.state,
-                    root_tags: outer.parent_tags,
-                    root_offsets: outer.parent_offsets
-                },
-                declarations: capability_scope_declarations
-            },
-            extra: in.tree.extra
+        tree.ast.context: unsupported_error.state,
+        tree.ast.statements: {
+            ...capability_scope_body.state,
+            root_tags: outer.parent_tags,
+            root_offsets: outer.parent_offsets
         },
+        tree.ast.declarations: capability_scope_declarations,
+        tree.extra: in.tree.extra,
         declarations: capability_scope_extra
     }
 }

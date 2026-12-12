@@ -23,14 +23,8 @@ export default function (in: Input): Output {
         constants,
         finished: value.isNull,
         pending_constant: false,
-        declarations: {
-            ...stage.declarations,
-            control: {
-                ...stage.declarations.control,
-                phase: value.isNotNull ? Phase.Start : Phase.Done,
-                index: parsed.index,
-                diagnostic: parsed.diagnostic
-            }
-        }
+        declarations.control.phase: value.isNotNull ? Phase.Start : Phase.Done,
+        declarations.control.index: parsed.index,
+        declarations.control.diagnostic: parsed.diagnostic
     }
 }

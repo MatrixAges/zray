@@ -19,10 +19,7 @@ export default function (in: Input): Output {
     if (prepared.diagnostic.message.isNotEmpty) {
         return {
             ...in,
-            state: {
-                ...in.state,
-                diagnostic: prepared.diagnostic
-            }
+            state.diagnostic: prepared.diagnostic
         }
     }
 
@@ -71,10 +68,7 @@ export default function (in: Input): Output {
             })
         },
         phase: Phase.Evaluate,
-        frames: {
-            ...in.frames,
-            iterations: in.frames.iterations.push(frame).value,
-            actions: in.frames.actions.push(Action.IterationInitial).value
-        }
+        frames.iterations: in.frames.iterations.push(frame).value,
+        frames.actions: in.frames.actions.push(Action.IterationInitial).value
     }
 }

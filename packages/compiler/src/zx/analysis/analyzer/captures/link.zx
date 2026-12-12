@@ -20,15 +20,11 @@ export default function (in: Input): Output {
 
     return {
         ...in.captures,
-        frames: {
-            ...in.captures.frames,
-            first:
-                match {
-                    previous.isNull => in.captures.frames.first.with(frame, link),
-                    _ => in.captures.frames.first
-                },
-            last: in.captures.frames.last.with(frame, link)
+        frames.first: match {
+            previous.isNull => in.captures.frames.first.with(frame, link),
+            _ => in.captures.frames.first
         },
+        frames.last: in.captures.frames.last.with(frame, link),
         bindings: {
             sources,
             targets: in.captures.bindings.targets.push(in.target).value,

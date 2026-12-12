@@ -59,11 +59,8 @@ export default function (in: Input): Output {
         state: {
             ...state,
             stack: state.stack.pop().value,
-            tables: {
-                ...state.tables,
-                symbols: symbol.table,
-                expressions: reference.table
-            }
+            tables.symbols: symbol.table,
+            tables.expressions: reference.table
         },
         id: reference.id
     })
@@ -110,10 +107,7 @@ export default function (in: Input): Output {
                 const counted = cost({
                     state: {
                         ...current.state,
-                        tables: {
-                            ...current.state.tables,
-                            expressions: field.table
-                        }
+                        tables.expressions: field.table
                     },
                     id: field.id
                 })

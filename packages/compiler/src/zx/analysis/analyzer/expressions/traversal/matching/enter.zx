@@ -48,10 +48,7 @@ export default function (in: Input): Output {
 
     const work = {
         ...in,
-        frames: {
-            ...in.frames,
-            selections: in.frames.selections.push(frame).value
-        }
+        frames.selections: in.frames.selections.push(frame).value
     }
 
     if (node.first.isZero) {
@@ -63,9 +60,6 @@ export default function (in: Input): Output {
         node: node.first - 1,
         expected: null,
         phase: Phase.Evaluate,
-        frames: {
-            ...work.frames,
-            actions: work.frames.actions.push(Action.MatchSubject).value
-        }
+        frames.actions: work.frames.actions.push(Action.MatchSubject).value
     }
 }

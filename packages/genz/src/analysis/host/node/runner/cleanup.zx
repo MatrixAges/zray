@@ -31,10 +31,7 @@ export default function (in: Input): Output {
     const hooked = check({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: context.state
-            }
+            ast.context: context.state
         },
         name: add_cleanup,
         arguments: [
@@ -65,14 +62,8 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        tree: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: yes.state,
-                statements: assigned
-            },
-            extra: hooked.extra
-        }
+        tree.ast.context: yes.state,
+        tree.ast.statements: assigned,
+        tree.extra: hooked.extra
     }
 }

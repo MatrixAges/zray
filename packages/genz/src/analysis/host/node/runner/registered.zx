@@ -39,11 +39,8 @@ export default function (in: Input): Output {
     const returned_type = errorUnion({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: value_type_node.state,
-                statements: returned
-            }
+            ast.context: value_type_node.state,
+            ast.statements: returned
         },
         payload: value_type_node.id,
         inferred: true
@@ -52,11 +49,8 @@ export default function (in: Input): Output {
     const tree = method({
         state: {
             ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: returned_type.state.ast.context,
-                statements: returned
-            },
+            ast.context: returned_type.state.ast.context,
+            ast.statements: returned,
             extra: returned_type.state.extra
         },
         name: register_name,

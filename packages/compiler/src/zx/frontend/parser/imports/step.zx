@@ -28,19 +28,13 @@ export default function (in: Input): Output {
 
         return {
             ...in.state,
-            control: {
-                ...in.state.control,
-                index: index
-            }
+            control.index: index
         }
     }
 
     const state = {
         ...in.state,
-        control: {
-            ...in.state.control,
-            token: in.token
-        }
+        control.token: in.token
     }
 
     const phase = state.control.phase
@@ -72,11 +66,8 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                type_only: true,
-                index
-            }
+            control.type_only: true,
+            control.index: index
         }
     }
 
@@ -89,13 +80,10 @@ export default function (in: Input): Output {
     if (condition_2) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                named: true,
-                wildcard: true,
-                phase: Phase.From,
-                index
-            }
+            control.named: true,
+            control.wildcard: true,
+            control.phase: Phase.From,
+            control.index: index
         }
     }
 
@@ -108,12 +96,9 @@ export default function (in: Input): Output {
     if (condition_3) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                aliased: true,
-                phase: Phase.Alias,
-                index
-            }
+            control.aliased: true,
+            control.phase: Phase.Alias,
+            control.index: index
         }
     }
 
@@ -139,12 +124,9 @@ export default function (in: Input): Output {
     if (phase == Phase.Binding && symbol == Symbol.OpenBrace) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                named: true,
-                phase: Phase.Name,
-                index
-            }
+            control.named: true,
+            control.phase: Phase.Name,
+            control.index: index
         }
     }
 
@@ -157,11 +139,8 @@ export default function (in: Input): Output {
     if (condition_6) {
         return {
             ...state,
-            control: {
-                ...state.control,
-                phase: Phase.From,
-                index
-            }
+            control.phase: Phase.From,
+            control.index: index
         }
     }
 
@@ -180,11 +159,8 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            control: {
-                ...state.control,
-                phase: Phase.Name,
-                index
-            }
+            control.phase: Phase.Name,
+            control.index: index
         }
     }
 
@@ -199,11 +175,8 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            control: {
-                ...state.control,
-                phase: Phase.Path,
-                index
-            }
+            control.phase: Phase.Path,
+            control.index: index
         }
     }
 
@@ -217,11 +190,8 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        control: {
-            ...state.control,
-            phase: Phase.End,
-            path: span,
-            index
-        }
+        control.phase: Phase.End,
+        control.path: span,
+        control.index: index
     }
 }

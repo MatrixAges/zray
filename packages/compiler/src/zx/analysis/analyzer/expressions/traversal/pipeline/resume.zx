@@ -41,20 +41,14 @@ export default function (in: Input): Output {
             value_type ==
                 scalar_bool => {
                     ...binding.state,
-                    local: {
-                        ...binding.state.local,
-                        refinement: {
-                            ...binding.state.local.refinement,
-                            facts: bindPredicate({
-                                facts: binding.state.local.refinement.facts,
-                                expressions: binding.state.local.expressions,
-                                value: work.value,
-                                count: 1,
-                                err: binding.symbol,
-                                result: null
-                            })
-                        }
-                    }
+                    local.refinement.facts: bindPredicate({
+                        facts: binding.state.local.refinement.facts,
+                        expressions: binding.state.local.expressions,
+                        value: work.value,
+                        count: 1,
+                        err: binding.symbol,
+                        result: null
+                    })
                 },
             _ => binding.state
         }
@@ -65,19 +59,13 @@ export default function (in: Input): Output {
             node: node.second,
             expected: frame.expected,
             phase: Phase.Evaluate,
-            context: {
-                ...work.context,
-                pipelines: work.context.pipelines.with(index, {
-                    ...frame,
-                    input: work.value,
-                    symbol: binding.symbol,
-                    active: true
-                })
-            },
-            frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.PipelineStage).value
-            }
+            context.pipelines: work.context.pipelines.with(index, {
+                ...frame,
+                input: work.value,
+                symbol: binding.symbol,
+                active: true
+            }),
+            frames.actions: work.frames.actions.push(Action.PipelineStage).value
         }
     }
 
@@ -110,18 +98,9 @@ export default function (in: Input): Output {
 
     return {
         ...work,
-        state: {
-            ...work.state,
-            local: {
-                ...work.state.local,
-                expressions: result.table
-            }
-        },
+        state.local.expressions: result.table,
         value: result.id,
         phase: Phase.Complete,
-        context: {
-            ...work.context,
-            pipelines: work.context.pipelines.pop().value
-        }
+        context.pipelines: work.context.pipelines.pop().value
     }
 }

@@ -30,14 +30,11 @@ export default function (in: Input): Output {
     if (in.action == Action.Setter) {
         return {
             ...body,
-            blocks: {
-                ...body.blocks,
-                pending: setter({
-                    table: body.blocks.pending,
-                    slot: body.slot,
-                    value
-                })
-            }
+            blocks.pending: setter({
+                table: body.blocks.pending,
+                slot: body.slot,
+                value
+            })
         }
     }
 
@@ -75,10 +72,7 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        expression: {
-            ...body.expression,
-            state: completed.state
-        },
+        expression.state: completed.state,
         blocks: completed.blocks
     }
 }
