@@ -1,8 +1,7 @@
-import { Kind } from "../../control/model"
-import finish from "./finish"
+import integers from "std:integer"
+
+import { Kind, Publish } from "../../control/model"
 import { Action, Region } from "./model"
-import openCase from "./open_case"
-import openTask from "./open_task"
 
 import type { Input, Output } from "./model"
 
@@ -39,5 +38,60 @@ export default function (in: Input): Output {
             first: steps.firsts[step],
             count: steps.counts[step]
         }
+    }
+}
+
+function finish(req: Input): Output {
+    if (req.region == Region.Selection) {
+        return {
+            action: Action.CloseSelection,
+            next: req.position,
+            count: req.shape.steps.counts[req.scope_step],
+            exhaustive: req.shape.steps.exhaustive[req.scope_step]
+        }
+    }
+
+    if (req.region == Region.Task) {
+        const action = match req.shape.steps.outputs[req.scope_step] {
+            Publish.None => Action.CloseTask,
+            Publish.Evaluate => Action.EvaluateTask,
+            _ => Action.BindTask
+        }
+
+        return {
+            action,
+            next: req.position
+        }
+    }
+
+    return {
+        action: req.region == Region.Root ? Action.Done : Action.CloseCase,
+        next: req.position
+    }
+}
+
+function openCase(req: Input): Output {
+    const unit = req.shape.cases[req.position]
+    const row: u64 = unit
+    const offset = integers.narrow(req.position) - req.shape.steps.firsts[req.scope_step]
+
+    return {
+        action: Action.OpenCase,
+        next: req.position + 1,
+        first: req.shape.units.firsts[row],
+        count: req.shape.units.counts[row],
+        unit,
+        target: req.case_first + offset
+    }
+}
+
+function openTask(req: Input): Output {
+    const unit: u64 = req.shape.steps.firsts[req.position]
+
+    return {
+        action: Action.OpenTask,
+        next: req.position + 1,
+        first: req.shape.units.firsts[unit],
+        count: req.shape.units.counts[unit]
     }
 }

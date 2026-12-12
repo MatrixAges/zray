@@ -2,9 +2,9 @@ import { constants_lane } from "../../control/const"
 import applyEffect from "../../control/write/apply_table"
 import blockCells from "../../control/write/block_cells"
 import { Action } from "./model"
-import updateSaved from "./update_saved"
 
 import type { Actual as BaseFunctions } from "../../functions/model"
+import type { Scope } from "./model"
 import type { HostWriteEffect, LoopState, Scan, Step } from "./workflow"
 
 export type Input = [Scan, BaseFunctions, Step]
@@ -77,11 +77,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const next_saved = updateSaved({
-        saved,
-        scope,
-        closing
-    })
+    const next_saved = updateSaved(saved, scope, closing)
 
     const appended = bindings.isNull ? 0 : bindings.length
     const published = binding.isNull ? 0 : 1
@@ -178,5 +174,15 @@ export default function (in: Input): Output {
                 write
             }
         }
+    }
+}
+
+function updateSaved(saved: Scope[], scope: Scope?, closing: bool): Scope[] {
+    if (scope.isNotNull) {
+        return saved.push(scope).value
+    } else if (closing) {
+        return saved.pop().value
+    } else {
+        return saved
     }
 }

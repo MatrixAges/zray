@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import endUnit from "./end_unit"
+import { lane_count, tag_lane } from "../../control/const"
 import { Action } from "./model"
 
 import type { Units } from "../../control/model"
@@ -30,11 +30,7 @@ export default function (in: Input): Output {
     }
 
     const count = match event.action {
-        Action.CloseCase => endUnit({
-            units: in.units,
-            layout: in.layout,
-            unit: frame.block
-        }),
+        Action.CloseCase => endUnit(in.units, in.layout, frame.block),
         _ => event.count.orZero
     }
 
@@ -45,4 +41,15 @@ export default function (in: Input): Output {
         count,
         exhaustive: event.exhaustive.orFalse
     }
+}
+
+function endUnit(units: Units, layout: u32[], unit: u32): u32 {
+    const unit_u64: u64 = unit
+    const successor = unit_u64 + 1
+
+    if (units.blocks[successor]) {
+        return integers.narrow(successor)
+    }
+
+    return layout[successor * lane_count + tag_lane]
 }

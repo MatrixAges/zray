@@ -1,13 +1,18 @@
 import integers from "std:integer"
 
-import callEnd from "./call_end"
-import enter from "./enter"
-import initial from "./initial"
+import { cases_lane, lane_count } from "../../control/const"
+import { Kind } from "../../control/model"
 import { Action, Region } from "./model"
 import record from "./record"
 import step from "./step"
 
-import type { Config as Input, Event, Frame } from "./model"
+import type {
+    Config as Input,
+    Event,
+    Frame,
+    Input as StepInput,
+    Output as StepOutput
+} from "./model"
 
 export type Output = Event[]
 
@@ -109,4 +114,68 @@ export default function (in: Input): Output {
         },
         return: state => state.events
     })
+}
+
+function initial(cfg: Input): Frame {
+    const root = cfg.shape.units.firsts.length - 1
+    const first: u64 = cfg.shape.units.firsts[root]
+
+    return {
+        region: Region.Root,
+        block: integers.narrow(root),
+        position: first,
+        end: first + cfg.shape.units.counts[root],
+        step: 0,
+        target: 0,
+        cases: cfg.layout[root * lane_count + cases_lane]
+    }
+}
+
+function callEnd(req: StepInput): u64 {
+    if (req.region == Region.Selection) {
+        return req.position
+    }
+
+    const kinds = req.shape.steps.kinds
+
+    return loop(req.position, {
+        while: row => row < req.end && kinds[row] == Kind.Call,
+        next: row => {
+            row += 1
+        },
+        return: row => row
+    })
+}
+
+function enter(req: {
+    parent: Frame,
+    event: StepOutput,
+    position: u64,
+    layout: u32[]
+}): Frame {
+    const event = req.event
+    const parent = req.parent
+
+    const region = match event.action {
+        Action.OpenTask => Region.Task,
+        Action.OpenSelection => Region.Selection,
+        _ => Region.Case
+    }
+
+    const block = event.unit ?? parent.block
+    const block_u64: u64 = block
+    const position: u64 = event.first.orZero
+
+    return {
+        region,
+        block,
+        position,
+        end: position + (event.count.orZero),
+        step: req.position,
+        target: event.target.orZero,
+        cases: match region {
+            Region.Case => req.layout[block_u64 * lane_count + cases_lane],
+            _ => parent.cases
+        }
+    }
 }
