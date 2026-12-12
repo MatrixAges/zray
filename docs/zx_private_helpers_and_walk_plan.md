@@ -232,4 +232,4 @@ flowchart LR
 - [x] Tier 2 三阶段逐比特不动点通过，新 `stage0` 晋升。
 - [x] A-2：私有函数试点目录吸收完成（基于入度 = 1 候选），指标无回退。
 - [x] B-2：`walk` 试点状态机目录端到端迁移完成，原帧栈、枚举和文件物理删除，指标无回退。
-- [ ] 扩面：主要状态机目录（§1 表格）逐个迁移完成；§4 文档全部同步。
+- [x] 扩面：可迁移的纯 ZX 树/文档/控制流状态机目录已端到端迁移完成（`zx/ir/canonical/scopes`、`rx/syntax/document`、`genz/analysis/statements/traversal`、`rx/analysis/program/statements/traversal`；§1 其余 4 目录按性质评估保留显式平栈或 RX 协程编排：`zx/frontend/parser/body` 与 `parser/expressions` 双向互让协程、`analyzer/statements/traversal` 与 `analyzer/expressions/traversal` 每步让渡给 RX 编排、`genz/printer` 与 `genz/uniqueness/order` 为热路径逆序扁平工作队列）；§4 全部 5 份规范与 skills 文档已同步。

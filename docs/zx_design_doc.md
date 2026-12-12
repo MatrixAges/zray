@@ -86,6 +86,11 @@ export default function (in: Input): Output {
     currency: in.price.currency,
   };
 }
+
+// 5. 可选：文件内私有纯函数（位于默认导出之后，不导出、无递归）
+function computeRate(is_vip: bool): u64 {
+  return is_vip ? 80 : 100;
+}
 ```
 
 硬性规则：
