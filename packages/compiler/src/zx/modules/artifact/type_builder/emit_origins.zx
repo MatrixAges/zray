@@ -23,96 +23,102 @@ export default function (in: Input): Output {
     const empty_u8: u8[] = []
     const empty_str: string[] = []
 
-    const order = loop({
-        items: empty_u32,
-        index: 0
-    }, {
-        while: it => it.index < scalars,
-        next: it => {
-            it.items = it.items.push(integers.narrow(it.index)).value
-            it.index += 1
-        },
-        return: it => it.items
-    })
+    const ctx = {
+        source,
+        origin_index,
+        type_map
+    }
 
-    const order_ext = loop({
-        items: order,
-        index: 0
-    }, {
-        while: it => it.index < ext_types.length,
-        next: it => {
-            it.items = it.items.push(ext_types[it.index]).value
-            it.index += 1
-        },
-        return: it => it.items
-    })
-
-    const full_order = loop({
-        items: order_ext,
-        index: type_start
-    }, {
-        while: it => it.index < type_end,
-        next: it => {
-            it.items = it.items.push(integers.narrow(it.index)).value
-            it.index += 1
-        },
-        return: it => it.items
-    })
-
-    return loop({
+    const empty_origins: Origins = {
         ids: empty_u32,
         kinds: empty_u8,
         owners: empty_str,
         members: empty_str,
-        names: empty_str,
+        names: empty_str
+    }
+
+    return typeOrder({
+        scalars,
+        ext_types,
+        type_start,
+        type_end
+    }).reduce((acc, gid) => appendOrigins(acc, gid, ctx), empty_origins)
+}
+
+function typeOrder(arg: {
+    scalars: u64,
+    ext_types: u32[],
+    type_start: u64,
+    type_end: u64
+}): Seq<u32> {
+    loop({
         index: 0
     }, {
-        while: it => it.index < full_order.length,
+        while: it => it.index < arg.scalars,
         next: it => {
-            const gid: u64 = full_order[it.index]
-            const mapped = type_map[gid]
-
-            const appended = loop({
-                ids: it.ids,
-                kinds: it.kinds,
-                owners: it.owners,
-                members: it.members,
-                names: it.names,
-                row: origin_index.head[gid]
-            }, {
-                while: inner => inner.row != max_u32,
-                next: inner => {
-                    const r: u64 = inner.row
-
-                    inner.ids = inner.ids.push(mapped).value
-                    inner.kinds = inner.kinds.push(source.kinds[r]).value
-                    inner.owners = inner.owners.push(source.owners[r]).value
-                    inner.members = inner.members.push(source.members[r]).value
-                    inner.names = inner.names.push(source.names[r]).value
-                    inner.row = origin_index.next[r]
-                },
-                return: inner => ({
-                    ids: inner.ids,
-                    kinds: inner.kinds,
-                    owners: inner.owners,
-                    members: inner.members,
-                    names: inner.names
-                })
-            })
-
-            it.ids = appended.ids
-            it.kinds = appended.kinds
-            it.owners = appended.owners
-            it.members = appended.members
-            it.names = appended.names
+            yield integers.narrow(it.index)
             it.index += 1
+        }
+    })
+
+    loop({
+        index: 0
+    }, {
+        while: it => it.index < arg.ext_types.length,
+        next: it => {
+            yield arg.ext_types[it.index]
+            it.index += 1
+        }
+    })
+
+    loop({
+        index: arg.type_start
+    }, {
+        while: it => it.index < arg.type_end,
+        next: it => {
+            yield integers.narrow(it.index)
+            it.index += 1
+        }
+    })
+}
+
+function appendOrigins(
+    acc: Origins,
+    gid_val: u32,
+    ctx: {
+        source: Origins,
+        origin_index: OriginIndex,
+        type_map: u32[]
+    }
+): Origins {
+    const gid: u64 = gid_val
+    const mapped = ctx.type_map[gid]
+
+    return loop({
+        ids: acc.ids,
+        kinds: acc.kinds,
+        owners: acc.owners,
+        members: acc.members,
+        names: acc.names,
+        row: ctx.origin_index.head[gid]
+    }, {
+        while: inner => inner.row != max_u32,
+        next: inner => {
+            const r: u64 = inner.row
+
+            inner.ids = inner.ids.push(mapped).value
+            inner.kinds = inner.kinds.push(ctx.source.kinds[r]).value
+            inner.owners = inner.owners.push(ctx.source.owners[r]).value
+            inner.members = inner.members.push(ctx.source.members[r]).value
+            inner.names = inner.names.push(ctx.source.names[r]).value
+            inner.row = ctx.origin_index.next[r]
         },
-        return: it => ({
-            ids: it.ids,
-            kinds: it.kinds,
-            owners: it.owners,
-            members: it.members,
-            names: it.names
+        return: inner => ({
+            ids: inner.ids,
+            kinds: inner.kinds,
+            owners: inner.owners,
+            members: inner.members,
+            names: inner.names
         })
     })
 }

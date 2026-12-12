@@ -112,57 +112,32 @@ export default function (in: Input): Output {
         return null
     }
 
-    const initial_stages: StepInfo[] = match {
-        innermost.leaf_seed => [
-            {
-                outer: collected.last_span,
-                inner_call: innermost.args[0],
-                inner_span: seed_span
-            }
-        ],
-        _ => []
-    }
-
-    const ordered = loop({
-        idx: collected.steps.length,
-        items: initial_stages
-    }, {
-        while: state => state.idx.isNotZero,
-        next: state => {
-            state.idx -= 1
-            state.items = state.items.push(collected.steps[state.idx]).value
-        },
-        return: state => state.items
-    })
-
     const empty_texts: string[] = []
 
-    const rendered = loop({
-        idx: 0,
-        valid: true,
-        texts: empty_texts.push(seed_res.text).value
-    }, {
-        while: state => state.valid && state.idx < ordered.length,
-        next: state => {
-            const item = ordered[state.idx]
+    const seed_stage: StepInfo? = match {
+        innermost.leaf_seed => {
+            outer: collected.last_span,
+            inner_call: innermost.args[0],
+            inner_span: seed_span
+        },
+        _ => null
+    }
 
-            const step_txt = rewriteStage({
-                source: req.source,
-                outer: item.outer,
-                inner: item.inner_span,
-                indent,
-                first_prefix: null
-            })
+    const render_ctx = {
+        source: req.source,
+        indent
+    }
 
-            if (!step_txt.valid) {
-                state.valid = false
-            } else {
-                state.texts = state.texts.push(step_txt.text).value
-            }
-
-            state.idx += 1
+    const rendered = orderedStages({
+        seed_stage,
+        steps: collected.steps
+    }).reduce(
+        (state, item) => renderStage(state, item, render_ctx),
+        {
+            valid: true,
+            texts: empty_texts.push(seed_res.text).value
         }
-    })
+    )
 
     if (!rendered.valid) {
         return null
@@ -174,4 +149,62 @@ export default function (in: Input): Output {
         span: root_span,
         message: `nested calls can be written as a pipeline: ${suggestion}`
     }
+}
+
+function renderStage(
+    state: {
+        valid: bool,
+        texts: string[]
+    },
+    item: StepInfo,
+    ctx: {
+        source: u8[],
+        indent: u64
+    }
+): {
+    valid: bool,
+    texts: string[]
+} {
+    if (!state.valid) {
+        return state
+    }
+
+    const step_txt = rewriteStage({
+        source: ctx.source,
+        outer: item.outer,
+        inner: item.inner_span,
+        indent: ctx.indent,
+        first_prefix: null
+    })
+
+    if (!step_txt.valid) {
+        return {
+            valid: false,
+            texts: state.texts
+        }
+    }
+
+    return {
+        valid: true,
+        texts: state.texts.push(step_txt.text).value
+    }
+}
+
+function orderedStages(arg: {
+    seed_stage?: StepInfo,
+    steps: StepInfo[]
+}): Seq<StepInfo> {
+    if (arg.seed_stage.isNotNull) {
+        yield arg.seed_stage
+    }
+
+    loop({
+        idx: arg.steps.length
+    }, {
+        while: state => state.idx.isNotZero,
+        next: state => {
+            state.idx -= 1
+            yield arg.steps[state.idx]
+        }
+    })
 }

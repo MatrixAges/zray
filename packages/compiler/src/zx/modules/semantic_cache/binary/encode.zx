@@ -57,52 +57,23 @@ export default function (in: Input): Output {
     const offsets_bytes = bytes.encodeU32sLe(string_state.offsets)
     const blob_bytes = bytes.concatAll(string_state.parts)
 
-    const initial_sections_data: u8[][] = [
-        in.metadata,
-        offsets_bytes,
-        blob_bytes
-    ]
-
-    const sections = loop({
-        index: 0,
-        items: initial_sections_data
-    }, {
-        while: state => state.index < in.columns.length,
-        next: state => {
-            state.items = state.items.push(in.columns[state.index]).value
-            state.index += 1
-        },
-        return: state => state.items
-    })
-
     const directory_end = header_bytes + section_count * section_entry_bytes
     const empty_chunks: u8[][] = []
     const empty_directory: u64[] = []
 
-    const body_state = loop({
-        index: 0,
-        chunks: empty_chunks,
-        directory: empty_directory,
-        end: directory_end
-    }, {
-        while: state => state.index < sections.length,
-        next: state => {
-            const data = sections[state.index]
-            const remainder = state.end % alignment
-            const padding = remainder.isZero ? 0 : alignment - remainder
-            const offset = state.end + padding
-
-            if (padding.isPositive) {
-                state.chunks = state.chunks.push(bytes.repeat(padding, 0)).value
-            }
-
-            state.chunks = state.chunks.push(data).value
-            state.directory = state.directory.push(offset).value
-            state.directory = state.directory.push(data.length).value
-            state.end = offset + data.length
-            state.index += 1
+    const body_state = encodeSections({
+        metadata: in.metadata,
+        offsets: offsets_bytes,
+        blob: blob_bytes,
+        columns: in.columns
+    }).reduce(
+        (state, data) => appendSection(state, data),
+        {
+            chunks: empty_chunks,
+            directory: empty_directory,
+            end: directory_end
         }
-    })
+    )
 
     const directory_bytes = bytes.encodeU64sLe(body_state.directory)
     const payload_chunks: u8[][] = [directory_bytes]
@@ -136,5 +107,54 @@ export default function (in: Input): Output {
 
     return {
         bytes: encoded
+    }
+}
+
+function encodeSections(arg: {
+    metadata: u8[],
+    offsets: u8[],
+    blob: u8[],
+    columns: u8[][]
+}): Seq<u8[]> {
+    yield arg.metadata
+    yield arg.offsets
+    yield arg.blob
+
+    loop({
+        index: 0
+    }, {
+        while: state => state.index < arg.columns.length,
+        next: state => {
+            yield arg.columns[state.index]
+            state.index += 1
+        }
+    })
+}
+
+function appendSection(
+    state: {
+        chunks: u8[][],
+        directory: u64[],
+        end: u64
+    },
+    data: u8[]
+): {
+    chunks: u8[][],
+    directory: u64[],
+    end: u64
+} {
+    const remainder = state.end % alignment
+    const padding = remainder.isZero ? 0 : alignment - remainder
+    const offset = state.end + padding
+
+    const padded_chunks = match {
+        padding.isPositive => state.chunks.push(bytes.repeat(padding, 0)).value,
+        _ => state.chunks
+    }
+
+    return {
+        chunks: padded_chunks.push(data).value,
+        directory: state.directory.push(offset).value.push(data.length).value,
+        end: offset + data.length
     }
 }

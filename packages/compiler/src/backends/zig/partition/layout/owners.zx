@@ -66,88 +66,27 @@ export default function (in: Input): Output {
 
     const visited_init = in.sizes.map(size => false).value
 
-    const order = loop({
-        order: empty_u32,
-        visited: visited_init,
-        stack: empty_u32,
-        top: 0,
-        seed_index: 0,
-        edge_node: 0,
-        edge_pos: 0
-    }, {
-        while: state =>
-            state.edge_pos.isPositive || state.top.isPositive ||
-            state.seed_index < seeds.length,
-        next: state => {
-            if (state.edge_pos.isPositive) {
-                state.edge_pos -= 1
-
-                const edge = in.callees[state.edge_node][state.edge_pos]
-
-                if (!state.visited[edge]) {
-                    if (state.top < state.stack.length) {
-                        state.stack[state.top] = edge
-                    } else {
-                        state.stack = state.stack.push(edge).value
-                    }
-
-                    state.top += 1
-                }
-            } else if (state.top.isPositive) {
-                state.top -= 1
-
-                const node = state.stack[state.top]
-                const idx: u64 = node
-
-                if (!state.visited[idx]) {
-                    state.visited[idx] = true
-                    state.order = state.order.push(node).value
-                    state.edge_node = idx
-                    state.edge_pos = in.callees[idx].length
-                }
-            } else {
-                const root = seeds[state.seed_index]
-
-                state.seed_index += 1
-
-                if (!state.visited[root]) {
-                    if (state.stack.isNotEmpty) {
-                        state.stack[0] = root
-                    } else {
-                        state.stack = state.stack.push(root).value
-                    }
-
-                    state.top = 1
-                }
-            }
-        },
-        return: state => state.order
-    })
-
     const zero: u32 = 0
     const owners_init = in.sizes.map(size => zero).value
 
-    const owners = loop({
-        pos: 0,
-        bucket: 0,
-        acc: 0,
-        owners: owners_init
-    }, {
-        while: state => state.pos < order.length,
-        next: state => {
-            if (state.acc >= target && state.bucket + 1 < limit) {
-                state.bucket += 1
-                state.acc = 0
-            }
+    const assigned = dfsOrder({
+        callees: in.callees,
+        seeds,
+        visited_init
+    }).reduce(
+        (state, node) => assignOwner(state, node, {
+            target,
+            limit,
+            sizes: in.sizes
+        }),
+        {
+            bucket: 0,
+            acc: 0,
+            owners: owners_init
+        }
+    )
 
-            const idx: u64 = order[state.pos]
-
-            state.owners[idx] = integers.narrow(state.bucket)
-            state.acc += in.sizes[idx]
-            state.pos += 1
-        },
-        return: state => state.owners
-    })
+    const owners = assigned.owners
 
     const members = loop({
         bucket: 0,
@@ -178,5 +117,98 @@ export default function (in: Input): Output {
     return {
         owners,
         members
+    }
+}
+
+function dfsOrder(arg: {
+    callees: u32[][],
+    seeds: u32[],
+    visited_init: bool[]
+}): Seq<u32> {
+    const empty_u32: u32[] = []
+
+    loop({
+        visited: arg.visited_init,
+        stack: empty_u32,
+        top: 0,
+        seed_index: 0,
+        edge_node: 0,
+        edge_pos: 0
+    }, {
+        while: state =>
+            state.edge_pos.isPositive || state.top.isPositive ||
+            state.seed_index < arg.seeds.length,
+        next: state => {
+            if (state.edge_pos.isPositive) {
+                state.edge_pos -= 1
+
+                const edge = arg.callees[state.edge_node][state.edge_pos]
+
+                if (!state.visited[edge]) {
+                    if (state.top < state.stack.length) {
+                        state.stack[state.top] = edge
+                    } else {
+                        state.stack = state.stack.push(edge).value
+                    }
+
+                    state.top += 1
+                }
+            } else if (state.top.isPositive) {
+                state.top -= 1
+
+                const node = state.stack[state.top]
+                const idx: u64 = node
+
+                if (!state.visited[idx]) {
+                    state.visited[idx] = true
+                    yield node
+                    state.edge_node = idx
+                    state.edge_pos = arg.callees[idx].length
+                }
+            } else {
+                const root = arg.seeds[state.seed_index]
+
+                state.seed_index += 1
+
+                if (!state.visited[root]) {
+                    if (state.stack.isNotEmpty) {
+                        state.stack[0] = root
+                    } else {
+                        state.stack = state.stack.push(root).value
+                    }
+
+                    state.top = 1
+                }
+            }
+        }
+    })
+}
+
+function assignOwner(
+    state: {
+        bucket: u64,
+        acc: u64,
+        owners: u32[]
+    },
+    node: u32,
+    ctx: {
+        target: u64,
+        limit: u64,
+        sizes: u64[]
+    }
+): {
+    bucket: u64,
+    acc: u64,
+    owners: u32[]
+} {
+    const should_advance = state.acc >= ctx.target && state.bucket + 1 < ctx.limit
+    const bucket = should_advance ? state.bucket + 1 : state.bucket
+    const base_acc = should_advance ? 0 : state.acc
+    const idx: u64 = node
+
+    return {
+        bucket,
+        acc: base_acc + ctx.sizes[idx],
+        owners: state.owners.with(idx, integers.narrow(bucket))
     }
 }

@@ -2,7 +2,7 @@
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
-> **状态**：**已定案立项，待实现**。所有特性均未落地；对应阶段新 `stage0` 晋升前，自举源码严禁使用新语法。
+> **状态**：**G0（`202` 命中 / `196` 文件）+ G1（`Seq<T>` / `yield` / `yield ...expr`，`w350-stage3` 晋升）+ G1 5 条 `warning[generator]` 语义 lint + 试点/扩面迁移（`encode.zx` / `emit_origins.zx` / `owners.zx` / `inspect.zx`）已全部落地；仅余 G2 评估结论回写（§4）与是否实施 G2**。
 > **决策来源（用户 2026-12-10）**：ZX 缺少类似 TS 的 generator / `yield` 能力，确认写成独立方案并排期。同日讨论结论：**不引入 Go 式 `go f()` + channel**（理由见 §12）。
 > **性质**：语言能力补齐。G1 为零新运行时的融合式生成器；G2 为拉取式生成器，需要先过 G1 后的数据评估关口才实施。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控按 §9 排期。
