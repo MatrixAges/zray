@@ -1,95 +1,95 @@
 import { max_nesting_depth } from "core/const"
 
-import { Phase } from "./model"
+import { NodeKind, StepNext } from "./model"
+import restoreState from "./restore_state"
 import returns from "./returns"
-import schedule from "./schedule"
-import statement from "./statement"
 
-import type { Result, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const frame = in.frame
+    const control = in.context.program.body.control
+    const block_id = in.node.id
+    const count: u64 = control.block_count[block_id]
+    const first: u64 = control.block_first[block_id]
 
-    const program = in.context.program
-    const control = program.body.control
-
-    if (frame.phase == Phase.Block) {
-        if (frame.b > max_nesting_depth) {
+    if (in.local.step.isZero) {
+        if (in.walk_context.depth > max_nesting_depth) {
             return {
                 state: in.state,
-                valid: false
+                local: in.local,
+                next: StepNext.Done(false)
             }
         }
 
-        const restoration = schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Restore,
-                a: in.state.activity.changed_symbols.length,
-                b: in.state.refinement.facts.nonnull.length,
-                c: in.state.refinement.facts.capture_errors.length
+        if (count.isZero) {
+            return {
+                state: in.state,
+                local: in.local,
+                next: StepNext.Done(true)
             }
-        })
-
-        const entered = schedule({
-            state: restoration,
-            frame: {
-                phase: Phase.BlockNext,
-                a: frame.a,
-                b: 0,
-                c: frame.b
-            }
-        })
+        }
 
         return {
-            state: entered,
-            valid: true
+            state: in.state,
+            local: {
+                step: 1,
+                activity_mark: in.state.activity.changed_symbols.length,
+                nonnull_mark: in.state.refinement.facts.nonnull.length,
+                captures_mark: in.state.refinement.facts.capture_errors.length
+            },
+            next: StepNext.Visit({
+                node: {
+                    kind: NodeKind.Statement,
+                    id: first
+                },
+                context: {
+                    depth: in.walk_context.depth,
+                    flags: 0
+                }
+            })
         }
     }
 
-    const count: u64 = control.block_count[frame.a]
+    const idx = in.local.step
 
-    if (frame.b == count) {
+    if (idx == count) {
         return {
-            state: in.state,
-            valid: true
+            state: restoreState({ state: in.state, local: in.local }),
+            local: in.local,
+            next: StepNext.Done(true)
         }
     }
 
-    const first: u64 = control.block_first[frame.a]
-
-    if (frame.b.isNotZero && returns({
+    if (returns({
         context: in.context,
-        statement: first + frame.b - 1
+        statement: first + idx - 1
     })) {
         return {
             state: in.state,
-            valid: false
+            local: in.local,
+            next: StepNext.Done(false)
         }
     }
 
-    const continuation = schedule({
+    return {
         state: in.state,
-        frame: {
-            phase: Phase.BlockNext,
-            a: frame.a,
-            b: frame.b + 1,
-            c: frame.c
-        }
-    })
-
-    return statement({
-        context: in.context,
-        state: continuation,
-        frame: {
-            phase: Phase.BlockNext,
-            a: first + frame.b,
-            b: frame.c,
-            c: 0
-        }
-    })
+        local: {
+            ...in.local,
+            step: idx + 1
+        },
+        next: StepNext.Visit({
+            node: {
+                kind: NodeKind.Statement,
+                id: first + idx
+            },
+            context: {
+                depth: in.walk_context.depth,
+                flags: 0
+            }
+        })
+    }
 }

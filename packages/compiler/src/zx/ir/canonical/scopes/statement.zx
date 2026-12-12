@@ -1,172 +1,227 @@
 import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Phase } from "./model"
-import parallel from "./parallel_statement"
-import schedule from "./schedule"
+import branch from "./branch"
+import declareValue from "./declare_value"
+import destructure from "./destructure"
+import { Declaration, NodeKind, StepNext } from "./model"
+import selection from "./selection"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { Context, StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const program = in.context.program
-    const control = program.body.control
-    const kind = control.statement_kinds[in.frame.a]
-    const payload: u64 = control.statement_payloads[in.frame.a]
+    const control = in.context.program.body.control
+    const stmt = in.node.id
+    const kind = control.statement_kinds[stmt]
+    const payload: u64 = control.statement_payloads[stmt]
+
+    if (kind == StatementKind.Branch) {
+        return branch(in)
+    }
+
+    if (kind == StatementKind.Switch) {
+        return selection(in)
+    }
 
     if (kind == StatementKind.Parallel) {
-        return parallel({
-            context: in.context,
-            state: in.state,
-            frame: {
-                phase: Phase.BlockNext,
-                a: payload,
-                b: 0,
-                c: 0
-            }
-        })
+        return stepParallel(in, payload)
     }
+
+    if (in.local.step.isZero) {
+        return startSimple(in, kind, payload)
+    }
+
+    return finishSimple(in, kind, payload)
+}
+
+function startSimple(
+    in_step: StepInput,
+    kind: StatementKind,
+    payload: u64
+): StepOutput {
+    const program = in_step.context.program
+    const control = program.body.control
 
     if (kind == StatementKind.Result) {
         const value = control.results[payload]
 
         if (value.isNull) {
-            return {
-                state: in.state,
-                valid: program.output_type.isZero
-            }
+            return doneStep(in_step, program.output_type.isZero)
         }
 
         const id: u64 = value
 
         if (program.body.expressions.types[id] != program.output_type) {
-            return {
-                state: in.state,
-                valid: false
-            }
+            return doneStep(in_step, false)
         }
 
-        return {
-            state: schedule({
-                state: in.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: id,
-                    b: 0,
-                    c: 0
-                }
-            }),
-            valid: true
-        }
+        return visitExpr(in_step, 1, id)
     }
 
     if (kind == StatementKind.StoreSet) {
         const slot: u64 = control.setter_slots[payload]
         const value: u64 = control.setter_values[payload]
 
-        const not_length = slot >= program.body.stores.paths.length
-
-        const condition = match {
+        const bad = match {
             !program.transaction => true,
-            not_length => true,
+            slot >= program.body.stores.paths.length => true,
             !program.body.stores.writable[slot] => true,
-            _ =>
-                program.body.expressions.types[value] != program.body.stores
-                .types[slot]
+            _ => program.body.expressions.types[value] != program.body.stores.types[slot]
         }
 
-        if (condition) {
-            return {
-                state: in.state,
-                valid: false
-            }
+        if (bad) {
+            return doneStep(in_step, false)
         }
 
-        return {
-            state: schedule({
-                state: in.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: value,
-                    b: 0,
-                    c: 0
-                }
-            }),
-            valid: true
-        }
+        return visitExpr(in_step, 1, value)
     }
 
-    if (
-        kind == StatementKind.Branch &&
-            program.body.expressions
-            .types[control.branch_conditions[payload]] != 1
-    ) {
-        return {
-            state: in.state,
-            valid: false
-        }
-    }
-
-    const continuation = match kind {
-        StatementKind.Constant => schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Declare,
-                a: control.constant_symbols[payload],
-                b: control.constant_values[payload],
-                c: 0
-            }
-        }),
-        StatementKind.Destructure => schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Destructure,
-                a: payload,
-                b: 0,
-                c: 0
-            }
-        }),
-        StatementKind.Branch => schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Branch,
-                a: payload,
-                b: in.frame.b,
-                c: 0
-            }
-        }),
-        StatementKind.Switch => schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Switch,
-                a: payload,
-                b: in.frame.b,
-                c: 0
-            }
-        }),
-        _ => in.state
-    }
-
-    const computed_value = match kind {
+    const expr_id: u64 = match kind {
         StatementKind.Constant => control.constant_values[payload],
         StatementKind.Destructure => control.destructure_values[payload],
-        StatementKind.Branch => control.branch_conditions[payload],
-        StatementKind.Switch => control.selection_subjects[payload],
         _ => control.evaluations[payload]
     }
 
-    return {
-        state: schedule({
-            state: continuation,
-            frame: {
-                phase: Phase.Expression,
-                a: computed_value,
-                b: 0,
-                c: 0
+    return visitExpr(in_step, 1, expr_id)
+}
+
+function finishSimple(
+    in_step: StepInput,
+    kind: StatementKind,
+    payload: u64
+): StepOutput {
+    const program = in_step.context.program
+    const control = program.body.control
+
+    if (kind == StatementKind.Constant) {
+        const res = declareValue({
+            program,
+            state: in_step.state,
+            symbol: control.constant_symbols[payload],
+            value: control.constant_values[payload],
+            owner: 0,
+            mode: Declaration.Ordinary
+        })
+
+        return {
+            state: res.state,
+            local: in_step.local,
+            next: StepNext.Done(res.valid)
+        }
+    }
+
+    if (kind == StatementKind.Destructure) {
+        const res = destructure(
+            { context: in_step.context, state: in_step.state, payload }
+        )
+
+        return {
+            state: res.state,
+            local: in_step.local,
+            next: StepNext.Done(res.valid)
+        }
+    }
+
+    return doneStep(in_step, true)
+}
+
+function stepParallel(in_step: StepInput, payload: u64): StepOutput {
+    const context = in_step.context
+    const program = context.program
+    const control = program.body.control
+    const count: u64 = control.parallel_count[payload]
+    const first: u64 = control.parallel_first[payload]
+
+    if (in_step.local.step.isZero) {
+        if (count.isZero || !allPureCalls(context, first, count)) {
+            return doneStep(in_step, false)
+        }
+
+        return visitExpr(in_step, 1, control.parallel_values[first])
+    }
+
+    if (in_step.local.step < count) {
+        return visitExpr(
+            in_step,
+            in_step.local.step + 1,
+            control.parallel_values[first + in_step.local.step]
+        )
+    }
+
+    const res = loop({ state: in_step.state, valid: true, idx: 0 }, {
+        while: cur => cur.valid && cur.idx < count,
+        next: cur => {
+            const pos = first + cur.idx
+            const symbol = control.parallel_symbols[pos]
+
+            if (symbol.isNotNull) {
+                const declared = declareValue({
+                    program,
+                    state: cur.state,
+                    symbol,
+                    value: control.parallel_values[pos],
+                    owner: 0,
+                    mode: Declaration.Ordinary
+                })
+
+                cur.state = declared.state
+                cur.valid = declared.valid
             }
-        }),
-        valid: true
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    return {
+        state: res.state,
+        local: in_step.local,
+        next: StepNext.Done(res.valid)
+    }
+}
+
+function allPureCalls(context: Context, first: u64, count: u64): bool {
+    const control = context.program.body.control
+    const expressions = context.program.body.expressions
+
+    return loop({ ok: true, idx: 0 }, {
+        while: cur => cur.ok && cur.idx < count,
+        next: cur => {
+            const id: u64 = control.parallel_values[first + cur.idx]
+
+            if (expressions.kinds[id] != ExpressionKind.Call) {
+                cur.ok = false
+            } else if (!context.prepared.pure[expressions.extra[expressions.lhs[id]]]) {
+                cur.ok = false
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.ok
+    })
+}
+
+function visitExpr(in_step: StepInput, next_step: u64, expr_id: u64): StepOutput {
+    return visit({
+        state: in_step.state,
+        local: in_step.local,
+        next_step,
+        kind: NodeKind.Expression,
+        id: expr_id,
+        depth: 0,
+        flags: 0
+    })
+}
+
+function doneStep(in_step: StepInput, valid: bool): StepOutput {
+    return {
+        state: in_step.state,
+        local: in_step.local,
+        next: StepNext.Done(valid)
     }
 }

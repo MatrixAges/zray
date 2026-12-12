@@ -1,104 +1,170 @@
-import { Phase } from "./model"
-import schedule from "./schedule"
+import assume from "../refinement/assume"
+import restoreFacts from "../refinement/facts/restore"
+import { NodeKind, StepNext } from "./model"
 import switchTruth from "./switch_truth"
 import valid from "./switch_valid"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
     const program = in.context.program
     const control = program.body.control
+    const payload: u64 = control.statement_payloads[in.node.id]
+    const first: u64 = control.selection_first[payload]
+    const count: u64 = control.selection_count[payload]
 
-    if (!valid({
-        program,
-        payload: in.frame.a
-    })) {
-        return {
+    if (in.local.step.isZero) {
+        return visit({
             state: in.state,
-            valid: false
+            local: in.local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: control.selection_subjects[payload],
+            depth: 0,
+            flags: 0
+        })
+    }
+
+    if (in.local.step == 1) {
+        if (!valid({ program, payload })) {
+            return {
+                state: in.state,
+                local: in.local,
+                next: StepNext.Done(false)
+            }
+        }
+
+        if (count.isZero) {
+            return {
+                state: in.state,
+                local: in.local,
+                next: StepNext.Done(true)
+            }
+        }
+
+        const nonnull_mark = in.state.refinement.facts.nonnull.length
+        const captures_mark = in.state.refinement.facts.capture_errors.length
+
+        return enterCase(in, {
+            payload,
+            first,
+            idx: 0,
+            nonnull_mark,
+            captures_mark
+        })
+    }
+
+    const offset = in.local.step - 2
+    const idx = offset / 2
+    const sub = offset % 2
+
+    if (sub.isZero) {
+        return visitCaseBlock(in, payload, { first, idx })
+    }
+
+    const restored_facts = restoreFacts({
+        facts: in.state.refinement.facts,
+        mark: {
+            nonnull: in.local.nonnull_mark,
+            captures: in.local.captures_mark
+        }
+    })
+
+    const restored: StepInput = {
+        ...in,
+        state: {
+            activity: in.state.activity,
+            refinement: { ...in.state.refinement, facts: restored_facts }
         }
     }
 
-    const first: u64 = control.selection_first[in.frame.a]
-    const index: u64 = control.selection_count[in.frame.a]
-
-    const state = loop({
-        state: in.state,
-        program,
-        payload: in.frame.a,
-        facts: in.state.refinement.facts.nonnull.length,
-        captures: in.state.refinement.facts.capture_errors.length,
-        first,
-        index,
-        depth: in.frame.b + 1
-    }, {
-        while: current => current.index.isNotZero,
-        next: current => {
-            current.index -= 1
-
-            const position = current.first + current.index
-            const control = current.program.body.control
-            const truth = switchTruth({
-                program: current.program,
-                payload: current.payload,
-                position
-            })
-
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.RestoreFacts,
-                    a: current.facts,
-                    b: current.captures,
-                    c: 0
-                }
-            })
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Block,
-                    a: control.case_bodies[position],
-                    b: current.depth,
-                    c: 0
-                }
-            })
-
-            if (truth.isNotNull) {
-                current.state = schedule({
-                    state: current.state,
-                    frame: {
-                        phase: Phase.Assume,
-                        a:
-                            control.selection_subjects[current.payload],
-                        b: truth ? 1 : 0,
-                        c: 0
-                    }
-                })
-            }
-
-            const value = control.case_values[position]
-
-            if (value.isNotNull) {
-                current.state = schedule({
-                    state: current.state,
-                    frame: {
-                        phase: Phase.Expression,
-                        a: value,
-                        b: 0,
-                        c: 0
-                    }
-                })
-            }
-        },
-        return: state => state.state
-    })
-
-    return {
-        state,
-        valid: true
+    if (idx + 1 == count) {
+        return {
+            state: restored.state,
+            local: in.local,
+            next: StepNext.Done(true)
+        }
     }
+
+    return enterCase(restored, {
+        payload,
+        first,
+        idx: idx + 1,
+        nonnull_mark: in.local.nonnull_mark,
+        captures_mark: in.local.captures_mark
+    })
+}
+
+function enterCase(
+    in_step: StepInput,
+    meta: {
+        payload: u64,
+        first: u64,
+        idx: u64,
+        nonnull_mark: u64,
+        captures_mark: u64
+    }
+): StepOutput {
+    const position = meta.first + meta.idx
+    const value = in_step.context.program.body.control.case_values[position]
+
+    const local = {
+        step: 2 + meta.idx * 2,
+        activity_mark: in_step.local.activity_mark,
+        nonnull_mark: meta.nonnull_mark,
+        captures_mark: meta.captures_mark
+    }
+
+    if (value.isNotNull) {
+        return visit({
+            state: in_step.state,
+            local,
+            next_step: 2 + meta.idx * 2,
+            kind: NodeKind.Expression,
+            id: value,
+            depth: 0,
+            flags: 0
+        })
+    }
+
+    return visitCaseBlock({ ...in_step, local }, meta.payload, {
+        first: meta.first,
+        idx: meta.idx
+    })
+}
+
+function visitCaseBlock(
+    in_step: StepInput,
+    payload: u64,
+    pos: { first: u64, idx: u64 }
+): StepOutput {
+    const program = in_step.context.program
+    const control = program.body.control
+    const position = pos.first + pos.idx
+    const truth = switchTruth({ program, payload, position })
+
+    const next_refinement = match {
+        truth.isNotNull => assume({
+            state: in_step.state.refinement,
+            expressions: program.body.expressions,
+            condition: control.selection_subjects[payload],
+            truth
+        }),
+        _ => in_step.state.refinement
+    }
+
+    return visit({
+        state: { activity: in_step.state.activity, refinement: next_refinement },
+        local: in_step.local,
+        next_step: 2 + pos.idx * 2 + 1,
+        kind: NodeKind.Block,
+        id: control.case_bodies[position],
+        depth: in_step.walk_context.depth + 1,
+        flags: 0
+    })
 }

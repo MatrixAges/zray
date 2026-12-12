@@ -1,99 +1,115 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
 import refine from "../refinement/scope"
-import { Phase } from "./model"
-import schedule from "./schedule"
+import declareValue from "./declare_value"
+import { Declaration, NodeKind, StepNext } from "./model"
+import restoreState from "./restore_state"
+import visit from "./visit"
 
-import type { Result, State, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const expressions = in.context.program.body.expressions
-    const payload = in.frame.a
+    const program = in.context.program
+    const expressions = program.body.expressions
+    const payload = in.node.id
     const lhs: u64 = expressions.lhs[payload]
     const first = lhs + 1
     const count: u64 = expressions.rhs[payload]
+    const depth = in.walk_context.depth + 1
+    const flags = in.walk_context.flags
 
-    const restoration = schedule({
+    if (in.local.step.isZero) {
+        const local = {
+            step: 1,
+            activity_mark: in.state.activity.changed_symbols.length,
+            nonnull_mark: in.state.refinement.facts.nonnull.length,
+            captures_mark: in.state.refinement.facts.capture_errors.length
+        }
+
+        const facts = refine({
+            facts: in.state.refinement.facts,
+            expressions,
+            first,
+            count
+        })
+
+        const target = match {
+            count.isZero => expressions.extra[lhs],
+            _ => expressions.extra[first + count]
+        }
+
+        return visit({
+            state: {
+                activity: in.state.activity,
+                refinement: { ...in.state.refinement, facts }
+            },
+            local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: target,
+            depth,
+            flags
+        })
+    }
+
+    if (in.local.step > count) {
+        return {
+            state: restoreState({ state: in.state, local: in.local }),
+            local: in.local,
+            next: StepNext.Done(true)
+        }
+    }
+
+    const done_idx = in.local.step - 1
+    const position = first + done_idx
+    const symbol = decodeOptional(expressions.extra[position])
+    const value: u64 = expressions.extra[position + count]
+
+    const next_id = match {
+        in.local.step < count => expressions.extra[first + in.local.step + count],
+        _ => expressions.extra[lhs]
+    }
+
+    if (symbol.isNull) {
+        return visit({
+            state: in.state,
+            local: in.local,
+            next_step: in.local.step + 1,
+            kind: NodeKind.Expression,
+            id: next_id,
+            depth,
+            flags
+        })
+    }
+
+    const declared = declareValue({
+        program,
         state: in.state,
-        frame: {
-            phase: Phase.Restore,
-            a: in.state.activity.changed_symbols.length,
-            b: in.state.refinement.facts.nonnull.length,
-            c: in.state.refinement.facts.capture_errors.length
+        symbol,
+        value,
+        owner: payload,
+        mode: Declaration.Scope
+    })
+
+    if (!declared.valid) {
+        return {
+            state: declared.state,
+            local: in.local,
+            next: StepNext.Done(false)
         }
-    })
-
-    const facts = refine({
-        facts: restoration.refinement.facts,
-        expressions,
-        first,
-        count
-    })
-
-    const refined: State = {
-        ...restoration,
-        refinement.facts: facts
     }
 
-    const result = schedule({
-        state: refined,
-        frame: {
-            phase: Phase.Expression,
-            a: expressions.extra[lhs],
-            b: in.frame.b + 1,
-            c: in.frame.c
-        }
+    return visit({
+        state: declared.state,
+        local: in.local,
+        next_step: in.local.step + 1,
+        kind: NodeKind.Expression,
+        id: next_id,
+        depth,
+        flags
     })
-
-    const state = loop({
-        state: result,
-        expressions,
-        owner: in.frame.a,
-        first,
-        index: count,
-        depth: in.frame.b + 1,
-        flags: in.frame.c
-    }, {
-        while: current => current.index.isNotZero,
-        next: current => {
-            current.index -= 1
-
-            const position = current.first + current.index
-            const expressions = current.expressions
-            const symbol = decodeOptional(expressions.extra[position])
-            const value: u64 = expressions.extra[position + count]
-
-            if (symbol.isNotNull) {
-                current.state = schedule({
-                    state: current.state,
-                    frame: {
-                        phase: Phase.ScopeDeclare,
-                        a: symbol,
-                        b: current.owner,
-                        c: value
-                    }
-                })
-            }
-
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: value,
-                    b: current.depth,
-                    c: current.flags
-                }
-            })
-        },
-        return: state => state.state
-    })
-
-    return {
-        state,
-        valid: true
-    }
 }

@@ -1,146 +1,168 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import { Phase } from "./model"
-import schedule from "./schedule"
+import assume from "../refinement/assume"
+import restoreFacts from "../refinement/facts/restore"
+import { NodeKind, StepNext } from "./model"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { Refinement } from "../refinement/model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
-    const payload = in.frame.a
+    const payload = in.node.id
     const lhs: u64 = expressions.lhs[payload]
-    const facts = in.state.refinement.facts.nonnull.length
-    const captures = in.state.refinement.facts.capture_errors.length
-    const depth = in.frame.b + 1
-    const flags = in.frame.c
 
-    const restored = schedule({
-        state: in.state,
-        frame: {
-            phase: Phase.RestoreFacts,
-            a: facts,
-            b: captures,
-            c: 0
-        }
-    })
-
-    if (expressions.kinds[in.frame.a] == ExpressionKind.Conditional) {
-        const condition: u64 = expressions.rhs[payload]
-
-        const no_value = schedule({
-            state: restored,
-            frame: {
-                phase: Phase.Expression,
-                a: expressions.extra[lhs + 1],
-                b: depth,
-                c: flags
-            }
-        })
-
-        const no_facts = schedule({
-            state: no_value,
-            frame: {
-                phase: Phase.Assume,
-                a: condition,
-                b: 0,
-                c: 0
-            }
-        })
-
-        const between = schedule({
-            state: no_facts,
-            frame: {
-                phase: Phase.RestoreFacts,
-                a: facts,
-                b: captures,
-                c: 0
-            }
-        })
-
-        const yes_value = schedule({
-            state: between,
-            frame: {
-                phase: Phase.Expression,
-                a: expressions.extra[lhs],
-                b: depth,
-                c: flags
-            }
-        })
-
-        const yes_facts = schedule({
-            state: yes_value,
-            frame: {
-                phase: Phase.Assume,
-                a: condition,
-                b: 1,
-                c: 0
-            }
-        })
-
-        const evaluated = schedule({
-            state: yes_facts,
-            frame: {
-                phase: Phase.Expression,
-                a: condition,
-                b: depth,
-                c: flags
-            }
-        })
-
-        return {
-            state: evaluated,
-            valid: true
-        }
+    if (expressions.kinds[payload] == ExpressionKind.Conditional) {
+        return stepConditional(in, payload, lhs)
     }
 
-    const left: u64 = expressions.extra[lhs]
+    return stepBinary(in, payload, lhs)
+}
 
-    const operator = decodeBinaryOperator(expressions.rhs[payload])
+function stepConditional(in_step: StepInput, payload: u64, lhs: u64): StepOutput {
+    const expressions = in_step.context.program.body.expressions
+    const condition: u64 = expressions.rhs[payload]
+    const depth = in_step.walk_context.depth + 1
+    const flags = in_step.walk_context.flags
 
-    const right_value = schedule({
-        state: restored,
-        frame: {
-            phase: Phase.Expression,
-            a: expressions.extra[lhs + 1],
-            b: depth,
-            c: flags
-        }
-    })
-
-    const truth = operator == BinaryOperator.LogicalAnd ? 1 : 0
-
-    const right_facts =
-        match {
-            operator == BinaryOperator.LogicalAnd ||
-                operator == BinaryOperator.LogicalOr => schedule({
-                    state: right_value,
-                    frame: {
-                        phase: Phase.Assume,
-                        a: left,
-                        b: truth,
-                        c: 0
-                    }
-                }),
-            _ => right_value
+    if (in_step.local.step.isZero) {
+        const local = {
+            step: 1,
+            activity_mark: in_step.local.activity_mark,
+            nonnull_mark: in_step.state.refinement.facts.nonnull.length,
+            captures_mark: in_step.state.refinement.facts.capture_errors.length
         }
 
-    const left_value = schedule({
-        state: right_facts,
-        frame: {
-            phase: Phase.Expression,
-            a: left,
-            b: depth,
-            c: flags
-        }
-    })
+        return visit({
+            state: in_step.state,
+            local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: condition,
+            depth,
+            flags
+        })
+    }
+
+    if (in_step.local.step == 1) {
+        const yes_ref = assume({
+            state: in_step.state.refinement,
+            expressions,
+            condition,
+            truth: true
+        })
+
+        return visit({
+            state: { activity: in_step.state.activity, refinement: yes_ref },
+            local: in_step.local,
+            next_step: 2,
+            kind: NodeKind.Expression,
+            id: expressions.extra[lhs],
+            depth,
+            flags
+        })
+    }
+
+    const restored = restoreChoice(in_step)
+
+    if (in_step.local.step == 2) {
+        const no_ref = assume({
+            state: restored,
+            expressions,
+            condition,
+            truth: false
+        })
+
+        return visit({
+            state: { activity: in_step.state.activity, refinement: no_ref },
+            local: in_step.local,
+            next_step: 3,
+            kind: NodeKind.Expression,
+            id: expressions.extra[lhs + 1],
+            depth,
+            flags
+        })
+    }
 
     return {
-        state: left_value,
-        valid: true
+        state: { activity: in_step.state.activity, refinement: restored },
+        local: in_step.local,
+        next: StepNext.Done(true)
     }
+}
+
+function stepBinary(in_step: StepInput, payload: u64, lhs: u64): StepOutput {
+    const expressions = in_step.context.program.body.expressions
+    const left: u64 = expressions.extra[lhs]
+    const depth = in_step.walk_context.depth + 1
+    const flags = in_step.walk_context.flags
+
+    if (in_step.local.step.isZero) {
+        const local = {
+            step: 1,
+            activity_mark: in_step.local.activity_mark,
+            nonnull_mark: in_step.state.refinement.facts.nonnull.length,
+            captures_mark: in_step.state.refinement.facts.capture_errors.length
+        }
+
+        return visit({
+            state: in_step.state,
+            local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: left,
+            depth,
+            flags
+        })
+    }
+
+    if (in_step.local.step == 1) {
+        const operator = decodeBinaryOperator(expressions.rhs[payload])
+
+        const next_ref = match {
+            operator == BinaryOperator.LogicalAnd ||
+                operator == BinaryOperator.LogicalOr =>
+                assume({
+                    state: in_step.state.refinement,
+                    expressions,
+                    condition: left,
+                    truth: operator == BinaryOperator.LogicalAnd
+                }),
+            _ => in_step.state.refinement
+        }
+
+        return visit({
+            state: { activity: in_step.state.activity, refinement: next_ref },
+            local: in_step.local,
+            next_step: 2,
+            kind: NodeKind.Expression,
+            id: expressions.extra[lhs + 1],
+            depth,
+            flags
+        })
+    }
+
+    return {
+        state: { activity: in_step.state.activity, refinement: restoreChoice(in_step) },
+        local: in_step.local,
+        next: StepNext.Done(true)
+    }
+}
+
+function restoreChoice(in_step: StepInput): Refinement {
+    const facts = restoreFacts({
+        facts: in_step.state.refinement.facts,
+        mark: {
+            nonnull: in_step.local.nonnull_mark,
+            captures: in_step.local.captures_mark
+        }
+    })
+
+    return { ...in_step.state.refinement, facts }
 }

@@ -1,87 +1,70 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
-import { Phase } from "./model"
-import schedule from "./schedule"
+import { NodeKind, StepNext } from "./model"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const program = in.context.program
-    const expressions = program.body.expressions
-    const payload = in.frame.a
+    const expressions = in.context.program.body.expressions
+    const payload = in.node.id
     const lhs: u64 = expressions.lhs[payload]
     const count: u64 = expressions.rhs[payload]
-    const depth = in.frame.b + 1
-
-    const fallback = schedule({
-        state: in.state,
-        frame: {
-            phase: Phase.Expression,
-            a: expressions.extra[lhs + 1],
-            b: depth,
-            c: in.frame.c
-        }
-    })
-
-    const first = lhs + 2
-
-    const cases = loop({
-        state: fallback,
-        expressions,
-        first,
-        index: count,
-        count,
-        depth,
-        flags: in.frame.c
-    }, {
-        while: current => current.index.isNotZero,
-        next: current => {
-            current.index -= 1
-
-            const position = current.first + current.index
-            const expressions = current.expressions
-
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: expressions.extra[position + current.count],
-                    b: current.depth,
-                    c: current.flags
-                }
-            })
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: expressions.extra[position],
-                    b: current.depth,
-                    c: current.flags
-                }
-            })
-        },
-        return: state => state.state
-    })
-
+    const depth = in.walk_context.depth + 1
+    const flags = in.walk_context.flags
     const subject = decodeOptional(expressions.extra[lhs])
 
+    if (in.local.step.isZero && subject.isNotNull) {
+        return visit({
+            state: in.state,
+            local: in.local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: subject,
+            depth,
+            flags
+        })
+    }
+
+    const prefix: u64 = subject.isNotNull ? 1 : 0
+    const rel = in.local.step - prefix
+    const arm_steps = count * 2
+
+    if (rel < arm_steps) {
+        const arm = rel / 2
+        const sub = rel % 2
+        const slot = sub.isZero ? arm : count + arm
+
+        return visit({
+            state: in.state,
+            local: in.local,
+            next_step: in.local.step + 1,
+            kind: NodeKind.Expression,
+            id: expressions.extra[lhs + 2 + slot],
+            depth,
+            flags
+        })
+    }
+
+    if (rel == arm_steps) {
+        return visit({
+            state: in.state,
+            local: in.local,
+            next_step: in.local.step + 1,
+            kind: NodeKind.Expression,
+            id: expressions.extra[lhs + 1],
+            depth,
+            flags
+        })
+    }
+
     return {
-        state: match {
-            subject.isNull => cases,
-            _ => schedule({
-                state: cases,
-                frame: {
-                    phase: Phase.Expression,
-                    a: subject,
-                    b: depth,
-                    c: in.frame.c
-                }
-            })
-        },
-        valid: true
+        state: in.state,
+        local: in.local,
+        next: StepNext.Done(true)
     }
 }

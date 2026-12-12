@@ -1,0 +1,52 @@
+import integers from "std:integer"
+import { scalar_bool } from "core/type_table/const"
+
+import bindPredicate from "../refinement/bind"
+import declare from "./declare"
+
+import type { Declaration, Program, Result, State } from "./model"
+
+export type Input = {
+    program: Program,
+    state: State,
+    symbol: u64,
+    value: u64,
+    owner: u64,
+    mode: Declaration
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const expressions = in.program.body.expressions
+
+    const declared = declare({
+        program: in.program,
+        state: in.state,
+        symbol: in.symbol,
+        type_id: expressions.types[in.value],
+        owner: in.owner,
+        mode: in.mode
+    })
+
+    if (!declared.valid || expressions.types[in.value] != scalar_bool) {
+        return declared
+    }
+
+    const facts = bindPredicate({
+        facts: declared.state.refinement.facts,
+        expressions,
+        value: in.value,
+        count: 1,
+        err: integers.narrow(in.symbol),
+        result: null
+    })
+
+    return {
+        state: {
+            activity: declared.state.activity,
+            refinement: { ...declared.state.refinement, facts }
+        },
+        valid: true
+    }
+}

@@ -1,7 +1,17 @@
-import dispatch from "./dispatch"
-import take from "./take"
+import block from "./block"
+import expression from "./expression"
+import { NodeKind, StepNext } from "./model"
+import statement from "./statement"
 
-import type { Context, Result, State } from "./model"
+import type {
+    Context,
+    Local,
+    Result,
+    State,
+    StepOutput,
+    WalkContext,
+    WalkNode
+} from "./model"
 
 export type Input = {
     context: Context,
@@ -11,24 +21,93 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    return loop({
-        context: in.context,
-        result: {
+    const root = in.context.program.body.root
+
+    if (root.isNull) {
+        return {
             state: in.state,
             valid: true
         }
-    }, {
-        while: current =>
-            current.result.valid && current.result.state.frames.phases.isNotEmpty,
-        next: current => {
-            const taken = take(current.result.state)
+    }
 
-            current.result = dispatch({
-                context: current.context,
-                frame: taken.frame,
-                state: taken.state
-            })
-        },
-        return: state => state.result
+    const root_node: WalkNode = {
+        kind: NodeKind.Block,
+        id: root
+    }
+
+    const root_context: WalkContext = {
+        depth: 0,
+        flags: 0
+    }
+
+    const root_local: Local = {
+        step: 0,
+        activity_mark: 0,
+        nonnull_mark: 0,
+        captures_mark: 0
+    }
+
+    const res: { state: State, value: bool } = walk({
+        state: in.state,
+        node: root_node,
+        context: root_context,
+        local: root_local
+    }, {
+        step: frame => {
+            const last_ok = frame.values.last
+            const failed = last_ok.isNotNull && !last_ok
+
+            const out: StepOutput = match {
+                failed => {
+                    state: frame.state,
+                    local: frame.local,
+                    next: StepNext.Done(false)
+                },
+                frame.node.kind == NodeKind.Block => block({
+                    context: in.context,
+                    state: frame.state,
+                    node: frame.node,
+                    walk_context: frame.context,
+                    local: frame.local
+                }),
+                frame.node.kind == NodeKind.Statement => statement({
+                    context: in.context,
+                    state: frame.state,
+                    node: frame.node,
+                    walk_context: frame.context,
+                    local: frame.local
+                }),
+                _ => expression({
+                    context: in.context,
+                    state: frame.state,
+                    node: frame.node,
+                    walk_context: frame.context,
+                    local: frame.local
+                })
+            }
+
+            const { state, local, next } = out
+
+            return match next {
+                StepNext.Visit(v) => {
+                    state,
+                    local,
+                    next: Walk.Visit({
+                        node: v.node,
+                        context: v.context
+                    })
+                },
+                StepNext.Done(ok) => {
+                    state,
+                    local,
+                    next: Walk.Done(ok)
+                }
+            }
+        }
     })
+
+    return {
+        state: res.state,
+        valid: res.value
+    }
 }

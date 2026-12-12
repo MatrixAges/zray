@@ -1,162 +1,143 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Phase } from "./model"
-import schedule from "./schedule"
-import sequence from "./sequence"
+import { NodeKind, StepNext } from "./model"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
-    const kind = expressions.kinds[in.frame.a]
-    const payload = in.frame.a
-    const depth = in.frame.b + 1
-    const flags = in.frame.c
+    const payload = in.node.id
+    const kind = expressions.kinds[payload]
+    const lhs: u64 = expressions.lhs[payload]
+    const rhs: u64 = expressions.rhs[payload]
+    const step = in.local.step
 
-    const condition = (
-        match kind {
-            ExpressionKind.List => true,
-            ExpressionKind.Tuple => true,
-            ExpressionKind.Template => true,
-            ExpressionKind.Map => true,
-            _ => false
-        }
-    )
-
-    if (condition) {
-        const raw_count: u64 = expressions.rhs[payload]
-
-        return {
-            state: sequence({
-                state: in.state,
-                values: expressions.extra,
-                first: expressions.lhs[payload],
-                count: kind == ExpressionKind.Map ? 2 * raw_count : raw_count,
-                depth,
-                flags
-            }),
-            valid: true
-        }
+    const is_seq = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Map => true,
+        ExpressionKind.Parallel => true,
+        _ => false
     }
 
-    if (kind == ExpressionKind.Parallel) {
-        return {
-            state: sequence({
-                state: in.state,
-                values: expressions.extra,
-                first: expressions.lhs[payload],
-                count: expressions.rhs[payload],
-                depth,
-                flags
-            }),
-            valid: true
+    if (is_seq) {
+        const count = kind == ExpressionKind.Map ? 2 * rhs : rhs
+
+        if (step >= count) {
+            return doneStep(in)
         }
+
+        return visitChild(in, step + 1, expressions.extra[lhs + step])
     }
 
     if (kind == ExpressionKind.Object) {
-        const lhs: u64 = expressions.lhs[payload]
-        const rhs: u64 = expressions.rhs[payload]
+        const eval_count: u64 = expressions.extra[lhs]
 
-        const fields = sequence({
-            state: in.state,
-            values: expressions.extra,
-            first: lhs + 1 + rhs,
-            count: expressions.rhs[payload],
-            depth,
-            flags
-        })
-
-        const evaluation = sequence({
-            state: fields,
-            values: expressions.extra,
-            first: lhs + 1 + 2 * rhs,
-            count: expressions.extra[lhs],
-            depth,
-            flags
-        })
-
-        return {
-            state: evaluation,
-            valid: true
+        if (step < eval_count) {
+            return visitChild(
+                in,
+                step + 1,
+                expressions.extra[lhs + 1 + 2 * rhs + step]
+            )
         }
+
+        const field_idx = step - eval_count
+
+        if (field_idx < rhs) {
+            return visitChild(
+                in,
+                step + 1,
+                expressions.extra[lhs + 1 + rhs + field_idx]
+            )
+        }
+
+        return doneStep(in)
     }
 
-    const lhs: u64 = expressions.lhs[payload]
+    if (kind == ExpressionKind.ListOperation) {
+        if (step.isZero) {
+            return visitChild(in, 1, expressions.extra[lhs + 1])
+        }
 
-    const arguments = match {
-        kind == ExpressionKind.ListOperation => sequence({
-            state: in.state,
-            values: expressions.extra,
-            first: lhs + 2,
-            count: expressions.rhs[payload],
-            depth,
-            flags
-        }),
-        _ => in.state
+        const arg_idx = step - 1
+
+        if (arg_idx < rhs) {
+            return visitChild(in, step + 1, expressions.extra[lhs + 2 + arg_idx])
+        }
+
+        return doneStep(in)
     }
 
-    const value = match {
-        kind == ExpressionKind.ListUpdate => schedule({
-            state: arguments,
-            frame: {
-                phase: Phase.Expression,
-                a: expressions.extra[lhs + 1],
-                b: depth,
-                c: flags
-            }
-        }),
-        _ => arguments
+    if (kind == ExpressionKind.ListUpdate) {
+        if (step.isZero) {
+            return visitChild(in, 1, rhs)
+        }
+
+        if (step == 1) {
+            return visitChild(in, 2, expressions.extra[lhs])
+        }
+
+        if (step == 2) {
+            return visitChild(in, 3, expressions.extra[lhs + 1])
+        }
+
+        return doneStep(in)
     }
 
-    const index: u64 = match kind {
-        ExpressionKind.ListUpdate => expressions.extra[lhs],
-        ExpressionKind.Index => expressions.rhs[payload],
-        _ => 0
+    if (kind == ExpressionKind.Index) {
+        if (step.isZero) {
+            return visitChild(in, 1, lhs)
+        }
+
+        if (step == 1) {
+            return visitChild(in, 2, rhs)
+        }
+
+        return doneStep(in)
     }
 
-    const indexed = match {
-        kind == ExpressionKind.ListUpdate || kind == ExpressionKind.Index => schedule({
-            state: value,
-            frame: {
-                phase: Phase.Expression,
-                a: index,
-                b: depth,
-                c: flags
-            }
-        }),
-        _ => value
+    if (step.isNotZero) {
+        return doneStep(in)
     }
 
-    const child = match kind {
-        ExpressionKind.Field => expressions.lhs[payload],
-        ExpressionKind.TupleField => expressions.lhs[payload],
-        ExpressionKind.Index => expressions.lhs[payload],
-        ExpressionKind.Length => expressions.lhs[payload],
-        ExpressionKind.Some => expressions.lhs[payload],
-        ExpressionKind.Capture => expressions.lhs[payload],
-        ExpressionKind.AwaitTask => expressions.lhs[payload],
-        ExpressionKind.CancelTask => expressions.lhs[payload],
-        ExpressionKind.OptionalValue => expressions.lhs[payload],
-        ExpressionKind.Unary => expressions.lhs[payload],
-        ExpressionKind.ListOperation => expressions.extra[lhs + 1],
-        ExpressionKind.ListUpdate => expressions.rhs[payload],
+    const child: u64 = match kind {
+        ExpressionKind.Field => lhs,
+        ExpressionKind.TupleField => lhs,
+        ExpressionKind.Length => lhs,
+        ExpressionKind.Some => lhs,
+        ExpressionKind.Capture => lhs,
+        ExpressionKind.AwaitTask => lhs,
+        ExpressionKind.CancelTask => lhs,
+        ExpressionKind.OptionalValue => lhs,
+        ExpressionKind.Unary => lhs,
         _ => expressions.extra[lhs + 1]
     }
 
+    return visitChild(in, 1, child)
+}
+
+function visitChild(in_step: StepInput, next_step: u64, expr_id: u64): StepOutput {
+    return visit({
+        state: in_step.state,
+        local: in_step.local,
+        next_step,
+        kind: NodeKind.Expression,
+        id: expr_id,
+        depth: in_step.walk_context.depth + 1,
+        flags: in_step.walk_context.flags
+    })
+}
+
+function doneStep(in_step: StepInput): StepOutput {
     return {
-        state: schedule({
-            state: indexed,
-            frame: {
-                phase: Phase.Expression,
-                a: child,
-                b: depth,
-                c: flags
-            }
-        }),
-        valid: true
+        state: in_step.state,
+        local: in_step.local,
+        next: StepNext.Done(true)
     }
 }

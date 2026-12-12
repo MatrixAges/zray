@@ -142,7 +142,7 @@ flowchart TD
     - [x] `walk` 语言能力：分析器合成等价 Iteration IR（扁平值栈 + 帧 `base` 偏移零拷贝切片，零新 `ExpressionKind`）+ `packages/test` `walk` 正反例与手写栈等价性套件（自举源码零使用）
     - [x] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics / 整数拓宽合并为同一次 Tier 2）
     - [x] 私有函数单目录试点吸收（仅模块图入度 = 1 单一消费者 helper，物理删除被吸收文件，指标无回退）
-    - [ ] `walk` 单状态机目录试点端到端迁移（删除 `Action`/`Phase`/帧类型与对应文件，`ZXC_CHECK_OWNERSHIP` 不增，指标无回退）
+    - [x] `walk` 单状态机目录试点端到端迁移（删除 `Action`/`Phase`/帧类型与对应文件，`ZXC_CHECK_OWNERSHIP` 不增，指标无回退）
     - [ ] 主要手写帧栈状态机目录逐个迁移完成，同步修订 `zx_design_doc.md`、`deepthink_optimization.md` 宪法措辞、`rules/代码规范.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
 - [x] **RX 联合分派 + 字符/字节串字面量 + 集合查找原语（[方案](zx_union_switch_literals_find_plan.md)；前置：P0 Step B 收口；三项各为独立功能实现波，不新增 RX 标签/属性）**
     - [x] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例

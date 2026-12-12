@@ -1,5 +1,3 @@
-import { Phase } from "./model"
-
 import type { Program, Result } from "./model"
 
 export type Input = Program
@@ -32,19 +30,11 @@ export default function (in: Input): Output {
                     epoch: 0,
                     conditions: [],
                     truths: []
-                },
-                frames: {
-                    phases: [],
-                    a: [],
-                    b: [],
-                    c: []
                 }
             },
             valid: false
         }
     }
-
-    const root = in.body.root
 
     return {
         state: {
@@ -71,24 +61,6 @@ export default function (in: Input): Output {
                 epoch: 0,
                 conditions: [],
                 truths: []
-            },
-            frames: {
-                phases: match {
-                    root.isNull => [],
-                    _ => [Phase.Block]
-                },
-                a: match {
-                    root.isNull => [],
-                    _ => [root]
-                },
-                b: match {
-                    root.isNull => [],
-                    _ => [0]
-                },
-                c: match {
-                    root.isNull => [],
-                    _ => [0]
-                }
             }
         },
         valid: true

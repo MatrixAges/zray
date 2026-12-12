@@ -1,132 +1,156 @@
-import restore from "../refinement/facts/restore"
-import { Phase } from "./model"
-import schedule from "./schedule"
+import { scalar_bool } from "core/type_table/const"
 
-import type { Result, State, Step } from "./model"
+import assume from "../refinement/assume"
+import restoreFacts from "../refinement/facts/restore"
+import { NodeKind, StepNext } from "./model"
 
-export type Input = Step
+import type { Refinement } from "../refinement/model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Output = Result
+export type Input = StepInput
+
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const control = in.context.program.body.control
-    const payload = in.frame.a
+    const program = in.context.program
+    const control = program.body.control
+    const payload: u64 = control.statement_payloads[in.node.id]
     const condition: u64 = control.branch_conditions[payload]
+    const yes_block: u64 = control.branch_yes[payload]
+    const no_block: u64 = control.branch_no[payload]
 
-    if (in.frame.phase == Phase.BranchPost) {
-        const facts = restore({
-            facts: in.state.refinement.facts,
-            mark: {
-                nonnull: in.frame.b,
-                captures: in.frame.c
+    if (in.local.step.isZero) {
+        if (program.body.expressions.types[condition] != scalar_bool) {
+            return {
+                state: in.state,
+                local: in.local,
+                next: StepNext.Done(false)
             }
-        })
-
-        const restored: State = {
-            ...in.state,
-            refinement.facts: facts
-        }
-
-        const yes =
-            match {
-                in.context.prepared
-                    .returns[control.branch_no[payload]] => schedule({
-                        state: restored,
-                        frame: {
-                            phase: Phase.Assume,
-                            a: condition,
-                            b: 1,
-                            c: 0
-                        }
-                    }),
-                _ => restored
-            }
-
-        const no = match {
-            in.context.prepared
-                .returns[control.branch_yes[payload]] => schedule({
-                    state: yes,
-                    frame: {
-                        phase: Phase.Assume,
-                        a: condition,
-                        b: 0,
-                        c: 0
-                    }
-                }),
-            _ => yes
         }
 
         return {
-            state: no,
-            valid: true
+            state: in.state,
+            local: {
+                ...in.local,
+                step: 1
+            },
+            next: StepNext.Visit({
+                node: {
+                    kind: NodeKind.Expression,
+                    id: condition
+                },
+                context: {
+                    depth: 0,
+                    flags: 0
+                }
+            })
         }
     }
 
-    const facts = in.state.refinement.facts.nonnull.length
-    const captures = in.state.refinement.facts.capture_errors.length
+    if (in.local.step == 1) {
+        const nonnull_mark = in.state.refinement.facts.nonnull.length
+        const captures_mark = in.state.refinement.facts.capture_errors.length
 
-    const post = schedule({
-        state: in.state,
-        frame: {
-            phase: Phase.BranchPost,
-            a: payload,
-            b: facts,
-            c: captures
+        const yes_refinement = assume({
+            state: in.state.refinement,
+            expressions: program.body.expressions,
+            condition,
+            truth: true
+        })
+
+        return {
+            state: {
+                activity: in.state.activity,
+                refinement: yes_refinement
+            },
+            local: {
+                step: 2,
+                activity_mark: in.local.activity_mark,
+                nonnull_mark,
+                captures_mark
+            },
+            next: StepNext.Visit({
+                node: {
+                    kind: NodeKind.Block,
+                    id: yes_block
+                },
+                context: {
+                    depth: in.walk_context.depth + 1,
+                    flags: 0
+                }
+            })
+        }
+    }
+
+    const restored_facts = restoreFacts({
+        facts: in.state.refinement.facts,
+        mark: {
+            nonnull: in.local.nonnull_mark,
+            captures: in.local.captures_mark
         }
     })
 
-    const no_body = schedule({
-        state: post,
-        frame: {
-            phase: Phase.Block,
-            a: control.branch_no[payload],
-            b: in.frame.b + 1,
-            c: 0
-        }
-    })
+    const restored_refinement: Refinement = {
+        ...in.state.refinement,
+        facts: restored_facts
+    }
 
-    const no_facts = schedule({
-        state: no_body,
-        frame: {
-            phase: Phase.Assume,
-            a: condition,
-            b: 0,
-            c: 0
-        }
-    })
+    if (in.local.step == 2) {
+        const no_refinement = assume({
+            state: restored_refinement,
+            expressions: program.body.expressions,
+            condition,
+            truth: false
+        })
 
-    const computed_restored = schedule({
-        state: no_facts,
-        frame: {
-            phase: Phase.RestoreFacts,
-            a: facts,
-            b: captures,
-            c: 0
+        return {
+            state: {
+                activity: in.state.activity,
+                refinement: no_refinement
+            },
+            local: {
+                ...in.local,
+                step: 3
+            },
+            next: StepNext.Visit({
+                node: {
+                    kind: NodeKind.Block,
+                    id: no_block
+                },
+                context: {
+                    depth: in.walk_context.depth + 1,
+                    flags: 0
+                }
+            })
         }
-    })
+    }
 
-    const yes_body = schedule({
-        state: computed_restored,
-        frame: {
-            phase: Phase.Block,
-            a: control.branch_yes[payload],
-            b: in.frame.b + 1,
-            c: 0
-        }
-    })
+    const after_yes = match {
+        in.context.prepared.returns[yes_block] => assume({
+            state: restored_refinement,
+            expressions: program.body.expressions,
+            condition,
+            truth: false
+        }),
+        _ => restored_refinement
+    }
 
-    const yes_facts = schedule({
-        state: yes_body,
-        frame: {
-            phase: Phase.Assume,
-            a: condition,
-            b: 1,
-            c: 0
-        }
-    })
+    const after_no = match {
+        in.context.prepared.returns[no_block] => assume({
+            state: after_yes,
+            expressions: program.body.expressions,
+            condition,
+            truth: true
+        }),
+        _ => after_yes
+    }
 
     return {
-        state: yes_facts,
-        valid: true
+        state: {
+            activity: in.state.activity,
+            refinement: after_no
+        },
+        local: in.local,
+        next: StepNext.Done(true)
     }
 }

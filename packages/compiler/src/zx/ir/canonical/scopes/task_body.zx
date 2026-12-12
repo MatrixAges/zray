@@ -1,18 +1,27 @@
 import set from "./activity/set"
 import clear from "./clear"
-import { Phase } from "./model"
-import schedule from "./schedule"
+import { NodeKind, StepNext } from "./model"
+import restoreState from "./restore_state"
 import capturesActive from "./task_captures"
+import visit from "./visit"
 
-import type { Result, State, Step } from "./model"
+import type { Local, State, StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
+    if (in.local.step.isNotZero) {
+        return {
+            state: restoreState({ state: in.state, local: in.local }),
+            local: in.local,
+            next: StepNext.Done(true)
+        }
+    }
+
     const expressions = in.context.program.body.expressions
-    const payload = in.frame.a
+    const payload = in.node.id
     const lhs: u64 = expressions.lhs[payload]
     const first = lhs + 1
     const count: u64 = expressions.rhs[payload]
@@ -27,21 +36,19 @@ export default function (in: Input): Output {
     if (!valid) {
         return {
             state: in.state,
-            valid: false
+            local: in.local,
+            next: StepNext.Done(false)
         }
     }
 
-    const restoration = schedule({
-        state: in.state,
-        frame: {
-            phase: Phase.Restore,
-            a: in.state.activity.changed_symbols.length,
-            b: in.state.refinement.facts.nonnull.length,
-            c: in.state.refinement.facts.capture_errors.length
-        }
-    })
+    const local: Local = {
+        step: 1,
+        activity_mark: in.state.activity.changed_symbols.length,
+        nonnull_mark: in.state.refinement.facts.nonnull.length,
+        captures_mark: in.state.refinement.facts.capture_errors.length
+    }
 
-    const cleared = clear(restoration.activity)
+    const cleared = clear(in.state.activity)
 
     const activity = loop({
         activity: cleared,
@@ -64,22 +71,19 @@ export default function (in: Input): Output {
     })
 
     const captured: State = {
-        ...restoration,
-        activity
+        activity,
+        refinement: in.state.refinement
     }
 
-    const computed_state = schedule({
+    const flags = in.walk_context.flags
+
+    return visit({
         state: captured,
-        frame: {
-            phase: Phase.Expression,
-            a: expressions.extra[lhs],
-            b: in.frame.b + 1,
-            c: in.frame.c == 1 || in.frame.c == 3 ? 3 : 2
-        }
+        local,
+        next_step: 1,
+        kind: NodeKind.Expression,
+        id: expressions.extra[lhs],
+        depth: in.walk_context.depth + 1,
+        flags: flags == 1 || flags == 3 ? 3 : 2
     })
-
-    return {
-        state: computed_state,
-        valid: true
-    }
 }

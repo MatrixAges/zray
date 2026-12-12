@@ -1,128 +1,79 @@
 import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import activate from "./activity/set"
 import clear from "./clear"
 import declare from "./declare"
-import { Declaration, Phase } from "./model"
-import schedule from "./schedule"
+import { Declaration, NodeKind, StepNext } from "./model"
+import restoreState from "./restore_state"
+import visit from "./visit"
 
-import type { Result, State, Step } from "./model"
+import type { Activity, Local, State, StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
-    const program = in.context.program
-    const expressions = program.body.expressions
-    const payload = in.frame.a
-    const lhs: u64 = expressions.lhs[payload]
+    const kind = in.context.program.body.expressions.kinds[in.node.id]
 
-    const environment = match {
-        in.frame.phase == Phase.Transform => null,
-        _ => decodeOptional(expressions.extra[lhs + 3])
+    if (kind == ExpressionKind.Iteration) {
+        return stepIteration(in)
     }
+
+    return stepTransform(in)
+}
+
+function stepIteration(in_step: StepInput): StepOutput {
+    const program = in_step.context.program
+    const expressions = program.body.expressions
+    const payload = in_step.node.id
+    const lhs: u64 = expressions.lhs[payload]
+    const depth = in_step.walk_context.depth + 1
+    const flags = in_step.walk_context.flags
+
+    if (in_step.local.step.isZero) {
+        return visitExpr(
+            in_step.state,
+            in_step.local,
+            { id: expressions.extra[lhs], depth, flags }
+        )
+    }
+
+    if (in_step.local.step == 3) {
+        return doneCallback(in_step)
+    }
+
+    const environment = decodeOptional(expressions.extra[lhs + 3])
 
     if (environment.isNotNull) {
-        const symbol: u64 = environment
+        const sym: u64 = environment
 
         if (
-            symbol >= in.state.activity.active.length ||
-                !in.state.activity.active[symbol]
+            sym >= in_step.state.activity.active.length ||
+                !in_step.state.activity.active[sym]
         ) {
             return {
-                state: in.state,
-                valid: false
+                state: in_step.state,
+                local: in_step.local,
+                next: StepNext.Done(false)
             }
         }
     }
 
-    const restoration = match {
-        in.frame.phase == Phase.IterationBody => in.state,
-        _ => schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Restore,
-                a: in.state.activity.changed_symbols.length,
-                b: in.state.refinement.facts.nonnull.length,
-                c: in.state.refinement.facts.capture_errors.length
-            }
-        })
+    const condition = in_step.local.step == 1
+
+    const local = match {
+        condition => captureMarks(in_step.state, 2),
+        _ => { ...in_step.local, step: 3 }
     }
+
+    const parameter = condition ? expressions.extra[lhs + 1] : expressions.extra[lhs + 2]
+    const value = condition ? expressions.extra[lhs + 4] : expressions.extra[lhs + 5]
 
     const cleared: State = {
-        ...restoration,
-        activity: match {
-            environment.isNull => clear(restoration.activity),
-            _ => activate({
-                activity: clear(restoration.activity),
-                symbol: environment,
-                value: true
-            })
-        }
-    }
-
-    if (in.frame.phase == Phase.Transform) {
-        const first = lhs + 4
-        const count: u64 = expressions.rhs[payload]
-
-        const parameters = loop({
-            result: {
-                state: cleared,
-                valid: true
-            },
-            program,
-            owner: in.frame.a,
-            first,
-            count,
-            index: 0
-        }, {
-            while: current => current.result.valid && current.index < current.count,
-            next: current => {
-                const symbol: u64 = current.program.body.expressions
-                    .extra[current.first + current.index]
-
-                current.result = declare({
-                    program: current.program,
-                    state: current.result.state,
-                    symbol,
-                    type_id: 0,
-                    owner: current.owner,
-                    mode: Declaration.Callback
-                })
-                current.index += 1
-            },
-            return: state => state.result
-        })
-
-        if (!parameters.valid) {
-            return parameters
-        }
-
-        return {
-            state: schedule({
-                state: parameters.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: expressions.extra[lhs + 2],
-                    b: in.frame.b + 1,
-                    c: in.frame.c == 2 || in.frame.c == 3 ? 3 : 1
-                }
-            }),
-            valid: true
-        }
-    }
-
-    const condition = in.frame.phase == Phase.IterationCondition
-
-    const parameter = match {
-        condition => expressions.extra[lhs + 1],
-        _ => expressions.extra[lhs + 2]
-    }
-
-    const value = match {
-        condition => expressions.extra[lhs + 4],
-        _ => expressions.extra[lhs + 5]
+        activity: resetActivity(in_step.state.activity, environment),
+        refinement: in_step.state.refinement
     }
 
     const declared = declare({
@@ -130,53 +81,144 @@ export default function (in: Input): Output {
         state: cleared,
         symbol: parameter,
         type_id: 0,
-        owner: in.frame.a,
+        owner: payload,
         mode: Declaration.Callback
     })
 
     if (!declared.valid) {
-        return declared
+        return { state: declared.state, local, next: StepNext.Done(false) }
     }
 
-    const continuation = match {
-        condition => schedule({
-            state: declared.state,
-            frame: {
-                phase: Phase.IterationBody,
-                a: in.frame.a,
-                b: in.frame.b,
-                c: in.frame.c
-            }
-        }),
-        _ => declared.state
-    }
+    const in_task = flags == 2 || flags == 3
+    const orchestration = flags.isZero || flags == 4
 
-    const in_task = in.frame.c == 2 || in.frame.c == 3
-    const orchestration_root = in.frame.c.isZero || in.frame.c == 4
-
-    const orchestration_body =
-        !condition &&
-        !program.transaction &&
-        orchestration_root
-
-    const next_context = match {
-        in_task => 3,
-        orchestration_body => 4,
-        _ => 1
-    }
-
-    const computed_state = schedule({
-        state: continuation,
-        frame: {
-            phase: Phase.Expression,
-            a: value,
-            b: in.frame.b + 1,
-            c: next_context
+    const next_flags: u64 =
+        match {
+            in_task => 3,
+            condition => 1,
+            !program.transaction && orchestration => 4,
+            _ => 1
         }
+
+    return visitExpr(declared.state, local, { id: value, depth, flags: next_flags })
+}
+
+function stepTransform(in_step: StepInput): StepOutput {
+    const program = in_step.context.program
+    const expressions = program.body.expressions
+    const payload = in_step.node.id
+    const lhs: u64 = expressions.lhs[payload]
+    const depth = in_step.walk_context.depth + 1
+    const flags = in_step.walk_context.flags
+
+    if (in_step.local.step.isZero) {
+        return visitExpr(
+            in_step.state,
+            { ...in_step.local, step: 1 },
+            { id: expressions.extra[lhs + 1], depth, flags }
+        )
+    }
+
+    if (in_step.local.step == 3) {
+        return doneCallback(in_step)
+    }
+
+    if (in_step.local.step == 1) {
+        const initial = decodeOptional(expressions.extra[lhs + 3])
+
+        if (initial.isNotNull) {
+            return visitExpr(
+                in_step.state,
+                { ...in_step.local, step: 2 },
+                { id: initial, depth, flags }
+            )
+        }
+    }
+
+    const local = captureMarks(in_step.state, 3)
+    const first = lhs + 4
+    const count: u64 = expressions.rhs[payload]
+
+    const parameters = loop({
+        state: {
+            activity: clear(in_step.state.activity),
+            refinement: in_step.state.refinement
+        },
+        valid: true,
+        idx: 0
+    }, {
+        while: cur => cur.valid && cur.idx < count,
+        next: cur => {
+            const declared = declare({
+                program,
+                state: cur.state,
+                symbol: expressions.extra[first + cur.idx],
+                type_id: 0,
+                owner: payload,
+                mode: Declaration.Callback
+            })
+
+            cur.state = declared.state
+            cur.valid = declared.valid
+            cur.idx += 1
+        },
+        return: cur => cur
     })
 
-    return {
-        state: computed_state,
-        valid: true
+    if (!parameters.valid) {
+        return { state: parameters.state, local, next: StepNext.Done(false) }
     }
+
+    return visitExpr(
+        parameters.state,
+        local,
+        {
+            id: expressions.extra[lhs + 2],
+            depth,
+            flags: flags == 2 || flags == 3 ? 3 : 1
+        }
+    )
+}
+
+function doneCallback(in_step: StepInput): StepOutput {
+    return {
+        state: restoreState({ state: in_step.state, local: in_step.local }),
+        local: in_step.local,
+        next: StepNext.Done(true)
+    }
+}
+
+function visitExpr(
+    state: State,
+    local: Local,
+    target: { id: u64, depth: u64, flags: u64 }
+): StepOutput {
+    return visit({
+        state,
+        local,
+        next_step: local.step.isZero ? 1 : local.step,
+        kind: NodeKind.Expression,
+        id: target.id,
+        depth: target.depth,
+        flags: target.flags
+    })
+}
+
+function captureMarks(state: State, step: u64): Local {
+    return {
+        step,
+        activity_mark: state.activity.changed_symbols.length,
+        nonnull_mark: state.refinement.facts.nonnull.length,
+        captures_mark: state.refinement.facts.capture_errors.length
+    }
+}
+
+function resetActivity(activity: Activity, environment: u32?): Activity {
+    const cleared = clear(activity)
+
+    if (environment.isNull) {
+        return cleared
+    }
+
+    return activate({ activity: cleared, symbol: environment, value: true })
 }

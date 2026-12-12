@@ -1,0 +1,35 @@
+import { StepNext } from "./model"
+
+import type { Local, NodeKind, State, StepOutput } from "./model"
+
+export type Input = {
+    state: State,
+    local: Local,
+    next_step: u64,
+    kind: NodeKind,
+    id: u64,
+    depth: u64,
+    flags: u64
+}
+
+export type Output = StepOutput
+
+export default function (in: Input): Output {
+    return {
+        state: in.state,
+        local: {
+            ...in.local,
+            step: in.next_step
+        },
+        next: StepNext.Visit({
+            node: {
+                kind: in.kind,
+                id: in.id
+            },
+            context: {
+                depth: in.depth,
+                flags: in.flags
+            }
+        })
+    }
+}

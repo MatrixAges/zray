@@ -4,189 +4,135 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import contains from "../refinement/facts/contains_value"
+import callback from "./callback"
 import children from "./children"
 import choice from "./choice"
 import selection from "./match"
-import { Phase } from "./model"
-import schedule from "./schedule"
+import { NodeKind, StepNext } from "./model"
 import scope from "./scope"
 import taskBody from "./task_body"
 import unionMatch from "./union_match"
 
-import type { Result, Step } from "./model"
+import type { StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
     const program = in.context.program
     const expressions = program.body.expressions
+    const payload = in.node.id
 
-    const frame = in.frame
-
-    if (frame.a >= expressions.kinds.length || frame.b > max_nesting_depth) {
+    if (
+        payload >= expressions.kinds.length ||
+            in.walk_context.depth > max_nesting_depth
+    ) {
         return {
             state: in.state,
-            valid: false
+            local: in.local,
+            next: StepNext.Done(false)
         }
     }
 
-    const kind = expressions.kinds[frame.a]
-    const payload = frame.a
+    const kind = expressions.kinds[payload]
 
     if (kind == ExpressionKind.StoreGet) {
         return {
             state: in.state,
-            valid: frame.c.isZero
+            local: in.local,
+            next: StepNext.Done(in.walk_context.flags.isZero)
         }
     }
 
     if (kind == ExpressionKind.Reference) {
         return {
             state: in.state,
-            valid:
-                in.state.activity
-                .active[expressions.lhs[payload]]
+            local: in.local,
+            next: StepNext.Done(in.state.activity.active[expressions.lhs[payload]])
         }
     }
 
-    if (kind == ExpressionKind.OptionalValue) {
-        const child: u64 = expressions.lhs[payload]
+    if (in.local.step.isZero) {
+        if (kind == ExpressionKind.OptionalValue) {
+            const child: u64 = expressions.lhs[payload]
 
-        if (!contains({
-            facts: in.state.refinement.facts,
-            expressions,
-            value: integers.narrow(child)
-        })) {
-            return {
-                state: in.state,
-                valid: false
-            }
-        }
-    } else if (kind == ExpressionKind.Call) {
-        const checking_value = frame.c == 1 || frame.c == 3
-
-        const condition_2 = match {
-            checking_value => expressions.rhs[payload].isNotZero,
-            _ => false
-        }
-
-        if (condition_2) {
-            return {
-                state: in.state,
-                valid: false
-            }
-        }
-
-        const in_task = frame.c == 2 || frame.c == 3
-
-        if (
-            in_task &&
-                !in.context.prepared
-                .concurrent[expressions.extra[expressions.lhs[payload]]]
-        ) {
-            return {
-                state: in.state,
-                valid: false
-            }
-        }
-    } else if (kind == ExpressionKind.Iteration) {
-        const condition = schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.IterationCondition,
-                a: frame.a,
-                b: frame.b,
-                c: frame.c
-            }
-        })
-
-        const initial = schedule({
-            state: condition,
-            frame: {
-                phase: Phase.Expression,
-                a:
-                    expressions.extra[expressions.lhs[payload]],
-                b: frame.b + 1,
-                c: frame.c
-            }
-        })
-
-        return {
-            state: initial,
-            valid: true
-        }
-    } else if (kind == ExpressionKind.Transform) {
-        const callback = schedule({
-            state: in.state,
-            frame: {
-                phase: Phase.Transform,
-                a: frame.a,
-                b: frame.b,
-                c: frame.c
-            }
-        })
-
-        const lhs: u64 = expressions.lhs[payload]
-        const initial = decodeOptional(expressions.extra[lhs + 3])
-
-        const initialized = match {
-            initial.isNull => callback,
-            _ => schedule({
-                state: callback,
-                frame: {
-                    phase: Phase.Expression,
-                    a: initial,
-                    b: frame.b + 1,
-                    c: frame.c
+            if (!contains({
+                facts: in.state.refinement.facts,
+                expressions,
+                value: integers.narrow(child)
+            })) {
+                return {
+                    state: in.state,
+                    local: in.local,
+                    next: StepNext.Done(false)
                 }
-            })
-        }
-
-        const target = schedule({
-            state: initialized,
-            frame: {
-                phase: Phase.Expression,
-                a: expressions.extra[lhs + 1],
-                b: frame.b + 1,
-                c: frame.c
             }
-        })
+        } else if (kind == ExpressionKind.Call) {
+            const flags = in.walk_context.flags
+            const checking_value = flags == 1 || flags == 3
 
-        return {
-            state: target,
-            valid: true
+            if (checking_value && expressions.rhs[payload].isNotZero) {
+                return {
+                    state: in.state,
+                    local: in.local,
+                    next: StepNext.Done(false)
+                }
+            }
+
+            const in_task = flags == 2 || flags == 3
+            const callee: u64 = expressions.extra[expressions.lhs[payload]]
+
+            if (in_task && !in.context.prepared.concurrent[callee]) {
+                return {
+                    state: in.state,
+                    local: in.local,
+                    next: StepNext.Done(false)
+                }
+            }
         }
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        const payload_expr = decodeOptional(expressions.rhs[payload])
+        if (in.local.step.isZero) {
+            const payload_expr = decodeOptional(expressions.rhs[payload])
 
-        if (payload_expr.isNull) {
+            if (payload_expr.isNull) {
+                return {
+                    state: in.state,
+                    local: in.local,
+                    next: StepNext.Done(true)
+                }
+            }
+
             return {
                 state: in.state,
-                valid: true
+                local: {
+                    ...in.local,
+                    step: 1
+                },
+                next: StepNext.Visit({
+                    node: {
+                        kind: NodeKind.Expression,
+                        id: payload_expr
+                    },
+                    context: in.walk_context
+                })
             }
         }
 
         return {
-            state: schedule({
-                state: in.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: payload_expr,
-                    b: frame.b,
-                    c: frame.c
-                }
-            }),
-            valid: true
+            state: in.state,
+            local: in.local,
+            next: StepNext.Done(true)
         }
     }
 
     return match kind {
         ExpressionKind.Scope => scope(in),
         ExpressionKind.Task => taskBody(in),
+        ExpressionKind.Iteration => callback(in),
+        ExpressionKind.Transform => callback(in),
         ExpressionKind.Binary => choice(in),
         ExpressionKind.Conditional => choice(in),
         ExpressionKind.Match => selection(in),
@@ -212,7 +158,8 @@ export default function (in: Input): Output {
         ExpressionKind.ListOperation => children(in),
         _ => {
             state: in.state,
-            valid: true
+            local: in.local,
+            next: StepNext.Done(true)
         }
     }
 }

@@ -3,31 +3,37 @@ import type { Table } from "core/type_table/model"
 import type { Functions } from "../functions/model"
 import type { Refinement } from "../refinement/model"
 
-export enum Phase {
+export enum NodeKind {
     Block,
-    BlockNext,
-    Expression,
-    Declare,
-    ScopeDeclare,
-    UnionDeclare,
-    Destructure,
-    Branch,
-    BranchPost,
-    Switch,
-    Restore,
-    RestoreFacts,
-    Assume,
-    IterationCondition,
-    IterationBody,
-    Transform,
-    Invalid
+    Statement,
+    Expression
 }
 
-export type Frame = {
-    phase: Phase,
-    a: u64,
-    b: u64,
-    c: u64
+export type WalkNode = {
+    kind: NodeKind,
+    id: u64
+}
+
+export type WalkContext = {
+    depth: u64,
+    flags: u64
+}
+
+export type StepVisit = {
+    node: WalkNode,
+    context: WalkContext
+}
+
+export type Local = {
+    step: u64,
+    activity_mark: u64,
+    nonnull_mark: u64,
+    captures_mark: u64
+}
+
+export enum StepNext {
+    Visit(StepVisit),
+    Done(bool)
 }
 
 export type Program = {
@@ -49,12 +55,6 @@ export type Context = {
     prepared: Prepared
 }
 
-export type Step = {
-    context: Context,
-    frame: Frame,
-    state: State
-}
-
 export enum Declaration {
     Ordinary,
     Scope,
@@ -69,17 +69,23 @@ export type Activity = {
     changed_values: bool[]
 }
 
-export type Frames = {
-    phases: Phase[],
-    a: u64[],
-    b: u64[],
-    c: u64[]
-}
-
 export type State = {
     activity: Activity,
-    refinement: Refinement,
-    frames: Frames
+    refinement: Refinement
+}
+
+export type StepInput = {
+    context: Context,
+    state: State,
+    node: WalkNode,
+    walk_context: WalkContext,
+    local: Local
+}
+
+export type StepOutput = {
+    state: State,
+    local: Local,
+    next: StepNext
 }
 
 export type Result = {

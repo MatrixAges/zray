@@ -1,124 +1,142 @@
 import decodeOptional from "core/expression_table/decode/optional"
 
-import { Phase } from "./model"
-import schedule from "./schedule"
+import declare from "./declare"
+import { Declaration, NodeKind, StepNext } from "./model"
+import restoreState from "./restore_state"
+import visit from "./visit"
 
-import type { Result, Step } from "./model"
+import type { Result, State, StepInput, StepOutput } from "./model"
 
-export type Input = Step
+export type Input = StepInput
 
-export type Output = Result
+export type Output = StepOutput
 
 export default function (in: Input): Output {
     const program = in.context.program
     const expressions = program.body.expressions
-    const payload = in.frame.a
+    const payload = in.node.id
     const lhs: u64 = expressions.lhs[payload]
     const subject = expressions.extra[lhs]
-    const subject_type: u64 = expressions.types[subject]
-    const variant_first: u64 = program.table.first[subject_type]
-
     const fallback = decodeOptional(expressions.extra[lhs + 1])
+    const first = lhs + 2
+    const count: u64 = expressions.rhs[payload]
+    const depth = in.walk_context.depth + 1
+    const flags = in.walk_context.flags
 
-    const depth = in.frame.b + 1
+    if (in.local.step.isZero) {
+        const local = {
+            step: 1,
+            activity_mark: in.state.activity.changed_symbols.length,
+            nonnull_mark: in.state.refinement.facts.nonnull.length,
+            captures_mark: in.state.refinement.facts.capture_errors.length
+        }
 
-    const mark = {
-        activity: in.state.activity.changed_symbols.length,
-        nonnull: in.state.refinement.facts.nonnull.length,
-        captures: in.state.refinement.facts.capture_errors.length
-    }
-
-    const with_fallback = match {
-        fallback.isNull => in.state,
-        _ => schedule({
-            state: schedule({
-                state: in.state,
-                frame: {
-                    phase: Phase.Restore,
-                    a: mark.activity,
-                    b: mark.nonnull,
-                    c: mark.captures
-                }
-            }),
-            frame: {
-                phase: Phase.Expression,
-                a: fallback,
-                b: depth,
-                c: in.frame.c
-            }
+        return visit({
+            state: in.state,
+            local,
+            next_step: 1,
+            kind: NodeKind.Expression,
+            id: subject,
+            depth: in.walk_context.depth,
+            flags
         })
     }
 
-    const first = lhs + 2
-    const count: u64 = expressions.rhs[payload]
+    if (in.local.step <= count) {
+        const arm_idx = in.local.step - 1
 
-    const with_arms = loop({
-        state: with_fallback,
-        expressions,
-        table: program.table,
-        variant_first,
-        owner: in.frame.a,
-        first,
-        index: count,
-        depth,
-        flags: in.frame.c,
-        mark
-    }, {
-        while: current => current.index.isNotZero,
-        next: current => {
-            current.index -= 1
+        const base_state = match {
+            arm_idx.isZero => in.state,
+            _ => restoreState({ state: in.state, local: in.local })
+        }
 
-            const pos = current.first + current.index
-            const variant: u64 = current.expressions.extra[pos]
-            const payload_type =
-                current.table.field_types[current.variant_first + variant]
-            const arm_symbol =
-                decodeOptional(current.expressions.extra[pos + count])
+        const pos = first + arm_idx
 
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Restore,
-                    a: current.mark.activity,
-                    b: current.mark.nonnull,
-                    c: current.mark.captures
-                }
-            })
-            current.state = schedule({
-                state: current.state,
-                frame: {
-                    phase: Phase.Expression,
-                    a: current.expressions.extra[pos + 2 * count],
-                    b: current.depth,
-                    c: current.flags
-                }
-            })
+        const armed = declareArm({
+            step: in,
+            subject,
+            pos,
+            count
+        }, base_state)
 
-            if (arm_symbol.isNotNull) {
-                current.state = schedule({
-                    state: current.state,
-                    frame: {
-                        phase: Phase.UnionDeclare,
-                        a: arm_symbol,
-                        b: current.owner,
-                        c: payload_type
-                    }
-                })
+        if (!armed.valid) {
+            return {
+                state: armed.state,
+                local: in.local,
+                next: StepNext.Done(false)
             }
-        },
-        return: state => state.state
-    })
+        }
+
+        return visit({
+            state: armed.state,
+            local: in.local,
+            next_step: in.local.step + 1,
+            kind: NodeKind.Expression,
+            id: expressions.extra[pos + 2 * count],
+            depth,
+            flags
+        })
+    }
+
+    if (in.local.step == count + 1) {
+        const base_state = match {
+            count.isZero => in.state,
+            _ => restoreState({ state: in.state, local: in.local })
+        }
+
+        if (fallback.isNull) {
+            return {
+                state: base_state,
+                local: in.local,
+                next: StepNext.Done(true)
+            }
+        }
+
+        return visit({
+            state: base_state,
+            local: in.local,
+            next_step: count + 2,
+            kind: NodeKind.Expression,
+            id: fallback,
+            depth,
+            flags
+        })
+    }
 
     return {
-        state: schedule({
-            state: with_arms,
-            frame: {
-                phase: Phase.Expression,
-                a: subject,
-                b: in.frame.b,
-                c: in.frame.c
-            }
-        }),
-        valid: true
+        state: restoreState({ state: in.state, local: in.local }),
+        local: in.local,
+        next: StepNext.Done(true)
     }
+}
+
+function declareArm(
+    req: {
+        step: StepInput,
+        subject: u64,
+        pos: u64,
+        count: u64
+    },
+    base_state: State
+): Result {
+    const program = req.step.context.program
+    const expressions = program.body.expressions
+    const arm_symbol = decodeOptional(expressions.extra[req.pos + req.count])
+
+    if (arm_symbol.isNull) {
+        return { state: base_state, valid: true }
+    }
+
+    const subject_type: u64 = expressions.types[req.subject]
+    const variant_first: u64 = program.table.first[subject_type]
+    const variant: u64 = expressions.extra[req.pos]
+
+    return declare({
+        program,
+        state: base_state,
+        symbol: arm_symbol,
+        type_id: program.table.field_types[variant_first + variant],
+        owner: req.step.node.id,
+        mode: Declaration.Scope
+    })
 }

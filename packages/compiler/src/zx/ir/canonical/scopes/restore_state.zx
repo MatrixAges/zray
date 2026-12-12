@@ -1,0 +1,34 @@
+import restoreFacts from "../refinement/facts/restore"
+import restoreActivity from "./activity/restore"
+
+import type { Local, State } from "./model"
+
+export type Input = {
+    state: State,
+    local: Local
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const activity = restoreActivity({
+        activity: in.state.activity,
+        mark: in.local.activity_mark
+    })
+
+    const facts = restoreFacts({
+        facts: in.state.refinement.facts,
+        mark: {
+            nonnull: in.local.nonnull_mark,
+            captures: in.local.captures_mark
+        }
+    })
+
+    return {
+        activity,
+        refinement: {
+            ...in.state.refinement,
+            facts
+        }
+    }
+}

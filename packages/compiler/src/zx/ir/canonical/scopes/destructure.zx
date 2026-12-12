@@ -5,16 +5,20 @@ import bind from "../refinement/bind"
 import declare from "./declare"
 import { Declaration } from "./model"
 
-import type { Result, Step } from "./model"
+import type { Context, Result, State } from "./model"
 
-export type Input = Step
+export type Input = {
+    context: Context,
+    state: State,
+    payload: u64
+}
 
 export type Output = Result
 
 export default function (in: Input): Output {
     const program = in.context.program
     const control = program.body.control
-    const payload = in.frame.a
+    const payload = in.payload
     const value: u64 = control.destructure_values[payload]
     const type_id: u64 = program.body.expressions.types[value]
     const first: u64 = control.destructure_first[payload]
