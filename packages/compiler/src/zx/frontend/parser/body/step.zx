@@ -16,6 +16,7 @@ import statement from "./grammar/statement"
 import typed from "./grammar/typed"
 import update from "./grammar/update"
 import value from "./grammar/value"
+import yieldGrammar from "./grammar/yield"
 import { FrameKind, Phase } from "./model"
 import consume from "./state/consume"
 import expression from "./state/expression"
@@ -88,6 +89,7 @@ export default function (in: Input): Output {
         case Phase.ConstAssign: return constant(state)
         case Phase.Type: return typed(state)
         case Phase.ReturnValue: return result(state)
+        case Phase.YieldValue: return yieldGrammar(state)
         case Phase.IfOpen: return branch(state)
         case Phase.IfClose: return branch(state)
         case Phase.IfElse: return branch(state)

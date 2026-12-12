@@ -73,6 +73,8 @@ pub const Statement = struct {
         switch_stmt: struct { subject: *const Expression, cases: []const SwitchCase },
         store_set: struct { target: *const Expression, value: *const Expression },
         result: ?*const Expression,
+        yield_value: *const Expression,
+        yield_all: *const Expression,
     },
 };
 
@@ -116,6 +118,7 @@ pub const PrivateFunction = struct {
     parameters: []const PrivateParameter,
     return_type: *const Type,
     body: Block,
+    generator: bool = false,
     before_default: bool = false,
 };
 
@@ -124,6 +127,8 @@ pub const Program = struct {
     constants: []const Constant = &.{},
     imports: []const Import = &.{},
     has_store: bool = false,
+    generator: bool = false,
+    generator_return_type: ?*const Type = null,
     contracts: []const Contract = &.{},
     private_functions: []const PrivateFunction = &.{},
     function_name: ?Name = null,

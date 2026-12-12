@@ -30,6 +30,14 @@ export default function (in: Input): Output {
 
         const contract_start = in.control.token.span.start
 
+        if (in.control.generator) {
+            return fail({
+                state: in,
+                code: "contract",
+                message: "generator functions do not support contracts"
+            })
+        }
+
         const state = {
             expression: in.expression,
             body: in.body,

@@ -7,6 +7,7 @@ import {
     open_list,
     close_list,
     comma,
+    multiply,
     no_operator
 } from "./const"
 import priority from "./operator"
@@ -25,6 +26,14 @@ export default function (in: Input): Output {
     }
 
     if (in.previous == open_object && in.current == close_object) {
+        return 0
+    }
+
+    const tight_star =
+        in.current == multiply &&
+        (in.previous == "function" || in.previous == "yield")
+
+    if (tight_star) {
         return 0
     }
 

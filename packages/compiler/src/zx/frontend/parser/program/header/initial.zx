@@ -37,6 +37,7 @@ export default function (in: Input): Output {
             private_parameters: in.privates.private_parameters,
             function_start: info.start,
             function_name: info.name,
+            generator: info.generator,
             present: info.present,
             type_diagnostic: type_diagnostic,
             import_diagnostic: decls.prefix.imports.control.diagnostic,
@@ -46,7 +47,8 @@ export default function (in: Input): Output {
         },
         header: {
             ...base_header,
-            body: in.privates.blocks
+            body: in.privates.blocks,
+            control.generator: info.generator
         }
     }
 }

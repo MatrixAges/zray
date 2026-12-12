@@ -1,0 +1,51 @@
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import { Phase, StatementKind } from "../model"
+import consume from "../state/consume"
+import expression from "../state/expression"
+import fail from "../state/fail"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const token = in.expression.control.token
+
+    if (token.symbol == Symbol.Star) {
+        return consume({
+            state: {
+                ...in,
+                frame.statement: StatementKind.YieldAll
+            },
+            phase: Phase.BeginValue
+        })
+    }
+
+    const is_close_brace = token.symbol == Symbol.CloseBrace
+    const is_eof = token.kind == Kind.Eof
+    const at_keyword = token.line_break && token.word != Keyword.Root
+
+    const terminator = (
+        - is_close_brace
+        - or is_eof
+        - or at_keyword
+    )
+
+    if (terminator) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected expression after yield"
+        })
+    }
+
+    return expression({
+        state: in,
+        resume: Phase.Value,
+        minimum: 0
+    })
+}

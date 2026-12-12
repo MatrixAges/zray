@@ -29,7 +29,12 @@ export default function (in: Input): Output {
         item: in.item
     }
 
-    if (node.kind == StatementKind.Result) {
+    const has_tail_expr =
+        node.kind == StatementKind.Result ||
+        node.kind == StatementKind.Yield ||
+        node.kind == StatementKind.YieldAll
+
+    if (has_tail_expr) {
         if (node.first.isZero) {
             return {
                 work: in.work

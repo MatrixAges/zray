@@ -1,6 +1,7 @@
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
+import isSeqType from "../../types/is_seq"
 import parseBody from "./parse_body"
 import parseParams from "./parse_params"
 import parseType from "./parse_type"
@@ -23,7 +24,10 @@ export default function (in: Input): Output {
     const tokens = prepared.lexical.lexed.tokens
     const tok = tokenAt({ prepared, index: state.index })
     const start = tok.span.start
-    const name_tok = tokenAt({ prepared, index: state.index + 1 })
+    const maybe_star = tokenAt({ prepared, index: state.index + 1 })
+    const generator = maybe_star.symbol == Symbol.Star
+    const name_index = generator ? state.index + 2 : state.index + 1
+    const name_tok = tokenAt({ prepared, index: name_index })
 
     if (name_tok.symbol == Symbol.Less) {
         return {
@@ -66,7 +70,7 @@ export default function (in: Input): Output {
     const params = parseParams({
         prepared,
         types: state.types,
-        index: state.index + 2
+        index: name_index + 1
     })
 
     if (params.diagnostic.message.isNotEmpty) {
@@ -106,6 +110,32 @@ export default function (in: Input): Output {
             types: ret.types,
             index: ret.index,
             diagnostic: ret.diagnostic
+        }
+    }
+
+    const valid_gen_ret =
+        !generator ||
+        isSeqType({
+            source: prepared.source,
+            tree: ret.types.tree,
+            id: ret.result
+        })
+
+    if (!valid_gen_ret) {
+        const ret_node = ret.types.tree.nodes[ret.result]
+        const start = colon.span.end
+        const end = ret_node.name.end > start ? ret_node.name.end : start
+
+        return {
+            ...state,
+            types: ret.types,
+            index: ret.index,
+            diagnostic: {
+                code: "contract",
+                start,
+                end,
+                message: "generator functions must return Seq<T>"
+            }
         }
     }
 
@@ -160,6 +190,7 @@ export default function (in: Input): Output {
         parameter_count: params.count,
         return_type: ret.result,
         body: body.body,
+        generator,
         before_default: in.before_default
     }).value
 

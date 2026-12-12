@@ -39,6 +39,11 @@ export default function (in: Input): Output {
             const sid: u64 = blocks.extra_data[b.head + b.pos]
             const stmt = blocks.statements[sid]
 
+            const has_tail =
+                stmt.kind == StatementKind.Result ||
+                stmt.kind == StatementKind.Yield ||
+                stmt.kind == StatementKind.YieldAll
+
             if (stmt.kind == StatementKind.Constant) {
                 b.probe = scanConst({
                     probe: b.probe,
@@ -48,7 +53,7 @@ export default function (in: Input): Output {
                     scope_start: in.scope_start
                 })
                 b.work_exprs = b.work_exprs.push(stmt.first).value
-            } else if (stmt.kind == StatementKind.Result && stmt.first.isNotZero) {
+            } else if (has_tail && stmt.first.isNotZero) {
                 b.work_exprs = b.work_exprs.push(stmt.first - 1).value
             } else if (stmt.kind == StatementKind.Evaluate) {
                 b.work_exprs = b.work_exprs.push(stmt.first).value

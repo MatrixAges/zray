@@ -120,7 +120,7 @@ source = [
     'import aM from "./keyword_transition/a_m"',
     'import nW from "./keyword_transition/n_w"',
     "", *header[:-1],
-    "    if (in.state == 0) {", "        return root(in)", "    }", "",
+    "    if (in.state.isZero) {", "        return root(in)", "    }", "",
     f"    return in.state <= {boundary} ? aM(in) : nW(in)", "}", "",
 ]
 writeSource(root / "keyword_transition.zx", source)
@@ -137,14 +137,21 @@ for word in sorted(set(words)):
 
 writeSource(root / "keyword_value.zx", source + ["        default: return Keyword.Dead", "    }", "}", ""])
 
-predicate = " ||\n    ".join(f"in == Keyword.{symbol(word)}" for word in keywords)
-header = '''import { Keyword } from "./keyword_model"
+arms = ",\n        ".join(f"Keyword.{symbol(word)} => true" for word in keywords)
+header = f'''import {{ Keyword }} from "./keyword_model"
 
 export type Input = Keyword
 
 export type Output = bool
 
-export default function (in: Input): Output {
-  return '''
+export default function (in: Input): Output {{
+    return (
+        match in {{
+        {arms},
+        _ => false
+        }}
+    )
+}}
+'''
 
-writeSource(root / "is_keyword.zx", [header + predicate, "}", ""])
+writeSource(root / "is_keyword.zx", [header])

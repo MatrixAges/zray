@@ -375,3 +375,7 @@ test "generator G0: G2 incremental-machine detects enum phase push loops and exc
 
     try expectCount("G2 machine neg_walk_stack", neg_walk_stack, 0);
 }
+
+comptime {
+    _ = @import("syntax_test.zig");
+}

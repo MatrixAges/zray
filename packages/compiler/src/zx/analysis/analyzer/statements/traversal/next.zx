@@ -117,6 +117,24 @@ export default function (in: Input): Output {
         })
     }
 
+    const is_yield =
+        statement.kind == StatementKind.Yield || statement.kind == StatementKind.YieldAll
+
+    if (is_yield) {
+        return {
+            ...body,
+            expression.state: {
+                ...state,
+                diagnostic: {
+                    code: "contract",
+                    message: "yield can only be used inside a generator function",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            }
+        }
+    }
+
     if (statement.kind == StatementKind.Result && statement.first.isZero) {
         const completed = result({
             state,

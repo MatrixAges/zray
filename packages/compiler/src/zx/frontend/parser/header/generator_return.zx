@@ -1,0 +1,77 @@
+import parseType from "../program/private/parse_type"
+import isSeqType from "../types/is_seq"
+import { HeaderPhase } from "./model"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const tokens = in.expression.prepared.lexical.lexed.tokens
+
+    const ret = parseType({
+        tokens,
+        types: in.expression.types,
+        start: in.expression.control.index
+    })
+
+    const next_expr = {
+        ...in.expression,
+        types: ret.types,
+        control.index: ret.index
+    }
+
+    if (ret.diagnostic.message.isNotEmpty) {
+        return {
+            expression: next_expr,
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: ret.diagnostic
+            }
+        }
+    }
+
+    const valid_seq = isSeqType({
+        source: in.expression.prepared.source,
+        tree: ret.types.tree,
+        id: ret.result
+    })
+
+    if (!valid_seq) {
+        const node = ret.types.tree.nodes[ret.result]
+        const start = in.control.token.span.start
+        const end = node.name.end > start ? node.name.end : in.control.token.span.end
+
+        return {
+            expression: next_expr,
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "contract",
+                    start,
+                    end,
+                    message: "generator functions must return Seq<T>"
+                }
+            }
+        }
+    }
+
+    return {
+        expression: next_expr,
+        body: in.body,
+        contracts: in.contracts,
+        control: {
+            ...in.control,
+            phase: HeaderPhase.Contract,
+            generator_return_type: ret.result
+        }
+    }
+}

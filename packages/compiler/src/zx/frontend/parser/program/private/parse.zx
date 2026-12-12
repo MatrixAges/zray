@@ -1,4 +1,5 @@
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Symbol } from "@/zx/frontend/lexer/token_model"
 
 import parseOne from "./parse_one"
 import tokenAt from "./token"
@@ -90,13 +91,26 @@ export default function (in: Input): Output {
                 })
 
                 if (next.word == Keyword.Function) {
+                    const after = tokenAt({
+                        prepared: in.prepared,
+                        index: cur.state.index + 2
+                    })
+
+                    const star = after.symbol == Symbol.Star
+                    const end = star ? after.span.end : next.span.end
+
+                    const message = match {
+                        star => "async generators are not supported",
+                        _ => "private functions cannot be async"
+                    }
+
                     cur.state = {
                         ...cur.state,
                         diagnostic: {
                             code: "contract",
                             start: tok.span.start,
-                            end: next.span.end,
-                            message: "private functions cannot be async"
+                            end,
+                            message
                         }
                     }
                 } else {

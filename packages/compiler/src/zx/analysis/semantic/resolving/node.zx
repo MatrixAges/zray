@@ -74,6 +74,16 @@ export default function (in: Input): Output {
         if (value.kind == NodeKind.Application) {
             const name = value.name.text
 
+            if (name == "Seq") {
+                return fail({
+                    state: in,
+                    code: "contract",
+                    message:
+                        "Seq<T> can only be used as a generator return type; call .collect() to materialize a list",
+                    name: value.name
+                })
+            }
+
             if (name == "Array" || name == "Set") {
                 if (value.count > 1) {
                     return fail({

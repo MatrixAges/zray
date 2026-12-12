@@ -1,27 +1,24 @@
-export type Input = {
-    state: u64,
-    byte: u8
-}
+export type Input = { state: u64, byte: u8 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
     switch (in.state) {
         case 119: return match in.byte {
-            'e' => 120,
-            'o' => 122,
+            101 => 120,
+            111 => 122,
             _ => 1
         }
         case 120: return match in.byte {
-            't' => 121,
+            116 => 121,
             _ => 1
         }
         case 122: return match in.byte {
-            'o' => 123,
+            111 => 123,
             _ => 1
         }
         case 123: return match in.byte {
-            'p' => 124,
+            112 => 124,
             _ => 1
         }
         default: return 1

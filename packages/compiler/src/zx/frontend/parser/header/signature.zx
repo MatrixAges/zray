@@ -5,6 +5,7 @@ import { Kind, Symbol } from "../../lexer/token_model"
 import consume from "./consume"
 import expect from "./expect"
 import fail from "./fail"
+import parseGeneratorReturn from "./generator_return"
 import { HeaderPhase } from "./model"
 
 import type { State } from "./model"
@@ -74,6 +75,14 @@ export default function (in: Input): Output {
                 message: "{"
             })
         case HeaderPhase.StoreName:
+            if (in.control.generator) {
+                return fail({
+                    state: in,
+                    code: "contract",
+                    message: "generator functions cannot access Store"
+                })
+            }
+
             const token = in.control.token
             const source = in.expression.prepared.source
             const is_identifier = token.kind == Kind.Identifier
@@ -145,12 +154,17 @@ export default function (in: Input): Output {
             phase: HeaderPhase.ResultName,
             message: ":"
         })
-        default: return expect({
-            state: in,
-            word: Keyword.UpperOutput,
-            symbol: Symbol.None,
-            phase: HeaderPhase.Contract,
-            message: "Output"
-        })
+        default:
+            if (!in.control.generator) {
+                return expect({
+                    state: in,
+                    word: Keyword.UpperOutput,
+                    symbol: Symbol.None,
+                    phase: HeaderPhase.Contract,
+                    message: "Output"
+                })
+            }
+
+            return parseGeneratorReturn(in)
     }
 }

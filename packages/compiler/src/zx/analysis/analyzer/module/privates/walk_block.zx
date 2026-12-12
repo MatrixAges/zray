@@ -29,7 +29,12 @@ export default function (in: Input): Output {
             const sid: u64 = blocks.extra_data[blk.head + s.pos]
             const stmt = blocks.statements[sid]
 
-            if (stmt.kind == StatementKind.Result) {
+            const is_tail =
+                stmt.kind == StatementKind.Result ||
+                stmt.kind == StatementKind.Yield ||
+                stmt.kind == StatementKind.YieldAll
+
+            if (is_tail) {
                 if (stmt.first.isNotZero) {
                     s.we = s.we.push(stmt.first - 1).value
                 }

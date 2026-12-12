@@ -21,7 +21,9 @@ export enum Kind {
     branch,
     switch_stmt,
     store_set,
-    result
+    result,
+    yield_value,
+    yield_all
 }
 
 export type CaseRow = {
@@ -61,7 +63,9 @@ export type Value = {
         target: u64,
         value: u64
     },
-    result?: u64
+    result?: u64,
+    yield_value?: u64,
+    yield_all?: u64
 }
 
 export type Output = {
@@ -141,6 +145,14 @@ export default function (in: Input): Output {
         StatementKind.Result => {
             kind: Kind.result,
             result: first.isZero ? null : first - 1
+        },
+        StatementKind.Yield => {
+            kind: Kind.yield_value,
+            yield_value: first - 1
+        },
+        StatementKind.YieldAll => {
+            kind: Kind.yield_all,
+            yield_all: first - 1
         },
         StatementKind.Branch => {
             kind: Kind.branch,

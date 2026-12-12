@@ -44,6 +44,26 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate
     }
 
+    const is_yield =
+        statement.kind == StatementKind.Yield || statement.kind == StatementKind.YieldAll
+
+    if (is_yield) {
+        const message = match (frame.value_block) {
+            true => "yield cannot be used inside a callback",
+            _ => "yield can only be used inside a generator function"
+        }
+
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "contract",
+                message: message,
+                start: statement.span.start,
+                end: statement.span.end
+            }
+        }
+    }
+
     if (frame.value_block && statement.kind == StatementKind.Result) {
         if (statement.first.isZero || frame.next + 1 != frame.statements.length) {
             return {

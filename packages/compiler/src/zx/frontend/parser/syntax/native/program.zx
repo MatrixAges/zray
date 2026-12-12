@@ -55,10 +55,17 @@ export type PrivateFunction = {
     parameters: PrivateParameter[],
     return_type: u64,
     body: u64,
+    generator: bool,
     before_default: bool
 }
 
-export type Output = Program.Pick("has_store", "function_start", "body") & {
+export type Output = Program.Pick(
+    "has_store",
+    "generator",
+    "generator_return_type",
+    "function_start",
+    "body"
+) & {
     imports: Import[],
     declarations: Declaration[],
     constants: Constant[],
@@ -178,6 +185,7 @@ export default function (in: Input): Output {
             parameters,
             return_type: row.return_type,
             body: row.body,
+            generator: row.generator,
             before_default: row.before_default
         }
     }).value
@@ -197,6 +205,12 @@ export default function (in: Input): Output {
         contracts,
         private_functions,
         function_name: function_label,
-        ...program.pick("has_store", "function_start", "body")
+        ...program.pick(
+            "has_store",
+            "generator",
+            "generator_return_type",
+            "function_start",
+            "body"
+        )
     }
 }
