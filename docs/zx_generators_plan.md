@@ -2,7 +2,7 @@
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
-> **状态**：**G0（`202` 命中 / `196` 文件）+ G1（`Seq<T>` / `yield` / `yield ...expr`，`w350-stage3` 晋升）+ G1 5 条 `warning[generator]` 语义 lint + 试点/扩面迁移（`encode.zx` / `emit_origins.zx` / `owners.zx` / `inspect.zx`）已全部落地；仅余 G2 评估结论回写（§4）与是否实施 G2**。
+> **状态**：**G0（`202` 命中 / `196` 文件）+ G1（`Seq<T>` / `yield` / `yield ...expr`，`w350-stage3` 晋升）+ G1 5 条 `warning[generator]` 语义 lint + 试点/扩面迁移（`encode.zx` / `emit_origins.zx` / `owners.zx` / `inspect.zx`）+ G2 评估（结论：暂缓 G2 `Cursor<T>`，见 §4.1）均已完成；当前主线转入 [State 与 Hooks 方案](zx_state_hooks_plan.md) S0**。
 > **决策来源（用户 2026-12-10）**：ZX 缺少类似 TS 的 generator / `yield` 能力，确认写成独立方案并排期。同日讨论结论：**不引入 Go 式 `go f()` + channel**（理由见 §12）。
 > **性质**：语言能力补齐。G1 为零新运行时的融合式生成器；G2 为拉取式生成器，需要先过 G1 后的数据评估关口才实施。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控按 §9 排期。
@@ -141,6 +141,22 @@ export default function (in: Input): Output {
 - **借用跨挂起点**：状态结构中引用的数据，其生命周期必须覆盖 `Cursor` 的整个存活期。编译器拒绝把引用了更短生命周期数据的局部变量带过 `yield`，并提示 `copy(...)`。
 
 **评估关口（G1 完成后）**：用 G0 统计和 G1 落地后的剩余候选数量决定是否实施 G2。结论（实施 / 暂缓 / 放弃）及数据写回本节，再更新排期。
+
+### 4.1 评估结论（2026-12-12 实测数据：暂缓实施）
+
+基于 `w352-stage1` 对 G1 试点扩面迁移后的 `ZXC_REPORT_GENERATOR_CANDIDATES` 实测普查及跨包源码抽样核验，结论为**暂缓实施 G2 `Cursor<T>`**（继续保留 G2 规则 `prefer-cursor-step` / `prefer-cursor-machine` 关闭状态，主线转入 [State 与 Hooks 方案](zx_state_hooks_plan.md) S0）：
+
+1. **Post-G1 实测剩余数据（编译器核心 4 清单 `main`/`execution`/`io`/`host` + G0 `cli`/`pkgs` 基线）**：
+    - `G1 single-pass-list` 从 `6` 降至 **`1`**（仅余 `compiled_context.zx` 插入排序，属 §2.1 明确不改造边界）；
+    - 编译器 4 清单剩余去重候选：`G2 cursor-step` = **`163`**（`zx: 87`、`rx: 43`、`genz: 31`、`core: 2`），`G2 incremental-machine` = **`24`**（`zx: 15`、`rx: 5`、`genz: 4`）；叠加未改动的 `cli`（G0 基线 `14` cursor / `5` machine）与 `pkgs`（G0 基线 `0` cursor / `4` machine）。
+2. **人工抽样分类核验（跨 5 包实读 9 份典型源码）**：
+    - **RX `<Loop>` 编排步进处理器（占比最高）**：如 `cli/compilation/cache/write_entries.zx`（返回 `pending?: Effect` 交由外层 RX `<Loop>` 执行异步/I/O）、`genz/analysis/consumer/read/step.zx`、`genz/analysis/iteration/result/apply/advance_read.zx`、`rx/dependency_graph/reference/tree/next.zx`。这些函数依赖 RX `<Call>`/`<If>`/`<Loop>` 控制流让渡，本就属于 RX 职责，无法下沉为纯 ZX `Cursor<T>`。
+    - **哈希表 / 驻留池与表扩容状态操作**：如 `core/bytes/index/claim.zx`（返回 `{ index, previous? }`）、`core/integer/index/remove.zx`、`zx/ownership/layout/project/ensure.zx`（`Phase.Ensure`/`Phase.Grow` 表增长状态），均非流式序列。
+    - **显式工作栈抽象解释与枚举早退循环**：如 `zx/ownership/runtime/execute/branches/binary.zx`（`WorkAction` 工作栈）、`rx/analysis/inference/resolve/walk.zx`、`rx/analysis/gateway/routes/conflicts.zx`（`Issue` 冲突标记循环）、`genz/analysis/uniqueness/sites/classify/push_repeated.zx`（定长数组填充），均适合保留显式栈或普通 `loop`。
+3. **成本-收益与体积红线权衡**：
+    - 经清洗 RX 步进处理器、哈希表操作与初始化配置结构体后，全仓真实迫切需要多轮拉取 `Cursor<T>` 且无法用 G1 `Seq<T>`、`walk` 或 RX `<Loop>` 清晰表达的纯 ZX 场景极少；
+    - 引入仿射 `Cursor<T>` 需新增无栈协程 CPS 切分、跨 `yield` 借用检查与新一轮 Tier 2 晋升，而当前 `zxc-bootstrap` 为 `12.22 MB`（距 `13.00 MB` 红线余 `0.78 MB`），体积极度宝贵，优先投向架构收益显著更高的 **State 与 Hooks 重设计（S0–S6）** 与 **`SH-Phase 0..5.2` 终局自举**。
+4. **重启触发条件**：仅当后续应用/标准库场景（如流式 HTTP/JSON 分块解析、多路有序流 `merge`/`zip` 或 S5+ Gateway 流式 I/O）出现经核验 `>= 15` 处真实多轮拉取纯 ZX 迭代器需求时，再重启 G2 与 G2 组 lint 规则。
 
 ## 5. 与已排期方案的关系
 
