@@ -1,0 +1,40 @@
+import type { StatementKind } from "core/control_table/model"
+import type { ExpressionKind } from "core/expression_table/kinds"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+
+export type Input = {
+    source: u8[],
+    expr_kinds: ExpressionKind[],
+    expr_types: u32[],
+    expr_lhs: u32[],
+    expr_rhs: u32[],
+    expr_extra: u32[],
+    expr_spans: u64[],
+    control_block_first: u32[],
+    control_block_count: u32[],
+    control_statement_kinds: StatementKind[],
+    control_statement_payloads: u32[],
+    control_constant_symbols: u32[],
+    control_constant_values: u32[],
+    control_results: u32?[],
+    control_branch_conditions: u32[],
+    control_selection_subjects: u32[],
+    control_evaluations: u32[],
+    control_destructure_values: u32[],
+    control_parallel_values: u32[],
+    control_setter_values: u32[],
+    control_case_values: u32?[],
+    symbol_types: u32[],
+    symbol_span_start: u64[],
+    symbol_span_end: u64[],
+    type_kinds: u8[],
+    type_first: u32[],
+    type_second: u32[],
+    type_children: u32[],
+    type_field_names: string[],
+    type_field_types: u32[],
+    fn_input_type: u32,
+    fn_output_type: u32
+}
+
+export type Output = ShortcutIssue[]

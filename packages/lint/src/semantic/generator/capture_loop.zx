@@ -1,0 +1,98 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import unwrapIteration from "./unwrap_iteration"
+
+import type { Input as Req } from "./model"
+
+export type Input = {
+    req: Req,
+    ref_row: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { req, ref_row } = in
+
+    return loop({
+        row: 0,
+        has_out: false,
+        out: 0
+    }, {
+        while: state => !state.has_out && state.row < req.expr_kinds.length,
+        next: state => {
+            if (scopeCapturesRef(req, state.row, ref_row)) {
+                const iter_row = unwrapIteration({ req, row: state.row })
+
+                if (iter_row.isNotNull) {
+                    state.has_out = true
+                    state.out = iter_row
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.has_out ? state.out : null
+    })
+}
+
+function scopeCapturesRef(req: Req, row: u64, ref_row: u64): bool {
+    if (req.expr_kinds[row] != ExpressionKind.Scope) {
+        return false
+    }
+
+    const lhs: u64 = req.expr_lhs[row]
+    const count: u64 = req.expr_rhs[row]
+
+    if (lhs + 1 + 2 * count > req.expr_extra.length) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            const val: u64 = req.expr_extra[lhs + 1 + count + state.idx]
+
+            if (val == ref_row || tupleContains(req, val, ref_row)) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}
+
+function tupleContains(req: Req, row: u64, target: u64): bool {
+    if (
+        row >= req.expr_kinds.length ||
+            req.expr_kinds[row] != ExpressionKind.Tuple
+    ) {
+        return false
+    }
+
+    const first: u64 = req.expr_lhs[row]
+    const count: u64 = req.expr_rhs[row]
+
+    if (first + count > req.expr_extra.length) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            if (req.expr_extra[first + state.idx] == target) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}

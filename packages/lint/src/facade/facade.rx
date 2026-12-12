@@ -139,6 +139,23 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintGenerators}>
+            <If on={$in.lint_generators.isNotNull}>
+                <Call
+                    fn="../semantic/generator/collect"
+                    in={$in.lint_generators}
+                />
+
+                <Return
+                    value={{
+                        lint_generators: {
+                            items: $ctx.collect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.LintRedundantWiden}>
             <If on={$in.lint_redundant_widen.isNotNull}>
                 <Call

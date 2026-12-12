@@ -1,0 +1,174 @@
+import childExpr from "core/expression_table/child"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Req } from "./model"
+
+export type Input = Req
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const expr_len = in.expr_kinds.length
+    const empty_bool: bool[] = []
+    const empty_u32: u32[] = []
+
+    const init_seen = loop({
+        idx: 0,
+        out: empty_bool
+    }, {
+        while: s => s.idx < expr_len,
+        next: s => {
+            s.out = s.out.push(false).value
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+
+    const base_acc = {
+        seen: init_seen,
+        stack: empty_u32
+    }
+
+    const seeded = base_acc
+        -> seedU32({ acc: _, items: in.control_constant_values })
+        -> seedU32({ acc: _, items: in.control_branch_conditions })
+        -> seedU32({ acc: _, items: in.control_selection_subjects })
+        -> seedU32({ acc: _, items: in.control_evaluations })
+        -> seedU32({ acc: _, items: in.control_destructure_values })
+        -> seedU32({ acc: _, items: in.control_parallel_values })
+        -> seedU32({ acc: _, items: in.control_setter_values })
+        -> seedOpt({ acc: _, items: in.control_results })
+        -> seedOpt({ acc: _, items: in.control_case_values })
+
+    return loop({
+        seen: seeded.seen,
+        stack: seeded.stack
+    }, {
+        while: state => state.stack.isNotEmpty,
+        next: state => {
+            const [rest, popped] = state.stack.pop()
+
+            state.stack = rest
+
+            if (popped.isNotNull) {
+                const next_acc = pushChildren({
+                    req: in,
+                    id: popped,
+                    seen: state.seen,
+                    stack: state.stack
+                })
+
+                state.seen = next_acc.seen
+                state.stack = next_acc.stack
+            }
+        },
+        return: state => state.seen
+    })
+}
+
+function seedU32(args: {
+    acc: { seen: bool[], stack: u32[] },
+    items: u32[]
+}): { seen: bool[], stack: u32[] } {
+    const { acc, items } = args
+
+    return loop({
+        idx: 0,
+        seen: acc.seen,
+        stack: acc.stack
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            const raw = items[s.idx]
+            const id: u64 = raw
+            const ok = id < s.seen.length && !s.seen[id]
+
+            if (ok) {
+                s.seen = s.seen.with(id, true)
+                s.stack = s.stack.push(raw).value
+            }
+
+            s.idx += 1
+        },
+        return: s => ({ seen: s.seen, stack: s.stack })
+    })
+}
+
+function seedOpt(args: {
+    acc: { seen: bool[], stack: u32[] },
+    items: u32?[]
+}): { seen: bool[], stack: u32[] } {
+    const { acc, items } = args
+
+    return loop({
+        idx: 0,
+        seen: acc.seen,
+        stack: acc.stack
+    }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            const raw = items[s.idx]
+
+            if (raw.isNotNull) {
+                const id: u64 = raw
+                const ok = id < s.seen.length && !s.seen[id]
+
+                if (ok) {
+                    s.seen = s.seen.with(id, true)
+                    s.stack = s.stack.push(raw).value
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => ({ seen: s.seen, stack: s.stack })
+    })
+}
+
+function pushChildren(args: {
+    req: Req,
+    id: u64,
+    seen: bool[],
+    stack: u32[]
+}): { seen: bool[], stack: u32[] } {
+    const { req, id, seen, stack } = args
+
+    const empty_strings: string[] = []
+
+    const table: Expressions = {
+        kinds: req.expr_kinds,
+        types: req.expr_types,
+        lhs: req.expr_lhs,
+        rhs: req.expr_rhs,
+        extra: req.expr_extra,
+        spans: req.expr_spans,
+        strings: empty_strings
+    }
+
+    return loop({
+        idx: 0,
+        done: false,
+        seen,
+        stack
+    }, {
+        while: st => !st.done,
+        next: st => {
+            const child = childExpr({ table, id, index: st.idx })
+
+            if (child.isNull) {
+                st.done = true
+            } else {
+                const cid: u64 = child
+                const ok = cid < st.seen.length && !st.seen[cid]
+
+                if (ok) {
+                    st.seen = st.seen.with(cid, true)
+                    st.stack = st.stack.push(child).value
+                }
+
+                st.idx += 1
+            }
+        },
+        return: st => ({ seen: st.seen, stack: st.stack })
+    })
+}

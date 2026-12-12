@@ -1,0 +1,12 @@
+import collectCursorStep from "./cursor_step"
+import collectIncrementalMachine from "./incremental_machine"
+import collectSinglePass from "./single_pass"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const base = collectSinglePass(in)
+    const with_cursor = base.concat(collectCursorStep(in)).value
+
+    return with_cursor.concat(collectIncrementalMachine(in)).value
+}

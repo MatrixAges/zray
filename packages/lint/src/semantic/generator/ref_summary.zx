@@ -1,0 +1,69 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import liveExprs from "./live_exprs"
+
+import type { Input as Req } from "./model"
+
+export type Input = Req
+
+export type Output = {
+    live: bool[],
+    counts: u32[],
+    ref_first: u32[]
+}
+
+export default function (in: Input): Output {
+    const live = liveExprs(in)
+    const sym_len = in.symbol_types.length
+    const empty_u32: u32[] = []
+
+    const seeded = loop({
+        idx: 0,
+        counts: empty_u32,
+        ref_first: empty_u32
+    }, {
+        while: state => state.idx < sym_len,
+        next: state => {
+            state.counts = state.counts.push(0).value
+            state.ref_first = state.ref_first.push(0).value
+            state.idx += 1
+        }
+    })
+
+    return loop({
+        row: 0,
+        counts: seeded.counts,
+        ref_first: seeded.ref_first
+    }, {
+        while: state => state.row < in.expr_kinds.length,
+        next: state => {
+            const is_live_ref =
+                state.row < live.length &&
+                live[state.row] &&
+                in.expr_kinds[state.row] == ExpressionKind.Reference
+
+            if (is_live_ref) {
+                const sym: u64 = in.expr_lhs[state.row]
+
+                if (sym < sym_len) {
+                    const prev = state.counts[sym]
+
+                    state.counts = state.counts.with(sym, prev + 1)
+
+                    if (prev.isZero) {
+                        state.ref_first =
+                            state.ref_first.with(sym, integers.narrow(state.row))
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => ({
+            live,
+            counts: state.counts,
+            ref_first: state.ref_first
+        })
+    })
+}

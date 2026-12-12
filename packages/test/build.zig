@@ -501,6 +501,27 @@ pub fn build(b: *std.Build) void {
     pipeline_step.dependOn(&b.addRunArtifact(pipeline_test).step);
     test_step.dependOn(pipeline_step);
 
+    const generators_step = b.step("test-generators", "Validate semantic generator candidate census lint (G0)");
+
+    const generators_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generators/census_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
+        },
+    });
+
+    const generators_test = b.addTest(.{
+        .name = "generators-tests",
+        .root_module = generators_mod,
+    });
+
+    generators_step.dependOn(&b.addRunArtifact(generators_test).step);
+    test_step.dependOn(generators_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

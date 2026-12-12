@@ -1,0 +1,219 @@
+import bytes from "std:bytes"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import findCapturedLoop from "./capture_loop"
+import isContextBindRef from "./context_bind"
+
+import type { Span } from "@/source/model"
+import type { Input as Req } from "./model"
+
+export type Input = {
+    req: Req,
+    live: bool[],
+    sym: u64,
+    ref_row: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, live, sym, ref_row } = in
+
+    const loop_row = findCapturedLoop({ req, ref_row })
+
+    if (loop_row.isNull) {
+        return false
+    }
+
+    const lhs: u64 = req.expr_lhs[loop_row]
+
+    if (lhs + 5 >= req.expr_extra.length) {
+        return false
+    }
+
+    const loop_span = validExprSpan(req, loop_row)
+    const cond_span = validExprSpan(req, req.expr_extra[lhs + 4])
+    const body_span = validExprSpan(req, req.expr_extra[lhs + 5])
+
+    const has_spans =
+        loop_span.isNotNull && cond_span.isNotNull && body_span.isNotNull
+
+    if (!has_spans) {
+        return false
+    }
+
+    const inner_refs = collectInnerRefs({
+        req,
+        live,
+        sym,
+        skip_row: ref_row,
+        loop_span
+    })
+
+    if (inner_refs.length != 2) {
+        return false
+    }
+
+    const direct = hasSeqAccess({
+        req,
+        cond_span,
+        body_span,
+        len_ref: inner_refs[0],
+        idx_ref: inner_refs[1]
+    })
+
+    const swapped = hasSeqAccess({
+        req,
+        cond_span,
+        body_span,
+        len_ref: inner_refs[1],
+        idx_ref: inner_refs[0]
+    })
+
+    return direct || swapped
+}
+
+function collectInnerRefs(args: {
+    req: Req,
+    live: bool[],
+    sym: u64,
+    skip_row: u64,
+    loop_span: Span
+}): u64[] {
+    const { req, live, sym, skip_row, loop_span } = args
+
+    const sym_name =
+        req.source.slice(req.symbol_span_start[sym], req.symbol_span_end[sym])
+
+    const sym_ty = req.symbol_types[sym]
+    const empty_u64: u64[] = []
+
+    return loop({
+        row: 0,
+        refs: empty_u64
+    }, {
+        while: state => state.row < req.expr_kinds.length && state.refs.length <= 2,
+        next: state => {
+            const is_live_ref =
+                state.row != skip_row &&
+                state.row < live.length &&
+                live[state.row]
+
+            const is_ref =
+                is_live_ref &&
+                req.expr_kinds[state.row] == ExpressionKind.Reference &&
+                req.expr_types[state.row] == sym_ty
+
+            if (is_ref) {
+                const sp = validExprSpan(req, state.row)
+
+                if (sp.isNotNull && spanContains(loop_span, sp)) {
+                    const name = req.source.slice(sp.start, sp.end)
+
+                    if (
+                        bytes.equals(name, sym_name) &&
+                            !isContextBindRef({ req, row: state.row, loop_span })
+                    ) {
+                        state.refs = state.refs.push(state.row).value
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.refs
+    })
+}
+
+function validExprSpan(req: Req, row: u64): Span? {
+    if (row >= req.expr_kinds.length) {
+        return null
+    }
+
+    const idx = row * 2
+
+    if (idx + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[idx]
+    const end = req.expr_spans[idx + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}
+
+function spanContains(outer: Span, inner: Span): bool {
+    return inner.start >= outer.start && inner.end <= outer.end
+}
+
+function hasSeqAccess(args: {
+    req: Req,
+    cond_span: Span,
+    body_span: Span,
+    len_ref: u64,
+    idx_ref: u64
+}): bool {
+    const { req, cond_span, body_span, len_ref, idx_ref } = args
+
+    const has_len = loop({
+        row: 0,
+        ok: false
+    }, {
+        while: state => !state.ok && state.row < req.expr_kinds.length,
+        next: state => {
+            const is_len =
+                req.expr_kinds[state.row] == ExpressionKind.Length &&
+                req.expr_lhs[state.row] == len_ref
+
+            if (is_len) {
+                const sp = validExprSpan(req, state.row)
+
+                if (sp.isNotNull && spanContains(cond_span, sp)) {
+                    state.ok = true
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!has_len) {
+        return false
+    }
+
+    return loop({
+        row: 0,
+        ok: false
+    }, {
+        while: state => !state.ok && state.row < req.expr_kinds.length,
+        next: state => {
+            const is_idx =
+                req.expr_kinds[state.row] == ExpressionKind.Index &&
+                req.expr_lhs[state.row] == idx_ref
+
+            if (is_idx) {
+                const rhs: u64 = req.expr_rhs[state.row]
+                const sp = validExprSpan(req, state.row)
+                const inside = sp.isNotNull && spanContains(body_span, sp)
+
+                if (rhs < req.expr_kinds.length && inside) {
+                    const rk = req.expr_kinds[rhs]
+
+                    if (
+                        rk == ExpressionKind.Field || rk == ExpressionKind.Reference
+                    ) {
+                        state.ok = true
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+}

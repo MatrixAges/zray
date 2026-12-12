@@ -1,0 +1,154 @@
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Input as Req } from "./model"
+
+export type Input = {
+    req: Req,
+    ty: u64,
+    allow_step_names: bool,
+    mode: u8
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, ty, allow_step_names, mode } = in
+
+    if (ty >= req.type_kinds.length || kindOf(req.type_kinds[ty]) != Kind.Object) {
+        return false
+    }
+
+    if (mode.isZero) {
+        return hasCursorField(req, ty, allow_step_names)
+    }
+
+    if (mode == 1) {
+        return hasTypeField(req, ty, req.fn_input_type)
+    }
+
+    return hasYieldOptional(req, ty)
+}
+
+function hasCursorField(req: Req, ty: u64, allow_step_names: bool): bool {
+    const first: u64 = req.type_first[ty]
+    const count: u64 = req.type_second[ty]
+
+    if (first + count > req.type_field_names.length) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            if (
+                isCursorName(
+                    req.type_field_names[first + state.idx],
+                    allow_step_names
+                )
+            ) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}
+
+function hasTypeField(req: Req, ty: u64, target_ty: u64): bool {
+    const first: u64 = req.type_first[ty]
+    const count: u64 = req.type_second[ty]
+
+    if (first + count > req.type_field_types.length) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            if (req.type_field_types[first + state.idx] == target_ty) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}
+
+function hasYieldOptional(req: Req, ty: u64): bool {
+    const first: u64 = req.type_first[ty]
+    const count: u64 = req.type_second[ty]
+
+    if (
+        first + count > req.type_field_names.length ||
+            first + count > req.type_field_types.length
+    ) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            const name = req.type_field_names[first + state.idx]
+            const field_ty: u64 = req.type_field_types[first + state.idx]
+
+            const is_opt =
+                field_ty < req.type_kinds.length &&
+                kindOf(req.type_kinds[field_ty]) == Kind.Optional &&
+                !isIgnoredOptionalName(name)
+
+            if (is_opt) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}
+
+function isCursorName(name: string, allow_step_names: bool): bool {
+    const base = [
+        "index",
+        "pos",
+        "position",
+        "offset",
+        "cursor"
+    ].includes(name)
+
+    if (base || !allow_step_names) {
+        return base
+    }
+
+    return [
+        "next_index",
+        "next_pos",
+        "state",
+        "next",
+        "remaining"
+    ].includes(name)
+}
+
+function isIgnoredOptionalName(name: string): bool {
+    return [
+        "error",
+        "diagnostic",
+        "failure",
+        "issue",
+        "message",
+        "reason",
+        "rejected_input",
+        "warning"
+    ].includes(name)
+}

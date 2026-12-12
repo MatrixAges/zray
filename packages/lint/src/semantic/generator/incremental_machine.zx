@@ -1,0 +1,194 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        row: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.row < in.expr_kinds.length,
+        next: state => {
+            if (in.expr_kinds[state.row] == ExpressionKind.Iteration) {
+                const issue = checkIteration(in, state.row)
+
+                if (issue.isNotNull) {
+                    state.issues = state.issues.push(issue).value
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function validSpan(req: Input, row: u64): Span? {
+    if (row >= req.expr_kinds.length) {
+        return null
+    }
+
+    const idx = row * 2
+
+    if (idx + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[idx]
+    const end = req.expr_spans[idx + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}
+
+function checkIteration(req: Input, row: u64): ShortcutIssue? {
+    const iter_span = validSpan(req, row)
+    const lhs: u64 = req.expr_lhs[row]
+
+    if (iter_span.isNull || lhs + 5 >= req.expr_extra.length) {
+        return null
+    }
+
+    const init_row: u64 = req.expr_extra[lhs]
+    const body_span = validSpan(req, req.expr_extra[lhs + 5])
+
+    if (init_row >= req.expr_types.length || body_span.isNull) {
+        return null
+    }
+
+    const state_ty: u64 = req.expr_types[init_row]
+
+    if (!isIncrementalStateObject(req, state_ty) || !bodyHasPush(req, body_span)) {
+        return null
+    }
+
+    return {
+        span: iter_span,
+        message:
+            "generator candidate [G2 incremental-machine]: loop drives an explicit enum state machine that incrementally pushes outputs"
+    }
+}
+
+function isIncrementalStateObject(req: Input, ty: u64): bool {
+    if (ty >= req.type_kinds.length || kindOf(req.type_kinds[ty]) != Kind.Object) {
+        return false
+    }
+
+    const first: u64 = req.type_first[ty]
+    const count: u64 = req.type_second[ty]
+
+    if (first + count > req.type_field_types.length) {
+        return false
+    }
+
+    const scan = loop({
+        idx: 0,
+        has_enum: false,
+        has_list: false,
+        has_frame_stack: false
+    }, {
+        while: state => !state.has_frame_stack && state.idx < count,
+        next: state => {
+            const fty: u64 = req.type_field_types[first + state.idx]
+
+            if (fty < req.type_kinds.length) {
+                const fk = kindOf(req.type_kinds[fty])
+
+                if (fk == Kind.Enumeration) {
+                    state.has_enum = true
+                } else if (fk == Kind.List) {
+                    if (isEnumFrameList(req, fty)) {
+                        state.has_frame_stack = true
+                    } else {
+                        state.has_list = true
+                    }
+                }
+            }
+
+            state.idx += 1
+        }
+    })
+
+    return scan.has_enum && scan.has_list && !scan.has_frame_stack
+}
+
+function isEnumFrameList(req: Input, list_ty: u64): bool {
+    const elem_ty: u64 = req.type_first[list_ty]
+
+    if (
+        elem_ty >= req.type_kinds.length ||
+            kindOf(req.type_kinds[elem_ty]) != Kind.Object
+    ) {
+        return false
+    }
+
+    const first: u64 = req.type_first[elem_ty]
+    const count: u64 = req.type_second[elem_ty]
+
+    if (first + count > req.type_field_types.length) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.idx < count,
+        next: state => {
+            const fty: u64 = req.type_field_types[first + state.idx]
+
+            if (
+                fty < req.type_kinds.length &&
+                    kindOf(req.type_kinds[fty]) == Kind.Enumeration
+            ) {
+                state.found = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.found
+    })
+}
+
+function bodyHasPush(req: Input, body_span: Span): bool {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < req.expr_kinds.length,
+        next: state => {
+            if (req.expr_kinds[state.row] == ExpressionKind.ListOperation) {
+                const lhs: u64 = req.expr_lhs[state.row]
+
+                const is_push =
+                    lhs < req.expr_extra.length &&
+                    decodeCollectionKind(req.expr_extra[lhs]) == CollectionKind.Push
+
+                if (is_push) {
+                    const sp = validSpan(req, state.row)
+                    const inside =
+                        sp.isNotNull &&
+                        sp.start >= body_span.start &&
+                        sp.end <= body_span.end
+
+                    if (inside) {
+                        state.found = true
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}

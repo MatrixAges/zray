@@ -4,6 +4,7 @@ const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lin
 const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
 const semantic_shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
 const pipeline_op = zx.facade.Operation(@import("lint_facade"), "LintPipeline", "lint_pipeline");
+const generators_op = zx.facade.Operation(@import("lint_facade"), "LintGenerators", "lint_generators");
 const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
 const deep_imports_op = zx.facade.Operation(@import("lint_facade"), "LintDeepImports", "lint_deep_imports");
 const BorrowedRequest = generated.ValueInput;
@@ -197,6 +198,23 @@ pub fn collectPipelineHints(allocator: std.mem.Allocator, source: []const u8, ex
     const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_block_first = control.block_first, .control_block_count = control.block_count, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_results = control.results, .symbol_types = symbols.types, .symbol_span_start = symbols.span_start, .symbol_span_end = symbols.span_end, .symbol_is_pipeline = pipe_syms, .callee_has_effect = eff_callees };
 
     const res = pipeline_op.executeCanonical(tmp, req) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+pub fn collectGeneratorCandidates(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, types: zx.ir.TypeTable, input_type: u32, output_type: u32) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const tmp = arena.allocator();
+    const Req = generators_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_block_first = control.block_first, .control_block_count = control.block_count, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_results = control.results, .control_branch_conditions = control.branch_conditions, .control_selection_subjects = control.selection_subjects, .control_evaluations = control.evaluations, .control_destructure_values = control.destructure_values, .control_parallel_values = control.parallel_values, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .symbol_types = symbols.types, .symbol_span_start = symbols.span_start, .symbol_span_end = symbols.span_end, .type_kinds = types.kinds, .type_first = types.first, .type_second = types.second, .type_children = types.children, .type_field_names = types.field_names, .type_field_types = types.field_types, .fn_input_type = input_type, .fn_output_type = output_type };
+
+    const res = generators_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

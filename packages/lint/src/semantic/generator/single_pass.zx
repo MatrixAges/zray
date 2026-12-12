@@ -1,0 +1,182 @@
+import { StatementKind } from "core/control_table/model"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import refSummary from "./ref_summary"
+import isSeqLoopConsumer from "./single_pass_seq"
+import isTransformConsumer from "./transform_consumer"
+import unwrapIteration from "./unwrap_iteration"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const summary = refSummary(in)
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        pos: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.pos < in.control_statement_kinds.length,
+        next: state => {
+            if (in.control_statement_kinds[state.pos] == StatementKind.Constant) {
+                const payload: u64 = in.control_statement_payloads[state.pos]
+
+                if (payload < in.control_constant_symbols.length) {
+                    const sym: u64 = in.control_constant_symbols[payload]
+                    const val: u64 = in.control_constant_values[payload]
+
+                    const issue = checkConstant({
+                        req: in,
+                        live: summary.live,
+                        counts: summary.counts,
+                        ref_first: summary.ref_first,
+                        sym,
+                        val
+                    })
+
+                    if (issue.isNotNull) {
+                        state.issues = state.issues.push(issue).value
+                    }
+                }
+            }
+
+            state.pos += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function validExprSpan(req: Input, row: u64): Span? {
+    if (row >= req.expr_kinds.length) {
+        return null
+    }
+
+    const idx = row * 2
+
+    if (idx + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[idx]
+    const end = req.expr_spans[idx + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}
+
+function builtByPushLoop(req: Input, raw_val: u64): bool {
+    const iter_row = unwrapIteration({ req, row: raw_val })
+
+    if (iter_row.isNull) {
+        return false
+    }
+
+    const lhs: u64 = req.expr_lhs[iter_row]
+
+    if (lhs + 5 >= req.expr_extra.length) {
+        return false
+    }
+
+    const body_span = validExprSpan(req, req.expr_extra[lhs + 5])
+
+    if (body_span.isNull) {
+        return false
+    }
+
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < req.expr_kinds.length,
+        next: state => {
+            if (req.expr_kinds[state.row] == ExpressionKind.ListOperation) {
+                const op_lhs: u64 = req.expr_lhs[state.row]
+
+                const is_push =
+                    op_lhs < req.expr_extra.length &&
+                    decodeCollectionKind(req.expr_extra[op_lhs]) == CollectionKind.Push
+
+                if (is_push) {
+                    const sp = validExprSpan(req, state.row)
+
+                    const inside =
+                        sp.isNotNull &&
+                        sp.start >= body_span.start &&
+                        sp.end <= body_span.end
+
+                    if (inside) {
+                        state.found = true
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}
+
+function checkConstant(args: {
+    req: Input,
+    live: bool[],
+    counts: u32[],
+    ref_first: u32[],
+    sym: u64,
+    val: u64
+}): ShortcutIssue? {
+    const { req, live, counts, ref_first, sym, val } = args
+
+    if (sym >= req.symbol_types.length || !builtByPushLoop(req, val)) {
+        return null
+    }
+
+    const sym_ty: u64 = req.symbol_types[sym]
+
+    if (sym_ty >= req.type_kinds.length || kindOf(req.type_kinds[sym_ty]) != Kind.List) {
+        return null
+    }
+
+    const sym_span: Span = {
+        start: req.symbol_span_start[sym],
+        end: req.symbol_span_end[sym]
+    }
+
+    if (sym_span.start >= sym_span.end || sym_span.end > req.source.length) {
+        return null
+    }
+
+    if (counts[sym] != 1) {
+        return null
+    }
+
+    if (isTransformConsumer({ req, ref_row: ref_first[sym] })) {
+        return {
+            span: sym_span,
+            message:
+                "generator candidate [G1 single-pass-list]: local list built with push is consumed once by a collection transform"
+        }
+    }
+
+    if (isSeqLoopConsumer({
+        req,
+        live,
+        sym,
+        ref_row: ref_first[sym]
+    })) {
+        return {
+            span: sym_span,
+            message:
+                "generator candidate [G1 single-pass-list]: local list built with push is consumed once in a sequential loop"
+        }
+    }
+
+    return null
+}

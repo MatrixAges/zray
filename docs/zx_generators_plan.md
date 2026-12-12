@@ -18,6 +18,15 @@
     - 之前统计的约 495 个手写 `Phase`/`Action` 帧栈状态机，其中递归遍历类由 `walk` 处理，剩余的“增量产出”类是 G2 的潜在对象；
     - `compiler/src/zx/frontend/lexer` 有 68 个文件。但 parser 通过 `tokens[index + 1]` 做前瞻随机访问，token 表本身必须保留，**不能**想当然地把 lexer 改成拉取式生成器。
 
+### G0 语义普查实测基线（2026-12-12，全仓 6 清单 `11,960` 可达模块）
+
+| 规则类别                                                                |  总命中 | 按包分布                                                                | 主要命中目录 / 备注                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------- | ------: | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `G1 single-pass-list`（`push` 构建单次遍历消费数组）                    |       6 | `compiler: 5`、`lint: 1`                                                | `compiler/src/zx/modules`（3）、`compiler/src/backends/zig`（2，含 `partition/layout/owners.zx`）、`lint/src/semantic/pipeline`（1）；前置 Ergonomics / P0 优化已提前消解大多数冗余中间数组                                                                                     |
+| `G2 cursor-step`（游标步进 + 可空元素产出函数）                         |     162 | `compiler: 115`、`genz: 31`、`cli: 14`、`core: 2`                       | `compiler/src/zx/analysis`（71）、`compiler/src/rx/analysis`（40）、`genz/src/analysis/{iteration,uniqueness,statements,state}`；人工抽查 `cli/compilation/cache/write_entries.zx:12` 为真实游标，少数大配置初始化对象（如 `arguments/initial.zx:6`）带可选配置字段造成轻微噪声 |
+| `G2 incremental-machine`（枚举阶段 `loop` + `push` 产出，排除树遍历栈） |      34 | `compiler: 21`、`cli: 5`、`genz: 4`、`pkgs: 4`                          | `compiler/src/zx/ownership`（15）、`compiler/src/rx/analysis`（5）、`genz/src/analysis/uniqueness`（3）、`cli/src/cli/project`（2）、`pkgs/src/workspace/edges`（2）                                                                                                            |
+| **合计（去重 `196` 文件）**                                             | **202** | `compiler: 141`、`genz: 35`、`cli: 19`、`pkgs: 4`、`core: 2`、`lint: 1` | **G1 试点建议目录**：`compiler/src/zx/modules/semantic_cache` 或 `backends/zig/partition/layout`；待 G1 落地扩面后据实重算 G2 评估（§4）                                                                                                                                        |
+
 ## 2. 目标与边界
 
 **目标**

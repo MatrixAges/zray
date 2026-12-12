@@ -1,0 +1,134 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Span } from "@/source/model"
+import type { Input as Req } from "./model"
+
+export type Input = {
+    req: Req,
+    row: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { req, row } = in
+
+    const outer_span = validSpan(req, row)
+
+    if (outer_span.isNull) {
+        return null
+    }
+
+    const found = loop({
+        cur: row,
+        hops: 0,
+        done: false,
+        has_out: false,
+        out: 0
+    }, {
+        while: state => !state.done && state.hops < 4,
+        next: state => {
+            if (state.cur >= req.expr_kinds.length) {
+                state.done = true
+            } else {
+                const kind = req.expr_kinds[state.cur]
+
+                if (kind == ExpressionKind.Iteration) {
+                    state.has_out = true
+                    state.out = state.cur
+                    state.done = true
+                } else if (
+                    kind == ExpressionKind.Field ||
+                        kind == ExpressionKind.TupleField
+                ) {
+                    state.cur = req.expr_lhs[state.cur]
+                } else if (kind == ExpressionKind.Scope) {
+                    state = stepScope(req, state, outer_span)
+                } else {
+                    state.done = true
+                }
+            }
+
+            state.hops += 1
+        }
+    })
+
+    return found.has_out ? found.out : null
+}
+
+function stepScope(
+    req: Req,
+    state: {
+        cur: u64,
+        hops: u64,
+        done: bool,
+        has_out: bool,
+        out: u64
+    },
+    outer_span: Span
+): {
+    cur: u64,
+    hops: u64,
+    done: bool,
+    has_out: bool,
+    out: u64
+} {
+    const lhs: u64 = req.expr_lhs[state.cur]
+    const count: u64 = req.expr_rhs[state.cur]
+    const val_idx = lhs + 1 + count
+
+    if (count == 1 && val_idx < req.expr_extra.length) {
+        const val_row: u64 = req.expr_extra[val_idx]
+
+        if (
+            val_row < req.expr_kinds.length &&
+                req.expr_kinds[val_row] == ExpressionKind.Iteration
+        ) {
+            return {
+                ...state,
+                has_out: true,
+                out: val_row,
+                done: true
+            }
+        }
+    }
+
+    if (lhs >= req.expr_extra.length) {
+        return { ...state, done: true }
+    }
+
+    const res: u64 = req.expr_extra[lhs]
+    const res_sp = validSpan(req, res)
+
+    const same_sp =
+        res_sp.isNotNull &&
+        res_sp.start == outer_span.start &&
+        res_sp.end == outer_span.end
+
+    if (same_sp) {
+        return { ...state, cur: res }
+    }
+
+    return { ...state, done: true }
+}
+
+function validSpan(req: Req, row: u64): Span? {
+    if (row >= req.expr_kinds.length) {
+        return null
+    }
+
+    const idx = row * 2
+
+    if (idx + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const s = req.expr_spans[idx]
+    const e = req.expr_spans[idx + 1]
+
+    if (s >= e || e > req.source.length) {
+        return null
+    }
+
+    return { start: s, end: e }
+}
