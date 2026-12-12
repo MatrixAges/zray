@@ -1,3 +1,9 @@
+import {
+    scalar_bool,
+    scalar_i64,
+    scalar_string,
+    scalar_u8
+} from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -38,15 +44,15 @@ export default function (in: Input): Output {
         const not_enumeration = target.kind != Kind.Enumeration
 
         const type_id_2 = !(
-            type_id >= 2 && type_id <= 7
+            type_id >= scalar_u8 && type_id <= scalar_i64
         )
 
         const condition = (
             - not_enumeration
             - and target.kind != Kind.ErrorSet
             - and type_id_2
-            - and type_id != 1
-            - and type_id != 10
+            - and type_id != scalar_bool
+            - and type_id != scalar_string
         )
 
         if (condition) {

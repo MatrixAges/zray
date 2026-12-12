@@ -3,6 +3,7 @@ import project from "core/expression_table/append/projection"
 import append from "core/expression_table/append/subscript"
 import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -102,7 +103,7 @@ export default function (in: Input): Output {
     const result = append({
         table: expressions,
         metadata: {
-            type_id: type_id == 10 ? 2 : target.first,
+            type_id: type_id == scalar_string ? scalar_u8 : target.first,
             span_start: in.span.start,
             span_end: in.span.end
         },

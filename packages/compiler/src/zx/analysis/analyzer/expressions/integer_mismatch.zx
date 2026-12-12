@@ -1,3 +1,11 @@
+import {
+    scalar_i32,
+    scalar_i64,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
 import widens from "core/type_table/widens"
 
 export type Input = {
@@ -8,8 +16,8 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    const actual_out = in.actual < 2 || in.actual > 7
-    const expected_out = in.expected < 2 || in.expected > 7
+    const actual_out = in.actual < scalar_u8 || in.actual > scalar_i64
+    const expected_out = in.expected < scalar_u8 || in.expected > scalar_i64
     const invalid = actual_out || expected_out || in.actual == in.expected
 
     if (invalid) {
@@ -17,20 +25,20 @@ export default function (in: Input): Output {
     }
 
     const from = match in.actual {
-        2 => "u8",
-        3 => "u16",
-        4 => "u32",
-        5 => "u64",
-        6 => "i32",
+        scalar_u8 => "u8",
+        scalar_u16 => "u16",
+        scalar_u32 => "u32",
+        scalar_u64 => "u64",
+        scalar_i32 => "i32",
         _ => "i64"
     }
 
     const to = match in.expected {
-        2 => "u8",
-        3 => "u16",
-        4 => "u32",
-        5 => "u64",
-        6 => "i32",
+        scalar_u8 => "u8",
+        scalar_u16 => "u16",
+        scalar_u32 => "u32",
+        scalar_u64 => "u64",
+        scalar_i32 => "i32",
         _ => "i64"
     }
 
@@ -38,10 +46,10 @@ export default function (in: Input): Output {
         from: in.expected,
         to: in.actual
     })) {
-        const narrow_u32 = in.actual == 5 && in.expected == 4
-        const narrow_u16 = in.expected == 3 && in.actual <= 5
-        const narrow_u8 = in.expected == 2 && in.actual <= 5
-        const narrow_signed = in.actual == 7 && in.expected == 4
+        const narrow_u32 = in.actual == scalar_u64 && in.expected == scalar_u32
+        const narrow_u16 = in.expected == scalar_u16 && in.actual <= scalar_u64
+        const narrow_u8 = in.expected == scalar_u8 && in.actual <= scalar_u64
+        const narrow_signed = in.actual == scalar_i64 && in.expected == scalar_u32
 
         const hint = match {
             narrow_u32 => "use integers.narrow(...)",

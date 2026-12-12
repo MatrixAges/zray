@@ -1,5 +1,6 @@
 import { max_u32 } from "core/const"
 import { UnaryOperator } from "core/expression_table/kinds"
+import { scalar_u64 } from "core/type_table/const"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -206,7 +207,7 @@ export default function (in: Input): Output {
             ...work,
             state: state,
             node: node.second,
-            expected: 5,
+            expected: scalar_u64,
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,

@@ -1,3 +1,10 @@
+import {
+    scalar_bool,
+    scalar_string,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+
 import constant from "@/zx/analysis/constants/lookup"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import typeOf from "@/zx/ir/canonical/refinement/type_of"
@@ -37,7 +44,7 @@ export default function (in: Input): Output {
     if (binding.unit) {
         return {
             handled: true,
-            type_id: 0
+            type_id: scalar_void
         }
     }
 
@@ -105,14 +112,14 @@ export default function (in: Input): Output {
     if (node.kind == ExprKind.Boolean || node.kind == ExprKind.String) {
         return {
             handled: true,
-            type_id: node.kind == ExprKind.Boolean ? 1 : 10
+            type_id: node.kind == ExprKind.Boolean ? scalar_bool : scalar_string
         }
     }
 
     if (node.kind == ExprKind.Char) {
         return {
             handled: true,
-            type_id: 2
+            type_id: scalar_u8
         }
     }
 

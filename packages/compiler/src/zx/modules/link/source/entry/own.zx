@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import strings from "std:string"
 
 import recursive from "@/zx/modules/forward_entry/recursive"
@@ -29,13 +28,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (
-        source.root != last.root ||
-            !bytes.equals(
-                source.control.bytes,
-                last.control.bytes
-            )
-    ) {
+    if (source.root != last.root || source.control != last.control) {
         return null
     }
 

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { PhysicalRegistration } from "../model"
 
 import type {
@@ -10,7 +8,6 @@ import type {
 export default function (in: Input, {
     $store
 }): Output {
-    const target = in.real.bytes
     const count = in.seen.real_paths.length
 
     const match_row = loop({
@@ -20,12 +17,7 @@ export default function (in: Input, {
     }, {
         while: row => !row.found && row.index < count,
         next: row => {
-            if (
-                bytes.equals(
-                    in.seen.real_paths[row.index].bytes,
-                    target
-                )
-            ) {
+            if (in.seen.real_paths[row.index] == in.real) {
                 row.found = true
                 row.logical = in.seen.logical_paths[row.index]
             }
@@ -36,12 +28,7 @@ export default function (in: Input, {
     })
 
     if (match_row.found) {
-        if (
-            bytes.equals(
-                match_row.logical.bytes,
-                in.path.bytes
-            )
-        ) {
+        if (match_row.logical == in.path) {
             return {
                 status: PhysicalRegistration.SamePath,
                 previous: ""

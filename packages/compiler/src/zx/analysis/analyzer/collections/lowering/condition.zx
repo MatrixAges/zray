@@ -4,6 +4,7 @@ import { ValueKind } from "core/expression_table/append/model"
 import appendUnary from "core/expression_table/append/unary"
 import appendValue from "core/expression_table/append/value"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+import { scalar_bool, scalar_u64 } from "core/type_table/const"
 
 import field from "../../expressions/projections/field"
 import reference from "../building/reference"
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
     })
 
     const metadata: Metadata = {
-        type_id: 5,
+        type_id: scalar_u64,
         span_start: in.span.start,
         span_end: in.span.end
     }
@@ -81,7 +82,7 @@ export default function (in: Input): Output {
         table: index.expressions,
         metadata: {
             ...metadata,
-            type_id: 1
+            type_id: scalar_bool
         },
         operator: BinaryOperator.Less,
         left: index.value,
@@ -144,7 +145,7 @@ export default function (in: Input): Output {
             table: none.table,
             metadata: {
                 ...metadata,
-                type_id: 1
+                type_id: scalar_bool
             },
             operator: BinaryOperator.Equal,
             left: previous.value,
@@ -155,7 +156,7 @@ export default function (in: Input): Output {
             table: is_null.table,
             metadata: {
                 ...metadata,
-                type_id: 1
+                type_id: scalar_bool
             },
             operator: BinaryOperator.LogicalAnd,
             left: bound.id,
@@ -184,7 +185,7 @@ export default function (in: Input): Output {
             table: previous.expressions,
             metadata: {
                 ...metadata,
-                type_id: 1
+                type_id: scalar_bool
             },
             operator: UnaryOperator.Not,
             operand: previous.value
@@ -195,7 +196,7 @@ export default function (in: Input): Output {
         table: continuing.table,
         metadata: {
             ...metadata,
-            type_id: 1
+            type_id: scalar_bool
         },
         operator: BinaryOperator.LogicalAnd,
         left: bound.id,

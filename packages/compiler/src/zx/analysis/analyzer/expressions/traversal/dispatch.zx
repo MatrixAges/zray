@@ -1,4 +1,5 @@
 import { max_u32 } from "core/const"
+import { scalar_bool } from "core/type_table/const"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -161,7 +162,7 @@ export default function (in: Input): Output {
         ExprKind.Conditional => {
             ...in,
             node: node.first,
-            expected: 1,
+            expected: scalar_bool,
             frames: {
                 ...in.frames,
                 actions: in.frames.actions.push(Action.Condition).value,

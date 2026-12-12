@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import slot from "core/bytes/index/borrowed/wide_slot"
 import memory from "memory"
 
@@ -19,9 +18,8 @@ export default function (in: Input): Output {
 
     if (count == 1) {
         const candidate = (memory.readTextColumn(names, 0, false).orEmpty)
-        const equal = bytes.equals(candidate.bytes, name.bytes)
 
-        return equal ? 0 : null
+        return candidate == name ? 0 : null
     }
 
     const found = slot(in.omit("count"))

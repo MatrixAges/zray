@@ -1,4 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string, scalar_u64, scalar_u8 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -47,10 +48,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Length) {
-        const has_length = child_kind == Kind.List || child_type == 10
+        const has_length = child_kind == Kind.List || child_type == scalar_string
         const has_size = child_kind == Kind.Map || child_kind == Kind.Set
 
-        return in.type_id == 5 && (has_length || has_size)
+        return in.type_id == scalar_u64 && (has_length || has_size)
     }
 
     if (in.kind == ExpressionKind.Index) {
@@ -58,11 +59,11 @@ export default function (in: Input): Output {
             expressions,
             index: context.index,
             id: expressions.rhs[in.payload],
-            type_id: 5
+            type_id: scalar_u64
         }) &&
             (
                 match {
-                    child_type == 10 => in.type_id == 2,
+                    child_type == scalar_string => in.type_id == scalar_u8,
                     _ => child_kind == Kind.List &&
                         table.first[child_type_index] == in.type_id
                 }

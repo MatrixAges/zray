@@ -1,6 +1,7 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -120,7 +121,7 @@ export default function (in: Input): Output {
             expressions,
             index: context.index,
             id: body,
-            type_id: 1
+            type_id: scalar_bool
         }),
         TransformKind.Reduce => initial.isNotNull && typed({
             expressions,
@@ -133,11 +134,11 @@ export default function (in: Input): Output {
             id: body,
             type_id: in.type_id
         }),
-        _ => in.type_id == 1 && typed({
+        _ => in.type_id == scalar_bool && typed({
             expressions,
             index: context.index,
             id: body,
-            type_id: 1
+            type_id: scalar_bool
         })
     }
 }

@@ -1,3 +1,4 @@
+import { scalar_string, scalar_u64, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -46,8 +47,8 @@ export default function (in: Input): Output {
     }
 
     if (in.frame.operation == Operation.Index) {
-        if (in.type_id == 10 || target.kind == Kind.List) {
-            return in.type_id == 10 ? 2 : target.first
+        if (in.type_id == scalar_string || target.kind == Kind.List) {
+            return in.type_id == scalar_string ? scalar_u8 : target.first
         }
 
         const index = source.tree.nodes[node.second]
@@ -77,13 +78,13 @@ export default function (in: Input): Output {
         index: in.frame.node
     }).text
 
-    const has_length = target.kind == Kind.List || in.type_id == 10
+    const has_length = target.kind == Kind.List || in.type_id == scalar_string
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
     const is_length = has_length && name == "length"
     const is_size = has_size && name == "size"
 
     if (is_length || is_size) {
-        return 5
+        return scalar_u64
     }
 
     if (target.kind != Kind.Object) {

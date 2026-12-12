@@ -1,5 +1,6 @@
 import append from "core/expression_table/append/empty"
 import appendInteger from "core/expression_table/append/integer"
+import { scalar_u8, scalar_void } from "core/type_table/const"
 
 import decodeChar from "@/zx/frontend/char_literal/decode"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
         const value = append({
             table: in.state.local.expressions,
             metadata: {
-                type_id: 0,
+                type_id: scalar_void,
                 span_start: node.span.start,
                 span_end: node.span.end
             },
@@ -180,7 +181,7 @@ export default function (in: Input): Output {
         const char_expr = appendInteger({
             table: in.state.local.expressions,
             metadata: {
-                type_id: 2,
+                type_id: scalar_u8,
                 span_start: node.span.start,
                 span_end: node.span.end
             },

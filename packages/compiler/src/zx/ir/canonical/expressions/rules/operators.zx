@@ -5,6 +5,7 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { scalar_bool, scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import widens from "core/type_table/widens"
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
         }) &&
             (
                 match op {
-                    UnaryOperator.Not => in.type_id == 1,
+                    UnaryOperator.Not => in.type_id == scalar_bool,
                     UnaryOperator.Copy => true,
                     _ => number == Numeric.Signed || number == Numeric.Float
                 }
@@ -118,22 +119,22 @@ export default function (in: Input): Output {
     if (equality) {
         return (
             - number
-            - or left == 1
-            - or left == 10
+            - or left == scalar_bool
+            - or left == scalar_string
             - or target == Kind.Enumeration
             - or target == Kind.ErrorSet
             - or target == Kind.Optional
-            - and in.type_id == 1
+            - and in.type_id == scalar_bool
         )
     }
 
     return match operator {
-        BinaryOperator.LogicalAnd => left == 1 && in.type_id == 1,
-        BinaryOperator.LogicalOr => left == 1 && in.type_id == 1,
-        BinaryOperator.Less => number && in.type_id == 1,
-        BinaryOperator.LessEqual => number && in.type_id == 1,
-        BinaryOperator.Greater => number && in.type_id == 1,
-        BinaryOperator.GreaterEqual => number && in.type_id == 1,
+        BinaryOperator.LogicalAnd => left == scalar_bool && in.type_id == scalar_bool,
+        BinaryOperator.LogicalOr => left == scalar_bool && in.type_id == scalar_bool,
+        BinaryOperator.Less => number && in.type_id == scalar_bool,
+        BinaryOperator.LessEqual => number && in.type_id == scalar_bool,
+        BinaryOperator.Greater => number && in.type_id == scalar_bool,
+        BinaryOperator.GreaterEqual => number && in.type_id == scalar_bool,
         _ => number && in.type_id == left
     }
 }

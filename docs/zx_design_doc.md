@@ -400,10 +400,11 @@ in.items.length
 const next_state = {
   ...in.state,
   cursor: in.state.cursor + in.batch_size,
+  meta.updated: true,
 };
 ```
 
-对象展开不会修改 `in.state`，而是创建一个新的不可变值。普通对象禁止属性赋值：
+嵌套子字段更新可直接写点路径展开（如 `{ ...s, a.b: v }`），无需逐层展开外层字段。对象展开不会修改 `in.state`，而是创建一个新的不可变值。普通对象禁止属性赋值：
 
 ```ts
 in.state.cursor = 10; // 非法

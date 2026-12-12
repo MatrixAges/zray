@@ -34,7 +34,7 @@ RX 负责编排，可以调用其他 RX 和 ZX。ZX 依赖中禁止出现 RX，�
 
 Call 目标只接受 fn/module，service 仅用于 Route；Call 参数属性为 in；Call 不接受 out；Task.out 为可选花括号表达式，在子步骤结束后聚合结果，不能与同一任务的 Return 并用。Call 不接受 name，普通调用取调用目标最后路径段并去掉源码后缀；点号 fn 取末段函数名，结果为 $ctx.<name>；Task 使用 $ctx.task.<name>，包括带 out 的顺序 Task。Call 目标文件名不得为保留名 task；两类结果可同名，同一作用域同类结果不得重名，void 调用保留执行但不产生值绑定。Module 的显式输入输出契约由 Type 声明后的 Args.in/out 类型表达式定义；Type.from 默认省略前导 ./ 和 .zx，本地路径与 Call.fn 一样相对当前模块解析，../ 保留；as 必填且当前模块唯一。Input/Output 标签及 Module.in/out 名称标注已移除。纯单函数转发使用 Module.fn，继承目标接口且与子节点互斥；实际编排保留完整 Module。
 
-RX 属性值仅负责数据引用、组装、内建零成本快捷属性读取和简单运算；禁止普通函数/方法调用、lambda 和状态更新块，包括嵌套对象、分支或模板中的普通调用。pick/omit 仅作为静态字段组装：接受连续字符串字面量参数（允许 0 个参数，不再接受数组包装），解码后拒绝未知与重复字段，receiver 递归执行同一值边界；不得据方法名放开导入函数调用。loop、集合处理及其他计算在 ZX 中实现，由 Call.fn 或 Call.module 编排。普通属性编译、项目类型推导和 Store 初值必须共用这一边界。
+RX 属性值仅负责数据引用、组装、内建零成本快捷属性读取、标签联合变体构造（`Union.Variant(value)` / 单位变体）和简单运算；禁止普通函数/方法调用、lambda 和状态更新块，包括嵌套对象、分支或模板中的普通调用。pick/omit 仅作为静态字段组装：接受连续字符串字面量参数（允许 0 个参数，不再接受数组包装），解码后拒绝未知与重复字段，receiver 递归执行同一值边界；不得据方法名放开导入函数调用。loop、集合处理及其他计算在 ZX 中实现，由 Call.fn 或 Call.module 编排。普通属性编译、项目类型推导和 Store 初值必须共用这一边界。
 
 模块身份必须来自规范化文件路径。Import 与所有嵌套节点中的 Call.module 都构成依赖边；自引用、间接环、条件分支环及未使用 Import 的环都必须拒绝。
 
@@ -96,7 +96,7 @@ Store 语义以 [Store 设计](../docs/2026-10-05/Store设计.md)为准：不自
 
 普通模块图按 ModuleSource.packages 中当前源码所属包的声明区分包引用与本地 RX；CLI 装载、编译库收集和项目推导必须使用同一 module_reference 分类。不能按文件存在与否切换解析方式，也不能跳过未声明的本地目标或环检查。Route.service 保留普通 RX 路径语义，不继承 Call.module 的包分类。
 
-If.on 必须是花括号布尔表达式；直属步骤为真分支，Else 可选、最多一次且位于末尾，不能独立出现。不增加 Then。布尔二分优先 If，多值匹配使用 Switch；两者共用静态 selection、作用域、收窄及所有权处理。
+If.on 必须是花括号布尔表达式；直属步骤为真分支，Else 可选、最多一次且位于末尾，不能独立出现。不增加 Then。布尔二分优先 If，多值及标签联合匹配使用 Switch（`<Switch on={subject}>` + `<Case value={Union.Variant}>` 进行穷尽分支校验，并在匹配分支内支持 `<subject>.<Variant>` 流敏感载荷收窄；`Union.Variant(value)` 进入 RX 值白名单）；两者共用静态 selection、作用域、收窄及所有权处理。
 
 Loop.on 使用花括号布尔表达式，在每轮调用前以当前状态作为 $in 求值。Loop 包裹一个静态 Call，要求相同的非 void 输入输出类型，沿用 Call 的结果名称和同层默认输入。Loop 复用 Iteration IR。依赖图继续扫描内层 Call。禁止在 Call 上声明 while。
 

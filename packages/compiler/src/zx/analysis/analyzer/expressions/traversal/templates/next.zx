@@ -1,5 +1,6 @@
 import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
+import { scalar_string } from "core/type_table/const"
 
 import literal from "@/zx/analysis/analyzer/source/literal"
 
@@ -49,7 +50,7 @@ export default function (in: Input): Output {
         const result = append({
             table: text.state.local.expressions,
             metadata: {
-                type_id: 10,
+                type_id: scalar_string,
                 span_start: span.start,
                 span_end: span.end
             },

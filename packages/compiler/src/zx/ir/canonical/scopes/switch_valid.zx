@@ -1,4 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_bool, scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -33,8 +34,8 @@ export default function (in: Input): Output {
         - and target != Kind.ErrorSet
         - and number != Numeric.Integer
         - and number != Numeric.Signed
-        - and type_id != 1
-        - and type_id != 10
+        - and type_id != scalar_bool
+        - and type_id != scalar_string
     )
 
     if (condition) {
@@ -125,7 +126,7 @@ export default function (in: Input): Output {
         target == Kind.TaggedUnion ||
         target == Kind.ErrorSet
 
-    const bool_complete = type_id == 1 && count == 2
+    const bool_complete = type_id == scalar_bool && count == 2
 
     const exhaustive = match {
         result.has_default => true,

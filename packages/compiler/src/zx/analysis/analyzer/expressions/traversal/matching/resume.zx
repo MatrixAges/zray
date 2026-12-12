@@ -1,4 +1,5 @@
 import append from "core/expression_table/append/match"
+import { scalar_i64, scalar_u8 } from "core/type_table/const"
 
 import assume from "@/zx/ir/canonical/refinement/assume"
 import mark from "@/zx/ir/canonical/refinement/facts/mark"
@@ -53,7 +54,7 @@ export default function (in: Input): Output {
 
         const is_int_subject =
             frame.subject.isNotNull &&
-            frame.subject_type >= 2 && frame.subject_type <= 7
+            frame.subject_type >= scalar_u8 && frame.subject_type <= scalar_i64
 
         const checked = match {
             is_int_subject => foldArm({

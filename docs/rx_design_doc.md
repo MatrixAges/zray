@@ -180,17 +180,18 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 5. 多个候选值会导致返回含义不明确。
 
 ```xml
-<Switch on="ctx.user.status">
-  <Case value="banned">
-    <Return value="{ok:false, reason:'user_banned'}" />
+<Switch on={$in.event}>
+  <Case value={Model.Event.Banned}>
+    <Return value={Model.Decision.Reject({ reason: $in.event.Banned.reason })} />
   </Case>
   <Default>
-    <Call fn="build_profile" in="ctx.user" out="ctx.profile" />
+    <Call fn="build_profile" in={$in.user} />
   </Default>
 </Switch>
 ```
 
-`banned` 分支显式提前返回；默认分支自动返回 `ctx.profile`。
+`<Switch>` 支持标量、枚举、错误集与标签联合分派（要求分支穷尽或提供 `<Default>`）：在 `<Case value={Union.Variant}>` 分支体内可通过 `<主体>.<变体名>` 流敏感访问当前变体载荷；RX 值表达式同时允许 `Union.Variant(value)` 构造标签联合变体值。
+`Banned` 分支显式提前返回并构造联合结果；默认分支自动返回 `$ctx.build_profile`。
 
 ---
 

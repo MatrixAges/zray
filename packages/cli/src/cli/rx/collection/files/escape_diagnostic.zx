@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import path from "std:path"
 import { ascii_backslash, ascii_slash } from "core/ascii/const"
@@ -23,10 +22,7 @@ export default function (in: Input): Output {
 
     const first = encoding.sliceBytes(in, 0, width)
 
-    if (!bytes.equals(
-        first.bytes,
-        parent_component.bytes
-    )) {
+    if (first != parent_component) {
         return null
     }
 

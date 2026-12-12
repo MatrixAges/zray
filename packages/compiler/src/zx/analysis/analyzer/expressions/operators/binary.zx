@@ -5,6 +5,12 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_f64,
+    scalar_string,
+    scalar_u8
+} from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import widens from "core/type_table/widens"
@@ -88,7 +94,7 @@ export default function (in: Input): Output {
         id: operand
     })
 
-    const numeric = operand >= 2 && operand <= 9
+    const numeric = operand >= scalar_u8 && operand <= scalar_f64
 
     const optional_aggregate =
         flags.equality && target.kind == Kind.Optional && !comparable({
@@ -117,7 +123,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const scalar_equality = operand == 1 || operand == 10
+    const scalar_equality = operand == scalar_bool || operand == scalar_string
 
     const aggregate_equality = match target.kind {
         Kind.Enumeration => true,
@@ -153,7 +159,7 @@ export default function (in: Input): Output {
 
     const type_id = match {
         in.operator == BinaryOperator.Coalesce => target.first,
-        flags.logical || flags.comparison => 1,
+        flags.logical || flags.comparison => scalar_bool,
         _ => operand,
     }
 

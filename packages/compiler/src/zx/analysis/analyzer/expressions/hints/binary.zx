@@ -1,3 +1,5 @@
+import { scalar_bool, scalar_i64, scalar_u8 } from "core/type_table/const"
+
 import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -28,7 +30,7 @@ export default function (in: Input): Output {
     const flags = classify(decode(node.operator))
 
     if (flags.logical) {
-        return 1
+        return scalar_bool
     }
 
     const tree = in.context.source.tree
@@ -46,7 +48,7 @@ export default function (in: Input): Output {
     })
 
     if (left.isNotNull) {
-        return left >= 2 && left <= 7 ? null : left
+        return left >= scalar_u8 && left <= scalar_i64 ? null : left
     }
 
     const right = known({
@@ -56,7 +58,7 @@ export default function (in: Input): Output {
     })
 
     if (right.isNotNull) {
-        const integer_right = right >= 2 && right <= 7
+        const integer_right = right >= scalar_u8 && right <= scalar_i64
 
         if (
             integer_right && !untypedNumber({
