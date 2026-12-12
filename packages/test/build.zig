@@ -478,6 +478,29 @@ pub fn build(b: *std.Build) void {
     walk_step.dependOn(&b.addRunArtifact(walk_test).step);
     test_step.dependOn(walk_step);
 
+    const pipeline_step = b.step("test-pipeline", "Validate static pipeline expressions, formatting, lint, ownership, and codegen equivalence");
+
+    const pipeline_mod = b.createModule(.{
+        .root_source_file = b.path("tests/language/pipeline_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const pipeline_test = b.addTest(.{
+        .name = "pipeline-tests",
+        .root_module = pipeline_mod,
+    });
+
+    pipeline_step.dependOn(&b.addRunArtifact(pipeline_test).step);
+    test_step.dependOn(pipeline_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

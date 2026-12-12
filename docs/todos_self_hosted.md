@@ -185,7 +185,7 @@ flowchart TD
     - [ ] S6：一次性迁移存量 47 个 `.store.rx`（cli 29 / pkgs 1 / test 17）与全部 `$store` / `setter`，删除旧 Store 语法；同步修订 AGENTS.md 红线、`audit_wave.py` / `check_repo_rules.py` 门禁（`.state.zx` 计入原 `.store.rx` 防退化项）、`rx_design_doc.md`、`zx_design_doc.md`、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`，归档 `2026-10-05/Store设计.md`；Tier 2 全量验收一次
 - [ ] **ZX 管道表达式 lint 推广与基于管道的存量改写（[方案](zx_pipeline_lint_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**
     - [x] 取消管道 30 列限制，每步宽度按常规 90 列换行（`rules/代码规范.md` + `packages/lint/src/condition/check.zx` 删除 `wide_pipeline`；“至少 3 步”“每步单行”保留）
-    - [ ] P0：`packages/test` 管道回归套件（运行时 / 求值顺序 / 错误传播 / 元组 Input / `_` 作用域反例 / `zxc fmt` 幂等 / 现有三条 lint / 所有权与零复制 / 管道版与具名 `const` 版生成 Zig 等价）
+    - [x] P0：`packages/test` 管道回归套件（运行时 / 求值顺序 / 错误传播 / 元组 Input / `_` 作用域反例 / `zxc fmt` 幂等 / 现有三条 lint / 所有权与零复制 / 管道版与具名 `const` 版生成 Zig 等价）
     - [ ] P1：`packages/lint/src/semantic/pipeline/` 实现 `prefer-pipeline-nested-call`、`prefer-pipeline-const-chain`、`pipeline-redundant-stage`（warning，全仓零误报）
     - [ ] P2：cli 摘要计算 6 处 + `expansion/replace.zx` 试点改写，生成物等价、lint 零告警
     - [ ] P3-1：`core` + `lint` 基于管道改写（方案 §7；结构化改写、生成物等价、`prefer-pipeline-*` 零告警或逐条记录不采纳理由）
