@@ -100,9 +100,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const id = integers.narrow(builder.nodes.length)
-
-    const nodes = builder.nodes.push({
+    const [nodes, id] = builder.nodes.append({
         node: {
             kind: Kind.Select,
             width: t_entry.node.width,
@@ -116,7 +114,7 @@ export default function (in: Input): Output {
         },
         origin,
         wide: null
-    }).value
+    })
 
     return {
         builder: {

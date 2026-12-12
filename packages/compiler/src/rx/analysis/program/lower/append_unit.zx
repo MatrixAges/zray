@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Unit } from "../linking/unit"
 import type { BuilderState } from "./model"
 
@@ -15,14 +13,15 @@ export type Output = {
 
 export default function (in: Input): Output {
     const exprs = in.builder.exprs
-    const id = integers.narrow(exprs.kinds.length)
     const u = in.unit
+
+    const [kinds, id] = exprs.kinds.append(u.kind)
 
     return {
         builder: {
             ...in.builder,
             exprs: {
-                kinds: exprs.kinds.push(u.kind).value,
+                kinds,
                 lhs: exprs.lhs.push(0).value,
                 rhs: exprs.rhs.push(0).value,
                 types: exprs.types.push(u.type_id).value,

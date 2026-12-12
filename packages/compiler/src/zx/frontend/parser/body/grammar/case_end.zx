@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import flushExtra from "../../extra_flush"
 import { FrameKind, Phase } from "../model"
 import appendBlock from "../state/append_block"
@@ -37,7 +35,6 @@ export default function (in: Input): Output {
         count: in.frame.count
     })
 
-    const row = integers.narrow(in.tree.cases.length)
     const count = parent.count + 1
 
     const branch: Case = {
@@ -49,7 +46,8 @@ export default function (in: Input): Output {
         body
     }
 
-    const cases = in.tree.cases.push(branch).value
+    const [cases, row] = in.tree.cases.append(branch)
+
     const scratch = flushed.scratch.push(row).value
 
     const tree = {

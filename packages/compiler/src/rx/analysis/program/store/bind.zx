@@ -38,9 +38,10 @@ export default function (in: Input): Output {
             const row = resolved.row
 
             if (row.isNull) {
-                const id = integers.narrow(state.paths.length)
 
-                state.paths = state.paths.push(current_slot.path).value
+                const [paths, id] = state.paths.append(current_slot.path)
+
+                state.paths = paths
                 state.types = state.types.push(current_slot.type_id).value
                 state.readable = state.readable.push(current_slot.readable).value
                 state.writable = state.writable.push(current_slot.writable).value

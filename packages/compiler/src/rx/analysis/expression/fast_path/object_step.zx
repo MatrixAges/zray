@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import advanceContainer from "./advance_container"
 import isIdentStart from "./is_ident_start"
 import openChild from "./open_child"
@@ -68,13 +66,12 @@ export default function (in: Input): Output {
         const top = state.frames[top_idx]
         const depth = atom.nodes[atom.root].depth
         const next_max = depth > top.max_depth ? depth : top.max_depth
-        const row = integers.narrow(state.fields.length)
 
-        const fields = state.fields.push({
+        const [fields, row] = state.fields.append({
             name: atom.nodes[atom.root].span,
             value: atom.root,
             spread: true
-        }).value
+        })
 
         const frames = state.frames.pop().value.push({
             ...top,
@@ -173,16 +170,15 @@ export default function (in: Input): Output {
     const top = state.frames[top_idx]
     const depth = expr.nodes[expr.root].depth
     const next_max = depth > top.max_depth ? depth : top.max_depth
-    const row = integers.narrow(state.fields.length)
 
-    const fields = state.fields.push({
+    const [fields, row] = state.fields.append({
         name: {
             start: state.pos,
             end: key_end
         },
         value: expr.root,
         spread: false
-    }).value
+    })
 
     const frames = state.frames.pop().value.push({
         ...top,

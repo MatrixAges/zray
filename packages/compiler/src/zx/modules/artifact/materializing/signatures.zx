@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 import emptyExternal from "core/external_table/empty"
 
@@ -114,9 +113,8 @@ export default function (in: Input): Output {
                             parameters: current.source.external.inputs[ext]
                         })
 
-                        const next_ext = integers.narrow(
-                            current.ext_modules.length
-                        )
+                        const [ext_modules, next_ext] =
+                            current.ext_modules.append(mapped.native_module)
 
                         current.files =
                             current.files.push(
@@ -137,8 +135,7 @@ export default function (in: Input): Output {
                         current.externals = current.externals.push(next_ext).value
                         current.ext_inputs =
                             current.ext_inputs.push(external.parameters).value
-                        current.ext_modules =
-                            current.ext_modules.push(mapped.native_module).value
+                        current.ext_modules = ext_modules
                         current.ext_members =
                             current.ext_members.push(external.members).value
                         current.ext_exports =

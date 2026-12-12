@@ -108,14 +108,15 @@ export default function (in: Input): Output {
                 it.externals = it.externals.push(null).value
             } else {
                 const ext: u64 = ext_slot
-                const next_ext = integers.narrow(it.ext_modules.length)
                 const mapped_nat =
                     native_map[source.external.modules[ext]]
+
+                const [ext_modules, next_ext] = it.ext_modules.append(mapped_nat)
 
                 it.externals = it.externals.push(next_ext).value
                 it.ext_inputs =
                     it.ext_inputs.push(source.external.inputs[ext]).value
-                it.ext_modules = it.ext_modules.push(mapped_nat).value
+                it.ext_modules = ext_modules
                 it.ext_members =
                     it.ext_members.push(source.external.members[ext]).value
                 it.ext_exports =

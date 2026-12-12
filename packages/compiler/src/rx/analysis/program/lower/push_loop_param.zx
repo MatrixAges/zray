@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Span } from "../capture/model"
 import type { BuilderState } from "./model"
 
@@ -20,13 +18,14 @@ export default function (in: Input): Output {
 
     const sym_text = builder.sym_text
     const sym_loc = builder.sym_loc
-    const id = integers.narrow(sym_text.names.length)
+
+    const [names, id] = sym_text.names.append("$in")
 
     return {
         builder: {
             ...builder,
             sym_text: {
-                names: sym_text.names.push("$in").value,
+                names,
                 borrowed: sym_text.borrowed.push(false).value,
                 ownership: sym_text.ownership.push(in.borrowed_tag).value
             },

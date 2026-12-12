@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Local } from "../local"
 
 export type Input = Local
@@ -10,10 +8,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const frame = integers.narrow(in.captures.frames.starts.length)
+    const [starts, frame] = in.captures.frames.starts.append(in.active.length)
 
     const frames = {
-        starts: in.captures.frames.starts.push(in.active.length).value,
+        starts,
         floors: in.captures.frames.floors.push(in.scope_floor).value,
         parents: in.captures.frames.parents.push(in.captures.current).value,
         first: in.captures.frames.first.push(null).value,

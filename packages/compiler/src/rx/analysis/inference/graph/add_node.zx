@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import resolveSite from "./site"
 
 import type { SpanSite } from "../solve/span_site"
@@ -18,12 +16,12 @@ export default function (in: Input): Output {
     const [state, spec, site] = in
     const { core, meta } = state.buf
 
-    const id: u32 = integers.narrow(core.parents.length)
-
     const origin = resolveSite([
         state.meta.sites,
         site
     ])
+
+    const [kinds, id] = core.kinds.append(spec.kind)
 
     const no_u32: u32? = null
 
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
                 ...state.buf,
                 core: {
                     parents: core.parents.push(id).value,
-                    kinds: core.kinds.push(spec.kind).value,
+                    kinds,
                     arguments: core.arguments.push(spec.argument).value,
                     members: core.members.push(spec.members).value,
                     fields: core.fields.push(spec.field_storage).value

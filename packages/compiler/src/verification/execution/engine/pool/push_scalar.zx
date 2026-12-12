@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { ValuePool } from "../model"
 
 export type Input = {
@@ -13,15 +11,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const id = integers.narrow(in.pool.nodes.length)
+    const [nodes, id] = in.pool.nodes.append({
+        scalar: in.text,
+        first: 0,
+        count: 0
+    })
 
     return {
         pool: {
-            nodes: in.pool.nodes.push({
-                scalar: in.text,
-                first: 0,
-                count: 0
-            }).value,
+            nodes,
             children: in.pool.children
         },
         id

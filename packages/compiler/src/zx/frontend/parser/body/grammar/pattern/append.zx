@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { PatternKind, Phase } from "../../model"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -26,8 +24,6 @@ export default function (in: Input): Output {
         _ => span
     }
 
-    const row = integers.narrow(state.tree.names.length)
-
     const name: Name = {
         span: {
             start: in.span.start,
@@ -42,11 +38,13 @@ export default function (in: Input): Output {
         count: 0
     }
 
+    const [names, row] = state.tree.names.append(name)
+
     return {
         ...state,
         tree: {
             ...state.tree,
-            names: state.tree.names.push(name).value
+            names
         },
         frame: {
             ...state.frame,

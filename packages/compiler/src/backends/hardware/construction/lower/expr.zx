@@ -97,17 +97,17 @@ export default function (in: Input): Output {
                             l3: 0
                         }
                     })
-                    const vid = integers.narrow(s.st.values.length)
+                    const [values, vid] = s.st.values.append({
+                        kind: ValueKind.Unit,
+                        node: 0,
+                        first: 0,
+                        count: 0
+                    })
 
                     s.st = {
                         ...s.st,
                         builder: t.builder,
-                        values: s.st.values.push({
-                            kind: ValueKind.Unit,
-                            node: 0,
-                            first: 0,
-                            count: 0
-                        }).value
+                        values
                     }
                     s.res_vals = s.res_vals.push(vid).value
                     s.res_safes = s.res_safes.push(t.id).value
@@ -137,17 +137,17 @@ export default function (in: Input): Output {
                             l3: 0
                         }
                     })
-                    const vid = integers.narrow(s.st.values.length)
+                    const [values, vid] = s.st.values.append({
+                        kind: ValueKind.Scalar,
+                        node: b.id,
+                        first: 0,
+                        count: 0
+                    })
 
                     s.st = {
                         ...s.st,
                         builder: b.builder,
-                        values: s.st.values.push({
-                            kind: ValueKind.Scalar,
-                            node: b.id,
-                            first: 0,
-                            count: 0
-                        }).value
+                        values
                     }
                     s.res_vals = s.res_vals.push(vid).value
                     s.res_safes = s.res_safes.push(t.id).value
@@ -206,17 +206,17 @@ export default function (in: Input): Output {
                             boolean: false,
                             value: wval
                         })
-                        const vid = integers.narrow(s.st.values.length)
+                        const [values, vid] = s.st.values.append({
+                            kind: ValueKind.Scalar,
+                            node: c.id,
+                            first: 0,
+                            count: 0
+                        })
 
                         s.st = {
                             ...s.st,
                             builder: c.builder,
-                            values: s.st.values.push({
-                                kind: ValueKind.Scalar,
-                                node: c.id,
-                                first: 0,
-                                count: 0
-                            }).value
+                            values
                         }
                         s.res_vals = s.res_vals.push(vid).value
                         s.res_safes = s.res_safes.push(t.id).value
@@ -252,17 +252,17 @@ export default function (in: Input): Output {
                             l3: 0
                         }
                     })
-                    const vid = integers.narrow(s.st.values.length)
+                    const [values, vid] = s.st.values.append({
+                        kind: ValueKind.Scalar,
+                        node: c.id,
+                        first: 0,
+                        count: 0
+                    })
 
                     s.st = {
                         ...s.st,
                         builder: c.builder,
-                        values: s.st.values.push({
-                            kind: ValueKind.Scalar,
-                            node: c.id,
-                            first: 0,
-                            count: 0
-                        }).value
+                        values
                     }
                     s.res_vals = s.res_vals.push(vid).value
                     s.res_safes = s.res_safes.push(t.id).value
@@ -396,16 +396,16 @@ export default function (in: Input): Output {
 
                     if (count.isZero) {
                         s.stack = s.stack.pop().value
-                        const vid = integers.narrow(s.st.values.length)
+                        const [values, vid] = s.st.values.append({
+                            kind: ValueKind.Aggregate,
+                            node: 0,
+                            first: integers.narrow(s.st.children.length),
+                            count: 0
+                        })
 
                         s.st = {
                             ...s.st,
-                            values: s.st.values.push({
-                                kind: ValueKind.Aggregate,
-                                node: 0,
-                                first: integers.narrow(s.st.children.length),
-                                count: 0
-                            }).value
+                            values
                         }
                         s.res_vals = s.res_vals.push(vid).value
                         s.res_safes = s.res_safes.push(t.id).value
@@ -793,17 +793,17 @@ export default function (in: Input): Output {
                             },
                             return: p => p.arr
                         })
-                        const vid = integers.narrow(s.st.values.length)
+                        const [values, vid] = s.st.values.append({
+                            kind: ValueKind.Aggregate,
+                            node: 0,
+                            first: c_first,
+                            count: integers.narrow(next_items.length)
+                        })
 
                         s.st = {
                             ...s.st,
                             children,
-                            values: s.st.values.push({
-                                kind: ValueKind.Aggregate,
-                                node: 0,
-                                first: c_first,
-                                count: integers.narrow(next_items.length)
-                            }).value
+                            values
                         }
                         s.res_vals = s.res_vals.push(vid).value
                         s.res_safes = s.res_safes.push(comb.id).value

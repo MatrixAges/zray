@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Symbol } from "@/zx/frontend/lexer/token_model"
 
 import consume from "../state/consume"
@@ -30,7 +28,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const row = integers.narrow(in.state.tree.fields.length)
     const count = in.frame.count + 1
     const depth = in.state.tree.nodes[result].depth
     const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
@@ -44,7 +41,8 @@ export default function (in: Input): Output {
         spread: in.frame.flag
     }
 
-    const fields = in.state.tree.fields.push(field).value
+    const [fields, row] = in.state.tree.fields.append(field)
+
     const scratch = in.state.control.scratch.push(row).value
 
     const continuation = {

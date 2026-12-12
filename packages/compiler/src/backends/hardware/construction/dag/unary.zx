@@ -62,9 +62,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const id = integers.narrow(builder.nodes.length)
-
-        const nodes = builder.nodes.push({
+        const [nodes, id] = builder.nodes.append({
             node: {
                 kind: Kind.Extend,
                 width,
@@ -78,7 +76,7 @@ export default function (in: Input): Output {
             },
             origin,
             wide: null
-        }).value
+        })
 
         return {
             builder: {
@@ -124,9 +122,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const id = integers.narrow(builder.nodes.length)
-
-        const nodes = builder.nodes.push({
+        const [nodes, id] = builder.nodes.append({
             node: {
                 kind: Kind.Invert,
                 width: 1,
@@ -140,7 +136,7 @@ export default function (in: Input): Output {
             },
             origin,
             wide: null
-        }).value
+        })
 
         return {
             builder: {
@@ -185,9 +181,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const id = integers.narrow(builder.nodes.length)
-
-    const nodes = builder.nodes.push({
+    const [nodes, id] = builder.nodes.append({
         node: {
             kind: Kind.Negate,
             width,
@@ -201,7 +195,7 @@ export default function (in: Input): Output {
         },
         origin,
         wide: null
-    }).value
+    })
 
     return {
         builder: {

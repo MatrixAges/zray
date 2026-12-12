@@ -1,4 +1,5 @@
 import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 
 export type Input = {
@@ -16,3 +17,16 @@ export type Input = {
 }
 
 export type Output = ShortcutIssue[]
+
+export type PushSite = {
+    target: u8[],
+    item_start: u64,
+    item_end: u64
+}
+
+export type SelfPushCheck = {
+    req: Input,
+    site: PushSite,
+    call_span: Span,
+    bound?: Span
+}

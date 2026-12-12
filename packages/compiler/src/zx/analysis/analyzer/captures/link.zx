@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Captures } from "../captures"
 
 export type Input = {
@@ -13,7 +11,8 @@ export type Input = {
 export type Output = Captures
 
 export default function (in: Input): Output {
-    const id = integers.narrow(in.captures.bindings.sources.length)
+    const [sources, id] = in.captures.bindings.sources.append(in.source)
+
     const link: u32? = id
     const previous = in.captures.frames.last[in.frame]
     const next = in.captures.bindings.next.push(null).value
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
             last: in.captures.frames.last.with(frame, link)
         },
         bindings: {
-            sources: in.captures.bindings.sources.push(in.source).value,
+            sources,
             targets: in.captures.bindings.targets.push(in.target).value,
             values: in.captures.bindings.values.push(in.value).value,
             next:

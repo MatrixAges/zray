@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "hardware_graph_host"
 
 import { Operator } from "../../binary/model"
@@ -130,9 +129,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const id = integers.narrow(cur_builder.nodes.length)
-
-    const nodes = cur_builder.nodes.push({
+    const [nodes, id] = cur_builder.nodes.append({
         node: {
             kind: Kind.Binary,
             width: res_width,
@@ -146,7 +143,7 @@ export default function (in: Input): Output {
         },
         origin,
         wide: null
-    }).value
+    })
 
     return {
         builder: {

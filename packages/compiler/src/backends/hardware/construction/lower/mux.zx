@@ -63,16 +63,17 @@ export default function (in: Input): Output {
 
                 if (yv.kind == ValueKind.Unit) {
                     s.stack = s.stack.pop().value
-                    const vid = integers.narrow(s.st.values.length)
+
+                    const [values, vid] = s.st.values.append({
+                        kind: ValueKind.Unit,
+                        node: 0,
+                        first: 0,
+                        count: 0
+                    })
 
                     s.st = {
                         ...s.st,
-                        values: s.st.values.push({
-                            kind: ValueKind.Unit,
-                            node: 0,
-                            first: 0,
-                            count: 0
-                        }).value
+                        values
                     }
                     s.results = s.results.push(vid).value
                 } else if (yv.kind == ValueKind.Scalar) {
@@ -92,17 +93,17 @@ export default function (in: Input): Output {
                             no: nv.node,
                             origin
                         })
-                        const vid = integers.narrow(s.st.values.length)
+                        const [values, vid] = s.st.values.append({
+                            kind: ValueKind.Scalar,
+                            node: sel.id,
+                            first: 0,
+                            count: 0
+                        })
 
                         s.st = {
                             ...s.st,
                             builder: sel.builder,
-                            values: s.st.values.push({
-                                kind: ValueKind.Scalar,
-                                node: sel.id,
-                                first: 0,
-                                count: 0
-                            }).value
+                            values
                         }
                         s.results = s.results.push(vid).value
                     }
@@ -165,17 +166,17 @@ export default function (in: Input): Output {
                         },
                         return: p => p.arr
                     })
-                    const vid = integers.narrow(s.st.values.length)
+                    const [values, vid] = s.st.values.append({
+                        kind: ValueKind.Aggregate,
+                        node: 0,
+                        first,
+                        count: integers.narrow(elems.length)
+                    })
 
                     s.st = {
                         ...s.st,
                         children,
-                        values: s.st.values.push({
-                            kind: ValueKind.Aggregate,
-                            node: 0,
-                            first,
-                            count: integers.narrow(elems.length)
-                        }).value
+                        values
                     }
                     s.results = s.results.push(vid).value
                 }

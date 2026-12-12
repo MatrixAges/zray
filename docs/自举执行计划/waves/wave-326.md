@@ -1,0 +1,30 @@
+# Wave 326：Part C3-b (1/2) `narrow_append.zx` 自推豁免加固与 `packages/compiler/src` 全量 `xs.append(v)` 迁移
+
+## 1. 目标与边界
+
+- **前置依赖**：Wave 325 已落地 `narrow_append.zx` 语义规则与 `cli`/`core` 试点（`cli=0`、`core=0`，全仓余 `compiler` `43` 文件 `80` 处、`genz` `47` 文件 `89` 处）。本波承接 [标签联合 Switch、字面量模式与集合查找方案](../../zx_union_switch_literals_find_plan.md) §C3.4–§C3.6（`todos_self_hosted.md` 第 154 行子项），先将 `packages/compiler/src` 全量扩面迁移至 `xs.append(v)`（保留 `packages/genz/src` `47f/89` 留待 Wave 327），并在普查排查中修补 `narrow_append.zx` 的自引用推入误报。
+- **范围约束**：严格不动 `.zig` 生产源码（`PROD_ZIG NET=0`）；复用 `w314-stage3` 执行 Tier 1 快验；不勾选 `todos_self_hosted.md` 第 154 行（待 `genz` 与 `Part C3-c` 线扫收口）。
+
+## 2. 改动明细（`packages/` 共 `45` 个文件，`+600/-424`，`PROD_ZIG NET=0`）
+
+1. **`narrow_append.zx` 自推依赖豁免与回归测试（`packages/lint/`、`packages/test/`）**：
+    - 将 [narrow_append.zx](../../../packages/lint/src/semantic/shortcut/narrow_append.zx) 与 [model.zx](../../../packages/lint/src/semantic/shortcut/model.zx) 的推入目标从单一接收者去重扩展为 `PushSite`（`target` + 被推元素 `item_start..item_end`），新增 `boundConstSpan`（逆向识别 `const <ident> (: <type>)? =` 绑定）与 `isSelfPush`（检验推入元素直接包裹 `narrow` 调用或通过 `ExpressionKind.Reference` 引用同一局部常量名）：只有当同一接收者至少存在 1 个不依赖该 `narrow` 值的独立推入站点时才告警。
+    - 正确豁免并查初始化 `rx/analysis/inference/assignment/classes/join.zx:15`（`parents = parents.push(id).value`，`id = integers.narrow(parents.length)` 为自身下标且无平行数组）。
+    - 在 [shortcut_lint_test.zig](../../../packages/test/tests/ergonomics/shortcut_lint_test.zig) 新增 `const id = integers.narrow(in.length); in.push(id)` 与内联 `a.push(integers.narrow(a.length))` 零告警回归测试。
+2. **`packages/compiler/src` 全量 `xs.append(v)` 迁移（`42` 文件 `79` 处真实热点 → `0`）**：
+    - **`backends/hardware/construction/{dag,lower}/`（`11` 文件 `35` 处）**：`dag/{binary,constant,input,select,unary}.zx` 与 `lower/{binary,block,build_input,expr,mux,unary}.zx` 全部改写为 `[nodes/values, id/vid] = ...append(...)`。
+    - **`backends/zig/`（`2` 文件 `12` 处）**：`gateway/bindings/register.zx`（`in.state.modules.append(module_name)` 前置解构）与 `output/type_shards/render/aliases.zx`（`11` 处 `identifier`/`expr_tags`/`field_target`/`string`/`builtin_name`/`constant_name` `.append`）。
+    - **`rx/analysis/`（`12` 文件 `17` 处，`join.zx` 豁免不动）**：`expression/fast_path/{close_container,object_step}.zx`、`gateway/routes/{flatten,conflicts}.zx`（`conflicts.zx` 54–81 行先追加 `service_routes.append(0)` 得 `proposed` 再追加 `route_services.append(proposed)` 并 `.with(proposed, route_idx)` 回填）、`inference/graph/{add_node,expect_pub,watch_upd}.zx`（`add_node.zx` 改走锁步平行的 `core.kinds.append(spec.kind)` 得 `id` 供 `parents.push(id)`）、`inference/watchlist/seed.zx`、`program/lower/{append_task_sym,append_unit,push_loop_param}.zx` 与 `program/store/bind.zx`。
+    - **`verification/` 与 `zx/`（`17` 文件 `15` 处）**：`pool/{push_aggregate,push_scalar,push_unit}.zx`、`captures/{enter,link}.zx`、`parser/{body/grammar/case_end,body/grammar/pattern/append,expressions/grammar/{interpolation_return,lambda,match_return,object_return,start_lambda,template},types/add_field}.zx` 与 `modules/{artifact/materializing/signatures,artifact/type_builder/emit_fns,semantic_cache/native_artifact/publish_members}.zx`。
+    - 顺手裁剪不再使用 `std:integer` 的文件导入，并按 C3.6 口径登记存量变化：`packages/compiler/src` 的 `integers.narrow(*.length)` 从 `65` 文件 `136` 处降至 `28` 文件 `59` 处（`-77`，余下均为 `join.zx` 1 处自推与 `58` 处 `.length - 1`/纯计数窄化）；`compiler` 语义 `narrow_append` 命中 `80 -> 0`。
+
+## 3. 验证与性能数据（`STAGE0=w314-stage3`）
+
+| 检查项                            | 命令 / 工况                                                                                                                                                              | 实测结果                                                                                                                                         |
+| :-------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stage1 冒烟（`w326-stage1`）      | `scripts/smoke_stage1.py --bin w326-stage1`                                                                                                                              | **`wall=10.77s` / `max_rss=246MB` / `bin=11.42MB`**（`infer 4692ms / emit 3998ms / write 290ms`，`9345` 模块，`STAGE1_SMOKE=PASS`）              |
+| 6 清单普查复核 + 所有权审计       | `w326-stage1` + `ZXC_REPORT_SEMANTIC_SHORTCUTS` + `ZXC_CHECK_OWNERSHIP=1`（`main`, `execution`, `io`, `host`, `cli`, `pkgs`）                                            | **6/6 清单 `compiler=0`、`cli=0`、`core=0`、`lint=0`、`pkgs=0`、`magic=0` 且 `[ownership-audit] total=0`**（仅余 `genz` `47f/89` 留待 Wave 327） |
+| 7 清单未引用检查（`w326-stage1`） | `scripts/report_unreferenced.py --bin w326-stage1 --fail-on-findings`                                                                                                    | **`manifests=7 files=0 exports=0`**（`reachable=11946/12001`）                                                                                   |
+| 编译器 / CLI / Pkgs / Lint / Node | `compiler`（`test-rx test`）、`cli`（build + `test test-stores` + `store_paths_test` 16/16 + `watch_test` 1/1）、`pkgs`（`zig build`）、6 包 `zxc lint --max-lines 2000` | **`COMPILER_TESTS=PASS` · `CLI_TESTS=PASS` · `PKGS_BUILD=PASS` · `LINT_6_PKGS=0 errors`**                                                        |
+| `packages/test` 全套回归          | `test-arena`（`ReleaseSafe`）+ `test-verification` + Batch 1（12 套）+ Batch 2（12 套，`ReleaseSmall`，含更新后的 `test-shortcut-lint`）                                 | **全部 26 套干净套件全绿（`BATCH1_DONE` + `BATCH2_DONE`）**                                                                                      |
+| 仓规与硬门禁审计                  | `test_repo_rules`（`26/26 OK`）+ `check_repo_rules.py --files --base HEAD --check-serve` + `audit_wave.py --diagnosis-gate --check-serve`                                | **`26/26 OK` · `REPO_RULES=PASS` · `AUDIT=PASS`**                                                                                                |

@@ -90,17 +90,17 @@ export default function (in: Input): Output {
                             if (!parent.has_pending) {
                                 cur.ok = false
                             } else {
-                                const row = integers.narrow(cur.fields.length)
 
-                                cur.fields = cur.fields.push({
+                                const [fields, row] = cur.fields.append({
                                     name: {
                                         start: parent.pending_start,
                                         end: parent.pending_end
                                     },
                                     value: child_idx,
                                     spread: false
-                                }).value
+                                })
 
+                                cur.fields = fields
                                 cur.scratch = cur.scratch.push(row).value
                             }
                         } else {

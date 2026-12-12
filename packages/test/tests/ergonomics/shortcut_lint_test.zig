@@ -612,4 +612,21 @@ test "C3 semantic lint flags integers.narrow(xs.length) paired with push or sing
     );
 
     try std.testing.expectEqual(@as(usize, 0), negative.len);
+
+    const self_push = try collectZxSemantic(alloc,
+        \\import integers from "std:integer"
+        \\
+        \\export type Input = u32[]
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const id: u32 = integers.narrow(in.length)
+        \\    const a = in.push(id).value
+        \\
+        \\    return a.push(integers.narrow(a.length)).value
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), self_push.len);
 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action } from "../known/model"
 import { Kind } from "../unification/model"
 import appendNode from "./add_node"
@@ -142,13 +140,14 @@ export default function (in: Input): Output {
         while: s => s.idx < rows.length,
         next: s => {
             const row = rows[s.idx]
-            const pos: u32 = integers.narrow(s.keys.length)
+
+            const [keys, pos] = s.keys.append(row.key)
 
             if (write_buckets) {
                 s.buckets = s.buckets.with(row.slot, pos)
             }
 
-            s.keys = s.keys.push(row.key).value
+            s.keys = keys
             s.left = s.left.push(row.left).value
             s.right = s.right.push(row.right).value
 

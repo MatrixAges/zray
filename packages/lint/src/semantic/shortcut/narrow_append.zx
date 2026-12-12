@@ -4,14 +4,14 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
-import type { Input } from "./model"
+import type { Input, PushSite, SelfPushCheck } from "./model"
 
 export type Output = ShortcutIssue[]
 
 export default function (in: Input): Output {
-    const push_targets = collectPushTargets(in)
+    const push_sites = collectPushSites(in)
 
-    if (push_targets.isEmpty) {
+    if (push_sites.isEmpty) {
         return []
     }
 
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
-            const candidate = inspectCall(in, state.index, push_targets)
+            const candidate = inspectCall(in, state.index, push_sites)
 
             if (
                 candidate.isNotNull &&
@@ -46,76 +46,75 @@ export default function (in: Input): Output {
     })
 }
 
-function collectPushTargets(req: Input): u8[][] {
-    const empty: u8[][] = []
+function collectPushSites(req: Input): PushSite[] {
+    const empty: PushSite[] = []
 
     return loop({
         index: 0,
-        targets: empty
+        sites: empty
     }, {
         while: state => state.index < req.expr_kinds.length,
         next: state => {
             const row = state.index
 
             if (req.expr_kinds[row] == ExpressionKind.ListOperation) {
-                const target_row = matchPushTarget(req, row)
+                const first: u64 = req.expr_lhs[row]
+                const ready =
+                    first + 2 < req.expr_extra.length && req.expr_rhs[row] == 1
 
-                if (target_row.isNotNull) {
-                    const text = normalizedExprText(req, target_row)
+                if (ready) {
+                    const kind = decodeCollectionKind(req.expr_extra[first])
+                    const target: u64 = req.expr_extra[first + 1]
+                    const arg0: u64 = req.expr_extra[first + 2]
 
-                    if (
-                        text.isNotEmpty &&
-                            !state.targets.some(
-                                existing => bytes.equals(existing, text)
+                    const concat_one =
+                        kind == CollectionKind.Concat &&
+                        arg0 < req.expr_kinds.length &&
+                        req.expr_kinds[arg0] == ExpressionKind.List
+
+                    const item_row: u64? = match {
+                        kind == CollectionKind.Push => arg0,
+                        concat_one && req.expr_rhs[arg0] == 1 => match req
+                            .expr_lhs[
+                                arg0
+                            ] < req.expr_extra.length {
+                                true => req.expr_extra[req.expr_lhs[arg0]],
+                                _ => null
+                            },
+                        _ => null
+                    }
+
+                    if (item_row.isNotNull) {
+                        const target_text = normalizedExprText(req, target)
+                        const item_span = validSpan(req, item_row)
+
+                        if (target_text.isNotEmpty && item_span.isNotNull) {
+                            const exists = state.sites.some(
+                                item =>
+                                    item.item_start == item_span.start &&
+                                    item.item_end == item_span.end &&
+                                    bytes.equals(item.target, target_text)
                             )
-                    ) {
-                        state.targets = state.targets.push(text).value
+
+                            if (!exists) {
+                                state.sites = state.sites.push({
+                                    target: target_text,
+                                    item_start: item_span.start,
+                                    item_end: item_span.end
+                                }).value
+                            }
+                        }
                     }
                 }
             }
 
             state.index += 1
         },
-        return: state => state.targets
+        return: state => state.sites
     })
 }
 
-function matchPushTarget(req: Input, row: u64): u64? {
-    const first: u64 = req.expr_lhs[row]
-
-    if (first + 1 >= req.expr_extra.length) {
-        return null
-    }
-
-    const kind = decodeCollectionKind(req.expr_extra[first])
-    const target: u64 = req.expr_extra[first + 1]
-
-    if (kind == CollectionKind.Push) {
-        return target
-    }
-
-    if (kind != CollectionKind.Concat || req.expr_rhs[row] != 1) {
-        return null
-    }
-
-    if (first + 2 >= req.expr_extra.length) {
-        return null
-    }
-
-    const arg0: u64 = req.expr_extra[first + 2]
-
-    if (arg0 >= req.expr_kinds.length || arg0 >= req.expr_rhs.length) {
-        return null
-    }
-
-    if (req.expr_kinds[arg0] == ExpressionKind.List && req.expr_rhs[arg0] == 1) {
-        return target
-    }
-
-    return null
-}
-
-function inspectCall(req: Input, row: u64, push_targets: u8[][]): Span? {
+function inspectCall(req: Input, row: u64, push_sites: PushSite[]): Span? {
     if (req.expr_kinds[row] != ExpressionKind.Call) {
         return null
     }
@@ -141,17 +140,217 @@ function inspectCall(req: Input, row: u64, push_targets: u8[][]): Span? {
         return null
     }
 
-    const recv: u64 = req.expr_lhs[arg]
-    const recv_text = normalizedExprText(req, recv)
+    const call_span = validSpan(req, row)
 
-    if (
-        recv_text.isEmpty ||
-            !push_targets.some(target => bytes.equals(target, recv_text))
-    ) {
+    if (call_span.isNull) {
         return null
     }
 
-    return validSpan(req, row)
+    const recv_text = normalizedExprText(req, req.expr_lhs[arg])
+
+    if (recv_text.isEmpty) {
+        return null
+    }
+
+    const bound = boundConstSpan(req.source, call_span.start)
+
+    const has_independent = push_sites.some(
+        site =>
+            bytes.equals(site.target, recv_text) &&
+            !isSelfPush({
+                req,
+                site,
+                call_span,
+                bound
+            })
+    )
+
+    return has_independent ? call_span : null
+}
+
+function boundConstSpan(source: u8[], call_start: u64): Span? {
+    const before_call = loop(call_start, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (before_call.isZero || source[before_call - 1] != '=') {
+        return null
+    }
+
+    if (before_call >= 2) {
+        const prev = source[before_call - 2]
+        const cmp_eq = prev == '=' || prev == '!'
+        const rel_eq = prev == '<' || prev == '>'
+
+        if (cmp_eq || rel_eq) {
+            return null
+        }
+    }
+
+    const before_eq = loop(before_call - 1, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (before_eq.isZero) {
+        return null
+    }
+
+    const colon = loop({
+        pos: before_eq,
+        stop: false
+    }, {
+        while: s => !s.stop && s.pos.isPositive,
+        next: s => {
+            const ch = source[s.pos - 1]
+            const delim_a = ch == ':' || ch == '\n' || ch == ';'
+            const delim_b = ch == '=' || ch == '(' || ch == '{'
+            const delim_c = ch == ','
+
+            const stop_scan = delim_a || delim_b || delim_c
+
+            if (stop_scan) {
+                s.stop = true
+            } else {
+                s.pos -= 1
+            }
+        },
+        return: s => s.pos
+    })
+
+    const has_colon = colon.isPositive && source[colon - 1] == ':'
+
+    const ident_end = match has_colon {
+        true => loop(colon - 1, {
+            while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+            next: pos => { pos -= 1 }
+        }),
+        _ => before_eq
+    }
+
+    const ident_start = loop({
+        pos: ident_end,
+        stop: false
+    }, {
+        while: s => !s.stop && s.pos.isPositive,
+        next: s => {
+            const b = source[s.pos - 1]
+            const low = b >= 'a' && b <= 'z'
+            const up = b >= 'A' && b <= 'Z'
+            const letter = low || up
+            const digit = b >= '0' && b <= '9'
+            const ident = letter || digit || b == '_'
+
+            if (ident) {
+                s.pos -= 1
+            } else {
+                s.stop = true
+            }
+        },
+        return: s => s.pos
+    })
+
+    if (ident_start == ident_end) {
+        return null
+    }
+
+    const kw_end = loop(ident_start, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (kw_end < 5) {
+        return null
+    }
+
+    const kw = kw_end - 5
+
+    const kw_a =
+        source[kw] == 'c' && source[kw + 1] == 'o' && source[kw + 2] == 'n'
+
+    const kw_b = source[kw + 3] == 's' && source[kw + 4] == 't'
+
+    if (!(kw_a && kw_b)) {
+        return null
+    }
+
+    if (kw.isPositive) {
+        const b = source[kw - 1]
+        const low = b >= 'a' && b <= 'z'
+        const up = b >= 'A' && b <= 'Z'
+        const letter = low || up
+        const digit = b >= '0' && b <= '9'
+        const prev_ident = letter || digit || b == '_'
+
+        if (prev_ident) {
+            return null
+        }
+    }
+
+    return {
+        start: ident_start,
+        end: ident_end
+    }
+}
+
+function isSelfPush(check: SelfPushCheck): bool {
+    const { req, site, call_span, bound } = check
+
+    if (site.item_start <= call_span.start && call_span.end <= site.item_end) {
+        return true
+    }
+
+    if (bound.isNull) {
+        return false
+    }
+
+    const bound_len = bound.end - bound.start
+
+    return loop({
+        row: 0,
+        matched: false
+    }, {
+        while: s => !s.matched && s.row < req.expr_kinds.length,
+        next: s => {
+            if (req.expr_kinds[s.row] == ExpressionKind.Reference) {
+                const rspan = validSpan(req, s.row)
+
+                if (rspan.isNotNull) {
+                    const inside =
+                        rspan.start >= site.item_start &&
+                        rspan.end <= site.item_end
+
+                    if (inside && rspan.end - rspan.start == bound_len) {
+                        const same = loop({
+                            idx: 0,
+                            ok: true
+                        }, {
+                            while: c => c.ok && c.idx < bound_len,
+                            next: c => {
+                                if (
+                                    req.source[rspan.start + c.idx] !=
+                                        req.source[bound.start + c.idx]
+                                ) {
+                                    c.ok = false
+                                }
+
+                                c.idx += 1
+                            },
+                            return: c => c.ok
+                        })
+
+                        if (same) {
+                            s.matched = true
+                        }
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.matched
+    })
 }
 
 function normalizedExprText(req: Input, row: u64): u8[] {

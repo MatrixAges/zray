@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "@/zx/frontend/lexer/token_model"
 
 import fail from "../state/fail"
@@ -26,7 +24,6 @@ export default function (in: Input): Output {
     const cursor = in.frame.cursor
     const start = in.state.prepared.lexical.parts[cursor - 1].span.start
     const end = in.state.prepared.lexical.parts[cursor - 1].span.end
-    const row = integers.narrow(in.state.tree.parts.length)
     const count = in.state.control.template_count + 1
     const child_depth = in.state.tree.nodes[in.state.control.result].depth
 
@@ -44,7 +41,8 @@ export default function (in: Input): Output {
         expression: true
     }
 
-    const parts = in.state.tree.parts.push(part).value
+    const [parts, row] = in.state.tree.parts.append(part)
+
     const scratch = in.state.control.scratch.push(row).value
 
     const stream = in.frame.stream

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import insert from "core/bytes/index/insert"
 
 import find from "../../store_initializers/find"
@@ -31,15 +30,17 @@ export default function (in: Input): Output {
         }
     }
 
+    const [modules, module_id] = in.state.modules.append(module_name)
+
     return {
         ...in.state,
         index: insert({
             index: in.state.index,
             key: path.bytes,
-            value: integers.narrow(in.state.modules.length)
+            value: module_id
         }),
         types: in.state.types.push(type_id).value,
-        modules: in.state.modules.push(module_name).value,
+        modules,
         writable: in.state.writable.push(false).value
     }
 }

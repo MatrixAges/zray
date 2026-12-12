@@ -28,15 +28,15 @@ export default function (in: Input): Output {
         return: s => s.arr
     })
 
-    const id = integers.narrow(in.pool.nodes.length)
+    const [nodes, id] = in.pool.nodes.append({
+        scalar: null,
+        first,
+        count
+    })
 
     return {
         pool: {
-            nodes: in.pool.nodes.push({
-                scalar: null,
-                first,
-                count
-            }).value,
+            nodes,
             children
         },
         id

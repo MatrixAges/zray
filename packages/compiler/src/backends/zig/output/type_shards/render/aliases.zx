@@ -87,79 +87,85 @@ export default function (in: Input): Output {
                     if (member.isNull) {
                         state.valid = false
                     } else if (via.isNull) {
-                        const off = integers.narrow(state.identifier.length)
+
+                        const [next_ident, off] = state.identifier.append(member)
 
                         state.expr_tags =
                             state.expr_tags.push(ExpressionsKind.Identifier).value
                         state.expr_offsets = state.expr_offsets.push(off).value
-                        state.identifier = state.identifier.push(member).value
+                        state.identifier = next_ident
                     } else {
-                        const via_id = integers.narrow(state.expr_tags.length)
-                        const via_off = integers.narrow(state.identifier.length)
 
-                        state.expr_tags =
-                            state.expr_tags.push(ExpressionsKind.Identifier).value
+                        const [next_tags1, via_id] =
+                            state.expr_tags.append(ExpressionsKind.Identifier)
+
+                        const [next_ident, via_off] = state.identifier.append(via)
+
                         state.expr_offsets = state.expr_offsets.push(via_off).value
-                        state.identifier = state.identifier.push(via).value
+                        state.identifier = next_ident
 
-                        const fld_off = integers.narrow(state.field_target.length)
+                        const [next_targets, fld_off] = state.field_target.append(via_id)
 
-                        state.expr_tags =
-                            state.expr_tags.push(ExpressionsKind.Field).value
+                        state.expr_tags = next_tags1.push(ExpressionsKind.Field).value
                         state.expr_offsets = state.expr_offsets.push(fld_off).value
-                        state.field_target = state.field_target.push(via_id).value
+                        state.field_target = next_targets
                         state.field_name = state.field_name.push(member).value
                     }
                 } else {
-                    const file_id = integers.narrow(state.expr_tags.length)
-                    const str_off = integers.narrow(state.string.length)
 
-                    state.expr_tags =
-                        state.expr_tags.push(ExpressionsKind.String).value
+                    const [next_tags1, file_id] =
+                        state.expr_tags.append(ExpressionsKind.String)
+
+                    const [next_str, str_off] = state.string.append(path.bytes)
+
                     state.expr_offsets = state.expr_offsets.push(str_off).value
-                    state.string = state.string.push(path.bytes).value
+                    state.string = next_str
 
-                    const imp_id = integers.narrow(state.expr_tags.length)
-                    const bi_off = integers.narrow(state.builtin_name.length)
+                    const [next_tags2, imp_id] =
+                        next_tags1.append(ExpressionsKind.Builtin)
 
-                    state.expr_tags =
-                        state.expr_tags.push(ExpressionsKind.Builtin).value
+                    const [next_bi, bi_off] =
+                        state.builtin_name.append(ExpressionsBuiltinName.Import)
+
+                    state.expr_tags = next_tags2
                     state.expr_offsets = state.expr_offsets.push(bi_off).value
-                    state.builtin_name =
-                        state.builtin_name.push(ExpressionsBuiltinName.Import).value
+                    state.builtin_name = next_bi
                     state.builtin_arguments =
                         state.builtin_arguments.push([file_id]).value
 
                     if (via.isNotNull) {
-                        const via_off = integers.narrow(state.field_target.length)
+
+                        const [next_targets, via_off] = state.field_target.append(imp_id)
 
                         state.expr_tags =
                             state.expr_tags.push(ExpressionsKind.Field).value
                         state.expr_offsets = state.expr_offsets.push(via_off).value
-                        state.field_target = state.field_target.push(imp_id).value
+                        state.field_target = next_targets
                         state.field_name = state.field_name.push(via).value
                     }
 
                     if (member.isNotNull) {
                         const target = integers.narrow(state.expr_tags.length - 1)
-                        const fld_off = integers.narrow(state.field_target.length)
+
+                        const [next_targets, fld_off] = state.field_target.append(target)
 
                         state.expr_tags =
                             state.expr_tags.push(ExpressionsKind.Field).value
                         state.expr_offsets = state.expr_offsets.push(fld_off).value
-                        state.field_target = state.field_target.push(target).value
+                        state.field_target = next_targets
                         state.field_name = state.field_name.push(member).value
                     }
                 }
 
                 if (state.valid) {
                     const val_id = integers.narrow(state.expr_tags.length - 1)
-                    const const_off = integers.narrow(state.constant_name.length)
+
+                    const [next_names, const_off] = state.constant_name.append(alias.name)
 
                     state.decl_tags =
                         state.decl_tags.push(DeclarationsKind.Constant).value
                     state.decl_offsets = state.decl_offsets.push(const_off).value
-                    state.constant_name = state.constant_name.push(alias.name).value
+                    state.constant_name = next_names
                     state.constant_type_expr =
                         state.constant_type_expr.push(no_type).value
                     state.constant_value = state.constant_value.push(val_id).value

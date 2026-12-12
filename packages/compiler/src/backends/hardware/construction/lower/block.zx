@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { Operator } from "../../binary/model"
@@ -240,16 +239,17 @@ export default function (in: Input): Output {
                         const opt_expr = ctrl.results[payload]
 
                         if (opt_expr.isNull) {
-                            const vid = integers.narrow(s.st.values.length)
+
+                            const [values, vid] = s.st.values.append({
+                                kind: ValueKind.Unit,
+                                node: 0,
+                                first: 0,
+                                count: 0
+                            })
 
                             s.st = {
                                 ...s.st,
-                                values: s.st.values.push({
-                                    kind: ValueKind.Unit,
-                                    node: 0,
-                                    first: 0,
-                                    count: 0
-                                }).value
+                                values
                             }
                             s.results = s.results.push({
                                 returned: true,

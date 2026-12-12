@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
@@ -105,7 +103,6 @@ export default function (in: Input): Output {
     }
 
     const taken = takeFrame(in)
-    const row = integers.narrow(taken.state.tree.parameters.length)
     const count = taken.frame.count + 1
 
     const parameter: Parameter = {
@@ -115,7 +112,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const parameters = taken.state.tree.parameters.push(parameter).value
+    const [parameters, row] = taken.state.tree.parameters.append(parameter)
+
     const scratch = taken.state.control.scratch.push(row).value
 
     const frames = taken.state.frames.push({

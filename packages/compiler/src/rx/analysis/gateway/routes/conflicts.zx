@@ -51,11 +51,11 @@ export default function (in: Input): Output {
                         state.masks[index] = integers.orBits(existing, mask)
                     }
                 } else {
-                    state.names = state.names.set(
-                        path,
-                        integers.narrow(state.masks.length)
-                    ).value
-                    state.masks = state.masks.push(mask).value
+
+                    const [next_masks, mask_id] = state.masks.append(mask)
+
+                    state.names = state.names.set(path, mask_id).value
+                    state.masks = next_masks
                 }
 
                 if (state.issue == Issue.None) {
@@ -67,18 +67,17 @@ export default function (in: Input): Output {
                         const found = state.catalog.get(service)
 
                         if (found.isNull) {
-                            const proposed: u32 =
-                                integers.narrow(state.service_routes.length)
+
+                            const [next_service_routes, proposed] =
+                                state.service_routes.append(0)
+
+                            const [next_route_services, route_idx] =
+                                state.route_services.append(proposed)
 
                             state.catalog = state.catalog.set(service, proposed).value
                             state.service_routes =
-                                state.service_routes.push(
-                                    integers.narrow(
-                                        state.route_services.length
-                                    )
-                                ).value
-                            state.route_services =
-                                state.route_services.push(proposed).value
+                                next_service_routes.with(proposed, route_idx)
+                            state.route_services = next_route_services
                         } else {
                             state.route_services =
                                 state.route_services.push(found).value

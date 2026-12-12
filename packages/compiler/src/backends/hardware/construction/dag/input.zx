@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "hardware_graph_host"
 
 import type { Builder, EmitResult } from "./model"
@@ -18,9 +17,8 @@ export default function (in: Input): Output {
     const { builder, width, boolean, signed, name, path } = in
 
     const input_idx = builder.inputs.length
-    const id = integers.narrow(builder.nodes.length)
 
-    const nodes = builder.nodes.push({
+    const [nodes, id] = builder.nodes.append({
         node: {
             kind: Kind.Input,
             width,
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
         },
         origin: null,
         wide: null
-    }).value
+    })
 
     const inputs = builder.inputs.push({
         name,

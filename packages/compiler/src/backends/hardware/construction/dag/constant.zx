@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "hardware_graph_host"
 
 import mask from "../wide/mask"
@@ -41,9 +40,7 @@ export default function (in: Input): Output {
     }
 
     if (traits(value).fits_u64) {
-        const id = integers.narrow(builder.nodes.length)
-
-        const nodes = builder.nodes.push({
+        const [nodes, id] = builder.nodes.append({
             node: {
                 kind: Kind.Constant,
                 width,
@@ -57,7 +54,7 @@ export default function (in: Input): Output {
             },
             origin: null,
             wide: value
-        }).value
+        })
 
         return {
             builder: {
@@ -82,9 +79,7 @@ export default function (in: Input): Output {
         _ => 1
     }
 
-    const scale_id = integers.narrow(builder.nodes.length)
-
-    const n1 = builder.nodes.push({
+    const [n1, scale_id] = builder.nodes.append({
         node: {
             kind: Kind.Constant,
             width,
@@ -104,11 +99,9 @@ export default function (in: Input): Output {
             l2: 0,
             l3: 0
         })
-    }).value
+    })
 
-    const acc_id = integers.narrow(n1.length)
-
-    const n2 = n1.push({
+    const [n2, acc_id] = n1.append({
         node: {
             kind: Kind.Constant,
             width,
@@ -128,7 +121,7 @@ export default function (in: Input): Output {
             l2: 0,
             l3: 0
         })
-    }).value
+    })
 
     const built = loop({
         nodes: n2,
@@ -138,9 +131,8 @@ export default function (in: Input): Output {
         while: s => s.idx.isPositive,
         next: s => {
             s.idx -= 1
-            const m1_id = integers.narrow(s.nodes.length)
 
-            s.nodes = s.nodes.push({
+            const [m1_nodes, m1_id] = s.nodes.append({
                 node: {
                     kind: Kind.Binary,
                     width,
@@ -154,11 +146,9 @@ export default function (in: Input): Output {
                 },
                 origin: null,
                 wide: null
-            }).value
+            })
 
-            const m2_id = integers.narrow(s.nodes.length)
-
-            s.nodes = s.nodes.push({
+            const [m2_nodes, m2_id] = m1_nodes.append({
                 node: {
                     kind: Kind.Binary,
                     width,
@@ -172,14 +162,15 @@ export default function (in: Input): Output {
                 },
                 origin: null,
                 wide: null
-            }).value
+            })
+
+            s.nodes = m2_nodes
 
             const limb = limbs[s.idx]
 
             if (limb.isNotZero) {
-                const lo_id = integers.narrow(s.nodes.length)
 
-                s.nodes = s.nodes.push({
+                const [lo_nodes, lo_id] = s.nodes.append({
                     node: {
                         kind: Kind.Constant,
                         width,
@@ -193,11 +184,9 @@ export default function (in: Input): Output {
                     },
                     origin: null,
                     wide: null
-                }).value
+                })
 
-                const sum_id = integers.narrow(s.nodes.length)
-
-                s.nodes = s.nodes.push({
+                const [sum_nodes, sum_id] = lo_nodes.append({
                     node: {
                         kind: Kind.Binary,
                         width,
@@ -211,7 +200,9 @@ export default function (in: Input): Output {
                     },
                     origin: null,
                     wide: s.idx.isZero ? value : null
-                }).value
+                })
+
+                s.nodes = sum_nodes
                 s.acc = sum_id
             } else {
                 s.acc = m2_id
