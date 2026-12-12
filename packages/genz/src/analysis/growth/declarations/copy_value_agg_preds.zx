@@ -43,19 +43,19 @@ export default function (in: Input): Output {
     const union_lit = text({
         state: ctx,
         kind: K.EnumLiteral,
-        value: "union".bytes
+        value: b"union"
     })
 
     const entry_txt = text({
         state: union_lit.state,
         kind: K.String,
-        value: "Entry".bytes
+        value: b"Entry"
     })
 
     const mask_txt = text({
         state: entry_txt.state,
         kind: K.String,
-        value: "bucket_mask".bytes
+        value: b"bucket_mask"
     })
 
     const has_entry = builtin({
@@ -98,13 +98,13 @@ export default function (in: Input): Output {
     const union_info = field({
         state: is_union.state,
         target: p.dst_ti,
-        name: "union".bytes
+        name: b"union"
     })
 
     const tag_type = field({
         state: union_info.state,
         target: union_info.id,
-        name: "tag_type".bytes
+        name: b"tag_type"
     })
 
     const null_val = nullValue(tag_type.state)

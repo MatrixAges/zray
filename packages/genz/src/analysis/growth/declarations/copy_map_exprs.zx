@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     const src_entries = field({
         state: dest_slot.state,
         target: s.src,
-        name: "entries".bytes
+        name: b"entries"
     })
 
     const src_entry = subscript({
@@ -72,25 +72,25 @@ export default function (in: Input): Output {
     const src_key = field({
         state: src_entry.state,
         target: src_entry.id,
-        name: "key".bytes
+        name: b"key"
     })
 
     const src_val = field({
         state: src_key.state,
         target: src_entry.id,
-        name: "val".bytes
+        name: b"val"
     })
 
     const key_str = text({
         state: src_val.state,
         kind: K.String,
-        value: "key".bytes
+        value: b"key"
     })
 
     const val_str = text({
         state: key_str.state,
         kind: K.String,
-        value: "val".bytes
+        value: b"val"
     })
 
     const key_ty = builtin({

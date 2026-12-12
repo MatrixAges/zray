@@ -1,5 +1,3 @@
-import textBytes from "std:bytes"
-
 import makeBoolean from "@/ast/context/boolean"
 import makeIdentifier from "@/ast/context/identifier"
 import makeInitialize from "@/ast/context/initialize"
@@ -30,37 +28,37 @@ export type Output = State
 export default function (in: Input): Output {
     const element = makeIdentifier({
         state: makeInitialize(in.bases),
-        name: textBytes.fromText(t_name),
+        name: t_name.bytes,
     })
 
     const allocator = makeIdentifier({
         state: element.state,
-        name: textBytes.fromText(allocator_name),
+        name: allocator_name.bytes,
     })
 
     const items = makeIdentifier({
         state: allocator.state,
-        name: textBytes.fromText(items_name),
+        name: items_name.bytes,
     })
 
     const count = makeIdentifier({
         state: items.state,
-        name: textBytes.fromText(count_name),
+        name: count_name.bytes,
     })
 
     const minimum = makeIdentifier({
         state: count.state,
-        name: textBytes.fromText(minimum_name),
+        name: minimum_name.bytes,
     })
 
     const exact = makeIdentifier({
         state: minimum.state,
-        name: textBytes.fromText(exact_name),
+        name: exact_name.bytes,
     })
 
     const frontier = makeIdentifier({
         state: exact.state,
-        name: textBytes.fromText(frontier_name),
+        name: frontier_name.bytes,
     })
 
     const size = makePrimitive({

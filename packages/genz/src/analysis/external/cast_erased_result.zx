@@ -26,18 +26,18 @@ export default function (in: Input): Output {
     const pointer = field({
         state: info.state,
         target: info.id,
-        name: "pointer".bytes
+        name: b"pointer"
     })
 
     const child = field({
         state: pointer.state,
         target: pointer.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const erased = identifier({
         state: child.state,
-        name: "anyopaque".bytes
+        name: b"anyopaque"
     })
 
     const matches = binary({

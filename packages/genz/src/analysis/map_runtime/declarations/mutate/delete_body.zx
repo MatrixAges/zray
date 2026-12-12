@@ -44,19 +44,19 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: exprs.state.context,
-        name: "found_bucket".bytes,
+        name: b"found_bucket",
         value: exprs.found_cond
     })
 
     const s2 = binding({
         state: s1,
-        name: "del_slot".bytes,
+        name: b"del_slot",
         value: exprs.del_slot_expr
     })
 
     const s3 = binding({
         state: s2,
-        name: "prev".bytes,
+        name: b"prev",
         type_expr: env.opt_v,
         value: exprs.prev_expr
     })
@@ -75,14 +75,14 @@ export default function (in: Input): Output {
 
     const s5 = binding({
         state: s4.context,
-        name: "bcount".bytes,
+        name: b"bcount",
         type_expr: symbols.u32_prim,
         value: exprs.bcount_expr
     })
 
     const s6 = variable({
         state: s5,
-        name: "res".bytes,
+        name: b"res",
         type_expr: symbols.this_type,
         value: ids.undef_val
     })
@@ -101,14 +101,14 @@ export default function (in: Input): Output {
 
     const s8 = variable({
         state: s7.context,
-        name: "hole".bytes,
+        name: b"hole",
         type_expr: symbols.u32_prim,
         value: ids.found_id
     })
 
     const s9 = variable({
         state: s8,
-        name: "cur".bytes,
+        name: b"cur",
         type_expr: symbols.u32_prim,
         value: exprs.init_cur
     })
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
 
     const s12 = variable({
         state: s11,
-        name: "ei".bytes,
+        name: b"ei",
         type_expr: symbols.u32_prim,
         value: ids.del_slot_id
     })
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
 
     const s15 = variable({
         state: s14,
-        name: "bi".bytes,
+        name: b"bi",
         type_expr: symbols.u32_prim,
         value: symbols.zero
     })

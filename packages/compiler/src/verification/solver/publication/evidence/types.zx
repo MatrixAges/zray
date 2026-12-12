@@ -12,38 +12,38 @@ export default function (in: Input): Output {
     const kinds = text({
         text: encoding.decodeUtf8(in.kinds),
         indent: "    ",
-        parts: ["{\n    \"kinds\": ".bytes]
+        parts: [b"{\n    \"kinds\": "]
     })
 
-    const first = kinds.push(",\n    \"first\": ".bytes).value
+    const first = kinds.push(b",\n    \"first\": ").value
         .concat(
             words(
                 in.first
             )
         ).value
 
-    const second = first.push(",\n    \"second\": ".bytes).value
+    const second = first.push(b",\n    \"second\": ").value
         .concat(
             words(
                 in.second
             )
         ).value
 
-    const labels = second.push(",\n    \"labels\": ".bytes).value
+    const labels = second.push(b",\n    \"labels\": ").value
         .concat(
             texts(
                 in.labels
             )
         ).value
 
-    const children = labels.push(",\n    \"children\": ".bytes).value
+    const children = labels.push(b",\n    \"children\": ").value
         .concat(
             words(
                 in.children
             )
         ).value
 
-    const field_types = children.push(",\n    \"field_types\": ".bytes).value
+    const field_types = children.push(b",\n    \"field_types\": ").value
         .concat(
             words(
                 in.field_types
@@ -51,19 +51,19 @@ export default function (in: Input): Output {
         ).value
 
     const field_names =
-        field_types.push(",\n    \"field_names\": ".bytes).value
+        field_types.push(b",\n    \"field_names\": ").value
         .concat(
             texts(
                 in.field_names
             )
         ).value
 
-    const names = field_names.push(",\n    \"names\": ".bytes).value
+    const names = field_names.push(b",\n    \"names\": ").value
         .concat(
             texts(
                 in.names
             )
         ).value
 
-    return names.push("\n  }".bytes).value
+    return names.push(b"\n  }").value
 }

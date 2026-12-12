@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: stats_ptr.state,
-        name: "T".bytes
+        name: b"T"
     })
 
     const s_arena_ptr = constPointer({
@@ -124,37 +124,37 @@ export default function (in: Input): Output {
 
     const dst_id = identifier({
         state: s_ret.state.context,
-        name: "dst".bytes
+        name: b"dst"
     })
 
     const src_id = identifier({
         state: dst_id.state,
-        name: "src_arena".bytes
+        name: b"src_arena"
     })
 
     const map_id = identifier({
         state: src_id.state,
-        name: "map".bytes
+        name: b"map"
     })
 
     const map_alloc_id = identifier({
         state: map_id.state,
-        name: "map_alloc".bytes
+        name: b"map_alloc"
     })
 
     const val_id = identifier({
         state: map_alloc_id.state,
-        name: "value".bytes
+        name: b"value"
     })
 
     const stats_id = identifier({
         state: val_id.state,
-        name: "stats".bytes
+        name: b"stats"
     })
 
     const claim_id = identifier({
         state: stats_id.state,
-        name: "claim".bytes
+        name: b"claim"
     })
 
     const zero = integer({
@@ -172,7 +172,7 @@ export default function (in: Input): Output {
     // 0. if (comptime !needsPromotion(T)) return value;
     const np_fn = identifier({
         state: nil.state,
-        name: "needsPromotion".bytes
+        name: b"needsPromotion"
     })
 
     const np_t = call({
@@ -203,43 +203,43 @@ export default function (in: Input): Output {
     const lit_ptr = text({
         state: ti.state,
         kind: K.EnumLiteral,
-        value: "pointer".bytes
+        value: b"pointer"
     })
 
     const lit_slice = text({
         state: lit_ptr.state,
         kind: K.EnumLiteral,
-        value: "slice".bytes
+        value: b"slice"
     })
 
     const lit_one = text({
         state: lit_slice.state,
         kind: K.EnumLiteral,
-        value: "one".bytes
+        value: b"one"
     })
 
     const lit_opt = text({
         state: lit_one.state,
         kind: K.EnumLiteral,
-        value: "optional".bytes
+        value: b"optional"
     })
 
     const lit_arr = text({
         state: lit_opt.state,
         kind: K.EnumLiteral,
-        value: "array".bytes
+        value: b"array"
     })
 
     const lit_str = text({
         state: lit_arr.state,
         kind: K.EnumLiteral,
-        value: "struct".bytes
+        value: b"struct"
     })
 
     const lit_uni = text({
         state: lit_str.state,
         kind: K.EnumLiteral,
-        value: "union".bytes
+        value: b"union"
     })
 
     const eq_ptr = binary({
@@ -257,7 +257,7 @@ export default function (in: Input): Output {
     const ti_ptr = field({
         state: ct_ptr.state,
         target: ti.id,
-        name: "pointer".bytes
+        name: b"pointer"
     })
 
     const ct_ti_ptr = comptime({
@@ -267,25 +267,25 @@ export default function (in: Input): Output {
 
     const info_id = identifier({
         state: ct_ti_ptr.state,
-        name: "info".bytes
+        name: b"info"
     })
 
     const info_size = field({
         state: info_id.state,
         target: info_id.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const info_child = field({
         state: info_size.state,
         target: info_id.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const info_len = field({
         state: info_child.state,
         target: info_id.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const is_slice = binary({
@@ -314,7 +314,7 @@ export default function (in: Input): Output {
 
     const ps_fn = identifier({
         state: ct_one.state,
-        name: "promoteSlice".bytes
+        name: b"promoteSlice"
     })
 
     const call_ps = call({
@@ -343,12 +343,12 @@ export default function (in: Input): Output {
 
     const addr_id = identifier({
         state: addr_one.state,
-        name: "addr".bytes
+        name: b"addr"
     })
 
     const ac_fn = identifier({
         state: addr_id.state,
-        name: "arenaContains".bytes
+        name: b"arenaContains"
     })
 
     const in_arena = call({
@@ -378,8 +378,8 @@ export default function (in: Input): Output {
     const fields1 = appendFields({
         table: s_ret.state.fields,
         names: [
-            "ptr".bytes,
-            "len".bytes
+            b"ptr",
+            b"len"
         ],
         values: [
             addr_id.id,
@@ -396,7 +396,7 @@ export default function (in: Input): Output {
 
     const key_id = identifier({
         state: key1_obj.state,
-        name: "key".bytes
+        name: b"key"
     })
 
     const map_get = invoke({
@@ -408,7 +408,7 @@ export default function (in: Input): Output {
 
     const cached_id = identifier({
         state: map_get.state,
-        name: "cached".bytes
+        name: b"cached"
     })
 
     const align_cached = builtin({
@@ -430,7 +430,7 @@ export default function (in: Input): Output {
 
     const ptr_id = identifier({
         state: one_ptr_t.state,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const create_call = checked(invoke({
@@ -442,7 +442,7 @@ export default function (in: Input): Output {
 
     const copied_id = identifier({
         state: create_call.state,
-        name: "copied".bytes
+        name: b"copied"
     })
 
     const child_size = builtin({
@@ -454,7 +454,7 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: child_size.state,
         target: stats_id.id,
-        name: "bytes".bytes
+        name: b"bytes"
     })
 
     const new_stats_bytes = binary({
@@ -493,7 +493,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: val_deref.state,
-        name: "promote".bytes
+        name: b"promote"
     })
 
     const promote_one = checked(call({
@@ -528,7 +528,7 @@ export default function (in: Input): Output {
     const ti_opt = field({
         state: ct_opt.state,
         target: ti.id,
-        name: "optional".bytes
+        name: b"optional"
     })
 
     const ct_ti_opt = comptime({
@@ -538,7 +538,7 @@ export default function (in: Input): Output {
 
     const inner_id = identifier({
         state: ct_ti_opt.state,
-        name: "inner".bytes
+        name: b"inner"
     })
 
     const promote_opt = checked(call({
@@ -573,7 +573,7 @@ export default function (in: Input): Output {
     const ti_arr = field({
         state: ct_arr.state,
         target: ti.id,
-        name: "array".bytes
+        name: b"array"
     })
 
     const ct_ti_arr = comptime({
@@ -583,12 +583,12 @@ export default function (in: Input): Output {
 
     const out_id = identifier({
         state: ct_ti_arr.state,
-        name: "out".bytes
+        name: b"out"
     })
 
     const idx_id = identifier({
         state: out_id.state,
-        name: "idx".bytes
+        name: b"idx"
     })
 
     const idx_lt = binary({
@@ -649,19 +649,19 @@ export default function (in: Input): Output {
     const s_ptr = text({
         state: ct_str.state,
         kind: K.String,
-        value: "ptr".bytes
+        value: b"ptr"
     })
 
     const s_len = text({
         state: s_ptr.state,
         kind: K.String,
-        value: "len".bytes
+        value: b"len"
     })
 
     const s_cap = text({
         state: s_len.state,
         kind: K.String,
-        value: "cap".bytes
+        value: b"cap"
     })
 
     const has_ptr = builtin({
@@ -740,13 +740,13 @@ export default function (in: Input): Output {
     const val_ptr = field({
         state: ct_ptr_ft_is_ptr.state,
         target: val_id.id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const val_len = field({
         state: val_ptr.state,
         target: val_id.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const val_len_zero = binary({
@@ -762,9 +762,9 @@ export default function (in: Input): Output {
     const fields2 = appendFields({
         table: fields1,
         names: [
-            "ptr".bytes,
-            "len".bytes,
-            "cap".bytes
+            b"ptr",
+            b"len",
+            b"cap"
         ],
         values: [
             val_ptr.id,
@@ -797,7 +797,7 @@ export default function (in: Input): Output {
 
     const elem_id = identifier({
         state: ct_elem_t.state,
-        name: "Elem".bytes
+        name: b"Elem"
     })
 
     const const_slice_elem = constSlice({
@@ -831,13 +831,13 @@ export default function (in: Input): Output {
 
     const ps_res_id = identifier({
         state: call_ps_zxs.state,
-        name: "promoted_slice".bytes
+        name: b"promoted_slice"
     })
 
     const ps_res_ptr = field({
         state: ps_res_id.state,
         target: ps_res_id.id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const ps_res_mut_ptr = builtin({
@@ -852,9 +852,9 @@ export default function (in: Input): Output {
     const fields3 = appendFields({
         table: fields2,
         names: [
-            "ptr".bytes,
-            "len".bytes,
-            "cap".bytes
+            b"ptr",
+            b"len",
+            b"cap"
         ],
         values: [
             ps_res_mut_ptr.id,
@@ -878,7 +878,7 @@ export default function (in: Input): Output {
 
     const psf_fn = identifier({
         state: out_addr.state,
-        name: "promoteStructFields".bytes
+        name: b"promoteStructFields"
     })
 
     const call_psf = checked(call({
@@ -903,25 +903,25 @@ export default function (in: Input): Output {
     const s_entries = text({
         state: call_psf.state,
         kind: K.String,
-        value: "entries".bytes
+        value: b"entries"
     })
 
     const s_ctrl = text({
         state: s_entries.state,
         kind: K.String,
-        value: "ctrl".bytes
+        value: b"ctrl"
     })
 
     const s_slots = text({
         state: s_ctrl.state,
         kind: K.String,
-        value: "slots".bytes
+        value: b"slots"
     })
 
     const s_bmask = text({
         state: s_slots.state,
         kind: K.String,
-        value: "bucket_mask".bytes
+        value: b"bucket_mask"
     })
 
     const has_entries = builtin({
@@ -1017,7 +1017,7 @@ export default function (in: Input): Output {
 
     const puf_fn = identifier({
         state: ct_uni.state,
-        name: "promoteUnionField".bytes
+        name: b"promoteUnionField"
     })
 
     const call_puf = call({
@@ -1056,7 +1056,7 @@ export default function (in: Input): Output {
 
     const p_b0 = binding({
         state: ptr_scope.state,
-        name: "info".bytes,
+        name: b"info",
         type_expr: null,
         value: ct_ti_ptr.id,
         mutable: false
@@ -1079,7 +1079,7 @@ export default function (in: Input): Output {
 
     const po1 = binding({
         state: p_one_scope.state,
-        name: "addr".bytes,
+        name: b"addr",
         type_expr: null,
         value: addr_one.id,
         mutable: false
@@ -1100,7 +1100,7 @@ export default function (in: Input): Output {
 
     const po3 = binding({
         state: po2,
-        name: "key".bytes,
+        name: b"key",
         type_expr: null,
         value: key1_obj.id,
         mutable: false
@@ -1110,7 +1110,7 @@ export default function (in: Input): Output {
 
     const po_h1 = binding({
         state: po_hit.state,
-        name: "ptr".bytes,
+        name: b"ptr",
         type_expr: one_ptr_t.id,
         value: ptr_cached.id,
         mutable: false
@@ -1127,12 +1127,12 @@ export default function (in: Input): Output {
             state: po_h2
         },
         condition: map_get.id,
-        capture: "cached".bytes
+        capture: b"cached"
     })
 
     const po5 = binding({
         state: po4,
-        name: "copied".bytes,
+        name: b"copied",
         type_expr: null,
         value: create_call.id,
         mutable: false
@@ -1187,7 +1187,7 @@ export default function (in: Input): Output {
 
     const opt_b0 = binding({
         state: opt_scope.state,
-        name: "info".bytes,
+        name: b"info",
         type_expr: null,
         value: ct_ti_opt.id,
         mutable: false
@@ -1204,7 +1204,7 @@ export default function (in: Input): Output {
             })
         },
         condition: val_id.id,
-        capture: "inner".bytes
+        capture: b"inner"
     })
 
     const opt_b2 = result({
@@ -1225,7 +1225,7 @@ export default function (in: Input): Output {
 
     const arr_b0 = binding({
         state: arr_scope.state,
-        name: "info".bytes,
+        name: b"info",
         type_expr: null,
         value: ct_ti_arr.id,
         mutable: false
@@ -1233,7 +1233,7 @@ export default function (in: Input): Output {
 
     const arr_b1 = binding({
         state: arr_b0,
-        name: "out".bytes,
+        name: b"out",
         type_expr: t_id.id,
         value: val_id.id,
         mutable: true
@@ -1241,7 +1241,7 @@ export default function (in: Input): Output {
 
     const arr_b2 = binding({
         state: arr_b1,
-        name: "idx".bytes,
+        name: b"idx",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -1302,7 +1302,7 @@ export default function (in: Input): Output {
 
     const zxs_b1 = binding({
         state: zxs_b0,
-        name: "Elem".bytes,
+        name: b"Elem",
         type_expr: null,
         value: ct_elem_t.id,
         mutable: false
@@ -1310,7 +1310,7 @@ export default function (in: Input): Output {
 
     const zxs_b2 = binding({
         state: zxs_b1,
-        name: "promoted_slice".bytes,
+        name: b"promoted_slice",
         type_expr: null,
         value: call_ps_zxs.id,
         mutable: false
@@ -1352,7 +1352,7 @@ export default function (in: Input): Output {
 
     const str_b1 = binding({
         state: str_b0_map,
-        name: "out".bytes,
+        name: b"out",
         type_expr: t_id.id,
         value: val_id.id,
         mutable: true
@@ -1404,16 +1404,16 @@ export default function (in: Input): Output {
             loops: arr_loop.columns,
             fields: fields3
         },
-        name: "promote".bytes,
+        name: b"promote",
         names: [
-            "T".bytes,
-            "dst".bytes,
-            "src_arena".bytes,
-            "map".bytes,
-            "map_alloc".bytes,
-            "value".bytes,
-            "stats".bytes,
-            "claim".bytes
+            b"T",
+            b"dst",
+            b"src_arena",
+            b"map",
+            b"map_alloc",
+            b"value",
+            b"stats",
+            b"claim"
         ],
         types: [
             type_t.id,

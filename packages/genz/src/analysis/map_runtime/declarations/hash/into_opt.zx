@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const opt_p_id = identifier({
         state: in.state.context,
-        name: "opt_tag".bytes
+        name: b"opt_tag"
     })
 
     const opt_p_addr = address({
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     const inner_v = identifier({
         state: upd_opt_some.state,
-        name: "inner_v".bytes
+        name: b"inner_v"
     })
 
     const call_inner = callId({
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
     const os1 = binding({
         state: call_inner.state.context,
-        name: "opt_tag".bytes,
+        name: b"opt_tag",
         type_expr: syms.u8_prim,
         value: syms.one
     })
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
 
     const on1 = binding({
         state: s_opt_none_pre.context,
-        name: "opt_tag".bytes,
+        name: b"opt_tag",
         type_expr: syms.u8_prim,
         value: syms.zero
     })
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         yes_count: opt_some_count,
         no_start: opt_none_start,
         no_count: opt_none_count,
-        capture: "inner_v".bytes
+        capture: b"inner_v"
     })
 
     const opt_res = result({

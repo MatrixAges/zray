@@ -1,5 +1,3 @@
-import textBytes from "std:bytes"
-
 import makeCall from "@/ast/context/call"
 import makeIdentifier from "@/ast/context/identifier"
 import makeBranch from "@/ast/statements/builder/branch"
@@ -23,12 +21,12 @@ export default function (in: Input): Output {
 
     const inner = makeIdentifier({
         state: in.state.context,
-        name: textBytes.fromText(inner_name),
+        name: inner_name.bytes,
     })
 
     const renew = makeIdentifier({
         state: inner.state,
-        name: textBytes.fromText(renew_name),
+        name: renew_name.bytes,
     })
 
     const renewed = makeCall({
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
             state: invoke
         },
         condition: in.value,
-        capture: textBytes.fromText(inner_name),
+        capture: inner_name.bytes,
         capture_reference: true,
     })
 

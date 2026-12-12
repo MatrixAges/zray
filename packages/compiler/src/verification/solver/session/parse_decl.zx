@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     const prefix_len: u64 = is_const ? 15 : 13
     const rest = encoding.sliceBytes(body, prefix_len, body.length).trimmedStart
-    const sp = bytes.indexOfAny(rest.bytes, 0, " \t".bytes)
+    const sp = bytes.indexOfAny(rest.bytes, 0, b" \t")
 
     if (sp.isNull) {
         return null

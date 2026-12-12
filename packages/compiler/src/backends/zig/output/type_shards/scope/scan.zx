@@ -33,11 +33,11 @@ export default function (in: Input): Output {
 
     const abi_alias: u8[]? = null
     const sig_alias: u8[]? = null
-    const abi = "zxc_abi".bytes
-    const signatures = "zxc_signatures".bytes
-    const standard = "zxc_standard".bytes
-    const import_builtin = "@import".bytes
-    const empty_bytes = "".bytes
+    const abi = b"zxc_abi"
+    const signatures = b"zxc_signatures"
+    const standard = b"zxc_standard"
+    const import_builtin = b"@import"
+    const empty_bytes = b""
 
     return loop({
         row: first,
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
                         ) {
                             const native = mark({
                                 index: sources.abi,
-                                member: "native".bytes
+                                member: b"native"
                             })
 
                             if (native.target.isNotNull) {
@@ -201,7 +201,7 @@ export default function (in: Input): Output {
 
                             const layouts = mark({
                                 index: sources.abi,
-                                member: "layouts".bytes
+                                member: b"layouts"
                             })
 
                             if (layouts.target.isNotNull) {

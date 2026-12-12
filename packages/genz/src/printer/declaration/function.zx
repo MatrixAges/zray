@@ -43,8 +43,8 @@ export default function (in: Input): Output {
     const name = tree.function_name[row]
 
     const is_call =
-        bytes.equals(name, "call".bytes) ||
-        bytes.equals(name, "callValue".bytes)
+        bytes.equals(name, b"call") ||
+        bytes.equals(name, b"callValue")
 
     const is_exported = tree.function_exported[row] && !tree.function_abi_export[row]
     const regular_call = is_exported && tree.function_calling_convention[row].isNull

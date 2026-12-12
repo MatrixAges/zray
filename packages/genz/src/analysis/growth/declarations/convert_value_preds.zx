@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     const ptr_lit = text({
         state: src_ti.state,
         kind: K.EnumLiteral,
-        value: "pointer".bytes
+        value: b"pointer"
     })
 
     const is_ptr = binary({
@@ -86,19 +86,19 @@ export default function (in: Input): Output {
     const ptr_info = field({
         state: is_ptr.state,
         target: src_ti.id,
-        name: "pointer".bytes
+        name: b"pointer"
     })
 
     const ptr_size = field({
         state: ptr_info.state,
         target: ptr_info.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const one_lit = text({
         state: ptr_size.state,
         kind: K.EnumLiteral,
-        value: "one".bytes
+        value: b"one"
     })
 
     const is_one = binary({
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
     const opt_lit = text({
         state: dst_ti.state,
         kind: K.EnumLiteral,
-        value: "optional".bytes
+        value: b"optional"
     })
 
     const is_opt = binary({
@@ -147,19 +147,19 @@ export default function (in: Input): Output {
     const opt_info = field({
         state: c_opt.state,
         target: dst_ti.id,
-        name: "optional".bytes
+        name: b"optional"
     })
 
     const opt_child = field({
         state: opt_info.state,
         target: opt_info.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const struct_lit = text({
         state: opt_child.state,
         kind: K.EnumLiteral,
-        value: "struct".bytes
+        value: b"struct"
     })
 
     const is_struct = binary({
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
     const from_slice_text = text({
         state: c_struct.state,
         kind: K.String,
-        value: "fromSlice".bytes
+        value: b"fromSlice"
     })
 
     const has_from = builtin({

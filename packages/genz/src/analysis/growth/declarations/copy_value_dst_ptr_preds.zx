@@ -34,25 +34,25 @@ export default function (in: Input): Output {
     const ptr_lit = text({
         state: ctx,
         kind: K.EnumLiteral,
-        value: "pointer".bytes
+        value: b"pointer"
     })
 
     const one_lit = text({
         state: ptr_lit.state,
         kind: K.EnumLiteral,
-        value: "one".bytes
+        value: b"one"
     })
 
     const slice_lit = text({
         state: one_lit.state,
         kind: K.EnumLiteral,
-        value: "slice".bytes
+        value: b"slice"
     })
 
     const opaque_lit = text({
         state: slice_lit.state,
         kind: K.EnumLiteral,
-        value: "opaque".bytes
+        value: b"opaque"
     })
 
     const dst_is_ptr = binary({
@@ -65,19 +65,19 @@ export default function (in: Input): Output {
     const dst_ptr = field({
         state: dst_is_ptr.state,
         target: in.dst_ti,
-        name: "pointer".bytes
+        name: b"pointer"
     })
 
     const dst_ptr_sz = field({
         state: dst_ptr.state,
         target: dst_ptr.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const dst_ptr_child = field({
         state: dst_ptr_sz.state,
         target: dst_ptr.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const dst_ptr_slice = binary({

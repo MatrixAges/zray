@@ -12,9 +12,9 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { type_id } = in
 
-    const encoded_id = type_id.isNull ? "".bytes : bytes.encodeU32Le(type_id)
+    const encoded_id = type_id.isNull ? b"" : bytes.encodeU32Le(type_id)
 
-    return bytes.join("".bytes, [
+    return bytes.join(b"", [
         text(in.handle),
         text(in.path),
         optionalText(in.type_name),

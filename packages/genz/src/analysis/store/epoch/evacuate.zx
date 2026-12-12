@@ -76,30 +76,30 @@ export default function (in: Input): Output {
     const mono = text({
         state: empty_obj.state,
         kind: K.EnumLiteral,
-        value: "monotonic".bytes
+        value: b"monotonic"
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: "release".bytes
+        value: b"release"
     })
 
     const acq_rel = text({
         state: rel.state,
         kind: K.EnumLiteral,
-        value: "acq_rel".bytes
+        value: b"acq_rel"
     })
 
     const free_all_lit = text({
         state: acq_rel.state,
         kind: K.EnumLiteral,
-        value: "free_all".bytes
+        value: b"free_all"
     })
 
     const free_old_id = identifier({
         state: free_all_lit.state,
-        name: "free_old".bytes
+        name: b"free_old"
     })
 
     const active_field = field({
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
 
     const old_idx_id = identifier({
         state: active_field.state,
-        name: "old_idx".bytes
+        name: b"old_idx"
     })
 
     const standby_expr = binary({
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
 
     const standby_id = identifier({
         state: standby_expr.state,
-        name: "standby_idx".bytes
+        name: b"standby_idx"
     })
 
     const regions_field = field({
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
 
     const backing_id = identifier({
         state: backing_expr.state,
-        name: "backing".bytes
+        name: b"backing"
     })
 
     const map_t = identifier({
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
 
     const map_id = identifier({
         state: map_t.state,
-        name: "map".bytes
+        name: b"map"
     })
 
     const map_addr = address({
@@ -196,7 +196,7 @@ export default function (in: Input): Output {
 
     const stats_id = identifier({
         state: stats_t.state,
-        name: "stats".bytes
+        name: b"stats"
     })
 
     const stats_addr = address({
@@ -207,7 +207,7 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: stats_addr.state,
         target: stats_id.id,
-        name: "bytes".bytes
+        name: b"bytes"
     })
 
     const dst_expr = invoke({
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
 
     const dst_id = identifier({
         state: dst_expr.state,
-        name: "dst".bytes
+        name: b"dst"
     })
 
     const src_expr = address({
@@ -229,18 +229,18 @@ export default function (in: Input): Output {
 
     const src_id = identifier({
         state: src_expr.state,
-        name: "src".bytes
+        name: b"src"
     })
 
     const promote_fn = identifier({
         state: src_id.state,
-        name: "promote".bytes
+        name: b"promote"
     })
 
     // Prologue statements
     const s0 = binding({
         state: s_ret.state.statements,
-        name: "old_idx".bytes,
+        name: b"old_idx",
         type_expr: null,
         value: active_field.id,
         mutable: false
@@ -248,7 +248,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: "standby_idx".bytes,
+        name: b"standby_idx",
         type_expr: null,
         value: standby_expr.id,
         mutable: false
@@ -265,7 +265,7 @@ export default function (in: Input): Output {
 
     const s2 = binding({
         state: st_ed.statements,
-        name: "backing".bytes,
+        name: b"backing",
         type_expr: null,
         value: backing_expr.id,
         mutable: false
@@ -273,7 +273,7 @@ export default function (in: Input): Output {
 
     const s3 = binding({
         state: s2,
-        name: "map".bytes,
+        name: b"map",
         type_expr: map_t.id,
         value: empty_obj.id,
         mutable: true
@@ -289,7 +289,7 @@ export default function (in: Input): Output {
 
     const s4 = binding({
         state: st_md.statements,
-        name: "stats".bytes,
+        name: b"stats",
         type_expr: stats_t.id,
         value: empty_obj.id,
         mutable: true
@@ -297,7 +297,7 @@ export default function (in: Input): Output {
 
     const s5 = binding({
         state: s4,
-        name: "dst".bytes,
+        name: b"dst",
         type_expr: null,
         value: dst_expr.id,
         mutable: false
@@ -305,7 +305,7 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5,
-        name: "src".bytes,
+        name: b"src",
         type_expr: null,
         value: src_expr.id,
         mutable: false
@@ -367,7 +367,7 @@ export default function (in: Input): Output {
                 fallible: false
             }))
             const next_name = name({
-                prefix: "next_".bytes,
+                prefix: b"next_",
                 index: cur.index
             })
             const next_id = identifier({
@@ -381,7 +381,7 @@ export default function (in: Input): Output {
                 arguments: [out_t.id]
             }))
             const box_name = name({
-                prefix: "box_".bytes,
+                prefix: b"box_",
                 index: cur.index
             })
             const box_id = identifier({
@@ -438,14 +438,14 @@ export default function (in: Input): Output {
             const next_id = identifier({
                 state: val_field.state,
                 name: name({
-                    prefix: "next_".bytes,
+                    prefix: b"next_",
                     index: cur.index
                 })
             })
             const box_id = identifier({
                 state: next_id.state,
                 name: name({
-                    prefix: "box_".bytes,
+                    prefix: b"box_",
                     index: cur.index
                 })
             })
@@ -499,7 +499,7 @@ export default function (in: Input): Output {
 
     const old_epoch_id = identifier({
         state: fetch_add.state,
-        name: "old_epoch".bytes
+        name: b"old_epoch"
     })
 
     const live_field = field({
@@ -529,7 +529,7 @@ export default function (in: Input): Output {
 
     const e1 = binding({
         state: phase2.statements,
-        name: "old_epoch".bytes,
+        name: b"old_epoch",
         type_expr: null,
         value: fetch_add.id,
         mutable: false
@@ -571,10 +571,10 @@ export default function (in: Input): Output {
             context: drain_call.state,
             statements: e6
         },
-        name: "evacuate".bytes,
+        name: b"evacuate",
         names: [
             self_name.bytes,
-            "free_old".bytes
+            b"free_old"
         ],
         types: [
             in.self_type,
@@ -602,10 +602,10 @@ export default function (in: Input): Output {
 
     return addFunction({
         state: after_discard,
-        name: "tryEvacuate".bytes,
+        name: b"tryEvacuate",
         names: [
             self_name.bytes,
-            "free_old".bytes
+            b"free_old"
         ],
         types: [
             in.self_type,

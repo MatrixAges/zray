@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     const f1 = appendField({
         table: in.fields,
-        name: "epoch".bytes,
+        name: b"epoch",
         value: atomic_u64.id,
         default_value: unpinned_init.id,
         comptime_parameter: false
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
 
     const f2 = appendField({
         table: f1,
-        name: "pad".bytes,
+        name: b"pad",
         value: pad_type.id,
         default_value: undef.id,
         comptime_parameter: false
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
 
     const f3 = appendField({
         table: f2,
-        name: "bytes".bytes,
+        name: b"bytes",
         value: usize_t.id,
         default_value: zero.id,
         comptime_parameter: false
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
 
     const f4 = appendField({
         table: f3,
-        name: "ptr".bytes,
+        name: b"ptr",
         value: usize_t.id,
         default_value: null,
         comptime_parameter: false
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
 
     const f5 = appendField({
         table: f4,
-        name: "len".bytes,
+        name: b"len",
         value: usize_t.id,
         default_value: null,
         comptime_parameter: false
@@ -286,19 +286,19 @@ export default function (in: Input): Output {
     const acq = text({
         state: nil.state,
         kind: K.EnumLiteral,
-        value: "acquire".bytes
+        value: b"acquire"
     })
 
     const mono = text({
         state: acq.state,
         kind: K.EnumLiteral,
-        value: "monotonic".bytes
+        value: b"monotonic"
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: "release".bytes
+        value: b"release"
     })
 
     const cmpxchg = invoke({
@@ -395,7 +395,7 @@ export default function (in: Input): Output {
                 map_decl.valid
             ].every(item => item)
         },
-        name: "lock".bytes,
+        name: b"lock",
         names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
@@ -426,7 +426,7 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: "unlock".bytes,
+        name: b"unlock",
         names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
@@ -456,7 +456,7 @@ export default function (in: Input): Output {
 
     const lock_fields = appendField({
         table: after_unlock.fields,
-        name: "state".bytes,
+        name: b"state",
         value: atomic_u32.id,
         default_value: atomic_u32_init.id,
         comptime_parameter: false

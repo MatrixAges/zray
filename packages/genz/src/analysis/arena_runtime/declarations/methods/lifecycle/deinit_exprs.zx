@@ -53,57 +53,57 @@ export default function (in: Input): Output {
     const self_first = field({
         state: align16.state.context,
         target: in.symbols.self_id,
-        name: "first".bytes
+        name: b"first"
     })
 
     const self_cur = field({
         state: self_first.state,
         target: in.symbols.self_id,
-        name: "current".bytes
+        name: b"current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: in.symbols.self_id,
-        name: "end".bytes
+        name: b"end"
     })
 
     const self_child = field({
         state: self_end.state,
         target: in.symbols.self_id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const next_id = identifier({
         state: self_child.state,
-        name: "next".bytes
+        name: b"next"
     })
 
     const chunk_var = identifier({
         state: next_id.state,
-        name: "chunk".bytes
+        name: b"chunk"
     })
 
     const raw_var = identifier({
         state: chunk_var.state,
-        name: "raw".bytes
+        name: b"raw"
     })
 
     const hdr_var = identifier({
         state: raw_var.state,
-        name: "header".bytes
+        name: b"header"
     })
 
     const chunk_next = field({
         state: hdr_var.state,
         target: chunk_var.id,
-        name: "next".bytes
+        name: b"next"
     })
 
     const chunk_size = field({
         state: chunk_next.state,
         target: chunk_var.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const next_ne_null = binary({

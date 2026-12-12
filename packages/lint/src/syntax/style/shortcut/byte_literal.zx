@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sliceSpan from "./slice_span"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Field) {
+        return null
+    }
+
+    const recv = nodes[node.first]
+
+    if (recv.kind != ExprKind.String) {
+        return null
+    }
+
+    const name = sliceSpan({ source: in.source, span: node.name })
+
+    if (!bytes.equals(name, b"bytes")) {
+        return null
+    }
+
+    return {
+        span: node.span,
+        message: "use b\"...\" byte string literal instead of string literal .bytes"
+    }
+}

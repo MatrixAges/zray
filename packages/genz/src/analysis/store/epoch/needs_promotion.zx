@@ -56,33 +56,33 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: type_slice_t.state,
-        name: "T".bytes
+        name: b"T"
     })
 
     const ft_id = identifier({
         state: t_id.state,
-        name: "field_types".bytes
+        name: b"field_types"
     })
 
     const idx_id = identifier({
         state: ft_id.state,
-        name: "index".bytes
+        name: b"index"
     })
 
     const np_id = identifier({
         state: idx_id.state,
-        name: "needsPromotion".bytes
+        name: b"needsPromotion"
     })
 
     const npf_id = identifier({
         state: np_id.state,
-        name: "needsPromotionFields".bytes
+        name: b"needsPromotionFields"
     })
 
     const ft_len = field({
         state: npf_id.state,
         target: ft_id.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const lt_len = binary({
@@ -187,10 +187,10 @@ export default function (in: Input): Output {
             context: call_next.state,
             statements: npf_done
         },
-        name: "needsPromotionFields".bytes,
+        name: b"needsPromotionFields",
         names: [
-            "field_types".bytes,
-            "index".bytes
+            b"field_types",
+            b"index"
         ],
         types: [
             type_slice_t.id,
@@ -227,31 +227,31 @@ export default function (in: Input): Output {
     const lit_ptr = text({
         state: zero.state,
         kind: K.EnumLiteral,
-        value: "pointer".bytes
+        value: b"pointer"
     })
 
     const lit_opt = text({
         state: lit_ptr.state,
         kind: K.EnumLiteral,
-        value: "optional".bytes
+        value: b"optional"
     })
 
     const lit_arr = text({
         state: lit_opt.state,
         kind: K.EnumLiteral,
-        value: "array".bytes
+        value: b"array"
     })
 
     const lit_str = text({
         state: lit_arr.state,
         kind: K.EnumLiteral,
-        value: "struct".bytes
+        value: b"struct"
     })
 
     const lit_uni = text({
         state: lit_str.state,
         kind: K.EnumLiteral,
-        value: "union".bytes
+        value: b"union"
     })
 
     const eq_ptr = binary({
@@ -281,13 +281,13 @@ export default function (in: Input): Output {
     const ti_opt = field({
         state: ct_opt.state,
         target: ti.id,
-        name: "optional".bytes
+        name: b"optional"
     })
 
     const opt_child = field({
         state: ti_opt.state,
         target: ti_opt.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const np_opt = call({
@@ -312,13 +312,13 @@ export default function (in: Input): Output {
     const ti_arr = field({
         state: ct_arr.state,
         target: ti.id,
-        name: "array".bytes
+        name: b"array"
     })
 
     const arr_child = field({
         state: ti_arr.state,
         target: ti_arr.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const np_arr = call({
@@ -355,13 +355,13 @@ export default function (in: Input): Output {
     const ti_str = field({
         state: ct_uni.state,
         target: ti.id,
-        name: "struct".bytes
+        name: b"struct"
     })
 
     const ti_str_ft = field({
         state: ti_str.state,
         target: ti_str.id,
-        name: "field_types".bytes
+        name: b"field_types"
     })
 
     const np_str_fields = call({
@@ -377,13 +377,13 @@ export default function (in: Input): Output {
     const ti_uni = field({
         state: np_str_fields.state,
         target: ti.id,
-        name: "union".bytes
+        name: b"union"
     })
 
     const ti_uni_ft = field({
         state: ti_uni.state,
         target: ti_uni.id,
-        name: "field_types".bytes
+        name: b"field_types"
     })
 
     const np_uni_fields = call({
@@ -472,8 +472,8 @@ export default function (in: Input): Output {
             context: np_uni_fields.state,
             statements: np_done
         },
-        name: "needsPromotion".bytes,
-        names: ["T".bytes],
+        name: b"needsPromotion",
+        names: [b"T"],
         types: [type_t.id],
         comptime_flags: [true],
         return_type: bool_t.id,

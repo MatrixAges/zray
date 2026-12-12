@@ -21,12 +21,12 @@ export default function (in: Input): Output {
             const path_bytes = path.bytes
             const path_len = bytes.encodeU64Le(path_bytes.length)
 
-            const shape_row = bytes.join("".bytes, [
+            const shape_row = bytes.join(b"", [
                 path_len,
                 path_bytes
             ])
 
-            const frame_row = bytes.join("".bytes, [
+            const frame_row = bytes.join(b"", [
                 shape_row,
                 digest
             ])
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        frame: bytes.join("".bytes, collected.frame_parts),
-        shape: bytes.join("".bytes, collected.shape_parts),
+        frame: bytes.join(b"", collected.frame_parts),
+        shape: bytes.join(b"", collected.shape_parts),
         digests: collected.rows
     }
 }

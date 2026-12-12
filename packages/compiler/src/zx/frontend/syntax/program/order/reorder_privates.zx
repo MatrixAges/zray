@@ -85,7 +85,7 @@ export default function (in: Input): Output {
 
     const nl_idx = bytes.indexOfScalar(in.source, 0, 10)
     const crlf = nl_idx.isNotNull && nl_idx.isPositive && in.source[nl_idx - 1] == 13
-    const sep = crlf ? "\r\n\r\n".bytes : "\n\n".bytes
+    const sep = crlf ? b"\r\n\r\n" : b"\n\n"
     const empty_u8: u8[] = []
     const empty_chunks: u8[][] = []
     const empty_edits: Edit[] = []

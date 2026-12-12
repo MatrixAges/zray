@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             const payload =
                 memory.readListText(levels, index, state.member).bytes
 
-            const entry = bytes.join("".bytes, [
+            const entry = bytes.join(b"", [
                 bytes.encodeU32Le(callee),
                 bytes.encodeU32Le(integers.narrow(payload.length)),
                 bytes.mask(payload, mask)
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
 
     const output = memory.borrowListBytes(table.output, index)
 
-    return bytes.join("".bytes, [
-        bytes.join("".bytes, collected),
+    return bytes.join(b"", [
+        bytes.join(b"", collected),
         bytes.encodeU32Le(integers.narrow(output.length)),
         bytes.mask(output, mask),
         bytes.repeat(1, true_byte)

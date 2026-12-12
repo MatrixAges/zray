@@ -32,13 +32,13 @@ export default function (in: Input): Output {
     const opt_lit = text({
         state: ctx,
         kind: K.EnumLiteral,
-        value: "optional".bytes
+        value: b"optional"
     })
 
     const view_txt = text({
         state: opt_lit.state,
         kind: K.String,
-        value: "view".bytes
+        value: b"view"
     })
 
     const src_is_struct = binary({
@@ -84,13 +84,13 @@ export default function (in: Input): Output {
     const opt_info = field({
         state: c_opt.state,
         target: p.dst_ti,
-        name: "optional".bytes
+        name: b"optional"
     })
 
     const opt_child = field({
         state: opt_info.state,
         target: opt_info.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const is_struct = binary({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     const from_txt = text({
         state: c_struct.state,
         kind: K.String,
-        value: "fromSlice".bytes
+        value: b"fromSlice"
     })
 
     const has_from = builtin({
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
     const ptr_txt = text({
         state: c_from.state,
         kind: K.String,
-        value: "ptr".bytes
+        value: b"ptr"
     })
 
     const zs_ptr_ty = builtin({
@@ -149,13 +149,13 @@ export default function (in: Input): Output {
     const zs_ptr_info = field({
         state: zs_ptr_ti.state,
         target: zs_ptr_ti.id,
-        name: "pointer".bytes
+        name: b"pointer"
     })
 
     const zs_elem = field({
         state: zs_ptr_info.state,
         target: zs_ptr_info.id,
-        name: "child".bytes
+        name: b"child"
     })
 
     return {

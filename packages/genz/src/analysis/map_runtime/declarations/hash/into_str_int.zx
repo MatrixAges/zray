@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const signed_tag = text({
         state: str.state.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: "signed".bytes
+        value: b"signed"
     })
 
     const bits_128 = integer({
@@ -74,13 +74,13 @@ export default function (in: Input): Output {
     const int_tag = text({
         state: int_branch.state.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: "int".bytes
+        value: b"int"
     })
 
     const comptime_int_tag = text({
         state: int_tag.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: "comptime_int".bytes
+        value: b"comptime_int"
     })
 
     const eq_int = binary({

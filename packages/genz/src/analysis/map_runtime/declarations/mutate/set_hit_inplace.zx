@@ -34,18 +34,18 @@ export default function (in: Input): Output {
 
     const slot_idx_id = identifier({
         state: env.state.context,
-        name: "slot_idx".bytes
+        name: b"slot_idx"
     })
 
     const prev_id = identifier({
         state: slot_idx_id.state,
-        name: "prev".bytes
+        name: b"prev"
     })
 
     const res_entries = field({
         state: prev_id.state,
         target: env.res_id,
-        name: "entries".bytes
+        name: b"entries"
     })
 
     const res_entry = subscript({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     const res_entry_val = field({
         state: res_entry.state,
         target: res_entry.id,
-        name: "val".bytes
+        name: b"val"
     })
 
     const inplace_ret = tuple({
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
     const st_res = variable({
         state: inplace_ret.state,
-        name: "res".bytes,
+        name: b"res",
         value: symbols.self_id
     })
 

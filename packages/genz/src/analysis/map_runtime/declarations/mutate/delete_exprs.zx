@@ -63,12 +63,12 @@ export default function (in: Input): Output {
 
     const b_id = identifier({
         state: find_call.state.context,
-        name: "b".bytes
+        name: b"b"
     })
 
     const miss_blk = blockScope({
         state: b_id.state,
-        label: "".bytes,
+        label: b"",
         start: in.miss_start,
         count: in.miss_count
     })
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         condition: find_call.id,
         yes: b_id.id,
         no: miss_blk.id,
-        capture: "b".bytes
+        capture: b"b"
     })
 
     const del_slot_expr = subscript({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     const prev_expr = field({
         state: del_entry.state,
         target: del_entry.id,
-        name: "val".bytes
+        name: b"val"
     })
 
     const len_is_one = binary({
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
     const res_len = field({
         state: ei_plus.state,
         target: env.res_id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const e_shift_cond = binary({

@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const empty = text({
         state: layout.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: "empty".bytes
+        value: b"empty"
     })
 
     const owner = bind({
@@ -98,13 +98,13 @@ export default function (in: Input): Output {
     const items = field({
         state: copied.state,
         target: owner.id,
-        name: "items".bytes
+        name: b"items"
     })
 
     const pointer = field({
         state: items.state,
         target: items.id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const view = slice({
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
     const capacity = field({
         state: view.state,
         target: owner.id,
-        name: "capacity".bytes
+        name: b"capacity"
     })
 
     return {

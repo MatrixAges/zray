@@ -32,14 +32,14 @@ export default function (in: Input): Output {
     const method = sliceSpan({ source: in.source, span: callee.name })
     const idx = sliceSpan({ source: in.source, span: index.span })
 
-    if (bytes.equals(idx, "0".bytes) && isZeroMethod(method)) {
+    if (bytes.equals(idx, b"0") && isZeroMethod(method)) {
         return {
             issue: { span: node.span, message: msg_pair_value },
             skip_children: false
         }
     }
 
-    if (bytes.equals(idx, "1".bytes) && isPartMethod(method)) {
+    if (bytes.equals(idx, b"1") && isPartMethod(method)) {
         return {
             issue: { span: node.span, message: msg_pair_part },
             skip_children: false
@@ -50,37 +50,37 @@ export default function (in: Input): Output {
 }
 
 function isZeroMethod(name: u8[]): bool {
-    const push_pop = bytes.equals(name, "push".bytes) ||
-        bytes.equals(name, "pop".bytes)
+    const push_pop = bytes.equals(name, b"push") ||
+        bytes.equals(name, b"pop")
 
     if (push_pop || isPartMethod(name)) {
         return true
     }
 
-    const list_ops = bytes.equals(name, "concat".bytes) ||
-        bytes.equals(name, "sort".bytes) ||
-        bytes.equals(name, "reverse".bytes)
+    const list_ops = bytes.equals(name, b"concat") ||
+        bytes.equals(name, b"sort") ||
+        bytes.equals(name, b"reverse")
 
     if (list_ops) {
         return true
     }
 
-    return bytes.equals(name, "map".bytes) ||
-        bytes.equals(name, "filter".bytes)
+    return bytes.equals(name, b"map") ||
+        bytes.equals(name, b"filter")
 }
 
 function isPartMethod(name: u8[]): bool {
-    const mut_ops = bytes.equals(name, "pop".bytes) ||
-        bytes.equals(name, "splice".bytes) ||
-        bytes.equals(name, "append".bytes)
+    const mut_ops = bytes.equals(name, b"pop") ||
+        bytes.equals(name, b"splice") ||
+        bytes.equals(name, b"append")
 
     if (mut_ops) {
         return true
     }
 
-    const kv_ops = bytes.equals(name, "set".bytes) ||
-        bytes.equals(name, "add".bytes) ||
-        bytes.equals(name, "delete".bytes)
+    const kv_ops = bytes.equals(name, b"set") ||
+        bytes.equals(name, b"add") ||
+        bytes.equals(name, b"delete")
 
-    return kv_ops || bytes.equals(name, "reduce".bytes)
+    return kv_ops || bytes.equals(name, b"reduce")
 }

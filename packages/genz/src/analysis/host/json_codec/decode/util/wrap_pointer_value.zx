@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     const ptr_tag = text({
         state: info.state,
         kind: K.EnumLiteral,
-        value: "pointer".bytes
+        value: b"pointer"
     })
 
     const is_ptr = binary({
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
     const create_fn = field({
         state: is_ptr.state,
         target: st0.source.allocator,
-        name: "create".bytes
+        name: b"create"
     })
 
     const create_raw = call({

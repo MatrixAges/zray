@@ -101,7 +101,7 @@ export default function (in: Input): Output {
     const entries_len = field({
         state: z_cond.state,
         target: entries_id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const i_cond = binary({
@@ -121,13 +121,13 @@ export default function (in: Input): Output {
 
     const bcount_bind = binding({
         state: s2.context,
-        name: "bcount".bytes,
+        name: b"bcount",
         value: bcount_val.id
     })
 
     const z_var = variable({
         state: bcount_bind,
-        name: "z".bytes,
+        name: b"z",
         type_expr: in.symbols.u32_prim,
         value: in.symbols.zero
     })
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
 
     const i_var = variable({
         state: s3.context,
-        name: "i".bytes,
+        name: b"i",
         type_expr: in.symbols.usize_prim,
         value: in.symbols.zero
     })

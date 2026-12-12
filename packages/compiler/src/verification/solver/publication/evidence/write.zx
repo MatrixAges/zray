@@ -24,13 +24,13 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const sources = source(in.sources)
-    const head: u8[][] = ["{\n  \"sources\": ".bytes]
+    const head: u8[][] = [b"{\n  \"sources\": "]
     const source_parts = head.concat(sources).value
 
     const entry = text({
         text: in.entry,
         indent: "  ",
-        parts: source_parts.push(",\n  \"entry\": ".bytes).value
+        parts: source_parts.push(b",\n  \"entry\": ").value
     })
 
     const type_key = `,\n  \"ir_version\": ${in.version},\n  \"types\": `
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const prefix =
         entry.push(type_key.bytes).value.concat(types(in.types)).value
 
-    const inputs = prefix.push(",\n  \"inputs\": ".bytes).value
+    const inputs = prefix.push(b",\n  \"inputs\": ").value
         .concat(
             bindings(
                 in.bindings
@@ -47,11 +47,11 @@ export default function (in: Input): Output {
 
     const program = in.program.bytes
     const newline = line_end.bytes[0]
-    const nested_newline = "\n  ".bytes
+    const nested_newline = b"\n  "
 
     const parts = loop({
         first: 0,
-        parts: inputs.push(",\n  \"ir\": ".bytes).value
+        parts: inputs.push(b",\n  \"ir\": ").value
     }, {
         while: state => state.first < program.length,
         next: state => {
@@ -69,5 +69,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return bytes.join([], parts.push("\n}".bytes).value)
+    return bytes.join([], parts.push(b"\n}").value)
 }

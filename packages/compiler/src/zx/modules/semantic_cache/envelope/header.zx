@@ -8,11 +8,11 @@ import type { Header as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.join("".bytes, [
+    return bytes.join(b"", [
         marker.bytes,
         encoding.encodeHex(in.compiler).bytes,
-        "\n".bytes,
+        b"\n",
         in.digest.bytes,
-        "\n".bytes
+        b"\n"
     ])
 }

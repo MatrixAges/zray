@@ -112,31 +112,31 @@ export default function (in: Input): Output {
     const mono = text({
         state: nil.state,
         kind: K.EnumLiteral,
-        value: "monotonic".bytes
+        value: b"monotonic"
     })
 
     const seq_cst = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: "seq_cst".bytes
+        value: b"seq_cst"
     })
 
     const acq = text({
         state: seq_cst.state,
         kind: K.EnumLiteral,
-        value: "acquire".bytes
+        value: b"acquire"
     })
 
     const rel = text({
         state: acq.state,
         kind: K.EnumLiteral,
-        value: "release".bytes
+        value: b"release"
     })
 
     const free_all_lit = text({
         state: rel.state,
         kind: K.EnumLiteral,
-        value: "free_all".bytes
+        value: b"free_all"
     })
 
     const max_slots = identifier({
@@ -173,12 +173,12 @@ export default function (in: Input): Output {
 
     const epoch_id = identifier({
         state: load_epoch.state,
-        name: "epoch".bytes
+        name: b"epoch"
     })
 
     const idx_id = identifier({
         state: epoch_id.state,
-        name: "idx".bytes
+        name: b"idx"
     })
 
     const idx_lt = binary({
@@ -245,7 +245,7 @@ export default function (in: Input): Output {
 
     const pr_s1 = binding({
         state: pr_s0,
-        name: "epoch".bytes,
+        name: b"epoch",
         type_expr: null,
         value: load_epoch.id,
         mutable: false
@@ -253,7 +253,7 @@ export default function (in: Input): Output {
 
     const pr_s2 = binding({
         state: pr_s1,
-        name: "idx".bytes,
+        name: b"idx",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -300,7 +300,7 @@ export default function (in: Input): Output {
             statements: pr_done,
             loops: pr_loop.columns
         },
-        name: "pinReader".bytes,
+        name: b"pinReader",
         names: [self_name.bytes],
         types: [in.self_type],
         return_type: s_opt_usize.id,
@@ -311,7 +311,7 @@ export default function (in: Input): Output {
     // 2. unpinReader
     const slot_param = identifier({
         state: state1.context,
-        name: "slot".bytes
+        name: b"slot"
     })
 
     const store_unpinned = invoke({
@@ -339,7 +339,7 @@ export default function (in: Input): Output {
             })
         },
         condition: slot_param.id,
-        capture: "idx".bytes
+        capture: b"idx"
     })
 
     const state2 = addFunction({
@@ -348,10 +348,10 @@ export default function (in: Input): Output {
             context: store_unpinned.state,
             statements: ur_done
         },
-        name: "unpinReader".bytes,
+        name: b"unpinReader",
         names: [
             self_name.bytes,
-            "slot".bytes
+            b"slot"
         ],
         types: [
             in.self_type,
@@ -365,7 +365,7 @@ export default function (in: Input): Output {
     // 3. canDrainEpoch
     const target_param = identifier({
         state: state2.context,
-        name: "target".bytes
+        name: b"target"
     })
 
     const load_slot_e = invoke({
@@ -380,7 +380,7 @@ export default function (in: Input): Output {
 
     const e_id = identifier({
         state: load_slot_e.state,
-        name: "e".bytes
+        name: b"e"
     })
 
     const e_ne_unp = binary({
@@ -406,7 +406,7 @@ export default function (in: Input): Output {
 
     const cd_s0 = binding({
         state: state2.statements,
-        name: "idx".bytes,
+        name: b"idx",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -416,7 +416,7 @@ export default function (in: Input): Output {
 
     const cd_w1 = binding({
         state: cd_w.state,
-        name: "e".bytes,
+        name: b"e",
         type_expr: null,
         value: load_slot_e.id,
         mutable: false
@@ -462,10 +462,10 @@ export default function (in: Input): Output {
             statements: cd_done,
             loops: cd_loop.columns
         },
-        name: "canDrainEpoch".bytes,
+        name: b"canDrainEpoch",
         names: [
             self_name.bytes,
-            "target".bytes
+            b"target"
         ],
         types: [
             in.const_self_type,
@@ -479,7 +479,7 @@ export default function (in: Input): Output {
     // 4. drainPending
     const free_all_param = identifier({
         state: state3.context,
-        name: "free_all".bytes
+        name: b"free_all"
     })
 
     const pend_field = field({
@@ -510,7 +510,7 @@ export default function (in: Input): Output {
 
     const standby_id = identifier({
         state: standby_expr.state,
-        name: "standby".bytes
+        name: b"standby"
     })
 
     const regions_field = field({
@@ -537,7 +537,7 @@ export default function (in: Input): Output {
 
     const fields_with_retain = appendFields({
         table: state3.fields,
-        names: ["retain_with_limit".bytes],
+        names: [b"retain_with_limit"],
         values: [limit_val.id]
     })
 
@@ -560,7 +560,7 @@ export default function (in: Input): Output {
 
     const dp_b0 = binding({
         state: dp_inner.state,
-        name: "standby".bytes,
+        name: b"standby",
         type_expr: null,
         value: standby_expr.id,
         mutable: false
@@ -610,7 +610,7 @@ export default function (in: Input): Output {
             state: dp_after_inner
         },
         condition: pend_field.id,
-        capture: "target".bytes
+        capture: b"target"
     })
 
     const state4 = addFunction({
@@ -620,10 +620,10 @@ export default function (in: Input): Output {
             statements: dp_done,
             fields: fields_with_retain
         },
-        name: "drainPending".bytes,
+        name: b"drainPending",
         names: [
             self_name.bytes,
-            "free_all".bytes
+            b"free_all"
         ],
         types: [
             in.self_type,
@@ -637,7 +637,7 @@ export default function (in: Input): Output {
     // 5. resetRegionFree(self: *Self, index: usize) void
     const reg_idx_param = identifier({
         state: state4.context,
-        name: "index".bytes
+        name: b"index"
     })
 
     const reg_at_idx = subscript({
@@ -665,10 +665,10 @@ export default function (in: Input): Output {
             context: reg_reset_free.state,
             statements: rrf_done
         },
-        name: "resetRegionFree".bytes,
+        name: b"resetRegionFree",
         names: [
             self_name.bytes,
-            "index".bytes
+            b"index"
         ],
         types: [
             in.self_type,
@@ -741,7 +741,7 @@ export default function (in: Input): Output {
 
     const ir_s3 = binding({
         state: ir_s2,
-        name: "idx".bytes,
+        name: b"idx",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -777,7 +777,7 @@ export default function (in: Input): Output {
             statements: ir_loop.state,
             loops: ir_loop.columns
         },
-        name: "initRegions".bytes,
+        name: b"initRegions",
         names: [self_name.bytes],
         types: [in.self_type],
         return_type: in.unit,
@@ -793,7 +793,7 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: type_t.state,
-        name: "T".bytes
+        name: b"T"
     })
 
     const t_ptr = pointer({
@@ -821,7 +821,7 @@ export default function (in: Input): Output {
 
     const val_param = identifier({
         state: s_init_slot_ret.state.context,
-        name: "value".bytes
+        name: b"value"
     })
 
     const is_alloc = invoke({
@@ -840,7 +840,7 @@ export default function (in: Input): Output {
 
     const box_id = identifier({
         state: box_create.state,
-        name: "box".bytes
+        name: b"box"
     })
 
     const box_deref = dereference({
@@ -857,7 +857,7 @@ export default function (in: Input): Output {
 
     const is_s0 = binding({
         state: s_init_slot_ret.state.statements,
-        name: "box".bytes,
+        name: b"box",
         type_expr: null,
         value: box_create.id,
         mutable: false
@@ -880,11 +880,11 @@ export default function (in: Input): Output {
             context: atomic_init.state,
             statements: is_s2
         },
-        name: "initSlot".bytes,
+        name: b"initSlot",
         names: [
-            "T".bytes,
+            b"T",
             self_name.bytes,
-            "value".bytes
+            b"value"
         ],
         types: [
             type_t.id,
@@ -941,7 +941,7 @@ export default function (in: Input): Output {
 
     const ps_s0 = binding({
         state: s_pub_ret.state.statements,
-        name: "box".bytes,
+        name: b"box",
         type_expr: null,
         value: box_create2.id,
         mutable: false
@@ -965,12 +965,12 @@ export default function (in: Input): Output {
             context: slot_store.state,
             statements: ps_s2
         },
-        name: "publishSlot".bytes,
+        name: b"publishSlot",
         names: [
-            "T".bytes,
+            b"T",
             self_name.bytes,
-            "slot".bytes,
-            "value".bytes
+            b"slot",
+            b"value"
         ],
         types: [
             type_t.id,

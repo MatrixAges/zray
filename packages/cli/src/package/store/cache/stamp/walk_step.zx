@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const dir_bytes = dir_rel.bytes
 
     const with_dir = in.chunks.push(bytes.concatAll([
-        "D".bytes,
+        b"D",
         bytes.encodeU64Le(dir_bytes.length),
         dir_bytes,
         bytes.encodeU64Le(entries.length)
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                 const meta =
                     (`:${kind_code}:${m_hi}:${m_lo}:${c_hi}:${c_lo}:`).bytes
                 const chunk = bytes.concatAll([
-                    "E".bytes,
+                    b"E",
                     bytes.encodeU64Le(name_bytes.length),
                     name_bytes,
                     meta,

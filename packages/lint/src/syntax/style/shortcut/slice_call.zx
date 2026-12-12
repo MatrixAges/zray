@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const fn_name = sliceSpan({ source: in.source, span: callee.name })
 
-    if (!bytes.equals(fn_name, "slice".bytes)) {
+    if (!bytes.equals(fn_name, b"slice")) {
         return null
     }
 
@@ -54,11 +54,11 @@ export default function (in: Input): Output {
     const a0: u64 = extra[yes.head]
     const a1: u64 = extra[yes.head + 1]
 
-    if (isLit(in, a0, "1".bytes) && isLenOf(in, a1, recv_bytes)) {
+    if (isLit(in, a0, b"1") && isLenOf(in, a1, recv_bytes)) {
         return msg_tail
     }
 
-    if (isLit(in, a0, "0".bytes) && isLenSubOne(in, a1, recv_bytes)) {
+    if (isLit(in, a0, b"0") && isLenSubOne(in, a1, recv_bytes)) {
         return msg_init
     }
 
@@ -83,7 +83,7 @@ function isLenOf(req: Input, row: u64, recv: u8[]): bool {
     if (
         !bytes.equals(
             sliceSpan({ source: req.source, span: node.name }),
-            "length".bytes
+            b"length"
         )
     ) {
         return false
@@ -107,7 +107,7 @@ function isLenSubOne(req: Input, row: u64, recv: u8[]): bool {
         return false
     }
 
-    return isLit(req, node.second, "1".bytes) && isLenOf(
+    return isLit(req, node.second, b"1") && isLenOf(
         req,
         node.first,
         recv

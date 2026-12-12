@@ -52,13 +52,13 @@ export default function (in: Input): Output {
 
     const buf_id = identifier({
         state: idx.state,
-        name: "buf".bytes
+        name: b"buf"
     })
 
     const src_len = field({
         state: buf_id.state,
         target: src.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const is_empty = binary({
@@ -84,25 +84,25 @@ export default function (in: Input): Output {
     const lit_int = text({
         state: ti.state,
         kind: K.EnumLiteral,
-        value: "int".bytes
+        value: b"int"
     })
 
     const lit_float = text({
         state: lit_int.state,
         kind: K.EnumLiteral,
-        value: "float".bytes
+        value: b"float"
     })
 
     const lit_bool = text({
         state: lit_float.state,
         kind: K.EnumLiteral,
-        value: "bool".bytes
+        value: b"bool"
     })
 
     const lit_enum = text({
         state: lit_bool.state,
         kind: K.EnumLiteral,
-        value: "enum".bytes
+        value: b"enum"
     })
 
     const is_int = binary({

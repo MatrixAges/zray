@@ -40,27 +40,27 @@ export default function (in: Input): Output {
 
     const b_id = identifier({
         state: inplace.state.context,
-        name: "bucket".bytes
+        name: b"bucket"
     })
 
     const cow_bc_id = identifier({
         state: b_id.state,
-        name: "cow_bc".bytes
+        name: b"cow_bc"
     })
 
     const cow_entries_id = identifier({
         state: cow_bc_id.state,
-        name: "cow_entries".bytes
+        name: b"cow_entries"
     })
 
     const cow_ctrl_id = identifier({
         state: cow_entries_id.state,
-        name: "cow_ctrl".bytes
+        name: b"cow_ctrl"
     })
 
     const cow_slots_id = identifier({
         state: cow_ctrl_id.state,
-        name: "cow_slots".bytes
+        name: b"cow_slots"
     })
 
     const cow_ret_obj = mapObject({
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     const self_entry_val = field({
         state: self_entry.state,
         target: self_entry.id,
-        name: "val".bytes
+        name: b"val"
     })
 
     const cow_bc_expr = binary({
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
     const cow_entry_val = field({
         state: cow_entry.state,
         target: cow_entry.id,
-        name: "val".bytes
+        name: b"val"
     })
 
     const cow_ret = tuple({
@@ -128,13 +128,13 @@ export default function (in: Input): Output {
 
     const h1 = binding({
         state: cow_ret.state,
-        name: "slot_idx".bytes,
+        name: b"slot_idx",
         value: self_slot.id
     })
 
     const h2 = binding({
         state: h1,
-        name: "prev".bytes,
+        name: b"prev",
         type_expr: env.opt_v,
         value: self_entry_val.id
     })
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
 
     const h4 = binding({
         state: h3.context,
-        name: "cow_bc".bytes,
+        name: b"cow_bc",
         value: cow_bc_expr.id
     })
 

@@ -1,3 +1,4 @@
+import byteLiteral from "./byte_literal"
 import emptyCheck from "./empty_check"
 import nullCheck from "./null_check"
 import numericCheck from "./numeric_check"
@@ -38,6 +39,12 @@ export default function (in: Input): Output {
 
     if (numeric_issue.isNotNull) {
         return { issue: numeric_issue, skip_children: false }
+    }
+
+    const byte_issue = byteLiteral(in)
+
+    if (byte_issue.isNotNull) {
+        return { issue: byte_issue, skip_children: true }
     }
 
     return {

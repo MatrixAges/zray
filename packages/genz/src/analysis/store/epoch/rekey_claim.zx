@@ -80,52 +80,52 @@ export default function (in: Input): Output {
 
     const claim_id = identifier({
         state: nil.state,
-        name: "claim".bytes
+        name: b"claim"
     })
 
     const prev_id = identifier({
         state: claim_id.state,
-        name: "prev_slot".bytes
+        name: b"prev_slot"
     })
 
     const next_id = identifier({
         state: prev_id.state,
-        name: "next_slot".bytes
+        name: b"next_slot"
     })
 
     const reset_id = identifier({
         state: next_id.state,
-        name: "reset_only".bytes
+        name: b"reset_only"
     })
 
     const zx_claim_id = identifier({
         state: reset_id.state,
-        name: "zx_claim".bytes
+        name: b"zx_claim"
     })
 
     const count_id = identifier({
         state: zx_claim_id.state,
-        name: "count".bytes
+        name: b"count"
     })
 
     const ci_id = identifier({
         state: count_id.state,
-        name: "ci".bytes
+        name: b"ci"
     })
 
     const saved_id = identifier({
         state: ci_id.state,
-        name: "saved".bytes
+        name: b"saved"
     })
 
     const keys_id = identifier({
         state: saved_id.state,
-        name: "keys".bytes
+        name: b"keys"
     })
 
     const vals_id = identifier({
         state: keys_id.state,
-        name: "vals".bytes
+        name: b"vals"
     })
 
     const claim_t = builtin({
@@ -237,7 +237,7 @@ export default function (in: Input): Output {
 
     const s_cnt = binding({
         state: after_rst,
-        name: "count".bytes,
+        name: b"count",
         type_expr: null,
         value: count_call.id,
         mutable: false
@@ -296,7 +296,7 @@ export default function (in: Input): Output {
             state: after_cpy
         },
         condition: claim_id.id,
-        capture: "zx_claim".bytes
+        capture: b"zx_claim"
     })
 
     const after_ct = branch({
@@ -314,12 +314,12 @@ export default function (in: Input): Output {
             statements: after_ct,
             loops: loops_done.loops
         },
-        name: "updateClaimSlot".bytes,
+        name: b"updateClaimSlot",
         names: [
-            "claim".bytes,
-            "prev_slot".bytes,
-            "next_slot".bytes,
-            "reset_only".bytes
+            b"claim",
+            b"prev_slot",
+            b"next_slot",
+            b"reset_only"
         ],
         types: [
             any_t.id,

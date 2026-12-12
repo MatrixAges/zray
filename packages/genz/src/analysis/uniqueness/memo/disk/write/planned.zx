@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         next: state => {
             const path = paths[state.index]
 
-            const entry = bytes.join("".bytes, [
+            const entry = bytes.join(b"", [
                 bytes.encodeU32Le(integers.narrow(path.length)),
                 bytes.encodeU32sLe(path)
             ])
@@ -47,8 +47,8 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return bytes.join("".bytes, [
-        bytes.join("".bytes, collected),
+    return bytes.join(b"", [
+        bytes.join(b"", collected),
         bytes.encodeU32Le(integers.narrow(transfers.length)),
         bytes.encodeU64sLe(transfers),
         bytes.encodeU32Le(integers.narrow(slot_first.length)),

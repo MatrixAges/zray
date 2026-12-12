@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         values: [],
         base,
         kind: ExpressionsKind.String,
-        name: "builtin".bytes
+        name: b"builtin"
     })
 
     const module = builtin({
@@ -51,21 +51,21 @@ export default function (in: Input): Output {
         table: module.table,
         base,
         target: module.id,
-        name: "cpu".bytes
+        name: b"cpu"
     })
 
     const arch = field({
         table: cpu.table,
         base,
         target: cpu.id,
-        name: "arch".bytes
+        name: b"arch"
     })
 
     const method = field({
         table: arch.table,
         base,
         target: arch.id,
-        name: "endian".bytes
+        name: b"endian"
     })
 
     const endian = call({

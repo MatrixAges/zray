@@ -11,7 +11,7 @@ export type Output = u8[][]
 
 export default function (in: Input): Output {
     const raw = in.text.bytes
-    const initial = in.parts.push("\"".bytes).value
+    const initial = in.parts.push(b"\"").value
 
     const scanned = loop({
         index: 0,
@@ -70,12 +70,12 @@ export default function (in: Input): Output {
     })
 
     if (scanned.written == raw.length) {
-        return scanned.parts.push("\"".bytes).value
+        return scanned.parts.push(b"\"").value
     }
 
     const tail = encoding.sliceBytes(in.text, scanned.written, raw.length)
 
     return scanned.parts.push(tail.bytes).value.push(
-        "\"".bytes
+        b"\""
     ).value
 }

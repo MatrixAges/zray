@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const read = memory.borrowListBytes(table.read, index)
     const out_held = memory.readColumnU32List(table.out_held, index)
 
-    return bytes.join("".bytes, [
+    return bytes.join(b"", [
         in.digest,
         bytes.encodeU32Le(integers.narrow(held.length)),
         bytes.mask(held, true_byte),

@@ -431,3 +431,47 @@ test "H5 semantic lint flags redundant non-optional bool comparisons and preserv
 
     try std.testing.expectEqual(@as(usize, 0), optional_preserved.len);
 }
+
+test "C2 byte string literal lint catches string.bytes and literal bytes.fromText while allowing b\"...\"" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const dirty = try collectZxSyntax(alloc,
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = string
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = "hello".bytes
+        \\    const b = bytes.fromText("world")
+        \\    const c = bytes.fromText(in)
+        \\
+        \\    return bytes.equals(a, b) && c.isNotEmpty
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 3), dirty.len);
+    try expectHasMessage(dirty, "use b\"...\" byte string literal instead of string literal .bytes");
+    try expectHasMessage(dirty, "use b\"...\" byte string literal instead of bytes.fromText");
+    try expectHasMessage(dirty, "use .bytes instead of bytes.fromText");
+
+    const clean = try collectZxSyntax(alloc,
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = string
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = b"hello"
+        \\    const b = in.bytes
+        \\
+        \\    return bytes.equals(a, b)
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+}

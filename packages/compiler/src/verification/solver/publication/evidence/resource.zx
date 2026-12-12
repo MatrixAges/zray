@@ -13,14 +13,14 @@ export default function (in: Input): Output {
     const path = text({
         text: in.path,
         indent,
-        parts: ["        {\n          \"path\": ".bytes]
+        parts: [b"        {\n          \"path\": "]
     })
 
     const source = text({
         text: in.source,
         indent,
-        parts: path.push(",\n          \"source\": ".bytes).value
+        parts: path.push(b",\n          \"source\": ").value
     })
 
-    return source.push("\n        }".bytes).value
+    return source.push(b"\n        }").value
 }

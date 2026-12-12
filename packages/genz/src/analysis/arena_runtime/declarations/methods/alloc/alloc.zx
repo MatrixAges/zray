@@ -32,32 +32,32 @@ export default function (in: Input): Output {
 
     const ctx_id = identifier({
         state: align_type.state.context,
-        name: "context".bytes
+        name: b"context"
     })
 
     const len_id = identifier({
         state: ctx_id.state,
-        name: "len".bytes
+        name: b"len"
     })
 
     const align_id = identifier({
         state: len_id.state,
-        name: "alignment".bytes
+        name: b"alignment"
     })
 
     const ret_addr_id = identifier({
         state: align_id.state,
-        name: "ret_addr".bytes
+        name: b"ret_addr"
     })
 
     const hdr_id = identifier({
         state: ret_addr_id.state,
-        name: "header".bytes
+        name: b"header"
     })
 
     const align_bytes_id = identifier({
         state: hdr_id.state,
-        name: "align_bytes".bytes
+        name: b"align_bytes"
     })
 
     const align_cast_ctx = builtin({
@@ -86,13 +86,13 @@ export default function (in: Input): Output {
     const self_cur = field({
         state: to_bytes.state.context,
         target: sym.self_id,
-        name: "current".bytes
+        name: b"current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: sym.self_id,
-        name: "end".bytes
+        name: b"end"
     })
 
     const s_prep: State = {

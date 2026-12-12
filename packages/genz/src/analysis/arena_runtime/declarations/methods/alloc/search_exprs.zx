@@ -43,42 +43,42 @@ export default function (in: Input): Output {
 
     const cur_id = identifier({
         state: s0.context,
-        name: "cur".bytes
+        name: b"cur"
     })
 
     const tail_id = identifier({
         state: cur_id.state,
-        name: "tail".bytes
+        name: b"tail"
     })
 
     const end_id = identifier({
         state: tail_id.state,
-        name: "end".bytes
+        name: b"end"
     })
 
     const chunk_id = identifier({
         state: end_id.state,
-        name: "chunk".bytes
+        name: b"chunk"
     })
 
     const raw_id = identifier({
         state: chunk_id.state,
-        name: "raw".bytes
+        name: b"raw"
     })
 
     const aligned_id = identifier({
         state: raw_id.state,
-        name: "aligned_addr".bytes
+        name: b"aligned_addr"
     })
 
     const offset_id = identifier({
         state: aligned_id.state,
-        name: "offset".bytes
+        name: b"offset"
     })
 
     const cap_id = identifier({
         state: offset_id.state,
-        name: "cap".bytes
+        name: b"cap"
     })
 
     const cur_ne_null = binary({
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
     const chunk_size = field({
         state: off_expr.state,
         target: chunk_id.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const cap_expr = binary({

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Object) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 fields(in)
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.TaggedUnion) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 frame(in.types.labels[in.index].bytes),
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Tuple) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 ids({
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Task || target == Kind.Map) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 bytes.encodeU64sLe([
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.NativeReference) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 frame(in.types.labels[in.index].bytes),
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Enumeration) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 frame(in.types.labels[in.index].bytes),
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.ErrorSet) {
         return bytes.join(
-            "".bytes,
+            b"",
             [
                 header,
                 names({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     }
 
     return bytes.join(
-        "".bytes,
+        b"",
         [
             header,
             bytes.encodeU64Le(first)

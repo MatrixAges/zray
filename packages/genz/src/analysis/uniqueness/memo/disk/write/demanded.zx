@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 member: state.member
             })
 
-            const entry = bytes.join("".bytes, [
+            const entry = bytes.join(b"", [
                 bytes.repeat(1, output ? true_byte : false_byte),
                 bytes.encodeU32Le(callee),
                 bytes.encodeU32Le(slot),
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                 index: state.member
             })
 
-            state.parts = state.parts.push(bytes.join("".bytes, [
+            state.parts = state.parts.push(bytes.join(b"", [
                 bytes.encodeU32Le(integers.narrow(entry.key)),
                 bytes.repeat(1, entry.want)
             ])).value
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
                 index: state.member
             })
 
-            state.parts = state.parts.push(bytes.join("".bytes, [
+            state.parts = state.parts.push(bytes.join(b"", [
                 bytes.encodeU64Le(entry.key),
                 bytes.repeat(1, entry.want)
             ])).value
@@ -137,8 +137,8 @@ export default function (in: Input): Output {
         row: index
     })
 
-    return bytes.join("".bytes, [
-        bytes.join("".bytes, with_renewed),
+    return bytes.join(b"", [
+        bytes.join(b"", with_renewed),
         bytes.repeat(1, grew ? true_byte : false_byte),
         bytes.repeat(1, true_byte)
     ])

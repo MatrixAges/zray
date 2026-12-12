@@ -35,37 +35,37 @@ export default function (in: Input): Output {
 
     const found_id = identifier({
         state: in.state.context,
-        name: "found_bucket".bytes
+        name: b"found_bucket"
     })
 
     const del_slot_id = identifier({
         state: found_id.state,
-        name: "del_slot".bytes
+        name: b"del_slot"
     })
 
     const prev_id = identifier({
         state: del_slot_id.state,
-        name: "prev".bytes
+        name: b"prev"
     })
 
     const hole_id = identifier({
         state: prev_id.state,
-        name: "hole".bytes
+        name: b"hole"
     })
 
     const cur_id = identifier({
         state: hole_id.state,
-        name: "cur".bytes
+        name: b"cur"
     })
 
     const ei_id = identifier({
         state: cur_id.state,
-        name: "ei".bytes
+        name: b"ei"
     })
 
     const bi_id = identifier({
         state: ei_id.state,
-        name: "bi".bytes
+        name: b"bi"
     })
 
     const empty_obj = emptyObject(bi_id.state)
@@ -73,25 +73,25 @@ export default function (in: Input): Output {
     const res_entries = field({
         state: empty_obj.state,
         target: in.res_id,
-        name: "entries".bytes
+        name: b"entries"
     })
 
     const res_ctrl = field({
         state: res_entries.state,
         target: in.res_id,
-        name: "ctrl".bytes
+        name: b"ctrl"
     })
 
     const res_slots = field({
         state: res_ctrl.state,
         target: in.res_id,
-        name: "slots".bytes
+        name: b"slots"
     })
 
     const res_mask = field({
         state: res_slots.state,
         target: in.res_id,
-        name: "bucket_mask".bytes
+        name: b"bucket_mask"
     })
 
     const cap_nz = binary({

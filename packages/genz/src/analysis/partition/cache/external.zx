@@ -10,9 +10,9 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const path = in.path.bytes
     const size = in.size
-    const encoded_size = size.isNull ? "".bytes : bytes.encodeU64Le(size)
+    const encoded_size = size.isNull ? b"" : bytes.encodeU64Le(size)
 
-    return bytes.join("".bytes, [
+    return bytes.join(b"", [
         bytes.encodeU64Le(path.length),
         path,
         encoded_size

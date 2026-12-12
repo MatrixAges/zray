@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         name: prepared_name.bytes
     })
 
-    const name = "position".bytes
+    const name = b"position"
 
     const position = identifier({
         state: edits.state,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const count = field({
         state: position.state,
         target: edits.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const end = binary({
@@ -72,19 +72,19 @@ export default function (in: Input): Output {
     const items = field({
         state: edit.state,
         target: edit.id,
-        name: "items".bytes
+        name: b"items"
     })
 
     const offset = field({
         state: items.state,
         target: edit.id,
-        name: "index".bytes
+        name: b"index"
     })
 
     const pointer = field({
         state: offset.state,
         target: items.id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const target = index({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     const value = field({
         state: target.state,
         target: edit.id,
-        name: "value".bytes
+        name: b"value"
     })
 
     const written = assignment({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     const slot = field({
         state: value.state,
         target: edit.id,
-        name: "slot".bytes
+        name: b"slot"
     })
 
     const address = builtin({
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     const capacity = field({
         state: address.state,
         target: edit.id,
-        name: "capacity".bytes
+        name: b"capacity"
     })
 
     const key = tuple({
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const capture = "zx_claim".bytes
+    const capture = b"zx_claim"
 
     const captured = identifier({
         state: key.state,

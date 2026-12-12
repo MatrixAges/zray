@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     const left = nodes[node.first]
     const right = nodes[node.second]
 
-    const zero = "0".bytes
-    const one = "1".bytes
+    const zero = b"0"
+    const one = b"1"
 
     const left_zero =
         isLengthOrSize(left, in.source) && isIntLiteral(right, in.source, zero)
@@ -83,8 +83,8 @@ function isLengthOrSize(node: ExprNode, source: u8[]): bool {
 
     const field = sliceSpan({ source, span: node.name })
 
-    return bytes.equals(field, "length".bytes) ||
-        bytes.equals(field, "size".bytes)
+    return bytes.equals(field, b"length") ||
+        bytes.equals(field, b"size")
 }
 
 function isIntLiteral(node: ExprNode, source: u8[], expected: u8[]): bool {
@@ -102,7 +102,7 @@ function isEmptyStringLit(node: ExprNode, source: u8[]): bool {
 
     return bytes.equals(
         sliceSpan({ source, span: node.span }),
-        "\"\"".bytes
+        b"\"\""
     )
 }
 
@@ -113,6 +113,6 @@ function isLengthField(node: ExprNode, source: u8[]): bool {
 
     return bytes.equals(
         sliceSpan({ source, span: node.name }),
-        "length".bytes
+        b"length"
     )
 }

@@ -101,27 +101,27 @@ export default function (in: Input): Output {
 
     const f0 = binding({
         state: s_u.context,
-        name: "chunk".bytes,
+        name: b"chunk",
         value: e.unwrap_cur
     })
 
     const f1 = binding({
         state: f0,
-        name: "header".bytes,
+        name: b"header",
         type_expr: sym.usize_prim,
         value: e.header_expr
     })
 
     const f2 = binding({
         state: f1,
-        name: "raw".bytes,
+        name: b"raw",
         type_expr: sym.u8_many_ptr,
         value: e.cast_raw
     })
 
     const f3 = binding({
         state: f2,
-        name: "base_addr".bytes,
+        name: b"base_addr",
         type_expr: sym.usize_prim,
         value: e.base_expr
     })
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
 
     const b_self = binding({
         state: s_d1.context,
-        name: "self".bytes,
+        name: b"self",
         type_expr: sym.this_ptr,
         value: e.ptr_cast_self
     })

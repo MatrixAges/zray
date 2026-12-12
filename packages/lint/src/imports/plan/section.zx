@@ -55,8 +55,8 @@ export default function (in: Input): Output {
     })
 
     const sorted = sortUnits(units)
-    const nl = in.crlf ? "\r\n".bytes : "\n".bytes
-    const blank = in.crlf ? "\r\n\r\n".bytes : "\n\n".bytes
+    const nl = in.crlf ? b"\r\n" : b"\n"
+    const blank = in.crlf ? b"\r\n\r\n" : b"\n\n"
     const empty_parts: u8[][] = []
 
     const parts = loop({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         return: state => state.out
     })
 
-    const empty_sep = "".bytes
+    const empty_sep = b""
     const replacement = bytes.join(empty_sep, parts)
     const span_start = in.imports[in.start].start
 

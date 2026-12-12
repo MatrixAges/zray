@@ -16,14 +16,14 @@ export default function (in: Input): Output {
     const manifest_len = bytes.encodeU64Le(manifest_bytes.length)
 
     return {
-        frame: bytes.join("".bytes, [
+        frame: bytes.join(b"", [
             in.generator,
             bytes.encodeU64Le(frame_bytes.length),
             frame_bytes,
             manifest_len,
             manifest_bytes
         ]),
-        shape: bytes.join("".bytes, [
+        shape: bytes.join(b"", [
             in.generator,
             bytes.encodeU64Le(shape_bytes.length),
             shape_bytes,

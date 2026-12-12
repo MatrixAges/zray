@@ -49,57 +49,57 @@ export default function (in: Input): Output {
 
     const tail_id = identifier({
         state: s0.context,
-        name: "tail".bytes
+        name: b"tail"
     })
 
     const prev_id = identifier({
         state: tail_id.state,
-        name: "prev_size".bytes
+        name: b"prev_size"
     })
 
     const needed_id = identifier({
         state: prev_id.state,
-        name: "needed".bytes
+        name: b"needed"
     })
 
     const grown_id = identifier({
         state: needed_id.state,
-        name: "grown".bytes
+        name: b"grown"
     })
 
     const size_id = identifier({
         state: grown_id.state,
-        name: "size".bytes
+        name: b"size"
     })
 
     const total_id = identifier({
         state: size_id.state,
-        name: "total".bytes
+        name: b"total"
     })
 
     const maybe_id = identifier({
         state: total_id.state,
-        name: "maybe_mem".bytes
+        name: b"maybe_mem"
     })
 
     const mem_id = identifier({
         state: maybe_id.state,
-        name: "mem".bytes
+        name: b"mem"
     })
 
     const chunk_id = identifier({
         state: mem_id.state,
-        name: "chunk".bytes
+        name: b"chunk"
     })
 
     const aligned_id = identifier({
         state: chunk_id.state,
-        name: "aligned_addr".bytes
+        name: b"aligned_addr"
     })
 
     const offset_id = identifier({
         state: aligned_id.state,
-        name: "offset".bytes
+        name: b"offset"
     })
 
     const tail_ne_null = binary({
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
     const tail_size = field({
         state: unwrap_tail.state,
         target: unwrap_tail.id,
-        name: "size".bytes
+        name: b"size"
     })
 
     const prev_expr = conditional({
@@ -188,7 +188,7 @@ export default function (in: Input): Output {
     const self_child = field({
         state: align16.state.context,
         target: sym.self_id,
-        name: "child".bytes
+        name: b"child"
     })
 
     const raw_alloc = methodCall({

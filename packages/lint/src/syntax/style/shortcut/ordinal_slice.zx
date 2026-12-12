@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 source: in.source,
                 span: len_node.name
             }),
-            "length".bytes
+            b"length"
         )
     ) {
         return null
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const yes = nodes[node.second]
     const no = nodes[node.third]
-    const zero_bound = bytes.equals(bound_text, "0".bytes)
+    const zero_bound = bytes.equals(bound_text, b"0")
 
     const empty_list = no.kind == ExprKind.List && no.count.isZero
     const slice_guard = empty_list && strict_gt && zero_bound
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
     const sub_text = sliceSpan({ source: in.source, span: nodes[idx.second].span })
 
     if (bytes.equals(sub_text, bound_text)) {
-        const is_one = bytes.equals(bound_text, "1".bytes)
+        const is_one = bytes.equals(bound_text, b"1")
 
         return {
             span: node.span,
@@ -160,7 +160,7 @@ function isLengthOf(req: Input, row: u64, recv: u8[]): bool {
 
     const field = sliceSpan({ source: req.source, span: node.name })
 
-    if (!bytes.equals(field, "length".bytes)) {
+    if (!bytes.equals(field, b"length")) {
         return false
     }
 
@@ -191,7 +191,7 @@ function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
 
     const one = bytes.equals(
         sliceSpan({ source: req.source, span: rhs.span }),
-        "1".bytes
+        b"1"
     )
 
     return one && isLengthOf(req, node.first, recv)
@@ -199,17 +199,17 @@ function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
 
 function ordinalMessage(text: u8[]): string? {
     return match {
-        bytes.equals(text, "0".bytes) =>
+        bytes.equals(text, b"0") =>
             "use .first instead of bounds-checked index",
-        bytes.equals(text, "1".bytes) =>
+        bytes.equals(text, b"1") =>
             "use .second instead of bounds-checked index",
-        bytes.equals(text, "2".bytes) =>
+        bytes.equals(text, b"2") =>
             "use .third instead of bounds-checked index",
-        bytes.equals(text, "3".bytes) =>
+        bytes.equals(text, b"3") =>
             "use .fourth instead of bounds-checked index",
-        bytes.equals(text, "4".bytes) =>
+        bytes.equals(text, b"4") =>
             "use .fifth instead of bounds-checked index",
-        bytes.equals(text, "5".bytes) =>
+        bytes.equals(text, b"5") =>
             "use .sixth instead of bounds-checked index",
         _ => null
     }

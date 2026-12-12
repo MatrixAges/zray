@@ -4,10 +4,10 @@ export type Output = u8[][]
 
 export default function (in: Input): Output {
     if (in.isEmpty) {
-        return ["[]".bytes]
+        return [b"[]"]
     }
 
-    const first: Output = ["[".bytes]
+    const first: Output = [b"["]
 
     const parts = loop({
         row: 0,
@@ -25,5 +25,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return parts.push("\n    ]".bytes).value
+    return parts.push(b"\n    ]").value
 }

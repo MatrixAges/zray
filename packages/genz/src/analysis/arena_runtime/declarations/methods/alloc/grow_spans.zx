@@ -85,42 +85,42 @@ export default function (in: Input): Output {
 
     const p0 = binding({
         state: s_ln.context,
-        name: "self".bytes,
+        name: b"self",
         type_expr: sym.this_ptr,
         value: in.ptr_cast_self
     })
 
     const p1 = binding({
         state: p0,
-        name: "header".bytes,
+        name: b"header",
         type_expr: sym.usize_prim,
         value: in.header_expr
     })
 
     const p2 = binding({
         state: p1,
-        name: "align_bytes".bytes,
+        name: b"align_bytes",
         type_expr: sym.usize_prim,
         value: in.align_bytes
     })
 
     const p3 = variable({
         state: p2,
-        name: "cur".bytes,
+        name: b"cur",
         type_expr: sym.opt_chunk_ptr,
         value: in.self_cur
     })
 
     const p4 = variable({
         state: p3,
-        name: "tail".bytes,
+        name: b"tail",
         type_expr: sym.opt_chunk_ptr,
         value: in.self_cur
     })
 
     const p5 = variable({
         state: p4,
-        name: "end".bytes,
+        name: b"end",
         type_expr: sym.usize_prim,
         value: in.self_end
     })

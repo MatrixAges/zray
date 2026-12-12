@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     const create_fn = field({
         state: zs_from_raw.state,
         target: symbols.allocator,
-        name: "create".bytes
+        name: b"create"
     })
 
     const create_c = call({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     const p_id = identifier({
         state: call_create.state,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const p_deref = dereference({
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
 
     const cap_v = identifier({
         state: child_copy.state,
-        name: "v".bytes
+        name: b"v"
     })
 
     const opt_c = call({
@@ -159,13 +159,13 @@ export default function (in: Input): Output {
 
     const copied_id = identifier({
         state: opt_null.state,
-        name: "copied".bytes
+        name: b"copied"
     })
 
     const copied_len = field({
         state: copied_id.state,
         target: copied_id.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const from_slice_w = method({

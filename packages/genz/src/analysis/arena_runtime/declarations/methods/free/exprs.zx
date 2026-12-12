@@ -48,42 +48,42 @@ export default function (in: Input): Output {
 
     const ctx_id = identifier({
         state: align_type.state.context,
-        name: "context".bytes
+        name: b"context"
     })
 
     const mem_id = identifier({
         state: ctx_id.state,
-        name: "memory".bytes
+        name: b"memory"
     })
 
     const align_id = identifier({
         state: mem_id.state,
-        name: "alignment".bytes
+        name: b"alignment"
     })
 
     const ret_addr_id = identifier({
         state: align_id.state,
-        name: "ret_addr".bytes
+        name: b"ret_addr"
     })
 
     const chunk_id = identifier({
         state: ret_addr_id.state,
-        name: "chunk".bytes
+        name: b"chunk"
     })
 
     const raw_id = identifier({
         state: chunk_id.state,
-        name: "raw".bytes
+        name: b"raw"
     })
 
     const hdr_id = identifier({
         state: raw_id.state,
-        name: "header".bytes
+        name: b"header"
     })
 
     const base_id = identifier({
         state: hdr_id.state,
-        name: "base_addr".bytes
+        name: b"base_addr"
     })
 
     const align_cast_ctx = builtin({
@@ -101,13 +101,13 @@ export default function (in: Input): Output {
     const self_cur = field({
         state: ptr_cast_self.state,
         target: sym.self_id,
-        name: "current".bytes
+        name: b"current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: sym.self_id,
-        name: "end".bytes
+        name: b"end"
     })
 
     const cur_ne_null = binary({
@@ -144,13 +144,13 @@ export default function (in: Input): Output {
     const mem_ptr = field({
         state: base_expr.state,
         target: mem_id.id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const mem_len = field({
         state: mem_ptr.state,
         target: mem_id.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const mem_int = builtin({

@@ -1,5 +1,3 @@
-import textBytes from "std:bytes"
-
 import makeBinary from "@/ast/context/binary"
 import makeCall from "@/ast/context/call"
 import makeDereference from "@/ast/context/dereference"
@@ -33,13 +31,13 @@ export default function (in: Input): Output {
 
     const reserve = makeIdentifier({
         state: in.state.context,
-        name: textBytes.fromText(reserve_name),
+        name: reserve_name.bytes,
     })
 
     const length = makeField({
         state: reserve.state,
         target: in.value,
-        name: textBytes.fromText(length_member),
+        name: length_member.bytes,
     })
 
     const reserved = makeCall({
@@ -66,7 +64,7 @@ export default function (in: Input): Output {
     const create = makeField({
         state: reserved.state,
         target: in.state.symbols.allocator,
-        name: textBytes.fromText(create_name),
+        name: create_name.bytes,
     })
 
     const created = makeCall({
@@ -78,14 +76,14 @@ export default function (in: Input): Output {
 
     const statement_fresh = makeBinding({
         state: slice_body.state,
-        name: textBytes.fromText(fresh_name),
+        name: fresh_name.bytes,
         value: created.id,
         mutable: false,
     })
 
     const fresh = makeIdentifier({
         state: created.state,
-        name: textBytes.fromText(fresh_name),
+        name: fresh_name.bytes,
     })
 
     const fresh_target = makeDereference({
@@ -106,7 +104,7 @@ export default function (in: Input): Output {
 
     const renew = makeIdentifier({
         state: source.state,
-        name: textBytes.fromText(renew_name),
+        name: renew_name.bytes,
     })
 
     const renewed = makeCall({
@@ -137,19 +135,19 @@ export default function (in: Input): Output {
     const pointer_info = makeField({
         state: renewed.state,
         target: in.info,
-        name: textBytes.fromText(pointer_name),
+        name: pointer_name.bytes,
     })
 
     const pointer_size = makeField({
         state: pointer_info.state,
         target: pointer_info.id,
-        name: textBytes.fromText(size_name),
+        name: size_name.bytes,
     })
 
     const slice_tag = makeText({
         state: pointer_size.state,
         kind: E.EnumLiteral,
-        value: textBytes.fromText(slice_name),
+        value: slice_name.bytes,
     })
 
     const slice = makeBinary({

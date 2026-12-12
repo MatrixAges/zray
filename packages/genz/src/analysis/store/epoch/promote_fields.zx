@@ -91,7 +91,7 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: stats_ptr.state,
-        name: "T".bytes
+        name: b"T"
     })
 
     const t_ptr = pointer({
@@ -119,47 +119,47 @@ export default function (in: Input): Output {
 
     const idx_id = identifier({
         state: s_t_ret.state.context,
-        name: "index".bytes
+        name: b"index"
     })
 
     const dst_id = identifier({
         state: idx_id.state,
-        name: "dst".bytes
+        name: b"dst"
     })
 
     const src_id = identifier({
         state: dst_id.state,
-        name: "src_arena".bytes
+        name: b"src_arena"
     })
 
     const map_id = identifier({
         state: src_id.state,
-        name: "map".bytes
+        name: b"map"
     })
 
     const map_alloc_id = identifier({
         state: map_id.state,
-        name: "map_alloc".bytes
+        name: b"map_alloc"
     })
 
     const out_id = identifier({
         state: map_alloc_id.state,
-        name: "out".bytes
+        name: b"out"
     })
 
     const val_id = identifier({
         state: out_id.state,
-        name: "value".bytes
+        name: b"value"
     })
 
     const stats_id = identifier({
         state: val_id.state,
-        name: "stats".bytes
+        name: b"stats"
     })
 
     const claim_id = identifier({
         state: stats_id.state,
-        name: "claim".bytes
+        name: b"claim"
     })
 
     const zero = integer({
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
     const ti_struct = field({
         state: ti.state,
         target: ti.id,
-        name: "struct".bytes
+        name: b"struct"
     })
 
     const ct_info_struct = comptime({
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
     const ti_union = field({
         state: ct_info_struct.state,
         target: ti.id,
-        name: "union".bytes
+        name: b"union"
     })
 
     const ct_info_union = comptime({
@@ -202,25 +202,25 @@ export default function (in: Input): Output {
 
     const info_id = identifier({
         state: ct_info_union.state,
-        name: "info".bytes
+        name: b"info"
     })
 
     const info_names = field({
         state: info_id.state,
         target: info_id.id,
-        name: "field_names".bytes
+        name: b"field_names"
     })
 
     const info_types = field({
         state: info_names.state,
         target: info_id.id,
-        name: "field_types".bytes
+        name: b"field_types"
     })
 
     const info_len = field({
         state: info_types.state,
         target: info_names.id,
-        name: "len".bytes
+        name: b"len"
     })
 
     const lt_len = binary({
@@ -259,12 +259,12 @@ export default function (in: Input): Output {
 
     const f_name = identifier({
         state: ct_f_type.state,
-        name: "f_name".bytes
+        name: b"f_name"
     })
 
     const f_type = identifier({
         state: f_name.state,
-        name: "f_type".bytes
+        name: b"f_type"
     })
 
     const out_deref = dereference({
@@ -292,7 +292,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: val_field.state,
-        name: "promote".bytes
+        name: b"promote"
     })
 
     const promoted_field = checked(call({
@@ -320,7 +320,7 @@ export default function (in: Input): Output {
 
     const psf_fn = identifier({
         state: next_idx.state,
-        name: "promoteStructFields".bytes
+        name: b"promoteStructFields"
     })
 
     const rec_psf = checked(call({
@@ -344,7 +344,7 @@ export default function (in: Input): Output {
     // 1. promoteStructFields
     const psf_s0 = binding({
         state: s_t_ret.state.statements,
-        name: "info".bytes,
+        name: b"info",
         type_expr: null,
         value: ct_info_struct.id,
         mutable: false
@@ -354,7 +354,7 @@ export default function (in: Input): Output {
 
     const psf_b1a = binding({
         state: psf_scope.state,
-        name: "f_name".bytes,
+        name: b"f_name",
         type_expr: null,
         value: ct_f_name.id,
         mutable: false
@@ -362,7 +362,7 @@ export default function (in: Input): Output {
 
     const psf_b1 = binding({
         state: psf_b1a,
-        name: "f_type".bytes,
+        name: b"f_type",
         type_expr: null,
         value: ct_f_type.id,
         mutable: false
@@ -394,18 +394,18 @@ export default function (in: Input): Output {
             context: rec_psf.state,
             statements: psf_done
         },
-        name: "promoteStructFields".bytes,
+        name: b"promoteStructFields",
         names: [
-            "T".bytes,
-            "index".bytes,
-            "dst".bytes,
-            "src_arena".bytes,
-            "map".bytes,
-            "map_alloc".bytes,
-            "out".bytes,
-            "value".bytes,
-            "stats".bytes,
-            "claim".bytes
+            b"T",
+            b"index",
+            b"dst",
+            b"src_arena",
+            b"map",
+            b"map_alloc",
+            b"out",
+            b"value",
+            b"stats",
+            b"claim"
         ],
         types: [
             type_t.id,
@@ -502,7 +502,7 @@ export default function (in: Input): Output {
 
     const puf_fn = identifier({
         state: out_val_field.state,
-        name: "promoteUnionField".bytes
+        name: b"promoteUnionField"
     })
 
     const rec_puf = call({
@@ -526,7 +526,7 @@ export default function (in: Input): Output {
 
     const puf_s0 = binding({
         state: state1.statements,
-        name: "info".bytes,
+        name: b"info",
         type_expr: null,
         value: ct_info_union.id,
         mutable: false
@@ -536,7 +536,7 @@ export default function (in: Input): Output {
 
     const puf_b1a = binding({
         state: puf_outer.state,
-        name: "f_name".bytes,
+        name: b"f_name",
         type_expr: null,
         value: ct_f_name.id,
         mutable: false
@@ -544,7 +544,7 @@ export default function (in: Input): Output {
 
     const puf_b1 = binding({
         state: puf_b1a,
-        name: "f_type".bytes,
+        name: b"f_type",
         type_expr: null,
         value: ct_f_type.id,
         mutable: false
@@ -566,7 +566,7 @@ export default function (in: Input): Output {
 
     const puf_t1 = binding({
         state: puf_zst_done,
-        name: "out".bytes,
+        name: b"out",
         type_expr: t_id.id,
         value: val_id.id,
         mutable: true
@@ -616,17 +616,17 @@ export default function (in: Input): Output {
             context: unreach.state,
             statements: puf_done
         },
-        name: "promoteUnionField".bytes,
+        name: b"promoteUnionField",
         names: [
-            "T".bytes,
-            "index".bytes,
-            "dst".bytes,
-            "src_arena".bytes,
-            "map".bytes,
-            "map_alloc".bytes,
-            "value".bytes,
-            "stats".bytes,
-            "claim".bytes
+            b"T",
+            b"index",
+            b"dst",
+            b"src_arena",
+            b"map",
+            b"map_alloc",
+            b"value",
+            b"stats",
+            b"claim"
         ],
         types: [
             type_t.id,

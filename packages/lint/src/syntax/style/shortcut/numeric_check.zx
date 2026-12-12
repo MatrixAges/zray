@@ -81,8 +81,8 @@ function isZeroLit(node: ExprNode, source: u8[]): bool {
 
     const text = sliceSpan({ source, span: node.span })
 
-    return bytes.equals(text, "0".bytes) ||
-        bytes.equals(text, "0.0".bytes)
+    return bytes.equals(text, b"0") ||
+        bytes.equals(text, b"0.0")
 }
 
 function isOneLit(node: ExprNode, source: u8[]): bool {
@@ -90,7 +90,7 @@ function isOneLit(node: ExprNode, source: u8[]): bool {
         return false
     }
 
-    return bytes.equals(sliceSpan({ source, span: node.span }), "1".bytes)
+    return bytes.equals(sliceSpan({ source, span: node.span }), b"1")
 }
 
 function isModTwo(nodes: ExprNode[], source: u8[], row: u64): bool {
@@ -106,7 +106,7 @@ function isModTwo(nodes: ExprNode[], source: u8[], row: u64): bool {
         return false
     }
 
-    return bytes.equals(sliceSpan({ source, span: rhs.span }), "2".bytes)
+    return bytes.equals(sliceSpan({ source, span: rhs.span }), b"2")
 }
 
 function isLengthOrSizeField(node: ExprNode, source: u8[]): bool {
@@ -116,6 +116,6 @@ function isLengthOrSizeField(node: ExprNode, source: u8[]): bool {
 
     const field = sliceSpan({ source, span: node.name })
 
-    return bytes.equals(field, "length".bytes) ||
-        bytes.equals(field, "size".bytes)
+    return bytes.equals(field, b"length") ||
+        bytes.equals(field, b"size")
 }

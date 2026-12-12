@@ -61,42 +61,42 @@ export default function (in: Input): Output {
 
     const g0 = binding({
         state: sp.state.context,
-        name: "prev_size".bytes,
+        name: b"prev_size",
         type_expr: sym.usize_prim,
         value: ge.prev_expr
     })
 
     const g1 = binding({
         state: g0,
-        name: "needed".bytes,
+        name: b"needed",
         type_expr: sym.usize_prim,
         value: ge.needed_expr
     })
 
     const g2 = binding({
         state: g1,
-        name: "grown".bytes,
+        name: b"grown",
         type_expr: sym.usize_prim,
         value: ge.grown_expr
     })
 
     const g3 = binding({
         state: g2,
-        name: "size".bytes,
+        name: b"size",
         type_expr: sym.usize_prim,
         value: ge.size_expr
     })
 
     const g4 = binding({
         state: g3,
-        name: "total".bytes,
+        name: b"total",
         type_expr: sym.usize_prim,
         value: ge.total_expr
     })
 
     const g5 = binding({
         state: g4,
-        name: "maybe_mem".bytes,
+        name: b"maybe_mem",
         type_expr: sym.opt_u8_many_ptr,
         value: ge.raw_alloc
     })
@@ -118,14 +118,14 @@ export default function (in: Input): Output {
 
     const l0 = binding({
         state: s_after_oom.context,
-        name: "mem".bytes,
+        name: b"mem",
         type_expr: sym.u8_many_ptr,
         value: le.unwrap_mem
     })
 
     const l1 = binding({
         state: l0,
-        name: "chunk".bytes,
+        name: b"chunk",
         type_expr: sym.chunk_ptr,
         value: le.ptr_cast_chunk
     })
@@ -153,14 +153,14 @@ export default function (in: Input): Output {
 
     const f0 = binding({
         state: s_linked.context,
-        name: "aligned_addr".bytes,
+        name: b"aligned_addr",
         type_expr: sym.usize_prim,
         value: le.fwd_call
     })
 
     const f1 = binding({
         state: f0,
-        name: "offset".bytes,
+        name: b"offset",
         type_expr: sym.usize_prim,
         value: le.off_expr
     })

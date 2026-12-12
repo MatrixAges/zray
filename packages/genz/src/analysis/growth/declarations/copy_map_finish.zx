@@ -47,13 +47,13 @@ export default function (in: Input): Output {
     const src_ctrl = field({
         state: in.state.context,
         target: in.src,
-        name: "ctrl".bytes
+        name: b"ctrl"
     })
 
     const src_slots = field({
         state: src_ctrl.state,
         target: in.src,
-        name: "slots".bytes
+        name: b"slots"
     })
 
     const ctrl_slice = slice({
@@ -109,19 +109,19 @@ export default function (in: Input): Output {
     const entries_ptr = field({
         state: try_slots.state,
         target: in.entries_id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const ctrl_ptr = field({
         state: entries_ptr.state,
         target: in.ctrl_id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const slots_ptr = field({
         state: ctrl_ptr.state,
         target: in.slots_id,
-        name: "ptr".bytes
+        name: b"ptr"
     })
 
     const cap_expr = conditional({
@@ -137,14 +137,14 @@ export default function (in: Input): Output {
 
     const f_ek = append({
         table: in.state.fields,
-        name: "key".bytes,
+        name: b"key",
         value: in.try_key,
         comptime_parameter: false
     })
 
     const f_ev = append({
         table: f_ek,
-        name: "val".bytes,
+        name: b"val",
         value: in.try_val,
         comptime_parameter: false
     })
@@ -160,42 +160,42 @@ export default function (in: Input): Output {
 
     const f1 = append({
         table: f_ev,
-        name: "entries".bytes,
+        name: b"entries",
         value: entries_ptr.id,
         comptime_parameter: false
     })
 
     const f2 = append({
         table: f1,
-        name: "len".bytes,
+        name: b"len",
         value: in.src_len,
         comptime_parameter: false
     })
 
     const f3 = append({
         table: f2,
-        name: "cap".bytes,
+        name: b"cap",
         value: cap_expr.id,
         comptime_parameter: false
     })
 
     const f4 = append({
         table: f3,
-        name: "ctrl".bytes,
+        name: b"ctrl",
         value: ctrl_ptr.id,
         comptime_parameter: false
     })
 
     const f5 = append({
         table: f4,
-        name: "slots".bytes,
+        name: b"slots",
         value: slots_ptr.id,
         comptime_parameter: false
     })
 
     const f6 = append({
         table: f5,
-        name: "bucket_mask".bytes,
+        name: b"bucket_mask",
         value: in.src_mask,
         comptime_parameter: false
     })

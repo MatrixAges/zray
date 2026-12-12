@@ -24,17 +24,17 @@ export default function (in: Input): Output {
         const original = text({
             text: row.original,
             indent,
-            parts: ["    {\n      \"original\": ".bytes]
+            parts: [b"    {\n      \"original\": "]
         })
         const path = text({
             text: row.path,
             indent,
-            parts: original.push(",\n      \"path\": ".bytes).value
+            parts: original.push(b",\n      \"path\": ").value
         })
         const source = text({
             text: row.source,
             indent,
-            parts: path.push(",\n      \"source\": ".bytes).value
+            parts: path.push(b",\n      \"source\": ").value
         })
         const origins = array({
             rows: row.template_origins.map(item => origin(item)).value,
@@ -46,17 +46,17 @@ export default function (in: Input): Output {
         })
 
         const with_origins = source
-            .push(",\n      \"template_origins\": ".bytes).value
+            .push(b",\n      \"template_origins\": ").value
             .concat(
                 origins
             ).value
         const with_templates = with_origins
-            .push(",\n      \"templates\": ".bytes).value
+            .push(b",\n      \"templates\": ").value
             .concat(
                 templates
             ).value
 
-        return with_templates.push("\n    }".bytes).value
+        return with_templates.push(b"\n    }").value
     }).value
 
     return array({

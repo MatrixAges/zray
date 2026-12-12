@@ -21,19 +21,19 @@ export default function (in: Input): Output {
     const self_first = field({
         state: in.context,
         target: in.symbols.self_id,
-        name: "first".bytes
+        name: b"first"
     })
 
     const self_cur = field({
         state: self_first.state,
         target: in.symbols.self_id,
-        name: "current".bytes
+        name: b"current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: in.symbols.self_id,
-        name: "end".bytes
+        name: b"end"
     })
 
     const s_pre: State = {
@@ -87,22 +87,22 @@ export default function (in: Input): Output {
 
     const fn_alloc = identifier({
         state: alloc_type.state.context,
-        name: "alloc".bytes
+        name: b"alloc"
     })
 
     const fn_resize = identifier({
         state: fn_alloc.state,
-        name: "resize".bytes
+        name: b"resize"
     })
 
     const fn_remap = identifier({
         state: fn_resize.state,
-        name: "remap".bytes
+        name: b"remap"
     })
 
     const fn_free = identifier({
         state: fn_remap.state,
-        name: "free".bytes
+        name: b"free"
     })
 
     const s_vt_pre: State = {
@@ -114,10 +114,10 @@ export default function (in: Input): Output {
     const vtable_obj = objectValues({
         state: s_vt_pre,
         names: [
-            "alloc".bytes,
-            "resize".bytes,
-            "remap".bytes,
-            "free".bytes
+            b"alloc",
+            b"resize",
+            b"remap",
+            b"free"
         ],
         values: [
             fn_alloc.id,
@@ -139,8 +139,8 @@ export default function (in: Input): Output {
             valid: vtable_obj.state.valid && vtable_ref.state.valid
         },
         names: [
-            "ptr".bytes,
-            "vtable".bytes
+            b"ptr",
+            b"vtable"
         ],
         values: [
             in.symbols.self_id,
