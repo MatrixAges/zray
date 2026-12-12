@@ -13,6 +13,7 @@ const Binding = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
 
 /// A module ready for analysis: its parse and the functions its imports bind, which the shared tables already hold.
 pub const Prepared = struct {
+    index: usize,
     source: []const u8,
     parsed: *const Parse,
     signature: Signature,
@@ -21,6 +22,10 @@ pub const Prepared = struct {
 };
 
 pub const Analyzed = struct {
+    index: usize,
+    source: []const u8,
+    parsed: *const Parse,
+    bindings: Imports,
     result: frontend.ResolvedResult,
     functions: usize,
     types: usize,
@@ -74,6 +79,8 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
 /// Drops a module's retained AST syntax in one-shot builds once linking has consumed it (excluding Store setters, which may be compiled per call site).
 pub fn releaseSyntax(state: *const State, cache: *frontend.project.ParseCache, index: usize) void {
+    if (state.finished.generatorModule(index) != null) return;
+
     if (cache.bulk_syntax and state.signature_indices[index] > 0) {
         cache.releaseEntrySyntax(state.graph.modules.items(.path)[index]);
     }
@@ -89,7 +96,7 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
     if (checking) if (try parsed.check(bindings)) |issue| return diagnostic(state, source, issue);
 
     return .{
-        .source = source, .parsed = parsed, .signature = sig, .checked = checking,
+        .index = index, .source = source, .parsed = parsed, .signature = sig, .checked = checking,
         .bindings = try collectImports(state, bindings, parsed, index, &sig, source),
     };
 }
@@ -105,11 +112,14 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
     }, .{
         .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = prepared.bindings.functions,
         .functions = base, .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items,
+        .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{},
+        .generator_imports = prepared.bindings.generator_imports,
     }, scratch, retain_scratch);
 
     if (result.value == .diagnostic) return .{ .diagnostic = result.value.diagnostic };
 
     return .{ .analyzed = .{
+        .index = prepared.index, .source = prepared.source, .parsed = prepared.parsed, .bindings = prepared.bindings,
         .result = result, .functions = base.count(), .types = state.types.items.count(),
         .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len,
         .signature = prepared.signature, .members = prepared.bindings.published,
@@ -122,9 +132,10 @@ pub fn current(state: *const State, analyzed: Analyzed) bool {
 
 pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination) State.Error!void {
     var program = analyzed.result.value.ir;
-
     program.native_modules = state.native_modules.view();
     program.exports, program.constant_exports = .{ analyzed.signature.signature.exports, analyzed.signature.signature.constant_exports };
+
+    const first_function = state.functions.count();
 
     const body: Source.Input = .{
         .program = program,
@@ -136,6 +147,87 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
     };
 
     try Body.link(state, &body, .{ .functions = analyzed.functions, .types = analyzed.types }, null, destination);
+    if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);
+}
+
+fn isGenerator(parsed: *const Parse) bool {
+    return switch (parsed.*) {
+        .native => |n| n.value.parsed.output.generator,
+        .indexed => |*idx| idx.output.generator,
+    };
+}
+
+fn registerGenModule(state: *State, analyzed: Analyzed, program: zx.ir.Program, first_function: usize) State.Error!void {
+    const allocator = state.allocator;
+    const priv_count = state.functions.count() - first_function;
+    const privs = try allocator.alloc(Binding, priv_count);
+
+    for (first_function..state.functions.count(), 0..) |fn_idx, k| {
+        const file = state.functions.files.items[fn_idx];
+        const short = if (std.mem.lastIndexOfScalar(u8, file, '#')) |sep| file[sep + 1 ..] else file;
+
+        privs[k] = .{
+            .name = try allocator.dupe(u8, short),
+            .id = @fromBackingInt(@as(u32, @intCast(fn_idx))),
+            .input_type = @fromBackingInt(state.functions.input_types.items[fn_idx]),
+            .output_type = @fromBackingInt(state.functions.output_types.items[fn_idx]),
+        };
+    }
+
+    const type_imports = analyzed.signature.type_imports;
+    const exports = analyzed.signature.signature.exports;
+
+    const aliases = if (exports.len == 0) type_imports else if (type_imports.len == 0) exports else blk: {
+        const merged = try allocator.alloc(zx.ir.Export, type_imports.len + exports.len);
+
+        @memcpy(merged[0..type_imports.len], type_imports);
+        @memcpy(merged[type_imports.len..], exports);
+
+        break :blk merged;
+    };
+
+    const raw_consts = analyzed.result.generator_constants;
+    const constants = try allocator.alloc(zx.ir.Constant, raw_consts.len);
+
+    for (raw_consts, constants) |c, *slot| {
+        slot.* = .{
+            .name = try allocator.dupe(u8, c.name),
+            .type_id = c.type_id,
+            .value = if (c.value == .string) .{ .string = try allocator.dupe(u8, c.value.string) } else c.value,
+        };
+    }
+
+    const raw_imps = analyzed.bindings.functions;
+    const function_imports = try allocator.alloc(Binding, raw_imps.len);
+
+    for (raw_imps, function_imports) |imp, *slot| {
+        slot.* = imp;
+        slot.name = try allocator.dupe(u8, imp.name);
+
+        if (imp.namespace) |ns| slot.namespace = try allocator.dupe(u8, ns);
+    }
+
+    const raw_gens = analyzed.bindings.generator_imports;
+    const generator_imports = try allocator.alloc(frontend.project.GeneratorImport, raw_gens.len);
+
+    for (raw_gens, generator_imports) |g, *slot| {
+        slot.* = .{ .name = try allocator.dupe(u8, g.name), .module_idx = g.module_idx };
+    }
+
+    state.finished.generator_modules[analyzed.index] = @intCast(state.generator_modules.items.len);
+
+    try state.generator_modules.append(allocator, .{
+        .path = state.graph.modules.items(.path)[analyzed.index],
+        .bytes = analyzed.source,
+        .parsed = .{ .result = analyzed.parsed, .digest = @splat(0) },
+        .input_type = program.input_type,
+        .element_type = program.output_type,
+        .aliases = aliases,
+        .constants = constants,
+        .function_imports = function_imports,
+        .privates = privs,
+        .generator_imports = generator_imports,
+    });
 }
 
 pub fn diagnostic(state: *State, source: []const u8, issue: zx.Diagnostic) State.Error {
@@ -144,7 +236,7 @@ pub fn diagnostic(state: *State, source: []const u8, issue: zx.Diagnostic) State
     return state.reject(.{ .offset = issue.span.start, .line = location.line, .column = location.column }, @tagName(issue.code), issue.message);
 }
 
-const Imports = struct { functions: []const Binding, published: []const Binding };
+const Imports = struct { functions: []const Binding, published: []const Binding, generator_imports: []const frontend.project.GeneratorImport = &.{} };
 
 fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
@@ -160,6 +252,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     };
 
     const imports = zx.columns.slice(@FieldType(Declarations, "imports"), output.imports);
+    const names_slice = zx.columns.slice(@FieldType(Declarations, "names"), output.import_names);
+    const originals_slice = zx.columns.slice(@FieldType(Declarations, "originals"), output.import_sources);
     const edges = state.graph.modules.items(.dependencies)[index];
 
     if (edges.len == 0 and imports.len == 0) return .{ .functions = sig.function_imports, .published = sig.reexport_functions };
@@ -167,6 +261,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     defer _ = state.import_scratch.reset(.{ .retain_with_limit = 256 << 10 });
     const temp = state.import_scratch.allocator();
     var entries: std.ArrayList(EntryPtr) = .empty;
+    var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
 
     if (edges.len == imports.len) {
         const Slot = struct {
@@ -181,6 +276,37 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
         for (edges, imports, slots, 0..) |edge, declaration, *slot, row| {
             if (declaration.kind == .TypeOnly or edge.target == .native) continue;
+
+            if (edge.target == .source) {
+                if (state.finished.generatorModule(edge.target.source)) |gen_idx| {
+                    const first: usize = @intCast(declaration.first);
+                    const count: usize = @intCast(declaration.count);
+                    var reexports_default = false;
+
+                    for (originals_slice[first..][0..count]) |sp| {
+                        if (std.mem.eql(u8, source[sp.start..sp.end], "default")) {
+                            reexports_default = true;
+
+                            break;
+                        }
+                    }
+
+                    if (declaration.exported and (declaration.kind == .Function or reexports_default)) {
+                        return state.fail(edge.locate(source_text), "re-exporting a generator function is not supported");
+                    }
+
+                    if (declaration.kind == .Function) {
+                        if (declaration.wildcard) return state.fail(edge.locate(source_text), "namespace import of a generator module is not supported");
+                        if (declaration.count != 1) return state.fail(edge.locate(source_text), "default generator import requires one binding");
+
+                        const tok = names_slice[first];
+
+                        try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, source[tok.start..tok.end]), .module_idx = gen_idx });
+
+                        continue;
+                    }
+                }
+            }
 
             const function, const types, const constants, const members = switch (edge.target) {
                 .source => |src| body: {
@@ -215,8 +341,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
     const decls_val: Declarations = .{
         .source = source, .imports = imports,
-        .names = zx.columns.slice(@FieldType(Declarations, "names"), output.import_names),
-        .originals = zx.columns.slice(@FieldType(Declarations, "originals"), output.import_sources),
+        .names = names_slice,
+        .originals = originals_slice,
     };
 
     const outcome = rule.executeCanonical(temp, .{
@@ -236,7 +362,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         return state.fail(loc, message);
     }
 
-    return .{ .functions = try retainBindings(allocator, sig.function_imports, outcome.functions), .published = try retainBindings(allocator, sig.reexport_functions, outcome.published) };
+    return .{ .functions = try retainBindings(allocator, sig.function_imports, outcome.functions), .published = try retainBindings(allocator, sig.reexport_functions, outcome.published), .generator_imports = try gen_imports.toOwnedSlice(allocator) };
 }
 
 fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) std.mem.Allocator.Error![]const Binding {

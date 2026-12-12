@@ -24,6 +24,7 @@ native_modules: ir.NativeModuleStorage = .{},
 initializers: std.ArrayList(frontend.project.compiled.StoreInitializer) = .empty,
 libraries: frontend.project.compiled.imports.Cache = .empty,
 finished: Finished,
+generator_modules: std.ArrayList(frontend.project.GeneratorModule) = .empty,
 signature_indices: []const i64,
 owner: usize = 0,
 issue: ?target.Diagnostic = null,
@@ -280,10 +281,11 @@ pub const Finished = struct {
     const Rows = @This();
     const Surface = Source.Surface;
     pub const Destination = struct { value: Source.Output, present: ?*bool = null };
-    const Row = struct { surface: Surface, function: ?u32, present: bool };
+    const Row = struct { surface: Surface, function: ?u32, generator_module: ?u32, present: bool };
 
     surfaces: []Surface = &.{},
     functions: []?u32 = &.{},
+    generator_modules: []?u32 = &.{},
     present: []bool = &.{},
     pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Rows {
         var storage: std.MultiArrayList(Row) = .empty;
@@ -294,10 +296,12 @@ pub const Finished = struct {
 
         const slice = storage.slice();
         const present = slice.items(.present);
+        const generator_modules = slice.items(.generator_module);
 
         @memset(present, false);
+        @memset(generator_modules, null);
 
-        return .{ .surfaces = slice.items(.surface), .functions = slice.items(.function), .present = present };
+        return .{ .surfaces = slice.items(.surface), .functions = slice.items(.function), .generator_modules = generator_modules, .present = present };
     }
 
     pub fn get(self: Rows, index: usize) ?*const Surface {
@@ -310,6 +314,10 @@ pub const Finished = struct {
     }
     pub fn function(self: Rows, index: usize) ?ir.FunctionId {
         return if (self.functions[index]) |id| @fromBackingInt(id) else null;
+    }
+
+    pub fn generatorModule(self: Rows, index: usize) ?u32 {
+        return self.generator_modules[index];
     }
 
     pub fn destination(self: Rows, index: usize) Destination {

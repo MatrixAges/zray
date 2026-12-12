@@ -135,6 +135,7 @@ pub const Unit = struct {
     signature_reexports: []const FunctionImport = &.{},
     signature_constant_imports: []const ir.Constant = &.{},
     function: ?ir.FunctionId = null,
+    is_generator: bool = false,
     generator_module: ?u32 = null,
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
@@ -286,6 +287,7 @@ pub const Project = struct {
             self.type_index = types.construction_index;
         }
 
+        unit.is_generator = input.output.generator;
         unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
 
         {
@@ -302,7 +304,7 @@ pub const Project = struct {
         if (phase == .signature) {
             const signature = &unit.signature.?;
 
-            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members };
+            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members, .generator_module = if (unit.is_generator) 0 else null };
         }
 
         return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module };

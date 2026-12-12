@@ -7,4 +7,6 @@ pub const Input = struct {
     functions: zx.ir.FunctionTable,
     verified_functions: zx.ir.FunctionTable = .{},
     store_initializers: []const @import("compiled.zig").StoreInitializer = &.{},
+    generator_modules: []const @import("project.zig").GeneratorModule = &.{},
+    generator_imports: []const @import("project.zig").GeneratorImport = &.{},
 };

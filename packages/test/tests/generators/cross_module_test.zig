@@ -1,5 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const rx = @import("rx");
+const rx_analysis = @import("rx_analysis");
 
 fn compileProjectSources(allocator: std.mem.Allocator, sources: []const compiler.project.Source, entry: []const u8) ![:0]u8 {
     var result = try compiler.analyzeProject(
@@ -604,5 +606,298 @@ test "generator G1b-2: negative diagnostics across modules" {
         },
         "main.zx",
         "element",
+    );
+}
+
+fn compileRxProject(
+    allocator: std.mem.Allocator,
+    rx_src: []const u8,
+    sources: []const compiler.project.Source,
+) ![:0]u8 {
+    var parsed = try rx.parseXml(allocator, rx_src);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = sources,
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic: {s}: {s}\n", .{
+            inferred.value.diagnostic.path,
+            inferred.value.diagnostic.message,
+        });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const contract = inferred.value.contract;
+
+    if (try compiler.validateIr(allocator, contract.program)) |issue| {
+        defer issue.deinit();
+        std.debug.print("invalid rx IR: {s}\n", .{issue.message});
+
+        return error.TestInvalidRxIr;
+    }
+
+    var exported: std.ArrayList(compiler.ir.FunctionId) = .empty;
+
+    defer exported.deinit(allocator);
+
+    if (contract.entry_function) |entry_id| try exported.append(allocator, entry_id);
+
+    for (contract.public_functions) |item| {
+        if (item.id) |fn_id| try exported.append(allocator, fn_id);
+    }
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(
+        allocator,
+        allocator,
+        contract.program,
+        exported.items,
+    );
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    if (conflicts.len != 0) {
+        std.debug.print("unexpected rx ownership conflicts ({d}):\n", .{conflicts.len});
+
+        for (conflicts) |c| {
+            std.debug.print("  kind={s} reason={s} target={s}\n", .{ @tagName(c.kind), @tagName(c.reason), c.target_name });
+        }
+
+        return error.TestUnexpectedOwnershipConflict;
+    }
+
+    const code = try compiler.zig.emit(allocator, contract.program);
+    const zcode = try allocator.allocSentinel(u8, code.len, 0);
+
+    @memcpy(zcode, code);
+    allocator.free(code);
+
+    var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+    defer ast.deinit(allocator);
+
+    if (ast.errors.len != 0) {
+        std.debug.print("emitted invalid rx zig:\n{s}\n", .{zcode});
+
+        return error.TestInvalidEmittedZig;
+    }
+
+    return zcode;
+}
+
+fn expectRxProjectError(
+    allocator: std.mem.Allocator,
+    rx_src: []const u8,
+    sources: []const compiler.project.Source,
+    expected_substr: []const u8,
+) !void {
+    var parsed = try rx.parseXml(allocator, rx_src);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = sources,
+    });
+
+    defer inferred.deinit();
+
+    switch (inferred.value) {
+        .contract => {
+            std.debug.print("expected RX error containing '{s}', but inferred cleanly\n", .{expected_substr});
+
+            return error.TestExpectedRxError;
+        },
+        .diagnostic => |issue| {
+            if (std.mem.indexOf(u8, issue.message, expected_substr) == null) {
+                std.debug.print(
+                    "expected RX error containing '{s}', got ({s}): {s}\n",
+                    .{ expected_substr, issue.code, issue.message },
+                );
+
+                return error.TestUnexpectedDiagnosticMessage;
+            }
+        },
+    }
+}
+
+test "generator G1b-3: RX mixed project calls ZX consumer of cross-module Seq<T> generators with zero allocs" {
+    const allocator = std.testing.allocator;
+
+    const mid_src =
+        \\export enum Mode {
+        \\    Even,
+        \\    Shifted
+        \\}
+        \\
+        \\export type Result = {
+        \\    total: u64,
+        \\    tag: Mode
+        \\}
+        \\
+        \\export type Input = {
+        \\    limit: u64,
+        \\    mode: Mode
+        \\}
+        \\
+        \\export const base: u64 = 100
+        \\
+        \\export default function (in: Input): Seq<u64> {
+        \\    loop({
+        \\        i: 0
+        \\    }, {
+        \\        while: st => st.i < in.limit,
+        \\        next: st => {
+        \\            const v = match in.mode {
+        \\                Mode.Even => st.i * 2,
+        \\                _ => st.i + base
+        \\            }
+        \\
+        \\            yield v
+        \\            st.i += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    const evens_src =
+        \\import { Mode, base } from "./mid"
+        \\import mid from "./mid"
+        \\
+        \\export type Input = {
+        \\    limit: u64,
+        \\    mode: Mode
+        \\}
+        \\
+        \\export default function (in: Input): Seq<u64> {
+        \\    yield base
+        \\
+        \\    yield ...inner(in.limit, in.mode)
+        \\}
+        \\
+        \\function helper(v: u64): u64 {
+        \\    return v + 1
+        \\}
+        \\
+        \\function inner(limit: u64, mode: Mode): Seq<u64> {
+        \\    yield helper(base)
+        \\
+        \\    yield ...mid({
+        \\        limit,
+        \\        mode
+        \\    })
+        \\}
+    ;
+
+    const sum_src =
+        \\import evens from "./evens"
+        \\import { Mode } from "./mid"
+        \\
+        \\import type { Result } from "./mid"
+        \\
+        \\export type Input = {
+        \\    limit: u64,
+        \\    mode: Mode
+        \\}
+        \\
+        \\export type Output = Result
+        \\
+        \\export default function (in: Input): Output {
+        \\    const total = evens({
+        \\        limit: in.limit,
+        \\        mode: in.mode
+        \\    }).reduce((a, b) => a + b, 0)
+        \\
+        \\    return {
+        \\        total,
+        \\        tag: in.mode
+        \\    }
+        \\}
+    ;
+
+    const rx_src =
+        \\<Module>
+        \\    <Type from="./mid" as="Mid" />
+        \\
+        \\    <Args in={u64} out={Mid.Result} />
+        \\
+        \\    <Call
+        \\        fn="sum"
+        \\        in={{
+        \\            limit: $in,
+        \\            mode: Mid.Mode.Even
+        \\        }}
+        \\    />
+        \\
+        \\    <Return value={$ctx.sum} />
+        \\</Module>
+    ;
+
+    const code = try compileRxProject(
+        allocator,
+        rx_src,
+        &.{
+            .{ .path = "mid.zx", .source = mid_src },
+            .{ .path = "evens.zx", .source = evens_src },
+            .{ .path = "sum.zx", .source = sum_src },
+        },
+    );
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "rx mixed cross-module generators" {
+        \\    var failing = std.testing.FailingAllocator.init(std.heap.page_allocator, .{ .fail_index = 0 });
+        \\    // evens(3, Even): base(100) + helper(base)(101) + mid(0, 2, 4) = 207
+        \\    const out = try gen.executeValue(failing.allocator(), 3);
+        \\    try std.testing.expectEqual(@as(u64, 207), out.total);
+        \\    try std.testing.expect(out.tag == .Even);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
+
+test "generator G1b-3: RX direct Call to exported generator module is rejected" {
+    const allocator = std.testing.allocator;
+
+    const evens_src =
+        \\export type Input = u64
+        \\
+        \\export default function (in: Input): Seq<u64> {
+        \\    yield in
+        \\}
+    ;
+
+    const rx_src =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="evens" in={$in} />
+        \\
+        \\    <Return value={$ctx.evens} />
+        \\</Module>
+    ;
+
+    try expectRxProjectError(
+        allocator,
+        rx_src,
+        &.{.{ .path = "evens.zx", .source = evens_src }},
+        "executable ZX module",
     );
 }

@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import findAlias from "@/zx/analysis/semantic/resolving/alias"
 import { ImportKind } from "@/zx/frontend/parser/imports/model"
+import findPosition from "@/zx/modules/binding/position"
 
 import identity from "../../imports/identity"
 import importName from "../../source/import_name"
@@ -79,30 +80,43 @@ export default function (in: Input): Output {
                             return: state => state.valid
                         })
 
-                        const callable =
-                            names.valid && names.item.kind != ImportKind.TypeOnly &&
-                            loop({
-                                bindings: names.input.bindings,
-                                name,
-                                index: 0,
-                                found: false
-                            }, {
-                                while: binding =>
-                                    !binding.found &&
-                                    binding.index < binding.bindings.count,
-                                next: binding => {
-                                    const imported = identity({
-                                        imports: binding.bindings,
-                                        index: binding.index
-                                    })
+                        const is_gen_import =
+                            findPosition({
+                                names: names.input.gen_import_names,
+                                name
+                            }).isNotNull
 
-                                    binding.found =
-                                        (imported.namespace ?? imported.name) ==
-                                        binding.name
-                                    binding.index += 1
-                                },
-                                return: state => state.found
-                            })
+                        const check_callable =
+                            names.valid && names.item.kind != ImportKind.TypeOnly
+
+                        const callable =
+                            check_callable &&
+                            match is_gen_import {
+                                true => true,
+                                _ =>
+                                    loop({
+                                        bindings: names.input.bindings,
+                                        name,
+                                        index: 0,
+                                        found: false
+                                    }, {
+                                        while: binding =>
+                                            !binding.found &&
+                                            binding.index < binding.bindings.count,
+                                        next: binding => {
+                                            const imported = identity({
+                                                imports: binding.bindings,
+                                                index: binding.index
+                                            })
+
+                                            binding.found =
+                                                (imported.namespace ?? imported.name) ==
+                                                binding.name
+                                            binding.index += 1
+                                        },
+                                        return: state => state.found
+                                    })
+                            }
 
                         if (
                             names.valid && names.item.kind == ImportKind.Function

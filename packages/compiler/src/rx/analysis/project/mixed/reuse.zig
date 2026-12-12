@@ -50,6 +50,16 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
     self.aligned = try self.boundaries[0].start(state, previous, &owner.shape);
 
     if (self.aligned) {
+        for (previous.?.finished.generator_modules) |gm| {
+            if (gm != null) {
+                self.aligned = false;
+
+                break;
+            }
+        }
+    }
+
+    if (self.aligned) {
         prefix.init(state, &derived, previous.?, self.digests, self.redone);
 
         self.prefix = prefix;

@@ -34,6 +34,7 @@ pub const ResolvedResult = struct {
     function_suffix: ?*const zx.ir.FunctionTable = null,
     /// Rows added after the borrowed project prefix. References keep their analysis IDs.
     type_suffix: ?zx.ir.TypeTable = null,
+    generator_constants: []const zx.ir.Constant = &.{},
 };
 
 pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_name: ?[]const u8 = null, type_id: ?zx.ir.TypeId = null, readable: bool = true, writable: bool = true };
@@ -114,6 +115,8 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .aliases = if (resolved) |bindings| bindings.aliases else &.{},
         .origins = &origins,
         .origin = .{ .source = file_name },
+        .generator_modules = if (resolved) |bindings| bindings.generator_modules else &.{},
+        .generator_imports = if (resolved) |bindings| bindings.generator_imports else &.{},
     };
 
     const initializers = if (resolved) |bindings| bindings.store_initializers else &.{};
@@ -136,5 +139,6 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .entry_function = analyzed.entry,
         .function_suffix = analyzed.suffix,
         .type_suffix = if (scratch != null) copied_types.view() else null,
+        .generator_constants = analyzed.generator_constants,
     };
 }
