@@ -70,6 +70,8 @@ pub const Options = struct {
     entry: []const u8,
     root_dir: []const u8 = ".",
     scratch_allocator: ?std.mem.Allocator = null,
+    app_state_resolver: ?*const fn (ctx: *anyopaque, project: *Project, path: []const u8) zx.Error!?Imported = null,
+    app_state_ctx: ?*anyopaque = null,
     context: Analysis.Context = .{},
     pub fn aliasRoot(self: Options, from: []const u8, fallback: []const u8) []const u8 {
         var best: ?[]const u8 = null;
@@ -87,7 +89,7 @@ pub const Options = struct {
         try writer.beginObject();
 
         inline for (@typeInfo(Options).@"struct".field_names) |name| {
-            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator")) {
+            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator") and !std.mem.eql(u8, name, "app_state_resolver") and !std.mem.eql(u8, name, "app_state_ctx")) {
                 try writer.objectField(name);
                 try writer.write(@field(self, name));
             }
@@ -231,6 +233,9 @@ pub const Project = struct {
         self.cache_records.deinit(allocator);
         self.binding_scratch.deinit();
         self.sig_arena.deinit();
+    }
+    pub fn loadSignatureDependency(self: *Project, index: usize) zx.Error!void {
+        return Loading.Walk.run(self, index, .signature);
     }
     pub fn pushFrame(self: *Project, index: usize) zx.Error!void {
         const unit = &self.units[index];

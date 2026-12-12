@@ -38,7 +38,26 @@ export default function (in: Input): Output {
         _ => in.windows_basename ?? path.basename(spelling)
     }
 
-    const dot = bytes.lastIndexOfScalar(basename.bytes, ascii_dot).orZero
+    const state_suffix = ".state"
+
+    const is_state_stem = !rx &&
+        basename.length > state_suffix.length &&
+        bytes.startsWithText(
+            basename.bytes,
+            basename.length - state_suffix.length,
+            state_suffix
+        )
+
+    const check_name = match {
+        is_state_stem => encoding.sliceBytes(
+            basename,
+            0,
+            basename.length - state_suffix.length
+        ),
+        _ => basename
+    }
+
+    const dot = bytes.lastIndexOfScalar(check_name.bytes, ascii_dot).orZero
 
     const extension = match {
         rx => path.extname(spelling).isNotEmpty,

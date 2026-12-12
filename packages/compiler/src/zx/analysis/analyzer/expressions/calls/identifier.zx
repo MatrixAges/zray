@@ -132,6 +132,14 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.state.local.allow_store && in.name.text == "__zx_draft") {
+        return {
+            state: capture.state,
+            route: Route.Draft,
+            index: 0
+        }
+    }
+
     if (hasGenerator(in.generators, in.name.text)) {
         return {
             state: {

@@ -4,6 +4,7 @@ import target from "./calls/target"
 import unionPayload from "./calls/union_resume"
 import coercion from "./coercion"
 import conditional from "./conditional"
+import draft from "./draft/resume"
 import isGenAction from "./generator/is_action"
 import genResume from "./generator/resume"
 import imported from "./imported/resume"
@@ -61,17 +62,11 @@ export default function (in: Input): Output {
     }
 
     if (isGenAction(action)) {
-        return genResume({
-            work,
-            action
-        })
+        return genResume({ work, action })
     }
 
     if (action == Action.PipelineInput || action == Action.PipelineStage) {
-        return pipeline({
-            work,
-            action
-        })
+        return pipeline({ work, action })
     }
 
     if (action == Action.AsyncBody) {
@@ -87,10 +82,7 @@ export default function (in: Input): Output {
     }
 
     if (action == Action.BinaryLeft || action == Action.BinaryRight) {
-        return binary({
-            work,
-            action
-        })
+        return binary({ work, action })
     }
 
     const condition = match action {
@@ -101,10 +93,7 @@ export default function (in: Input): Output {
     }
 
     if (condition) {
-        return conditional({
-            work,
-            action
-        })
+        return conditional({ work, action })
     }
 
     const condition_2 = match action {
@@ -118,10 +107,7 @@ export default function (in: Input): Output {
     }
 
     if (condition_2) {
-        return matching({
-            work,
-            action
-        })
+        return matching({ work, action })
     }
 
     if (action == Action.Object) {
@@ -153,10 +139,7 @@ export default function (in: Input): Output {
     }
 
     if (action == Action.TransformSecond || action == Action.TransformBody) {
-        return transform({
-            work,
-            action
-        })
+        return transform({ work, action })
     }
 
     const condition_3 = match action {
@@ -168,10 +151,11 @@ export default function (in: Input): Output {
     }
 
     if (condition_3) {
-        return iteration({
-            work,
-            action
-        })
+        return iteration({ work, action })
+    }
+
+    if (action == Action.DraftInit || action == Action.DraftFinish) {
+        return draft({ work, action })
     }
 
     if (action == Action.Walk) {
@@ -186,17 +170,11 @@ export default function (in: Input): Output {
     }
 
     if (condition_4) {
-        return binding({
-            work,
-            action
-        })
+        return binding({ work, action })
     }
 
     if (action == Action.StateTarget || action == Action.StateValue) {
-        return update({
-            work,
-            action
-        })
+        return update({ work, action })
     }
 
     const condition_5 = match action {
@@ -207,10 +185,7 @@ export default function (in: Input): Output {
     }
 
     if (condition_5) {
-        return branch({
-            work,
-            action
-        })
+        return branch({ work, action })
     }
 
     const condition_6 = match action {
@@ -223,17 +198,11 @@ export default function (in: Input): Output {
     }
 
     if (condition_6) {
-        return selection({
-            work,
-            action
-        })
+        return selection({ work, action })
     }
 
     return match {
         action == Action.Sequence => sequence(work),
-        _ => projection({
-            work,
-            action
-        })
+        _ => projection({ work, action })
     }
 }

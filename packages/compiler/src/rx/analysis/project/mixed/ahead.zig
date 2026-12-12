@@ -128,9 +128,14 @@ const Work = struct {
             switch (work.results[position]) {
                 .zx => |*item| {
                     defer zx_scratch.reset(128 << 10);
+
                     defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
-                    item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
+                    if (item.prepared.bindings.state_imports.len != 0 or item.prepared.bindings.use_state_names.len != 0) {
+                        item.outcome = null;
+                    } else {
+                        item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
+                    }
                 },
                 .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
             }

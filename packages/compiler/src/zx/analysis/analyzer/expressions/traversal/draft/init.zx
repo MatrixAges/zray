@@ -1,0 +1,115 @@
+import appendBinding from "@/zx/analysis/analyzer/bindings/append"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+import mark from "@/zx/ir/canonical/refinement/facts/mark"
+
+import { Action, Phase } from "../model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.drafts.length - 1
+    const frame = in.frames.drafts[position]
+    const init_value = in.value
+    const init_type = in.state.local.expressions.types[init_value]
+    const active_mark = in.state.local.active.length
+    const prev_draft = in.state.local.draft_symbol
+    const facts_mark = mark(in.state.local.refinement.facts)
+    const call_span = in.source.tree.nodes[frame.node].span
+    const is_block = in.source.tree.nodes[frame.body_node].kind == ExprKind.StateBlock
+
+    if (init_type.isZero) {
+        return {
+            ...in,
+            frames.drafts: copy(in.frames.drafts).pop().value,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "__zx_draft requires a non-void initial value",
+                start: call_span.start,
+                end: call_span.end
+            }
+        }
+    }
+
+    const bound = bindParameter({
+        state: copy(in.state),
+        name: frame.param_name,
+        type_id: init_type,
+        scope_start: active_mark,
+        is_block,
+        prev_draft
+    })
+
+    if (bound.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            frames.drafts: copy(in.frames.drafts).pop().value,
+            state: bound.state
+        }
+    }
+
+    const updated_frame = {
+        ...frame,
+        init_value,
+        prev_draft,
+        active_mark,
+        facts_mark,
+        symbol: bound.symbol
+    }
+
+    return {
+        ...in,
+        state: bound.state,
+        node: frame.body_node,
+        expected: is_block ? null : init_type,
+        phase: is_block ? Phase.StateBlock : Phase.Evaluate,
+        frames.drafts: copy(in.frames.drafts).with(position, updated_frame),
+        frames.actions: copy(in.frames.actions).push(Action.DraftFinish).value
+    }
+}
+
+function bindParameter(arg: {
+    state: Prepared,
+    name: Name,
+    type_id: u32,
+    scope_start: u64,
+    is_block: bool,
+    prev_draft?: u32
+}): {
+    state: Prepared,
+    symbol: u32
+} {
+    const bound = appendBinding({
+        local: arg.state.local,
+        name: arg.name,
+        type_id: arg.type_id,
+        scope_start: arg.scope_start
+    })
+
+    if (bound.diagnostic.message.isNotEmpty) {
+        return {
+            state: {
+                ...arg.state,
+                local: bound.local,
+                diagnostic: bound.diagnostic
+            },
+            symbol: 0
+        }
+    }
+
+    return {
+        state: {
+            ...arg.state,
+            local: {
+                ...bound.local,
+                draft_symbol: arg.is_block ? bound.id : arg.prev_draft
+            }
+        },
+        symbol: bound.id
+    }
+}

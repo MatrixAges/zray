@@ -1,5 +1,6 @@
 import type { CollectionKind } from "core/expression_table/kinds"
 import type { Complete } from "core/function_table/complete"
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Mark } from "@/zx/ir/canonical/refinement/facts/model"
 import type { Frame } from "../../collections/model"
@@ -36,6 +37,17 @@ export { Phase, Action } from "./phase"
 export type Coercion = {
     expected: u32,
     span: Span
+}
+
+export type DraftFrame = {
+    node: u64,
+    body_node: u64,
+    param_name: Name,
+    init_value: u32,
+    symbol: u32,
+    prev_draft?: u32,
+    active_mark: u64,
+    facts_mark: Mark
 }
 
 export type Index = {
@@ -139,6 +151,7 @@ export type Frames = {
     templates: Template[]
     transforms: Frame[]
     iterations: IterationFrame[]
+    drafts: DraftFrame[]
     generators: GeneratorFrame[]
     yields: YieldWork[]
     yield_alls: YieldAllFrame[]

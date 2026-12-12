@@ -1,0 +1,73 @@
+import { NameKind } from "@/zx/analysis/analyzer/source/model"
+import readName from "@/zx/analysis/analyzer/source/name"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+import mark from "@/zx/ir/canonical/refinement/facts/mark"
+
+import items from "../../items"
+import { Action, Phase } from "../model"
+
+import type { DraftFrame, Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    if (node.count != 2) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "__zx_draft expects initial value and callback",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const args = items({
+        extra_data: in.source.tree.extra_data,
+        head: node.head,
+        count: node.count
+    })
+
+    const lambda = in.source.tree.nodes[args[1]]
+
+    if (lambda.kind != ExprKind.Lambda || lambda.count != 1) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "__zx_draft updater must be a single-parameter lambda",
+                start: lambda.span.start,
+                end: lambda.span.end
+            }
+        }
+    }
+
+    const frame: DraftFrame = {
+        node: in.node,
+        body_node: lambda.first,
+        param_name: readName({
+            source: in.source,
+            kind: NameKind.Parameter,
+            index: in.source.tree.extra_data[lambda.head]
+        }),
+        init_value: 0,
+        symbol: 0,
+        prev_draft: in.state.local.draft_symbol,
+        active_mark: in.state.local.active.length,
+        facts_mark: mark(in.state.local.refinement.facts)
+    }
+
+    return {
+        ...in,
+        node: args[0],
+        expected: null,
+        phase: Phase.Evaluate,
+        frames.drafts: in.frames.drafts.push(frame).value,
+        frames.actions: in.frames.actions.push(Action.DraftInit).value
+    }
+}

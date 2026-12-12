@@ -19,7 +19,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
     const dependencies = derived.dependencies;
     const loaded = derived.loaded;
 
-    var state = State.init(allocator, backing, dependencies, derived.signatures, derived.signature_indices, derived.types, loaded.project) catch |err| {
+    var state = State.init(allocator, backing, dependencies, derived.signatures, derived.signature_indices, derived.types, loaded.project, derived.definitions) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
 
         return .{ .diagnostic = .{ .path = dependencies.modules.items(.path)[dependencies.entry], .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "contract", .message = "source signatures cannot initialize the shared compilation context" } };

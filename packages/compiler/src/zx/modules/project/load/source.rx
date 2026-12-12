@@ -30,6 +30,24 @@
         />
     </If>
 
+    <Call fn="is_state" in={$in.path} />
+
+    <If on={$ctx.is_state}>
+        <If on={$in.signature}>
+            <Return
+                value={{
+                    action: Load.SourceAction.DeferSignature
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                action: Load.SourceAction.Missing
+            }}
+        />
+    </If>
+
     <Call fn="lookup" in={$in} />
 
     <If on={$ctx.lookup.isNotNull}>

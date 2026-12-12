@@ -1,5 +1,6 @@
 import dispatch from "../../calls/dispatch"
 import { Route } from "../../calls/model"
+import draftEnter from "../draft/enter"
 import generatorDetect from "../generator/detect"
 import imported from "../imported/enter"
 import iteration from "../iteration/enter"
@@ -83,6 +84,7 @@ export default function (in: Input): Output {
             index: result.index
         }),
         Route.Loop => iteration(work),
+        Route.Draft => draftEnter(work),
         Route.Walk => walkEnter(work),
         _ => parallel(work)
     }

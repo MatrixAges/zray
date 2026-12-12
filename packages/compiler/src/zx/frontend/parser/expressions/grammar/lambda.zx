@@ -6,7 +6,8 @@ import fail from "../state/fail"
 import { Phase } from "../state/model"
 import takeFrame from "../state/take_frame"
 
-import type { ExprState, ExprControl, Parameter } from "../state/model"
+import type { Token } from "@/zx/frontend/lexer/token_model"
+import type { ExprControl, ExprState, Parameter } from "../state/model"
 
 export type Input = ExprState
 
@@ -23,22 +24,28 @@ export default function (in: Input): Output {
 
         const next_index = in.control.index + 1
 
-        const declarations = match {
-            has_body && next_index < tokens.length =>
-                tokens[next_index].word == Keyword.Const ||
-                tokens[next_index].word == Keyword.Return ||
-                tokens[next_index].word == Keyword.Yield,
-            _ => false
-        }
+        const declarations = has_body && startsStateBlock(tokens, next_index)
 
-        const updating = in.frames[in.frames.length - 1].flag
+        const taken = takeFrame(in)
+        const updating = taken.frame.flag
 
         const block =
-            in.control.token.symbol == Symbol.OpenBrace && (updating || declarations)
+            has_body && (updating || declarations)
+
+        const frames = taken.state.frames.push({
+            ...taken.frame,
+            flag: block
+        }).value
 
         return {
-            ...in,
-            control.phase: block ? Phase.StateBlock : Phase.BeginBinary
+            prepared: taken.state.prepared,
+            tree: taken.state.tree,
+            types: taken.state.types,
+            frames,
+            control: {
+                ...taken.state.control,
+                phase: block ? Phase.StateBlock : Phase.BeginBinary
+            }
         }
     }
 
@@ -141,4 +148,46 @@ export default function (in: Input): Output {
         },
         phase: Phase.LambdaSeparator
     })
+}
+
+function startsStateBlock(tokens: Token[], next_index: u64): bool {
+    if (next_index >= tokens.length) {
+        return false
+    }
+
+    const kw = match tokens[next_index].word {
+        Keyword.Const => true,
+        Keyword.Return => true,
+        Keyword.Yield => true,
+        Keyword.If => true,
+        Keyword.Switch => true,
+        _ => false
+    }
+
+    if (kw) {
+        return true
+    }
+
+    const after_next = next_index + 1
+
+    if (tokens[next_index].kind != Kind.Identifier || after_next >= tokens.length) {
+        return false
+    }
+
+    return blockIdentFollower(tokens[after_next].symbol)
+}
+
+function blockIdentFollower(sym: Symbol): bool {
+    return match sym {
+        Symbol.Dot => true,
+        Symbol.OpenBracket => true,
+        Symbol.OpenParen => true,
+        Symbol.Assign => true,
+        Symbol.Plus => true,
+        Symbol.Minus => true,
+        Symbol.Star => true,
+        Symbol.Slash => true,
+        Symbol.Percent => true,
+        _ => false
+    }
 }

@@ -77,6 +77,7 @@ pub fn loadSignaturesWithStates(
             .nominal_types = data.context.nominal_types,
             .native_modules = data.context.native_modules,
             .aliases = aliases,
+            .shared = true,
         });
 
         if (result == .diagnostic) return .{ .diagnostic = result.diagnostic };

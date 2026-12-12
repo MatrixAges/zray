@@ -47,6 +47,14 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     const prepared = try prepare(state, temporary, cache, sources, index, true);
 
+    if (prepared.bindings.state_imports.len != 0 or prepared.bindings.use_state_names.len != 0) {
+        if (setter != null) {
+            return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", "useState cannot be combined with legacy Store setter");
+        }
+
+        return @import("state_hooks.zig").compile(state, cache, index, prepared, destination);
+    }
+
     const stores: @FieldType(frontend.Context, "stores") = if (setter) |grant|
         try temporary.dupe(std.meta.Child(@FieldType(frontend.Context, "stores")), &.{.{ .handle = "$store", .path = grant.name, .type_id = grant.type_id, .readable = false }})
 
@@ -236,7 +244,19 @@ pub fn diagnostic(state: *State, source: []const u8, issue: zx.Diagnostic) State
     return state.reject(.{ .offset = issue.span.start, .line = location.line, .column = location.column }, @tagName(issue.code), issue.message);
 }
 
-const Imports = struct { functions: []const Binding, published: []const Binding, generator_imports: []const frontend.project.GeneratorImport = &.{} };
+pub const StateImport = struct {
+    local_name: []const u8,
+    slice: *const @import("../../app_state.zig").Slice,
+    location: rx.ast.Location,
+};
+
+const Imports = struct {
+    functions: []const Binding,
+    published: []const Binding,
+    generator_imports: []const frontend.project.GeneratorImport = &.{},
+    state_imports: []const StateImport = &.{},
+    use_state_names: []const []const u8 = &.{},
+};
 
 fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
@@ -262,6 +282,14 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     const temp = state.import_scratch.allocator();
     var entries: std.ArrayList(EntryPtr) = .empty;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
+    var state_imports: std.ArrayList(StateImport) = .empty;
+    var use_state_names: std.ArrayList([]const u8) = .empty;
+
+    for (sig.function_imports) |imp| {
+        if (imp.intrinsic == .useState) {
+            try use_state_names.append(allocator, try allocator.dupe(u8, imp.name));
+        }
+    }
 
     if (edges.len == imports.len) {
         const Slot = struct {
@@ -276,6 +304,64 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
         for (edges, imports, slots, 0..) |edge, declaration, *slot, row| {
             if (declaration.kind == .TypeOnly or edge.target == .native) continue;
+
+            if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
+                const def_idx = edge.target.source - state.graph.sources.rx_end;
+
+                if (def_idx >= state.definitions.len or state.definitions[def_idx].slices.len == 0) {
+                    return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
+                }
+
+                if (declaration.exported) {
+                    return state.fail(edge.locate(source_text), "re-exporting a state slice is not supported");
+                }
+
+                if (declaration.wildcard) {
+                    return state.fail(edge.locate(source_text), "namespace import of a state module is not supported");
+                }
+
+                const def = &state.definitions[def_idx];
+                const first: usize = @intCast(declaration.first);
+                const count: usize = @intCast(declaration.count);
+
+                if (declaration.kind == .Function) {
+                    if (!def.default_slice or count != 1) {
+                        return state.fail(edge.locate(source_text), "state module has no default createState export");
+                    }
+
+                    const tok = names_slice[first];
+
+                    try state_imports.append(allocator, .{
+                        .local_name = try allocator.dupe(u8, source[tok.start..tok.end]),
+                        .slice = &def.slices[0],
+                        .location = edge.locate(source_text),
+                    });
+                } else {
+                    for (0..count) |k| {
+                        const orig_tok = originals_slice[first + k];
+                        const name_tok = names_slice[first + k];
+                        const orig_name = source[orig_tok.start..orig_tok.end];
+
+                        const matched_slice = for (def.slices) |*s| {
+                            if (s.export_name) |en| {
+                                if (std.mem.eql(u8, en, orig_name)) break s;
+                            }
+                        } else null;
+
+                        if (matched_slice == null) {
+                            return state.fail(edge.locate(source_text), "unknown exported state slice");
+                        }
+
+                        try state_imports.append(allocator, .{
+                            .local_name = try allocator.dupe(u8, source[name_tok.start..name_tok.end]),
+                            .slice = matched_slice.?,
+                            .location = edge.locate(source_text),
+                        });
+                    }
+                }
+
+                continue;
+            }
 
             if (edge.target == .source) {
                 if (state.finished.generatorModule(edge.target.source)) |gen_idx| {
@@ -362,7 +448,13 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         return state.fail(loc, message);
     }
 
-    return .{ .functions = try retainBindings(allocator, sig.function_imports, outcome.functions), .published = try retainBindings(allocator, sig.reexport_functions, outcome.published), .generator_imports = try gen_imports.toOwnedSlice(allocator) };
+    return .{
+        .functions = try retainBindings(allocator, sig.function_imports, outcome.functions),
+        .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
+        .generator_imports = try gen_imports.toOwnedSlice(allocator),
+        .state_imports = try state_imports.toOwnedSlice(allocator),
+        .use_state_names = try use_state_names.toOwnedSlice(allocator),
+    };
 }
 
 fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) std.mem.Allocator.Error![]const Binding {
@@ -446,7 +538,32 @@ pub const Callees = struct {
             const kind = effect.kind;
 
             switch (kind) {
-                .Done => return allocator.dupe(zx.ir.FunctionId, std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids))),
+                .Done => {
+                    const bound_ids = std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids));
+
+                    for (0..calls.len) |call_row| {
+                        if (calls.items(.setter)[call_row] != null or calls.items(.dispatch)[call_row] != null) continue;
+
+                        const tk = calls.items(.target_kind)[call_row];
+
+                        if (tk != .Source and tk != .NamedSource) continue;
+                        if (calls.items(.target)[call_row] >= state.graph.sources.zx_count) continue;
+
+                        const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
+
+                        for (fn_stores.paths) |slice_identity| {
+                            const authorized = for (module.state_identities) |allowed| {
+                                if (std.mem.eql(u8, allowed, slice_identity)) break true;
+                            } else false;
+
+                            if (!authorized) {
+                                return state.reject(calls.items(.node)[call_row].location, "capability", "State slice used by callee is not declared by <State> in this module");
+                            }
+                        }
+                    }
+
+                    return allocator.dupe(zx.ir.FunctionId, bound_ids);
+                },
                 .ImportLibrary => {
                     const edge = state.graph.modules.items(.dependencies)[owner][@intCast(effect.target.?)];
                     const exported = try state.loadLibrary(edge.target.compiled, calls.items(.node)[row].location, "");

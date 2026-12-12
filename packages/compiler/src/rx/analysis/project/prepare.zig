@@ -51,6 +51,7 @@ pub const Module = struct {
     plan: Flow.Plan,
     type_imports: []const zx.ir.Export = &.{},
     value_imports: frontend.expressions.BindingColumns = .{},
+    state_identities: []const []const u8 = &.{},
 };
 
 pub const Loaded = struct { modules: []Module, local_calls: []const bool, project: frontend.project.Options };
@@ -240,6 +241,16 @@ const ModulePreparation = struct {
             const imports = try TypeImports.collect(loader.allocator, loader.allocator, self.modules[row], loader.references.edges, loader.signatures, loader.project.context.types.kinds, &loader.issue);
             plan.type_imports = imports.types;
             plan.value_imports = imports.values;
+
+            var state_ids: std.ArrayList([]const u8) = .empty;
+
+            for (loader.stores.names, loader.stores.paths) |name, path| {
+                if (std.mem.startsWith(u8, name, "$state.")) {
+                    try state_ids.append(loader.allocator, path);
+                }
+            }
+
+            plan.state_identities = state_ids.items;
 
             try loader.inputs.publish(self.modules.len, row, loader.arguments.items);
 

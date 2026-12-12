@@ -212,6 +212,34 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         var deferred: [1]Signature = undefined;
         const target = binding_out.target;
 
+        if (target.kind == .Deferred and std.mem.endsWith(u8, target.path.?, ".state.zx")) {
+            const resolver = project.options.app_state_resolver orelse {
+                return @errorCast(project.reporter.fail(.module, frame.itemSpan(), "State modules can only be imported inside an RX module context"));
+            };
+
+            const is_type_only = switch (frame.item) {
+                inline else => |item| item.kind == .type_only,
+            };
+
+            if (!is_type_only) {
+                if (binding_out.exported) {
+                    return @errorCast(project.reporter.fail(.module, frame.itemSpan(), "re-exporting a state slice is not supported"));
+                }
+
+                return outcome.descend;
+            }
+
+            const resolved_state = (try resolver(project.options.app_state_ctx.?, project, target.path.?)) orelse {
+                return @errorCast(project.reporter.fail(.module, frame.itemSpan(), "State module is missing from the registered source set"));
+            };
+
+            switch (frame.item) {
+                inline else => |item| try Binding.deliver(project, frame.active, item, resolved_state, .native, binding_out.signature, binding_out.exported),
+            }
+
+            return outcome.descend;
+        }
+
         const imported: owner.Imported = switch (target.kind) {
             .Source => owner.Project.importedSource(&project.units[@intCast(target.row.?)], walk.phase),
             .Deferred => blk: {

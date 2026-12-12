@@ -1,0 +1,80 @@
+import scope from "core/expression_table/append/scope"
+
+import borrow from "@/zx/analysis/analyzer/statements/scopes/borrow"
+import restore from "@/zx/ir/canonical/refinement/facts/restore"
+
+import { Phase } from "../model"
+
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { DraftFrame, Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.drafts.length - 1
+    const frame = in.frames.drafts[position]
+    const span = in.source.tree.nodes[frame.node].span
+    const popped = copy(in.frames.drafts).pop().value
+    const result_value = in.value
+
+    const finished = finishLocal({
+        local: copy(in.state.local),
+        frame,
+        result_value,
+        span
+    })
+
+    return {
+        ...in,
+        value: finished.value,
+        phase: Phase.Complete,
+        frames.drafts: popped,
+        state.local: finished.local
+    }
+}
+
+function finishLocal(arg: {
+    local: Local,
+    frame: DraftFrame,
+    result_value: u32,
+    span: Span
+}): {
+    local: Local,
+    value: u32
+} {
+    const result_type = arg.local.expressions.types[arg.result_value]
+    const init_kind = arg.local.expressions.kinds[arg.frame.init_value]
+    const sym_opt: u32? = arg.frame.symbol
+
+    const scoped = scope({
+        table: arg.local.expressions,
+        metadata: {
+            type_id: result_type,
+            span_start: arg.span.start,
+            span_end: arg.span.end
+        },
+        result: arg.result_value,
+        symbols: [sym_opt],
+        values: [arg.frame.init_value],
+        borrows: [borrow(init_kind)]
+    })
+
+    const facts = restore({
+        facts: arg.local.refinement.facts,
+        mark: arg.frame.facts_mark
+    })
+
+    return {
+        local: {
+            ...arg.local,
+            expressions: scoped.table,
+            draft_symbol: arg.frame.prev_draft,
+            active: copy(arg.local.active).slice(0, arg.frame.active_mark),
+            refinement.facts: facts
+        },
+        value: scoped.id
+    }
+}
