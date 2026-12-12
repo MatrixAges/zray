@@ -1,0 +1,78 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import validSpan from "../valid_span"
+
+import type { Input as Source } from "../model"
+
+export type Input = {
+    req: Source,
+    root: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, root } = in
+
+    const start_span = validSpan({
+        req,
+        row: root
+    })
+
+    if (start_span.isNull) {
+        return true
+    }
+
+    return loop({
+        idx: 0,
+        bad: false
+    }, {
+        while: state => !state.bad && state.idx < req.expr_kinds.length,
+        next: state => {
+            const idx = state.idx * 2
+            const s = req.expr_spans[idx]
+            const e = req.expr_spans[idx + 1]
+            const inside = s >= start_span.start && e <= start_span.end && s < e
+
+            if (inside) {
+                const k = req.expr_kinds[state.idx]
+
+                const disallowed_kind = match k {
+                    ExpressionKind.Iteration => true,
+                    ExpressionKind.Transform => true,
+                    ExpressionKind.Match => true,
+                    ExpressionKind.UnionMatch => true,
+                    ExpressionKind.Conditional => true,
+                    ExpressionKind.Task => true,
+                    ExpressionKind.AwaitTask => true,
+                    ExpressionKind.CancelTask => true,
+                    ExpressionKind.Parallel => true,
+                    ExpressionKind.StoreGet => true,
+                    ExpressionKind.Capture => true,
+                    ExpressionKind.Scope => true,
+                    _ => false
+                }
+
+                const bad_call =
+                    k == ExpressionKind.Call && callHasEffect(req, state.idx)
+
+                state.bad = disallowed_kind || bad_call
+            }
+
+            state.idx += 1
+        },
+        return: state => state.bad
+    })
+}
+
+function callHasEffect(req: Source, row: u64): bool {
+    const lhs: u64 = req.expr_lhs[row]
+
+    if (lhs >= req.expr_extra.length) {
+        return true
+    }
+
+    const callee: u64 = req.expr_extra[lhs]
+
+    return callee >= req.callee_has_effect.length || req.callee_has_effect[callee]
+}

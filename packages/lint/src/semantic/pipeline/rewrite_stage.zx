@@ -1,0 +1,146 @@
+import { decodeUtf8 } from "std:encoding"
+import {
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import type { Span } from "@/source/model"
+
+export type Input = {
+    source: u8[],
+    outer: Span,
+    inner?: Span,
+    indent?: u64,
+    first_prefix?: u64
+}
+
+export type Output = {
+    valid: bool,
+    indent: u64,
+    column: u64,
+    text: string
+}
+
+export default function (in: Input): Output {
+    const { source, outer, inner } = in
+
+    if (outer.start >= outer.end || outer.end > source.length) {
+        return {
+            valid: false,
+            indent: 0,
+            column: 0,
+            text: ""
+        }
+    }
+
+    if (!singleLine(source, outer.start, outer.end)) {
+        return {
+            valid: false,
+            indent: 0,
+            column: 0,
+            text: ""
+        }
+    }
+
+    const base_indent = in.indent ?? lineIndent(source, outer.start)
+    const column = lineColumn(source, outer.start)
+
+    if (inner.isNull) {
+        const text = sliceText(source, outer.start, outer.end)
+        const prefix = in.first_prefix ?? column
+
+        return {
+            valid: prefix + text.length <= 90,
+            indent: base_indent,
+            column,
+            text
+        }
+    }
+
+    if (inner.start < outer.start || inner.end > outer.end) {
+        return {
+            valid: false,
+            indent: base_indent,
+            column,
+            text: ""
+        }
+    }
+
+    if (inner.start > inner.end) {
+        return {
+            valid: false,
+            indent: base_indent,
+            column,
+            text: ""
+        }
+    }
+
+    const before = sliceText(source, outer.start, inner.start)
+    const after = sliceText(source, inner.end, outer.end)
+    const stage = `${before}_${after}`
+
+    return {
+        valid: base_indent + 7 + stage.length <= 90,
+        indent: base_indent,
+        column,
+        text: stage
+    }
+}
+
+function singleLine(source: u8[], start: u64, end: u64): bool {
+    return loop(start, {
+        while: pos =>
+            pos < end &&
+            source[pos] != ascii_line_feed &&
+            source[pos] != ascii_carriage_return,
+        next: pos => {
+            pos += 1
+        },
+        return: pos => pos == end
+    })
+}
+
+function lineStart(source: u8[], offset: u64): u64 {
+    return loop(offset, {
+        while: pos => pos.isNotZero && source[pos - 1] != ascii_line_feed,
+        next: pos => {
+            pos -= 1
+        },
+        return: pos => pos
+    })
+}
+
+function lineIndent(source: u8[], offset: u64): u64 {
+    const head = lineStart(source, offset)
+
+    return loop({
+        pos: head,
+        count: 0
+    }, {
+        while: state =>
+            state.pos < offset &&
+            (source[state.pos] == ascii_space || source[state.pos] == ascii_tab),
+        next: state => {
+            state.pos += 1
+            state.count += 1
+        },
+        return: state => state.count
+    })
+}
+
+function lineColumn(source: u8[], offset: u64): u64 {
+    return offset - lineStart(source, offset)
+}
+
+function sliceText(source: u8[], start: u64, end: u64): string {
+    if (start >= end || end > source.length) {
+        return ""
+    }
+
+    const [failure, text] = try decodeUtf8(borrowU8Range(source, start, end - start))
+
+    return failure.isNotNull ? "" : text
+}

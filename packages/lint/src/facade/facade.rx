@@ -125,6 +125,20 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintPipeline}>
+            <If on={$in.lint_pipeline.isNotNull}>
+                <Call fn="../semantic/pipeline/collect" in={$in.lint_pipeline} />
+
+                <Return
+                    value={{
+                        lint_pipeline: {
+                            items: $ctx.collect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.LintRedundantWiden}>
             <If on={$in.lint_redundant_widen.isNotNull}>
                 <Call

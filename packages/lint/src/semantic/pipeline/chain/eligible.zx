@@ -1,0 +1,62 @@
+import { type_id_bool } from "core/const"
+
+import validSpan from "../valid_span"
+
+import type { Input as Source } from "../model"
+
+export type Input = {
+    req: Source,
+    counts: u32[],
+    sym: u64,
+    val: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, counts, sym, val } = in
+
+    if (sym >= req.symbol_types.length || counts[sym] != 1) {
+        return false
+    }
+
+    if (req.symbol_types[sym] == type_id_bool || req.symbol_is_pipeline[sym]) {
+        return false
+    }
+
+    const val_span = validSpan({
+        req,
+        row: val
+    })
+
+    if (val_span.isNull) {
+        return false
+    }
+
+    const sym_end = req.symbol_span_end[sym]
+
+    if (sym_end >= val_span.start) {
+        return false
+    }
+
+    return loop({
+        pos: sym_end,
+        clean: true,
+        done: false
+    }, {
+        while: state => !state.done && state.pos < val_span.start,
+        next: state => {
+            const ch = req.source[state.pos]
+
+            if (ch == ':') {
+                state.clean = false
+                state.done = true
+            } else if (ch == '=') {
+                state.done = true
+            }
+
+            state.pos += 1
+        },
+        return: state => state.clean
+    })
+}

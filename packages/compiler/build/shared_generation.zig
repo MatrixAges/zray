@@ -88,7 +88,7 @@ fn auditOwnership(io: std.Io, program: zx.ir.Program, exports: anytype) !void {
     if (conflicts.len > 0) return error.OwnershipConflict;
 }
 
-const CensusKind = enum { widen, shortcuts };
+const CensusKind = enum { widen, shortcuts, pipeline };
 
 fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable, out_path: []const u8, kind: CensusKind) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -114,6 +114,7 @@ fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: z
         const items = switch (kind) {
             .widen => try lint.source.collectRedundantWidens(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
             .shortcuts => try lint.source.collectSemanticShortcuts(alloc, text, exprs, fns.control[idx], fns, native_modules, types),
+            .pipeline => try lint.source.collectPipelineHints(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
         };
 
         for (items) |w| try rows.append(alloc, .{ .path = path, .start = w.span.start, .end = w.span.end, .message = w.message });
@@ -205,6 +206,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     const shortcut_path = if (std.c.getenv("ZXC_REPORT_SEMANTIC_SHORTCUTS")) |val| std.mem.span(val) else "";
 
     if (shortcut_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, shortcut_path, .shortcuts);
+
+    const pipeline_path = if (std.c.getenv("ZXC_REPORT_PIPELINE_HINTS")) |val| std.mem.span(val) else "";
+
+    if (pipeline_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, pipeline_path, .pipeline);
 
     var library = compiler.library.Result{
         .arena = analyzed.arena,

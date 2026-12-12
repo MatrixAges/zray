@@ -1,0 +1,186 @@
+import { join } from "std:string"
+import { StatementKind } from "core/control_table/model"
+
+import rewriteStage from "../rewrite_stage"
+import validSpan from "../valid_span"
+import eligibleIntermediate from "./eligible"
+import exprHasForbidden from "./forbidden"
+import rewriteStep from "./rewrite"
+
+import type { ChainOutcome, Input as Source } from "../model"
+
+export type Input = {
+    req: Source,
+    counts: u32[],
+    last_refs: u32[],
+    pos: u64,
+    end: u64
+}
+
+export type Output = ChainOutcome
+
+export default function (in: Input): Output {
+    const { req, counts, last_refs, pos, end } = in
+
+    if (req.control_statement_kinds[pos] != StatementKind.Constant) {
+        return {
+            next_pos: pos + 1,
+            issue: null
+        }
+    }
+
+    const head_payload: u64 = req.control_statement_payloads[pos]
+    const head_sym: u64 = req.control_constant_symbols[head_payload]
+    const head_val: u64 = req.control_constant_values[head_payload]
+
+    const head_span = validSpan({
+        req,
+        row: head_val
+    })
+
+    const unusable_head =
+        !eligibleIntermediate({
+            req,
+            counts,
+            sym: head_sym,
+            val: head_val
+        }) ||
+        head_span.isNull ||
+        exprHasForbidden({
+            req,
+            root: head_val
+        })
+
+    if (unusable_head) {
+        return {
+            next_pos: pos + 1,
+            issue: null
+        }
+    }
+
+    const head_indent = rewriteStage({
+        source: req.source,
+        outer: {
+            start: req.symbol_span_start[head_sym],
+            end: req.symbol_span_end[head_sym]
+        },
+        inner: null,
+        indent: null,
+        first_prefix: null
+    }).indent
+
+    const empty_steps: string[] = []
+
+    const stepped = loop({
+        cur_pos: pos + 1,
+        prev_sym: head_sym,
+        target_sym: head_sym,
+        ended_return: false,
+        steps: empty_steps,
+        failed: false
+    }, {
+        while: state => !state.failed && state.cur_pos < end,
+        next: state => {
+            const kind = req.control_statement_kinds[state.cur_pos]
+            const payload: u64 = req.control_statement_payloads[state.cur_pos]
+
+            if (kind == StatementKind.Constant) {
+                const sym: u64 = req.control_constant_symbols[payload]
+                const val: u64 = req.control_constant_values[payload]
+
+                const text = rewriteStep({
+                    req,
+                    last_refs,
+                    prev_sym: state.prev_sym,
+                    val,
+                    indent: head_indent
+                })
+
+                if (text.isNull) {
+                    state.failed = true
+                } else {
+                    state.steps = state.steps.push(text).value
+                    state.target_sym = sym
+                    state.cur_pos += 1
+
+                    if (eligibleIntermediate({
+                        req,
+                        counts,
+                        sym,
+                        val
+                    })) {
+                        state.prev_sym = sym
+                    } else {
+                        state.failed = true
+                    }
+                }
+            } else if (kind == StatementKind.Result) {
+                const res_val = req.control_results[payload]
+
+                if (res_val.isNotNull) {
+                    const val: u64 = res_val
+
+                    const text = rewriteStep({
+                        req,
+                        last_refs,
+                        prev_sym: state.prev_sym,
+                        val,
+                        indent: head_indent
+                    })
+
+                    if (text.isNotNull) {
+                        state.steps = state.steps.push(text).value
+                        state.ended_return = true
+                        state.cur_pos += 1
+                    }
+                }
+
+                state.failed = true
+            } else {
+                state.failed = true
+            }
+        }
+    })
+
+    if (stepped.steps.length < 3) {
+        return {
+            next_pos: pos + 1,
+            issue: null
+        }
+    }
+
+    const sym_len =
+        req.symbol_span_end[stepped.target_sym] -
+        req.symbol_span_start[stepped.target_sym]
+
+    const first_prefix = match {
+        stepped.ended_return => head_indent + 7,
+        _ => head_indent + 9 + sym_len
+    }
+
+    const seed_rw = rewriteStage({
+        source: req.source,
+        outer: head_span,
+        inner: null,
+        indent: head_indent,
+        first_prefix
+    })
+
+    if (!seed_rw.valid || seed_rw.text == "_") {
+        return {
+            next_pos: pos + 1,
+            issue: null
+        }
+    }
+
+    const full_items = [seed_rw.text].concat(stepped.steps).value
+    const suggestion = join(" -> ", full_items)
+
+    return {
+        next_pos: stepped.cur_pos,
+        issue: {
+            span: head_span,
+            message: `linear const chain can be written as a pipeline: ${suggestion}`
+        }
+    }
+}

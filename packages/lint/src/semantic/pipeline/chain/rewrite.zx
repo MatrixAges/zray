@@ -1,0 +1,56 @@
+import rewriteStage from "../rewrite_stage"
+import validSpan from "../valid_span"
+import exprHasForbidden from "./forbidden"
+
+import type { Input as Source } from "../model"
+
+export type Input = {
+    req: Source,
+    last_refs: u32[],
+    prev_sym: u64,
+    val: u64,
+    indent: u64
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { req, last_refs, prev_sym, val, indent } = in
+
+    const val_span = validSpan({
+        req,
+        row: val
+    })
+
+    if (val_span.isNull || prev_sym >= last_refs.length) {
+        return null
+    }
+
+    const ref_row: u64 = last_refs[prev_sym]
+
+    const ref_span = validSpan({
+        req,
+        row: ref_row
+    })
+
+    if (ref_span.isNull) {
+        return null
+    }
+
+    const inside =
+        ref_span.start >= val_span.start && ref_span.end <= val_span.end
+
+    if (!inside || exprHasForbidden({ req, root: val })) {
+        return null
+    }
+
+    const rw = rewriteStage({
+        source: req.source,
+        outer: val_span,
+        inner: ref_span,
+        indent,
+        first_prefix: null
+    })
+
+    return rw.valid ? rw.text : null
+}

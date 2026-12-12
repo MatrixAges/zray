@@ -1,0 +1,19 @@
+import constChains from "./const_chains"
+import nestedCalls from "./nested_calls"
+import redundantStage from "./redundant_stage"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const nested = nestedCalls(in)
+    const chains = constChains(in)
+    const redundant = redundantStage(in)
+
+    const after_chains = chains.isEmpty ? nested : nested.concat(chains).value
+
+    if (redundant.isEmpty) {
+        return after_chains
+    }
+
+    return after_chains.concat(redundant).value
+}

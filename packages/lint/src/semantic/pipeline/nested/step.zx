@@ -1,0 +1,235 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import validSpan from "../valid_span"
+
+import type { Input as Source, StepInfo } from "../model"
+
+export type Input = {
+    req: Source,
+    row: u64
+}
+
+export type Output = {
+    step?: StepInfo,
+    args: u64[],
+    leaf_seed: bool
+}
+
+export default function (in: Input): Output {
+    const { req, row } = in
+
+    const outer = validSpan({ req, row })
+    const args = callArgs(req, row)
+
+    if (outer.isNull || args.isEmpty) {
+        return {
+            step: null,
+            args,
+            leaf_seed: false
+        }
+    }
+
+    const scan = loop({
+        idx: 0,
+        inner_call: row,
+        call_count: 0,
+        failed: false
+    }, {
+        while: state => !state.failed && state.idx < args.length,
+        next: state => {
+            const arg = unwrapWiden(req, args[state.idx])
+
+            if (
+                arg < req.expr_kinds.length &&
+                    req.expr_kinds[arg] == ExpressionKind.Call
+            ) {
+                state.call_count += 1
+                state.inner_call = arg
+
+                if (state.call_count > 1) {
+                    state.failed = true
+                }
+            } else if (!isSimplePureArg(req, arg)) {
+                state.failed = true
+            }
+
+            state.idx += 1
+        }
+    })
+
+    const leaf_seed =
+        args.isSingle && !scan.failed && scan.call_count.isZero
+
+    const has_single_inner = !scan.failed && scan.call_count == 1
+
+    if (!has_single_inner || callArgs(req, scan.inner_call).isEmpty) {
+        return {
+            step: null,
+            args,
+            leaf_seed
+        }
+    }
+
+    const inner_span = validSpan({
+        req,
+        row: scan.inner_call
+    })
+
+    const inside_start = inner_span.isNotNull && outer.start < inner_span.start
+    const valid_inner = inside_start && inner_span.end < outer.end
+
+    if (!valid_inner) {
+        return {
+            step: null,
+            args,
+            leaf_seed: false
+        }
+    }
+
+    return {
+        step: {
+            outer,
+            inner_call: scan.inner_call,
+            inner_span
+        },
+        args,
+        leaf_seed: false
+    }
+}
+
+function isWidenExpr(req: Source, hops: u64, row: u64): bool {
+    if (hops >= 8 || row >= req.expr_kinds.length) {
+        return false
+    }
+
+    return req.expr_kinds[row] == ExpressionKind.Unary &&
+        decodeUnaryOperator(req.expr_rhs[row]) == UnaryOperator.Widen
+}
+
+function unwrapWiden(req: Source, row: u64): u64 {
+    return loop({
+        cur: row,
+        hops: 0
+    }, {
+        while: state => isWidenExpr(req, state.hops, state.cur),
+        next: state => {
+            state.cur = req.expr_lhs[state.cur]
+            state.hops += 1
+        },
+        return: state => state.cur
+    })
+}
+
+function callArgs(req: Source, row: u64): u64[] {
+    if (row >= req.expr_kinds.length || req.expr_kinds[row] != ExpressionKind.Call) {
+        return []
+    }
+
+    const lhs: u64 = req.expr_lhs[row]
+
+    if (lhs + 1 >= req.expr_extra.length) {
+        return []
+    }
+
+    const callee: u64 = req.expr_extra[lhs]
+
+    if (callee >= req.callee_has_effect.length || req.callee_has_effect[callee]) {
+        return []
+    }
+
+    const operand: u64 = req.expr_extra[lhs + 1]
+
+    if (
+        operand >= req.expr_kinds.length ||
+            req.expr_kinds[operand] == ExpressionKind.Unit
+    ) {
+        return []
+    }
+
+    const op_span = validSpan({ req, row: operand })
+    const op_lhs: u64 = req.expr_lhs[operand]
+    const op_rhs: u64 = req.expr_rhs[operand]
+    const op_brackets = op_span.isNull || req.source[op_span.start] != '['
+
+    const synthetic_tuple =
+        req.expr_kinds[operand] == ExpressionKind.Tuple &&
+        op_brackets &&
+        op_lhs + op_rhs <= req.expr_extra.length
+
+    if (!synthetic_tuple) {
+        return [operand]
+    }
+
+    const empty: u64[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: state => state.pos < op_rhs,
+        next: state => {
+            state.out = state.out.push(req.expr_extra[op_lhs + state.pos]).value
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+}
+
+function isSimplePureArg(req: Source, raw_row: u64): bool {
+    const start_row = unwrapWiden(req, raw_row)
+
+    const span = validSpan({
+        req,
+        row: start_row
+    })
+
+    if (span.isNull) {
+        return false
+    }
+
+    return loop({
+        cur: start_row,
+        hops: 0,
+        done: false,
+        ok: false
+    }, {
+        while: state => !state.done && state.hops < 16,
+        next: state => {
+            const node = unwrapWiden(req, state.cur)
+
+            if (node >= req.expr_kinds.length) {
+                state.done = true
+            } else {
+                const kind = req.expr_kinds[node]
+
+                if (kind == ExpressionKind.Field) {
+                    state.cur = req.expr_lhs[node]
+                    state.hops += 1
+                } else {
+                    const simple = match kind {
+                        ExpressionKind.Integer => true,
+                        ExpressionKind.NegativeInteger => true,
+                        ExpressionKind.Float => true,
+                        ExpressionKind.String => true,
+                        ExpressionKind.Boolean => true,
+                        ExpressionKind.None => true,
+                        ExpressionKind.EnumValue => true,
+                        ExpressionKind.Reference => isNormalRef(req, node),
+                        _ => false
+                    }
+
+                    state.ok = simple
+                    state.done = true
+                }
+            }
+        },
+        return: state => state.ok
+    })
+}
+
+function isNormalRef(req: Source, row: u64): bool {
+    const sym: u64 = req.expr_lhs[row]
+
+    return sym >= req.symbol_is_pipeline.length || !req.symbol_is_pipeline[sym]
+}

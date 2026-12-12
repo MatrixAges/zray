@@ -1,0 +1,177 @@
+import { join } from "std:string"
+
+import rewriteStage from "../rewrite_stage"
+import validSpan from "../valid_span"
+import nestedStep from "./step"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Input as Source, StepInfo } from "../model"
+
+export type Input = {
+    req: Source,
+    root_row: u64
+}
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const { req, root_row } = in
+
+    const empty_steps: StepInfo[] = []
+
+    const collected = loop({
+        cur: root_row,
+        steps: empty_steps,
+        last_span: validSpan({
+            req,
+            row: root_row
+        }),
+        stop: false
+    }, {
+        while: state => !state.stop && state.steps.length < 32,
+        next: state => {
+            const info = nestedStep({
+                req,
+                row: state.cur
+            }).step
+
+            if (info.isNull) {
+                state.stop = true
+            } else {
+                state.steps = state.steps.push(info).value
+                state.last_span = info.inner_span
+                state.cur = info.inner_call
+            }
+        }
+    })
+
+    if (collected.steps.length < 2) {
+        return null
+    }
+
+    const innermost = nestedStep({
+        req,
+        row: collected.cur
+    })
+
+    const root_span = validSpan({
+        req,
+        row: root_row
+    })
+
+    if (root_span.isNull || collected.last_span.isNull) {
+        return null
+    }
+
+    const seed_span: Span? = match {
+        innermost.leaf_seed => validSpan({
+            req,
+            row: innermost.args[0]
+        }),
+        _ => collected.last_span
+    }
+
+    if (seed_span.isNull) {
+        return null
+    }
+
+    const seed_ok =
+        seed_span.start >= collected.last_span.start &&
+        seed_span.end <= collected.last_span.end
+
+    if (!seed_ok) {
+        return null
+    }
+
+    const head_check = rewriteStage({
+        source: req.source,
+        outer: root_span,
+        inner: null,
+        indent: null,
+        first_prefix: null
+    })
+
+    const indent = head_check.indent
+    const first_prefix = head_check.column
+
+    const seed_res = rewriteStage({
+        source: req.source,
+        outer: seed_span,
+        inner: null,
+        indent,
+        first_prefix
+    })
+
+    const stage_count =
+        collected.steps.length + (innermost.leaf_seed ? 1 : 0)
+
+    const seed_ready = stage_count >= 3 && seed_res.valid
+
+    if (!seed_ready || seed_res.text == "_") {
+        return null
+    }
+
+    const initial_stages: StepInfo[] = match {
+        innermost.leaf_seed => [
+            {
+                outer: collected.last_span,
+                inner_call: innermost.args[0],
+                inner_span: seed_span
+            }
+        ],
+        _ => []
+    }
+
+    const ordered = loop({
+        idx: collected.steps.length,
+        items: initial_stages
+    }, {
+        while: state => state.idx.isNotZero,
+        next: state => {
+            state.idx -= 1
+            state.items = state.items.push(collected.steps[state.idx]).value
+        },
+        return: state => state.items
+    })
+
+    const empty_texts: string[] = []
+
+    const rendered = loop({
+        idx: 0,
+        valid: true,
+        texts: empty_texts.push(seed_res.text).value
+    }, {
+        while: state => state.valid && state.idx < ordered.length,
+        next: state => {
+            const item = ordered[state.idx]
+
+            const step_txt = rewriteStage({
+                source: req.source,
+                outer: item.outer,
+                inner: item.inner_span,
+                indent,
+                first_prefix: null
+            })
+
+            if (!step_txt.valid) {
+                state.valid = false
+            } else {
+                state.texts = state.texts.push(step_txt.text).value
+            }
+
+            state.idx += 1
+        }
+    })
+
+    if (!rendered.valid) {
+        return null
+    }
+
+    const suggestion = join(" -> ", rendered.texts)
+
+    return {
+        span: root_span,
+        message: `nested calls can be written as a pipeline: ${suggestion}`
+    }
+}

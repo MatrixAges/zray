@@ -17,6 +17,9 @@ import type {
 import type { Input as NamingInput } from "../naming/check"
 import type { EntryInput as LintRxInput, EntryOutput as LintRxOutput } from "../rx/model"
 import type {
+    Input as LintPipelineInput
+} from "../semantic/pipeline/model"
+import type {
     Input as LintSemanticShortcutsInput
 } from "../semantic/shortcut/model"
 import type {
@@ -39,6 +42,7 @@ export enum Op {
     LintSource,
     LintShortcuts,
     LintSemanticShortcuts,
+    LintPipeline,
     LintRedundantWiden,
     LintDeepImports,
 }
@@ -54,6 +58,7 @@ export type Request = {
     lint_source?: LintSourceInput,
     lint_shortcuts?: LintShortcutsInput,
     lint_semantic_shortcuts?: LintSemanticShortcutsInput,
+    lint_pipeline?: LintPipelineInput,
     lint_redundant_widen?: LintRedundantWidenInput,
     lint_deep_imports?: LintShortcutsInput,
 }
@@ -76,6 +81,9 @@ export type Response = {
         items: ShortcutIssue[]
     },
     lint_semantic_shortcuts?: {
+        items: ShortcutIssue[]
+    },
+    lint_pipeline?: {
         items: ShortcutIssue[]
     },
     lint_redundant_widen?: {

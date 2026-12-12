@@ -1,0 +1,119 @@
+import { ascii_space, ascii_tab } from "core/ascii/const"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import validSpan from "./valid_span"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty: ShortcutIssue[] = []
+
+    return loop({
+        index: 0,
+        issues: empty
+    }, {
+        while: state => state.index < in.expr_kinds.length,
+        next: state => {
+            const issue = inspectScope(in, state.index)
+
+            if (issue.isNotNull) {
+                state.issues = state.issues.push(issue).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function inspectScope(req: Input, row: u64): ShortcutIssue? {
+    if (req.expr_kinds[row] != ExpressionKind.Scope || req.expr_rhs[row] != 1) {
+        return null
+    }
+
+    const lhs: u64 = req.expr_lhs[row]
+
+    if (lhs + 2 >= req.expr_extra.length) {
+        return null
+    }
+
+    const result_expr: u64 = req.expr_extra[lhs]
+    const raw_sym = req.expr_extra[lhs + 1]
+
+    if (raw_sym == max_u32) {
+        return null
+    }
+
+    const sym: u64 = raw_sym
+
+    if (sym >= req.symbol_is_pipeline.length || !req.symbol_is_pipeline[sym]) {
+        return null
+    }
+
+    if (result_expr >= req.expr_kinds.length) {
+        return null
+    }
+
+    const valid_ref =
+        req.expr_kinds[result_expr] == ExpressionKind.Reference &&
+        req.expr_lhs[result_expr] == raw_sym
+
+    if (!valid_ref) {
+        return null
+    }
+
+    const span = validSpan({ req, row: result_expr })
+
+    if (span.isNull || !isIdentityPlaceholder(req.source, span)) {
+        return null
+    }
+
+    return {
+        span,
+        message: "redundant pipeline stage: remove identity stage '-> _'"
+    }
+}
+
+function isIdentityPlaceholder(source: u8[], span: Span): bool {
+    const trimmed = loop({
+        left: span.start,
+        right: span.end
+    }, {
+        while: state => shouldTrimPair(source, state.left, state.right),
+        next: state => {
+            const l = source[state.left]
+            const r = source[state.right - 1]
+
+            if (l == ascii_space || l == ascii_tab) {
+                state.left += 1
+            } else if (r == ascii_space || r == ascii_tab) {
+                state.right -= 1
+            } else {
+                state.left += 1
+                state.right -= 1
+            }
+        }
+    })
+
+    return trimmed.right - trimmed.left == 1 && source[trimmed.left] == '_'
+}
+
+function shouldTrimPair(source: u8[], left: u64, right: u64): bool {
+    if (left >= right) {
+        return false
+    }
+
+    const l = source[left]
+    const r = source[right - 1]
+
+    return (
+        - l == ascii_space
+        - or l == ascii_tab
+        - or r == ascii_space
+        - or r == ascii_tab
+        - or (l == '(' && r == ')')
+    )
+}

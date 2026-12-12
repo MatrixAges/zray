@@ -1,0 +1,66 @@
+import inspectChain from "./nested/inspect"
+import nestedStep from "./nested/step"
+
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const total = in.expr_kinds.length
+    const empty_bools: bool[] = []
+
+    const seed_claimed = loop({
+        index: 0,
+        flags: empty_bools
+    }, {
+        while: state => state.index < total,
+        next: state => {
+            state.flags = state.flags.push(false).value
+            state.index += 1
+        },
+        return: state => state.flags
+    })
+
+    const claimed = loop({
+        row: 0,
+        flags: seed_claimed
+    }, {
+        while: state => state.row < total,
+        next: state => {
+            const info = nestedStep({
+                req: in,
+                row: state.row
+            }).step
+
+            if (info.isNotNull && info.inner_call < state.flags.length) {
+                state.flags = state.flags.with(info.inner_call, true)
+            }
+
+            state.row += 1
+        },
+        return: state => state.flags
+    })
+
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        row: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.row < total,
+        next: state => {
+            if (!claimed[state.row]) {
+                const issue = inspectChain({
+                    req: in,
+                    root_row: state.row
+                })
+
+                if (issue.isNotNull) {
+                    state.issues = state.issues.push(issue).value
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.issues
+    })
+}

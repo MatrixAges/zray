@@ -1,0 +1,39 @@
+import type { StatementKind } from "core/control_table/model"
+import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+
+export type Input = {
+    source: u8[],
+    expr_kinds: ExpressionKind[],
+    expr_types: u32[],
+    expr_lhs: u32[],
+    expr_rhs: u32[],
+    expr_extra: u32[],
+    expr_spans: u64[],
+    control_block_first: u32[],
+    control_block_count: u32[],
+    control_statement_kinds: StatementKind[],
+    control_statement_payloads: u32[],
+    control_constant_symbols: u32[],
+    control_constant_values: u32[],
+    control_results: u32?[],
+    symbol_types: u32[],
+    symbol_span_start: u64[],
+    symbol_span_end: u64[],
+    symbol_is_pipeline: bool[],
+    callee_has_effect: bool[]
+}
+
+export type Output = ShortcutIssue[]
+
+export type StepInfo = {
+    outer: Span,
+    inner_call: u64,
+    inner_span: Span
+}
+
+export type ChainOutcome = {
+    next_pos: u64,
+    issue?: ShortcutIssue
+}

@@ -878,3 +878,343 @@ test "pipeline: generated Zig matches equivalent named const chain" {
     try std.testing.expect(p1 < p2 and p2 < p3);
     try std.testing.expect(c1 < c2 and c2 < c3);
 }
+
+fn collectPipelineHints(allocator: std.mem.Allocator, source: []const u8) ![]lint.source.ShortcutWarning {
+    var result = try compiler.analyzeProject(
+        allocator,
+        &.{.{ .path = "main.zx", .source = source }},
+        .{ .entry = "main.zx" },
+    );
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "analyzeProject diagnostic ({s}): {s}\n",
+            .{ @tagName(result.value.diagnostic.code), result.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(result.value == .ir);
+
+    const program = result.value.ir;
+    var out: std.ArrayList(lint.source.ShortcutWarning) = .empty;
+
+    for (try lint.source.collectPipelineHints(
+        allocator,
+        source,
+        program.expressions,
+        program.body.control.*,
+        program.symbols,
+        program.functions,
+        program.native_modules,
+    )) |item| {
+        try out.append(allocator, item);
+    }
+
+    for (program.functions.expressions, 0..) |exprs, idx| {
+        for (try lint.source.collectPipelineHints(
+            allocator,
+            source,
+            exprs,
+            program.functions.control[idx],
+            program.functions.symbols[idx],
+            program.functions,
+            program.native_modules,
+        )) |item| {
+            try out.append(allocator, item);
+        }
+    }
+
+    return out.toOwnedSlice(allocator);
+}
+
+fn expectHintCount(warnings: []const lint.source.ShortcutWarning, expected_count: usize) !void {
+    if (warnings.len != expected_count) {
+        std.debug.print("expected {d} pipeline hint(s), got {d}:\n", .{ expected_count, warnings.len });
+
+        for (warnings) |w| std.debug.print("  - {s}\n", .{w.message});
+
+        return error.TestUnexpectedPipelineHints;
+    }
+}
+
+fn expectHasHint(warnings: []const lint.source.ShortcutWarning, needle: []const u8) !void {
+    for (warnings) |w| {
+        if (std.mem.indexOf(u8, w.message, needle) != null) return;
+    }
+
+    std.debug.print("expected pipeline hint containing '{s}', got {d}:\n", .{ needle, warnings.len });
+
+    for (warnings) |w| std.debug.print("  - {s}\n", .{w.message});
+
+    return error.TestExpectedPipelineHint;
+}
+
+test "pipeline lint R1: prefer-pipeline-nested-call detects 3+ pure nested calls and deduplicates maximal chain" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    // Positive 1: 3-deep std chain (encodeHex(sha256(fromText(in))))
+    const pos_std = try collectPipelineHints(
+        alloc,
+        \\import bytes from "std:bytes"
+        \\import crypto from "std:crypto"
+        \\import encoding from "std:encoding"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = string
+        \\
+        \\export default function (in: Input): Output {
+        \\    const digest = encoding.encodeHex(crypto.sha256(bytes.fromText(in)))
+        \\
+        \\    return digest
+        \\}
+    );
+
+    try expectHintCount(pos_std, 1);
+
+    try expectHasHint(
+        pos_std,
+        "nested calls can be written as a pipeline: in -> bytes.fromText(_) -> crypto.sha256(_) -> encoding.encodeHex(_)",
+    );
+
+    // Positive 2: 4-deep nested helper calls with non-first simple args (maximal chain = 1 warning, not 2)
+    const pos_helpers = try collectPipelineHints(
+        alloc,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return stepD(stepC(5, stepB(stepA(in))), 2)
+        \\}
+        \\
+        \\function stepA(x: u64): u64 {
+        \\    return x + 1
+        \\}
+        \\
+        \\function stepB(x: u64): u64 {
+        \\    return x * 2
+        \\}
+        \\
+        \\function stepC(a: u64, b: u64): u64 {
+        \\    return a + b
+        \\}
+        \\
+        \\function stepD(a: u64, b: u64): u64 {
+        \\    return a * b
+        \\}
+    );
+
+    try expectHintCount(pos_helpers, 1);
+    try expectHasHint(pos_helpers, "in -> stepA(_) -> stepB(_) -> stepC(5, _) -> stepD(_, 2)");
+
+    // Negative: only 2 nested calls, indexing sibling arg, dual call args, multi-line, and inside pipeline stage
+    const neg = try collectPipelineHints(
+        alloc,
+        \\export type Input = {
+        \\    x: u64,
+        \\    xs: u64[],
+        \\    very_long_argument_identifier_exceeding_ninety_columns_when_combined: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const two = stepB(stepA(in.x))
+        \\    const indexed = stepC(stepB(stepA(in.x)), in.xs[0])
+        \\    const dual = stepC(stepA(in.x), stepB(two))
+        \\
+        \\    const wrapped = stepC(
+        \\        stepB(stepA(in.x)),
+        \\        in.very_long_argument_identifier_exceeding_ninety_columns_when_combined
+        \\    )
+        \\
+        \\    const inside = in.x
+        \\        -> stepC(stepB(stepA(_)), 1)
+        \\        -> _ + 2
+        \\        -> _ * 3
+        \\
+        \\    return indexed + dual + wrapped + inside
+        \\}
+        \\
+        \\function stepA(x: u64): u64 {
+        \\    return x + 1
+        \\}
+        \\
+        \\function stepB(x: u64): u64 {
+        \\    return x * 2
+        \\}
+        \\
+        \\function stepC(a: u64, b: u64): u64 {
+        \\    return a + b
+        \\}
+    );
+
+    try expectHintCount(neg, 0);
+}
+
+test "pipeline lint R2: prefer-pipeline-const-chain detects linear chains and enforces all anti-rules" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    // Positive 1: expansion/replace.zx pattern (4 consts -> seed + 3 steps)
+    const pos_push = try collectPipelineHints(
+        alloc,
+        \\export type Input = {
+        \\    segments: u64[],
+        \\    prefix: u64,
+        \\    delimiter: u64,
+        \\    content: u64
+        \\}
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const before = in.segments.push(in.prefix).value
+        \\    const opened = before.push(in.delimiter).value
+        \\    const body = opened.push(in.content).value
+        \\    const segments = body.push(in.delimiter).value
+        \\
+        \\    return segments
+        \\}
+    );
+
+    try expectHintCount(pos_push, 1);
+
+    try expectHasHint(
+        pos_push,
+        "linear const chain can be written as a pipeline: in.segments.push(in.prefix).value -> _.push(in.delimiter).value -> _.push(in.content).value -> _.push(in.delimiter).value",
+    );
+
+    // Positive 2: 3 steps ending in trailing return
+    const pos_return = try collectPipelineHints(
+        alloc,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = in + 1
+        \\    const b = a * 2
+        \\    const c = b + 3
+        \\
+        \\    return c - 4
+        \\}
+    );
+
+    try expectHintCount(pos_return, 1);
+
+    try expectHasHint(
+        pos_return,
+        "linear const chain can be written as a pipeline: in + 1 -> _ * 2 -> _ + 3 -> _ - 4",
+    );
+
+    // Negative: bool chain, multi-use intermediate, annotated intermediate, conditional stage
+    const neg_bool = try collectPipelineHints(
+        alloc,
+        \\export type Input = u8
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const is_lower = in >= 'a' && in <= 'z'
+        \\    const is_alpha = is_lower || in == '_'
+        \\    const is_ident = is_alpha || in == '$'
+        \\
+        \\    return is_ident
+        \\}
+    );
+
+    try expectHintCount(neg_bool, 0);
+
+    const neg_anti = try collectPipelineHints(
+        alloc,
+        \\export type Input = {
+        \\    x: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r1 = in.x + 1
+        \\    const r2 = r1 * 2
+        \\    const r3 = r2 + 3
+        \\    const r4 = r3 + r1
+        \\
+        \\    const t1: u64 = in.x + 1
+        \\    const t2 = t1 * 2
+        \\    const t3 = t2 + 3
+        \\
+        \\    const c1 = in.x + 1
+        \\    const c2 = in.flag ? c1 : 0
+        \\    const c3 = c2 + 3
+        \\    const c4 = c3 * 2
+        \\
+        \\    const w1 = in.x + 1234567890
+        \\    const w2 = w1 * 2
+        \\    const w3 = w2 + 3
+        \\    const wide_out_binding_name_exceeding_ninety_column_budget_with_seed = w3 + 1
+        \\    const tail = r4 + t3 + c4
+        \\
+        \\    if (in.flag) {
+        \\        return tail + wide_out_binding_name_exceeding_ninety_column_budget_with_seed
+        \\    }
+        \\
+        \\    return tail + wide_out_binding_name_exceeding_ninety_column_budget_with_seed
+        \\}
+    );
+
+    try expectHintCount(neg_anti, 0);
+}
+
+test "pipeline lint R3: pipeline-redundant-stage flags identity stages -> _ and -> (_) only" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const pos = try collectPipelineHints(
+        alloc,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\        -> _ + 1
+        \\        -> _
+        \\        -> (_)
+        \\        -> _ * 2
+        \\}
+    );
+
+    try expectHintCount(pos, 2);
+    try expectHasHint(pos, "redundant pipeline stage: remove identity stage '-> _'");
+
+    const neg = try collectPipelineHints(
+        alloc,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\        -> _ + 1
+        \\        -> _ * 2
+        \\        -> _ - 3
+        \\}
+    );
+
+    try expectHintCount(neg, 0);
+}

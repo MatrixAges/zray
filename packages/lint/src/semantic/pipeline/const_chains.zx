@@ -1,0 +1,117 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import tryChain from "./chain/scan"
+
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const summary = refSummary(in)
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        block: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.block < in.control_block_first.length,
+        next: state => {
+            const first: u64 = in.control_block_first[state.block]
+            const count: u64 = in.control_block_count[state.block]
+
+            state.issues = scanBlock({
+                req: in,
+                counts: summary.counts,
+                last_refs: summary.last_refs,
+                first,
+                end: first + count,
+                issues: state.issues
+            })
+
+            state.block += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function refSummary(req: Input): {
+    counts: u32[],
+    last_refs: u32[]
+} {
+    const sym_len = req.symbol_types.length
+    const empty_u32: u32[] = []
+
+    const seeded = loop({
+        idx: 0,
+        counts: empty_u32,
+        last_refs: empty_u32
+    }, {
+        while: state => state.idx < sym_len,
+        next: state => {
+            state.counts = state.counts.push(0).value
+            state.last_refs = state.last_refs.push(0).value
+            state.idx += 1
+        }
+    })
+
+    return loop({
+        row: 0,
+        counts: seeded.counts,
+        last_refs: seeded.last_refs
+    }, {
+        while: state => state.row < req.expr_kinds.length,
+        next: state => {
+            if (req.expr_kinds[state.row] == ExpressionKind.Reference) {
+                const sym: u64 = req.expr_lhs[state.row]
+
+                if (sym < sym_len) {
+                    const prev = state.counts[sym]
+
+                    state.counts = state.counts.with(sym, prev + 1)
+                    state.last_refs =
+                        state.last_refs.with(sym, integers.narrow(state.row))
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => ({
+            counts: state.counts,
+            last_refs: state.last_refs
+        })
+    })
+}
+
+function scanBlock(args: {
+    req: Input,
+    counts: u32[],
+    last_refs: u32[],
+    first: u64,
+    end: u64,
+    issues: ShortcutIssue[]
+}): ShortcutIssue[] {
+    const { req, counts, last_refs, end } = args
+
+    return loop({
+        pos: args.first,
+        issues: args.issues
+    }, {
+        while: state => state.pos < end,
+        next: state => {
+            const out = tryChain({
+                req,
+                counts,
+                last_refs,
+                pos: state.pos,
+                end
+            })
+
+            if (out.issue.isNotNull) {
+                state.issues = state.issues.push(out.issue).value
+            }
+
+            state.pos = out.next_pos
+        },
+        return: state => state.issues
+    })
+}

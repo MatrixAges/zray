@@ -3,6 +3,7 @@ const zx = @import("zx");
 const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
 const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
 const semantic_shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
+const pipeline_op = zx.facade.Operation(@import("lint_facade"), "LintPipeline", "lint_pipeline");
 const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
 const deep_imports_op = zx.facade.Operation(@import("lint_facade"), "LintDeepImports", "lint_deep_imports");
 const BorrowedRequest = generated.ValueInput;
@@ -160,6 +161,42 @@ pub fn collectRedundantWidens(allocator: std.mem.Allocator, source: []const u8, 
     const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_results = control.results, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .symbol_span_end = symbols.span_end, .widen_callees = widen_callees };
 
     const res = redundant_widen_op.executeCanonical(tmp, req) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+fn isEffectfulCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) bool {
+    if (functions.stores[fn_index].count() > 0) return true;
+
+    const ext = functions.externals[fn_index] orelse return false;
+    const mod = functions.external.modules[ext];
+
+    if (functions.external.io[ext] or functions.external.process[ext]) return true;
+
+    return mod >= native_modules.specifiers.len or !std.mem.startsWith(u8, native_modules.specifiers[mod], "std:");
+}
+
+pub fn collectPipelineHints(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const tmp = arena.allocator();
+    const pipe_syms = try tmp.alloc(bool, symbols.count());
+
+    for (symbols.names, 0..) |name, i| pipe_syms[i] = std.mem.eql(u8, name, "$pipeline_input");
+
+    const eff_callees = try tmp.alloc(bool, functions.count());
+
+    for (0..functions.count()) |i| eff_callees[i] = isEffectfulCallee(functions, native_modules, i);
+
+    const Req = pipeline_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_block_first = control.block_first, .control_block_count = control.block_count, .control_statement_kinds = zx.columns.view(@FieldType(Req, "control_statement_kinds"), control.statement_kinds), .control_statement_payloads = control.statement_payloads, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .control_results = control.results, .symbol_types = symbols.types, .symbol_span_start = symbols.span_start, .symbol_span_end = symbols.span_end, .symbol_is_pipeline = pipe_syms, .callee_has_effect = eff_callees };
+
+    const res = pipeline_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
