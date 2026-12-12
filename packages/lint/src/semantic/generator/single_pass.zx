@@ -158,11 +158,14 @@ function checkConstant(args: {
     }
 
     if (isTransformConsumer({ req, ref_row: ref_first[sym] })) {
-        return {
-            span: sym_span,
-            message:
-                "generator candidate [G1 single-pass-list]: local list built with push is consumed once by a collection transform"
+        const msg = match req.include_g2 {
+            true =>
+                "generator candidate [G1 single-pass-list]: local list built with push is consumed once by a collection transform",
+            _ =>
+                "[prefer-generator-single-pass] local list built with push is consumed once by a collection transform; consider extracting a private Seq<T> helper with yield"
         }
+
+        return { span: sym_span, message: msg }
     }
 
     if (isSeqLoopConsumer({
@@ -171,11 +174,14 @@ function checkConstant(args: {
         sym,
         ref_row: ref_first[sym]
     })) {
-        return {
-            span: sym_span,
-            message:
-                "generator candidate [G1 single-pass-list]: local list built with push is consumed once in a sequential loop"
+        const msg = match req.include_g2 {
+            true =>
+                "generator candidate [G1 single-pass-list]: local list built with push is consumed once in a sequential loop",
+            _ =>
+                "[prefer-generator-single-pass] local list built with push is consumed once in a sequential loop; consider extracting a private Seq<T> helper with yield"
         }
+
+        return { span: sym_span, message: msg }
     }
 
     return null

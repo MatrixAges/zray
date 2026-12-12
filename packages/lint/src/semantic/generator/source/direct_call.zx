@@ -1,0 +1,33 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+
+import type { Span } from "@/source/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    exprs: ExprTree,
+    row: u64
+}
+
+export type Output = Span?
+
+export default function (in: Input): Output {
+    const { exprs, row } = in
+
+    if (row >= exprs.nodes.length) {
+        return null
+    }
+
+    const node = exprs.nodes[row]
+
+    if (node.kind != ExprKind.Call || node.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const callee = exprs.nodes[node.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    return callee.span
+}

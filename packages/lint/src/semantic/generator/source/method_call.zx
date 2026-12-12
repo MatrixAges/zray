@@ -1,0 +1,66 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { MethodInfo } from "./model"
+
+export type Input = {
+    source: u8[],
+    exprs: ExprTree,
+    row: u64
+}
+
+export type Output = MethodInfo?
+
+export default function (in: Input): Output {
+    const { source, exprs, row } = in
+
+    if (row >= exprs.nodes.length) {
+        return null
+    }
+
+    const node = exprs.nodes[row]
+
+    if (node.kind != ExprKind.Call || node.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const callee = exprs.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const sp = callee.name
+    const has_span = sp.start < sp.end && sp.end <= source.length
+    const text = has_span ? source.slice(sp.start, sp.end) : b""
+
+    return {
+        receiver: callee.first,
+        name_span: sp,
+        seq_consumer: has_span && isSeqMethod(text),
+        is_collect: has_span && bytes.equals(text, b"collect"),
+        is_push: has_span && bytes.equals(text, b"push"),
+        arg_count: node.count
+    }
+}
+
+function isSeqMethod(text: u8[]): bool {
+    const g1 =
+        bytes.equals(text, b"map") ||
+        bytes.equals(text, b"filter") ||
+        bytes.equals(text, b"reduce")
+
+    const g2 =
+        bytes.equals(text, b"some") ||
+        bytes.equals(text, b"every") ||
+        bytes.equals(text, b"find")
+
+    const g3 = bytes.equals(text, b"findIndex") || bytes.equals(text, b"take")
+    const g4 = bytes.equals(text, b"takeWhile") || bytes.equals(text, b"enumerate")
+    const g_front = g1 || g2
+    const g_back = g3 || g4
+
+    return g_front || g_back
+}

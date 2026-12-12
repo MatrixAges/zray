@@ -1,0 +1,127 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import methodCall from "./method_call"
+import sameText from "./same_text"
+import unwrapLoop from "./unwrap_loop"
+import walkScope from "./walk_scope"
+import whileTarget from "./while_target"
+import yieldIndexLoop from "./yield_index_loop"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    body_block: u64
+}
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const { source, blocks, exprs, body_block } = in
+
+    const walked = walkScope({ blocks, exprs, root_block: body_block })
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        i: 0,
+        issues: empty_issues
+    }, {
+        while: st => st.i < walked.stmts.length,
+        next: st => {
+            const stmt = blocks.statements[walked.stmts[st.i]]
+
+            if (
+                stmt.kind == StatementKind.Constant && isZeroArgCollect(
+                    { source, exprs, row: stmt.first }
+                )
+            ) {
+                const loop_span = findYieldLoopSpan({
+                    source,
+                    blocks,
+                    exprs,
+                    walked_exprs: walked.exprs,
+                    tmp_span: stmt.name,
+                    stmt_span: stmt.span
+                })
+
+                if (loop_span.isNotNull) {
+                    st.issues = st.issues.push({
+                        span: loop_span,
+                        message:
+                            "[prefer-yield-spread] loop re-yields elements from .collect(); forward directly with yield ...expr"
+                    }).value
+                }
+            }
+
+            st.i += 1
+        },
+        return: st => st.issues
+    })
+}
+
+function isZeroArgCollect(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    row: u64
+}): bool {
+    const { source, exprs, row } = arg
+
+    const mc = methodCall({ source, exprs, row })
+
+    return mc.isNotNull && mc.is_collect && mc.arg_count.isZero
+}
+
+function findYieldLoopSpan(arg: {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    walked_exprs: u64[],
+    tmp_span: Span,
+    stmt_span: Span
+}): Span? {
+    const { source, blocks, exprs, walked_exprs, tmp_span, stmt_span } = arg
+
+    const init_found: Span? = null
+
+    return loop({
+        i: 0,
+        found: init_found
+    }, {
+        while: st => st.found.isNull && st.i < walked_exprs.length,
+        next: st => {
+            const e = walked_exprs[st.i]
+            const parts = unwrapLoop({ source, exprs, row: e })
+            const not_inside =
+                !(
+                    stmt_span.start <= exprs.nodes[e].span.start &&
+                        exprs.nodes[e].span.end <= stmt_span.end
+                )
+
+            if (parts.isNotNull && not_inside) {
+                const target = whileTarget({ source, exprs, while_row: parts.while_row })
+
+                const ok =
+                    target.isNotNull &&
+                    sameText({ source, a: target, b: tmp_span }) &&
+                    yieldIndexLoop({
+                        source,
+                        blocks,
+                        exprs,
+                        next_body: parts.next_body,
+                        target: tmp_span
+                    })
+
+                if (ok) {
+                    st.found = exprs.nodes[e].span
+                }
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
+}

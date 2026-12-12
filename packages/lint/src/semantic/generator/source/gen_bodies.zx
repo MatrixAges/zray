@@ -1,0 +1,132 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import spreadCollect from "./spread_collect"
+import unwrapLoop from "./unwrap_loop"
+import whileTarget from "./while_target"
+import yieldIndexLoop from "./yield_index_loop"
+
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+
+export type Input = {
+    source: u8[],
+    header: Program
+}
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    const root_issues = match {
+        header.generator && header.body.isNotNull => checkGenBody({
+            source,
+            blocks: header.blocks,
+            exprs: header.expressions,
+            body_block: header.body
+        }),
+        _ => []
+    }
+
+    return loop({
+        idx: 0,
+        issues: root_issues
+    }, {
+        while: cur => cur.idx < header.private_functions.length,
+        next: cur => {
+            const priv = header.private_functions[cur.idx]
+
+            if (priv.generator) {
+                const sub = checkGenBody({
+                    source,
+                    blocks: header.blocks,
+                    exprs: header.expressions,
+                    body_block: priv.body
+                })
+
+                if (sub.isNotEmpty) {
+                    cur.issues = cur.issues.concat(sub).value
+                }
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.issues
+    })
+}
+
+function checkGenBody(arg: {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    body_block: u64
+}): ShortcutIssue[] {
+    const trivial = checkTrivialPassthrough(arg)
+    const spread = spreadCollect(arg)
+
+    if (trivial.isNotNull) {
+        return spread.push(trivial).value
+    }
+
+    return spread
+}
+
+function checkTrivialPassthrough(arg: {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    body_block: u64
+}): ShortcutIssue? {
+    const { source, blocks, exprs, body_block } = arg
+
+    if (body_block >= blocks.blocks.length) {
+        return null
+    }
+
+    const blk = blocks.blocks[body_block]
+
+    if (blk.count != 1 || blk.head >= blocks.extra_data.length) {
+        return null
+    }
+
+    const s_row: u64 = blocks.extra_data[blk.head]
+
+    if (s_row >= blocks.statements.length) {
+        return null
+    }
+
+    const stmt = blocks.statements[s_row]
+
+    if (stmt.kind != StatementKind.Evaluate || stmt.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const parts = unwrapLoop({ source, exprs, row: stmt.first })
+
+    if (parts.isNull || parts.return_row.isNotNull) {
+        return null
+    }
+
+    const target = whileTarget({ source, exprs, while_row: parts.while_row })
+
+    if (target.isNull) {
+        return null
+    }
+
+    if (!yieldIndexLoop({
+        source,
+        blocks,
+        exprs,
+        next_body: parts.next_body,
+        target
+    })) {
+        return null
+    }
+
+    return {
+        span: exprs.nodes[stmt.first].span,
+        message:
+            "[generator-trivial-passthrough] generator trivially yields elements of an input array unchanged; call collection methods directly on the array"
+    }
+}

@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+
+import type { Span } from "@/source/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    exprs: ExprTree,
+    while_row: u64
+}
+
+export type Output = Span?
+
+export default function (in: Input): Output {
+    const { source, exprs, while_row } = in
+
+    if (while_row >= exprs.nodes.length) {
+        return null
+    }
+
+    const w_node = exprs.nodes[while_row]
+
+    if (w_node.kind != ExprKind.Lambda || w_node.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const cond = exprs.nodes[w_node.first]
+
+    if (cond.kind != ExprKind.Binary || cond.operator != Operator.Less) {
+        return null
+    }
+
+    if (cond.second >= exprs.nodes.length) {
+        return null
+    }
+
+    const rhs = exprs.nodes[cond.second]
+
+    if (rhs.kind != ExprKind.Field || rhs.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const sp = rhs.name
+
+    const is_len =
+        sp.start < sp.end && sp.end <= source.length &&
+        bytes.equals(source.slice(sp.start, sp.end), b"length")
+
+    if (!is_len) {
+        return null
+    }
+
+    const recv = exprs.nodes[rhs.first]
+
+    if (recv.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const lhs_ok =
+        cond.first < exprs.nodes.length &&
+        (exprs.nodes[cond.first].kind == ExprKind.Identifier ||
+            exprs.nodes[cond.first].kind == ExprKind.Field)
+
+    if (!lhs_ok) {
+        return null
+    }
+
+    return recv.span
+}

@@ -1,0 +1,201 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import directChildExprs from "./direct_children"
+
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ScopeWalk as Output } from "./model"
+
+export type Input = {
+    blocks: BlockTree,
+    exprs: ExprTree,
+    root_block: u64
+}
+
+export default function (in: Input): Output {
+    const { blocks, exprs, root_block } = in
+
+    const empty_u64: u64[] = []
+
+    return loop({
+        block_work: [root_block],
+        expr_work: empty_u64,
+        stmts: empty_u64,
+        exprs: empty_u64
+    }, {
+        while: st => st.block_work.isNotEmpty || st.expr_work.isNotEmpty,
+        next: st => {
+            if (st.expr_work.isNotEmpty) {
+                const [rest_e, e_row] = st.expr_work.pop()
+
+                st.expr_work = rest_e
+
+                if (e_row.isNotNull && e_row < exprs.nodes.length) {
+                    st.exprs = st.exprs.push(e_row).value
+
+                    const node = exprs.nodes[e_row]
+
+                    if (node.kind == ExprKind.StateBlock) {
+                        st.block_work = st.block_work.push(node.first).value
+                    } else {
+                        st.expr_work =
+                            st.expr_work.concat(
+                                directChildExprs(
+                                    {
+                                        exprs,
+                                        row: e_row
+                                    }
+                                )
+                            ).value
+                    }
+                }
+            } else {
+                const [rest_b, b_row] = st.block_work.pop()
+
+                st.block_work = rest_b
+
+                if (b_row.isNotNull && b_row < blocks.blocks.length) {
+                    const blk = blocks.blocks[b_row]
+
+                    if (blk.head + blk.count <= blocks.extra_data.length) {
+                        const pushed = pushBlockStmts({
+                            blocks,
+                            blk_head: blk.head,
+                            blk_count: blk.count,
+                            stmts: st.stmts,
+                            block_work: st.block_work,
+                            expr_work: st.expr_work
+                        })
+
+                        st.stmts = pushed.stmts
+                        st.block_work = pushed.block_work
+                        st.expr_work = pushed.expr_work
+                    }
+                }
+            }
+        },
+        return: st => {
+            stmts: st.stmts,
+            exprs: st.exprs
+        }
+    })
+}
+
+function pushBlockStmts(arg: {
+    blocks: BlockTree,
+    blk_head: u64,
+    blk_count: u64,
+    stmts: u64[],
+    block_work: u64[],
+    expr_work: u64[]
+}): {
+    stmts: u64[],
+    block_work: u64[],
+    expr_work: u64[]
+} {
+    return loop({
+        i: 0,
+        stmts: arg.stmts,
+        block_work: arg.block_work,
+        expr_work: arg.expr_work
+    }, {
+        while: cur => cur.i < arg.blk_count,
+        next: cur => {
+            const s_row: u64 = arg.blocks.extra_data[arg.blk_head + cur.i]
+
+            if (s_row < arg.blocks.statements.length) {
+                cur.stmts = cur.stmts.push(s_row).value
+
+                const stmt = arg.blocks.statements[s_row]
+                const kind = stmt.kind
+
+                const is_tail =
+                    kind == StatementKind.Result ||
+                    kind == StatementKind.Yield ||
+                    kind == StatementKind.YieldAll
+
+                if (is_tail) {
+                    if (stmt.first.isPositive) {
+                        cur.expr_work = cur.expr_work.push(stmt.first - 1).value
+                    }
+                } else if (kind == StatementKind.Branch) {
+                    cur.expr_work = cur.expr_work.push(stmt.first).value
+                    cur.block_work = cur.block_work.push(stmt.second).value
+
+                    if (stmt.third.isPositive) {
+                        cur.block_work = cur.block_work.push(stmt.third - 1).value
+                    }
+                } else if (kind == StatementKind.Switch) {
+                    cur.expr_work = cur.expr_work.push(stmt.first).value
+
+                    const pushed = pushSwitchCases({
+                        blocks: arg.blocks,
+                        head: stmt.head,
+                        count: stmt.count,
+                        block_work: cur.block_work,
+                        expr_work: cur.expr_work
+                    })
+
+                    cur.block_work = pushed.block_work
+                    cur.expr_work = pushed.expr_work
+                } else if (
+                    kind == StatementKind.StateUpdate ||
+                        kind == StatementKind.StoreSet
+                ) {
+                    cur.expr_work =
+                        cur.expr_work.push(stmt.first).value.push(stmt.second).value
+                } else {
+                    cur.expr_work = cur.expr_work.push(stmt.first).value
+                }
+            }
+
+            cur.i += 1
+        },
+        return: cur => {
+            stmts: cur.stmts,
+            block_work: cur.block_work,
+            expr_work: cur.expr_work
+        }
+    })
+}
+
+function pushSwitchCases(arg: {
+    blocks: BlockTree,
+    head: u64,
+    count: u64,
+    block_work: u64[],
+    expr_work: u64[]
+}): { block_work: u64[], expr_work: u64[] } {
+    const { blocks, head, count, block_work, expr_work } = arg
+
+    if (head + count > blocks.extra_data.length) {
+        return { block_work, expr_work }
+    }
+
+    return loop({
+        k: 0,
+        block_work,
+        expr_work
+    }, {
+        while: st => st.k < count,
+        next: st => {
+            const c_idx: u64 = blocks.extra_data[head + st.k]
+
+            if (c_idx < blocks.cases.length) {
+                const c = blocks.cases[c_idx]
+
+                st.block_work = st.block_work.push(c.body).value
+
+                if (c.value.isPositive) {
+                    st.expr_work = st.expr_work.push(c.value - 1).value
+                }
+            }
+
+            st.k += 1
+        },
+        return: st => {
+            block_work: st.block_work,
+            expr_work: st.expr_work
+        }
+    })
+}

@@ -1,0 +1,91 @@
+import methodCall from "./method_call"
+import unwrapLoop from "./unwrap_loop"
+import walkScope from "./walk_scope"
+
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    row: u64
+}
+
+export type Output = {
+    push: bool,
+    nested: bool
+}
+
+export default function (in: Input): Output {
+    const { source, blocks, exprs, row } = in
+
+    const parts = unwrapLoop({ source, exprs, row })
+
+    if (parts.isNull) {
+        return { push: false, nested: false }
+    }
+
+    const walked = walkScope({ blocks, exprs, root_block: parts.next_body })
+
+    const scan = loop({
+        i: 0,
+        push: false,
+        nested: false
+    }, {
+        while: st => !st.nested && st.i < walked.exprs.length,
+        next: st => {
+            const e = walked.exprs[st.i]
+            const mc = methodCall({ source, exprs, row: e })
+
+            if (mc.isNotNull && mc.is_push) {
+                st.push = true
+            } else if (e != row && hasSubPush({
+                source,
+                blocks,
+                exprs,
+                row: e
+            })) {
+                st.push = true
+                st.nested = true
+            }
+
+            st.i += 1
+        },
+        return: st => st
+    })
+
+    return {
+        push: scan.push,
+        nested: scan.nested
+    }
+}
+
+function hasSubPush(arg: Input): bool {
+    const { source, blocks, exprs, row } = arg
+
+    const sub = unwrapLoop({ source, exprs, row })
+
+    if (sub.isNull) {
+        return false
+    }
+
+    const walked = walkScope({ blocks, exprs, root_block: sub.next_body })
+
+    return loop({
+        i: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.i < walked.exprs.length,
+        next: st => {
+            const mc = methodCall({ source, exprs, row: walked.exprs[st.i] })
+
+            if (mc.isNotNull && mc.is_push) {
+                st.found = true
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
+}

@@ -128,6 +128,25 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
         }
 
         if (fail_shortcuts and shortcut_count > 0) ok = false;
+
+        const gen_entry_spans = try shortcuts.reportGeneratorFile(allocator, entry_path, entry_source, stderr);
+
+        for (source_list) |src| {
+            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) {
+                _ = try shortcuts.reportGeneratorFile(allocator, src.path, src.original orelse src.source, stderr);
+            }
+        }
+
+        if (program.expressions.count() != 0) _ = try shortcuts.reportGeneratorTable(allocator, entry_path, entry_source, program.expressions, program.body.control.*, program.symbols, program.types, @intCast(@backingInt(program.input_type)), @intCast(@backingInt(program.output_type)), gen_entry_spans, stderr);
+
+        for (program.functions.expressions, 0..) |exprs, idx| {
+            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
+
+            if (loc.source.len == 0) continue;
+
+            const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) gen_entry_spans else &.{};
+            _ = try shortcuts.reportGeneratorTable(allocator, loc.path, loc.source, exprs, program.functions.control[idx], program.functions.symbols[idx], program.types, program.functions.input_types[idx], program.functions.output_types[idx], seen, stderr);
+        }
     }
 
     if (emit_redundant_widen or fail_redundant_widen) {

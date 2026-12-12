@@ -1,0 +1,61 @@
+import directChildExprs from "./direct_children"
+
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = ExprTree
+
+export type Output = u64?[]
+
+export default function (in: Input): Output {
+    const len = in.nodes.length
+    const empty: u64?[] = []
+
+    const parents = loop({
+        i: 0,
+        arr: empty
+    }, {
+        while: cur => cur.i < len,
+        next: cur => {
+            cur.arr = cur.arr.push(null).value
+            cur.i += 1
+        },
+        return: cur => cur.arr
+    })
+
+    return loop({
+        row: 0,
+        parents
+    }, {
+        while: cur => cur.row < len,
+        next: cur => {
+            const kids = directChildExprs({ exprs: in, row: cur.row })
+
+            cur.parents = assignParent({ base: cur.parents, kids, parent: cur.row })
+            cur.row += 1
+        },
+        return: cur => cur.parents
+    })
+}
+
+function assignParent(arg: {
+    base: u64?[],
+    kids: u64[],
+    parent: u64
+}): u64?[] {
+    return loop({
+        i: 0,
+        arr: arg.base
+    }, {
+        while: cur => cur.i < arg.kids.length,
+        next: cur => {
+            const c = arg.kids[cur.i]
+
+            if (c < cur.arr.length) {
+                cur.arr = cur.arr.with(c, arg.parent)
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.arr
+    })
+}

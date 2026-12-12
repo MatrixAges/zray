@@ -1,0 +1,130 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "./same_text"
+import unwrapLoop from "./unwrap_loop"
+import whileTarget from "./while_target"
+
+import type { Span } from "@/source/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    exprs: ExprTree,
+    parents: u64?[],
+    walked_exprs: u64[],
+    r0: u64,
+    r1: u64,
+    name_span: Span
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, exprs, parents, walked_exprs, r0, r1, name_span } = in
+
+    const s0 = exprs.nodes[r0].span
+    const s1 = exprs.nodes[r1].span
+
+    return loop({
+        i: 0,
+        matched: false
+    }, {
+        while: cur => !cur.matched && cur.i < walked_exprs.length,
+        next: cur => {
+            const row = walked_exprs[cur.i]
+            const parts = unwrapLoop({ source, exprs, row })
+
+            if (parts.isNotNull) {
+                const loop_span = exprs.nodes[row].span
+
+                if (spanContains(loop_span, s0) && spanContains(loop_span, s1)) {
+                    const target = whileTarget(
+                        { source, exprs, while_row: parts.while_row }
+                    )
+                    const name_ok = target.isNotNull && sameText(
+                        { source, a: target, b: name_span }
+                    )
+
+                    const pair_ok =
+                        name_ok &&
+                        pairMatchesLoop({
+                            exprs,
+                            parents,
+                            parts_while: parts.while_row,
+                            parts_next: parts.next_row,
+                            r0,
+                            r1
+                        })
+
+                    if (pair_ok) {
+                        cur.matched = true
+                    }
+                }
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.matched
+    })
+}
+
+function pairMatchesLoop(arg: {
+    exprs: ExprTree,
+    parents: u64?[],
+    parts_while: u64,
+    parts_next: u64,
+    r0: u64,
+    r1: u64
+}): bool {
+    const { exprs, parents, parts_while, parts_next, r0, r1 } = arg
+
+    const w_span = exprs.nodes[parts_while].span
+    const n_span = exprs.nodes[parts_next].span
+    const s0 = exprs.nodes[r0].span
+    const s1 = exprs.nodes[r1].span
+
+    if (spanContains(w_span, s0) && spanContains(n_span, s1)) {
+        return isSimpleIndexedRef({ exprs, parents, id_row: r1 })
+    }
+
+    if (spanContains(w_span, s1) && spanContains(n_span, s0)) {
+        return isSimpleIndexedRef({ exprs, parents, id_row: r0 })
+    }
+
+    return false
+}
+
+function isSimpleIndexedRef(arg: {
+    exprs: ExprTree,
+    parents: u64?[],
+    id_row: u64
+}): bool {
+    const { exprs, parents, id_row } = arg
+
+    if (id_row >= parents.length) {
+        return false
+    }
+
+    const p = parents[id_row]
+
+    if (p.isNull || p >= exprs.nodes.length) {
+        return false
+    }
+
+    const idx_node = exprs.nodes[p]
+
+    if (idx_node.kind != ExprKind.Index || idx_node.first != id_row) {
+        return false
+    }
+
+    if (idx_node.second >= exprs.nodes.length) {
+        return false
+    }
+
+    const key = exprs.nodes[idx_node.second]
+
+    return key.kind == ExprKind.Identifier || key.kind == ExprKind.Field
+}
+
+function spanContains(outer: Span, inner: Span): bool {
+    return outer.start <= inner.start && inner.end <= outer.end
+}

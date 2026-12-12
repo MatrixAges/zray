@@ -1,0 +1,160 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { LoopParts } from "./model"
+
+export type Input = {
+    source: u8[],
+    exprs: ExprTree,
+    row: u64
+}
+
+export type Output = LoopParts?
+
+export default function (in: Input): Output {
+    const { source, exprs, row } = in
+
+    if (row >= exprs.nodes.length) {
+        return null
+    }
+
+    const node = exprs.nodes[row]
+
+    if (node.kind != ExprKind.Call || node.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const callee = exprs.nodes[node.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const sp = callee.span
+    const span_ok = sp.start < sp.end && sp.end <= source.length
+    const is_loop = span_ok && bytes.equals(source.slice(sp.start, sp.end), b"loop")
+
+    if (!is_loop) {
+        return null
+    }
+
+    if (node.count < 2 || node.head + node.count > exprs.extra_data.length) {
+        return null
+    }
+
+    const init_row: u64 = exprs.extra_data[node.head]
+    const cfg_row: u64 = exprs.extra_data[node.head + 1]
+
+    const while_row = findField({
+        source,
+        exprs,
+        obj_row: cfg_row,
+        target: b"while"
+    })
+
+    const next_row = findField({
+        source,
+        exprs,
+        obj_row: cfg_row,
+        target: b"next"
+    })
+
+    const return_row = findField({
+        source,
+        exprs,
+        obj_row: cfg_row,
+        target: b"return"
+    })
+
+    if (while_row.isNull || next_row.isNull) {
+        return null
+    }
+
+    const next_body = lambdaBlock(exprs, next_row)
+
+    if (next_body.isNull) {
+        return null
+    }
+
+    return {
+        init_row,
+        while_row,
+        next_row,
+        return_row,
+        next_body
+    }
+}
+
+function findField(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    obj_row: u64,
+    target: u8[]
+}): u64? {
+    const { source, exprs, obj_row, target } = arg
+
+    if (obj_row >= exprs.nodes.length) {
+        return null
+    }
+
+    const node = exprs.nodes[obj_row]
+
+    const bad =
+        node.kind != ExprKind.Object ||
+        node.head + node.count > exprs.extra_data.length
+
+    if (bad) {
+        return null
+    }
+
+    const init_found: u64? = null
+
+    return loop({
+        pos: 0,
+        found: init_found
+    }, {
+        while: cur => cur.found.isNull && cur.pos < node.count,
+        next: cur => {
+            const idx: u64 = exprs.extra_data[node.head + cur.pos]
+
+            if (idx < exprs.fields.length) {
+                const field = exprs.fields[idx]
+                const sp = field.name
+
+                const span_ok = sp.start < sp.end && sp.end <= source.length
+                const text_ok =
+                    span_ok && bytes.equals(source.slice(sp.start, sp.end), target)
+                const matched = !field.spread && text_ok
+
+                if (matched) {
+                    cur.found = field.value
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}
+
+function lambdaBlock(exprs: ExprTree, lambda_row: u64): u64? {
+    if (lambda_row >= exprs.nodes.length) {
+        return null
+    }
+
+    const node = exprs.nodes[lambda_row]
+
+    if (node.kind != ExprKind.Lambda || node.first >= exprs.nodes.length) {
+        return null
+    }
+
+    const body_node = exprs.nodes[node.first]
+
+    if (body_node.kind != ExprKind.StateBlock) {
+        return null
+    }
+
+    return body_node.first
+}

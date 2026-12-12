@@ -6,6 +6,11 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const base = collectSinglePass(in)
+
+    if (!in.include_g2) {
+        return base
+    }
+
     const with_cursor = base.concat(collectCursorStep(in)).value
 
     return with_cursor.concat(collectIncrementalMachine(in)).value

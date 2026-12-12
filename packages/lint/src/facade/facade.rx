@@ -156,6 +156,23 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintGeneratorSource}>
+            <If on={$in.lint_generator_source.isNotNull}>
+                <Call
+                    module="../semantic/generator/source/entry"
+                    in={$in.lint_generator_source}
+                />
+
+                <Return
+                    value={{
+                        lint_generator_source: {
+                            items: $ctx.entry
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.LintRedundantWiden}>
             <If on={$in.lint_redundant_widen.isNotNull}>
                 <Call

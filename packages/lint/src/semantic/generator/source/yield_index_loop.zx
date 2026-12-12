@@ -1,0 +1,100 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sameText from "./same_text"
+import walkScope from "./walk_scope"
+
+import type { Span } from "@/source/model"
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    next_body: u64,
+    target: Span
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, blocks, exprs, next_body, target } = in
+
+    const walked = walkScope({ blocks, exprs, root_block: next_body })
+
+    const counts = loop({
+        i: 0,
+        yields: 0,
+        yield_idx_ok: true,
+        disallowed: false
+    }, {
+        while: st => !st.disallowed && st.i < walked.stmts.length,
+        next: st => {
+            const s = blocks.statements[walked.stmts[st.i]]
+
+            const is_ctrl =
+                s.kind == StatementKind.Branch ||
+                s.kind == StatementKind.Switch ||
+                s.kind == StatementKind.YieldAll
+
+            if (is_ctrl) {
+                st.disallowed = true
+            } else if (s.kind == StatementKind.Yield) {
+                st.yields += 1
+
+                if (st.yields > 1 || s.first.isZero) {
+                    st.yield_idx_ok = false
+                } else {
+                    st.yield_idx_ok = isPlainIndexYield({
+                        source,
+                        exprs,
+                        expr_row: s.first - 1,
+                        target
+                    })
+                }
+            }
+
+            st.i += 1
+        },
+        return: st => st
+    })
+
+    return !counts.disallowed && counts.yields == 1 && counts.yield_idx_ok
+}
+
+function isPlainIndexYield(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    expr_row: u64,
+    target: Span
+}): bool {
+    const { source, exprs, expr_row, target } = arg
+
+    if (expr_row >= exprs.nodes.length) {
+        return false
+    }
+
+    const node = exprs.nodes[expr_row]
+
+    if (node.kind != ExprKind.Index || node.first >= exprs.nodes.length) {
+        return false
+    }
+
+    const recv = exprs.nodes[node.first]
+
+    if (
+        recv.kind != ExprKind.Identifier || !sameText(
+            { source, a: recv.span, b: target }
+        )
+    ) {
+        return false
+    }
+
+    if (node.second >= exprs.nodes.length) {
+        return false
+    }
+
+    const key = exprs.nodes[node.second]
+
+    return key.kind == ExprKind.Identifier || key.kind == ExprKind.Field
+}

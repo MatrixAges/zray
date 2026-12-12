@@ -1,0 +1,113 @@
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import loopPush from "./loop_push"
+import sameText from "./same_text"
+import walkScope from "./walk_scope"
+
+import type { Span } from "@/source/model"
+import type { BlockTree } from "../../../../zx/frontend/parser/body/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+
+export type Input = {
+    source: u8[],
+    header: Program,
+    body_block: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, header, body_block } = in
+
+    const blocks = header.blocks
+    const exprs = header.expressions
+
+    if (body_block >= blocks.blocks.length) {
+        return false
+    }
+
+    const blk = blocks.blocks[body_block]
+
+    if (blk.count.isZero || blk.head + blk.count > blocks.extra_data.length) {
+        return false
+    }
+
+    const last_s_row: u64 = blocks.extra_data[blk.head + blk.count - 1]
+
+    if (last_s_row >= blocks.statements.length) {
+        return false
+    }
+
+    const last_stmt = blocks.statements[last_s_row]
+
+    if (last_stmt.kind != StatementKind.Result || last_stmt.first.isZero) {
+        return false
+    }
+
+    const ret_expr = last_stmt.first - 1
+
+    if (loopPush({
+        source,
+        blocks,
+        exprs,
+        row: ret_expr
+    }).push) {
+        return true
+    }
+
+    if (
+        ret_expr >= exprs.nodes.length ||
+            exprs.nodes[ret_expr].kind != ExprKind.Identifier
+    ) {
+        return false
+    }
+
+    const ret_name = exprs.nodes[ret_expr].span
+    const walked = walkScope({ blocks, exprs, root_block: body_block })
+
+    return hasConstPushLoop({
+        source,
+        blocks,
+        exprs,
+        stmts: walked.stmts,
+        ret_name
+    })
+}
+
+function hasConstPushLoop(arg: {
+    source: u8[],
+    blocks: BlockTree,
+    exprs: ExprTree,
+    stmts: u64[],
+    ret_name: Span
+}): bool {
+    const { source, blocks, exprs, stmts, ret_name } = arg
+
+    return loop({
+        i: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.i < stmts.length,
+        next: st => {
+            const stmt = blocks.statements[stmts[st.i]]
+
+            const is_const_loop =
+                stmt.kind == StatementKind.Constant &&
+                sameText({ source, a: stmt.name, b: ret_name }) &&
+                loopPush({
+                    source,
+                    blocks,
+                    exprs,
+                    row: stmt.first
+                }).push
+
+            if (is_const_loop) {
+                st.found = true
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
+}

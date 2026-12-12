@@ -1,0 +1,23 @@
+import buildParents from "./build_parents"
+import genBodies from "./gen_bodies"
+import producer from "./producer"
+import singlePassAndSpread from "./single_pass_and_spread"
+import unnecessaryCollect from "./unnecessary_collect"
+
+import type { Input, Output } from "@/syntax/style/shortcut/model"
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    if (header.isNull) {
+        return []
+    }
+
+    const parents = buildParents(header.expressions)
+    const r1 = singlePassAndSpread({ source, header, parents })
+    const r2 = producer({ source, header, parents })
+    const r3 = genBodies({ source, header })
+    const r4 = unnecessaryCollect({ source, header, parents })
+
+    return r1.concat(r2).value.concat(r3).value.concat(r4).value
+}

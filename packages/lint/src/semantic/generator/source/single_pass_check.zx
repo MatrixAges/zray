@@ -1,0 +1,147 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import methodCall from "./method_call"
+import sameText from "./same_text"
+import seqLoopPair from "./seq_loop_pair"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: u8[],
+    exprs: ExprTree,
+    parents: u64?[],
+    walked_exprs: u64[],
+    name_span: Span,
+    stmt_span: Span,
+    nested_push: bool
+}
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const { source, exprs, parents, walked_exprs, name_span, stmt_span, nested_push } = in
+
+    const refs = collectOuterRefs({
+        source,
+        exprs,
+        walked_exprs,
+        name_span,
+        stmt_span
+    })
+
+    if (refs.isSingle) {
+        if (!isCollectionTransformRef({
+            source,
+            exprs,
+            parents,
+            id_row: refs[0]
+        })) {
+            return null
+        }
+
+        return formatIssue(name_span, nested_push)
+    }
+
+    if (refs.length == 2) {
+        const pair_ok = seqLoopPair({
+            source,
+            exprs,
+            parents,
+            walked_exprs,
+            r0: refs[0],
+            r1: refs[1],
+            name_span
+        })
+
+        if (!pair_ok) {
+            return null
+        }
+
+        return formatIssue(name_span, nested_push)
+    }
+
+    return null
+}
+
+function collectOuterRefs(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    walked_exprs: u64[],
+    name_span: Span,
+    stmt_span: Span
+}): u64[] {
+    const { source, exprs, walked_exprs, name_span, stmt_span } = arg
+
+    const empty_u64: u64[] = []
+
+    return loop({
+        k: 0,
+        found: empty_u64
+    }, {
+        while: cur => cur.k < walked_exprs.length && cur.found.length <= 3,
+        next: cur => {
+            const e = walked_exprs[cur.k]
+            const node = exprs.nodes[e]
+            const outside =
+                !(stmt_span.start <= node.span.start && node.span.end <= stmt_span.end)
+
+            const is_use =
+                node.kind == ExprKind.Identifier &&
+                outside &&
+                sameText({ source, a: node.span, b: name_span })
+
+            if (is_use) {
+                cur.found = cur.found.push(e).value
+            }
+
+            cur.k += 1
+        },
+        return: cur => cur.found
+    })
+}
+
+function isCollectionTransformRef(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    parents: u64?[],
+    id_row: u64
+}): bool {
+    const { source, exprs, parents, id_row } = arg
+
+    if (id_row >= parents.length) {
+        return false
+    }
+
+    const p1 = parents[id_row]
+
+    if (p1.isNull || p1 >= parents.length) {
+        return false
+    }
+
+    const p2 = parents[p1]
+
+    if (p2.isNull) {
+        return false
+    }
+
+    const mc = methodCall({ source, exprs, row: p2 })
+
+    return mc.isNotNull && mc.receiver == id_row && mc.seq_consumer
+}
+
+function formatIssue(span: Span, nested_push: bool): ShortcutIssue {
+    if (nested_push) {
+        return {
+            span,
+            message:
+                "[prefer-yield-spread] nested push loops flatten sub-sequences into a single-pass list; replace with Seq<T> + yield ...expr"
+        }
+    }
+
+    return {
+        span,
+        message:
+            "[prefer-generator-single-pass] local list built with push is consumed once; consider extracting a private Seq<T> helper with yield"
+    }
+}

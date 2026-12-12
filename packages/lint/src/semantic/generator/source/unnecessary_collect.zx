@@ -1,0 +1,154 @@
+import collectIds from "./collect_ids"
+import directCall from "./direct_call"
+import methodCall from "./method_call"
+import sameText from "./same_text"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+
+export type Input = {
+    source: u8[],
+    header: Program,
+    parents: u64?[]
+}
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const { source, header, parents } = in
+
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        idx: 0,
+        issues: empty_issues
+    }, {
+        while: cur => cur.idx < header.private_functions.length,
+        next: cur => {
+            const priv = header.private_functions[cur.idx]
+
+            if (priv.generator) {
+                const found = collectAllDirectCollects({
+                    source,
+                    header,
+                    parents,
+                    name_span: priv.name
+                })
+
+                if (found.isNotEmpty) {
+                    cur.issues = cur.issues.concat(found).value
+                }
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.issues
+    })
+}
+
+function collectAllDirectCollects(arg: {
+    source: u8[],
+    header: Program,
+    parents: u64?[],
+    name_span: Span
+}): ShortcutIssue[] {
+    const { source, header, parents, name_span } = arg
+
+    const exprs = header.expressions
+    const all_refs = collectIds({ source, header, name: name_span })
+
+    if (all_refs.isEmpty) {
+        return []
+    }
+
+    const empty_issues: ShortcutIssue[] = []
+
+    const checked = loop({
+        i: 0,
+        ok: true,
+        issues: empty_issues
+    }, {
+        while: st => st.ok && st.i < all_refs.length,
+        next: st => {
+            const sp = directCollectSpan({
+                source,
+                exprs,
+                parents,
+                id_row: all_refs[st.i],
+                name_span
+            })
+
+            if (sp.isNull) {
+                st.ok = false
+            } else {
+                st.issues = st.issues.push({
+                    span: sp,
+                    message:
+                        "[generator-unnecessary-collect] generator is only consumed via immediate .collect() with no intermediate pipeline stages; return T[] directly or fuse into a consumer pipeline"
+                }).value
+            }
+
+            st.i += 1
+        },
+        return: st => st
+    })
+
+    if (!checked.ok) {
+        return []
+    }
+
+    return checked.issues
+}
+
+function directCollectSpan(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    parents: u64?[],
+    id_row: u64,
+    name_span: Span
+}): Span? {
+    const { source, exprs, parents, id_row, name_span } = arg
+
+    if (id_row >= parents.length) {
+        return null
+    }
+
+    const call_row = parents[id_row]
+
+    if (call_row.isNull || call_row >= parents.length) {
+        return null
+    }
+
+    const cn = directCall({ exprs, row: call_row })
+
+    if (cn.isNull || !sameText({ source, a: cn, b: name_span })) {
+        return null
+    }
+
+    const p1 = parents[call_row]
+
+    if (p1.isNull || p1 >= parents.length) {
+        return null
+    }
+
+    const p2 = parents[p1]
+
+    if (p2.isNull || p2 >= exprs.nodes.length) {
+        return null
+    }
+
+    const mc = methodCall({ source, exprs, row: p2 })
+
+    const is_collect_method =
+        mc.isNotNull && mc.receiver == call_row && mc.is_collect
+
+    const valid_collect = is_collect_method && mc.arg_count.isZero
+
+    if (!valid_collect) {
+        return null
+    }
+
+    return exprs.nodes[p2].span
+}

@@ -1,0 +1,123 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    exprs: ExprTree,
+    row: u64
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { exprs, row } = in
+
+    const node = exprs.nodes[row]
+    const kind = node.kind
+    const empty_u64: u64[] = []
+
+    if (kind == ExprKind.StateBlock) {
+        return empty_u64
+    }
+
+    const with_edges = match {
+        node.head + node.count <= exprs.extra_data.length => loop({
+            k: 0,
+            arr: empty_u64
+        }, {
+            while: st => st.k < node.count,
+            next: st => {
+                const edge: u64 = exprs.extra_data[node.head + st.k]
+
+                if (kind == ExprKind.Call || kind == ExprKind.List) {
+                    st.arr = st.arr.push(edge).value
+                } else if (kind == ExprKind.Object && edge < exprs.fields.length) {
+                    st.arr = st.arr.push(exprs.fields[edge].value).value
+                } else if (kind == ExprKind.Template && edge < exprs.parts.length) {
+                    const part = exprs.parts[edge]
+
+                    if (part.expression) {
+                        st.arr = st.arr.push(part.value).value
+                    }
+                } else if (kind == ExprKind.Match && edge < exprs.arms.length) {
+                    const arm = exprs.arms[edge]
+
+                    st.arr = st.arr.push(arm.condition).value.push(arm.result).value
+                }
+
+                st.k += 1
+            },
+            return: st => st.arr
+        }),
+        _ => empty_u64
+    }
+
+    const with_map = match {
+        kind == ExprKind.Map && node.head + node.count * 2 <= exprs.extra_data.length =>
+            loop({
+                k: 0,
+                arr: with_edges
+            }, {
+                while: st => st.k < node.count * 2,
+                next: st => {
+                    st.arr = st.arr.push(exprs.extra_data[node.head + st.k]).value
+                    st.k += 1
+                },
+                return: st => st.arr
+            }),
+        _ => with_edges
+    }
+
+    const nf1 =
+        kind == ExprKind.Field ||
+        kind == ExprKind.Unary ||
+        kind == ExprKind.Capture
+
+    const nf2 =
+        kind == ExprKind.Propagate ||
+        kind == ExprKind.Async ||
+        kind == ExprKind.Await
+
+    const nf3 =
+        kind == ExprKind.Cancel ||
+        kind == ExprKind.Call ||
+        kind == ExprKind.Lambda
+
+    const nf4 =
+        kind == ExprKind.Index ||
+        kind == ExprKind.Range ||
+        kind == ExprKind.Binary
+
+    const nf5 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline
+    const nf_front = nf1 || nf2
+    const nf_mid = nf3 || nf4
+    const need_first = nf_front || nf_mid || nf5
+
+    const with_first = match {
+        need_first => with_map.push(node.first).value,
+        kind == ExprKind.Match && node.first.isPositive =>
+            with_map.push(node.first - 1).value,
+        _ => with_map
+    }
+
+    const ns1 =
+        kind == ExprKind.Index ||
+        kind == ExprKind.Range ||
+        kind == ExprKind.Binary
+
+    const match_cond = kind == ExprKind.Match && node.flag
+    const ns2 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline || match_cond
+
+    const need_second = ns1 || ns2
+
+    const with_second = match {
+        need_second => with_first.push(node.second).value,
+        _ => with_first
+    }
+
+    if (kind == ExprKind.Conditional) {
+        return with_second.push(node.third).value
+    }
+
+    return with_second
+}

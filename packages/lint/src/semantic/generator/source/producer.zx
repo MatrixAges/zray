@@ -1,0 +1,184 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { TypeKind } from "../../../../zx/frontend/parser/types/model"
+import collectIds from "./collect_ids"
+import directCall from "./direct_call"
+import methodCall from "./method_call"
+import producerBuild from "./producer_build"
+import sameText from "./same_text"
+import walkScope from "./walk_scope"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+
+export type Input = {
+    source: u8[],
+    header: Program,
+    parents: u64?[]
+}
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const { source, header, parents } = in
+
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        idx: 0,
+        issues: empty_issues
+    }, {
+        while: cur => cur.idx < header.private_functions.length,
+        next: cur => {
+            const priv = header.private_functions[cur.idx]
+            const rt = priv.return_type
+
+            const returns_list =
+                !priv.generator &&
+                rt < header.types.nodes.length &&
+                header.types.nodes[rt].kind == TypeKind.List
+
+            const valid_producer =
+                returns_list &&
+                producerBuild({ source, header, body_block: priv.body }) &&
+                !containsNameRef({
+                    source,
+                    header,
+                    body_block: priv.body,
+                    name_span: priv.name
+                })
+
+            const streamed =
+                valid_producer &&
+                allCallsConsumedStreaming({
+                    source,
+                    header,
+                    parents,
+                    name_span: priv.name
+                })
+
+            if (streamed) {
+                cur.issues = cur.issues.push({
+                    span: priv.name,
+                    message:
+                        "[prefer-generator-producer] private function returns push-built list consumed solely in single-pass streaming calls; consider returning Seq<T> with yield"
+                }).value
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.issues
+    })
+}
+
+function containsNameRef(arg: {
+    source: u8[],
+    header: Program,
+    body_block: u64,
+    name_span: Span
+}): bool {
+    const { source, header, body_block, name_span } = arg
+
+    const exprs = header.expressions
+    const walked = walkScope({ blocks: header.blocks, exprs, root_block: body_block })
+
+    return loop({
+        i: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.i < walked.exprs.length,
+        next: st => {
+            const node = exprs.nodes[walked.exprs[st.i]]
+
+            if (
+                node.kind == ExprKind.Identifier &&
+                    sameText({ source, a: node.span, b: name_span })
+            ) {
+                st.found = true
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
+}
+
+function allCallsConsumedStreaming(arg: {
+    source: u8[],
+    header: Program,
+    parents: u64?[],
+    name_span: Span
+}): bool {
+    const { source, header, parents, name_span } = arg
+
+    const all_refs = collectIds({ source, header, name: name_span })
+
+    if (all_refs.isEmpty) {
+        return false
+    }
+
+    return loop({
+        i: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.i < all_refs.length,
+        next: st => {
+            st.ok = isStreamingCallUse({
+                source,
+                exprs: header.expressions,
+                parents,
+                id_row: all_refs[st.i],
+                name_span
+            })
+            st.i += 1
+        },
+        return: st => st.ok
+    })
+}
+
+function isStreamingCallUse(arg: {
+    source: u8[],
+    exprs: ExprTree,
+    parents: u64?[],
+    id_row: u64,
+    name_span: Span
+}): bool {
+    const { source, exprs, parents, id_row, name_span } = arg
+
+    if (id_row >= parents.length) {
+        return false
+    }
+
+    const call_row = parents[id_row]
+
+    if (call_row.isNull || call_row >= parents.length) {
+        return false
+    }
+
+    const cn = directCall({ exprs, row: call_row })
+
+    if (cn.isNull || !sameText({ source, a: cn, b: name_span })) {
+        return false
+    }
+
+    const p1 = parents[call_row]
+
+    if (p1.isNull || p1 >= parents.length) {
+        return false
+    }
+
+    const p2 = parents[p1]
+
+    if (p2.isNull) {
+        return false
+    }
+
+    const mc = methodCall({ source, exprs, row: p2 })
+
+    if (mc.isNull || mc.receiver != call_row) {
+        return false
+    }
+
+    return mc.seq_consumer
+}
