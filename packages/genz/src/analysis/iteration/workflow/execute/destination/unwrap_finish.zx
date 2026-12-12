@@ -1,22 +1,14 @@
 import restoreFinish from "../continuation/restore_finish"
-import extract from "./extract/finish"
 
-import type { ProjectionDestination } from "../flow_model"
-import type { ProjectionFinish } from "../flow_model"
+import type { ProjectionFinish, ProjectionFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, ProjectionDestination]
+export type Input = [BaseInput, ProjectionFinishState]
 
-export type Output = ProjectionFinish?
+export type Output = ProjectionFinish
 
 export default function (in: Input): Output {
-    const [source, destination] = in
-
-    const matched = extract(destination)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         assembly: {

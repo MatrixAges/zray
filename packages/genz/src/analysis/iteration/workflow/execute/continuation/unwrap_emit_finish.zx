@@ -1,21 +1,14 @@
-import extract from "./extract/emit_finish"
 import restoreFinish from "./restore_finish"
 
-import type { Assembly, Continuation } from "../flow_model"
+import type { Assembly, AssemblyState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, Continuation]
+export type Input = [BaseInput, AssemblyState]
 
-export type Output = Assembly?
+export type Output = Assembly
 
 export default function (in: Input): Output {
-    const [source, continuation] = in
-
-    const matched = extract(continuation)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         source: restoreFinish([

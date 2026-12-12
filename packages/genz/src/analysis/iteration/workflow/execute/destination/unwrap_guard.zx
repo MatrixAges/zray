@@ -1,22 +1,14 @@
 import restoreBody from "../continuation/restore_body"
-import extract from "./extract/guard"
 
-import type { ProjectionDestination } from "../flow_model"
-import type { GuardFinish } from "../flow_model"
+import type { GuardFinish, GuardFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, ProjectionDestination]
+export type Input = [BaseInput, GuardFinishState]
 
-export type Output = GuardFinish?
+export type Output = GuardFinish
 
 export default function (in: Input): Output {
-    const [source, destination] = in
-
-    const matched = extract(destination)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         source: {

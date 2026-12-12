@@ -15,7 +15,10 @@ export default function (in: Input): Output {
     const [before, publication] = in
 
     const sequence = loop({
-        value: before,
+        value: {
+            parts: copy(before.parts),
+            last: before.last
+        },
         index: 0
     }, {
         while: state => state.index < publication.spans.length,

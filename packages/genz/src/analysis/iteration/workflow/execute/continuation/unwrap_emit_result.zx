@@ -1,21 +1,14 @@
-import extract from "./extract/emit_result"
 import restoreFinish from "./restore_finish"
 
-import type { AwaitResult, Continuation } from "../flow_model"
+import type { AwaitResult, AwaitResultState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, Continuation]
+export type Input = [BaseInput, AwaitResultState]
 
-export type Output = AwaitResult?
+export type Output = AwaitResult
 
 export default function (in: Input): Output {
-    const [source, continuation] = in
-
-    const matched = extract(continuation)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         source: restoreFinish([

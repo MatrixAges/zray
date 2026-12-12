@@ -4,145 +4,125 @@
 
     <Args in={Flow.ProjectionDelivery} out={Flow.Outcome} />
 
-    <Call fn="../../result/apply/dispatch_kind" in={$in.result} />
+    <Switch on={$in.result}>
+        <Case value={Result.Dispatch.Work}>
+            <Call
+                fn="await_projection_outcome"
+                in={[
+                    $in.destination,
+                    $in.result.Work
+                ]}
+            />
 
-    <Switch on={$ctx.dispatch_kind}>
-        <Case value={Result.DispatchKind.Work}>
-            <Call fn="../../result/apply/unwrap_work" in={$in.result} />
-
-            <If on={$ctx.unwrap_work.isNotNull}>
-                <Call
-                    fn="await_projection_outcome"
-                    in={[
-                        $in.destination,
-                        $ctx.unwrap_work
-                    ]}
-                />
-
-                <Return value={$ctx.await_projection_outcome} />
-            </If>
+            <Return value={$ctx.await_projection_outcome} />
         </Case>
 
-        <Case value={Result.DispatchKind.Applied}>
-            <Call fn="../../result/apply/unwrap_applied" in={$in.result} />
+        <Case value={Result.Dispatch.Applied}>
+            <Switch on={$in.destination}>
+                <Case value={Flow.ProjectionDestination.Guard}>
+                    <Call
+                        fn="destination/unwrap_guard"
+                        in={[
+                            $in.source,
+                            $in.destination.Guard
+                        ]}
+                    />
 
-            <If on={$ctx.unwrap_applied.isNotNull}>
-                <Call fn="destination/kind" in={$in.destination} />
+                    <Call
+                        module="guard_projected"
+                        in={[
+                            $ctx.unwrap_guard,
+                            $in.result.Applied
+                        ]}
+                    />
 
-                <Switch on={$ctx.kind}>
-                    <Case value={Flow.DestinationKind.Guard}>
-                        <Call
-                            fn="destination/unwrap_guard"
-                            in={[
-                                $in.source,
-                                $in.destination
-                            ]}
-                        />
+                    <Return value={$ctx.guard_projected} />
+                </Case>
 
-                        <If on={$ctx.unwrap_guard.isNotNull}>
-                            <Call
-                                module="guard_projected"
-                                in={[
-                                    $ctx.unwrap_guard,
-                                    $ctx.unwrap_applied
-                                ]}
-                            />
+                <Case value={Flow.ProjectionDestination.Finish}>
+                    <Call
+                        fn="destination/unwrap_finish"
+                        in={[
+                            $in.source,
+                            $in.destination.Finish
+                        ]}
+                    />
 
-                            <Return value={$ctx.guard_projected} />
-                        </If>
-                    </Case>
+                    <Call fn="../../transfer/history/empty" in={{}} />
 
-                    <Case value={Flow.DestinationKind.Finish}>
-                        <Call
-                            fn="destination/unwrap_finish"
-                            in={[
-                                $in.source,
-                                $in.destination
-                            ]}
-                        />
+                    <Call
+                        fn="result_input"
+                        in={[
+                            $ctx.unwrap_finish.assembly.source,
+                            false,
+                            $ctx.empty,
+                            $ctx.unwrap_finish.cached
+                        ]}
+                    />
 
-                        <If on={$ctx.unwrap_finish.isNotNull}>
-                            <Call fn="../../transfer/history/empty" in={{}} />
+                    <Call
+                        module="../../result/finish/execute/finish_plan"
+                        in={{
+                            source: $ctx.result_input,
+                            plan: $ctx.unwrap_finish.plan,
+                            projection: $in.result.Applied
+                        }}
+                    />
 
-                            <Call
-                                fn="result_input"
-                                in={[
-                                    $ctx.unwrap_finish.assembly.source,
-                                    false,
-                                    $ctx.empty,
-                                    $ctx.unwrap_finish.cached
-                                ]}
-                            />
+                    <Call
+                        module="finish_ready"
+                        in={[
+                            $ctx.unwrap_finish.assembly,
+                            $ctx.finish_plan
+                        ]}
+                    />
 
-                            <Call
-                                module="../../result/finish/execute/finish_plan"
-                                in={{
-                                    source: $ctx.result_input,
-                                    plan: $ctx.unwrap_finish.plan,
-                                    projection: $ctx.unwrap_applied
-                                }}
-                            />
+                    <Return value={$ctx.finish_ready} />
+                </Case>
 
-                            <Call
-                                module="finish_ready"
-                                in={[
-                                    $ctx.unwrap_finish.assembly,
-                                    $ctx.finish_plan
-                                ]}
-                            />
+                <Case value={Flow.ProjectionDestination.Skipped}>
+                    <Call
+                        fn="destination/unwrap_skipped"
+                        in={[
+                            $in.source,
+                            $in.destination.Skipped
+                        ]}
+                    />
 
-                            <Return value={$ctx.finish_ready} />
-                        </If>
-                    </Case>
+                    <Call
+                        fn="result_input"
+                        in={[
+                            $ctx.unwrap_skipped.finish.source,
+                            true,
+                            $ctx.unwrap_skipped.finish.history,
+                            $ctx.unwrap_skipped.cached
+                        ]}
+                    />
 
-                    <Case value={Flow.DestinationKind.Skipped}>
-                        <Call
-                            fn="destination/unwrap_skipped"
-                            in={[
-                                $in.source,
-                                $in.destination
-                            ]}
-                        />
+                    <Call
+                        module="../../result/finish/execute/finish_plan"
+                        in={{
+                            source: $ctx.result_input,
+                            plan: $ctx.unwrap_skipped.plan,
+                            projection: $in.result.Applied
+                        }}
+                    />
 
-                        <If on={$ctx.unwrap_skipped.isNotNull}>
-                            <Call
-                                fn="result_input"
-                                in={[
-                                    $ctx.unwrap_skipped.finish.source,
-                                    true,
-                                    $ctx.unwrap_skipped.finish.history,
-                                    $ctx.unwrap_skipped.cached
-                                ]}
-                            />
+                    <Call
+                        module="skipped_ready"
+                        in={[
+                            $ctx.unwrap_skipped.finish,
+                            $ctx.finish_plan
+                        ]}
+                    />
 
-                            <Call
-                                module="../../result/finish/execute/finish_plan"
-                                in={{
-                                    source: $ctx.result_input,
-                                    plan: $ctx.unwrap_skipped.plan,
-                                    projection: $ctx.unwrap_applied
-                                }}
-                            />
-
-                            <Call
-                                module="skipped_ready"
-                                in={[
-                                    $ctx.unwrap_skipped.finish,
-                                    $ctx.finish_plan
-                                ]}
-                            />
-
-                            <Return value={$ctx.skipped_ready} />
-                        </If>
-                    </Case>
-                </Switch>
-            </If>
+                    <Return value={$ctx.skipped_ready} />
+                </Case>
+            </Switch>
         </Case>
 
-        <Case value={Result.DispatchKind.Empty}>
+        <Case value={Result.Dispatch.Empty}>
             <Return value={{}} />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

@@ -1,22 +1,14 @@
 import restoreFinish from "../continuation/restore_finish"
-import extract from "./extract/skipped"
 
-import type { ProjectionDestination } from "../flow_model"
-import type { ProjectionSkipped } from "../flow_model"
+import type { ProjectionSkipped, ProjectionSkippedState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, ProjectionDestination]
+export type Input = [BaseInput, ProjectionSkippedState]
 
-export type Output = ProjectionSkipped?
+export type Output = ProjectionSkipped
 
 export default function (in: Input): Output {
-    const [source, destination] = in
-
-    const matched = extract(destination)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         finish: {

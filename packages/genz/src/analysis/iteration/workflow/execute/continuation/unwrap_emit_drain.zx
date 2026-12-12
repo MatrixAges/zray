@@ -1,21 +1,14 @@
-import extract from "./extract/emit_drain"
 import restoreEmit from "./restore_emit"
 
-import type { Continuation, Drain } from "../flow_model"
+import type { Drain, DrainState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, Continuation]
+export type Input = [BaseInput, DrainState]
 
-export type Output = Drain?
+export type Output = Drain
 
 export default function (in: Input): Output {
-    const [source, continuation] = in
-
-    const matched = extract(continuation)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return {
         source: restoreEmit([

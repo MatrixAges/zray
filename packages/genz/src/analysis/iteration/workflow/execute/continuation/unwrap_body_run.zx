@@ -1,26 +1,19 @@
-import extract from "./extract/body_run"
 import restoreBody from "./restore_body"
 
-import type { Continuation } from "../flow_model"
 import type {
     BaseInput,
     Body,
+    BodyState,
     InitialValue,
     ParametersOutcome
 } from "../model"
 
-export type Input = [BaseInput, Continuation]
+export type Input = [BaseInput, [BodyState, InitialValue, ParametersOutcome]]
 
-export type Output = [Body, InitialValue, ParametersOutcome]?
+export type Output = [Body, InitialValue, ParametersOutcome]
 
 export default function (in: Input): Output {
-    const [source, continuation] = in
-
-    const matched = extract(continuation)
-
-    if (matched.isNull) {
-        return null
-    }
+    const [source, matched] = in
 
     return [
         restoreBody([
