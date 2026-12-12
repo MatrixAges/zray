@@ -2,43 +2,43 @@ import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { Action, Phase } from "./model"
-import runStart from "./run_start"
 import selection from "./selection"
 
 import type { Position as Input, Step as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { rows } = in
+    const { rows, first, count } = in
 
-    const frame = in.omit("rows")
+    const local = in.omit("rows", "first", "count")
 
-    if (frame.phase == Phase.Open) {
+    if (local.phase == Phase.Open) {
         return {
-            ...frame,
+            ...local,
+            cursor: first + count,
             phase: Phase.Statements,
             action: Action.Open,
-            offset: integers.narrow(frame.first),
-            length: integers.narrow(frame.count),
+            offset: integers.narrow(first),
+            length: integers.narrow(count),
             child: null
         }
     }
 
-    const position = frame.cursor - frame.first
+    const position = local.cursor - first
 
-    if (frame.phase == Phase.No) {
+    if (local.phase == Phase.No) {
         return {
-            ...frame,
+            ...local,
             phase: Phase.Join,
             action: Action.SaveYes,
             offset: 0,
             length: 0,
-            child: frame.no
+            child: local.no
         }
     }
 
-    if (frame.phase == Phase.Join) {
+    if (local.phase == Phase.Join) {
         return {
-            ...frame,
+            ...local,
             phase: Phase.Statements,
             action: Action.Join,
             offset: integers.narrow(position),
@@ -47,13 +47,13 @@ export default function (in: Input): Output {
         }
     }
 
-    if (frame.phase != Phase.Statements) {
+    if (local.phase != Phase.Statements) {
         return selection(in)
     }
 
     if (position.isZero) {
         return {
-            ...frame,
+            ...local,
             action: Action.Close,
             offset: 0,
             length: 0,
@@ -63,34 +63,34 @@ export default function (in: Input): Output {
 
     const start = runStart({
         kinds: rows.statement_kinds,
-        first: frame.first,
-        cursor: frame.cursor
+        first,
+        cursor: local.cursor
     })
 
-    if (start < frame.cursor) {
+    if (start < local.cursor) {
         return {
-            ...frame,
+            ...local,
             cursor: start,
             action: Action.Execute,
-            offset: integers.narrow(start - frame.first),
-            length: integers.narrow(frame.cursor - start),
+            offset: integers.narrow(start - first),
+            length: integers.narrow(local.cursor - start),
             child: null
         }
     }
 
-    const cursor = frame.cursor - 1
+    const cursor = local.cursor - 1
     const payload: u64 = rows.statement_payloads[cursor]
 
     if (rows.statement_kinds[cursor] == StatementKind.Switch) {
-        const first: u64 = rows.selection_first[payload]
-        const count: u64 = rows.selection_count[payload]
+        const case_first: u64 = rows.selection_first[payload]
+        const case_count: u64 = rows.selection_count[payload]
 
         return {
-            ...frame,
+            ...local,
             cursor,
             phase: Phase.Defaults,
-            case_end: first + count,
-            case_cursor: first,
+            case_end: case_first + case_count,
+            case_cursor: case_first,
             named: 0,
             action: Action.Selection,
             offset: integers.narrow(position - 1),
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...frame,
+        ...local,
         cursor,
         phase: Phase.No,
         no: rows.branch_no[payload],
@@ -109,4 +109,28 @@ export default function (in: Input): Output {
         length: 0,
         child: rows.branch_yes[payload]
     }
+}
+
+function runStart(req: {
+    kinds: StatementKind[],
+    first: u64,
+    cursor: u64
+}): u64 {
+    return loop({
+        cursor: req.cursor,
+        stop: false
+    }, {
+        while: state => !state.stop && state.cursor > req.first,
+        next: state => {
+            const kind = req.kinds[state.cursor - 1]
+
+            state.stop =
+                kind == StatementKind.Branch || kind == StatementKind.Switch
+
+            if (!state.stop) {
+                state.cursor -= 1
+            }
+        },
+        return: state => state.cursor
+    })
 }

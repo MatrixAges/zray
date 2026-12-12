@@ -1,0 +1,39 @@
+# Wave 339: Migrate `packages/genz/src/analysis/statements/traversal/` Stack & Helpers to Built-in `walk` (`55 -> 53` Files, `-2` Files, `PROD_ZIG NET=0`)
+
+- **Date**: 2026-12-12
+- **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w336-stage3/bin/zxc-bootstrap` (`11.82 MB` / `12,389,328 B`, SHA-256 `bb262ff4e63806b462cb8ccd8f56935a9b344db3f3811d529e4dacd544e00912`)
+- **Wave Type**: Pure-ZX State-Machine `walk` + Private Helper Migration (`PROD_ZIG +0/-0 NET=0`, strict default 240-line `zxc lint` clean)
+
+## 1. Directory Quantification (`packages/genz/src/analysis/statements/traversal/`)
+
+| Metric                                    | Before (`HEAD@4dead3030`)                                               | After (`walk` Migration)                                                                                                              | Delta                                                                                                                        |
+| :---------------------------------------- | :---------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
+| `.zx` / `.rx` files                       | `55`                                                                    | **`53`**                                                                                                                              | **`-2` net** (`-2` deleted: `frame.zx`, `run_start.zx`)                                                                      |
+| Total source lines                        | `3,048`                                                                 | `3,130`                                                                                                                               | `+82` (`model.zx` `104L`, `step.zx` `136L`, `selection.zx` `106L`, `walk.zx` `234L`; all strict 240-line `zxc lint` clean)   |
+| Manual block stack & sentinel action      | `parents: Frame[]` stack in `walk.zx`, `Frame`, `Action.Descend` (`13`) | Eliminated (`walk(...)` + `BlockNode`/`BlockLocal`/`StepNext`/`WalkState` + private `stepFrame` & `runStart`; `12` `Action` variants) | **`-1` manual `parents: Frame[]` stack, `-1` `Frame` type, `-1` sentinel `Action.Descend`, `-2` obsolete helper/init files** |
+| Reachable workspace modules (7 manifests) | `11,936 / 11,991`                                                       | **`11,934 / 11,989`**                                                                                                                 | **`-2` modules, `0` unreferenced**                                                                                           |
+
+## 2. Structural Changes
+
+1. **Replaced `Frame` and `Action.Descend` in `model.zx` (`104` lines)**:
+    - Removed sentinel `Action.Descend` (`13 -> 12` variants) and manual stack record `Frame`.
+    - Defined `BlockNode`, `BlockLocal`, tagged union `StepNext` (`Visit(BlockNode)` | `Done(u64)`), and `WalkState`, and updated `Position` & `Step` (`action?: Action`).
+2. **Absorbed `runStart` & Initial Phase Cursor in `step.zx` (`136` lines) + `selection.zx` (`106` lines)**:
+    - Absorbed single-consumer helper `run_start.zx` as private helper `runStart` at the bottom of `step.zx`.
+    - Moved initial cursor computation (`cursor: first + count` on `Phase.Open`) into `step.zx`, eliminating `frame.zx`.
+    - Updated `selection.zx` to operate on `BlockLocal` and emit `action: null` instead of `Action.Descend`.
+3. **Rewrote `walk.zx` (`234` lines) Around Built-in `walk(...)` & Private Helper `stepFrame`**:
+    - Replaced `loop(...)` + `parents: Frame[]` push/pop stack with built-in `walk({ state, node, context, local }, { step: frame => ... })`, keeping the inner frame-step loop flat on `WalkState` fields and returning `StepNext` to `walk`.
+    - Physically `git rm`'d `frame.zx` and `run_start.zx`.
+
+## 3. Verification & Gate Audits
+
+| Check                                                  | Command / Scope                                                                                                                                                                              | Observed Result                                                                                                                                                          |
+| :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strict Local Formatting & Lint                         | `zxc fmt --write` & `zxc lint --max-lines 240` on `packages/genz/src/analysis/statements/traversal/{model,step,selection,walk}.zx`                                                           | **`LINT_TRAVERSAL_STRICT=PASS`** (`0` errors; `104L / 136L / 106L / 234L <= 240L`)                                                                                       |
+| `w339-stage1` Smoke (`w336-stage3` built)              | `scripts/smoke_stage1.py --bin w339-stage1` (`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)                                                                                             | **`wall=10.48s max_rss=247MB bin=11.83MB`** (`15 entries, 9333 modules, 4157 fn files, 4257 generated; infer 4649ms, emit 4090ms, write 299ms`, **`STAGE1_SMOKE=PASS`**) |
+| 6-Manifest Ownership & Shortcut Census (`w339-stage1`) | `ZXC_CHECK_OWNERSHIP=1` + `ZXC_REPORT_SEMANTIC_SHORTCUTS` (`main`, `execution`, `io`, `host`, `cli`, `pkgs`)                                                                                 | **6/6 `ownership_total=0`**, **`byte_magic=0, narrow_append=0, linear_search=0`** (`kind=other` = `124` / `48` files)                                                    |
+| 7-Manifest Unreferenced (`w339-stage1`)                | `scripts/report_unreferenced.py --bin w339-stage1 --fail-on-findings`                                                                                                                        | **`UNREFERENCED_SUMMARY: manifests=7 files=0 exports=0 reachable=11934/11989`**                                                                                          |
+| Compiler / CLI / Pkgs / Lint / Node                    | `compiler` (`test-rx test`), `cli` (`build + test test-stores` + `store_paths_test` `16/16` + `watch_test` `1/1`), `pkgs` (`build`), 6-pkg `zxc lint --max-lines 2000`, `test_repo_rules.py` | **`COMPILER_TESTS=PASS` · `CLI_TESTS=PASS` · `PKGS_BUILD=PASS` · `LINT_6PKG=PASS` (`0` errors) · `26/26 OK`**                                                            |
+| Clean `packages/test` Suites (`-Dstage0=w336-stage3`)  | Batch B (`14` suites incl. `ReleaseSafe test-arena`, `test-walk`, `test-private-functions`) + Batch C (`12` suites incl. `test-ownership-contracts`, `test-rx-cli`, `test-rx-state-app`)     | **`26/26` clean suites passed (`exit 0`, 0 leaks)**                                                                                                                      |
+| Repo Rules & Audit Gate                                | `check_repo_rules.py --files --base HEAD --check-serve` + `audit_wave.py --base HEAD --diagnosis-gate --check-serve`                                                                         | **`REPO_RULES=PASS` · `AUDIT=PASS`** (`PROD_ZIG +0/-0 NET=0`, `unref=0`)                                                                                                 |

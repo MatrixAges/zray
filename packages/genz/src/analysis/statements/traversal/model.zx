@@ -31,8 +31,7 @@ export enum Action {
     Case,
     SaveCase,
     EndSelection,
-    Close,
-    Descend
+    Close
 }
 
 export enum Phase {
@@ -46,9 +45,12 @@ export enum Phase {
     SaveNamed
 }
 
-export type Frame = {
+export type BlockNode = {
     first: u64,
-    count: u64,
+    count: u64
+}
+
+export type BlockLocal = {
     cursor: u64,
     phase: Phase,
     no: u32,
@@ -57,15 +59,35 @@ export type Frame = {
     named: u64
 }
 
-export type Step = Frame & {
-    action: Action,
+export type Step = BlockLocal & {
+    action?: Action,
     offset: u32,
     length: u32,
     child?: u32
 }
 
-export type Position = Frame & {
+export type Position = BlockNode & BlockLocal & {
     rows: Rows
+}
+
+export enum StepNext {
+    Visit(BlockNode),
+    Done(u64)
+}
+
+export type WalkState = {
+    actions: Action[],
+    offsets: u32[],
+    counts: u32[],
+    scopes: u64[],
+    placements: u64[],
+    rollback: u64[],
+    active: u64,
+    live: u64,
+    capacity: u64,
+    depth: u64,
+    selections: u64,
+    selection_depth: u64
 }
 
 export type Schedule = {

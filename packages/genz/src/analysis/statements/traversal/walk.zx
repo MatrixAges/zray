@@ -1,150 +1,234 @@
-import frame from "./frame"
-import { Action } from "./model"
+import { Action, Phase, StepNext } from "./model"
 import step from "./step"
 
-import type { Frame, Input, Schedule as Output } from "./model"
+import type {
+    BlockLocal,
+    BlockNode,
+    Input,
+    Rows,
+    Schedule as Output,
+    WalkState
+} from "./model"
 
 export default function (in: Input): Output {
-    const parents: Frame[] = []
-    const actions: Action[] = []
-    const offsets: u32[] = []
-    const counts: u32[] = []
-    const scopes: u64[] = []
-    const placements: u64[] = []
-    const rollback: u64[] = []
+    const empty_actions: Action[] = []
+    const empty_u32: u32[] = []
+    const empty_u64: u64[] = []
 
-    return loop({
-        ...frame({
-            first: in.first,
-            count: in.count
-        }),
-        parents,
-        actions,
-        offsets,
-        counts,
-        scopes,
-        placements,
-        rollback,
+    const init_state: WalkState = {
+        actions: empty_actions,
+        offsets: empty_u32,
+        counts: empty_u32,
+        scopes: empty_u64,
+        placements: empty_u64,
+        rollback: empty_u64,
         active: 0,
         live: 0,
         capacity: 0,
         depth: 0,
         selections: 0,
-        selection_depth: 0,
-        done: false
+        selection_depth: 0
+    }
+
+    const root_node: BlockNode = {
+        first: in.first,
+        count: in.count
+    }
+
+    const root_context: u64 = 0
+
+    const root_local: BlockLocal = {
+        cursor: 0,
+        phase: Phase.Open,
+        no: 0,
+        case_end: 0,
+        case_cursor: 0,
+        named: 0
+    }
+
+    const res: { state: WalkState, value: u64 } = walk({
+        state: init_state,
+        node: root_node,
+        context: root_context,
+        local: root_local
     }, {
-        while: state => !state.done,
+        step: frame => {
+            const step_out = stepFrame({
+                state: frame.state,
+                node: frame.node,
+                scope: frame.context,
+                local: frame.local,
+                rows: in.rows
+            })
+
+            const { state, local, next } = step_out
+
+            return match next {
+                StepNext.Visit(child) => {
+                    state,
+                    local,
+                    next: Walk.Visit({
+                        node: child,
+                        context: frame.context + 1
+                    })
+                },
+                StepNext.Done(done) => {
+                    state,
+                    local,
+                    next: Walk.Done(done)
+                }
+            }
+        }
+    })
+
+    return {
+        flat: false,
+        ...res.state.omit("active", "live", "selections")
+    }
+}
+
+function stepFrame(req: {
+    state: WalkState,
+    node: BlockNode,
+    scope: u64,
+    local: BlockLocal,
+    rows: Rows
+}): {
+    state: WalkState,
+    local: BlockLocal,
+    next: StepNext
+} {
+    const no_child: u32? = null
+
+    const done = loop({
+        ...req.state,
+        local: req.local,
+        child: no_child,
+        closed: false
+    }, {
+        while: state => !state.closed && state.child.isNull,
         next: state => {
-            const { first, count, cursor, phase, no, case_end, case_cursor, named } =
-                state
+            const { cursor, phase, no, case_end, case_cursor, named } =
+                state.local
+
             const next = step({
-                first,
-                count,
+                first: req.node.first,
+                count: req.node.count,
                 cursor,
                 phase,
                 no,
                 case_end,
                 case_cursor,
                 named,
-                rows: in.rows
+                rows: req.rows
             })
 
-            if (next.action != Action.Descend) {
-                const scope = state.parents.length
+            const action = next.action
+
+            if (action.isNotNull) {
                 const selection = state.selections.isZero ? 0 : state.selections - 1
-                const placement = match next.action {
+
+                const placement = match action {
                     Action.Open => state.live,
                     Action.Selection => state.selections,
                     _ => selection
                 }
 
-                state.actions = state.actions.push(next.action).value
+                state.actions = state.actions.push(action).value
                 state.offsets = state.offsets.push(next.offset).value
                 state.counts = state.counts.push(next.length).value
-                state.scopes = state.scopes.push(scope).value
+                state.scopes = state.scopes.push(req.scope).value
                 state.placements = state.placements.push(placement).value
                 state.rollback = state.rollback.push(state.active).value
 
-                if (next.action == Action.Open) {
+                if (action == Action.Open) {
                     state.active = state.actions.length
-                    state.live += state.count
+                    state.live += req.node.count
 
                     if (state.live > state.capacity) {
                         state.capacity = state.live
                     }
 
-                    const depth = scope + 1
+                    const scope_depth = req.scope + 1
 
-                    if (depth > state.depth) {
-                        state.depth = depth
+                    if (scope_depth > state.depth) {
+                        state.depth = scope_depth
                     }
-                } else if (next.action == Action.Selection) {
+                } else if (action == Action.Selection) {
                     state.active = state.actions.length
                     state.selections += 1
 
                     if (state.selections > state.selection_depth) {
                         state.selection_depth = state.selections
                     }
-                } else if (next.action == Action.EndSelection) {
+                } else if (action == Action.EndSelection) {
                     state.active = state.rollback[state.active - 1]
                     state.selections -= 1
-                } else if (next.action == Action.Close) {
+                } else if (action == Action.Close) {
                     state.active = state.rollback[state.active - 1]
-                    state.live -= state.count
+                    state.live -= req.node.count
+                    state.closed = true
                 }
             }
 
-            const block = next.child
-            const block_index: u64 = block.orZero
-            const closing = next.action == Action.Close
-            const popping = closing && state.parents.isNotEmpty
-            const advanced = next.omit(
+            state.local = next.omit(
                 "action",
                 "offset",
                 "length",
                 "child"
             )
-
-            const resume: Frame = match {
-                block.isNotNull => frame({
-                    first: in.rows.block_first[block_index],
-                    count: in.rows.block_count[block_index]
-                }),
-                popping => {
-                    ...state.parents[state.parents.length - 1]
-                },
-                _ => advanced
-            }
-
-            if (block.isNotNull) {
-                state.parents = state.parents.push({
-                    ...advanced
-                }).value
-            } else if (popping) {
-                state.parents = state.parents.pop().value
-            }
-
-            state.first = resume.first
-            state.count = resume.count
-            state.cursor = resume.cursor
-            state.phase = resume.phase
-            state.no = resume.no
-            state.case_end = resume.case_end
-            state.case_cursor = resume.case_cursor
-            state.named = resume.named
-            state.done = closing && !popping
-        },
-        return: state => ({
-            flat: false,
-            actions: state.actions,
-            offsets: state.offsets,
-            counts: state.counts,
-            scopes: state.scopes,
-            placements: state.placements,
-            rollback: state.rollback,
-            capacity: state.capacity,
-            depth: state.depth,
-            selection_depth: state.selection_depth
-        })
+            state.child = next.child
+        }
     })
+
+    const {
+        actions: next_actions,
+        offsets: next_offsets,
+        counts: next_counts,
+        scopes: next_scopes,
+        placements: next_placements,
+        rollback: next_rollback,
+        active: next_active,
+        live: next_live,
+        capacity: next_capacity,
+        depth: next_depth,
+        selections: next_selections,
+        selection_depth: next_selection_depth,
+        local: next_local,
+        child
+    } = done
+
+    const next_state: WalkState = {
+        actions: next_actions,
+        offsets: next_offsets,
+        counts: next_counts,
+        scopes: next_scopes,
+        placements: next_placements,
+        rollback: next_rollback,
+        active: next_active,
+        live: next_live,
+        capacity: next_capacity,
+        depth: next_depth,
+        selections: next_selections,
+        selection_depth: next_selection_depth
+    }
+
+    if (child.isNotNull) {
+        const block_index: u64 = child
+
+        return {
+            state: next_state,
+            local: next_local,
+            next: StepNext.Visit({
+                first: req.rows.block_first[block_index],
+                count: req.rows.block_count[block_index]
+            })
+        }
+    }
+
+    return {
+        state: next_state,
+        local: next_local,
+        next: StepNext.Done(0)
+    }
 }

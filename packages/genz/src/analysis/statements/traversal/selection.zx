@@ -5,13 +5,13 @@ import { Action, Phase } from "./model"
 import type { Position as Input, Step as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { rows } = in
+    const { rows, first } = in
 
-    const frame = in.omit("rows")
+    const local = in.omit("rows", "first", "count")
 
-    if (frame.phase == Phase.SaveDefault) {
+    if (local.phase == Phase.SaveDefault) {
         return {
-            ...frame,
+            ...local,
             phase: Phase.Defaults,
             action: Action.Fallback,
             offset: 0,
@@ -20,34 +20,34 @@ export default function (in: Input): Output {
         }
     }
 
-    if (frame.phase == Phase.SaveNamed) {
-        const label = rows.case_values[frame.case_cursor]
+    if (local.phase == Phase.SaveNamed) {
+        const label = rows.case_values[local.case_cursor]
 
         return {
-            ...frame,
+            ...local,
             phase: Phase.Named,
             action: Action.SaveCase,
             offset: label.orZero,
-            length: integers.narrow(frame.named),
+            length: integers.narrow(local.named),
             child: null
         }
     }
 
-    if (frame.phase == Phase.Defaults) {
-        const cursor = loop(frame.case_cursor, {
+    if (local.phase == Phase.Defaults) {
+        const cursor = loop(local.case_cursor, {
             while: cursor =>
-                cursor < frame.case_end && rows.case_values[cursor].isNotNull,
+                cursor < local.case_end && rows.case_values[cursor].isNotNull,
             next: cursor => {
                 cursor += 1
             },
             return: cursor => cursor
         })
 
-        const named = frame.named + cursor - frame.case_cursor
+        const named = local.named + cursor - local.case_cursor
 
-        if (cursor == frame.case_end) {
+        if (cursor == local.case_end) {
             return {
-                ...frame,
+                ...local,
                 phase: Phase.Named,
                 case_cursor: cursor,
                 named,
@@ -59,29 +59,29 @@ export default function (in: Input): Output {
         }
 
         return {
-            ...frame,
+            ...local,
             phase: Phase.SaveDefault,
             case_cursor: cursor + 1,
             named,
-            action: Action.Descend,
+            action: null,
             offset: 0,
             length: 0,
             child: rows.case_bodies[cursor]
         }
     }
 
-    if (frame.named.isZero) {
+    if (local.named.isZero) {
         return {
-            ...frame,
+            ...local,
             phase: Phase.Statements,
             action: Action.EndSelection,
-            offset: integers.narrow(frame.cursor - frame.first),
+            offset: integers.narrow(local.cursor - first),
             length: 0,
             child: null
         }
     }
 
-    const end = loop(frame.case_cursor, {
+    const end = loop(local.case_cursor, {
         while: cursor => rows.case_values[cursor - 1].isNull,
         next: cursor => {
             cursor -= 1
@@ -90,11 +90,11 @@ export default function (in: Input): Output {
     })
 
     const cursor = end - 1
-    const named = frame.named - 1
+    const named = local.named - 1
     const label = rows.case_values[cursor]
 
     return {
-        ...frame,
+        ...local,
         phase: Phase.SaveNamed,
         case_cursor: cursor,
         named,
