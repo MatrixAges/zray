@@ -1,0 +1,294 @@
+import bytes from "std:bytes"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import matchSearchCond from "./search_cond"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, SearchSpec } from "./model"
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const empty: ShortcutIssue[] = []
+
+    return loop({
+        index: 0,
+        issues: empty
+    }, {
+        while: state => state.index < in.expr_kinds.length,
+        next: state => {
+            const candidate = inspectIteration(in, state.index)
+
+            if (
+                candidate.isNotNull &&
+                    !state.issues.some(
+                        item =>
+                            item.span.start == candidate.start &&
+                            item.span.end == candidate.end
+                    )
+            ) {
+                state.issues = state.issues.push({
+                    span: candidate,
+                    message:
+                        "use .find, .findIndex, .indexOf, .includes, or .some instead of a linear-search loop"
+                }).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function inspectIteration(req: Input, row: u64): Span? {
+    if (req.expr_kinds[row] != ExpressionKind.Iteration || req.expr_rhs[row].isNotZero) {
+        return null
+    }
+
+    const span = validSpan(req, row)
+
+    if (span.isNull) {
+        return null
+    }
+
+    if (
+        span.end - span.start < 5 ||
+            !bytes.startsWith(req.source, span.start, b"loop")
+    ) {
+        return null
+    }
+
+    const next_b = req.source[span.start + 4]
+
+    if (next_b != '(' && !next_b.isWhitespace) {
+        return null
+    }
+
+    const iter_first: u64 = req.expr_lhs[row]
+
+    if (iter_first + 5 >= req.expr_extra.length) {
+        return null
+    }
+
+    const spec = matchSearchCond({ req, iter_first })
+
+    if (spec.isNull) {
+        return null
+    }
+
+    const raw_body: u64 = req.expr_extra[iter_first + 5]
+
+    const body_span_outer = validSpan(req, raw_body)
+
+    const is_scope =
+        raw_body < req.expr_kinds.length &&
+        req.expr_kinds[raw_body] == ExpressionKind.Scope &&
+        req.expr_lhs[raw_body] < req.expr_extra.length
+
+    const same_span =
+        body_span_outer.isNotNull &&
+        body_span_outer.start == span.start &&
+        body_span_outer.end == span.end
+
+    const unwrap_body = is_scope && same_span
+
+    const body_row: u64 = match unwrap_body {
+        true => req.expr_extra[req.expr_lhs[raw_body]],
+        _ => raw_body
+    }
+
+    if (!validBody(req, body_row, spec)) {
+        return null
+    }
+
+    return span
+}
+
+function callUsesIdx(req: Input, call_row: u64, suffix: u8[]): bool {
+    const call_lhs: u64 = req.expr_lhs[call_row]
+
+    if (call_lhs + 1 >= req.expr_extra.length) {
+        return false
+    }
+
+    const arg: u64 = req.expr_extra[call_lhs + 1]
+
+    if (arg >= req.expr_kinds.length) {
+        return false
+    }
+
+    if (isIdxAccess(req, arg, suffix)) {
+        return true
+    }
+
+    const ak = req.expr_kinds[arg]
+    const af: u64 = req.expr_lhs[arg]
+    const ac: u64 = req.expr_rhs[arg]
+
+    const bounds: [u64, u64] = match ak {
+        ExpressionKind.Tuple => [
+            af,
+            ac
+        ],
+        ExpressionKind.List => [
+            af,
+            ac
+        ],
+        ExpressionKind.Object => [
+            af + 1 + ac,
+            ac
+        ],
+        _ => [
+            0,
+            0
+        ]
+    }
+
+    const start = bounds.value
+    const count = bounds.part
+
+    if (count.isZero || start + count > req.expr_extra.length) {
+        return false
+    }
+
+    return req.expr_extra
+        .slice(start, start + count)
+        .some(child => isIdxAccess(req, child, suffix))
+}
+
+function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
+    const body_span = validSpan(req, body_row)
+
+    if (body_span.isNull) {
+        return false
+    }
+
+    return loop({
+        row: 0,
+        has_seq: false,
+        failed: false
+    }, {
+        while: state => !state.failed && state.row < req.expr_kinds.length,
+        next: state => {
+            const kind = req.expr_kinds[state.row]
+            const espan = validSpan(req, state.row)
+
+            if (espan.isNotNull) {
+                const inside =
+                    espan.start >= body_span.start && espan.end <= body_span.end
+
+                if (inside && kind == ExpressionKind.Index) {
+                    const target_text = normalizedText(req, req.expr_lhs[state.row])
+
+                    if (bytes.equals(target_text, spec.seq_text)) {
+                        state.has_seq = true
+                    } else {
+                        const rhs: u64 = req.expr_rhs[state.row]
+
+                        const is_ref =
+                            rhs < req.expr_kinds.length &&
+                            req.expr_kinds[rhs] == ExpressionKind.Reference
+
+                        if (is_ref || isIdxAccess(req, rhs, spec.idx_suffix)) {
+                            state.failed = true
+                        }
+                    }
+                } else if (inside && kind == ExpressionKind.Call) {
+                    if (callUsesIdx(req, state.row, spec.idx_suffix)) {
+                        state.failed = true
+                    }
+                } else if (inside && kind == ExpressionKind.Binary) {
+                    const is_add =
+                        decodeBinaryOperator(req.expr_rhs[state.row]) ==
+                        BinaryOperator.Add
+
+                    if (is_add) {
+                        const bf: u64 = req.expr_lhs[state.row]
+
+                        if (bf + 1 < req.expr_extra.length) {
+                            const lhs: u64 = req.expr_extra[bf]
+                            const rhs: u64 = req.expr_extra[bf + 1]
+
+                            if (
+                                isIdxAccess(req, lhs, spec.idx_suffix) &&
+                                    rhs < req.expr_kinds.length
+                            ) {
+                                const is_one =
+                                    req.expr_kinds[rhs] == ExpressionKind.Integer &&
+                                    req.expr_lhs[rhs] == 1 &&
+                                    req.expr_rhs[rhs].isZero
+
+                                if (!is_one) {
+                                    state.failed = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.has_seq && !state.failed
+    })
+}
+
+function isIdxAccess(req: Input, row: u64, suffix: u8[]): bool {
+    const text = normalizedText(req, row)
+
+    if (text.length <= suffix.length) {
+        return false
+    }
+
+    const tail = text.slice(text.length - suffix.length, text.length)
+
+    return bytes.equals(tail, suffix)
+}
+
+function normalizedText(req: Input, row: u64): u8[] {
+    const span = validSpan(req, row)
+
+    if (span.isNull) {
+        return []
+    }
+
+    const empty: u8[] = []
+
+    return loop({
+        pos: span.start,
+        out: empty
+    }, {
+        while: state => state.pos < span.end,
+        next: state => {
+            const b = req.source[state.pos]
+            const blank = b == ' ' || b == '\t' || b == '\n'
+            const is_ws = blank || b == '\r'
+
+            if (!is_ws) {
+                state.out = state.out.push(b).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+}
+
+function validSpan(req: Input, index: u64): Span? {
+    const span_index = index * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}

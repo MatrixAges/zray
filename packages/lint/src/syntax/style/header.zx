@@ -2,6 +2,7 @@ import { ImportKind } from "../../../zx/frontend/parser/imports/model"
 import { NameKind } from "../../naming/model"
 import binding from "./binding"
 
+import type { PrivateFunction } from "../../../zx/frontend/parser/syntax/model"
 import type { Header, Issue } from "./model"
 
 export type Input = {
@@ -67,97 +68,93 @@ export default function (in: Input): Output {
         return names
     }
 
-    const declarations = loop({
-        row: 0,
-        issue: empty
-    }, {
-        while: state => state.issue.isNull && state.row < header.declarations.length,
-        next: state => {
-            state.issue = binding({
-                source,
-                span: header.declarations[state.row].name,
-                kind: NameKind.TypeDecl
-            })
-            state.row += 1
-        },
-        return: state => state.issue
-    })
+    const decl_idx = header.declarations.findIndex(
+        decl => binding({
+            source,
+            span: decl.name,
+            kind: NameKind.TypeDecl
+        }).isNotNull
+    )
 
-    if (declarations.isNotNull) {
-        return declarations
+    if (decl_idx.isNotNull) {
+        return binding({
+            source,
+            span: header.declarations[decl_idx].name,
+            kind: NameKind.TypeDecl
+        })
     }
 
-    const constants = loop({
-        row: 0,
-        issue: empty
-    }, {
-        while: state => state.issue.isNull && state.row < header.constants.length,
-        next: state => {
-            state.issue = binding({
-                source,
-                span: header.constants[state.row].name,
-                kind: NameKind.Value
-            })
-            state.row += 1
-        },
-        return: state => state.issue
-    })
+    const const_idx = header.constants.findIndex(
+        item => binding({
+            source,
+            span: item.name,
+            kind: NameKind.Value
+        }).isNotNull
+    )
 
-    if (constants.isNotNull) {
-        return constants
+    if (const_idx.isNotNull) {
+        return binding({
+            source,
+            span: header.constants[const_idx].name,
+            kind: NameKind.Value
+        })
     }
 
-    return loop({
-        row: 0,
-        issue: empty
-    }, {
-        while: state =>
-            state.issue.isNull && state.row < header.private_functions.length,
-        next: state => {
-            const fn_item = header.private_functions[state.row]
+    const fn_idx = header.private_functions.findIndex(
+        fn_item => privateFunctionIssue(source, header, fn_item).isNotNull
+    )
 
-            if (fn_item.before_default) {
-                state.issue = {
-                    span: fn_item.span,
-                    naming: false,
-                    message:
-                        "private functions must be placed after export default function; run zxc fmt"
-                }
-            } else {
-                const name_issue = binding({
-                    source,
-                    span: fn_item.name,
-                    kind: NameKind.Callable
-                })
+    if (fn_idx.isNull) {
+        return null
+    }
 
-                if (name_issue.isNotNull) {
-                    state.issue = name_issue
-                } else {
-                    state.issue = loop({
-                        param: 0,
-                        issue: empty
-                    }, {
-                        while: p =>
-                            p.issue.isNull && p.param < fn_item.parameter_count,
-                        next: p => {
-                            const param_item =
-                                header
-                                .private_parameters[fn_item.first_parameter + p.param]
+    return privateFunctionIssue(source, header, header.private_functions[fn_idx])
+}
 
-                            p.issue = binding({
-                                source,
-                                span: param_item.name,
-                                kind: NameKind.Value
-                            })
-                            p.param += 1
-                        },
-                        return: p => p.issue
-                    })
-                }
-            }
+function privateFunctionIssue(
+    source: u8[],
+    header: Header,
+    fn_item: PrivateFunction
+): Issue? {
+    if (fn_item.before_default) {
+        return {
+            span: fn_item.span,
+            naming: false,
+            message:
+                "private functions must be placed after export default function; run zxc fmt"
+        }
+    }
 
-            state.row += 1
-        },
-        return: state => state.issue
+    const name_issue = binding({
+        source,
+        span: fn_item.name,
+        kind: NameKind.Callable
+    })
+
+    if (name_issue.isNotNull) {
+        return name_issue
+    }
+
+    const params = header.private_parameters.slice(
+        fn_item.first_parameter,
+        fn_item.first_parameter + fn_item.parameter_count
+    )
+
+    const bad_param = params.findIndex(
+        param => binding({
+            source,
+            span: param.name,
+            kind: NameKind.Value
+        }).isNotNull
+    )
+
+    if (bad_param.isNull) {
+        return null
+    }
+
+    return binding({
+        source,
+        span: params[bad_param].name,
+        kind: NameKind.Value
     })
 }

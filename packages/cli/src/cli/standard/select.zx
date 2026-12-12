@@ -40,17 +40,7 @@ export default function (in: Input): Output {
             const name =
                 (memory.readTextColumn(catalog.names, state.index, false).orEmpty)
 
-            const required_root = loop({
-                index: 0,
-                found: false
-            }, {
-                while: demand => demand.index < required.length && !demand.found,
-                next: demand => {
-                    demand.found = required[demand.index] == name
-                    demand.index += 1
-                },
-                return: demand => demand.found
-            })
+            const required_root = required.includes(name)
 
             if (required_root && !existing({
                 configured,

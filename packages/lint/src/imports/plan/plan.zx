@@ -17,20 +17,10 @@ export default function (in: Input): Output {
     const crlf = bytes.indexOfText(in.source, 0, "\r\n").isNotNull
     const count = in.imports.length
 
-    const initially_pinned = count.isNotZero && loop({
-        index: 0,
-        pinned: false
-    }, {
-        while: state => !state.pinned && state.index < in.comments.length,
-        next: state => {
-            if (in.comments[state.index].end <= in.imports[0].start) {
-                state.pinned = true
-            }
-
-            state.index += 1
-        },
-        return: state => state.pinned
-    })
+    const initially_pinned = match count.isNotZero {
+        true => in.comments.some(comment => comment.end <= in.imports[0].start),
+        _ => false
+    }
 
     const empty_edits: Edit[] = []
 
@@ -83,22 +73,9 @@ export default function (in: Input): Output {
             const export_changed = index + 1 < count &&
                 item.exported != in.imports[index + 1].exported
 
-            const has_comment = loop({
-                pos: 0,
-                found: false
-            }, {
-                while: c => !c.found && c.pos < in.comments.length,
-                next: c => {
-                    const comment = in.comments[c.pos]
-
-                    if (comment.start >= end && comment.end <= next) {
-                        c.found = true
-                    }
-
-                    c.pos += 1
-                },
-                return: c => c.found
-            })
+            const has_comment = in.comments.some(
+                comment => comment.start >= end && comment.end <= next
+            )
 
             const barrier = (
                 - has_text

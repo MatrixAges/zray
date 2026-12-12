@@ -49,19 +49,7 @@ export default function (in: Input): Output {
                 const [err, entry] = try encoding.decodeUtf8(slice)
 
                 if (err.isNull && isHexDigest(entry)) {
-                    const dup = loop({
-                        j: 0,
-                        seen: false
-                    }, {
-                        while: d => !d.seen && d.j < s.entries.length,
-                        next: d => {
-                            d.seen = s.entries[d.j] == entry
-                            d.j += 1
-                        },
-                        return: d => d.seen
-                    })
-
-                    if (!dup) {
+                    if (!s.entries.includes(entry)) {
                         s.entries = s.entries.push(entry).value
                     }
                 }

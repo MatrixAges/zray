@@ -40,23 +40,13 @@ export default function (in: Input): Output {
                     if (entry.path.isNotEmpty) {
                         if (in.include_files) {
                             s.items = s.items.push(entry.path).value
-                            const text_bytes = entry.path.bytes
-                            const has_sep = loop({
-                                k: 0,
-                                found: false
-                            }, {
-                                while: scan => !scan.found && scan.k < text_bytes.length,
-                                next: scan => {
-                                    const ch = text_bytes[scan.k]
 
-                                    if (ch == '/' || ch == '\\') {
-                                        scan.found = true
-                                    }
-
-                                    scan.k += 1
-                                },
-                                return: scan => scan.found
-                            })
+                            const has_sep =
+                                bytes.indexOfAny(
+                                    entry.path.bytes,
+                                    0,
+                                    b"/\\"
+                                ).isNotNull
 
                             if (has_sep) {
                                 const parent = path.dirname(entry.path)

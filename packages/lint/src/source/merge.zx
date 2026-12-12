@@ -19,24 +19,9 @@ export default function (in: Input): Output {
         next: state => {
             const edit = in.header[state.index]
 
-            const covered = loop({
-                pos: 0,
-                found: false
-            }, {
-                while: inner => !inner.found && inner.pos < in.ordered.length,
-                next: inner => {
-                    const section = in.ordered[inner.pos]
-
-                    if (
-                        edit.start >= section.start && edit.end <= section.end
-                    ) {
-                        inner.found = true
-                    }
-
-                    inner.pos += 1
-                },
-                return: inner => inner.found
-            })
+            const covered = in.ordered.some(
+                section => edit.start >= section.start && edit.end <= section.end
+            )
 
             if (!covered) {
                 state.out = state.out.push(edit).value
@@ -55,24 +40,9 @@ export default function (in: Input): Output {
         next: state => {
             const edit = in.body[state.index]
 
-            const covered = loop({
-                pos: 0,
-                found: false
-            }, {
-                while: inner => !inner.found && inner.pos < in.ordered.length,
-                next: inner => {
-                    const section = in.ordered[inner.pos]
-
-                    if (
-                        edit.start >= section.start && edit.end <= section.end
-                    ) {
-                        inner.found = true
-                    }
-
-                    inner.pos += 1
-                },
-                return: inner => inner.found
-            })
+            const covered = in.ordered.some(
+                section => edit.start >= section.start && edit.end <= section.end
+            )
 
             if (!covered) {
                 state.out = state.out.push(edit).value

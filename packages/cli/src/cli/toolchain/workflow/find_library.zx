@@ -15,32 +15,28 @@ export default function (in: Input): Output {
         sibling_lib
     ]
 
-    const absent: string? = null
+    const matched = candidates.find(rel => hasLibrary(resolve([
+        in,
+        rel
+    ])))
 
-    return loop({
-        index: 0,
-        found: absent
-    }, {
-        while: state => state.found.isNull && state.index < candidates.length,
-        next: state => {
-            const candidate = resolve([
-                in,
-                candidates[state.index]
-            ])
+    if (matched.isNull) {
+        return null
+    }
 
-            const path = join([
-                candidate,
-                library_probe
-            ])
+    return resolve([
+        in,
+        matched
+    ])
+}
 
-            const [failure, _] = try stat(path)
+function hasLibrary(candidate: string): bool {
+    const path = join([
+        candidate,
+        library_probe
+    ])
 
-            if (failure.isNull) {
-                state.found = candidate
-            }
+    const [failure, _] = try stat(path)
 
-            state.index += 1
-        },
-        return: state => state.found
-    })
+    return failure.isNull
 }

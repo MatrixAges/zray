@@ -6,6 +6,7 @@ import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import collectByteMagic from "./byte_magic"
+import collectLinearSearch from "./linear_search"
 import collectNarrowAppend from "./narrow_append"
 
 import type { Span } from "@/source/model"
@@ -44,11 +45,16 @@ export default function (in: Input): Output {
     const after_magic = magic.isEmpty ? base : base.concat(magic).value
     const narrow_items = collectNarrowAppend(in)
 
-    if (narrow_items.isEmpty) {
-        return after_magic
+    const after_narrow =
+        narrow_items.isEmpty ? after_magic : after_magic.concat(narrow_items).value
+
+    const linear_items = collectLinearSearch(in)
+
+    if (linear_items.isEmpty) {
+        return after_narrow
     }
 
-    return after_magic.concat(narrow_items).value
+    return after_narrow.concat(linear_items).value
 }
 
 function ordinalHint(index: u32, arity: u32): string? {

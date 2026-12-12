@@ -630,3 +630,176 @@ test "C3 semantic lint flags integers.narrow(xs.length) paired with push or sing
 
     try std.testing.expectEqual(@as(usize, 0), self_push.len);
 }
+
+test "C3 semantic lint flags pure linear-search loops while allowing multi-state, parallel-array, strided, and collection methods" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive = try collectZxSemantic(alloc,
+        \\export type Item = {
+        \\    name: u64,
+        \\    tag: u8
+        \\}
+        \\
+        \\export type Input = {
+        \\    items: Item[],
+        \\    target: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    has_it: bool,
+        \\    at: u64?,
+        \\    found_tag: u8?
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const has_it = loop({
+        \\        index: 0,
+        \\        found: false
+        \\    }, {
+        \\        while: s => !s.found && s.index < in.items.length,
+        \\        next: s => {
+        \\            s.found = in.items[s.index].name == in.target
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    const idx_loop = loop({
+        \\        index: 0,
+        \\        found: false
+        \\    }, {
+        \\        while: s => s.index < in.items.length && !s.found,
+        \\        next: s => {
+        \\            s.found = in.items[s.index].name == in.target
+        \\            s.index += 1
+        \\        }
+        \\    })
+        \\
+        \\    const none: u8? = null
+        \\
+        \\    const found_tag = loop({
+        \\        index: 0,
+        \\        found: none
+        \\    }, {
+        \\        while: s => s.found.isNull && s.index < in.items.length,
+        \\        next: s => {
+        \\            if (in.items[s.index].name == in.target) {
+        \\                s.found = in.items[s.index].tag
+        \\            }
+        \\
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    return {
+        \\        has_it,
+        \\        at: idx_loop.found ? idx_loop.index - 1 : null,
+        \\        found_tag
+        \\    }
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 3), positive.len);
+    try expectHasMessage(positive, "use .find, .findIndex, .indexOf, .includes, or .some");
+
+    const negative = try collectZxSemantic(alloc,
+        \\export type Input = {
+        \\    a: u64[],
+        \\    b: u64[],
+        \\    x: u64,
+        \\    y: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    multi: bool,
+        \\    parallel: bool,
+        \\    strided: bool,
+        \\    helper_with_idx: bool,
+        \\    modern_has: bool,
+        \\    modern_idx: u64?,
+        \\    modern_find: u64?
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const multi = loop({
+        \\        index: 0,
+        \\        found: false,
+        \\        conflicts: 0
+        \\    }, {
+        \\        while: s => !s.found && s.index < in.a.length,
+        \\        next: s => {
+        \\            if (in.a[s.index] == in.x) {
+        \\                s.found = true
+        \\                s.conflicts += 1
+        \\            }
+        \\
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    const parallel = loop({
+        \\        index: 0,
+        \\        found: false
+        \\    }, {
+        \\        while: s => !s.found && s.index < in.a.length,
+        \\        next: s => {
+        \\            s.found = in.a[s.index] == in.x && in.b[s.index] == in.y
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    const strided = loop({
+        \\        index: 0,
+        \\        found: false
+        \\    }, {
+        \\        while: s => !s.found && s.index < in.a.length,
+        \\        next: s => {
+        \\            s.found = in.a[s.index] == in.x
+        \\            s.index += 2
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    const helper_with_idx = loop({
+        \\        index: 0,
+        \\        found: false
+        \\    }, {
+        \\        while: s => !s.found && s.index < in.a.length,
+        \\        next: s => {
+        \\            if (in.a[s.index] == in.x && spanOk(in.b, s.index)) {
+        \\                s.found = true
+        \\            }
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.found
+        \\    })
+        \\
+        \\    const modern_has = in.a.includes(in.x)
+        \\    const modern_idx = in.a.indexOf(in.x)
+        \\    const modern_find = in.a.find(v => v == in.x)
+        \\
+        \\    return {
+        \\        multi,
+        \\        parallel,
+        \\        strided,
+        \\        helper_with_idx,
+        \\        modern_has,
+        \\        modern_idx,
+        \\        modern_find
+        \\    }
+        \\}
+        \\
+        \\function spanOk(xs: u64[], row: u64): bool {
+        \\    return row < xs.length && xs[row].isPositive
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), negative.len);
+}

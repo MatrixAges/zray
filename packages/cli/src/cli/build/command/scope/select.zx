@@ -9,18 +9,6 @@ export type Output = u64?
 
 export default function (in: Input): Output {
     const { setup, name } = in
-    const { settings } = setup
 
-    const result = loop({
-        index: 0,
-        found: false
-    }, {
-        while: state => state.index < settings.length && !state.found,
-        next: state => {
-            state.found = settings[state.index].name == name
-            state.index += 1
-        }
-    })
-
-    return result.found ? result.index - 1 : null
+    return setup.settings.findIndex(item => item.name == name)
 }

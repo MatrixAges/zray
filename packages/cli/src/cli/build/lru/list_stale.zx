@@ -27,19 +27,7 @@ export default function (in: Input): Output {
             const entry = dir_entries[s.idx]
 
             if (entry.kind == Kind.Directory && isHexDigest(entry.name)) {
-                const is_kept = loop({
-                    j: 0,
-                    matched: false
-                }, {
-                    while: k => !k.matched && k.j < in.kept.length,
-                    next: k => {
-                        k.matched = in.kept[k.j] == entry.name
-                        k.j += 1
-                    },
-                    return: k => k.matched
-                })
-
-                if (!is_kept) {
+                if (!in.kept.includes(entry.name)) {
                     s.out = s.out.push(`${in.build_root}/${entry.name}`).value
                 }
             }

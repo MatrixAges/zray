@@ -1,0 +1,372 @@
+import bytes from "std:bytes"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Span } from "@/source/model"
+import type { Input as LintInput, SearchSpec } from "./model"
+
+export type Input = {
+    req: LintInput,
+    iter_first: u64
+}
+
+export type Output = SearchSpec?
+
+export default function (in: Input): Output {
+    const { req, iter_first } = in
+
+    const raw_init: u64 = req.expr_extra[iter_first]
+    const cond_sym = req.expr_extra[iter_first + 1]
+    const body_sym = req.expr_extra[iter_first + 2]
+    const raw_cond: u64 = req.expr_extra[iter_first + 4]
+    const init_row = resolveInitObject(req, raw_init)
+
+    const cond_row = loop(raw_cond, {
+        while: r =>
+            r < req.expr_kinds.length &&
+            req.expr_kinds[r] == ExpressionKind.Scope &&
+            req.expr_lhs[r] < req.expr_extra.length,
+        next: r => {
+            r = req.expr_extra[req.expr_lhs[r]]
+        }
+    })
+
+    const valid_init =
+        init_row < req.expr_kinds.length &&
+        req.expr_kinds[init_row] == ExpressionKind.Object &&
+        req.expr_rhs[init_row] == 2
+
+    if (!valid_init) {
+        return null
+    }
+
+    const obj_first: u64 = req.expr_lhs[init_row]
+
+    if (obj_first + 4 >= req.expr_extra.length) {
+        return null
+    }
+
+    const f0_idx = req.expr_extra[obj_first + 1]
+    const f1_idx = req.expr_extra[obj_first + 2]
+    const f0_val: u64 = req.expr_extra[obj_first + 3]
+    const f1_val: u64 = req.expr_extra[obj_first + 4]
+
+    if (f0_val >= req.expr_kinds.length || f1_val >= req.expr_kinds.length) {
+        return null
+    }
+
+    const f0_zero =
+        req.expr_kinds[f0_val] == ExpressionKind.Integer &&
+        req.expr_lhs[f0_val].isZero &&
+        req.expr_rhs[f0_val].isZero
+
+    const f1_zero =
+        req.expr_kinds[f1_val] == ExpressionKind.Integer &&
+        req.expr_lhs[f1_val].isZero &&
+        req.expr_rhs[f1_val].isZero
+
+    if (f0_zero == f1_zero) {
+        return null
+    }
+
+    const idx_field = f0_zero ? f0_idx : f1_idx
+    const res_field = f0_zero ? f1_idx : f0_idx
+    const res_val = f0_zero ? f1_val : f0_val
+    const res_kind = req.expr_kinds[res_val]
+    const res_type: u64 = req.expr_types[res_val]
+
+    const is_false =
+        res_kind == ExpressionKind.Boolean && req.expr_lhs[res_val].isZero
+
+    const opt_kind =
+        res_type < req.type_kinds.length &&
+        kindOf(req.type_kinds[res_type]) == Kind.Optional
+
+    const is_opt =
+        opt_kind &&
+        (res_kind == ExpressionKind.None || res_kind == ExpressionKind.Reference)
+
+    if (!is_false && !is_opt) {
+        return null
+    }
+
+    if (
+        cond_row >= req.expr_kinds.length ||
+            req.expr_kinds[cond_row] != ExpressionKind.Binary
+    ) {
+        return null
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[cond_row]) != BinaryOperator.LogicalAnd) {
+        return null
+    }
+
+    const cond_lhs: u64 = req.expr_lhs[cond_row]
+
+    if (cond_lhs + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const cl: u64 = req.expr_extra[cond_lhs]
+    const cr: u64 = req.expr_extra[cond_lhs + 1]
+
+    const seq_lr = matchRange(req, cl, [cond_sym, idx_field])
+    const seq_rl = matchRange(req, cr, [cond_sym, idx_field])
+
+    const use_lr =
+        seq_lr.isNotEmpty && matchStop(req, cr, [cond_sym, res_field, is_false])
+
+    const use_rl =
+        !use_lr &&
+        seq_rl.isNotEmpty &&
+        matchStop(req, cl, [cond_sym, res_field, is_false])
+
+    if (!use_lr && !use_rl) {
+        return null
+    }
+
+    const seq_text = use_lr ? seq_lr : seq_rl
+    const range_row = use_lr ? cl : cr
+    const idx_row = req.expr_extra[req.expr_lhs[range_row]]
+
+    const idx_text = normalizedText(req, idx_row)
+    const dot_pos = idx_text.indexOf('.')
+
+    if (dot_pos.isNull) {
+        return null
+    }
+
+    const idx_suffix = idx_text.slice(dot_pos, idx_text.length)
+
+    return {
+        cond_sym,
+        body_sym,
+        idx_field,
+        res_field,
+        is_bool_res: is_false,
+        seq_text,
+        idx_suffix
+    }
+}
+
+function isFieldOf(req: LintInput, row: u64, spec: [u32, u32]): bool {
+    if (row >= req.expr_kinds.length || req.expr_kinds[row] != ExpressionKind.Field) {
+        return false
+    }
+
+    const target: u64 = req.expr_lhs[row]
+
+    if (
+        target >= req.expr_kinds.length ||
+            req.expr_kinds[target] != ExpressionKind.Reference
+    ) {
+        return false
+    }
+
+    return req.expr_lhs[target] == spec[0] && req.expr_rhs[row] == spec[1]
+}
+
+function matchRange(req: LintInput, row: u64, spec: [u32, u32]): u8[] {
+    if (row >= req.expr_kinds.length || req.expr_kinds[row] != ExpressionKind.Binary) {
+        return []
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[row]) != BinaryOperator.Less) {
+        return []
+    }
+
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return []
+    }
+
+    const lhs: u64 = req.expr_extra[first]
+    const rhs: u64 = req.expr_extra[first + 1]
+
+    if (!isFieldOf(req, lhs, spec)) {
+        return []
+    }
+
+    if (rhs >= req.expr_kinds.length || req.expr_kinds[rhs] != ExpressionKind.Length) {
+        return []
+    }
+
+    const seq_row: u64 = req.expr_lhs[rhs]
+
+    if (seq_row >= req.expr_types.length) {
+        return []
+    }
+
+    const seq_type: u64 = req.expr_types[seq_row]
+
+    const valid_seq =
+        seq_type < req.type_kinds.length &&
+        (kindOf(req.type_kinds[seq_type]) == Kind.List || seq_type == scalar_string)
+
+    if (!valid_seq) {
+        return []
+    }
+
+    return normalizedText(req, seq_row)
+}
+
+function matchStop(req: LintInput, row: u64, spec: [u32, u32, bool]): bool {
+    if (row >= req.expr_kinds.length) {
+        return false
+    }
+
+    const field_spec: [u32, u32] = [
+        spec[0],
+        spec[1]
+    ]
+
+    if (spec[2]) {
+        const is_not =
+            req.expr_kinds[row] == ExpressionKind.Unary &&
+            decodeUnaryOperator(req.expr_rhs[row]) == UnaryOperator.Not
+
+        if (!is_not) {
+            return false
+        }
+
+        return isFieldOf(req, req.expr_lhs[row], field_spec)
+    }
+
+    if (req.expr_kinds[row] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(req.expr_rhs[row]) != BinaryOperator.Equal) {
+        return false
+    }
+
+    const first: u64 = req.expr_lhs[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return false
+    }
+
+    const lhs: u64 = req.expr_extra[first]
+    const rhs: u64 = req.expr_extra[first + 1]
+
+    if (lhs >= req.expr_kinds.length || rhs >= req.expr_kinds.length) {
+        return false
+    }
+
+    const lr =
+        isFieldOf(req, lhs, field_spec) &&
+        req.expr_kinds[rhs] == ExpressionKind.None
+
+    const rl =
+        isFieldOf(req, rhs, field_spec) &&
+        req.expr_kinds[lhs] == ExpressionKind.None
+
+    return lr || rl
+}
+
+function normalizedText(req: LintInput, row: u64): u8[] {
+    const span = validSpan(req, row)
+
+    if (span.isNull) {
+        return []
+    }
+
+    const empty: u8[] = []
+
+    return loop({
+        pos: span.start,
+        out: empty
+    }, {
+        while: state => state.pos < span.end,
+        next: state => {
+            const b = req.source[state.pos]
+            const blank = b == ' ' || b == '\t' || b == '\n'
+            const is_ws = blank || b == '\r'
+
+            if (!is_ws) {
+                state.out = state.out.push(b).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+}
+
+function validSpan(req: LintInput, index: u64): Span? {
+    const span_index = index * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}
+
+function resolveInitObject(req: LintInput, raw_init: u64): u64 {
+    if (
+        raw_init >= req.expr_kinds.length ||
+            req.expr_kinds[raw_init] != ExpressionKind.Reference
+    ) {
+        return raw_init
+    }
+
+    const sym = req.expr_lhs[raw_init]
+
+    return loop({
+        row: 0,
+        found: raw_init
+    }, {
+        while: s => s.found == raw_init && s.row < req.expr_kinds.length,
+        next: s => {
+            if (req.expr_kinds[s.row] == ExpressionKind.Scope) {
+                const sf: u64 = req.expr_lhs[s.row]
+                const count: u64 = req.expr_rhs[s.row]
+
+                if (sf + 1 + count * 2 <= req.expr_extra.length) {
+                    const hit = loop({
+                        j: 0,
+                        val: raw_init
+                    }, {
+                        while: p => p.val == raw_init && p.j < count,
+                        next: p => {
+                            const dec =
+                                decodeOptional(req.expr_extra[sf + 1 + p.j])
+
+                            if (dec.isNotNull && dec == sym) {
+                                p.val = req.expr_extra[sf + 1 + count + p.j]
+                            }
+
+                            p.j += 1
+                        },
+                        return: p => p.val
+                    })
+
+                    if (hit != raw_init) {
+                        s.found = hit
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+}
