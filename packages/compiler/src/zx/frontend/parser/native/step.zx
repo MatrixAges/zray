@@ -2,6 +2,7 @@ import declarationStep from "../declarations/step"
 import declarationDone from "./declaration_done"
 import errors from "./errors"
 import header from "./header"
+import intrinsic from "./intrinsic"
 import { Phase } from "./model"
 import modifiers from "./modifiers"
 import parameters from "./parameters"
@@ -36,8 +37,10 @@ export default function (in: Input): Output {
         const index = declarations.control.index
 
         return {
+            source: in.source,
             lexed: in.lexed,
             functions: in.functions,
+            intrinsics: in.intrinsics,
             parameters: in.parameters,
             errors: in.errors,
             declarations,
@@ -56,6 +59,8 @@ export default function (in: Input): Output {
         case Phase.Start: return header(in)
         case Phase.Declare: return header(in)
         case Phase.Function: return header(in)
+        case Phase.IntrinsicName: return intrinsic(in)
+        case Phase.IntrinsicEnd: return intrinsic(in)
         case Phase.Name: return header(in)
         case Phase.Open: return header(in)
         case Phase.Inject: return parameters(in)

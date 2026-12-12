@@ -1,0 +1,77 @@
+import { Kind, Symbol } from "../../lexer/token_model"
+import advance from "./advance"
+import fail from "./fail"
+import { Phase } from "./model"
+import current from "./token"
+
+import type { NativeState } from "./model"
+
+export type Input = NativeState
+
+export type Output = NativeState
+
+export default function (in: Input): Output {
+    const token = current(in)
+
+    if (in.control.phase == Phase.IntrinsicName) {
+        if (token.kind != Kind.Identifier) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected an identifier"
+            })
+        }
+
+        const name = {
+            start: token.span.start,
+            end: token.span.end
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current.name: name
+            },
+            phase: Phase.IntrinsicEnd,
+            count: 1
+        })
+    }
+
+    if (token.symbol == Symbol.Semicolon) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    const not_close_brace = token.symbol != Symbol.CloseBrace
+
+    const condition = (
+        - token.kind != Kind.Eof
+        - and not_close_brace
+        - and !token.line_break
+    )
+
+    if (condition) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected a newline, closing block or end of source"
+        })
+    }
+
+    const intrinsic_name = {
+        start: in.control.current.name.start,
+        end: in.control.current.name.end
+    }
+
+    return advance({
+        state: {
+            ...in,
+            intrinsics: in.intrinsics.push(intrinsic_name).value
+        },
+        phase: Phase.Start,
+        count: 0
+    })
+}

@@ -5,7 +5,14 @@
 
     <Call fn="../lexer/scan" in={$in} />
 
-    <Call fn="native/parse" />
+    <Call
+        fn="native/parse"
+        in={{
+            source: $in,
+            lexed: $ctx.scan
+        }}
+    />
+
     <Call fn="native/diagnostic" />
 
     <Return
@@ -15,6 +22,7 @@
             members: $ctx.parse.declarations.members,
             member_types: $ctx.parse.declarations.member_types,
             functions: $ctx.parse.functions,
+            intrinsics: $ctx.parse.intrinsics,
             parameters: $ctx.parse.parameters,
             errors: $ctx.parse.errors,
             diagnostic: $ctx.diagnostic

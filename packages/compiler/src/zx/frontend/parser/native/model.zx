@@ -8,6 +8,8 @@ export enum Phase {
     Start,
     Declare,
     Function,
+    IntrinsicName,
+    IntrinsicEnd,
     Name,
     Open,
     Inject,
@@ -55,10 +57,17 @@ export type Control = {
     diagnostic: Diagnostic
 }
 
+export type ParseInput = {
+    source: u8[],
+    lexed: Result
+}
+
 export type NativeState = {
+    source: u8[],
     lexed: Result,
     declarations: State,
     functions: Function[],
+    intrinsics: Span[],
     parameters: Parameter[],
     errors: Span[],
     control: Control
@@ -70,6 +79,7 @@ export type NativeOutput = {
     members: Span[],
     member_types: u64?[],
     functions: Function[],
+    intrinsics: Span[],
     parameters: Parameter[],
     errors: Span[],
     diagnostic: Diagnostic

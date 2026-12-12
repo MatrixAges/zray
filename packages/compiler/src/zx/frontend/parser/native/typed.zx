@@ -23,8 +23,10 @@ export default function (in: Input): Output {
     const result = types.control.result
 
     const state = {
+        source: in.source,
         lexed: in.lexed,
         functions: in.functions,
+        intrinsics: in.intrinsics,
         parameters: in.parameters,
         errors: in.errors,
         declarations: {
@@ -43,9 +45,11 @@ export default function (in: Input): Output {
 
     if (failed) {
         return {
+            source: state.source,
             lexed: state.lexed,
             declarations: state.declarations,
             functions: state.functions,
+            intrinsics: state.intrinsics,
             parameters: state.parameters,
             errors: state.errors,
             control: {
@@ -75,9 +79,11 @@ export default function (in: Input): Output {
         const parameters = state.parameters.push(parameter).value
 
         return {
+            source: state.source,
             lexed: state.lexed,
             declarations: state.declarations,
             functions: state.functions,
+            intrinsics: state.intrinsics,
             errors: state.errors,
             parameters: parameters,
             control: {
@@ -92,9 +98,11 @@ export default function (in: Input): Output {
     }
 
     return {
+        source: state.source,
         lexed: state.lexed,
         declarations: state.declarations,
         functions: state.functions,
+        intrinsics: state.intrinsics,
         parameters: state.parameters,
         errors: state.errors,
         control: {

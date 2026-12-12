@@ -11,6 +11,7 @@
         in={{
             errors: Token.Span[],
             functions: Model.Function[],
+            intrinsics: Token.Span[],
             namespace: u8[][],
             parameters: Model.Parameter[],
             resolution: Check.Output
@@ -19,7 +20,8 @@
             delta: Delta.Output,
             diagnostic: LexerModel.Diagnostic,
             exports: Exports.Export[],
-            members: Members.Output
+            members: Members.Output,
+            intrinsics: string[]
         }}
     />
 
@@ -54,12 +56,21 @@
                     ]}
                 />
 
+                <Call
+                    fn="interface/intrinsics"
+                    in={{
+                        source: $in.resolution.context.source.indexed.bytes,
+                        spans: $in.intrinsics
+                    }}
+                />
+
                 <Return
                     value={{
                         delta: $ctx.functions.resolution.delta,
                         diagnostic: $ctx.functions.resolution.diagnostic,
                         exports: $ctx.exports.exports,
-                        members: $ctx.members
+                        members: $ctx.members,
+                        intrinsics: $ctx.intrinsics
                     }}
                 />
 
@@ -69,7 +80,8 @@
                             delta: $ctx.functions.resolution.delta,
                             diagnostic: $ctx.functions.resolution.diagnostic,
                             exports: $ctx.exports.exports,
-                            members: []
+                            members: [],
+                            intrinsics: []
                         }}
                     />
                 </Else>
@@ -81,7 +93,8 @@
                         delta: $in.resolution.delta,
                         diagnostic: $ctx.exports.diagnostic,
                         exports: $ctx.exports.exports,
-                        members: []
+                        members: [],
+                        intrinsics: []
                     }}
                 />
             </Else>
@@ -98,7 +111,8 @@
                         end: 0
                     },
                     exports: [],
-                    members: []
+                    members: [],
+                    intrinsics: []
                 }}
             />
         </Else>

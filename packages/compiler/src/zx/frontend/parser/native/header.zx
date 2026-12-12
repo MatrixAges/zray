@@ -1,5 +1,7 @@
+import bytes from "std:bytes"
+
 import { Keyword } from "../../lexer/keyword_model"
-import { Symbol } from "../../lexer/token_model"
+import { Kind, Symbol } from "../../lexer/token_model"
 import advance from "./advance"
 import fail from "./fail"
 import name from "./header/name"
@@ -37,18 +39,33 @@ export default function (in: Input): Output {
     }
 
     if (in.control.phase == Phase.Function) {
-        if (token.word != Keyword.Function) {
-            return fail({
+        if (token.word == Keyword.Function) {
+            return advance({
                 state: in,
-                code: "syntax",
-                message: "expected function"
+                phase: Phase.Name,
+                count: 1
             })
         }
 
-        return advance({
+        const sp = token.span
+        const span_valid = sp.start < sp.end && sp.end <= in.source.length
+
+        const is_intrinsic =
+            token.kind == Kind.Identifier && span_valid &&
+            bytes.equals(in.source.slice(sp.start, sp.end), b"intrinsic")
+
+        if (is_intrinsic) {
+            return advance({
+                state: in,
+                phase: Phase.IntrinsicName,
+                count: 1
+            })
+        }
+
+        return fail({
             state: in,
-            phase: Phase.Name,
-            count: 1
+            code: "syntax",
+            message: "expected function or intrinsic"
         })
     }
 

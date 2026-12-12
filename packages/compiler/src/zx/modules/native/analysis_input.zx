@@ -8,7 +8,12 @@ export default function (in: Input): Output {
 
     return {
         ...load.omit("base", "source"),
-        ...parsed.pick("functions", "parameters", "errors"),
+        ...parsed.pick(
+            "functions",
+            "intrinsics",
+            "parameters",
+            "errors"
+        ),
         context: {
             source: {
                 indexed: {

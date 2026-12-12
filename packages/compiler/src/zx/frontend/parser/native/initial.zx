@@ -1,28 +1,30 @@
 import initial from "../declarations/initial"
 import { Phase } from "./model"
 
-import type { Result } from "../../lexer/model"
 import type { Span } from "../../lexer/token_model"
-import type { NativeState, Function, Parameter } from "./model"
+import type { Function, NativeState, Parameter, ParseInput } from "./model"
 
-export type Input = Result
+export type Input = ParseInput
 
 export type Output = NativeState
 
 export default function (in: Input): Output {
     const functions: Function[] = []
+    const intrinsics: Span[] = []
     const parameters: Parameter[] = []
     const errors: Span[] = []
 
-    const failed = in.diagnostic.message.isNotEmpty
+    const failed = in.lexed.diagnostic.message.isNotEmpty
 
     return {
-        lexed: in,
+        source: in.source,
+        lexed: in.lexed,
         declarations: initial({
             start: 0,
             depth: 0
         }),
         functions,
+        intrinsics,
         parameters,
         errors,
         control: {

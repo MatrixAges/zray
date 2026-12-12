@@ -16,7 +16,12 @@ export type Load = {
 }
 
 export type Analysis = Load.Omit("base", "source") &
-    NativeOutput.Pick("functions", "parameters", "errors") & {
+    NativeOutput.Pick(
+        "functions",
+        "intrinsics",
+        "parameters",
+        "errors"
+    ) & {
         context: Context
     }
 
@@ -25,5 +30,6 @@ export type Result = {
     diagnostic: Diagnostic,
     exports: Export[],
     members: Members,
+    intrinsics: string[],
     origins: Bindings
 }

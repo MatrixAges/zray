@@ -225,14 +225,14 @@ def check_extra_worktrees(workdir: str) -> list[str]:
 def check_unreferenced_new_rxzx(workdir: str, new_rxzx_paths: list[str]) -> list[str]:
     """
     Verify newly added non-auto-rooted .rx/.zx files are referenced somewhere else under packages/.
-    Auto-rooted files (*.store.rx, *.entry.rx, *.d.zx, index.zx) are skipped.
+    Auto-rooted files (*.store.rx, *.state.zx, *.entry.rx, *.d.zx, index.zx) are skipped.
     """
     candidates = []
     for p in new_rxzx_paths:
         if not is_substantive_rxzx_file(p):
             continue
         base = os.path.basename(p)
-        if base.endswith((".store.rx", ".entry.rx")):
+        if base.endswith((".store.rx", ".state.zx", ".entry.rx")):
             continue
         candidates.append(p)
     if not candidates:
@@ -369,7 +369,7 @@ def main() -> int:
 
     def is_cg_store_rx(path: str) -> bool:
         return (
-            path.endswith(".store.rx")
+            path.endswith((".store.rx", ".state.zx"))
             and (path.startswith("packages/compiler/") or path.startswith("packages/genz/"))
             and not is_test_path(path)
         )
