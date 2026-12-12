@@ -14,6 +14,12 @@ const CalleeInput = zx.facade.Operation(@import("generated_execution_rx_facade")
 const CalleeTargets = zx.facade.DerefOne(@FieldType(CalleeInput, "calls"));
 pub const CalleeKind = std.meta.Elem(@FieldType(CalleeTargets, "kinds"));
 
+pub const DispatchTarget = struct {
+    reducer: *const @import("../app_state.zig").SliceReducer,
+    slice_identity: []const u8,
+    slice_type: zx.ir.TypeId,
+};
+
 pub const Call = struct {
     setter: ?target.Setter = null,
     getters: []const Store.Binding = &.{},
@@ -24,6 +30,7 @@ pub const Call = struct {
     target_kind: CalleeKind,
     target: usize,
     callee: Callee,
+    dispatch: ?DispatchTarget = null,
 };
 
 pub const Calls = std.MultiArrayList(Call);
@@ -57,6 +64,7 @@ pub fn loadSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
         .allocator = allocator,
         .backing = backing,
         .project = initial_project,
+        .definitions = definitions,
         .signatures = signatures,
         .inputs = inputs,
         .libraries = .{ .allocator = allocator, .scratch = std.heap.ArenaAllocator.init(backing) },
@@ -86,6 +94,7 @@ pub const Loader = struct {
     allocator: std.mem.Allocator,
     backing: std.mem.Allocator,
     project: frontend.project.Options,
+    definitions: []const Store.Definition = &.{},
     signatures: Signatures,
     libraries: Libraries,
     inputs: *Inputs,
@@ -387,6 +396,12 @@ const InvocationPreparation = struct {
         return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
     }
     fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
+        const raw_node = Flow.borrow(rx.ast.Node, node).*;
+
+        if (std.mem.eql(u8, raw_node.name, "Dispatch")) {
+            return prepareDispatch(loader, scratch, raw_node);
+        }
+
         var state: Invocation = .{ .loader = loader };
 
         state.initViews();
@@ -522,6 +537,131 @@ const InvocationPreparation = struct {
         };
 
         return publication.local;
+    }
+    fn prepareDispatch(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
+        const action_attr = rx.findAttribute(raw_node, "action") orelse return loader.fail(raw_node.location, "missing_attribute", "Dispatch requires an action attribute");
+        const payload_attr = rx.findAttribute(raw_node, "payload");
+        const dot = std.mem.lastIndexOfScalar(u8, action_attr.value, '.') orelse return loader.fail(action_attr.value_location, "contract", "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'");
+        const prefix = action_attr.value[0..dot];
+        const reducer_name = action_attr.value[dot + 1 ..];
+
+        if (prefix.len == 0 or reducer_name.len == 0) {
+            return loader.fail(action_attr.value_location, "contract", "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'");
+        }
+
+        const binding_name = try std.fmt.allocPrint(loader.allocator, "$state.{s}", .{prefix});
+        var matched_slot: ?usize = null;
+
+        for (loader.stores.names, 0..) |name, idx| {
+            if (std.mem.eql(u8, name, binding_name)) {
+                matched_slot = idx;
+
+                break;
+            }
+        }
+
+        const slot = matched_slot orelse return loader.fail(action_attr.value_location, "capability", "Dispatch action target is not declared by <State> in this module");
+        const identity = loader.stores.paths[slot];
+        const state_type: zx.ir.TypeId = @fromBackingInt(loader.stores.types[slot]);
+        const AppState = @import("../app_state.zig");
+        var found_reducer: ?*const AppState.SliceReducer = null;
+
+        outer: for (loader.definitions) |*def| {
+            for (def.slices) |*slice| {
+                if (!std.mem.eql(u8, slice.identity, identity)) continue;
+
+                for (slice.reducers) |*red| {
+                    if (!red.is_extra and std.mem.eql(u8, red.name, reducer_name)) {
+                        found_reducer = red;
+
+                        break :outer;
+                    }
+                }
+            }
+        }
+
+        const reducer = found_reducer orelse return loader.fail(action_attr.value_location, "name", "unknown state reducer action");
+
+        if (reducer.payload_type != null and payload_attr == null) {
+            return loader.fail(raw_node.location, "missing_attribute", "Dispatch action requires a payload attribute");
+        }
+
+        if (reducer.payload_type == null and payload_attr != null) {
+            return loader.fail(payload_attr.?.value_location, "contract", "Dispatch action does not accept a payload");
+        }
+
+        const expr_text = if (payload_attr) |attr| blk: {
+            if (attr.kind == .string) {
+                var out: std.ArrayList(u8) = .empty;
+
+                defer out.deinit(scratch);
+
+                try out.appendSlice(scratch, "[");
+                try out.appendSlice(scratch, binding_name);
+                try out.appendSlice(scratch, ", \"");
+
+                for (attr.value) |ch| switch (ch) {
+                    '\\' => try out.appendSlice(scratch, "\\\\"),
+                    '"' => try out.appendSlice(scratch, "\\\""),
+                    '\n' => try out.appendSlice(scratch, "\\n"),
+                    '\r' => try out.appendSlice(scratch, "\\r"),
+                    '\t' => try out.appendSlice(scratch, "\\t"),
+                    else => try out.append(scratch, ch),
+                };
+
+                try out.appendSlice(scratch, "\"]");
+
+                break :blk try loader.allocator.dupe(u8, out.items);
+            }
+
+            break :blk try std.fmt.allocPrint(loader.allocator, "[{s}, ({s})]", .{ binding_name, attr.value });
+        } else try std.fmt.allocPrint(loader.allocator, "[{s}]", .{binding_name});
+
+        const synth_attr = try loader.allocator.create(rx.ast.Attribute);
+        const loc = if (payload_attr) |attr| attr.value_location else action_attr.value_location;
+
+        synth_attr.* = .{
+            .name = "in",
+            .value = expr_text,
+            .kind = .expression,
+            .location = loc,
+            .value_location = loc,
+        };
+
+        const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
+
+        if (parsed.diagnostic()) |issue| {
+            return loader.fail(loc, @tagName(issue.code), issue.message);
+        }
+
+        const getters = try loader.allocator.alloc(Store.Binding, 1);
+        getters[0] = .{ .name = binding_name, .path = identity, .type_id = state_type };
+        const index = loader.calls.len;
+        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+
+        name_attr.* = .{
+            .name = "fn",
+            .value = try std.fmt.allocPrint(loader.allocator, "__dispatch_{d}", .{index}),
+            .kind = .string,
+            .location = action_attr.location,
+            .value_location = action_attr.value_location,
+        };
+
+        try loader.calls.append(loader.allocator, .{
+            .node = raw_node,
+            .setter = .{ .name = binding_name, .path = identity, .type_id = state_type },
+            .getters = getters,
+            .input = synth_attr,
+            .name_source = name_attr,
+            .target_kind = .Dispatch,
+            .target = index,
+            .callee = .{ .signature = .{ .input_type = reducer.program.input_type, .output_type = frontend.types.scalarId(.void) } },
+            .dispatch = .{ .reducer = reducer, .slice_identity = identity, .slice_type = state_type },
+        });
+
+        try loader.recordArgument(index, parsed);
+
+        return false;
     }
     pub fn bind(loader: *Loader, source: rx.ast.Node) Error!usize {
         const index = loader.calls.len;

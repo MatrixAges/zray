@@ -7,6 +7,7 @@ const label = rx_schema.label;
 
 pub const Step = union(enum) {
     call: flow.Call.Data,
+    dispatch: flow.Dispatch.Data,
     task: flow.Task.Data,
     parallel: flow.Parallel.Data,
     @"switch": flow.Switch.Data,
@@ -37,6 +38,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
 
     return switch (tag) {
         .Call => .{ .call = try flow.Call.decode(allocator, input, reporter, context) },
+        .Dispatch => .{ .dispatch = try flow.Dispatch.decode(allocator, input, reporter, context) },
         .Task => .{ .task = try flow.Task.decode(allocator, input, reporter, context) },
         .Parallel => .{ .parallel = try flow.Parallel.decode(allocator, input, reporter, context) },
         .Switch => .{ .@"switch" = try flow.Switch.decode(allocator, input, reporter, context) },
@@ -103,6 +105,11 @@ pub const flow = struct {
         setter: ?[]const u8 = null,
     }, schema.empty);
 
+    pub const Dispatch = schema.element("Dispatch", struct {
+        action: []const u8,
+        payload: ?[]const u8 = null,
+    }, schema.empty);
+
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));
     pub const Loop = schema.element("Loop", struct { on: []const u8 }, schema.sequence(.{Call}));
@@ -125,6 +132,7 @@ pub const flow = struct {
         .state = StateReference,
         .import = Import,
         .call = Call,
+        .dispatch = Dispatch,
         .task = Task,
         .parallel = Parallel,
         .@"switch" = Switch,

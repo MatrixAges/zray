@@ -17,6 +17,7 @@ const cart_state_zx =
     \\
     \\export type Cart = {
     \\    items: Item[],
+    \\    coupon?: string,
     \\    revision: u64
     \\}
     \\
@@ -27,7 +28,21 @@ const cart_state_zx =
     \\
     \\export default createState({
     \\    name: "cart",
-    \\    initialState: initial
+    \\    initialState: initial,
+    \\    reducers: {
+    \\        added: (state, item: Item) => {
+    \\            const [items, _] = state.items.push(item)
+    \\            state.items = items
+    \\            state.revision += 1
+    \\        },
+    \\        couponApplied: (state, code: string) => {
+    \\            state.coupon = code
+    \\        },
+    \\        reset: state => {
+    \\            state.items = []
+    \\            state.coupon = null
+    \\        }
+    \\    }
     \\})
     \\
 ;
@@ -45,12 +60,22 @@ const metrics_state_zx =
     \\
     \\export const counter = createState<Counter>({
     \\    name: "counter",
-    \\    initialState: { value: 10 }
+    \\    initialState: { value: 10 },
+    \\    reducers: {
+    \\        incremented: state => {
+    \\            state.value += 1
+    \\        }
+    \\    }
     \\})
     \\
     \\export const audit = createState<Audit>({
     \\    name: "audit",
-    \\    initialState: { writes: 3 }
+    \\    initialState: { writes: 3 },
+    \\    reducers: {
+    \\        recorded: state => {
+    \\            state.writes += 1
+    \\        }
+    \\    }
     \\})
     \\
 ;
@@ -137,7 +162,12 @@ test "RX State tag resolves .state.zx with import type dependency and reads $sta
     try std.testing.expectEqual(@as(usize, 1), contract.program.stores.count());
     try std.testing.expectEqualStrings("$store.cart.state.zx:cart", contract.program.stores.paths[0]);
     try std.testing.expectEqual(@as(usize, 1), contract.store_definitions.len);
-    try std.testing.expect(try compiler.validateIr(allocator, contract.program) == null);
+
+    if (try compiler.validateIr(allocator, contract.program)) |issue| {
+        std.debug.print("Dispatch validateIr issue ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.InvalidIr;
+    }
 
     const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
 
@@ -275,6 +305,167 @@ test "RX State diagnostics reject missing definitions and duplicate aliases" {
         defer res.deinit();
 
         try std.testing.expect(res.value == .diagnostic);
+        try std.testing.expectEqualStrings(case.code, res.value.diagnostic.code);
+    }
+}
+
+test "RX Dispatch lowers payload, static-string, and zero-arg reducers onto Store setters and emits valid Zig" {
+    const allocator = std.testing.allocator;
+
+    const main_rx =
+        \\<Module>
+        \\    <State from="cart" as="cart" />
+        \\    <Dispatch action="cart.added" payload={$in} />
+        \\    <Dispatch action="cart.couponApplied" payload="LOYAL" />
+        \\    <Dispatch action="cart.reset" />
+        \\    <Call fn="read" in={$state.cart.revision} />
+        \\    <Return value={$ctx.read} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "model.zx", .source = model_zx },
+            .{ .path = "cart.state.zx", .source = cart_state_zx },
+            .{ .path = "read.zx", .source = read_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected RX Dispatch diagnostic ({s}): {s}\n",
+            .{ result.value.diagnostic.code, result.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(result.value == .contract);
+
+    const contract = result.value.contract;
+
+    try std.testing.expectEqual(@as(usize, 1), contract.program.stores.count());
+    try std.testing.expect(contract.program.stores.writable[0]);
+
+    if (try compiler.validateIr(allocator, contract.program)) |issue| {
+        std.debug.print("Dispatch validateIr issue ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.InvalidIr;
+    }
+
+    const emitted = try compiler.zig.emit(allocator, contract.program);
+
+    defer allocator.free(emitted);
+
+    try std.testing.expect(emitted.len > 0);
+}
+
+test "RX Dispatch supports multi-slice named state exports" {
+    const allocator = std.testing.allocator;
+
+    const main_rx =
+        \\<Module>
+        \\    <State from="metrics" as="m" />
+        \\    <Dispatch action="m.counter.incremented" />
+        \\    <Dispatch action="m.audit.recorded" />
+        \\    <Call fn="add_pair" in={{ left: $state.m.counter.value, right: $state.m.audit.writes }} />
+        \\    <Return value={$ctx.add_pair} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+            .{ .path = "add_pair.zx", .source = add_pair_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected multi-slice Dispatch diagnostic ({s}): {s}\n",
+            .{ result.value.diagnostic.code, result.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(result.value == .contract);
+    try std.testing.expectEqual(@as(usize, 2), result.value.contract.program.stores.count());
+    try std.testing.expect(result.value.contract.program.stores.writable[0]);
+    try std.testing.expect(result.value.contract.program.stores.writable[1]);
+    try std.testing.expect(try compiler.validateIr(allocator, result.value.contract.program) == null);
+}
+
+test "RX Dispatch diagnostics reject undeclared state, unknown reducer, payload mismatches, and Parallel dispatch" {
+    const allocator = std.testing.allocator;
+
+    const cases = [_]struct { xml: []const u8, code: []const u8 }{
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Dispatch action='missing.reset' /><Return value={0} /></Module>",
+            .code = "capability",
+        },
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Dispatch action='cart.nope' /><Return value={0} /></Module>",
+            .code = "name",
+        },
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Dispatch action='cart.added' /><Return value={0} /></Module>",
+            .code = "missing_attribute",
+        },
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Dispatch action='cart.reset' payload={1} /><Return value={0} /></Module>",
+            .code = "contract",
+        },
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Dispatch action='cart.added' payload={123} /><Return value={0} /></Module>",
+            .code = "type_mismatch",
+        },
+        .{
+            .xml = "<Module><State from='cart' as='cart' /><Parallel><Dispatch action='cart.reset' /></Parallel><Return value={0} /></Module>",
+            .code = "unexpected_element",
+        },
+    };
+
+    for (cases) |case| {
+        var parsed = try rx.parseXml(allocator, case.xml);
+
+        defer parsed.deinit();
+
+        try std.testing.expect(parsed.value == .node);
+
+        var res = try rx_analysis.project.infer(allocator, .{
+            .entry = "main.rx",
+            .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+            .sources = &.{
+                .{ .path = "model.zx", .source = model_zx },
+                .{ .path = "cart.state.zx", .source = cart_state_zx },
+            },
+        });
+
+        defer res.deinit();
+
+        if (res.value != .diagnostic) {
+            std.debug.print("expected Dispatch diagnostic ({s}) for {s}, but succeeded\n", .{ case.code, case.xml });
+
+            return error.TestExpectedDiagnostic;
+        }
+
         try std.testing.expectEqualStrings(case.code, res.value.diagnostic.code);
     }
 }

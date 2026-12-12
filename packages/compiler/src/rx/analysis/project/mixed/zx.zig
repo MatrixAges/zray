@@ -461,6 +461,12 @@ pub const Callees = struct {
                     state.owner = owner;
                     reply = .{ .function_id = loaded.function, .library = false, .setter = false };
                 },
+                .CompileDispatch => {
+                    const dispatch = calls.items(.dispatch)[row].?;
+                    const fn_id = try compileDispatch(state, dispatch);
+
+                    reply = .{ .function_id = fn_id, .library = false, .setter = false };
+                },
                 .Reject, .OutsideFunctions => {
                     const location = if (kind == .OutsideFunctions) @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 } else if (effect.name orelse false) calls.items(.name_source)[row].value_location else calls.items(.node)[row].location;
 
@@ -471,5 +477,84 @@ pub const Callees = struct {
             request.cursor = next.cursor;
             request.reply = reply;
         }
+    }
+
+    fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
+        const alloc = state.allocator;
+        const red = dispatch.reducer.program;
+        const void_type = frontend.types.scalarId(.void);
+        const red_block = red.body.block();
+        const extra_headers: usize = 1 + @intFromBool(red.output_ownership == .borrowed);
+        var exprs: zx.ir.ExpressionStorage = .{};
+
+        try exprs.kinds.ensureTotalCapacity(alloc, red.expressions.kinds.len + extra_headers);
+        try exprs.types.ensureTotalCapacity(alloc, red.expressions.types.len + extra_headers);
+        try exprs.lhs.ensureTotalCapacity(alloc, red.expressions.lhs.len + extra_headers);
+        try exprs.rhs.ensureTotalCapacity(alloc, red.expressions.rhs.len + extra_headers);
+        try exprs.spans.ensureTotalCapacity(alloc, red.expressions.spans.len + extra_headers);
+
+        exprs.kinds.appendSliceAssumeCapacity(red.expressions.kinds);
+        exprs.types.appendSliceAssumeCapacity(red.expressions.types);
+        exprs.lhs.appendSliceAssumeCapacity(red.expressions.lhs);
+        exprs.rhs.appendSliceAssumeCapacity(red.expressions.rhs);
+        exprs.spans.appendSliceAssumeCapacity(red.expressions.spans);
+
+        try exprs.extra.appendSlice(alloc, red.expressions.extra);
+        try exprs.strings.appendSlice(alloc, red.expressions.strings);
+
+        var stmts: std.ArrayList(zx.ir.Statement) = .empty;
+
+        try stmts.ensureTotalCapacity(alloc, red_block.len + 1);
+
+        var scope_expr: ?zx.ir.ExprId = null;
+
+        for (0..red_block.len) |idx| {
+            switch (red_block.at(idx)) {
+                .constant => |c| stmts.appendAssumeCapacity(.{ .constant = c }),
+                .result => |r| scope_expr = r,
+                else => {},
+            }
+        }
+
+        const raw_scope = scope_expr.?;
+
+        const stored_expr: zx.ir.ExprId = if (red.output_ownership == .borrowed)
+            @fromBackingInt(try exprs.append(alloc, .{
+                .type_id = dispatch.slice_type,
+                .span = .{ .start = 0, .end = 0 },
+                .value = .{ .unary = .{ .operand = raw_scope, .operator = .copy } },
+            }))
+
+        else
+            raw_scope;
+
+        const unit_expr = exprs.appendHeader(.Unit, 0, 0, void_type, .{ .start = 0, .end = 0 });
+
+        stmts.appendAssumeCapacity(.{ .store_set = .{ .slot = 0, .value = stored_expr } });
+        stmts.appendAssumeCapacity(.{ .result = @fromBackingInt(unit_expr) });
+
+        const body = try zx.ir.ControlBody.fromValues(alloc, stmts.items);
+        const paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity});
+        const handles = try alloc.dupe([]const u8, &.{""});
+        const st_types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)});
+        const readable = try alloc.dupe(bool, &.{false});
+        const writable = try alloc.dupe(bool, &.{true});
+        const store_table: zx.ir.StoreTable = .{ .paths = paths, .handles = handles, .types = st_types, .readable = readable, .writable = writable };
+        const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, dispatch.reducer.name });
+        const fn_id = state.functions.count();
+
+        try state.functions.append(alloc, .{
+            .file_name = fn_name,
+            .input_type = red.input_type,
+            .output_type = void_type,
+            .output_ownership = .copy,
+            .store_mode = .transaction,
+            .symbols = red.symbols,
+            .expressions = exprs.view(),
+            .body = body,
+            .stores = store_table,
+        });
+
+        return @intCast(fn_id);
     }
 };

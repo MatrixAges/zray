@@ -82,6 +82,7 @@ pub fn loadSignaturesWithStates(
         if (result == .diagnostic) return .{ .diagnostic = result.diagnostic };
 
         data.definitions[row] = result.analyzed.definition;
+        data.definitions[row].slices = result.analyzed.slices;
         data.context.types = result.analyzed.definition.types;
         _ = values.reset(.retain_capacity);
     }
