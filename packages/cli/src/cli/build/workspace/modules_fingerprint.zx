@@ -56,5 +56,8 @@ export default function (in: Input): Output {
         return: s => s.chunks
     })
 
-    return encoding.encodeHex(crypto.blake3(bytes.concatAll(chunks)))
+    return chunks
+        -> bytes.concatAll(_)
+        -> crypto.blake3(_)
+        -> encoding.encodeHex(_)
 }

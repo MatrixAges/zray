@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const hex = encoding.encodeHex(crypto.blake3(bytes.concatAll(in.chunks)))
+    const hex = in.chunks
+        -> bytes.concatAll(_)
+        -> crypto.blake3(_)
+        -> encoding.encodeHex(_)
 
     return {
         fingerprint: hex,

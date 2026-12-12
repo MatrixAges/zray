@@ -53,10 +53,11 @@ export default function (in: Input): Output {
     const end = start + content.length
     const delimiter = b"`"
 
-    const before = state.segments.push(prefix).value
-    const opened = before.push(delimiter).value
-    const body = opened.push(content).value
-    const segments = body.push(delimiter).value
+    const segments = state.segments
+        -> _.push(prefix).value
+        -> _.push(delimiter).value
+        -> _.push(content).value
+        -> _.push(delimiter).value
 
     return {
         ...state,
