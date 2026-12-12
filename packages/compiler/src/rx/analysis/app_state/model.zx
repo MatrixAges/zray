@@ -1,0 +1,56 @@
+import type { Table } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type { Plan } from "@/zx/analysis/semantic/merging/publication/model"
+import type { Aliases } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Export } from "@/zx/modules/native/interface/exports"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    base: Table,
+    origins: Bindings,
+    aliases: Aliases,
+    shared: bool
+}
+
+export type PreparedConstant = {
+    name: string,
+    exported: bool,
+    type_id: u32,
+    value_span: Span
+}
+
+export type PreparedReducer = {
+    name: string,
+    is_extra: bool,
+    state_param: string,
+    payload_param?: string,
+    payload_type?: u32,
+    body_span: Span,
+    span: Span
+}
+
+export type PreparedSlice = {
+    name: string,
+    export_name?: string,
+    identity: string,
+    state_type?: u32,
+    initial_span: Span,
+    const_index?: u64,
+    first_reducer: u64,
+    reducer_count: u64,
+    span: Span
+}
+
+export type Output = {
+    definition_name: string,
+    version: u32,
+    exports: Export[],
+    constants: PreparedConstant[],
+    slices: PreparedSlice[],
+    reducers: PreparedReducer[],
+    publication?: Plan,
+    diagnostic?: Diagnostic
+}

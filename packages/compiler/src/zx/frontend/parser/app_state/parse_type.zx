@@ -1,0 +1,56 @@
+import done from "@/zx/frontend/parser/types/done"
+import typeInitial from "@/zx/frontend/parser/types/initial"
+import typeStep from "@/zx/frontend/parser/types/step"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Token } from "@/zx/frontend/lexer/token_model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type Input = {
+    tokens: Token[],
+    types: TypeTree,
+    index: u64
+}
+
+export type Output = {
+    types: TypeTree,
+    type_id: u64,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const start = typeInitial({
+        start: in.index,
+        depth: 0
+    })
+
+    const initial_state = {
+        ...start,
+        tree: copy(in.types),
+        control.index: in.index
+    }
+
+    const parsed = loop({
+        tokens: in.tokens,
+        state: initial_state
+    }, {
+        while: current =>
+            !done(current.state.control.phase) &&
+            current.state.control.index < current.tokens.length,
+        next: current => {
+            current.state = typeStep({
+                state: current.state,
+                token: current.tokens[current.state.control.index]
+            })
+        },
+        return: current => current.state
+    })
+
+    return {
+        types: parsed.tree,
+        type_id: parsed.control.result,
+        index: parsed.control.index,
+        diagnostic: parsed.control.diagnostic
+    }
+}

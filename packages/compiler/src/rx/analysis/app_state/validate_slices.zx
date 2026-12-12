@@ -1,0 +1,234 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import slotName from "@/rx/analysis/store/slot_name"
+import validIdentifier from "@/rx/schema/identifier"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import parseVersion from "./parse_version"
+import stemName from "./stem_name"
+import unquote from "./unquote"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type {
+    Constant,
+    Output as Parsed,
+    Slice
+} from "@/zx/frontend/parser/app_state/model"
+
+export type ValidatedSlice = {
+    name: string,
+    export_name?: string,
+    identity: string,
+    state_type?: u64,
+    initial_span: Span,
+    const_index?: u64,
+    first_reducer: u64,
+    reducer_count: u64,
+    span: Span
+}
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed
+}
+
+export type Output = {
+    definition_name: string,
+    version: u32,
+    slices: ValidatedSlice[],
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { owner, source, parsed } = in
+
+    const empty_slices: ValidatedSlice[] = []
+    const dup_const = duplicateConstName(source, parsed.constants)
+
+    if (dup_const.isNotNull) {
+        return {
+            definition_name: "",
+            version: 1,
+            slices: empty_slices,
+            diagnostic: {
+                code: "name",
+                start: dup_const.start,
+                end: dup_const.end,
+                message: "duplicate constant declaration in *.state.zx"
+            }
+        }
+    }
+
+    const no_diag: Diagnostic? = null
+
+    const checked = loop({
+        pos: 0,
+        version: 1,
+        has_version: false,
+        slices: empty_slices,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.slices.length && cur.diagnostic.isNull,
+        next: cur => {
+            const slice: Slice = parsed.slices[cur.pos]
+            const name = unquote({
+                source,
+                span: slice.name_span
+            })
+            const ver_span = slice.version_span
+
+            const ver = parseVersion({
+                source,
+                span: ver_span,
+                fallback: cur.version
+            })
+
+            if (!validIdentifier({
+                name,
+                allow_dollar: false
+            })) {
+                cur.diagnostic = {
+                    code: "naming",
+                    start: slice.name_span.start,
+                    end: slice.name_span.end,
+                    message: "createState name must be a valid identifier"
+                }
+            } else if (cur.slices.some(item => item.name == name)) {
+                cur.diagnostic = {
+                    code: "name",
+                    start: slice.name_span.start,
+                    end: slice.name_span.end,
+                    message: "duplicate state slice name"
+                }
+            } else if (!ver.ok && ver_span.isNotNull) {
+                cur.diagnostic = {
+                    code: "syntax",
+                    start: ver_span.start,
+                    end: ver_span.end,
+                    message: "createState version must be a valid u32 integer"
+                }
+            } else {
+                if (ver_span.isNotNull && !cur.has_version) {
+                    cur.version = ver.value
+                    cur.has_version = true
+                }
+
+                const export_name: string? = match {
+                    slice.export_name.isNull => null,
+                    _ => text({
+                        source,
+                        span: slice.export_name
+                    }).text
+                }
+
+                cur.slices = cur.slices.push({
+                    name,
+                    export_name,
+                    identity: slotName({
+                        scope: owner,
+                        object: name,
+                        identity: true
+                    }),
+                    state_type: slice.state_type,
+                    initial_span: slice.initial_span,
+                    const_index:
+                        findConstant(source, parsed.constants, slice.initial_ref),
+                    first_reducer: slice.first_reducer,
+                    reducer_count: slice.reducer_count,
+                    span: slice.span
+                }).value
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (checked.diagnostic.isNotNull) {
+        return {
+            definition_name: "",
+            version: 1,
+            slices: empty_slices,
+            diagnostic: checked.diagnostic
+        }
+    }
+
+    const first = parsed.slices[0]
+
+    const definition_name = match {
+        parsed.slices.isSingle && first.is_default => checked.slices[0].name,
+        _ => stemName(owner)
+    }
+
+    return {
+        definition_name,
+        version: integers.narrow(checked.version),
+        slices: checked.slices,
+        diagnostic: null
+    }
+}
+
+function findConstant(source: u8[], constants: Constant[], ref: Span?): u64? {
+    if (ref.isNull) {
+        return null
+    }
+
+    const target = source.slice(ref.start, ref.end)
+    const none: u64? = null
+
+    return loop({
+        pos: 0,
+        found: none
+    }, {
+        while: cur => cur.pos < constants.length && cur.found.isNull,
+        next: cur => {
+            const name = constants[cur.pos].name
+
+            if (bytes.equals(source.slice(name.start, name.end), target)) {
+                cur.found = cur.pos
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}
+
+function duplicateConstName(source: u8[], constants: Constant[]): Span? {
+    const none: Span? = null
+
+    return loop({
+        outer: 0,
+        found: none
+    }, {
+        while: cur => cur.outer < constants.length && cur.found.isNull,
+        next: cur => {
+            const a = constants[cur.outer].name
+            const a_bytes = source.slice(a.start, a.end)
+
+            cur.found = loop({
+                inner: cur.outer + 1,
+                hit: none
+            }, {
+                while: j => j.inner < constants.length && j.hit.isNull,
+                next: j => {
+                    const b = constants[j.inner].name
+
+                    if (bytes.equals(
+                        source.slice(b.start, b.end),
+                        a_bytes
+                    )) {
+                        j.hit = b
+                    }
+
+                    j.inner += 1
+                },
+                return: j => j.hit
+            })
+            cur.outer += 1
+        },
+        return: cur => cur.found
+    })
+}

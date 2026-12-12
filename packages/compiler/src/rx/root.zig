@@ -23,6 +23,7 @@ pub const dependency_reference = @import("modules.zig").References;
 pub const validateSourcePath = Paths.validateSource;
 pub const normalizeModulePath = Paths.normalize;
 pub const normalizeStorePath = Paths.normalizeStore;
+pub const normalizeAppStatePath = Paths.normalizeAppState;
 pub const Diagnostic = dsl.Diagnostic;
 pub const flow = execution.flow;
 pub const gateway = GatewaySchema;
@@ -324,20 +325,23 @@ pub const StoreSchema = struct {
 
 pub const Paths = struct {
     pub const Error = error{ InvalidPath, OutOfMemory, InternalOverflow };
-    pub const SourceKind = enum { module, store };
+    pub const SourceKind = enum { module, store, app_state };
 
     pub fn validateSource(_: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
         return switch (kind) {
             .module => validateKind(path, .ModuleFile, ""),
             .store => validateKind(path, .SpecialFile, ".store.rx"),
+            .app_state => validateKind(path, .SpecialFile, ".state.zx"),
         };
     }
-
     pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
         return resolvePath(allocator, path, .ModuleFile, "");
     }
     pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
         return resolvePath(allocator, path, .SpecialFile, ".store.rx");
+    }
+    pub fn normalizeAppState(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
+        return resolvePath(allocator, path, .SpecialFile, ".state.zx");
     }
 
     const path_rule = zx.facade.Operation(@import("generated_rx_facade"), "Paths", "paths");

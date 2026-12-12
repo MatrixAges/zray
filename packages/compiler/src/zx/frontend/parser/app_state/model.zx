@@ -1,0 +1,82 @@
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Declaration } from "@/zx/frontend/parser/declarations/model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { Import } from "@/zx/frontend/parser/imports/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type Cursor = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    declarations: Declaration[],
+    members: Span[],
+    member_types: u64?[],
+    constants: Constant[],
+    slices: Slice[],
+    reducers: Reducer[],
+    has_default: bool,
+    has_named_slice: bool,
+    index: u64,
+    done: bool,
+    diagnostic: Diagnostic
+}
+
+export type Constant = {
+    name: Span,
+    span: Span,
+    exported: bool,
+    annotation: u64,
+    value_span: Span
+}
+
+export type Reducer = {
+    name: Span,
+    span: Span,
+    is_extra: bool,
+    state_param: Span,
+    payload_param?: Span,
+    payload_type?: u64,
+    body_span: Span
+}
+
+export type Slice = {
+    span: Span,
+    is_default: bool,
+    export_name?: Span,
+    callee: Span,
+    state_type?: u64,
+    name_span: Span,
+    version_span?: Span,
+    initial_span: Span,
+    initial_ref?: Span,
+    first_reducer: u64,
+    reducer_count: u64
+}
+
+export type ParseResult = {
+    types: TypeTree,
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[],
+    declarations: Declaration[],
+    members: Span[],
+    member_types: u64?[],
+    constants: Constant[],
+    slices: Slice[],
+    reducers: Reducer[],
+    diagnostic: Diagnostic
+}
+
+export type Output = {
+    types: TypeTree,
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[],
+    declarations: Declaration[],
+    members: Span[],
+    member_types: u64?[],
+    constants: Constant[],
+    slices: Slice[],
+    reducers: Reducer[],
+    diagnostic?: Diagnostic
+}

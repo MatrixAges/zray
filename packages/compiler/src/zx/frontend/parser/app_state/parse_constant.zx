@@ -1,0 +1,136 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseExprSpan from "./parse_expr_span"
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Constant } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    start: u64,
+    exported: bool
+}
+
+export type Output = {
+    constant?: Constant,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const opening = tokenAt(tokens, in.start).span.start
+    const name_index = in.exported ? in.start + 2 : in.start + 1
+    const name_token = tokenAt(tokens, name_index)
+
+    if (name_token.kind != Kind.Identifier) {
+        return {
+            ...fail(in.types, name_token, "expected an identifier"),
+            index: name_index
+        }
+    }
+
+    const colon_index = name_index + 1
+    const colon_token = tokenAt(tokens, colon_index)
+
+    if (colon_token.symbol != Symbol.Colon) {
+        return {
+            ...fail(in.types, colon_token, "expected :"),
+            index: colon_index
+        }
+    }
+
+    const annotated = parseType({
+        tokens,
+        types: in.types,
+        index: colon_index + 1
+    })
+
+    if (annotated.diagnostic.message.isNotEmpty) {
+        return {
+            constant: null,
+            types: annotated.types,
+            index: annotated.index,
+            diagnostic: annotated.diagnostic
+        }
+    }
+
+    const assign_token = tokenAt(tokens, annotated.index)
+
+    if (assign_token.symbol != Symbol.Assign) {
+        return {
+            ...fail(annotated.types, assign_token, "expected ="),
+            index: annotated.index
+        }
+    }
+
+    const expr = parseExprSpan({
+        prepared: in.prepared,
+        start: annotated.index + 1
+    })
+
+    if (expr.diagnostic.message.isNotEmpty) {
+        return {
+            constant: null,
+            types: annotated.types,
+            index: expr.index,
+            diagnostic: expr.diagnostic
+        }
+    }
+
+    const next_token = tokenAt(tokens, expr.index)
+
+    if (next_token.symbol == Symbol.Semicolon) {
+        return {
+            ...fail(annotated.types, next_token, "semicolons are not allowed in ZX"),
+            index: expr.index
+        }
+    }
+
+    if (next_token.kind != Kind.Eof && !next_token.line_break) {
+        return {
+            ...fail(annotated.types, next_token, "expected a newline or end of source"),
+            index: expr.index
+        }
+    }
+
+    return {
+        constant: {
+            name: name_token.span,
+            span: {
+                start: opening,
+                end: expr.span.end
+            },
+            exported: in.exported,
+            annotation: annotated.type_id,
+            value_span: expr.span
+        },
+        types: annotated.types,
+        index: expr.index,
+        diagnostic: expr.diagnostic
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(types: TypeTree, token: Token, message: string): Output {
+    return {
+        constant: null,
+        types,
+        index: 0,
+        diagnostic: {
+            code: "syntax",
+            start: token.span.start,
+            end: token.span.end,
+            message
+        }
+    }
+}

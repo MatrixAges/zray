@@ -1,0 +1,246 @@
+const std = @import("std");
+const frontend = @import("frontend");
+const rx = @import("rx");
+const zx = @import("zx");
+const Store = @import("store.zig");
+const target = @import("call/target.zig");
+
+pub const Options = struct {
+    aliases: []const zx.ir.Export = &.{},
+    constants: []const zx.ir.Constant = &.{},
+    owner: []const u8,
+    source: []const u8,
+    types: zx.ir.TypeTable = .{},
+    nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types") = .{},
+    native_modules: zx.ir.NativeModuleTable = .{},
+    shared: bool = false,
+};
+
+pub const SliceReducer = struct {
+    name: []const u8,
+    is_extra: bool,
+    state_param: []const u8,
+    payload_param: ?[]const u8,
+    payload_type: ?zx.ir.TypeId,
+    body_source: []const u8,
+    location: rx.ast.Location,
+};
+
+pub const Slice = struct {
+    name: []const u8,
+    export_name: ?[]const u8,
+    identity: []const u8,
+    state_type: zx.ir.TypeId,
+    reducers: []SliceReducer,
+};
+
+pub const Analyzed = struct {
+    definition: Store.Definition,
+    exports: []zx.ir.Export,
+    slices: []Slice,
+};
+
+pub const Value = union(enum) {
+    analyzed: Analyzed,
+    diagnostic: target.Diagnostic,
+};
+
+pub const Result = struct {
+    arena: std.heap.ArenaAllocator,
+    value: Value,
+    pub fn deinit(self: *Result) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
+
+const prepare_rule = zx.facade.Operation(
+    @import("generated_rx_analysis_facade"),
+    "RxPrepareAppState",
+    "rx_prepare_app_state",
+);
+
+pub fn analyze(allocator: std.mem.Allocator, options: Options) rx.HostError!Result {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const value = try analyzeIn(arena.allocator(), allocator, options);
+
+    return .{ .arena = arena, .value = value };
+}
+
+fn locate(source: []const u8, offset: u64) rx.ast.Location {
+    const pos = zx.source.locate(source, @intCast(offset));
+
+    return .{ .offset = @intCast(offset), .line = pos.line, .column = pos.column };
+}
+
+fn fail(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.Location, code: []const u8, message: []const u8) std.mem.Allocator.Error!Value {
+    const failed = try target.failure(allocator, .{ .path = path, .location = location, .code = code, .message = message });
+
+    return .{ .diagnostic = failed.diagnostic };
+}
+
+pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) rx.HostError!Value {
+    const root_loc: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
+
+    const path = rx.normalizeAppStatePath(allocator, options.owner) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+
+        return fail(allocator, options.owner, root_loc, "module", "State definition must have a project-relative .state.zx path");
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(backing);
+
+    defer scratch.deinit();
+
+    const temp = scratch.allocator();
+    const Req = prepare_rule.ValueInput;
+    const Aliases = @FieldType(Req, "aliases");
+    const alias_rows = zx.ir.Export.borrowNames(options.aliases);
+
+    const alias_view: Aliases = .{
+        .group = null,
+        .rows = if (alias_rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Aliases, "rows")).optional.child, &alias_rows),
+        .row_count = alias_rows.count,
+        .names = &.{},
+        .ids = &.{},
+    };
+
+    const origins_view = @TypeOf(options.nominal_types).borrow(@FieldType(Req, "origins"), options.nominal_types);
+
+    const req: Req = .{
+        .owner = path,
+        .source = options.source,
+        .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), options.types),
+        .origins = origins_view,
+        .aliases = alias_view,
+        .shared = options.shared,
+    };
+
+    const prepared = prepare_rule.executeCanonical(temp, req) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+        else => unreachable,
+    };
+
+    if (prepared.diagnostic) |issue| {
+        return fail(allocator, path, locate(options.source, issue.start), issue.code, issue.message);
+    }
+
+    var types = try frontend.type_table.storage(allocator, options.types);
+
+    errdefer types.deinit(allocator);
+
+    if (prepared.publication) |plan| try frontend.type_table.commitPlan(allocator, &types, null, plan);
+
+    const exports = try allocator.alloc(zx.ir.Export, prepared.exports.len);
+
+    for (prepared.exports, exports) |item, *slot| {
+        slot.* = .{ .name = try allocator.dupe(u8, item.name), .type_id = @fromBackingInt(item.type_id) };
+    }
+
+    const all_aliases = try temp.alloc(zx.ir.Export, options.aliases.len + exports.len);
+
+    @memcpy(all_aliases[0..options.aliases.len], options.aliases);
+    @memcpy(all_aliases[options.aliases.len..], exports);
+
+    const natives = try frontend.native_context.copy(allocator, options.native_modules);
+    const objects = try allocator.alloc(Store.Object, prepared.slices.len);
+    const slices = try allocator.alloc(Slice, prepared.slices.len);
+
+    for (prepared.slices, objects, slices) |item, *obj_slot, *slice_slot| {
+        const span = if (item.const_index) |ci| prepared.constants[@intCast(ci)].value_span else item.initial_span;
+        const init_src = options.source[@intCast(span.start)..@intCast(span.end)];
+        var parsed_expr = try frontend.parseExpression(backing, init_src, path);
+
+        defer parsed_expr.deinit();
+
+        if (parsed_expr.value == .diagnostic) {
+            const issue = parsed_expr.value.diagnostic;
+
+            return fail(allocator, path, locate(options.source, span.start + issue.span.start), @tagName(issue.code), issue.message);
+        }
+
+        const expected: ?zx.ir.TypeId = if (item.state_type) |tid| @fromBackingInt(tid) else null;
+
+        var compiled = try frontend.expressions.compile(allocator, parsed_expr.value.parsed, .{
+            .types = types.view(),
+            .borrow_types = true,
+            .type_storage = &types,
+            .type_allocator = allocator,
+            .native_modules = natives,
+            .aliases = all_aliases,
+            .constants = options.constants,
+            .expected = expected,
+            .scratch_backing = backing,
+        });
+
+        if (compiled.value == .diagnostic) {
+            const issue = compiled.value.diagnostic;
+            const out = try fail(allocator, path, locate(options.source, span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+            compiled.deinit();
+
+            return out;
+        }
+
+        const program = compiled.value.ir;
+
+        if (types.view().get(program.output_type) != .object) {
+            const out = try fail(allocator, path, locate(options.source, item.initial_span.start), "contract", "createState initialState must have an object type");
+
+            compiled.deinit();
+
+            return out;
+        }
+
+        if (try frontend.validateIr(allocator, program)) |issue| {
+            const out = try fail(allocator, path, locate(options.source, span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+            compiled.deinit();
+
+            return out;
+        }
+
+        const name = try allocator.dupe(u8, item.name);
+        const identity = try allocator.dupe(u8, item.identity);
+        const export_name = if (item.export_name) |en| try allocator.dupe(u8, en) else null;
+        const reducers = try allocator.alloc(SliceReducer, @intCast(item.reducer_count));
+
+        for (reducers, 0..) |*red_slot, idx| {
+            const r = prepared.reducers[@intCast(item.first_reducer + idx)];
+
+            red_slot.* = .{
+                .name = try allocator.dupe(u8, r.name),
+                .is_extra = r.is_extra,
+                .state_param = try allocator.dupe(u8, r.state_param),
+                .payload_param = if (r.payload_param) |p| try allocator.dupe(u8, p) else null,
+                .payload_type = if (r.payload_type) |pt| @fromBackingInt(pt) else null,
+                .body_source = try allocator.dupe(u8, options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)]),
+                .location = locate(options.source, r.span.start),
+            };
+        }
+
+        obj_slot.* = .{ .name = name, .identity = identity, .initial = program };
+        slice_slot.* = .{ .name = name, .export_name = export_name, .identity = identity, .state_type = program.output_type, .reducers = reducers };
+    }
+
+    const complete = types.view();
+
+    for (objects) |*obj| obj.initial.types = complete;
+
+    return .{ .analyzed = .{
+        .definition = .{
+            .source_path = path,
+            .name = try allocator.dupe(u8, prepared.definition_name),
+            .version = prepared.version,
+            .types = complete,
+            .objects = objects,
+        },
+        .exports = exports,
+        .slices = slices,
+    } };
+}

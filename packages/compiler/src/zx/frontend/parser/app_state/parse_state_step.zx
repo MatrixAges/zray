@@ -1,0 +1,155 @@
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+import declInitial from "@/zx/frontend/parser/declarations/initial"
+import { Phase as DeclPhase } from "@/zx/frontend/parser/declarations/model"
+import declStep from "@/zx/frontend/parser/declarations/step"
+
+import parseConstant from "./parse_constant"
+import parseExportSlice from "./parse_export_slice"
+
+import type { Token } from "@/zx/frontend/lexer/token_model"
+import type { Cursor } from "./model"
+
+export type Input = Cursor
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const prepared = in.prepared
+    const tokens = prepared.lexical.lexed.tokens
+    const tok = tokenAt(tokens, in.index)
+
+    if (tok.kind == Kind.Eof) {
+        return {
+            ...in,
+            done: true
+        }
+    }
+
+    const next_word = match {
+        in.index + 1 < tokens.length => tokens[in.index + 1].word,
+        _ => Keyword.Root
+    }
+
+    const is_export = tok.word == Keyword.Export
+
+    const is_type_decl = is_export &&
+        (next_word == Keyword.Type || next_word == Keyword.Enum)
+
+    if (is_type_decl) {
+        const base_decl = declInitial({
+            start: in.index,
+            depth: 0
+        })
+
+        const decl_run = loop({
+            ...base_decl,
+            declarations: copy(in.declarations),
+            members: copy(in.members),
+            member_types: copy(in.member_types),
+            types.tree: copy(in.types),
+            control.index: in.index,
+            control.start: in.index
+        }, {
+            while: ds =>
+                ds.control.phase != DeclPhase.Done && ds.control.index < tokens.length,
+            next: ds => {
+                ds = declStep({
+                    state: ds,
+                    token: tokens[ds.control.index]
+                })
+            }
+        })
+
+        const decl_diag = match {
+            decl_run.control.type_diagnostic => decl_run.types.control.diagnostic,
+            _ => decl_run.control.diagnostic
+        }
+
+        return {
+            ...in,
+            types: decl_run.types.tree,
+            declarations: decl_run.declarations,
+            members: decl_run.members,
+            member_types: decl_run.member_types,
+            index: decl_run.control.index,
+            diagnostic: decl_diag
+        }
+    }
+
+    if (tok.word == Keyword.Const) {
+        const parsed = parseConstant({
+            prepared,
+            types: in.types,
+            start: in.index,
+            exported: false
+        })
+
+        const constants = match {
+            parsed.constant.isNotNull => copy(in.constants).push(parsed.constant).value,
+            _ => in.constants
+        }
+
+        return {
+            ...in,
+            types: parsed.types,
+            constants,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    if (is_export && next_word == Keyword.Const) {
+        const after_name = tokenAt(tokens, in.index + 3)
+
+        if (after_name.symbol != Symbol.Assign) {
+            const parsed = parseConstant({
+                prepared,
+                types: in.types,
+                start: in.index,
+                exported: true
+            })
+
+            const constants = match {
+                parsed.constant.isNotNull =>
+                    copy(in.constants).push(parsed.constant).value,
+                _ => in.constants
+            }
+
+            return {
+                ...in,
+                types: parsed.types,
+                constants,
+                index: parsed.index,
+                diagnostic: parsed.diagnostic
+            }
+        }
+
+        return parseExportSlice({
+            cursor: in,
+            is_default: false
+        })
+    }
+
+    if (is_export && next_word == Keyword.Default) {
+        return parseExportSlice({
+            cursor: in,
+            is_default: true
+        })
+    }
+
+    return {
+        ...in,
+        diagnostic: {
+            code: "contract",
+            start: tok.span.start,
+            end: tok.span.end,
+            message:
+                "expected export type, export enum, const, or createState export in *.state.zx"
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}

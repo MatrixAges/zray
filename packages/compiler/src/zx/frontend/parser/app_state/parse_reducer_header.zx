@@ -1,0 +1,176 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type Input = {
+    tokens: Token[],
+    types: TypeTree,
+    index: u64
+}
+
+export type Output = {
+    types: TypeTree,
+    state_param: Span,
+    payload_param?: Span,
+    payload_type?: u64,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.tokens
+    const first = tokenAt(tokens, in.index)
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    if (first.kind == Kind.Identifier) {
+        return {
+            types: in.types,
+            state_param: first.span,
+            payload_param: null,
+            payload_type: null,
+            index: in.index + 1,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (first.symbol != Symbol.OpenParen) {
+        return {
+            ...fail(
+                in.types,
+                first,
+                "expected reducer function (state[, payload: Type]) => { ... }"
+            ),
+            index: in.index
+        }
+    }
+
+    const state_token = tokenAt(tokens, in.index + 1)
+
+    if (state_token.kind != Kind.Identifier) {
+        return {
+            ...fail(in.types, state_token, "expected state parameter identifier"),
+            index: in.index + 1
+        }
+    }
+
+    const after_state = in.index + 2
+    const sep = tokenAt(tokens, after_state)
+
+    if (sep.symbol == Symbol.CloseParen) {
+        return {
+            types: in.types,
+            state_param: state_token.span,
+            payload_param: null,
+            payload_type: null,
+            index: after_state + 1,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (sep.symbol != Symbol.Comma) {
+        return {
+            ...fail(in.types, sep, "expected , or )"),
+            index: after_state
+        }
+    }
+
+    const payload_index = after_state + 1
+    const payload_token = tokenAt(tokens, payload_index)
+
+    if (payload_token.symbol == Symbol.CloseParen) {
+        return {
+            types: in.types,
+            state_param: state_token.span,
+            payload_param: null,
+            payload_type: null,
+            index: payload_index + 1,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (payload_token.kind != Kind.Identifier) {
+        return {
+            ...fail(in.types, payload_token, "expected payload parameter identifier"),
+            index: payload_index
+        }
+    }
+
+    const colon = tokenAt(tokens, payload_index + 1)
+
+    if (colon.symbol != Symbol.Colon) {
+        return {
+            ...fail(in.types, colon, "expected : for reducer payload type"),
+            index: payload_index + 1
+        }
+    }
+
+    const parsed_type = parseType({
+        tokens,
+        types: in.types,
+        index: payload_index + 2
+    })
+
+    if (parsed_type.diagnostic.message.isNotEmpty) {
+        return {
+            types: parsed_type.types,
+            state_param: state_token.span,
+            payload_param: null,
+            payload_type: null,
+            index: parsed_type.index,
+            diagnostic: parsed_type.diagnostic
+        }
+    }
+
+    const after_type = tokenAt(tokens, parsed_type.index)
+
+    const close_index =
+        after_type.symbol == Symbol.Comma ? parsed_type.index + 1 : parsed_type.index
+
+    const close_token = tokenAt(tokens, close_index)
+
+    if (close_token.symbol != Symbol.CloseParen) {
+        return {
+            ...fail(parsed_type.types, close_token, "expected )"),
+            index: close_index
+        }
+    }
+
+    return {
+        types: parsed_type.types,
+        state_param: state_token.span,
+        payload_param: payload_token.span,
+        payload_type: parsed_type.type_id,
+        index: close_index + 1,
+        diagnostic: empty_diag
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(types: TypeTree, token: Token, message: string): Output {
+    return {
+        types,
+        state_param: token.span,
+        payload_param: null,
+        payload_type: null,
+        index: 0,
+        diagnostic: {
+            code: "syntax",
+            start: token.span.start,
+            end: token.span.end,
+            message
+        }
+    }
+}

@@ -1,0 +1,62 @@
+import parseExpr from "@/zx/frontend/parser/body/expression"
+import emptyBody from "@/zx/frontend/parser/body/state/empty_tree"
+import emptyTree from "@/zx/frontend/parser/expressions/state/empty_tree"
+import exprStart from "@/zx/frontend/parser/expressions/state/start"
+import typeInitial from "@/zx/frontend/parser/types/initial"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    start: u64
+}
+
+export type Output = {
+    span: Span,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const first = tokens[in.start < tokens.length ? in.start : tokens.length - 1]
+
+    const parsed = parseExpr({
+        expression: exprStart({
+            prepared: in.prepared,
+            tree: emptyTree(),
+            types: typeInitial({
+                start: in.start,
+                depth: 0
+            }),
+            start: in.start,
+            depth: 0,
+            minimum: 0,
+            allow_lambda: true
+        }),
+        tree: emptyBody()
+    })
+
+    const control = parsed.expression.control
+    const lexical = control.lexical_diagnostic
+
+    const diagnostic = match {
+        parsed.control.diagnostic.message.isNotEmpty => parsed.control.diagnostic,
+        lexical == 1 => in.prepared.lexical.lexed.diagnostic,
+        lexical.isNotZero =>
+            in.prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
+        control.type_diagnostic => parsed.expression.types.control.diagnostic,
+        _ => control.diagnostic
+    }
+
+    return {
+        span: {
+            start: first.span.start,
+            end: control.last_end
+        },
+        index: control.index,
+        diagnostic
+    }
+}

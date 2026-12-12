@@ -1,0 +1,111 @@
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import unquote from "./unquote"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Reducer } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedReducer } from "./model"
+
+export type Input = {
+    source: u8[],
+    raw_reducers: Reducer[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    reducers: PreparedReducer[]
+}
+
+export default function (in: Input): Output {
+    const { source, raw_reducers } = in
+
+    const empty_reducers: PreparedReducer[] = []
+
+    return loop({
+        state: copy(in.state),
+        pos: 0,
+        reducers: empty_reducers
+    }, {
+        while: cur =>
+            cur.pos < raw_reducers.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const r = raw_reducers[cur.pos]
+            const no_id: u32? = null
+            const no_str: string? = null
+
+            const resolved_state = match {
+                r.payload_type.isNotNull => resolveNode(cur.state, r.payload_type),
+                _ => cur.state
+            }
+
+            cur.state = resolved_state
+
+            if (resolved_state.diagnostic.message.isEmpty) {
+                const payload_type: u32? =
+                    r.payload_type.isNotNull ? resolved_state.result : no_id
+
+                const payload_param: string? = match {
+                    r.payload_param.isNotNull => text({
+                        source,
+                        span: r.payload_param
+                    }).text,
+                    _ => no_str
+                }
+
+                const red_name = match {
+                    r.is_extra => unquote({
+                        source,
+                        span: r.name
+                    }),
+                    _ => text({
+                        source,
+                        span: r.name
+                    }).text
+                }
+
+                cur.reducers = cur.reducers.push({
+                    name: red_name,
+                    is_extra: r.is_extra,
+                    state_param: text({
+                        source,
+                        span: r.state_param
+                    }).text,
+                    payload_param,
+                    payload_type,
+                    body_span: r.body_span,
+                    span: r.span
+                }).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            reducers: cur.reducers
+        })
+    })
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: {
+            enumeration: false,
+            index: node_index
+        }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}

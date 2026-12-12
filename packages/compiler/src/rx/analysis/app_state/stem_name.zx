@@ -1,0 +1,45 @@
+import { app_state_suffix } from "@/const"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    const last_slash = loop({
+        pos: 0,
+        found: 0,
+        has: false
+    }, {
+        while: cur => cur.pos < raw.length,
+        next: cur => {
+            if (raw[cur.pos] == '/') {
+                cur.found = cur.pos
+                cur.has = true
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    const start = last_slash.has ? last_slash.found + 1 : 0
+
+    const end = match {
+        in.length > app_state_suffix.length => in.length - app_state_suffix.length,
+        _ => in.length
+    }
+
+    if (end <= start) {
+        return in
+    }
+
+    return text({
+        source: raw,
+        span: {
+            start,
+            end
+        }
+    }).text
+}

@@ -527,12 +527,14 @@ pub fn build(b: *std.Build) void {
     const state_step = b.step("test-state", "Validate State & Hooks compiler intrinsics and native interface declarations");
 
     const state_mod = b.createModule(.{
-        .root_source_file = b.path("tests/state/intrinsic_test.zig"),
+        .root_source_file = b.path("tests/state/root.zig"),
         .target = target,
         .optimize = optimize,
         .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },
     });

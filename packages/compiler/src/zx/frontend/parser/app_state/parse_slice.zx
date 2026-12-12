@@ -1,0 +1,237 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseOptions from "./parse_slice_options"
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Reducer, Slice } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    reducers: Reducer[],
+    opening: u64,
+    is_default: bool,
+    export_name?: Span,
+    index: u64
+}
+
+export type Output = {
+    slice?: Slice,
+    types: TypeTree,
+    reducers: Reducer[],
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail(in.types, in.reducers, {
+            index: in.index,
+            code: "syntax",
+            span: callee_tok.span,
+            message: "expected createState(...) call"
+        })
+    }
+
+    const after_callee = in.index + 1
+    const maybe_angle = tokenAt(tokens, after_callee)
+    const no_type: u64? = null
+
+    const generic = match {
+        maybe_angle.symbol == Symbol.Less => parseType({
+            tokens,
+            types: in.types,
+            index: after_callee + 1
+        }),
+        _ => {
+            types: in.types,
+            type_id: 0,
+            index: after_callee,
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
+    }
+
+    if (generic.diagnostic.message.isNotEmpty) {
+        return {
+            slice: null,
+            types: generic.types,
+            reducers: in.reducers,
+            index: generic.index,
+            diagnostic: generic.diagnostic
+        }
+    }
+
+    const has_generic = maybe_angle.symbol == Symbol.Less
+    const state_type: u64? = has_generic ? generic.type_id : no_type
+    const open_paren_index = has_generic ? generic.index + 1 : generic.index
+
+    if (has_generic) {
+        const gt = tokenAt(tokens, generic.index)
+
+        if (gt.symbol != Symbol.Greater) {
+            return fail(generic.types, in.reducers, {
+                index: generic.index,
+                code: "syntax",
+                span: gt.span,
+                message: "expected >"
+            })
+        }
+    }
+
+    const open_paren = tokenAt(tokens, open_paren_index)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail(generic.types, in.reducers, {
+            index: open_paren_index,
+            code: "syntax",
+            span: open_paren.span,
+            message: "expected ("
+        })
+    }
+
+    const open_brace = tokenAt(tokens, open_paren_index + 1)
+
+    if (open_brace.symbol != Symbol.OpenBrace) {
+        return fail(generic.types, in.reducers, {
+            index: open_paren_index + 1,
+            code: "syntax",
+            span: open_brace.span,
+            message: "createState argument must be an object literal"
+        })
+    }
+
+    const first_reducer = in.reducers.length
+
+    const opts = parseOptions({
+        prepared: in.prepared,
+        types: generic.types,
+        reducers: in.reducers,
+        index: open_paren_index + 2
+    })
+
+    if (opts.diagnostic.message.isNotEmpty) {
+        return {
+            slice: null,
+            types: opts.types,
+            reducers: opts.reducers,
+            index: opts.index,
+            diagnostic: opts.diagnostic
+        }
+    }
+
+    const close_paren = tokenAt(tokens, opts.index)
+
+    if (close_paren.symbol != Symbol.CloseParen) {
+        return fail(opts.types, opts.reducers, {
+            index: opts.index,
+            code: "syntax",
+            span: close_paren.span,
+            message: "expected )"
+        })
+    }
+
+    const slice_span: Span = {
+        start: in.opening,
+        end: close_paren.span.end
+    }
+
+    if (!opts.has_name) {
+        return fail(opts.types, opts.reducers, {
+            index: opts.index,
+            code: "contract",
+            span: slice_span,
+            message: "createState requires a name property"
+        })
+    }
+
+    if (!opts.has_initial) {
+        return fail(opts.types, opts.reducers, {
+            index: opts.index,
+            code: "contract",
+            span: slice_span,
+            message: "createState requires an initialState property"
+        })
+    }
+
+    const end_index = opts.index + 1
+    const next_tok = tokenAt(tokens, end_index)
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return fail(opts.types, opts.reducers, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return fail(opts.types, opts.reducers, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "expected a newline or end of source"
+        })
+    }
+
+    return {
+        slice: {
+            span: slice_span,
+            is_default: in.is_default,
+            export_name: in.export_name,
+            callee: callee_tok.span,
+            state_type,
+            name_span: opts.name_span,
+            version_span: opts.version_span,
+            initial_span: opts.initial_span,
+            initial_ref: opts.initial_ref,
+            first_reducer,
+            reducer_count: opts.reducers.length - first_reducer
+        },
+        types: opts.types,
+        reducers: opts.reducers,
+        index: end_index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(types: TypeTree, reducers: Reducer[], info: {
+    index: u64,
+    code: string,
+    span: Span,
+    message: string
+}): Output {
+    return {
+        slice: null,
+        types,
+        reducers,
+        index: info.index,
+        diagnostic: {
+            code: info.code,
+            start: info.span.start,
+            end: info.span.end,
+            message: info.message
+        }
+    }
+}

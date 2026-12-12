@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={u8[]} out={Model.Output} />
+
+    <Call
+        module="../prepare"
+        in={{
+            source: $in
+        }}
+    />
+
+    <Call fn="../program/imports" />
+    <Call fn="parse_state" />
+
+    <Call fn="../../diagnostic/present" in={$ctx.parse_state.diagnostic} />
+
+    <Return
+        value={{
+            types: $ctx.parse_state.types,
+            imports: $ctx.parse_state.imports,
+            import_names: $ctx.parse_state.import_names,
+            import_sources: $ctx.parse_state.import_sources,
+            declarations: $ctx.parse_state.declarations,
+            members: $ctx.parse_state.members,
+            member_types: $ctx.parse_state.member_types,
+            constants: $ctx.parse_state.constants,
+            slices: $ctx.parse_state.slices,
+            reducers: $ctx.parse_state.reducers,
+            diagnostic: $ctx.present
+        }}
+    />
+</Module>

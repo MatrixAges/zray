@@ -1,0 +1,100 @@
+import typeInitial from "@/zx/frontend/parser/types/initial"
+
+import step from "./parse_state_step"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Declaration } from "@/zx/frontend/parser/declarations/model"
+import type { ImportStage } from "@/zx/frontend/parser/program/imports/model"
+import type { Constant, ParseResult, Reducer, Slice } from "./model"
+
+export type Input = ImportStage
+
+export type Output = ParseResult
+
+export default function (in: Input): Output {
+    const prepared = in.prepared
+    const tokens = prepared.lexical.lexed.tokens
+    const lexical_diag = prepared.lexical.lexed.diagnostic
+    const import_diag = in.imports.control.diagnostic
+
+    const prior_diag =
+        lexical_diag.message.isNotEmpty ? lexical_diag : import_diag
+
+    const empty_types = typeInitial({
+        start: 0,
+        depth: 0
+    }).tree
+
+    const empty_decls: Declaration[] = []
+    const empty_members: Span[] = []
+    const empty_member_types: u64?[] = []
+    const empty_consts: Constant[] = []
+    const empty_slices: Slice[] = []
+    const empty_reducers: Reducer[] = []
+
+    if (prior_diag.message.isNotEmpty) {
+        return {
+            types: empty_types,
+            imports: in.imports.imports,
+            import_names: in.imports.names,
+            import_sources: in.imports.sources,
+            declarations: empty_decls,
+            members: empty_members,
+            member_types: empty_member_types,
+            constants: empty_consts,
+            slices: empty_slices,
+            reducers: empty_reducers,
+            diagnostic: prior_diag
+        }
+    }
+
+    const result = loop({
+        prepared,
+        types: empty_types,
+        declarations: empty_decls,
+        members: empty_members,
+        member_types: empty_member_types,
+        constants: empty_consts,
+        slices: empty_slices,
+        reducers: empty_reducers,
+        has_default: false,
+        has_named_slice: false,
+        index: in.imports.control.index,
+        done: false,
+        diagnostic: prior_diag
+    }, {
+        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        next: cur => {
+            cur = step(cur)
+        }
+    })
+
+    const eof_tok =
+        tokens[result.index < tokens.length ? result.index : tokens.length - 1]
+
+    const final_diag: Diagnostic = match {
+        result.diagnostic.message.isNotEmpty => result.diagnostic,
+        result.slices.isEmpty => {
+            code: "contract",
+            start: eof_tok.span.start,
+            end: eof_tok.span.end,
+            message: "*.state.zx must export at least one createState definition"
+        },
+        _ => result.diagnostic
+    }
+
+    return {
+        types: result.types,
+        imports: in.imports.imports,
+        import_names: in.imports.names,
+        import_sources: in.imports.sources,
+        declarations: result.declarations,
+        members: result.members,
+        member_types: result.member_types,
+        constants: result.constants,
+        slices: result.slices,
+        reducers: result.reducers,
+        diagnostic: final_diag
+    }
+}

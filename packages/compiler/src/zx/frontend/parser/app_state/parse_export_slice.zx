@@ -1,0 +1,160 @@
+import bytes from "std:bytes"
+
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Kind } from "@/zx/frontend/lexer/token_model"
+
+import parseSlice from "./parse_slice"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { Cursor, Slice } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    is_default: bool
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const cur = in.cursor
+    const prepared = cur.prepared
+    const tokens = prepared.lexical.lexed.tokens
+    const source = prepared.source
+    const tok = tokenAt(tokens, cur.index)
+
+    if (in.is_default) {
+        const next = tokenAt(tokens, cur.index + 2)
+
+        if (next.word == Keyword.Function) {
+            return fail(cur, {
+                code: "contract",
+                start: tok.span.start,
+                end: next.span.end,
+                message:
+                    "*.state.zx files define state with createState, not a default function"
+            })
+        }
+
+        if (cur.has_default) {
+            return fail(cur, {
+                code: "contract",
+                start: tok.span.start,
+                end: next.span.end,
+                message: "duplicate default export in *.state.zx"
+            })
+        }
+
+        if (cur.has_named_slice) {
+            return fail(cur, {
+                code: "contract",
+                start: tok.span.start,
+                end: next.span.end,
+                message:
+                    "cannot mix export default createState with named createState exports"
+            })
+        }
+
+        const parsed = parseSlice({
+            prepared,
+            types: cur.types,
+            reducers: cur.reducers,
+            opening: tok.span.start,
+            is_default: true,
+            export_name: null,
+            index: cur.index + 2
+        })
+
+        const slices = match {
+            parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
+            _ => cur.slices
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            slices,
+            reducers: parsed.reducers,
+            has_default: cur.has_default || parsed.slice.isNotNull,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    const name_tok = tokenAt(tokens, cur.index + 2)
+
+    if (name_tok.kind != Kind.Identifier) {
+        return fail(cur, {
+            code: "syntax",
+            start: name_tok.span.start,
+            end: name_tok.span.end,
+            message: "expected an identifier"
+        })
+    }
+
+    if (cur.has_default) {
+        return fail(cur, {
+            code: "contract",
+            start: tok.span.start,
+            end: name_tok.span.end,
+            message:
+                "cannot mix export default createState with named createState exports"
+        })
+    }
+
+    if (hasDuplicateExport(source, cur.slices, name_tok.span)) {
+        return fail(cur, {
+            code: "name",
+            start: name_tok.span.start,
+            end: name_tok.span.end,
+            message: "duplicate state slice export name"
+        })
+    }
+
+    const parsed = parseSlice({
+        prepared,
+        types: cur.types,
+        reducers: cur.reducers,
+        opening: tok.span.start,
+        is_default: false,
+        export_name: name_tok.span,
+        index: cur.index + 4
+    })
+
+    const slices = match {
+        parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
+        _ => cur.slices
+    }
+
+    return {
+        ...cur,
+        types: parsed.types,
+        slices,
+        reducers: parsed.reducers,
+        has_named_slice: cur.has_named_slice || parsed.slice.isNotNull,
+        index: parsed.index,
+        diagnostic: parsed.diagnostic
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(cur: Cursor, diag: Diagnostic): Output {
+    return {
+        ...cur,
+        diagnostic: diag
+    }
+}
+
+function hasDuplicateExport(source: u8[], slices: Slice[], span: Span): bool {
+    const target = source.slice(span.start, span.end)
+
+    return slices.some(item => {
+        const existing = item.export_name
+
+        return existing.isNotNull &&
+            bytes.equals(source.slice(existing.start, existing.end), target)
+    })
+}

@@ -1,0 +1,135 @@
+import bytes from "std:bytes"
+
+import text from "@/zx/analysis/semantic/resolving/source/text"
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+import { state_specifier } from "@/zx/modules/intrinsic/const"
+import lookupState from "@/zx/modules/intrinsic/state"
+
+import unquote from "./unquote"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+
+export type Input = {
+    source: u8[],
+    parsed: Parsed
+}
+
+export type Output = {
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, parsed } = in
+
+    const empty_bindings: Span[] = []
+    const no_diag: Diagnostic? = null
+
+    const scan = loop({
+        pos: 0,
+        bindings: empty_bindings,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
+        next: cur => {
+            const imp = parsed.imports[cur.pos]
+            const spec = unquote({
+                source,
+                span: imp.path
+            })
+
+            if (spec == state_specifier) {
+                if (imp.kind == ImportKind.Function) {
+                    cur.diagnostic = {
+                        code: "contract",
+                        start: imp.span.start,
+                        end: imp.span.end,
+                        message:
+                            "std:state does not support default imports; use named imports such as import { createState } from \"std:state\""
+                    }
+                } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
+                    const checked = loop({
+                        idx: 0,
+                        bindings: cur.bindings,
+                        diagnostic: cur.diagnostic
+                    }, {
+                        while: inner =>
+                            inner.idx < imp.count && inner.diagnostic.isNull,
+                        next: inner => {
+                            const slot = imp.first + inner.idx
+                            const src_span = parsed.import_sources[slot]
+                            const local_span = parsed.import_names[slot]
+
+                            const src_name = text({
+                                source,
+                                span: src_span
+                            }).text
+
+                            const intrinsic = lookupState({
+                                specifier: state_specifier,
+                                name: src_name
+                            })
+
+                            if (intrinsic.isNull) {
+                                inner.diagnostic = {
+                                    code: "module",
+                                    start: src_span.start,
+                                    end: src_span.end,
+                                    message: "unknown std:state intrinsic import"
+                                }
+                            } else if (src_name == "createState") {
+                                inner.bindings =
+                                    inner.bindings.push(local_span).value
+                            }
+
+                            inner.idx += 1
+                        }
+                    })
+
+                    cur.bindings = checked.bindings
+                    cur.diagnostic = checked.diagnostic
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (scan.diagnostic.isNotNull) {
+        return {
+            diagnostic: scan.diagnostic
+        }
+    }
+
+    const slice_diag = loop({
+        pos: 0,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.slices.length && cur.diagnostic.isNull,
+        next: cur => {
+            const callee = parsed.slices[cur.pos].callee
+            const callee_bytes = source.slice(callee.start, callee.end)
+
+            const bound = scan.bindings.some(item =>
+                bytes.equals(source.slice(item.start, item.end), callee_bytes)
+            )
+
+            if (!bound) {
+                cur.diagnostic = {
+                    code: "contract",
+                    start: callee.start,
+                    end: callee.end,
+                    message: "createState must be imported from \"std:state\""
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.diagnostic
+    })
+
+    return {
+        diagnostic: slice_diag
+    }
+}

@@ -1,0 +1,153 @@
+import { Symbol } from "@/zx/frontend/lexer/token_model"
+import { Phase as BodyPhase } from "@/zx/frontend/parser/body/model"
+import emptyBody from "@/zx/frontend/parser/body/state/empty_tree"
+import bodyInitial from "@/zx/frontend/parser/body/state/initial"
+import bodyStep from "@/zx/frontend/parser/body/step"
+import emptyTree from "@/zx/frontend/parser/expressions/state/empty_tree"
+import exprStart from "@/zx/frontend/parser/expressions/state/start"
+import typeInitial from "@/zx/frontend/parser/types/initial"
+
+import parseHeader from "./parse_reducer_header"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Reducer } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    name: Span,
+    is_extra: bool,
+    index: u64
+}
+
+export type Output = {
+    reducer?: Reducer,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+
+    const header = parseHeader({
+        tokens,
+        types: in.types,
+        index: in.index
+    })
+
+    if (header.diagnostic.message.isNotEmpty) {
+        return {
+            reducer: null,
+            types: header.types,
+            index: header.index,
+            diagnostic: header.diagnostic
+        }
+    }
+
+    const arrow = tokenAt(tokens, header.index)
+
+    if (arrow.symbol != Symbol.Arrow) {
+        return {
+            ...fail(header.types, arrow, "expected =>"),
+            index: header.index
+        }
+    }
+
+    const body_index = header.index + 1
+    const brace = tokenAt(tokens, body_index)
+
+    if (brace.symbol != Symbol.OpenBrace) {
+        return {
+            ...fail(header.types, brace, "expected {"),
+            index: body_index
+        }
+    }
+
+    const parsed_body = loop(bodyInitial({
+        expression: exprStart({
+            prepared: in.prepared,
+            tree: emptyTree(),
+            types: typeInitial({
+                start: body_index,
+                depth: 0
+            }),
+            start: body_index,
+            depth: 0,
+            minimum: 0,
+            allow_lambda: true
+        }),
+        tree: emptyBody(),
+        state_block: true,
+        expression_only: false
+    }), {
+        while: current => current.control.phase != BodyPhase.Done,
+        next: current => {
+            current = bodyStep(current)
+        }
+    })
+
+    const control = parsed_body.expression.control
+    const lexical = control.lexical_diagnostic
+
+    const diagnostic = match {
+        parsed_body.control.diagnostic.message.isNotEmpty =>
+            parsed_body.control.diagnostic,
+        lexical == 1 => in.prepared.lexical.lexed.diagnostic,
+        lexical.isNotZero =>
+            in.prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
+        control.type_diagnostic => parsed_body.expression.types.control.diagnostic,
+        _ => control.diagnostic
+    }
+
+    if (diagnostic.message.isNotEmpty) {
+        return {
+            reducer: null,
+            types: header.types,
+            index: control.index,
+            diagnostic
+        }
+    }
+
+    return {
+        reducer: {
+            name: in.name,
+            span: {
+                start: in.name.start,
+                end: control.last_end
+            },
+            is_extra: in.is_extra,
+            state_param: header.state_param,
+            payload_param: header.payload_param,
+            payload_type: header.payload_type,
+            body_span: {
+                start: brace.span.start,
+                end: control.last_end
+            }
+        },
+        types: header.types,
+        index: control.index,
+        diagnostic
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(types: TypeTree, token: Token, message: string): Output {
+    return {
+        reducer: null,
+        types,
+        index: 0,
+        diagnostic: {
+            code: "syntax",
+            start: token.span.start,
+            end: token.span.end,
+            message
+        }
+    }
+}

@@ -1,0 +1,45 @@
+import type { Origin } from "core/type_table/nominal"
+import type { Context } from "@/zx/analysis/semantic/resolving/model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Input as AppStateInput } from "./model"
+
+export type Input = {
+    request: AppStateInput,
+    parsed: Parsed
+}
+
+export type Output = {
+    context: Context,
+    origin: Origin
+}
+
+export default function (in: Input): Output {
+    const { request, parsed } = in
+
+    return {
+        context: {
+            source: {
+                indexed: {
+                    bytes: request.source,
+                    types: parsed.types,
+                    declarations: parsed.declarations,
+                    members: parsed.members,
+                    member_types: parsed.member_types
+                }
+            },
+            base: request.base,
+            resolved: {
+                names: [],
+                ids: []
+            },
+            aliases: request.aliases,
+            visiting: [],
+            native_interface: false
+        },
+        origin: {
+            kind: 0,
+            owner: request.owner,
+            member: ""
+        }
+    }
+}

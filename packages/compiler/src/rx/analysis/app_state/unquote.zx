@@ -1,0 +1,27 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    source: u8[],
+    span: Span
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { source, span } = in
+
+    const inner: Span = match {
+        span.end >= span.start + 2 => {
+            start: span.start + 1,
+            end: span.end - 1
+        },
+        _ => span
+    }
+
+    return text({
+        source,
+        span: inner
+    }).text
+}

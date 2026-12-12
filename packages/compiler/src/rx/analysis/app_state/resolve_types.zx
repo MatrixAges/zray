@@ -1,0 +1,219 @@
+import { kind_object } from "core/type_table/const"
+
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import resolveReducers from "./resolve_reducers"
+
+import type { Table } from "core/type_table/model"
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { Export } from "@/zx/modules/native/interface/exports"
+import type { PreparedConstant, PreparedReducer, PreparedSlice } from "./model"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type Input = {
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    resolution: State,
+    exports: Export[]
+}
+
+export type Output = {
+    delta: Table,
+    exports: Export[],
+    constants: PreparedConstant[],
+    slices: PreparedSlice[],
+    reducers: PreparedReducer[],
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, parsed } = in
+
+    const empty_consts: PreparedConstant[] = []
+    const empty_slices: PreparedSlice[] = []
+    const empty_reducers: PreparedReducer[] = []
+
+    const const_res = loop({
+        state: copy(in.resolution),
+        pos: 0,
+        constants: empty_consts
+    }, {
+        while: cur =>
+            cur.pos < parsed.constants.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const item = parsed.constants[cur.pos]
+            const resolved = resolveNode(cur.state, item.annotation)
+
+            cur.state = resolved
+
+            if (resolved.diagnostic.message.isEmpty) {
+                cur.constants = cur.constants.push({
+                    name: text({
+                        source,
+                        span: item.name
+                    }).text,
+                    exported: item.exported,
+                    type_id: resolved.result,
+                    value_span: item.value_span
+                }).value
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (const_res.state.diagnostic.message.isNotEmpty) {
+        return {
+            delta: const_res.state.delta,
+            exports: in.exports,
+            constants: empty_consts,
+            slices: empty_slices,
+            reducers: empty_reducers,
+            diagnostic: const_res.state.diagnostic
+        }
+    }
+
+    const slice_res = loop({
+        state: const_res.state,
+        pos: 0,
+        slices: empty_slices
+    }, {
+        while: cur =>
+            cur.pos < in.slices.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const s = in.slices[cur.pos]
+            const no_id: u32? = null
+
+            if (s.state_type.isNotNull) {
+                const resolved = resolveNode(cur.state, s.state_type)
+
+                cur.state = resolved
+
+                if (resolved.diagnostic.message.isEmpty) {
+                    const tid = resolved.result
+
+                    if (
+                        kindOf(resolved.context.base, resolved.delta, tid) !=
+                            kind_object
+                    ) {
+                        cur.state.diagnostic = {
+                            code: "contract",
+                            start: s.span.start,
+                            end: s.span.end,
+                            message: "createState initialState must have an object type"
+                        }
+                    } else if (
+                        s.const_index.isNotNull &&
+                            const_res.constants[s.const_index].type_id != tid
+                    ) {
+                        cur.state.diagnostic = {
+                            code: "type",
+                            start: s.initial_span.start,
+                            end: s.initial_span.end,
+                            message:
+                                "createState initialState constant type does not match type argument"
+                        }
+                    } else {
+                        cur.slices = cur.slices.push({
+                            ...s.omit("state_type"),
+                            state_type: tid
+                        }).value
+                    }
+                }
+            } else {
+                const const_tid: u32? = match {
+                    s.const_index.isNotNull => const_res.constants[s.const_index].type_id,
+                    _ => no_id
+                }
+
+                if (
+                    const_tid.isNotNull &&
+                        kindOf(cur.state.context.base, cur.state.delta, const_tid) !=
+                        kind_object
+                ) {
+                    cur.state.diagnostic = {
+                        code: "contract",
+                        start: s.initial_span.start,
+                        end: s.initial_span.end,
+                        message: "createState initialState must have an object type"
+                    }
+                } else {
+                    cur.slices = cur.slices.push({
+                        ...s.omit("state_type"),
+                        state_type: const_tid
+                    }).value
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (slice_res.state.diagnostic.message.isNotEmpty) {
+        return {
+            delta: slice_res.state.delta,
+            exports: in.exports,
+            constants: const_res.constants,
+            slices: empty_slices,
+            reducers: empty_reducers,
+            diagnostic: slice_res.state.diagnostic
+        }
+    }
+
+    const red_res = resolveReducers({
+        source,
+        raw_reducers: parsed.reducers,
+        state: slice_res.state
+    })
+
+    const final_diag: Diagnostic? = match {
+        red_res.state.diagnostic.message.isNotEmpty => red_res.state.diagnostic,
+        _ => null
+    }
+
+    return {
+        delta: red_res.state.delta,
+        exports: in.exports,
+        constants: const_res.constants,
+        slices: slice_res.slices,
+        reducers: red_res.reducers,
+        diagnostic: final_diag
+    }
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: {
+            enumeration: false,
+            index: node_index
+        }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}
+
+function kindOf(base: Table, delta: Table, id: u32): u8 {
+    const base_len = base.kinds.length
+
+    if (id < base_len) {
+        return base.kinds[id]
+    }
+
+    return delta.kinds[id - base_len]
+}

@@ -1,0 +1,234 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseExprSpan from "./parse_expr_span"
+import parseReducers from "./parse_reducers"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Reducer } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    reducers: Reducer[],
+    index: u64
+}
+
+export type Output = {
+    types: TypeTree,
+    reducers: Reducer[],
+    has_name: bool,
+    name_span: Span,
+    version_span?: Span,
+    has_initial: bool,
+    initial_span: Span,
+    initial_ref?: Span,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const source = in.prepared.source
+
+    const empty_span: Span = {
+        start: 0,
+        end: 0
+    }
+
+    const no_span: Span? = null
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    return loop({
+        types: copy(in.types),
+        reducers: copy(in.reducers),
+        index: in.index,
+        has_name: false,
+        name_span: empty_span,
+        has_version: false,
+        version_span: no_span,
+        has_initial: false,
+        initial_span: empty_span,
+        initial_ref: no_span,
+        has_reducers: false,
+        has_extra: false,
+        done: false,
+        diagnostic: empty_diag
+    }, {
+        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        next: cur => {
+            const key_tok = tokenAt(tokens, cur.index)
+
+            if (key_tok.symbol == Symbol.CloseBrace) {
+                cur.index += 1
+                cur.done = true
+            } else if (key_tok.kind != Kind.Identifier) {
+                cur.diagnostic =
+                    makeDiag("syntax", key_tok.span, "expected property name")
+            } else {
+                const colon = tokenAt(tokens, cur.index + 1)
+
+                if (colon.symbol != Symbol.Colon) {
+                    cur.diagnostic = makeDiag("syntax", colon.span, "expected :")
+                } else {
+                    const key = source.slice(key_tok.span.start, key_tok.span.end)
+                    const val_idx = cur.index + 2
+                    const val_tok = tokenAt(tokens, val_idx)
+
+                    if (bytes.equals(key, b"name")) {
+                        if (cur.has_name) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                key_tok.span,
+                                "duplicate createState property"
+                            )
+                        } else if (val_tok.kind != Kind.String) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                val_tok.span,
+                                "createState name must be a string literal"
+                            )
+                        } else {
+                            cur.has_name = true
+                            cur.name_span = val_tok.span
+                            cur.index = val_idx + 1
+                        }
+                    } else if (bytes.equals(key, b"version")) {
+                        if (cur.has_version) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                key_tok.span,
+                                "duplicate createState property"
+                            )
+                        } else if (val_tok.kind != Kind.Number) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                val_tok.span,
+                                "createState version must be a non-negative integer"
+                            )
+                        } else {
+                            cur.has_version = true
+                            cur.version_span = val_tok.span
+                            cur.index = val_idx + 1
+                        }
+                    } else if (bytes.equals(key, b"initialState")) {
+                        if (cur.has_initial) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                key_tok.span,
+                                "duplicate createState property"
+                            )
+                        } else {
+                            const expr = parseExprSpan({
+                                prepared: in.prepared,
+                                start: val_idx
+                            })
+
+                            if (expr.diagnostic.message.isNotEmpty) {
+                                cur.diagnostic = expr.diagnostic
+                            } else {
+                                cur.has_initial = true
+                                cur.initial_span = expr.span
+                                cur.initial_ref = match {
+                                    expr.index == val_idx + 1 &&
+                                        val_tok.kind == Kind.Identifier => val_tok.span,
+                                    _ => null
+                                }
+                                cur.index = expr.index
+                            }
+                        }
+                    } else if (
+                        bytes.equals(key, b"reducers") ||
+                            bytes.equals(key, b"extraReducers")
+                    ) {
+                        const is_extra = bytes.equals(key, b"extraReducers")
+                        const dup = is_extra ? cur.has_extra : cur.has_reducers
+
+                        if (dup) {
+                            cur.diagnostic = makeDiag(
+                                "syntax",
+                                key_tok.span,
+                                "duplicate createState property"
+                            )
+                        } else {
+                            const parsed_reds = parseReducers({
+                                prepared: in.prepared,
+                                types: cur.types,
+                                reducers: cur.reducers,
+                                is_extra,
+                                index: val_idx
+                            })
+
+                            cur.types = parsed_reds.types
+                            cur.reducers = parsed_reds.reducers
+                            cur.index = parsed_reds.index
+                            cur.diagnostic = parsed_reds.diagnostic
+
+                            if (is_extra) {
+                                cur.has_extra = true
+                            } else {
+                                cur.has_reducers = true
+                            }
+                        }
+                    } else {
+                        cur.diagnostic = makeDiag(
+                            "syntax",
+                            key_tok.span,
+                            "unknown createState property"
+                        )
+                    }
+
+                    if (cur.diagnostic.message.isEmpty) {
+                        const sep = tokenAt(tokens, cur.index)
+
+                        if (sep.symbol == Symbol.Comma) {
+                            cur.index += 1
+                        } else if (sep.symbol != Symbol.CloseBrace) {
+                            cur.diagnostic =
+                                makeDiag(
+                                    "syntax",
+                                    sep.span,
+                                    "expected , or }"
+                                )
+                        }
+                    }
+                }
+            }
+        },
+        return: cur => ({
+            types: cur.types,
+            reducers: cur.reducers,
+            has_name: cur.has_name,
+            name_span: cur.name_span,
+            version_span: cur.version_span,
+            has_initial: cur.has_initial,
+            initial_span: cur.initial_span,
+            initial_ref: cur.initial_ref,
+            index: cur.index,
+            diagnostic: cur.diagnostic
+        })
+    })
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function makeDiag(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

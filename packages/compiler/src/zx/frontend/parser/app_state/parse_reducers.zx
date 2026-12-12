@@ -1,0 +1,184 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseReducer from "./parse_reducer"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Reducer } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    reducers: Reducer[],
+    is_extra: bool,
+    index: u64
+}
+
+export type Output = {
+    types: TypeTree,
+    reducers: Reducer[],
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const source = in.prepared.source
+    const open = tokenAt(tokens, in.index)
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    if (open.symbol != Symbol.OpenBrace) {
+        return {
+            types: in.types,
+            reducers: in.reducers,
+            index: in.index,
+            diagnostic: {
+                code: "syntax",
+                start: open.span.start,
+                end: open.span.end,
+                message: "expected {"
+            }
+        }
+    }
+
+    const base_count = in.reducers.length
+
+    return loop({
+        types: copy(in.types),
+        reducers: copy(in.reducers),
+        index: in.index + 1,
+        done: false,
+        diagnostic: empty_diag
+    }, {
+        while: cur => !cur.done && cur.diagnostic.message.isEmpty,
+        next: cur => {
+            const key_token = tokenAt(tokens, cur.index)
+
+            if (key_token.symbol == Symbol.CloseBrace) {
+                cur.index += 1
+                cur.done = true
+            } else {
+                const valid_key = match {
+                    in.is_extra => key_token.kind == Kind.String,
+                    _ => key_token.kind == Kind.Identifier
+                }
+
+                if (!valid_key) {
+                    cur.diagnostic = {
+                        code: "syntax",
+                        start: key_token.span.start,
+                        end: key_token.span.end,
+                        message: match {
+                            in.is_extra =>
+                                "expected action type string key in extraReducers",
+                            _ => "expected reducer name identifier"
+                        }
+                    }
+                } else if (hasDuplicateKey(source, cur.reducers, {
+                    start: base_count,
+                    is_extra: in.is_extra,
+                    span: key_token.span
+                })) {
+                    cur.diagnostic = {
+                        code: "name",
+                        start: key_token.span.start,
+                        end: key_token.span.end,
+                        message: match {
+                            in.is_extra => "duplicate extraReducer action key",
+                            _ => "duplicate reducer name"
+                        }
+                    }
+                } else {
+                    const colon = tokenAt(tokens, cur.index + 1)
+
+                    if (colon.symbol != Symbol.Colon) {
+                        cur.diagnostic = {
+                            code: "syntax",
+                            start: colon.span.start,
+                            end: colon.span.end,
+                            message: "expected :"
+                        }
+                    } else {
+                        const parsed = parseReducer({
+                            prepared: in.prepared,
+                            types: cur.types,
+                            name: key_token.span,
+                            is_extra: in.is_extra,
+                            index: cur.index + 2
+                        })
+
+                        cur.types = parsed.types
+                        cur.index = parsed.index
+                        cur.diagnostic = parsed.diagnostic
+
+                        if (parsed.reducer.isNotNull) {
+                            cur.reducers = cur.reducers.push(parsed.reducer).value
+
+                            const next = tokenAt(tokens, cur.index)
+
+                            if (next.symbol == Symbol.Comma) {
+                                cur.index += 1
+                            } else if (next.symbol != Symbol.CloseBrace) {
+                                cur.diagnostic = {
+                                    code: "syntax",
+                                    start: next.span.start,
+                                    end: next.span.end,
+                                    message: "expected , or }"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: cur => ({
+            types: cur.types,
+            reducers: cur.reducers,
+            index: cur.index,
+            diagnostic: cur.diagnostic
+        })
+    })
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function hasDuplicateKey(source: u8[], reducers: Reducer[], query: {
+    start: u64,
+    is_extra: bool,
+    span: Span
+}): bool {
+    const key = source.slice(query.span.start, query.span.end)
+
+    return loop({
+        pos: query.start,
+        found: false
+    }, {
+        while: cur => cur.pos < reducers.length && !cur.found,
+        next: cur => {
+            const entry = reducers[cur.pos]
+
+            if (entry.is_extra == query.is_extra) {
+                const existing = source.slice(entry.name.start, entry.name.end)
+
+                if (bytes.equals(existing, key)) {
+                    cur.found = true
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}

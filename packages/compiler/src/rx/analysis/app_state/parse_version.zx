@@ -1,0 +1,61 @@
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    source: u8[],
+    span?: Span,
+    fallback: u64
+}
+
+export type Output = {
+    ok: bool,
+    value: u64
+}
+
+export default function (in: Input): Output {
+    const { source, span, fallback } = in
+
+    if (span.isNull) {
+        return {
+            ok: true,
+            value: fallback
+        }
+    }
+
+    const digits = source.slice(span.start, span.end)
+
+    if (digits.isEmpty) {
+        return {
+            ok: false,
+            value: fallback
+        }
+    }
+
+    return loop({
+        pos: 0,
+        value: 0,
+        ok: true
+    }, {
+        while: cur => cur.pos < digits.length && cur.ok,
+        next: cur => {
+            const ch = digits[cur.pos]
+
+            if (ch < '0' || ch > '9') {
+                cur.ok = false
+            } else {
+                const next = cur.value * 10 + (ch - '0')
+
+                if (next > 4294967295) {
+                    cur.ok = false
+                } else {
+                    cur.value = next
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            ok: cur.ok,
+            value: cur.value
+        })
+    })
+}

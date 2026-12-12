@@ -1,0 +1,186 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call module="@/zx/frontend/parser/app_state/parse" in={$in.source} />
+
+    <If on={$ctx.parse.diagnostic.isNotNull}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.parse.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="validate_imports"
+        in={{
+            source: $in.source,
+            parsed: $ctx.parse
+        }}
+    />
+
+    <If on={$ctx.validate_imports.diagnostic.isNotNull}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.validate_imports.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="validate_slices"
+        in={{
+            owner: $in.owner,
+            source: $in.source,
+            parsed: $ctx.parse
+        }}
+    />
+
+    <If on={$ctx.validate_slices.diagnostic.isNotNull}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.validate_slices.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="type_context"
+        in={{
+            request: $in,
+            parsed: $ctx.parse
+        }}
+    />
+
+    <Call
+        module="@/zx/modules/native/prepare"
+        in={{
+            context: $ctx.type_context.context,
+            origin: $ctx.type_context.origin,
+            origins: $in.origins,
+            shared: $in.shared
+        }}
+    />
+
+    <If on={$ctx.prepare.resolution.diagnostic.message.isNotEmpty}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.prepare.resolution.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/zx/modules/native/interface/export_index"
+        in={$ctx.prepare.resolution.cache.names}
+    />
+
+    <Call
+        fn="@/zx/modules/native/interface/exports"
+        in={{
+            source: $ctx.prepare.resolution.context.source,
+            resolved: $ctx.prepare.resolution.cache,
+            slots: $ctx.export_index
+        }}
+    />
+
+    <If on={$ctx.exports.diagnostic.message.isNotEmpty}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.exports.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="resolve_types"
+        in={{
+            source: $in.source,
+            parsed: $ctx.parse,
+            slices: $ctx.validate_slices.slices,
+            resolution: $ctx.prepare.resolution,
+            exports: $ctx.exports.exports
+        }}
+    />
+
+    <If on={$ctx.resolve_types.diagnostic.isNotNull}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                diagnostic: $ctx.resolve_types.diagnostic
+            }}
+        />
+    </If>
+
+    <If on={$ctx.resolve_types.delta.kinds.isEmpty}>
+        <Return
+            value={{
+                definition_name: $ctx.validate_slices.definition_name,
+                version: $ctx.validate_slices.version,
+                exports: $ctx.resolve_types.exports,
+                constants: $ctx.resolve_types.constants,
+                slices: $ctx.resolve_types.slices,
+                reducers: $ctx.resolve_types.reducers
+            }}
+        />
+    </If>
+
+    <Call
+        module="@/zx/analysis/semantic/merging/publication/append"
+        in={{
+            base: $in.base,
+            delta: $ctx.resolve_types.delta,
+            origins: $ctx.prepare.origins,
+            retain_suffix: false
+        }}
+    />
+
+    <Return
+        value={{
+            definition_name: $ctx.validate_slices.definition_name,
+            version: $ctx.validate_slices.version,
+            exports: $ctx.resolve_types.exports,
+            constants: $ctx.resolve_types.constants,
+            slices: $ctx.resolve_types.slices,
+            reducers: $ctx.resolve_types.reducers,
+            publication: $ctx.append
+        }}
+    />
+</Module>
