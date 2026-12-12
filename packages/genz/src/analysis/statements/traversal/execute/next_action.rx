@@ -5,18 +5,20 @@
     <Args in={Execution.ScheduleWalk} out={Execution.ScheduleWalk} />
 
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
-        <Call fn="schedule_pause/unwrap_rows" in={$in.pause} />
+        <If on={$in.pause.isNotNull}>
+            <Switch on={$in.pause}>
+                <Case value={Execution.SchedulePause.Rows}>
+                    <Call
+                        module="execute_rows"
+                        in={[
+                            $in.omit("pause", "effects"),
+                            $in.pause.Rows
+                        ]}
+                    />
 
-        <If on={$ctx.unwrap_rows.isNotNull}>
-            <Call
-                module="execute_rows"
-                in={[
-                    $in.omit("pause", "effects"),
-                    $ctx.unwrap_rows
-                ]}
-            />
-
-            <Return value={$ctx.execute_rows} />
+                    <Return value={$ctx.execute_rows} />
+                </Case>
+            </Switch>
         </If>
 
         <Call
@@ -83,14 +85,14 @@
     <Call module="step" />
 
     <If on={$ctx.step.work.isNotNull}>
-        <Call fn="schedule_pause/make_work" in={$ctx.step.work} />
-
         <Return
             value={{
                 ...$in.omit("state"),
                 state: $ctx.step.state,
                 waiting: true,
-                pause: $ctx.make_work,
+                pause: Execution.SchedulePause.Work({
+                    expression: $ctx.step.work
+                }),
                 pending_action: $ctx.step.pending_action,
                 operand: null
             }}
@@ -133,13 +135,11 @@
     />
 
     <If on={$ctx.step.binding.isNotNull}>
-        <Call fn="schedule_pause/make_binding" in={$ctx.step.binding} />
-
         <Return
             value={{
                 ...$ctx.advance,
                 waiting: true,
-                pause: $ctx.make_binding
+                pause: Execution.SchedulePause.Binding($ctx.step.binding)
             }}
         />
     </If>

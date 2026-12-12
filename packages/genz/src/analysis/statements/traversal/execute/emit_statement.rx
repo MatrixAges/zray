@@ -7,8 +7,6 @@
     <Call module="../../emit/run" in={$in[1]} />
 
     <If on={$ctx.run.work.isNotNull}>
-        <Call fn="scope_step/make_work" in={$ctx.run.work} />
-
         <Return
             value={{
                 ...$in[0],
@@ -20,7 +18,7 @@
                     sparse: $ctx.run.sparse
                 },
                 waiting: true,
-                step: $ctx.make_work
+                step: Execution.ScopeStep.Work($ctx.run.work)
             }}
         />
     </If>

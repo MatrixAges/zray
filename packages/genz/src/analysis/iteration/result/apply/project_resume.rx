@@ -3,46 +3,34 @@
 
     <Args in={Application.ProjectReceipt} out={Application.ProjectOutcome} />
 
-    <Call fn="progress_kind" in={$in.progress} />
+    <Switch on={$in.progress}>
+        <Case value={Application.ProjectProgress.Consumer}>
+            <Call
+                module="@/analysis/consumer/read/continue"
+                in={{
+                    ...$in.progress.Consumer,
+                    child: null,
+                    position: $in.value
+                }}
+            />
 
-    <Switch on={$ctx.progress_kind}>
-        <Case value={Application.ProgressKind.Consumer}>
-            <Call fn="unwrap_consumer" in={$in.progress} />
+            <Call fn="project_model.consumerOutcome" />
 
-            <If on={$ctx.unwrap_consumer.isNotNull}>
-                <Call
-                    module="@/analysis/consumer/read/continue"
-                    in={{
-                        ...$ctx.unwrap_consumer,
-                        child: null,
-                        position: $in.value
-                    }}
-                />
-
-                <Call fn="project_model.consumerOutcome" />
-
-                <Return value={$ctx.consumerOutcome} />
-            </If>
+            <Return value={$ctx.consumerOutcome} />
         </Case>
 
-        <Case value={Application.ProgressKind.Buffered}>
-            <Call fn="unwrap_buffered" in={$in.progress} />
+        <Case value={Application.ProjectProgress.Buffered}>
+            <Call
+                module="../../projection/prepare/resolve"
+                in={{
+                    progress: $in.progress.Buffered,
+                    value: $in.value
+                }}
+            />
 
-            <If on={$ctx.unwrap_buffered.isNotNull}>
-                <Call
-                    module="../../projection/prepare/resolve"
-                    in={{
-                        progress: $ctx.unwrap_buffered,
-                        value: $in.value
-                    }}
-                />
+            <Call fn="project_model.bufferedOutcome" />
 
-                <Call fn="project_model.bufferedOutcome" />
-
-                <Return value={$ctx.bufferedOutcome} />
-            </If>
+            <Return value={$ctx.bufferedOutcome} />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

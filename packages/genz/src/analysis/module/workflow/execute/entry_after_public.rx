@@ -6,7 +6,6 @@
 
     <If on={$in[0].local}>
         <Call fn="submit" in={Workflow.Step.ReadRequests} />
-        <Call fn="entry_stage/make_read" in={0} />
 
         <Return
             value={{
@@ -15,7 +14,7 @@
                     operation: $ctx.submit,
                     state: {
                         aliases: $in[1],
-                        stage: $ctx.make_read
+                        stage: Program.Stage.Read(0)
                     }
                 }
             }}
@@ -23,7 +22,6 @@
     </If>
 
     <Call fn="submit" in={Workflow.Step.Suffix} />
-    <Call fn="entry_stage/from_phase" in={Program.Phase.Suffix} />
 
     <Return
         value={{
@@ -32,7 +30,7 @@
                 operation: $ctx.submit,
                 state: {
                     aliases: $in[1],
-                    stage: $ctx.from_phase
+                    stage: Program.Stage.Suffix
                 }
             }
         }}

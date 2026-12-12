@@ -3,16 +3,12 @@
 
     <Args in={Application.Receipt} out={Application.Dispatch} />
 
-    <Call fn="stage_kind" in={$in.pending.stage} />
-
-    <If on={$ctx.stage_kind == Application.StageKind.Final}>
-        <Call fn="unwrap_final" in={$in.pending.stage} />
-
-        <If on={$ctx.unwrap_final.isNotNull}>
+    <Switch on={$in.pending.stage}>
+        <Case value={Application.Stage.Final}>
             <Call
                 fn="@/ast/rows/publish"
                 in={[
-                    $ctx.unwrap_final.writer,
+                    $in.pending.stage.Final.writer,
                     {
                         scoped_bindings: []
                     }
@@ -22,84 +18,84 @@
             <Call
                 fn="final_dispatch"
                 in={[
-                    $ctx.unwrap_final,
+                    $in.pending.stage.Final,
                     $in.value
                 ]}
             />
 
             <Return value={$ctx.final_dispatch} />
-        </If>
-    </If>
+        </Case>
 
-    <If on={$in.pending.progress.isNotNull}>
-        <Call
-            module="project_resume"
-            in={{
-                progress: $in.pending.progress,
-                value: $in.value
-            }}
-        />
+        <Case value={Application.Stage.Direct}>
+            <If on={$in.pending.progress.isNotNull}>
+                <Call
+                    module="project_resume"
+                    in={{
+                        progress: $in.pending.progress,
+                        value: $in.value
+                    }}
+                />
 
-        <Switch on={$ctx.stage_kind}>
-            <Case value={Application.StageKind.Direct}>
-                <Call fn="unwrap_direct" in={$in.pending.stage} />
+                <Call
+                    fn="direct_result"
+                    in={[
+                        $in.pending.stage.Direct,
+                        $ctx.project_resume
+                    ]}
+                />
 
-                <If on={$ctx.unwrap_direct.isNotNull}>
-                    <Call
-                        fn="direct_result"
-                        in={[
-                            $ctx.unwrap_direct,
-                            $ctx.project_resume
-                        ]}
-                    />
+                <Return value={$ctx.direct_result} />
+            </If>
+        </Case>
 
-                    <Return value={$ctx.direct_result} />
-                </If>
-            </Case>
+        <Case value={Application.Stage.Reads}>
+            <If on={$in.pending.progress.isNotNull}>
+                <Call
+                    module="project_resume"
+                    in={{
+                        progress: $in.pending.progress,
+                        value: $in.value
+                    }}
+                />
 
-            <Case value={Application.StageKind.Reads}>
-                <Call fn="unwrap_reads" in={$in.pending.stage} />
+                <Call
+                    module="finish_read"
+                    in={{
+                        cursor: $in.pending.stage.Reads,
+                        result: $ctx.project_resume
+                    }}
+                />
 
-                <If on={$ctx.unwrap_reads.isNotNull}>
-                    <Call
-                        module="finish_read"
-                        in={{
-                            cursor: $ctx.unwrap_reads,
-                            result: $ctx.project_resume
-                        }}
-                    />
+                <Call module="read_rows" />
 
-                    <Call module="read_rows" />
+                <Return value={$ctx.read_rows} />
+            </If>
+        </Case>
 
-                    <Return value={$ctx.read_rows} />
-                </If>
-            </Case>
+        <Case value={Application.Stage.Transfers}>
+            <If on={$in.pending.progress.isNotNull}>
+                <Call
+                    module="project_resume"
+                    in={{
+                        progress: $in.pending.progress,
+                        value: $in.value
+                    }}
+                />
 
-            <Case value={Application.StageKind.Transfers}>
-                <Call fn="unwrap_transfers" in={$in.pending.stage} />
+                <Call
+                    module="finish_transfer"
+                    in={{
+                        cursor: $in.pending.stage.Transfers,
+                        result: $ctx.project_resume
+                    }}
+                />
 
-                <If on={$ctx.unwrap_transfers.isNotNull}>
-                    <Call
-                        module="finish_transfer"
-                        in={{
-                            cursor: $ctx.unwrap_transfers,
-                            result: $ctx.project_resume
-                        }}
-                    />
+                <Call module="transfer_rows" />
 
-                    <Call module="transfer_rows" />
-
-                    <Return value={$ctx.transfer_rows} />
-                </If>
-            </Case>
-
-            <Default>
-                <Call fn="empty_dispatch" in={{}} />
-
-                <Return value={$ctx.empty_dispatch} />
-            </Default>
-        </Switch>
-    </If>
+                <Return value={$ctx.transfer_rows} />
+            </If>
+        </Case>
+    </Switch>
 
     <Call fn="empty_dispatch" in={{}} />
 

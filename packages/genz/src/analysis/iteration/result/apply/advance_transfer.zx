@@ -8,7 +8,11 @@ export default function (in: Input): Output {
     const [cursor, cached] = in
 
     const row = cursor.row + 1
-    const slots = cached.isNull ? cursor.slots : cursor.slots.push(cached).value
+
+    const slots = match {
+        cached.isNull => cursor.slots,
+        _ => copy(cursor.slots).push(cached).value
+    }
 
     return {
         ...cursor,

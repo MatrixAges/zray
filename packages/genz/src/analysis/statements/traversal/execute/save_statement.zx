@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     return {
         ...current,
         effects,
-        writes: current.writes.push(emitted.omit("cursor")).value,
+        writes: copy(current.writes).push(emitted.omit("cursor")).value,
         cursor,
         running: cursor > current.first,
         waiting: false,

@@ -16,14 +16,13 @@
 
     <If on={$ctx.take.form == Workflow.Request.Done}>
         <Call fn="submit" in={Workflow.Step.Suffix} />
-        <Call fn="entry_stage/from_phase" in={Program.Phase.Suffix} />
 
         <Return
             value={{
                 operation: $ctx.submit,
                 state: {
                     aliases: $in.source.aliases,
-                    stage: $ctx.from_phase
+                    stage: Program.Stage.Suffix
                 }
             }}
         />
@@ -55,14 +54,13 @@
         />
 
         <Call fn="submit" in={Workflow.Step.ReadRequests} />
-        <Call fn="entry_stage/make_read" in={$ctx.take.next} />
 
         <Return
             value={{
                 operation: $ctx.submit,
                 state: {
                     aliases: $in.source.aliases,
-                    stage: $ctx.make_read
+                    stage: Program.Stage.Read($ctx.take.next)
                 }
             }}
         />
@@ -92,34 +90,29 @@
         ]}
     />
 
-    <Call
-        fn="entry_stage/make_open_requested"
-        in={{
-            cursor: $ctx.take.next,
-            requested: {
-                id: $ctx.take.id,
-                first: $ctx.request_names.first,
-                pending_name: $ctx.retain_text,
-                body: {
-                    name: $ctx.request_names.body,
-                    aggregate: $ctx.request_names.aggregate,
-                    thread: $ctx.request_names.thread,
-                    exported: false,
-                    internal: true,
-                    public_value_output: false,
-                    requested: true,
-                    borrow_input: false
-                }
-            }
-        }}
-    />
-
     <Return
         value={{
             operation: $ctx.submit_named_request,
             state: {
                 aliases: $in.source.aliases,
-                stage: $ctx.make_open_requested
+                stage: Program.Stage.OpenRequested({
+                    cursor: $ctx.take.next,
+                    requested: {
+                        id: $ctx.take.id,
+                        first: $ctx.request_names.first,
+                        pending_name: $ctx.retain_text,
+                        body: {
+                            name: $ctx.request_names.body,
+                            aggregate: $ctx.request_names.aggregate,
+                            thread: $ctx.request_names.thread,
+                            exported: false,
+                            internal: true,
+                            public_value_output: false,
+                            requested: true,
+                            borrow_input: false
+                        }
+                    }
+                })
             }
         }}
     />

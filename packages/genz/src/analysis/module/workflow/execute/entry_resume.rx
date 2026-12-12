@@ -4,34 +4,110 @@
 
     <Args in={Program.Progress} out={Program.Output} />
 
-    <Call fn="entry_stage/phase" in={$in.resume.state.stage} />
+    <Switch on={$in.resume.state.stage}>
+        <Case value={Program.Stage.Types}>
+            <Call
+                module="entry_sections"
+                in={[
+                    $in.source,
+                    $in.resume.state.aliases
+                ]}
+            />
 
-    <If on={$ctx.phase == Program.Phase.Types}>
-        <Call
-            module="entry_sections"
-            in={[
-                $in.source,
-                $in.resume.state.aliases
-            ]}
-        />
+            <If on={$ctx.entry_sections.next.isNotNull}>
+                <Return value={$ctx.entry_sections} />
+            </If>
 
-        <If on={$ctx.entry_sections.next.isNotNull}>
-            <Return value={$ctx.entry_sections} />
-        </If>
-    </If>
+            <If on={$in.source.public_exports.isNotNull}>
+                <Call
+                    module="@/analysis/public_exports/build"
+                    in={{
+                        ...$in.source.public_exports,
+                        writer: $in.source.writer
+                    }}
+                />
 
-    <Call fn="public_phase" in={$ctx.phase} />
+                <Call
+                    fn="@/ast/rows/publish"
+                    in={[
+                        $in.source.writer,
+                        {
+                            module_span: {
+                                span: $ctx.build
+                            }
+                        }
+                    ]}
+                />
+            </If>
 
-    <If on={$ctx.public_phase}>
-        <Call module="entry_public_resume" in={$in} />
+            <Return
+                value={{
+                    valid: true
+                }}
+            />
+        </Case>
 
-        <Return value={$ctx.entry_public_resume} />
-    </If>
+        <Case value={Program.Stage.Auxiliary}>
+            <If on={$in.source.public_exports.isNotNull}>
+                <Call
+                    module="@/analysis/public_exports/build"
+                    in={{
+                        ...$in.source.public_exports,
+                        writer: $in.source.writer
+                    }}
+                />
 
-    <Switch on={$ctx.phase}>
-        <Case value={Program.Phase.Read}>
-            <Call fn="entry_stage/unwrap_read" in={$in.resume.state.stage} />
+                <Call
+                    fn="@/ast/rows/publish"
+                    in={[
+                        $in.source.writer,
+                        {
+                            module_span: {
+                                span: $ctx.build
+                            }
+                        }
+                    ]}
+                />
+            </If>
 
+            <Return
+                value={{
+                    valid: true
+                }}
+            />
+        </Case>
+
+        <Case value={Program.Stage.Base}>
+            <Call module="entry_public_resume" in={$in} />
+
+            <Return value={$ctx.entry_public_resume} />
+        </Case>
+
+        <Case value={Program.Stage.PublicValue}>
+            <Call module="entry_public_resume" in={$in} />
+
+            <Return value={$ctx.entry_public_resume} />
+        </Case>
+
+        <Case value={Program.Stage.State}>
+            <Call module="entry_public_resume" in={$in} />
+
+            <Return value={$ctx.entry_public_resume} />
+        </Case>
+
+        <Case value={Program.Stage.OpenView}>
+            <Call module="entry_public_resume" in={$in} />
+
+            <Return value={$ctx.entry_public_resume} />
+        </Case>
+
+        <Case value={Program.Stage.View}>
+            <Call module="entry_public_resume" in={$in} />
+
+            <Return value={$ctx.entry_public_resume} />
+        </Case>
+
+        <Case value={Program.Stage.Read}>
             <Call
                 module="requests"
                 in={{
@@ -42,7 +118,7 @@
                         native_types: $in.source.shape.types,
                         function_stores: $in.source.function_stores,
                         aliases: $in.resume.state.aliases,
-                        cursor: $ctx.unwrap_read.orZero
+                        cursor: $in.resume.state.stage.Read
                     },
                     reply: $in.resume.reply
                 }}
@@ -56,32 +132,26 @@
             />
         </Case>
 
-        <Case value={Program.Phase.OpenRequested}>
-            <Call fn="entry_stage/unwrap_open_requested" in={$in.resume.state.stage} />
+        <Case value={Program.Stage.OpenRequested}>
+            <Call
+                module="requested_body"
+                in={{
+                    source: $in.source,
+                    aliases: $in.resume.state.aliases,
+                    cursor: $in.resume.state.stage.OpenRequested.cursor,
+                    request: $in.resume.state.stage.OpenRequested.requested
+                }}
+            />
 
-            <If on={$ctx.unwrap_open_requested.isNotNull}>
-                <Call
-                    module="requested_body"
-                    in={{
-                        source: $in.source,
-                        aliases: $in.resume.state.aliases,
-                        cursor: $ctx.unwrap_open_requested.cursor,
-                        request: $ctx.unwrap_open_requested.requested
-                    }}
-                />
-
-                <Return
-                    value={{
-                        valid: true,
-                        next: $ctx.requested_body
-                    }}
-                />
-            </If>
+            <Return
+                value={{
+                    valid: true,
+                    next: $ctx.requested_body
+                }}
+            />
         </Case>
 
-        <Case value={Program.Phase.RequestedBody}>
-            <Call fn="entry_stage/unwrap_requested_body" in={$in.resume.state.stage} />
-
+        <Case value={Program.Stage.RequestedBody}>
             <Call
                 module="publish_body"
                 in={{
@@ -93,11 +163,6 @@
 
             <Call fn="submit" in={Workflow.Step.RequestedPublish} />
 
-            <Call
-                fn="entry_stage/make_publish_requested"
-                in={$ctx.unwrap_requested_body.orZero}
-            />
-
             <Return
                 value={{
                     valid: true,
@@ -105,17 +170,17 @@
                         operation: $ctx.submit,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: $ctx.make_publish_requested
+                            stage: Program.Stage.PublishRequested(
+                                $in.resume.state.stage.RequestedBody
+                            )
                         }
                     }
                 }}
             />
         </Case>
 
-        <Case value={Program.Phase.PublishRequested}>
-            <Call fn="entry_stage/unwrap_publish_requested" in={$in.resume.state.stage} />
+        <Case value={Program.Stage.PublishRequested}>
             <Call fn="submit" in={Workflow.Step.ReadRequests} />
-            <Call fn="entry_stage/make_read" in={$ctx.unwrap_publish_requested.orZero} />
 
             <Return
                 value={{
@@ -124,14 +189,16 @@
                         operation: $ctx.submit,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: $ctx.make_read
+                            stage: Program.Stage.Read(
+                                $in.resume.state.stage.PublishRequested
+                            )
                         }
                     }
                 }}
             />
         </Case>
 
-        <Case value={Program.Phase.Suffix}>
+        <Case value={Program.Stage.Suffix}>
             <Call
                 module="finish"
                 in={[
@@ -144,8 +211,6 @@
                 ]}
             />
 
-            <Call fn="entry_stage/from_phase" in={Program.Phase.Auxiliary} />
-
             <Return
                 value={{
                     valid: true,
@@ -153,39 +218,11 @@
                         operation: $ctx.finish,
                         state: {
                             aliases: $in.resume.state.aliases,
-                            stage: $ctx.from_phase
+                            stage: Program.Stage.Auxiliary
                         }
                     }
                 }}
             />
         </Case>
     </Switch>
-
-    <If on={$in.source.public_exports.isNotNull}>
-        <Call
-            module="@/analysis/public_exports/build"
-            in={{
-                ...$in.source.public_exports,
-                writer: $in.source.writer
-            }}
-        />
-
-        <Call
-            fn="@/ast/rows/publish"
-            in={[
-                $in.source.writer,
-                {
-                    module_span: {
-                        span: $ctx.build
-                    }
-                }
-            ]}
-        />
-    </If>
-
-    <Return
-        value={{
-            valid: true
-        }}
-    />
 </Module>

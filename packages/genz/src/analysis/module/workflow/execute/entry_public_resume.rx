@@ -4,10 +4,8 @@
 
     <Args in={Program.Progress} out={Program.Output} />
 
-    <Call fn="entry_stage/phase" in={$in.resume.state.stage} />
-
-    <Switch on={$ctx.phase}>
-        <Case value={Program.Phase.PublicValue}>
+    <Switch on={$in.resume.state.stage}>
+        <Case value={Program.Stage.PublicValue}>
             <Call
                 module="publish_body"
                 in={{
@@ -28,7 +26,7 @@
             <Return value={$ctx.entry_after_public} />
         </Case>
 
-        <Case value={Program.Phase.Base}>
+        <Case value={Program.Stage.Base}>
             <Call
                 module="publish_body"
                 in={{
@@ -69,84 +67,75 @@
             <Return value={$ctx.entry_after_public} />
         </Case>
 
-        <Case value={Program.Phase.View}>
-            <Call fn="entry_stage/unwrap_view" in={$in.resume.state.stage} />
+        <Case value={Program.Stage.View}>
+            <Call
+                module="@/analysis/entry/public/state/publish_prepared_view"
+                in={{
+                    view: $in.resume.state.stage.View,
+                    references: $in.resume.reply.references.orEmpty
+                }}
+            />
 
-            <If on={$ctx.unwrap_view.isNotNull}>
-                <Call
-                    module="@/analysis/entry/public/state/publish_prepared_view"
-                    in={{
-                        view: $ctx.unwrap_view,
-                        references: $in.resume.reply.references.orEmpty
-                    }}
-                />
-
-                <Call
-                    fn="@/ast/rows/publish"
-                    in={[
-                        $in.source.writer,
-                        {
-                            module_span: {
-                                span: $ctx.publish_prepared_view
-                            }
+            <Call
+                fn="@/ast/rows/publish"
+                in={[
+                    $in.source.writer,
+                    {
+                        module_span: {
+                            span: $ctx.publish_prepared_view
                         }
-                    ]}
-                />
+                    }
+                ]}
+            />
 
-                <Call
-                    module="entry_after_public"
-                    in={[
-                        $in.source,
-                        $in.resume.state.aliases
-                    ]}
-                />
+            <Call
+                module="entry_after_public"
+                in={[
+                    $in.source,
+                    $in.resume.state.aliases
+                ]}
+            />
 
-                <Return value={$ctx.entry_after_public} />
-            </If>
+            <Return value={$ctx.entry_after_public} />
         </Case>
 
-        <Case value={Program.Phase.OpenView}>
-            <Call fn="entry_stage/unwrap_open_view" in={$in.resume.state.stage} />
+        <Case value={Program.Stage.OpenView}>
+            <Call
+                fn="view_wrapper"
+                in={[
+                    $in.resume.state.stage.OpenView,
+                    $in.resume.reply.view
+                ]}
+            />
 
-            <If on={$ctx.unwrap_open_view.isNotNull}>
-                <Call
-                    fn="view_wrapper"
-                    in={[
-                        $ctx.unwrap_open_view,
-                        $in.resume.reply.view
-                    ]}
-                />
+            <Call
+                module="@/analysis/entry/public/state/view"
+                in={{
+                    writer: $in.source.writer,
+                    frame: $in.source.frame,
+                    input_type: $in.source.shape.input,
+                    output_type: $in.source.shape.output,
+                    inner: $ctx.view_wrapper
+                }}
+            />
 
-                <Call
-                    module="@/analysis/entry/public/state/view"
-                    in={{
-                        writer: $in.source.writer,
-                        frame: $in.source.frame,
-                        input_type: $in.source.shape.input,
-                        output_type: $in.source.shape.output,
-                        inner: $ctx.view_wrapper
-                    }}
-                />
+            <Call fn="submit" in={Workflow.Step.ViewReferences} />
 
-                <Call fn="submit" in={Workflow.Step.ViewReferences} />
-                <Call fn="entry_stage/make_view" in={$ctx.view} />
-
-                <Return
-                    value={{
-                        valid: true,
-                        next: {
-                            operation: $ctx.submit,
-                            state: {
-                                aliases: $in.resume.state.aliases,
-                                stage: $ctx.make_view
-                            }
+            <Return
+                value={{
+                    valid: true,
+                    next: {
+                        operation: $ctx.submit,
+                        state: {
+                            aliases: $in.resume.state.aliases,
+                            stage: Program.Stage.View($ctx.view)
                         }
-                    }}
-                />
-            </If>
+                    }
+                }}
+            />
         </Case>
 
-        <Case value={Program.Phase.State}>
+        <Case value={Program.Stage.State}>
             <Call
                 module="publish_body"
                 in={{
@@ -158,7 +147,6 @@
 
             <If on={$ctx.publish_body.isNotNull}>
                 <Call fn="view_request" in={$ctx.publish_body.return_type} />
-                <Call fn="entry_stage/make_open_view" in={$ctx.publish_body} />
 
                 <Return
                     value={{
@@ -167,7 +155,7 @@
                             operation: $ctx.view_request,
                             state: {
                                 aliases: $in.resume.state.aliases,
-                                stage: $ctx.make_open_view
+                                stage: Program.Stage.OpenView($ctx.publish_body)
                             }
                         }
                     }}
@@ -184,15 +172,17 @@
 
             <Return value={$ctx.entry_after_public} />
         </Case>
+
+        <Default>
+            <Call
+                module="entry_after_public"
+                in={[
+                    $in.source,
+                    $in.resume.state.aliases
+                ]}
+            />
+
+            <Return value={$ctx.entry_after_public} />
+        </Default>
     </Switch>
-
-    <Call
-        module="entry_after_public"
-        in={[
-            $in.source,
-            $in.resume.state.aliases
-        ]}
-    />
-
-    <Return value={$ctx.entry_after_public} />
 </Module>

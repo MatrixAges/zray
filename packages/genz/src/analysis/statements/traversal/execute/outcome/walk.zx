@@ -1,6 +1,6 @@
-import { Outcome, SchedulePause, WalkPause } from "../model"
-import unwrapWork from "../scope_step/unwrap_work"
+import { Outcome, SchedulePause, ScopeStep, WalkPause } from "../model"
 
+import type { Request as Work } from "@/analysis/expressions/evaluate/requests"
 import type { ScheduleWalk, ScopeWalk } from "../model"
 
 export type Input = ScheduleWalk
@@ -20,7 +20,15 @@ export default function (in: Input): Output {
     }
 
     if (rows.isNotNull) {
-        const work = unwrapWork(rows.step)
+        const step = rows.step
+
+        const work: Work? = match {
+            step.isNull => null,
+            _ => match step {
+                ScopeStep.Work(value) => value,
+                ScopeStep.Receipt(_) => null
+            }
+        }
 
         if (work.isNull) {
             return null

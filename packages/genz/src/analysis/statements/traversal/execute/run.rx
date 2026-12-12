@@ -1,39 +1,27 @@
 <Module>
     <Type from="model" as="Execution" />
-    <Type from="request/kind" as="Kind" />
 
     <Args in={Execution.Request} out={Execution.Outcome} />
 
-    <Call fn="request/kind" in={$in} />
+    <Switch on={$in}>
+        <Case value={Execution.Request.FlatRows}>
+            <Call
+                module="flat_rows"
+                in={{
+                    flat: $in.FlatRows.flat,
+                    stack: $in.FlatRows.stack,
+                    rows: {
+                        ...$in.FlatRows.rows,
+                        waiting: false,
+                        step: Execution.ScopeStep.Receipt($in.FlatRows.receipt)
+                    }
+                }}
+            />
 
-    <Switch on={$ctx.kind}>
-        <Case value={Kind.RequestKind.FlatRows}>
-            <Call fn="request/unwrap_flat_rows" in={$in} />
-
-            <If on={$ctx.unwrap_flat_rows.isNotNull}>
-                <Call
-                    fn="scope_step/make_receipt"
-                    in={$ctx.unwrap_flat_rows.receipt}
-                />
-
-                <Call
-                    module="flat_rows"
-                    in={{
-                        flat: $ctx.unwrap_flat_rows.flat,
-                        stack: $ctx.unwrap_flat_rows.stack,
-                        rows: {
-                            ...$ctx.unwrap_flat_rows.rows,
-                            waiting: false,
-                            step: $ctx.make_receipt
-                        }
-                    }}
-                />
-
-                <Return value={$ctx.flat_rows} />
-            </If>
+            <Return value={$ctx.flat_rows} />
         </Case>
 
-        <Case value={Kind.RequestKind.WalkReceipt}>
+        <Case value={Execution.Request.WalkReceipt}>
             <Call fn="request/unwrap_walk_receipt" in={$in} />
 
             <If on={$ctx.unwrap_walk_receipt.isNotNull}>
@@ -45,7 +33,7 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.Walk}>
+        <Case value={Execution.Request.Walk}>
             <Call fn="request/unwrap_walk" in={$in} />
 
             <If on={$ctx.unwrap_walk.isNotNull}>
@@ -62,7 +50,7 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.Start}>
+        <Case value={Execution.Request.Start}>
             <Call fn="request/unwrap_start" in={$in} />
 
             <If on={$ctx.unwrap_start.isNotNull}>

@@ -12,13 +12,11 @@
     <Call module="scope" in={$in[1]} />
 
     <If on={$ctx.scope.waiting}>
-        <Call fn="schedule_pause/make_rows" in={$ctx.scope} />
-
         <Return
             value={{
                 ...$in[0],
                 effects: $ctx.scope.effects,
-                pause: $ctx.make_rows,
+                pause: Execution.SchedulePause.Rows($ctx.scope),
                 waiting: true
             }}
         />

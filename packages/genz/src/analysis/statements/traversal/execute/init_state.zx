@@ -1,13 +1,12 @@
 import type { StatementCases } from "lowering_host"
 import type { Write } from "../commit"
-import type {
-    Run as Input,
-    ScheduleWalk as Output,
-    ScopeCheckpoint,
-    State
-} from "./model"
+import type { ScopeCheckpoint, State as Output } from "./model"
+
+export type Input = [u64, u64]
 
 export default function (in: Input): Output {
+    const [depth, selection_depth] = in
+
     const empty_writes: Write[] = []
     const no_writes: Write[][] = []
     const empty_u32: u32[] = []
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
         scope_routes: empty_routes,
         scope_checkpoints: empty_checkpoints
     }, {
-        while: state => state.index < in.plan.depth,
+        while: state => state.index < depth,
         next: state => {
             state.scope_writes = state.scope_writes.push(empty_writes).value
             state.scope_counts = state.scope_counts.push(zero_u32).value
@@ -72,7 +71,7 @@ export default function (in: Input): Output {
         selection_references: empty_u32,
         selection_cases: empty_cases
     }, {
-        while: state => state.index < in.plan.selection_depth,
+        while: state => state.index < selection_depth,
         next: state => {
             state.selection_payloads = state.selection_payloads.push(zero_u32).value
             state.selection_subjects = state.selection_subjects.push(zero_u32).value
@@ -90,7 +89,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    const state: State = {
+    return {
         scope_writes: scopes.scope_writes,
         scope_firsts: scopes.scope_firsts,
         scope_counts: scopes.scope_counts,
@@ -109,14 +108,5 @@ export default function (in: Input): Output {
         selection_values: selections.selection_values,
         selection_references: selections.selection_references,
         selection_cases: selections.selection_cases
-    }
-
-    return {
-        ...in,
-        state,
-        index: 0,
-        child: 0,
-        running: in.plan.actions.isNotEmpty,
-        waiting: false
     }
 }

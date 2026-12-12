@@ -6,7 +6,25 @@
     <Call fn="statement_input" in={$in} />
 
     <If on={$in.pending.isNotNull}>
-        <Call fn="scope_step/unwrap_receipt" in={$in.step} />
+        <If on={$in.step.isNotNull}>
+            <Switch on={$in.step}>
+                <Case value={Execution.ScopeStep.Receipt}>
+                    <Call
+                        module="emit_statement"
+                        in={[
+                            $in,
+                            {
+                                ...$in.pending,
+                                statement: $ctx.statement_input,
+                                receipt: $in.step.Receipt
+                            }
+                        ]}
+                    />
+
+                    <Return value={$ctx.emit_statement} />
+                </Case>
+            </Switch>
+        </If>
 
         <Call
             module="emit_statement"
@@ -15,7 +33,7 @@
                 {
                     ...$in.pending,
                     statement: $ctx.statement_input,
-                    receipt: $ctx.unwrap_receipt
+                    receipt: null
                 }
             ]}
         />

@@ -12,22 +12,22 @@
 
     <Call module="scope" in={$in.rows} />
 
-    <If on={$ctx.scope.waiting}>
-        <Call fn="scope_step/unwrap_work" in={$ctx.scope.step} />
+    <If on={$ctx.scope.waiting && $ctx.scope.step.isNotNull}>
+        <Switch on={$ctx.scope.step}>
+            <Case value={Execution.ScopeStep.Work}>
+                <Call
+                    fn="outcome/flat_work"
+                    in={{
+                        flat: $in.flat,
+                        stack: $in.stack,
+                        rows: $ctx.scope,
+                        work: $ctx.scope.step.Work
+                    }}
+                />
 
-        <If on={$ctx.unwrap_work.isNotNull}>
-            <Call
-                fn="outcome/flat_work"
-                in={{
-                    flat: $in.flat,
-                    stack: $in.stack,
-                    rows: $ctx.scope,
-                    work: $ctx.unwrap_work
-                }}
-            />
-
-            <Return value={$ctx.flat_work} />
-        </If>
+                <Return value={$ctx.flat_work} />
+            </Case>
+        </Switch>
     </If>
 
     <If on={!$ctx.scope.valid}>

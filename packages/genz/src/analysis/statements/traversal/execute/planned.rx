@@ -28,15 +28,28 @@
 
     <Call
         fn="init_state"
-        in={$in.pick(
-            "context",
-            "plan",
-            "effects",
-            "symbols"
-        )}
+        in={[
+            $in.plan.depth,
+            $in.plan.selection_depth
+        ]}
     />
 
-    <Call module="walk" />
+    <Call
+        module="walk"
+        in={{
+            ...$in.pick(
+                "context",
+                "plan",
+                "effects",
+                "symbols"
+            ),
+            state: $ctx.init_state,
+            index: 0,
+            child: 0,
+            running: $in.plan.actions.isNotEmpty,
+            waiting: false
+        }}
+    />
 
     <Return value={$ctx.walk} />
 </Module>
