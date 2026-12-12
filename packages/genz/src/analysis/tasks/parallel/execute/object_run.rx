@@ -6,55 +6,20 @@
     <Call fn="object_source" in={$in} />
 
     <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
-        <Call fn="pending/unwrap_object" in={$in.resume.state.pending} />
-
-        <If on={$ctx.unwrap_object.isNotNull}>
-            <If
-                on={$ctx.unwrap_object.work.isNotNull &&
-                    $in.resume.receipt.expression.isNotNull}
-            >
-                <Call
-                    module="@/analysis/object_update/emit/expression"
-                    in={{
-                        source: $ctx.object_source,
-                        receipt: {
-                            work: $ctx.unwrap_object.work,
-                            value: $in.resume.receipt.expression
-                        }
-                    }}
-                />
-
-                <Call fn="object_dispatch" />
-
-                <Return value={$ctx.object_dispatch} />
-            </If>
-
-            <If on={$ctx.unwrap_object.operands.isNotNull}>
-                <Call
-                    fn="object_progress"
-                    in={{
-                        exchange: $ctx.unwrap_object.operands,
-                        receipt: $in.resume.receipt
-                    }}
-                />
-
-                <Call
-                    module="@/analysis/object_update/emit/expression"
-                    in={{
-                        source: $ctx.object_source,
-                        operands: $ctx.object_progress
-                    }}
-                />
-
-                <If on={$ctx.expression.observed.isNotNull}>
-                    <Call fn="object_environment" in={$in} />
-
+        <Switch on={$in.resume.state.pending}>
+            <Case value={Parallel.PendingState.Object}>
+                <If
+                    on={$in.resume.state.pending.Object.work.isNotNull &&
+                        $in.resume.receipt.expression.isNotNull}
+                >
                     <Call
-                        module="@/analysis/object_update/emit/resume"
+                        module="@/analysis/object_update/emit/expression"
                         in={{
                             source: $ctx.object_source,
-                            observed: $ctx.expression.observed,
-                            environment: $ctx.object_environment
+                            receipt: {
+                                work: $in.resume.state.pending.Object.work,
+                                value: $in.resume.receipt.expression
+                            }
                         }}
                     />
 
@@ -63,11 +28,46 @@
                     <Return value={$ctx.object_dispatch} />
                 </If>
 
-                <Call fn="object_dispatch" in={$ctx.expression} />
+                <If on={$in.resume.state.pending.Object.operands.isNotNull}>
+                    <Call
+                        fn="object_progress"
+                        in={{
+                            exchange: $in.resume.state.pending.Object.operands,
+                            receipt: $in.resume.receipt
+                        }}
+                    />
 
-                <Return value={$ctx.object_dispatch} />
-            </If>
-        </If>
+                    <Call
+                        module="@/analysis/object_update/emit/expression"
+                        in={{
+                            source: $ctx.object_source,
+                            operands: $ctx.object_progress
+                        }}
+                    />
+
+                    <If on={$ctx.expression.observed.isNotNull}>
+                        <Call fn="object_environment" in={$in} />
+
+                        <Call
+                            module="@/analysis/object_update/emit/resume"
+                            in={{
+                                source: $ctx.object_source,
+                                observed: $ctx.expression.observed,
+                                environment: $ctx.object_environment
+                            }}
+                        />
+
+                        <Call fn="object_dispatch" />
+
+                        <Return value={$ctx.object_dispatch} />
+                    </If>
+
+                    <Call fn="object_dispatch" in={$ctx.expression} />
+
+                    <Return value={$ctx.object_dispatch} />
+                </If>
+            </Case>
+        </Switch>
     </If>
 
     <Call

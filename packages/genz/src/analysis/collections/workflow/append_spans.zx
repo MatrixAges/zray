@@ -9,8 +9,13 @@ export type Output = Sequence
 export default function (in: Input): Output {
     const [before, spans] = in
 
+    const initial: Sequence = {
+        ...before,
+        parts: copy(before.parts)
+    }
+
     return loop({
-        sequence: before,
+        sequence: initial,
         index: 0
     }, {
         while: state => state.index < spans.length,

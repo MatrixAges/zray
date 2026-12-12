@@ -9,11 +9,13 @@ export type Output = Branch
 export default function (in: Input): Output {
     const [branch, name, span] = in
 
+    const empty_futures: u8[][] = []
+
     return {
         ...branch,
-        futures: branch.futures.push(name).value,
+        futures: empty_futures.concat(branch.futures).value.push(name).value,
         sequence: record([
-            branch.sequence.parts,
+            copy(branch.sequence.parts),
             branch.sequence.last,
             span
         ]),

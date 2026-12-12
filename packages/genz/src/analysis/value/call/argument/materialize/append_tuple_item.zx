@@ -23,15 +23,15 @@ export default function (in: Input): Output {
 
     const parts = match {
         value.parts.isEmpty => tail,
-        _ => value.parts.concat(tail).value
+        _ => copy(value.parts).concat(tail).value
     }
 
     const index = cursor.index + 1
 
     return {
         ...cursor,
-        values: cursor.values.push(bound.root).value,
-        parts: cursor.parts.concat(parts).value,
+        values: copy(cursor.values).push(bound.root).value,
+        parts: copy(cursor.parts).concat(parts).value,
         index,
         running: index < source.items.length
     }

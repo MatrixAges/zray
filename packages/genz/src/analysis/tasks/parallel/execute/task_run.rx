@@ -5,25 +5,25 @@
 
     <If on={$in.task_start.isNotNull}>
         <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
-            <Call fn="pending/get_task" in={$in.resume.state.pending} />
+            <Switch on={$in.resume.state.pending}>
+                <Case value={Parallel.PendingState.Task}>
+                    <Call
+                        fn="task_in"
+                        in={{
+                            eval: $in,
+                            task_start: $in.task_start,
+                            prepared: $in.resume.state.pending.Task,
+                            reply: $in.resume.action
+                        }}
+                    />
 
-            <If on={$ctx.get_task.isNotNull}>
-                <Call
-                    fn="task_in"
-                    in={{
-                        eval: $in,
-                        task_start: $in.task_start,
-                        prepared: $ctx.get_task,
-                        reply: $in.resume.action
-                    }}
-                />
+                    <Call module="../../start/execute/run" />
 
-                <Call module="../../start/execute/run" />
+                    <Call fn="task_out" />
 
-                <Call fn="task_out" />
-
-                <Return value={$ctx.task_out} />
-            </If>
+                    <Return value={$ctx.task_out} />
+                </Case>
+            </Switch>
         </If>
 
         <Call

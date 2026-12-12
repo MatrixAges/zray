@@ -7,8 +7,8 @@ export default function (in: Input): Output {
     const converted = operand.cached.parts
 
     const parts = match {
-        converted.isEmpty => operand.parts,
-        _ => operand.parts.concat(converted).value
+        converted.isEmpty => copy(operand.parts),
+        _ => copy(operand.parts).concat(converted).value
     }
 
     const added = parts.push(operand.cached.last).value
@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         index,
         running: index < cursor.source.evaluation.length,
         observed: {
-            evaluated: observed.evaluated.push(operand.root).value,
-            counts: observed.counts.push(operand.prior).value,
-            parts: observed.parts.concat(added).value
+            evaluated: copy(observed.evaluated).push(operand.root).value,
+            counts: copy(observed.counts).push(operand.prior).value,
+            parts: copy(observed.parts).concat(added).value
         }
     }
 }

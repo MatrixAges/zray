@@ -137,10 +137,14 @@ export default function (in: Input): Output {
             }
         ])
 
+        const empty_captures: u8[]?[] = []
         const next_index = active.arm_index + 1
-        const next_values = active.arm_values.push(enum_id).value
-        const next_captures = active.arm_captures.push(capture).value
-        const next_results = active.arm_results.push(wrapped).value
+        const next_values = copy(active.arm_values).push(enum_id).value
+
+        const next_captures =
+            empty_captures.concat(active.arm_captures).value.push(capture).value
+
+        const next_results = copy(active.arm_results).push(wrapped).value
 
         const next_cursor: MatchCursor = {
             ...active,
@@ -196,13 +200,18 @@ export default function (in: Input): Output {
         }
     }
 
+    const empty_fallback_captures: u8[]?[] = []
+
     return {
         expression: emitSelection({
             writer: active.writer,
             subject: active.subject,
-            values: active.arm_values.push(null).value,
-            captures: active.arm_captures.push(null).value,
-            results: active.arm_results.push(value).value
+            values: copy(active.arm_values).push(null).value,
+            captures:
+                empty_fallback_captures.concat(active.arm_captures).value.push(
+                    null
+                ).value,
+            results: copy(active.arm_results).push(value).value
         }),
         uses_context: false,
         uses_io: false

@@ -22,178 +22,149 @@
     />
 
     <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
-        <Call fn="pending/unwrap_match" in={$in.resume.state.pending} />
-
-        <If on={$ctx.unwrap_match.isNotNull}>
-            <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Subject}>
-                <If on={$in.resume.receipt.expression.isNotNull}>
-                    <Call
-                        module="@/analysis/match/subject"
-                        in={{
-                            ...$ctx.match_request.pick("source", "frame", "writer"),
-                            value: $in.resume.receipt.expression
-                        }}
-                    />
-
-                    <If on={$ctx.unwrap_match.subject_key.isNotNull}>
-                        <Call
-                            fn="pending/make_match"
-                            in={{
-                                ...$ctx.unwrap_match,
-                                spans: $ctx.subject.spans,
-                                stage: Parallel.MatchStage.BindSubject
-                            }}
-                        />
-
-                        <Return
-                            value={{
-                                uses_context: false,
-                                uses_io: false,
-                                work: {
-                                    bind_cache: {
-                                        key: $ctx.unwrap_match.subject_key,
-                                        reference: $ctx.subject.reference
-                                    }
-                                },
-                                pending: $ctx.make_match
-                            }}
-                        />
-                    </If>
-                </If>
-            </If>
-
-            <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.BindSubject}>
-                <Call
-                    fn="pending/make_match"
-                    in={{
-                        ...$ctx.unwrap_match,
-                        stage: Parallel.MatchStage.Fallback
-                    }}
-                />
-
-                <Return
-                    value={{
-                        uses_context: false,
-                        uses_io: false,
-                        work: {
-                            expression: {
-                                id: $ctx.unwrap_match.fallback_id,
-                                layout: $ctx.unwrap_match.layout
-                            }
-                        },
-                        pending: $ctx.make_match
-                    }}
-                />
-            </If>
-
-            <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Fallback}>
-                <If on={$in.resume.receipt.expression.isNotNull}>
-                    <Call
-                        module="@/analysis/match/arms"
-                        in={{
-                            source: $ctx.match_request,
-                            spans: $ctx.unwrap_match.spans,
-                            fallback: $in.resume.receipt.expression
-                        }}
-                    />
-
-                    <Call
-                        fn="match_dispatch"
-                        in={{
-                            cursor: {
-                                ...$ctx.unwrap_match,
-                                fallback: $in.resume.receipt.expression
-                            },
-                            arms: $ctx.arms
-                        }}
-                    />
-
-                    <Return value={$ctx.match_dispatch} />
-                </If>
-            </If>
-
-            <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.ArmLeft}>
+        <Switch on={$in.resume.state.pending}>
+            <Case value={Parallel.PendingState.Match}>
                 <If
-                    on={$in.resume.receipt.expression.isNotNull &&
-                        $ctx.unwrap_match.pending.isNotNull &&
-                        $ctx.unwrap_match.fallback.isNotNull}
+                    on={$in.resume.state.pending.Match.stage ==
+                        Parallel.MatchStage.Subject}
                 >
-                    <If on={$ctx.unwrap_match.pending.children.right.isNotNull}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
-                            fn="pending/make_match"
+                            module="@/analysis/match/subject"
                             in={{
-                                ...$ctx.unwrap_match,
-                                left: $in.resume.receipt.expression,
-                                stage: Parallel.MatchStage.ArmRight
+                                ...$ctx.match_request.pick("source", "frame", "writer"),
+                                value: $in.resume.receipt.expression
                             }}
                         />
 
-                        <Return
-                            value={{
-                                uses_context: false,
-                                uses_io: false,
-                                work: {
-                                    expression: {
-                                        id:
-                                            $ctx.unwrap_match.pending.children
-                                            .right,
-                                        layout: false
-                                    }
-                                },
-                                pending: $ctx.make_match
-                            }}
-                        />
+                        <If on={$in.resume.state.pending.Match.subject_key.isNotNull}>
+                            <Return
+                                value={{
+                                    uses_context: false,
+                                    uses_io: false,
+                                    work: {
+                                        bind_cache: {
+                                            key:
+                                                $in.resume.state.pending.Match
+                                                .subject_key,
+                                            reference: $ctx.subject.reference
+                                        }
+                                    },
+                                    pending: Parallel.PendingState.Match({
+                                        ...$in.resume.state.pending.Match,
+                                        spans: $ctx.subject.spans,
+                                        stage: Parallel.MatchStage.BindSubject
+                                    })
+                                }}
+                            />
+                        </If>
                     </If>
+                </If>
 
-                    <Call
-                        module="@/analysis/match/arms"
-                        in={{
-                            source: $ctx.match_request,
-                            spans: $ctx.unwrap_match.spans,
-                            fallback: $ctx.unwrap_match.fallback,
-                            progress: {
-                                plan: $ctx.unwrap_match.pending.plan,
-                                cursor: $ctx.unwrap_match.pending.cursor,
-                                resolved: {
-                                    left: $in.resume.receipt.expression
+                <If
+                    on={$in.resume.state.pending.Match.stage ==
+                        Parallel.MatchStage.BindSubject}
+                >
+                    <Return
+                        value={{
+                            uses_context: false,
+                            uses_io: false,
+                            work: {
+                                expression: {
+                                    id:
+                                        $in.resume.state.pending.Match
+                                        .fallback_id,
+                                    layout:
+                                        $in.resume.state.pending.Match.layout
                                 }
-                            }
+                            },
+                            pending: Parallel.PendingState.Match({
+                                ...$in.resume.state.pending.Match,
+                                stage: Parallel.MatchStage.Fallback
+                            })
                         }}
                     />
-
-                    <Call
-                        fn="match_dispatch"
-                        in={{
-                            cursor: $ctx.unwrap_match,
-                            arms: $ctx.arms
-                        }}
-                    />
-
-                    <Return value={$ctx.match_dispatch} />
                 </If>
-            </If>
 
-            <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.ArmRight}>
                 <If
-                    on={$in.resume.receipt.expression.isNotNull &&
-                        $ctx.unwrap_match.pending.isNotNull}
+                    on={$in.resume.state.pending.Match.stage ==
+                        Parallel.MatchStage.Fallback}
                 >
-                    <If
-                        on={$ctx.unwrap_match.fallback.isNotNull &&
-                            $ctx.unwrap_match.left.isNotNull}
-                    >
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             module="@/analysis/match/arms"
                             in={{
                                 source: $ctx.match_request,
-                                spans: $ctx.unwrap_match.spans,
-                                fallback: $ctx.unwrap_match.fallback,
+                                spans: $in.resume.state.pending.Match.spans,
+                                fallback: $in.resume.receipt.expression
+                            }}
+                        />
+
+                        <Call
+                            fn="match_dispatch"
+                            in={{
+                                cursor: {
+                                    ...$in.resume.state.pending.Match,
+                                    fallback: $in.resume.receipt.expression
+                                },
+                                arms: $ctx.arms
+                            }}
+                        />
+
+                        <Return value={$ctx.match_dispatch} />
+                    </If>
+                </If>
+
+                <If
+                    on={$in.resume.state.pending.Match.stage ==
+                        Parallel.MatchStage.ArmLeft}
+                >
+                    <If
+                        on={$in.resume.receipt.expression.isNotNull &&
+                            $in.resume.state.pending.Match.pending.isNotNull &&
+                            $in.resume.state.pending.Match.fallback.isNotNull}
+                    >
+                        <If
+                            on={$in.resume.state.pending.Match.pending.children
+                                .right
+                                .isNotNull}
+                        >
+                            <Return
+                                value={{
+                                    uses_context: false,
+                                    uses_io: false,
+                                    work: {
+                                        expression: {
+                                            id:
+                                                $in.resume.state.pending.Match
+                                                .pending.children.right,
+                                            layout: false
+                                        }
+                                    },
+                                    pending: Parallel.PendingState.Match({
+                                        ...$in.resume.state.pending.Match,
+                                        left: $in.resume.receipt.expression,
+                                        stage: Parallel.MatchStage.ArmRight
+                                    })
+                                }}
+                            />
+                        </If>
+
+                        <Call
+                            module="@/analysis/match/arms"
+                            in={{
+                                source: $ctx.match_request,
+                                spans: $in.resume.state.pending.Match.spans,
+                                fallback: $in.resume.state.pending.Match.fallback,
                                 progress: {
-                                    plan: $ctx.unwrap_match.pending.plan,
-                                    cursor: $ctx.unwrap_match.pending.cursor,
+                                    plan:
+                                        $in.resume.state.pending.Match.pending
+                                        .plan,
+                                    cursor:
+                                        $in.resume.state.pending.Match.pending
+                                        .cursor,
                                     resolved: {
-                                        left: $ctx.unwrap_match.left,
-                                        right: $in.resume.receipt.expression
+                                        left: $in.resume.receipt.expression
                                     }
                                 }
                             }}
@@ -202,7 +173,7 @@
                         <Call
                             fn="match_dispatch"
                             in={{
-                                cursor: $ctx.unwrap_match,
+                                cursor: $in.resume.state.pending.Match,
                                 arms: $ctx.arms
                             }}
                         />
@@ -210,22 +181,60 @@
                         <Return value={$ctx.match_dispatch} />
                     </If>
                 </If>
-            </If>
-        </If>
+
+                <If
+                    on={$in.resume.state.pending.Match.stage ==
+                        Parallel.MatchStage.ArmRight}
+                >
+                    <If
+                        on={$in.resume.receipt.expression.isNotNull &&
+                            $in.resume.state.pending.Match.pending.isNotNull}
+                    >
+                        <If
+                            on={$in.resume.state.pending.Match.fallback.isNotNull &&
+                                $in.resume.state.pending.Match.left.isNotNull}
+                        >
+                            <Call
+                                module="@/analysis/match/arms"
+                                in={{
+                                    source: $ctx.match_request,
+                                    spans: $in.resume.state.pending.Match.spans,
+                                    fallback:
+                                        $in.resume.state.pending.Match.fallback,
+                                    progress: {
+                                        plan:
+                                            $in.resume.state.pending.Match
+                                            .pending.plan,
+                                        cursor:
+                                            $in.resume.state.pending.Match
+                                            .pending.cursor,
+                                        resolved: {
+                                            left:
+                                                $in.resume.state.pending.Match
+                                                .left,
+                                            right: $in.resume.receipt.expression
+                                        }
+                                    }
+                                }}
+                            />
+
+                            <Call
+                                fn="match_dispatch"
+                                in={{
+                                    cursor: $in.resume.state.pending.Match,
+                                    arms: $ctx.arms
+                                }}
+                            />
+
+                            <Return value={$ctx.match_dispatch} />
+                        </If>
+                    </If>
+                </If>
+            </Case>
+        </Switch>
     </If>
 
     <If on={$ctx.match_request.source.subject.isNotNull}>
-        <Call
-            fn="pending/make_match"
-            in={{
-                layout: $in.match_layout.orFalse,
-                subject_key: $ctx.match_request.source.subject,
-                fallback_id: $ctx.match_request.fallback,
-                spans: [],
-                stage: Parallel.MatchStage.Subject
-            }}
-        />
-
         <Return
             value={{
                 uses_context: false,
@@ -236,20 +245,16 @@
                         layout: false
                     }
                 },
-                pending: $ctx.make_match
+                pending: Parallel.PendingState.Match({
+                    layout: $in.match_layout.orFalse,
+                    subject_key: $ctx.match_request.source.subject,
+                    fallback_id: $ctx.match_request.fallback,
+                    spans: [],
+                    stage: Parallel.MatchStage.Subject
+                })
             }}
         />
     </If>
-
-    <Call
-        fn="pending/make_match"
-        in={{
-            layout: $in.match_layout.orFalse,
-            fallback_id: $ctx.match_request.fallback,
-            spans: [],
-            stage: Parallel.MatchStage.Fallback
-        }}
-    />
 
     <Return
         value={{
@@ -261,7 +266,12 @@
                     layout: $in.match_layout.orFalse
                 }
             },
-            pending: $ctx.make_match
+            pending: Parallel.PendingState.Match({
+                layout: $in.match_layout.orFalse,
+                fallback_id: $ctx.match_request.fallback,
+                spans: [],
+                stage: Parallel.MatchStage.Fallback
+            })
         }}
     />
 </Module>

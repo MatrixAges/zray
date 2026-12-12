@@ -6,17 +6,12 @@
 
     <If on={$in.state.binary.isNotNull}>
         <If on={$in.state.left.isNull}>
-            <Call
-                fn="../../tasks/parallel/execute/pending/make_operands"
-                in={{
-                    ...$in.state,
-                    left: $in.value
-                }}
-            />
-
             <Return
                 value={{
-                    pending: $ctx.make_operands,
+                    pending: Parallel.PendingState.Operands({
+                        ...$in.state,
+                        left: $in.value
+                    }),
                     work: {
                         expression: {
                             id: $in.state.binary.right_ir,

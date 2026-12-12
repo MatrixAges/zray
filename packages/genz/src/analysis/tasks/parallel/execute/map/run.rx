@@ -27,13 +27,11 @@
     />
 
     <If on={$ctx.advance.next_id.isNotNull}>
-        <Call fn="../pending/make_map" in={$ctx.advance.cursor} />
-
         <Return
             value={{
                 uses_context: false,
                 uses_io: false,
-                pending: $ctx.make_map,
+                pending: Parallel.PendingState.Map($ctx.advance.cursor),
                 work: {
                     expression: {
                         id: $ctx.advance.next_id,

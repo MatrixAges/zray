@@ -150,7 +150,7 @@ flowchart TD
     - [x] `find`/`findIndex`/`indexOf`/`includes`（包括 `string` 字节查找；在分析器中降级为带提前终止条件的 `Scope` + `Iteration` 循环，零分配、零新增 `core` 枚举）+ `test-collections-find-append` 测试
     - [x] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试
     - [x] 新 `stage0` 晋升（并入合并 Tier 2）
-    - [ ] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
+    - [x] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
     - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，“`integers.narrow(xs.length)` + 追加”配对改写为 `append`，lint 升默认硬门禁
     - [ ] 推广已有能力：点路径展开替换 ≥2 层嵌套展开、string `==` 替换 `bytes.equals(fromText…)`、`scalar_*` 常量替换类型 ID 魔数；同步修订 `rx_design_doc.md`、`zx_design_doc.md`、`zx_match设计.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
 - [x] **低垂果实清理（[方案](zx_low_hanging_cleanup_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**

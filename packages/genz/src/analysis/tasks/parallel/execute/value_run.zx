@@ -1,7 +1,6 @@
 import lowerValue from "@/analysis/expressions/evaluate/value"
 
 import { PendingState, ValueMode } from "./model"
-import unwrapValue from "./pending/unwrap_value"
 
 import type { LoweringTermRequest } from "lowering_host"
 import type { Resume as ValueResume } from "@/analysis/expressions/evaluate/value_model"
@@ -13,7 +12,10 @@ export default function (in: Input): Output {
 
     const previous: ValueOutput? = match {
         in.resume.isNotNull && in.resume.state.pending.isNotNull =>
-            unwrapValue(in.resume.state.pending),
+            match in.resume.state.pending {
+                PendingState.Value(value) => value,
+                _ => null
+            },
         _ => null
     }
 

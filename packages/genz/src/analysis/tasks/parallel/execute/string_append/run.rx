@@ -28,13 +28,11 @@
     />
 
     <If on={$ctx.advance.next_id.isNotNull}>
-        <Call fn="../pending/make_string_append" in={$ctx.advance.cursor} />
-
         <Return
             value={{
                 uses_context: false,
                 uses_io: false,
-                pending: $ctx.make_string_append,
+                pending: Parallel.PendingState.StringAppend($ctx.advance.cursor),
                 work: {
                     expression: {
                         id: $ctx.advance.next_id,

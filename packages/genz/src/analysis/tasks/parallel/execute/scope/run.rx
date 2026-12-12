@@ -7,35 +7,36 @@
         on={$in.scope.isNotNull && $in.resume.isNotNull &&
             $in.resume.state.pending.isNotNull}
     >
-        <Call fn="../pending/unwrap_scope" in={$in.resume.state.pending} />
-
-        <If on={$ctx.unwrap_scope.isNotNull}>
-            <Call
-                fn="resume"
-                in={{
-                    evaluation: $in,
-                    scope: $in.scope,
-                    pending: $ctx.unwrap_scope
-                }}
-            />
-
-            <If on={$ctx.resume.isNotNull}>
-                <Call module="@/analysis/scope/bindings/run" in={$ctx.resume} />
-
+        <Switch on={$in.resume.state.pending}>
+            <Case value={Parallel.PendingState.Scope}>
                 <Call
-                    fn="dispatch"
+                    fn="resume"
                     in={{
                         evaluation: $in,
-                        result: $ctx.unwrap_scope.result,
-                        in_place_loop_state:
-                            $ctx.unwrap_scope.in_place_loop_state,
-                        outcome: $ctx.run
+                        scope: $in.scope,
+                        pending: $in.resume.state.pending.Scope
                     }}
                 />
 
-                <Return value={$ctx.dispatch} />
-            </If>
-        </If>
+                <If on={$ctx.resume.isNotNull}>
+                    <Call module="@/analysis/scope/bindings/run" in={$ctx.resume} />
+
+                    <Call
+                        fn="dispatch"
+                        in={{
+                            evaluation: $in,
+                            result: $in.resume.state.pending.Scope.result,
+                            in_place_loop_state:
+                                $in.resume.state.pending.Scope
+                                .in_place_loop_state,
+                            outcome: $ctx.run
+                        }}
+                    />
+
+                    <Return value={$ctx.dispatch} />
+                </If>
+            </Case>
+        </Switch>
     </If>
 
     <If on={$in.scope.isNotNull}>
