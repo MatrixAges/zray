@@ -13,7 +13,7 @@ export default function (in: Input): Output {
             row,
             first: row + 1,
             completed,
-            parents: parents.pop().value
+            parents: parents.slice(0, parents.length - 1)
         }
     }
 
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             action: Action.Push,
             row: child,
             first: 0,
-            parents: parents.push(first - 1).value
+            parents: copy(parents).push(first - 1).value
         },
         first < in.count => {
             action: Action.Visit,

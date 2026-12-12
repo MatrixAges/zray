@@ -19,10 +19,10 @@ export default function (in: Input): Output {
 
     return loop({
         index: 0,
-        files: in.base.files,
-        input_types: in.base.input_types,
-        output_types: in.base.output_types,
-        ownership: in.base.ownership
+        files: copy(in.base.files),
+        input_types: copy(in.base.input_types),
+        output_types: copy(in.base.output_types),
+        ownership: copy(in.base.ownership)
     }, {
         while: state => state.index < added.length,
         next: state => {

@@ -11,9 +11,16 @@ export type Output = Bindings
 export default function (in: Input): Output {
     const [kinds, origin, bindings] = in
 
+    const empty_strings: string[] = []
+
     return loop({
         index: 0,
-        bindings
+        bindings: {
+            ids: copy(bindings.ids),
+            kinds: copy(bindings.kinds),
+            owners: empty_strings.concat(bindings.owners).value,
+            members: empty_strings.concat(bindings.members).value
+        }
     }, {
         while: current => current.index < kinds.length,
         next: current => {

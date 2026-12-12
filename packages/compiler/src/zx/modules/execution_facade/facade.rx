@@ -1,28 +1,165 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="tagged/tag" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.ProjectStateOpen}>
+            <Call
+                module="../project/state/open.rx"
+                in={$in.ProjectStateOpen}
+            />
 
-    <Switch on={$ctx.tag}>
-        <Case value={Dispatch.Group.Project}>
-            <Call module="dispatch_project" in={$in} />
-
-            <Return value={$ctx.dispatch_project} />
+            <Return value={Facade.Response.ProjectStateOpen($ctx.open)} />
         </Case>
 
-        <Case value={Dispatch.Group.Execution}>
-            <Call module="dispatch_execution" in={$in} />
+        <Case value={Facade.Request.ProjectExecuteLoad}>
+            <Call
+                module="../project/execution/load.rx"
+                in={$in.ProjectExecuteLoad}
+            />
 
-            <Return value={$ctx.dispatch_execution} />
+            <Return
+                value={Facade.Response.ProjectExecuteLoad($ctx.load)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.Modules}>
-            <Call module="dispatch_modules" in={$in} />
+        <Case value={Facade.Request.ProjectImportDelivery}>
+            <Call
+                module="../project/execution/delivery/run.rx"
+                in={$in.ProjectImportDelivery}
+            />
 
-            <Return value={$ctx.dispatch_modules} />
+            <Return
+                value={Facade.Response.ProjectImportDelivery($ctx.run)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectRegisterNative}>
+            <Call
+                module="../project/execution/native/register.rx"
+                in={$in.ProjectRegisterNative}
+            />
+
+            <Return
+                value={Facade.Response.ProjectRegisterNative($ctx.register)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectSignaturesBatch}>
+            <Call
+                fn="../project/execution/signatures/modules"
+                in={$in.ProjectSignaturesBatch}
+            />
+
+            <Return
+                value={Facade.Response.ProjectSignaturesBatch(
+                    $ctx.modules
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectExecuteBody}>
+            <Call
+                module="../project/execution/body.rx"
+                in={$in.ProjectExecuteBody}
+            />
+
+            <Return
+                value={Facade.Response.ProjectExecuteBody($ctx.body)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectExecuteEntry}>
+            <Call
+                module="../project/execution/entry.rx"
+                in={$in.ProjectExecuteEntry}
+            />
+
+            <Return
+                value={Facade.Response.ProjectExecuteEntry($ctx.entry)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ProjectPublishEntryCache}>
+            <Call
+                module="../semantic_cache/slot/install.rx"
+                in={$in.ProjectPublishEntryCache}
+            />
+
+            <Return
+                value={Facade.Response.ProjectPublishEntryCache(
+                    $ctx.install
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.SemanticCacheLoadNative}>
+            <Call
+                module="../semantic_cache/using_native/load.rx"
+                in={$in.SemanticCacheLoadNative}
+            />
+
+            <Return
+                value={Facade.Response.SemanticCacheLoadNative($ctx.load)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.AnalysisPublishModule}>
+            <Call
+                module="../../analysis/publication/module/publish.rx"
+                in={$in.AnalysisPublishModule}
+            />
+
+            <Return
+                value={Facade.Response.AnalysisPublishModule($ctx.publish)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.SourceSurface}>
+            <Call
+                module="../link/source/surface/publish.rx"
+                in={$in.SourceSurface}
+            />
+
+            <Return
+                value={Facade.Response.SourceSurface({
+                    value: $ctx.publish
+                })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.CompiledImportExecute}>
+            <Call
+                module="../compiled/imports/load.rx"
+                in={$in.CompiledImportExecute}
+            />
+
+            <Return
+                value={Facade.Response.CompiledImportExecute($ctx.load)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ArtifactLinkExecute}>
+            <Call
+                module="../link/graph/order.rx"
+                in={$in.ArtifactLinkExecute}
+            />
+
+            <Return
+                value={Facade.Response.ArtifactLinkExecute($ctx.order)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.ArtifactExtract}>
+            <Call
+                module="../artifact/prepared/extract.rx"
+                in={$in.ArtifactExtract}
+            />
+
+            <Return
+                value={Facade.Response.ArtifactExtract($ctx.extract)}
+            />
         </Case>
     </Switch>
 </Module>

@@ -1,410 +1,318 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="tagged/tag" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.SourceXml}>
+            <Call module="dispatch/source_xml" in={$in.SourceXml} />
 
-    <Switch on={$ctx.tag}>
-        <Case value={Dispatch.Group.SourceXml}>
-            <Call fn="tagged/unwrap_source_xml" in={$in} />
-
-            <If on={$ctx.unwrap_source_xml.isNotNull}>
-                <Call module="dispatch/source_xml" in={$ctx.unwrap_source_xml} />
-
-                <Call fn="tagged/wrap_source_xml" />
-
-                <Return value={$ctx.wrap_source_xml} />
-            </If>
+            <Return value={Facade.Response.SourceXml($ctx.source_xml)} />
         </Case>
 
-        <Case value={Dispatch.Group.SourceIndex}>
-            <Call fn="tagged/unwrap_source_index" in={$in} />
+        <Case value={Facade.Request.SourceIndex}>
+            <Call module="dispatch/source_index" in={$in.SourceIndex} />
 
-            <If on={$ctx.unwrap_source_index.isNotNull}>
-                <Call module="dispatch/source_index" in={$ctx.unwrap_source_index} />
-
-                <Call fn="tagged/wrap_source_index" />
-
-                <Return value={$ctx.wrap_source_index} />
-            </If>
+            <Return value={Facade.Response.SourceIndex($ctx.source_index)} />
         </Case>
 
-        <Case value={Dispatch.Group.SourceLinkPlan}>
-            <Call fn="tagged/unwrap_source_link_plan" in={$in} />
+        <Case value={Facade.Request.SourceLinkPlan}>
+            <Call
+                module="dispatch/source_link_plan"
+                in={$in.SourceLinkPlan}
+            />
 
-            <If on={$ctx.unwrap_source_link_plan.isNotNull}>
-                <Call
-                    module="dispatch/source_link_plan"
-                    in={$ctx.unwrap_source_link_plan}
-                />
-
-                <Call fn="tagged/wrap_source_link_plan" />
-
-                <Return value={$ctx.wrap_source_link_plan} />
-            </If>
+            <Return
+                value={Facade.Response.SourceLinkPlan($ctx.source_link_plan)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.SourceLinkPublish}>
-            <Call fn="tagged/unwrap_source_link_publish" in={$in} />
+        <Case value={Facade.Request.SourceLinkPublish}>
+            <Call
+                module="dispatch/source_link_publish"
+                in={$in.SourceLinkPublish}
+            />
 
-            <If on={$ctx.unwrap_source_link_publish.isNotNull}>
-                <Call
-                    module="dispatch/source_link_publish"
-                    in={$ctx.unwrap_source_link_publish}
-                />
-
-                <Call fn="tagged/wrap_source_link_publish" />
-
-                <Return value={$ctx.wrap_source_link_publish} />
-            </If>
+            <Return
+                value={Facade.Response.SourceLinkPublish(
+                    $ctx.source_link_publish
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactBinding}>
-            <Call fn="tagged/unwrap_artifact_binding" in={$in} />
+        <Case value={Facade.Request.ArtifactBinding}>
+            <Call
+                module="dispatch/artifact_binding"
+                in={$in.ArtifactBinding}
+            />
 
-            <If on={$ctx.unwrap_artifact_binding.isNotNull}>
-                <Call
-                    module="dispatch/artifact_binding"
-                    in={$ctx.unwrap_artifact_binding}
-                />
-
-                <Call fn="tagged/wrap_artifact_binding" />
-
-                <Return value={$ctx.wrap_artifact_binding} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactBinding(
+                    $ctx.artifact_binding
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactProgram}>
-            <Call fn="tagged/unwrap_artifact_program" in={$in} />
+        <Case value={Facade.Request.ArtifactProgram}>
+            <Call
+                module="dispatch/artifact_program"
+                in={$in.ArtifactProgram}
+            />
 
-            <If on={$ctx.unwrap_artifact_program.isNotNull}>
-                <Call
-                    module="dispatch/artifact_program"
-                    in={$ctx.unwrap_artifact_program}
-                />
-
-                <Call fn="tagged/wrap_artifact_program" />
-
-                <Return value={$ctx.wrap_artifact_program} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactProgram(
+                    $ctx.artifact_program
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactCompiled}>
-            <Call fn="tagged/unwrap_artifact_compiled" in={$in} />
+        <Case value={Facade.Request.ArtifactCompiled}>
+            <Call
+                module="dispatch/artifact_compiled"
+                in={$in.ArtifactCompiled}
+            />
 
-            <If on={$ctx.unwrap_artifact_compiled.isNotNull}>
-                <Call
-                    module="dispatch/artifact_compiled"
-                    in={$ctx.unwrap_artifact_compiled}
-                />
-
-                <Call fn="tagged/wrap_artifact_compiled" />
-
-                <Return value={$ctx.wrap_artifact_compiled} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactCompiled(
+                    $ctx.artifact_compiled
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactCompiledPublish}>
-            <Call fn="tagged/unwrap_artifact_compiled_publish" in={$in} />
+        <Case value={Facade.Request.ArtifactCompiledPublish}>
+            <Call
+                module="dispatch/artifact_compiled_publish"
+                in={$in.ArtifactCompiledPublish}
+            />
 
-            <If on={$ctx.unwrap_artifact_compiled_publish.isNotNull}>
-                <Call
-                    module="dispatch/artifact_compiled_publish"
-                    in={$ctx.unwrap_artifact_compiled_publish}
-                />
-
-                <Call fn="tagged/wrap_artifact_compiled_publish" />
-
-                <Return value={$ctx.wrap_artifact_compiled_publish} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactCompiledPublish(
+                    $ctx.artifact_compiled_publish
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactValidation}>
-            <Call fn="tagged/unwrap_artifact_validation" in={$in} />
+        <Case value={Facade.Request.ArtifactValidation}>
+            <Call
+                module="dispatch/artifact_validation"
+                in={$in.ArtifactValidation}
+            />
 
-            <If on={$ctx.unwrap_artifact_validation.isNotNull}>
-                <Call
-                    module="dispatch/artifact_validation"
-                    in={$ctx.unwrap_artifact_validation}
-                />
-
-                <Call fn="tagged/wrap_artifact_validation" />
-
-                <Return value={$ctx.wrap_artifact_validation} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactValidation(
+                    $ctx.artifact_validation
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactDelivery}>
-            <Call fn="tagged/unwrap_artifact_delivery" in={$in} />
+        <Case value={Facade.Request.ArtifactDelivery}>
+            <Call
+                module="dispatch/artifact_delivery"
+                in={$in.ArtifactDelivery}
+            />
 
-            <If on={$ctx.unwrap_artifact_delivery.isNotNull}>
-                <Call
-                    module="dispatch/artifact_delivery"
-                    in={$ctx.unwrap_artifact_delivery}
-                />
-
-                <Call fn="tagged/wrap_artifact_delivery" />
-
-                <Return value={$ctx.wrap_artifact_delivery} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactDelivery(
+                    $ctx.artifact_delivery
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ArtifactBuilder}>
-            <Call fn="tagged/unwrap_artifact_builder" in={$in} />
+        <Case value={Facade.Request.ArtifactBuilder}>
+            <Call
+                module="dispatch/artifact_builder"
+                in={$in.ArtifactBuilder}
+            />
 
-            <If on={$ctx.unwrap_artifact_builder.isNotNull}>
-                <Call
-                    module="dispatch/artifact_builder"
-                    in={$ctx.unwrap_artifact_builder}
-                />
-
-                <Call fn="tagged/wrap_artifact_builder" />
-
-                <Return value={$ctx.wrap_artifact_builder} />
-            </If>
+            <Return
+                value={Facade.Response.ArtifactBuilder(
+                    $ctx.artifact_builder
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ProjectTarget}>
-            <Call fn="tagged/unwrap_project_target" in={$in} />
+        <Case value={Facade.Request.ProjectTarget}>
+            <Call
+                module="dispatch/project_target"
+                in={$in.ProjectTarget}
+            />
 
-            <If on={$ctx.unwrap_project_target.isNotNull}>
-                <Call module="dispatch/project_target" in={$ctx.unwrap_project_target} />
-
-                <Call fn="tagged/wrap_project_target" />
-
-                <Return value={$ctx.wrap_project_target} />
-            </If>
+            <Return
+                value={Facade.Response.ProjectTarget($ctx.project_target)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ProjectScope}>
-            <Call fn="tagged/unwrap_project_scope" in={$in} />
+        <Case value={Facade.Request.ProjectScope}>
+            <Call module="dispatch/project_scope" in={$in.ProjectScope} />
 
-            <If on={$ctx.unwrap_project_scope.isNotNull}>
-                <Call module="dispatch/project_scope" in={$ctx.unwrap_project_scope} />
-
-                <Call fn="tagged/wrap_project_scope" />
-
-                <Return value={$ctx.wrap_project_scope} />
-            </If>
+            <Return
+                value={Facade.Response.ProjectScope($ctx.project_scope)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.ProjectExports}>
-            <Call fn="tagged/unwrap_project_exports" in={$in} />
+        <Case value={Facade.Request.ProjectExports}>
+            <Call
+                module="dispatch/project_exports"
+                in={$in.ProjectExports}
+            />
 
-            <If on={$ctx.unwrap_project_exports.isNotNull}>
-                <Call
-                    module="dispatch/project_exports"
-                    in={$ctx.unwrap_project_exports}
-                />
-
-                <Call fn="tagged/wrap_project_exports" />
-
-                <Return value={$ctx.wrap_project_exports} />
-            </If>
+            <Return
+                value={Facade.Response.ProjectExports($ctx.project_exports)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.TypesValidation}>
-            <Call fn="tagged/unwrap_types_validation" in={$in} />
+        <Case value={Facade.Request.TypesValidation}>
+            <Call
+                module="dispatch/types_validation"
+                in={$in.TypesValidation}
+            />
 
-            <If on={$ctx.unwrap_types_validation.isNotNull}>
-                <Call
-                    module="dispatch/types_validation"
-                    in={$ctx.unwrap_types_validation}
-                />
-
-                <Call fn="tagged/wrap_types_validation" />
-
-                <Return value={$ctx.wrap_types_validation} />
-            </If>
+            <Return
+                value={Facade.Response.TypesValidation(
+                    $ctx.types_validation
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.TypesOwnership}>
-            <Call fn="tagged/unwrap_types_ownership" in={$in} />
+        <Case value={Facade.Request.TypesOwnership}>
+            <Call
+                module="dispatch/types_ownership"
+                in={$in.TypesOwnership}
+            />
 
-            <If on={$ctx.unwrap_types_ownership.isNotNull}>
-                <Call
-                    module="dispatch/types_ownership"
-                    in={$ctx.unwrap_types_ownership}
-                />
-
-                <Call fn="tagged/wrap_types_ownership" />
-
-                <Return value={$ctx.wrap_types_ownership} />
-            </If>
+            <Return
+                value={Facade.Response.TypesOwnership($ctx.types_ownership)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.TypesResolution}>
-            <Call fn="tagged/unwrap_types_resolution" in={$in} />
+        <Case value={Facade.Request.TypesResolution}>
+            <Call
+                module="dispatch/types_resolution"
+                in={$in.TypesResolution}
+            />
 
-            <If on={$ctx.unwrap_types_resolution.isNotNull}>
-                <Call
-                    module="dispatch/types_resolution"
-                    in={$ctx.unwrap_types_resolution}
-                />
-
-                <Call fn="tagged/wrap_types_resolution" />
-
-                <Return value={$ctx.wrap_types_resolution} />
-            </If>
+            <Return
+                value={Facade.Response.TypesResolution(
+                    $ctx.types_resolution
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.TypesModel}>
-            <Call fn="tagged/unwrap_types_model" in={$in} />
+        <Case value={Facade.Request.TypesModel}>
+            <Call module="dispatch/types_model" in={$in.TypesModel} />
 
-            <If on={$ctx.unwrap_types_model.isNotNull}>
-                <Call module="dispatch/types_model" in={$ctx.unwrap_types_model} />
-
-                <Call fn="tagged/wrap_types_model" />
-
-                <Return value={$ctx.wrap_types_model} />
-            </If>
+            <Return value={Facade.Response.TypesModel($ctx.types_model)} />
         </Case>
 
-        <Case value={Dispatch.Group.CacheParse}>
-            <Call fn="tagged/unwrap_cache_parse" in={$in} />
+        <Case value={Facade.Request.CacheParse}>
+            <Call module="dispatch/cache_parse" in={$in.CacheParse} />
 
-            <If on={$ctx.unwrap_cache_parse.isNotNull}>
-                <Call module="dispatch/cache_parse" in={$ctx.unwrap_cache_parse} />
-
-                <Call fn="tagged/wrap_cache_parse" />
-
-                <Return value={$ctx.wrap_cache_parse} />
-            </If>
+            <Return value={Facade.Response.CacheParse($ctx.cache_parse)} />
         </Case>
 
-        <Case value={Dispatch.Group.CacheNative}>
-            <Call fn="tagged/unwrap_cache_native" in={$in} />
+        <Case value={Facade.Request.CacheNative}>
+            <Call module="dispatch/cache_native" in={$in.CacheNative} />
 
-            <If on={$ctx.unwrap_cache_native.isNotNull}>
-                <Call module="dispatch/cache_native" in={$ctx.unwrap_cache_native} />
-
-                <Call fn="tagged/wrap_cache_native" />
-
-                <Return value={$ctx.wrap_cache_native} />
-            </If>
+            <Return value={Facade.Response.CacheNative($ctx.cache_native)} />
         </Case>
 
-        <Case value={Dispatch.Group.CacheSemanticRestore}>
-            <Call fn="tagged/unwrap_cache_semantic_restore" in={$in} />
+        <Case value={Facade.Request.CacheSemanticRestore}>
+            <Call
+                module="dispatch/cache_semantic_restore"
+                in={$in.CacheSemanticRestore}
+            />
 
-            <If on={$ctx.unwrap_cache_semantic_restore.isNotNull}>
-                <Call
-                    module="dispatch/cache_semantic_restore"
-                    in={$ctx.unwrap_cache_semantic_restore}
-                />
-
-                <Call fn="tagged/wrap_cache_semantic_restore" />
-
-                <Return value={$ctx.wrap_cache_semantic_restore} />
-            </If>
+            <Return
+                value={Facade.Response.CacheSemanticRestore(
+                    $ctx.cache_semantic_restore
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.CacheSemanticBinary}>
-            <Call fn="tagged/unwrap_cache_semantic_binary" in={$in} />
+        <Case value={Facade.Request.CacheSemanticBinary}>
+            <Call
+                module="dispatch/cache_semantic_binary"
+                in={$in.CacheSemanticBinary}
+            />
 
-            <If on={$ctx.unwrap_cache_semantic_binary.isNotNull}>
-                <Call
-                    module="dispatch/cache_semantic_binary"
-                    in={$ctx.unwrap_cache_semantic_binary}
-                />
-
-                <Call fn="tagged/wrap_cache_semantic_binary" />
-
-                <Return value={$ctx.wrap_cache_semantic_binary} />
-            </If>
+            <Return
+                value={Facade.Response.CacheSemanticBinary(
+                    $ctx.cache_semantic_binary
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.CacheSemanticState}>
-            <Call fn="tagged/unwrap_cache_semantic_state" in={$in} />
+        <Case value={Facade.Request.CacheSemanticState}>
+            <Call
+                module="dispatch/cache_semantic_state"
+                in={$in.CacheSemanticState}
+            />
 
-            <If on={$ctx.unwrap_cache_semantic_state.isNotNull}>
-                <Call
-                    module="dispatch/cache_semantic_state"
-                    in={$ctx.unwrap_cache_semantic_state}
-                />
-
-                <Call fn="tagged/wrap_cache_semantic_state" />
-
-                <Return value={$ctx.wrap_cache_semantic_state} />
-            </If>
+            <Return
+                value={Facade.Response.CacheSemanticState(
+                    $ctx.cache_semantic_state
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.CacheSemanticIndex}>
-            <Call fn="tagged/unwrap_cache_semantic_index" in={$in} />
+        <Case value={Facade.Request.CacheSemanticIndex}>
+            <Call
+                module="dispatch/cache_semantic_index"
+                in={$in.CacheSemanticIndex}
+            />
 
-            <If on={$ctx.unwrap_cache_semantic_index.isNotNull}>
-                <Call
-                    module="dispatch/cache_semantic_index"
-                    in={$ctx.unwrap_cache_semantic_index}
-                />
-
-                <Call fn="tagged/wrap_cache_semantic_index" />
-
-                <Return value={$ctx.wrap_cache_semantic_index} />
-            </If>
+            <Return
+                value={Facade.Response.CacheSemanticIndex(
+                    $ctx.cache_semantic_index
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.AnalysisAnalyzer}>
-            <Call fn="tagged/unwrap_analysis_analyzer" in={$in} />
+        <Case value={Facade.Request.AnalysisAnalyzer}>
+            <Call
+                module="dispatch/analysis_analyzer"
+                in={$in.AnalysisAnalyzer}
+            />
 
-            <If on={$ctx.unwrap_analysis_analyzer.isNotNull}>
-                <Call
-                    module="dispatch/analysis_analyzer"
-                    in={$ctx.unwrap_analysis_analyzer}
-                />
-
-                <Call fn="tagged/wrap_analysis_analyzer" />
-
-                <Return value={$ctx.wrap_analysis_analyzer} />
-            </If>
+            <Return
+                value={Facade.Response.AnalysisAnalyzer(
+                    $ctx.analysis_analyzer
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.AnalysisBody}>
-            <Call fn="tagged/unwrap_analysis_body" in={$in} />
+        <Case value={Facade.Request.AnalysisBody}>
+            <Call module="dispatch/analysis_body" in={$in.AnalysisBody} />
 
-            <If on={$ctx.unwrap_analysis_body.isNotNull}>
-                <Call module="dispatch/analysis_body" in={$ctx.unwrap_analysis_body} />
-
-                <Call fn="tagged/wrap_analysis_body" />
-
-                <Return value={$ctx.wrap_analysis_body} />
-            </If>
+            <Return
+                value={Facade.Response.AnalysisBody($ctx.analysis_body)}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.AnalysisSignature}>
-            <Call fn="tagged/unwrap_analysis_signature" in={$in} />
+        <Case value={Facade.Request.AnalysisSignature}>
+            <Call
+                module="dispatch/analysis_signature"
+                in={$in.AnalysisSignature}
+            />
 
-            <If on={$ctx.unwrap_analysis_signature.isNotNull}>
-                <Call
-                    module="dispatch/analysis_signature"
-                    in={$ctx.unwrap_analysis_signature}
-                />
-
-                <Call fn="tagged/wrap_analysis_signature" />
-
-                <Return value={$ctx.wrap_analysis_signature} />
-            </If>
+            <Return
+                value={Facade.Response.AnalysisSignature(
+                    $ctx.analysis_signature
+                )}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.AnalysisExpression}>
-            <Call fn="tagged/unwrap_analysis_expression" in={$in} />
+        <Case value={Facade.Request.AnalysisExpression}>
+            <Call
+                module="dispatch/analysis_expression"
+                in={$in.AnalysisExpression}
+            />
 
-            <If on={$ctx.unwrap_analysis_expression.isNotNull}>
-                <Call
-                    module="dispatch/analysis_expression"
-                    in={$ctx.unwrap_analysis_expression}
-                />
-
-                <Call fn="tagged/wrap_analysis_expression" />
-
-                <Return value={$ctx.wrap_analysis_expression} />
-            </If>
+            <Return
+                value={Facade.Response.AnalysisExpression(
+                    $ctx.analysis_expression
+                )}
+            />
         </Case>
     </Switch>
-
-    <Call fn="tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>
