@@ -25,16 +25,16 @@ export default function (in: Input): Output {
     }, {
         while: state => {
             const pending = state.valid && !state.partial
-            const in_string = state.offset < source.length && source[state.offset] != 34
+            const in_string = state.offset < source.length && source[state.offset] != '\"'
 
             return pending && in_string
         },
         next: state => {
             const byte = source[state.offset]
 
-            if (byte < 32) {
+            if (byte < ' ') {
                 state.valid = false
-            } else if (byte == 92) {
+            } else if (byte == '\\') {
                 if (in.first_part && state.offset != state.start) {
                     state.partial = true
                 } else {
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                         state.valid = false
                     } else if (in.first_part) {
                         const escaped = source[state.offset + 1]
-                        const plain = escaped == 34 || escaped == 47 || escaped == 92
+                        const plain = escaped == '\"' || escaped == '/' || escaped == '\\'
 
                         state.partial = !plain
                         state.offset = decoded.after

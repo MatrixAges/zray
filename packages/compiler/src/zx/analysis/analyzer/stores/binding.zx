@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const handle = (memory.readTextColumn(handles, in.index, false).orEmpty)
     const bytes = encoding.encodeUtf8(handle)
 
-    if (bytes.length < 2 || bytes[0] != 36) {
+    if (bytes.length < 2 || bytes[0] != '$') {
         return {
             code: "capability",
             message: "injected Store handles must start with $",

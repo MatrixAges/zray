@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     }
 
     const first = source[offset]
-    const signed = first == 43 || first == 45
+    const signed = first == '+' || first == '-'
 
     const amount = loop({
         index: signed ? offset + 1 : offset,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         next: state => {
             const byte = source[state.index]
 
-            if (byte != 95) {
+            if (byte != '_') {
                 state.value = state.value * 10 + byte - 48
             }
 
@@ -41,6 +41,6 @@ export default function (in: Input): Output {
 
     return {
         amount,
-        negative: first == 45
+        negative: first == '-'
     }
 }

@@ -24,8 +24,8 @@ export default function (in: Input): Output {
             const byte = raw[index]
 
             const escape: string? = match byte {
-                34 => "\\\"",
-                92 => "\\\\",
+                '\"' => "\\\"",
+                '\\' => "\\\\",
                 8 => "\\b",
                 12 => "\\f",
                 10 => "\\n",
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
                 state.parts = state.parts.push(escape.bytes).value
                 state.written = index + 1
-            } else if (byte < 32) {
+            } else if (byte < ' ') {
                 if (state.written < index) {
                     const chunk = encoding.sliceBytes(in.text, state.written, index)
 

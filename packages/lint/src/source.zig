@@ -94,13 +94,13 @@ pub fn collectIndexedExpressionShortcuts(allocator: std.mem.Allocator, text: []c
     return collectShortcutsView(allocator, text, {}, {}, expression);
 }
 
-pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
+pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const Req = semantic_shortcuts_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .type_kinds = types.kinds, .type_second = types.second };
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_case_values = control.case_values, .type_kinds = types.kinds, .type_second = types.second };
 
     const res = semantic_shortcuts_op.executeCanonical(arena.allocator(), req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

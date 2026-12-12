@@ -16,13 +16,13 @@ export default function (in: Input): Output {
                 at < source.length => source[at],
                 _ => 0
             }
-            const lower = byte >= 97 && byte <= 122
-            const upper = byte >= 65 && byte <= 90
-            const digit = byte >= 48 && byte <= 57
+            const lower = byte >= 'a' && byte <= 'z'
+            const upper = byte >= 'A' && byte <= 'Z'
+            const digit = byte >= '0' && byte <= '9'
 
             const letter = lower || upper
 
-            return letter || digit || byte == 95
+            return letter || digit || byte == '_'
         },
         next: at => {
             at += 1

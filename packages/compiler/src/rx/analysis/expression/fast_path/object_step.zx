@@ -23,9 +23,9 @@ export default function (in: Input): Output {
 
     const is_spread = (
         - state.pos + 2 < src.length
-        - and src[state.pos] == 46
-        - and src[state.pos + 1] == 46
-        - and src[state.pos + 2] == 46
+        - and src[state.pos] == '.'
+        - and src[state.pos + 1] == '.'
+        - and src[state.pos + 2] == '.'
     )
 
     if (is_spread) {
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         }
 
         const tc = src[t_start]
-        const spread_head = tc == 36 || (tc >= 65 && tc <= 90)
+        const spread_head = tc == '$' || (tc >= 'A' && tc <= 'Z')
 
         if (!spread_head) {
             return {
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
 
     const kc = src[state.pos]
 
-    const valid_key = isIdentStart(kc) && kc != 36
+    const valid_key = isIdentStart(kc) && kc != '$'
 
     if (!valid_key) {
         return {
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         start: key_end
     })
 
-    if (colon >= src.length || src[colon] != 58) {
+    if (colon >= src.length || src[colon] != ':') {
         return {
             ...state,
             ok: false
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (src[val_start] == 123 || src[val_start] == 91) {
+    if (src[val_start] == '{' || src[val_start] == '[') {
         const top = state.frames[top_idx]
 
         const frames = state.frames.pop().value.push({

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         next: current => {
             const byte = current.source[current.index]
 
-            current.rewrite = byte == 92 || (current.template && byte == 13)
+            current.rewrite = byte == '\\' || (current.template && byte == 13)
             current.index += 1
         }
     })
@@ -48,25 +48,25 @@ export default function (in: Input): Output {
                 }
 
                 current.decoded = current.decoded.push(10).value
-            } else if (byte == 92 && current.index < current.source.length) {
+            } else if (byte == '\\' && current.index < current.source.length) {
                 const escaped = current.source[current.index]
 
                 if (
-                    escaped == 120 &&
+                    escaped == 'x' &&
                         current.index + 2 < current.source.length
                 ) {
                     const a = current.source[current.index + 1]
                     const b = current.source[current.index + 2]
 
                     const hi: u8 = match {
-                        a >= 48 && a <= 57 => a - 48,
-                        a >= 65 && a <= 70 => a - 55,
+                        a >= '0' && a <= '9' => a - 48,
+                        a >= 'A' && a <= 'F' => a - 55,
                         _ => a - 87
                     }
 
                     const lo: u8 = match {
-                        b >= 48 && b <= 57 => b - 48,
-                        b >= 65 && b <= 70 => b - 55,
+                        b >= '0' && b <= '9' => b - 48,
+                        b >= 'A' && b <= 'F' => b - 55,
                         _ => b - 87
                     }
 
@@ -76,9 +76,9 @@ export default function (in: Input): Output {
                     current.index += 3
                 } else {
                     const value: u8 = match escaped {
-                        110 => 10,
-                        114 => 13,
-                        116 => 9,
+                        'n' => 10,
+                        'r' => 13,
+                        't' => 9,
                         _ => escaped,
                     }
 

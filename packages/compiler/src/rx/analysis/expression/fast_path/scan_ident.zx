@@ -14,13 +14,13 @@ export default function (in: Input): Output {
         while: state => {
             const inside = state.pos < src.length
             const c = inside ? src[state.pos] : 0
-            const lower = c >= 97 && c <= 122
-            const upper = c >= 65 && c <= 90
-            const digit = c >= 48 && c <= 57
+            const lower = c >= 'a' && c <= 'z'
+            const upper = c >= 'A' && c <= 'Z'
+            const digit = c >= '0' && c <= '9'
             const alpha = lower || upper
             const alnum = alpha || digit
 
-            return inside && (alnum || c == 95)
+            return inside && (alnum || c == '_')
         },
         next: state => {
             state.pos += 1

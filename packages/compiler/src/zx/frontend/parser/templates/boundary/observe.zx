@@ -21,7 +21,7 @@ export type Output = Graph
 
 export default function (in: Input): Output {
     if (in.mode == Mode.Template) {
-        if (in.byte == 96) {
+        if (in.byte == '`') {
             return closeTemplate({
                 graph: in.graph,
                 offset: in.offset
@@ -29,9 +29,9 @@ export default function (in: Input): Output {
         }
 
         const condition = (
-            - in.byte == 36
+            - in.byte == '$'
             - and in.has_next
-            - and in.next == 123
+            - and in.next == '{'
         )
 
         if (condition) {
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
     const condition_2 = (
         - in.mode == Mode.Interpolation
-        - and in.byte == 125
+        - and in.byte == '}'
         - and in.braces.isZero
     )
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const condition_3 = in.byte == 96 && can_open
+    const condition_3 = in.byte == '`' && can_open
 
     if (condition_3) {
         return openTemplate({

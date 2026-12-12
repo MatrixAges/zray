@@ -19,18 +19,18 @@ export default function (in: Input): Output {
     }
 
     const byte = in.source[offset]
-    const number = byte >= 48 && byte <= 57
+    const number = byte >= '0' && byte <= '9'
 
     return {
         offset,
         kind: match {
-            byte == 91 => Kind.OpenArray,
-            byte == 123 => Kind.OpenObject,
-            byte == 34 => Kind.Text,
-            byte == 45 || number => Kind.Number,
-            byte == 116 => Kind.True,
-            byte == 102 => Kind.False,
-            byte == 110 => Kind.Null,
+            byte == '[' => Kind.OpenArray,
+            byte == '{' => Kind.OpenObject,
+            byte == '\"' => Kind.Text,
+            byte == '-' || number => Kind.Number,
+            byte == 't' => Kind.True,
+            byte == 'f' => Kind.False,
+            byte == 'n' => Kind.Null,
             _ => Kind.Invalid
         }
     }

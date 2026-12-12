@@ -26,9 +26,9 @@ export default function (in: Input): Output {
     }
 
     const esc = source[idx + 1]
-    const self_esc = esc == 92 || esc == 39 || esc == 34
+    const self_esc = esc == '\\' || esc == '\'' || esc == '\"'
 
-    if (esc == 110) {
+    if (esc == 'n') {
         const nl: u8 = 10
 
         return {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             next: idx + 2,
             invalid: false
         }
-    } else if (esc == 114) {
+    } else if (esc == 'r') {
         const cr: u8 = 13
 
         return {
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             next: idx + 2,
             invalid: false
         }
-    } else if (esc == 116) {
+    } else if (esc == 't') {
         const tab: u8 = 9
 
         return {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             next: idx + 2,
             invalid: false
         }
-    } else if (esc == 120) {
+    } else if (esc == 'x') {
         if (idx + 3 >= end) {
             return {
                 bytes: empty_bytes,
@@ -71,16 +71,16 @@ export default function (in: Input): Output {
         const b = source[idx + 3]
 
         const hi = match {
-            a >= 48 && a <= 57 => a - 48,
-            a >= 97 && a <= 102 => a - 87,
-            a >= 65 && a <= 70 => a - 55,
+            a >= '0' && a <= '9' => a - 48,
+            a >= 'a' && a <= 'f' => a - 87,
+            a >= 'A' && a <= 'F' => a - 55,
             _ => 255
         }
 
         const lo = match {
-            b >= 48 && b <= 57 => b - 48,
-            b >= 97 && b <= 102 => b - 87,
-            b >= 65 && b <= 70 => b - 55,
+            b >= '0' && b <= '9' => b - 48,
+            b >= 'a' && b <= 'f' => b - 87,
+            b >= 'A' && b <= 'F' => b - 55,
             _ => 255
         }
 
@@ -99,8 +99,8 @@ export default function (in: Input): Output {
             next: idx + 4,
             invalid: false
         }
-    } else if (esc == 117) {
-        const has_open = idx + 3 < end && source[idx + 2] == 123
+    } else if (esc == 'u') {
+        const has_open = idx + 3 < end && source[idx + 2] == '{'
 
         if (!has_open) {
             return {
@@ -123,13 +123,13 @@ export default function (in: Input): Output {
             next: u => {
                 const d = source[u.k]
 
-                if (d == 125) {
+                if (d == '}') {
                     u.done = true
                 } else {
                     const val = match {
-                        d >= 48 && d <= 57 => d - 48,
-                        d >= 97 && d <= 102 => d - 87,
-                        d >= 65 && d <= 70 => d - 55,
+                        d >= '0' && d <= '9' => d - 48,
+                        d >= 'a' && d <= 'f' => d - 87,
+                        d >= 'A' && d <= 'F' => d - 55,
                         _ => 255
                     }
 

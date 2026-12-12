@@ -34,10 +34,10 @@ pub fn reportFile(allocator: std.mem.Allocator, path: []const u8, text: []const 
     return spans.toOwnedSlice(allocator);
 }
 
-pub fn reportSemanticTable(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, types: zx.ir.TypeTable, seen_spans: []const zx.Span, fail_on_findings: bool, stderr: *std.Io.Writer) !usize {
+pub fn reportSemanticTable(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, control: zx.ir.ControlTable, types: zx.ir.TypeTable, seen_spans: []const zx.Span, fail_on_findings: bool, stderr: *std.Io.Writer) !usize {
     var count: usize = 0;
 
-    outer: for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, types)) |w| {
+    outer: for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, control, types)) |w| {
         for (seen_spans) |s| if (s.start == w.span.start and s.end == w.span.end) continue :outer;
 
         const pos = zx.source.locate(source, w.span.start);

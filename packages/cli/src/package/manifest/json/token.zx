@@ -27,30 +27,30 @@ export default function (in: Input): Output {
         offset
     }
 
-    if (byte == 34) {
+    if (byte == '\"') {
         return text({
             ...cursor,
             first_part: false
         })
     }
 
-    const digit = byte >= 48 && byte <= 57
+    const digit = byte >= '0' && byte <= '9'
 
-    if (byte == 45 || digit) {
+    if (byte == '-' || digit) {
         return number(cursor)
     }
 
     const literal = match byte {
-        116 => "true",
-        102 => "false",
-        110 => "null",
+        't' => "true",
+        'f' => "false",
+        'n' => "null",
         _ => ""
     }
 
     if (literal.isNotEmpty) {
         const kind = match byte {
-            116 => Kind.True,
-            102 => Kind.False,
+            't' => Kind.True,
+            'f' => Kind.False,
             _ => Kind.Null
         }
 
@@ -85,12 +85,12 @@ export default function (in: Input): Output {
 
     return {
         kind: match byte {
-            123 => Kind.OpenObject,
-            125 => Kind.CloseObject,
-            91 => Kind.OpenArray,
-            93 => Kind.CloseArray,
-            58 => Kind.Colon,
-            44 => Kind.Comma,
+            '{' => Kind.OpenObject,
+            '}' => Kind.CloseObject,
+            '[' => Kind.OpenArray,
+            ']' => Kind.CloseArray,
+            ':' => Kind.Colon,
+            ',' => Kind.Comma,
             _ => Kind.Invalid
         },
         text: "",

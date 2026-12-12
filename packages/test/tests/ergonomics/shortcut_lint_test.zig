@@ -22,12 +22,12 @@ fn collectZxSemantic(allocator: std.mem.Allocator, source: []const u8) ![]lint.s
     const program = result.value.ir;
     var out: std.ArrayList(lint.source.ShortcutWarning) = .empty;
 
-    for (try lint.source.collectSemanticShortcuts(allocator, source, program.expressions, program.types)) |item| {
+    for (try lint.source.collectSemanticShortcuts(allocator, source, program.expressions, program.body.control.*, program.types)) |item| {
         try out.append(allocator, item);
     }
 
-    for (program.functions.expressions) |exprs| {
-        for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.types)) |item| {
+    for (program.functions.expressions, 0..) |exprs, idx| {
+        for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.functions.control[idx], program.types)) |item| {
             try out.append(allocator, item);
         }
     }
@@ -474,4 +474,79 @@ test "C2 byte string literal lint catches string.bytes and literal bytes.fromTex
     );
 
     try std.testing.expectEqual(@as(usize, 0), clean.len);
+}
+
+test "C2 semantic lint flags u8 ASCII byte magic numbers while preserving char literals, hex masks, and u64" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive = try collectZxSemantic(alloc,
+        \\export type Input = u8
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const dash = in == 45
+        \\    const digit = in >= 48 && in <= 57
+        \\
+        \\    const matched: u64 = match in {
+        \\        97 => 2,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return (dash || digit) ? sw(in) + matched : 0
+        \\}
+        \\
+        \\function sw(b: u8): u64 {
+        \\    switch (b) {
+        \\        case 65:
+        \\            return 1
+        \\        default:
+        \\            return 0
+        \\    }
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 5), positive.len);
+    try expectHasMessage(positive, "ASCII byte magic number");
+
+    const negative = try collectZxSemantic(alloc,
+        \\export type Input = {
+        \\    b: u8,
+        \\    n: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const named_space: u8 = 32
+        \\    const c = in.b == '-'
+        \\    const named = in.b == named_space
+        \\    const lf = in.b == 10
+        \\    const del = in.b == 127
+        \\    const wide = in.n == 48
+        \\
+        \\    const sw: u64 = match in.n {
+        \\        48 => 1,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const opcode: u64 = match in.b {
+        \\        0 => 0,
+        \\        1 => 1,
+        \\        32 => 32,
+        \\        _ => 99
+        \\    }
+        \\
+        \\    const left = c || named || lf
+        \\    const right = del || wide
+        \\
+        \\    return (left || right) ? sw + opcode : 0
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), negative.len);
 }

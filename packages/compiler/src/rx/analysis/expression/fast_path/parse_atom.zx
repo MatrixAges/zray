@@ -16,11 +16,11 @@ export type Input = {
 export default function (in: Input): Output {
     const { src, start, nodes } = in
 
-    if (start >= src.length || src[start] != 33) {
+    if (start >= src.length || src[start] != '!') {
         return parseBaseAtom(in)
     }
 
-    if (start + 1 < src.length && src[start + 1] == 61) {
+    if (start + 1 < src.length && src[start + 1] == '=') {
         return {
             ok: false,
             root: 0,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (src[after_one] != 33) {
+    if (src[after_one] != '!') {
         const inner = parseBaseAtom({
             src,
             start: after_one,
@@ -120,9 +120,9 @@ export default function (in: Input): Output {
         next: state => {
             if (state.pos >= src.length) {
                 state.ok = false
-            } else if (src[state.pos] != 33) {
+            } else if (src[state.pos] != '!') {
                 state.done = true
-            } else if (state.pos + 1 < src.length && src[state.pos + 1] == 61) {
+            } else if (state.pos + 1 < src.length && src[state.pos + 1] == '=') {
                 state.ok = false
             } else if (state.bangs.length >= 16) {
                 state.ok = false

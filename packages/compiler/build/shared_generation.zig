@@ -88,7 +88,9 @@ fn auditOwnership(io: std.Io, program: zx.ir.Program, exports: anytype) !void {
     if (conflicts.len > 0) return error.OwnershipConflict;
 }
 
-fn reportRedundantWidens(io: std.Io, sources: []const compiler.project.Source, fns: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, out_path: []const u8) !void {
+const CensusKind = enum { widen, shortcuts };
+
+fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable, out_path: []const u8, kind: CensusKind) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
@@ -109,9 +111,12 @@ fn reportRedundantWidens(io: std.Io, sources: []const compiler.project.Source, f
 
         const text = src_map.get(path) orelse continue;
 
-        for (try lint.source.collectRedundantWidens(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules)) |w| {
-            try rows.append(alloc, .{ .path = path, .start = w.span.start, .end = w.span.end, .message = w.message });
-        }
+        const items = switch (kind) {
+            .widen => try lint.source.collectRedundantWidens(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
+            .shortcuts => try lint.source.collectSemanticShortcuts(alloc, text, exprs, fns.control[idx], types),
+        };
+
+        for (items) |w| try rows.append(alloc, .{ .path = path, .start = w.span.start, .end = w.span.end, .message = w.message });
     }
 
     const data = try std.json.Stringify.valueAlloc(alloc, rows.items, .{});
@@ -193,10 +198,13 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     }
 
     const widen_path = if (std.c.getenv("ZXC_REPORT_REDUNDANT_WIDEN")) |val| std.mem.span(val) else "";
-
-    if (widen_path.len != 0) try reportRedundantWidens(target.io, inputs.sources, analyzed.value.contract.program.functions, analyzed.value.contract.native_modules, widen_path);
-
     const contract = analyzed.value.contract;
+
+    if (widen_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, widen_path, .widen);
+
+    const shortcut_path = if (std.c.getenv("ZXC_REPORT_SEMANTIC_SHORTCUTS")) |val| std.mem.span(val) else "";
+
+    if (shortcut_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, shortcut_path, .shortcuts);
 
     var library = compiler.library.Result{
         .arena = analyzed.arena,

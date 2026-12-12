@@ -29,9 +29,9 @@ export default function (in: Input): Output {
     const next = has_next ? src[pos + 1] : 0
 
     const delimiter = match b {
-        44 => true,
-        93 => true,
-        125 => true,
+        ',' => true,
+        ']' => true,
+        '}' => true,
         _ => false
     }
 
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
         }
     }
 
-    if (b == 60) {
-        const le = has_next && next == 61
+    if (b == '<') {
+        const le = has_next && next == '='
 
         return {
             op: le ? Operator.LessEqual : Operator.Less,
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
         }
     }
 
-    if (b == 62) {
-        const ge = has_next && next == 61
+    if (b == '>') {
+        const ge = has_next && next == '='
 
         return {
             op: ge ? Operator.GreaterEqual : Operator.Greater,
@@ -68,11 +68,11 @@ export default function (in: Input): Output {
 
     if (has_next) {
         const op2 = match b {
-            61 => next == 61 ? Operator.Equal : Operator.None,
-            33 => next == 61 ? Operator.NotEqual : Operator.None,
-            63 => next == 63 ? Operator.Coalesce : Operator.None,
-            38 => next == 38 ? Operator.And : Operator.None,
-            124 => next == 124 ? Operator.Or : Operator.None,
+            '=' => next == '=' ? Operator.Equal : Operator.None,
+            '!' => next == '=' ? Operator.NotEqual : Operator.None,
+            '?' => next == '?' ? Operator.Coalesce : Operator.None,
+            '&' => next == '&' ? Operator.And : Operator.None,
+            '|' => next == '|' ? Operator.Or : Operator.None,
             _ => Operator.None
         }
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 op: op2,
                 end: pos + 2,
                 reject: false,
-                comparison: b == 61 || b == 33
+                comparison: b == '=' || b == '!'
             }
         }
     }

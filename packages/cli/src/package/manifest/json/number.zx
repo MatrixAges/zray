@@ -8,11 +8,11 @@ import type { Cursor as Input, Read as Output } from "./model"
 export default function (in: Input): Output {
     const { source, offset } = in
 
-    const first = source[offset] == 45 ? offset + 1 : offset
+    const first = source[offset] == '-' ? offset + 1 : offset
 
     const end = first == source.length
     const byte = end ? 0 : source[first]
-    const invalid = byte < 48 || byte > 57
+    const invalid = byte < '0' || byte > '9'
 
     if (end || invalid) {
         return {
@@ -23,14 +23,14 @@ export default function (in: Input): Output {
     }
 
     const whole = match {
-        source[first] == 48 => first + 1,
+        source[first] == '0' => first + 1,
         _ => digits({
             source,
             offset: first
         })
     }
 
-    const has_fraction = whole < source.length && source[whole] == 46
+    const has_fraction = whole < source.length && source[whole] == '.'
 
     const fraction = match {
         has_fraction => digits({
@@ -49,10 +49,10 @@ export default function (in: Input): Output {
     }
 
     const current = fraction == source.length ? 0 : source[fraction]
-    const has_exponent = current == 69 || current == 101
+    const has_exponent = current == 'E' || current == 'e'
     const mark = has_exponent ? fraction + 1 : fraction
     const sign = mark == source.length ? 0 : source[mark]
-    const signed = has_exponent && (sign == 43 || sign == 45)
+    const signed = has_exponent && (sign == '+' || sign == '-')
     const exponent = signed ? mark + 1 : mark
 
     const after = match {

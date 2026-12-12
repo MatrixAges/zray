@@ -15,14 +15,14 @@ export default function (in: Input): Output {
     const { src, open_pos, state } = in
 
     const child_kind =
-        src[open_pos] == 123 ? ContainerKind.Object : ContainerKind.List
+        src[open_pos] == '{' ? ContainerKind.Object : ContainerKind.List
 
     const child_after = skipWs({
         src,
         start: open_pos + 1
     })
 
-    const empty_obj = child_kind == ContainerKind.Object && src[child_after] == 125
+    const empty_obj = child_kind == ContainerKind.Object && src[child_after] == '}'
 
     const invalid = (
         - state.frames.length >= 32

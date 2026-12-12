@@ -116,7 +116,7 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
             }
         }
 
-        shortcut_count += try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.types, entry_spans, fail_shortcuts, stderr);
+        shortcut_count += try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.body.control.*, program.types, entry_spans, fail_shortcuts, stderr);
 
         for (program.functions.expressions, 0..) |exprs, idx| {
             const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
@@ -124,7 +124,7 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
             if (loc.source.len == 0) continue;
 
             const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) entry_spans else &.{};
-            shortcut_count += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.types, seen, fail_shortcuts, stderr);
+            shortcut_count += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.functions.control[idx], program.types, seen, fail_shortcuts, stderr);
         }
 
         if (fail_shortcuts and shortcut_count > 0) ok = false;

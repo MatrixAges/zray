@@ -5,6 +5,8 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import collectByteMagic from "./byte_magic"
+
 import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 import type { Input, Output } from "./model"
@@ -12,7 +14,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const empty: ShortcutIssue[] = []
 
-    return loop({
+    const base = loop({
         index: 0,
         issues: empty
     }, {
@@ -36,6 +38,14 @@ export default function (in: Input): Output {
         },
         return: state => state.issues
     })
+
+    const magic = collectByteMagic(in)
+
+    if (magic.isEmpty) {
+        return base
+    }
+
+    return base.concat(magic).value
 }
 
 function ordinalHint(index: u32, arity: u32): string? {

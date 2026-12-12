@@ -13,7 +13,7 @@ export default function (in: Input): Output {
 
     const escaped = source[offset]
 
-    if (escaped == 117) {
+    if (escaped == 'u') {
         return unicode({
             source,
             offset: offset + 1
@@ -21,14 +21,14 @@ export default function (in: Input): Output {
     }
 
     const value: u8? = match escaped {
-        34 => 34,
-        47 => 47,
-        92 => 92,
-        98 => 8,
-        102 => 12,
-        110 => 10,
-        114 => 13,
-        116 => 9,
+        '\"' => 34,
+        '/' => 47,
+        '\\' => 92,
+        'b' => 8,
+        'f' => 12,
+        'n' => 10,
+        'r' => 13,
+        't' => 9,
         _ => null
     }
 

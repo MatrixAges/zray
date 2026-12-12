@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         next: current => {
             const byte = current.gap[current.offset]
 
-            if (byte == 32 || byte == 9) {
+            if (byte == ' ' || byte == 9) {
                 const whitespace = loop({
                     gap: current.gap,
                     offset: current.offset
@@ -27,14 +27,14 @@ export default function (in: Input): Output {
                     while: cursor =>
                         cursor.offset < cursor.gap.length &&
                         (
-                            cursor.gap[cursor.offset] == 32 ||
+                            cursor.gap[cursor.offset] == ' ' ||
                                 cursor.gap[cursor.offset] == 9
                         ),
                     next: cursor => { cursor.offset += 1 }
                 })
 
                 current.offset = whitespace.offset
-            } else if (byte == 35) {
+            } else if (byte == '#') {
                 const comment = loop({
                     gap: current.gap,
                     offset: current.offset

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (source[next.offset] != 34) {
+    if (source[next.offset] != '\"') {
         return {
             offset: next.offset,
             done: true,
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
 
     const error_name: string? = match {
         colon == source.length => "UnexpectedEndOfInput",
-        source[colon] != 58 => "SyntaxError",
+        source[colon] != ':' => "SyntaxError",
         _ => null
     }
 

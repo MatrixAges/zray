@@ -25,11 +25,11 @@ export default function (in: Input): Output {
         while: s => s.index < raw.length,
         next: s => {
             const ch = raw[s.index]
-            const is_digit = ch >= 48 && ch <= 57
-            const is_upper = ch >= 65 && ch <= 90
-            const is_lower = ch >= 97 && ch <= 122
+            const is_digit = ch >= '0' && ch <= '9'
+            const is_upper = ch >= 'A' && ch <= 'Z'
+            const is_lower = ch >= 'a' && ch <= 'z'
             const is_alpha = is_upper || is_lower
-            const is_ident = is_digit || is_alpha || ch == 95
+            const is_ident = is_digit || is_alpha || ch == '_'
 
             if (is_ident) {
                 if (s.out.isEmpty && is_digit) {
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 }
 
                 s.out = s.out.push(ch).value
-            } else if (s.out.isNotEmpty && s.out[s.out.length - 1] != 95) {
+            } else if (s.out.isNotEmpty && s.out[s.out.length - 1] != '_') {
                 s.out = s.out.push(95).value
             }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     const trimmed = loop({
         arr: cleaned
     }, {
-        while: s => s.arr.isNotEmpty && s.arr[s.arr.length - 1] == 95,
+        while: s => s.arr.isNotEmpty && s.arr[s.arr.length - 1] == '_',
         next: s => {
             s.arr = s.arr.pop().value
         },

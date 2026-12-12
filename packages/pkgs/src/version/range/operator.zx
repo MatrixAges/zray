@@ -5,7 +5,6 @@ import {
     ascii_null
 } from "core/ascii/const"
 
-import { ascii_caret, ascii_tilde } from "../const"
 import { Operator } from "../model"
 
 import type { Text as Input } from "../model"
@@ -26,8 +25,8 @@ export default function (in: Input): Output {
                 ascii_less_than => true,
                 ascii_greater_than => true,
                 ascii_equals => true,
-                ascii_caret => true,
-                ascii_tilde => true,
+                '^' => true,
+                '~' => true,
                 _ => false
             }
         },
@@ -43,8 +42,8 @@ export default function (in: Input): Output {
         1 => match text[start] {
             ascii_less_than => Operator.Less,
             ascii_greater_than => Operator.Greater,
-            ascii_caret => Operator.Caret,
-            ascii_tilde => Operator.Tilde,
+            '^' => Operator.Caret,
+            '~' => Operator.Tilde,
             _ => Operator.Equal
         },
         _ => match {

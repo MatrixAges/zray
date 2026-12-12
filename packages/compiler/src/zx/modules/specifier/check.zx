@@ -31,13 +31,13 @@ export default function (in: Input): Output {
                         9 => false,
                         10 => false,
                         13 => false,
-                        32 => false,
-                        92 => false,
+                        ' ' => false,
+                        '\\' => false,
                         _ => true
                     }
                 )
 
-            if (byte == 58) {
+            if (byte == ':') {
                 value.valid =
                     value.separator == value.source.length &&
                     value.offset + 1 < value.source.length
@@ -53,15 +53,15 @@ export default function (in: Input): Output {
     }
 
     if (state.separator < in.length) {
-        if (state.separator == 1 && in[0] == 99) {
+        if (state.separator == 1 && in[0] == 'c') {
             return Kind.C
         }
 
         if (state.separator == 3) {
             const condition = (
-                - in[0] == 122
-                - and in[1] == 105
-                - and in[2] == 103
+                - in[0] == 'z'
+                - and in[1] == 'i'
+                - and in[2] == 'g'
             )
 
             if (condition) {
@@ -69,9 +69,9 @@ export default function (in: Input): Output {
             }
 
             const condition_2 = (
-                - in[0] == 115
-                - and in[1] == 116
-                - and in[2] == 100
+                - in[0] == 's'
+                - and in[1] == 't'
+                - and in[2] == 'd'
             )
 
             if (condition_2) {
@@ -79,9 +79,9 @@ export default function (in: Input): Output {
             }
 
             const condition_3 = (
-                - in[0] == 108
-                - and in[1] == 105
-                - and in[2] == 98
+                - in[0] == 'l'
+                - and in[1] == 'i'
+                - and in[2] == 'b'
             )
 
             if (condition_3) {
@@ -94,8 +94,8 @@ export default function (in: Input): Output {
 
     const condition_4 = (
         - in.length >= 2
-        - and (in[0] == 46 || in[0] == 64)
-        - and in[1] == 47
+        - and (in[0] == '.' || in[0] == '@')
+        - and in[1] == '/'
     )
 
     if (condition_4) {
@@ -104,9 +104,9 @@ export default function (in: Input): Output {
 
     const condition_5 = (
         - in.length >= 3
-        - and in[0] == 46
-        - and in[1] == 46
-        - and in[2] == 47
+        - and in[0] == '.'
+        - and in[1] == '.'
+        - and in[2] == '/'
     )
 
     if (condition_5) {
@@ -124,15 +124,15 @@ export default function (in: Input): Output {
             next: value => {
                 if (
                     value.offset == value.source.length ||
-                        value.source[value.offset] == 47
+                        value.source[value.offset] == '/'
                 ) {
                     const length = value.offset - value.start
 
                     value.valid = match length {
                         0 => false,
-                        1 => value.source[value.start] != 46,
-                        2 => value.source[value.start] != 46 ||
-                            value.source[value.start + 1] != 46,
+                        1 => value.source[value.start] != '.',
+                        2 => value.source[value.start] != '.' ||
+                            value.source[value.start + 1] != '.',
                         _ => true
                     }
                     value.start = value.offset + 1

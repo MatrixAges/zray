@@ -11,14 +11,14 @@ export default function (in: Input): Output {
     // Keep the position of later nonzero digits separately.
     const retained_digits: u64 = 16609
 
-    const negative = in[0] == 45
-    const signed = negative || in[0] == 43
+    const negative = in[0] == '-'
+    const signed = negative || in[0] == '+'
     const start: u64 = signed ? 1 : 0
 
     const hexadecimal = match {
         in.length < start + 2 => false,
-        in[start] != 48 => false,
-        _ => in[start + 1] == 120 || in[start + 1] == 88
+        in[start] != '0' => false,
+        _ => in[start + 1] == 'x' || in[start + 1] == 'X'
     }
 
     const radix: u64 = hexadecimal ? 2 : 10
@@ -38,19 +38,19 @@ export default function (in: Input): Output {
         next: state => {
             const byte = in[state.index]
             const exponent_mark = match {
-                hexadecimal => byte == 112 || byte == 80,
-                _ => byte == 101 || byte == 69
+                hexadecimal => byte == 'p' || byte == 'P',
+                _ => byte == 'e' || byte == 'E'
             }
 
             if (exponent_mark) {
                 state.done = true
-            } else if (byte == 46) {
+            } else if (byte == '.') {
                 state.fraction = true
-            } else if (byte != 95) {
+            } else if (byte != '_') {
                 const code: u64 = byte
                 const digit = match {
-                    byte <= 57 => code - 48,
-                    byte <= 70 => code - 55,
+                    byte <= '9' => code - 48,
+                    byte <= 'F' => code - 55,
                     _ => code - 87
                 }
 

@@ -1,0 +1,298 @@
+import { type_id_u8 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import { borrowU8Range } from "memory"
+
+import type { Span } from "@/source/model"
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input } from "./model"
+
+export type Output = ShortcutIssue[]
+
+export default function (in: Input): Output {
+    const empty: ShortcutIssue[] = []
+
+    const after_binary = loop({
+        index: 0,
+        issues: empty
+    }, {
+        while: state => state.index < in.expr_kinds.length,
+        next: state => {
+            const kind = in.expr_kinds[state.index]
+
+            if (kind == ExpressionKind.Binary) {
+                const candidate = inspectBinary(in, state.index)
+
+                if (candidate.isNotNull && !hasSpan(state.issues, candidate)) {
+                    state.issues = state.issues.push({
+                        span: candidate,
+                        message:
+                            "use character literal instead of ASCII byte magic number"
+                    }).value
+                }
+            } else if (kind == ExpressionKind.Match) {
+                state.issues = collectMatch(in, state.index, state.issues)
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+
+    return loop({
+        index: 0,
+        issues: after_binary
+    }, {
+        while: state => state.index < in.control_case_values.length,
+        next: state => {
+            const val_id = in.control_case_values[state.index]
+
+            if (val_id.isNotNull) {
+                const expr_row: u64 = val_id
+                const candidate = inspectU8DecimalSpan(in, expr_row)
+
+                if (candidate.isNotNull && !hasSpan(state.issues, candidate)) {
+                    state.issues = state.issues.push({
+                        span: candidate,
+                        message:
+                            "use character literal instead of ASCII byte magic number"
+                    }).value
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function hasSpan(issues: ShortcutIssue[], span: Span): bool {
+    return issues.some(
+        item => item.span.start == span.start && item.span.end == span.end
+    )
+}
+
+function validSpan(req: Input, index: u64): Span? {
+    const span_index = index * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    return { start, end }
+}
+
+function inspectU8DecimalSpan(req: Input, index: u64): Span? {
+    if (index >= req.expr_kinds.length || index >= req.expr_types.length) {
+        return null
+    }
+
+    if (
+        req.expr_kinds[index] != ExpressionKind.Integer ||
+            req.expr_types[index] != type_id_u8
+    ) {
+        return null
+    }
+
+    const span = validSpan(req, index)
+
+    if (span.isNull) {
+        return null
+    }
+
+    const text = borrowU8Range(req.source, span.start, span.end - span.start)
+    const parsed = parseDecimalValue(text)
+
+    if (parsed.isNull) {
+        return null
+    }
+
+    if (parsed < 32 || parsed > 126) {
+        return null
+    }
+
+    return span
+}
+
+function parseDecimalValue(text: u8[]): u64? {
+    if (text.isEmpty || text.length > 3) {
+        return null
+    }
+
+    const parsed = loop({
+        index: 0,
+        value: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < text.length,
+        next: state => {
+            const b = text[state.index]
+
+            if (b < '0' || b > '9') {
+                state.valid = false
+            } else {
+                const digit: u64 = b - '0'
+
+                state.value = state.value * 10 + digit
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (!parsed.valid) {
+        return null
+    }
+
+    return parsed.value
+}
+
+function inspectBinary(req: Input, index: u64): Span? {
+    if (req.expr_kinds[index] != ExpressionKind.Binary) {
+        return null
+    }
+
+    const op = decodeBinaryOperator(req.expr_rhs[index])
+
+    const is_cmp = match op {
+        BinaryOperator.Equal => true,
+        BinaryOperator.NotEqual => true,
+        BinaryOperator.Less => true,
+        BinaryOperator.LessEqual => true,
+        BinaryOperator.Greater => true,
+        BinaryOperator.GreaterEqual => true,
+        _ => false
+    }
+
+    if (!is_cmp) {
+        return null
+    }
+
+    const extra_pos: u64 = req.expr_lhs[index]
+
+    if (extra_pos + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const left: u64 = req.expr_extra[extra_pos]
+    const right: u64 = req.expr_extra[extra_pos + 1]
+
+    if (left >= req.expr_kinds.length || right >= req.expr_kinds.length) {
+        return null
+    }
+
+    if (left >= req.expr_types.length || right >= req.expr_types.length) {
+        return null
+    }
+
+    if (req.expr_types[left] != type_id_u8 || req.expr_types[right] != type_id_u8) {
+        return null
+    }
+
+    const left_is_int = req.expr_kinds[left] == ExpressionKind.Integer
+    const right_is_int = req.expr_kinds[right] == ExpressionKind.Integer
+
+    if (left_is_int == right_is_int) {
+        return null
+    }
+
+    return inspectU8DecimalSpan(req, left_is_int ? left : right)
+}
+
+function collectMatch(req: Input, index: u64, issues: ShortcutIssue[]): ShortcutIssue[] {
+    const start: u64 = req.expr_lhs[index]
+    const count: u64 = req.expr_rhs[index]
+
+    if (count.isZero || start + 1 + count >= req.expr_extra.length) {
+        return issues
+    }
+
+    const subject = decodeOptional(req.expr_extra[start])
+
+    if (subject.isNull) {
+        return issues
+    }
+
+    const subject_row: u64 = subject
+
+    if (
+        subject_row >= req.expr_types.length ||
+            req.expr_types[subject_row] != type_id_u8
+    ) {
+        return issues
+    }
+
+    const has_opcode_arm = loop({
+        idx: 0,
+        opcode: false
+    }, {
+        while: state => !state.opcode && state.idx < count,
+        next: state => {
+            const cond_id: u64 = req.expr_extra[start + 2 + state.idx]
+
+            if (cond_id < req.expr_kinds.length && cond_id < req.expr_types.length) {
+                const is_lit = req.expr_kinds[cond_id] == ExpressionKind.Integer
+                const is_byte = req.expr_types[cond_id] == type_id_u8
+
+                if (is_lit && is_byte) {
+                    const span = validSpan(req, cond_id)
+
+                    if (span.isNotNull) {
+                        const val = parseDecimalValue(
+                            borrowU8Range(
+                                req.source,
+                                span.start,
+                                span.end - span.start
+                            )
+                        )
+
+                        if (val.isNotNull) {
+                            const is_ctrl = val >= 1 && val <= 31
+                            const non_ws = val != 9 && val != 10 && val != 13
+
+                            if (is_ctrl && non_ws) {
+                                state.opcode = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.idx += 1
+        },
+        return: state => state.opcode
+    })
+
+    if (has_opcode_arm) {
+        return issues
+    }
+
+    return loop({
+        idx: 0,
+        items: issues
+    }, {
+        while: state => state.idx < count,
+        next: state => {
+            const cond_id: u64 = req.expr_extra[start + 2 + state.idx]
+            const candidate = inspectU8DecimalSpan(req, cond_id)
+
+            if (candidate.isNotNull && !hasSpan(state.items, candidate)) {
+                state.items = state.items.push({
+                    span: candidate,
+                    message: "use character literal instead of ASCII byte magic number"
+                }).value
+            }
+
+            state.idx += 1
+        },
+        return: state => state.items
+    })
+}

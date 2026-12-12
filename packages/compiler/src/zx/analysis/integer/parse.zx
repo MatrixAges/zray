@@ -18,15 +18,15 @@ export default function (in: Input): Output {
         next: value => {
             const byte = value.source[value.offset]
 
-            if (byte != 95) {
+            if (byte != '_') {
                 const condition = (
                     - !value.started
-                    - and (byte == 43 || byte == 45)
+                    - and (byte == '+' || byte == '-')
                 )
 
                 if (condition) {
                     value.started = true
-                    value.negative = byte == 45
+                    value.negative = byte == '-'
                 } else {
                     const decoded = digit(byte)
 

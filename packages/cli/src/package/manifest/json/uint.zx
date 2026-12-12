@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     }
 
     const first = text.isEmpty ? 0 : text[0]
-    const start = first == 43 || first == 45 ? 1 : 0
+    const start = first == '+' || first == '-' ? 1 : 0
 
     if (start >= text.length) {
         return {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (text[start] == 95 || text[text.length - 1] == 95) {
+    if (text[start] == '_' || text[text.length - 1] == '_') {
         return {
             after: item.after,
             error_name: "InvalidCharacter"
@@ -76,11 +76,11 @@ export default function (in: Input): Output {
         next: state => {
             const byte = text[state.offset]
 
-            if (byte >= 48 && byte <= 57) {
+            if (byte >= '0' && byte <= '9') {
                 const digit_byte: u64 = byte
                 const digit = digit_byte - 48
                 const maximum = in.maximum
-                const negative = first == 45 && digit.isNotZero
+                const negative = first == '-' && digit.isNotZero
 
                 const overflow = match {
                     digit > maximum => true,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                 } else {
                     state.value = state.value * 10 + digit
                 }
-            } else if (byte != 95) {
+            } else if (byte != '_') {
                 state.error_name = "InvalidCharacter"
             }
 

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const first = src[start]
 
-    if (first != 91 && first != 123) {
+    if (first != '[' && first != '{') {
         const expr = parseExpr({
             src,
             start,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const root_kind = first == 123 ? ContainerKind.Object : ContainerKind.List
+    const root_kind = first == '{' ? ContainerKind.Object : ContainerKind.List
 
     const after_open = skipWs({
         src,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (root_kind == ContainerKind.List && src[after_open] == 93) {
+    if (root_kind == ContainerKind.List && src[after_open] == ']') {
         if (
             skipWs({
                 src,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (root_kind == ContainerKind.Object && src[after_open] == 125) {
+    if (root_kind == ContainerKind.Object && src[after_open] == '}') {
         return {
             matched: false,
             is_list: false

@@ -3,7 +3,6 @@ import encoding from "std:encoding"
 import path from "std:path"
 
 import {
-    ascii_dot,
     current_directory,
     module_extension,
     native_extension,
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
 
     const base = path.basename(in)
     const name = base.bytes
-    const dot = bytes.lastIndexOfScalar(name, ascii_dot) ?? name.length
+    const dot = bytes.lastIndexOfScalar(name, '.') ?? name.length
 
     if (dot.isZero || dot >= name.length) {
         return null

@@ -29,8 +29,8 @@ export default function (in: Input): Output {
     }
 
     const c = src[start]
-    const dollar = c == 36
-    const upper = c >= 65 && c <= 90
+    const dollar = c == '$'
+    const upper = c >= 'A' && c <= 'Z'
 
     if (!dollar && !upper) {
         return parseLiteral(in)
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             start: end
         })
 
-        if (ws1 >= src.length || src[ws1] != 46) {
+        if (ws1 >= src.length || src[ws1] != '.') {
             return {
                 ok: true,
                 root: 0,
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
             start: fe1
         })
 
-        if (ws2 >= src.length || src[ws2] != 46) {
+        if (ws2 >= src.length || src[ws2] != '.') {
             return {
                 ok: true,
                 root: 1,

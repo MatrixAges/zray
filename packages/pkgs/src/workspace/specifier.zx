@@ -2,7 +2,6 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import { ascii_asterisk, ascii_at } from "core/ascii/const"
 
-import { ascii_caret, ascii_tilde } from "../version/const"
 import { current_prefix, parent_prefix, scheme } from "./const"
 
 export enum Kind {
@@ -61,8 +60,8 @@ export default function (in: Input): Output {
         0 => false,
         1 => match text[range] {
             ascii_asterisk => false,
-            ascii_caret => false,
-            ascii_tilde => false,
+            '^' => false,
+            '~' => false,
             _ => true
         },
         _ => true

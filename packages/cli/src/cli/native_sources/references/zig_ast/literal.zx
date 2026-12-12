@@ -21,9 +21,9 @@ export default function (in: Input): Output {
         at: start + 1,
         has_escape: false
     }, {
-        while: s => s.at < source.length && source[s.at] != 34,
+        while: s => s.at < source.length && source[s.at] != '\"',
         next: s => {
-            if (source[s.at] == 92) {
+            if (source[s.at] == '\\') {
                 s.has_escape = true
                 s.at += 2
             } else {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         next: s => {
             const ch = source[s.idx]
 
-            if (ch != 92) {
+            if (ch != '\\') {
                 if (ch == 10 || ch == 13) {
                     s.invalid = true
                 } else {
