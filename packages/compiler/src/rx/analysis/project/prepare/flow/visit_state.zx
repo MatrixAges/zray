@@ -1,0 +1,15 @@
+import type { Cursor as Input, VisitState as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        cursor: {
+            ...in,
+            cursors: copy(in.cursors),
+            plan: {
+                ...in.plan,
+                kinds: copy(in.plan.kinds),
+                items: copy(in.plan.items)
+            }
+        }
+    }
+}

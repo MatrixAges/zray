@@ -1,121 +1,81 @@
 <Module>
     <Type from="step_model" as="Scope" />
-    <Type from="request/kind" as="Kind" />
 
     <Args in={Scope.Request} out={Scope.Outcome} />
 
-    <Call fn="request/kind" in={$in} />
+    <Switch on={$in}>
+        <Case value={Scope.Request.Iteration}>
+            <Call
+                module="iteration_bindings"
+                in={{
+                    cursor: $in.Iteration.iteration,
+                    value: $in.Iteration.receipt.expression
+                }}
+            />
 
-    <Switch on={$ctx.kind}>
-        <Case value={Kind.RequestKind.Iteration}>
-            <Call fn="request/unwrap_iteration" in={$in} />
+            <Return value={$ctx.iteration_bindings} />
+        </Case>
 
-            <If on={$ctx.unwrap_iteration.isNotNull}>
+        <Case value={Scope.Request.Collect}>
+            <Call
+                module="collect_bindings"
+                in={{
+                    ...$in.Collect.cursor,
+                    reused: null,
+                    work: null,
+                    receipt: $in.Collect.receipt
+                }}
+            />
+
+            <Return value={$ctx.collect_bindings} />
+        </Case>
+
+        <Case value={Scope.Request.Bindings}>
+            <Call
+                module="lower_bindings"
+                in={{
+                    ...$in.Bindings.bindings,
+                    receipt: $in.Bindings.receipt
+                }}
+            />
+
+            <Return value={$ctx.lower_bindings} />
+        </Case>
+
+        <Case value={Scope.Request.Start}>
+            <If on={$in.Start.locals.isNotNull}>
                 <Call
-                    module="iteration_bindings"
+                    module="../../value/locals/block"
+                    in={$in.Start.locals}
+                />
+
+                <Call
+                    fn="locals"
                     in={{
-                        cursor: $ctx.unwrap_iteration.iteration,
-                        value: $ctx.unwrap_iteration.receipt.expression
+                        source: $in.Start.source,
+                        storage: $ctx.block
                     }}
                 />
 
-                <Return value={$ctx.iteration_bindings} />
-            </If>
-        </Case>
+                <Call module="prepare_scope" />
 
-        <Case value={Kind.RequestKind.Collect}>
-            <Call fn="request/unwrap_collect" in={$in} />
-
-            <If on={$ctx.unwrap_collect.isNotNull}>
                 <Call
-                    module="collect_bindings"
+                    fn="changed"
                     in={{
-                        ...$ctx.unwrap_collect.cursor,
-                        reused: null,
-                        work: null,
-                        receipt: $ctx.unwrap_collect.receipt
+                        prepared: $ctx.prepare_scope,
+                        before: $in.Start.locals.storage.pick(
+                            "state_count",
+                            "state_keys",
+                            "state_buckets",
+                            "stack_count",
+                            "stack_keys",
+                            "stack_buckets"
+                        ),
+                        after: $ctx.block
                     }}
                 />
 
-                <Return value={$ctx.collect_bindings} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.Bindings}>
-            <Call fn="request/unwrap_bindings" in={$in} />
-
-            <If on={$ctx.unwrap_bindings.isNotNull}>
-                <Call
-                    module="lower_bindings"
-                    in={{
-                        ...$ctx.unwrap_bindings.bindings,
-                        receipt: $ctx.unwrap_bindings.receipt
-                    }}
-                />
-
-                <Return value={$ctx.lower_bindings} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.Start}>
-            <Call fn="request/unwrap_start" in={$in} />
-
-            <If on={$ctx.unwrap_start.isNotNull}>
-                <If on={$ctx.unwrap_start.locals.isNotNull}>
-                    <Call
-                        module="../../value/locals/block"
-                        in={$ctx.unwrap_start.locals}
-                    />
-
-                    <Call
-                        fn="locals"
-                        in={{
-                            source: $ctx.unwrap_start.source,
-                            storage: $ctx.block
-                        }}
-                    />
-
-                    <Call module="prepare_scope" />
-
-                    <Call
-                        fn="changed"
-                        in={{
-                            prepared: $ctx.prepare_scope,
-                            before: $ctx.unwrap_start.locals.storage.pick(
-                                "state_count",
-                                "state_keys",
-                                "state_buckets",
-                                "stack_count",
-                                "stack_keys",
-                                "stack_buckets"
-                            ),
-                            after: $ctx.block
-                        }}
-                    />
-
-                    <If on={!$ctx.changed.pause}>
-                        <Call
-                            module="lower_bindings"
-                            in={{
-                                source: $ctx.prepare_scope.bindings
-                            }}
-                        />
-
-                        <Return value={$ctx.lower_bindings} />
-                    </If>
-
-                    <Call fn="outcome/prepared" in={$ctx.changed.prepared} />
-
-                    <Return value={$ctx.prepared} />
-                </If>
-
-                <Call module="prepare_scope" in={$ctx.unwrap_start.source} />
-
-                <If
-                    on={$ctx.prepare_scope.locals.isNull &&
-                        $ctx.prepare_scope.names.isNull &&
-                        $ctx.prepare_scope.borrow_aliases.isNull}
-                >
+                <If on={!$ctx.changed.pause}>
                     <Call
                         module="lower_bindings"
                         in={{
@@ -126,14 +86,27 @@
                     <Return value={$ctx.lower_bindings} />
                 </If>
 
-                <Call fn="outcome/prepared" in={$ctx.prepare_scope} />
-
-                <Return value={$ctx.prepared} />
+                <Return value={Scope.Outcome.Prepared($ctx.changed.prepared)} />
             </If>
+
+            <Call module="prepare_scope" in={$in.Start.source} />
+
+            <If
+                on={$ctx.prepare_scope.locals.isNull &&
+                    $ctx.prepare_scope.names.isNull &&
+                    $ctx.prepare_scope.borrow_aliases.isNull}
+            >
+                <Call
+                    module="lower_bindings"
+                    in={{
+                        source: $ctx.prepare_scope.bindings
+                    }}
+                />
+
+                <Return value={$ctx.lower_bindings} />
+            </If>
+
+            <Return value={Scope.Outcome.Prepared($ctx.prepare_scope)} />
         </Case>
     </Switch>
-
-    <Call fn="outcome/expression" in={0} />
-
-    <Return value={$ctx.expression} />
 </Module>

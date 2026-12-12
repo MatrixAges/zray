@@ -1,95 +1,43 @@
 <Module>
     <Type from="../model" as="Model" />
-    <Type from="request_kind" as="Kind" />
 
     <Args in={Model.Request} out={Model.Outcome} />
 
-    <Call fn="request_kind" in={$in} />
+    <Switch on={$in}>
+        <Case value={Model.Request.History}>
+            <Call fn="../history" in={$in.History} />
 
-    <Switch on={$ctx.request_kind}>
-        <Case value={Kind.RequestKind.History}>
-            <Call fn="unwrap_history" in={$in} />
-
-            <If on={$ctx.unwrap_history.isNotNull}>
-                <Call fn="../history" in={$ctx.unwrap_history} />
-
-                <Call fn="wrap_reuse" />
-
-                <Return value={$ctx.wrap_reuse} />
-            </If>
+            <Return value={Model.Outcome.Reuse($ctx.history)} />
         </Case>
 
-        <Case value={Kind.RequestKind.Entry}>
-            <Call fn="unwrap_entry" in={$in} />
+        <Case value={Model.Request.Entry}>
+            <Call fn="../../entry/kind" in={$in.Entry} />
 
-            <If on={$ctx.unwrap_entry.isNotNull}>
-                <Call fn="../../entry/kind" in={$ctx.unwrap_entry} />
-
-                <Call fn="wrap_zx_entry" />
-
-                <Return value={$ctx.wrap_zx_entry} />
-            </If>
+            <Return value={Model.Outcome.ZxEntry($ctx.kind)} />
         </Case>
 
-        <Case value={Kind.RequestKind.Lookup}>
-            <Call fn="unwrap_lookup" in={$in} />
+        <Case value={Model.Request.Lookup}>
+            <Call fn="../../entry/lookup" in={$in.Lookup} />
 
-            <If on={$ctx.unwrap_lookup.isNotNull}>
-                <Call fn="../../entry/lookup" in={$ctx.unwrap_lookup} />
-
-                <Call fn="wrap_entry_row" />
-
-                <Return value={$ctx.wrap_entry_row} />
-            </If>
+            <Return value={Model.Outcome.EntryRow($ctx.lookup)} />
         </Case>
 
-        <Case value={Kind.RequestKind.Shortcuts}>
-            <Call fn="unwrap_shortcuts" in={$in} />
+        <Case value={Model.Request.Shortcuts}>
+            <Call module="../derive/shortcuts" in={$in.Shortcuts} />
 
-            <If on={$ctx.unwrap_shortcuts.isNotNull}>
-                <Call module="../derive/shortcuts" in={$ctx.unwrap_shortcuts} />
-
-                <Call fn="wrap_shortcuts" />
-
-                <Return value={$ctx.wrap_shortcuts} />
-            </If>
+            <Return value={Model.Outcome.Shortcuts($ctx.shortcuts)} />
         </Case>
 
-        <Case value={Kind.RequestKind.Infer}>
-            <Call fn="unwrap_infer" in={$in} />
+        <Case value={Model.Request.Infer}>
+            <Call module="../../constraints/infer/run" in={$in.Infer} />
 
-            <If on={$ctx.unwrap_infer.isNotNull}>
-                <Call module="../../constraints/infer/run" in={$ctx.unwrap_infer} />
-
-                <Call fn="wrap_infer" />
-
-                <Return value={$ctx.wrap_infer} />
-            </If>
+            <Return value={Model.Outcome.Infer($ctx.run)} />
         </Case>
 
-        <Case value={Kind.RequestKind.Compact}>
-            <Call fn="unwrap_compact" in={$in} />
+        <Case value={Model.Request.Compact}>
+            <Call fn="../../compact_reachable" in={$in.Compact} />
 
-            <If on={$ctx.unwrap_compact.isNotNull}>
-                <Call fn="../../compact_reachable" in={$ctx.unwrap_compact} />
-
-                <Call fn="wrap_compact" />
-
-                <Return value={$ctx.wrap_compact} />
-            </If>
+            <Return value={Model.Outcome.Compact($ctx.compact_reachable)} />
         </Case>
     </Switch>
-
-    <Call
-        fn="../history"
-        in={{
-            previous: false,
-            bodies_only: false,
-            stores: 0
-        }}
-    />
-
-    <Call fn="wrap_reuse" />
-
-    <Return value={$ctx.wrap_reuse} />
 </Module>

@@ -6,15 +6,12 @@
     <If on={$in.indexed.isNotNull}>
         <Call fn="open" in={$in.indexed} />
 
-        <Call
-            fn="tagged/wrap_started"
-            in={{
+        <Return
+            value={Flow.Outcome.Started({
                 capacity_calls: $in.indexed.capacity.calls,
                 cursor: $ctx.open
-            }}
+            })}
         />
-
-        <Return value={$ctx.wrap_started} />
     </If>
 
     <Call module="raw/run" in={$in.source} />
@@ -29,13 +26,10 @@
 
     <Call fn="open" />
 
-    <Call
-        fn="tagged/wrap_started"
-        in={{
+    <Return
+        value={Flow.Outcome.Started({
             capacity_calls: $ctx.raw_visit.capacity.calls,
             cursor: $ctx.open
-        }}
+        })}
     />
-
-    <Return value={$ctx.wrap_started} />
 </Module>

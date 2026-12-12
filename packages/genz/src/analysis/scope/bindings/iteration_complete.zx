@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         remaining: position,
         bindings: {
             ...bindings,
-            values: bindings.values.with(position, value)
+            values: copy(bindings.values).with(position, value)
         }
     }
 
@@ -32,12 +32,17 @@ export default function (in: Input): Output {
                 true
             ])
 
+            const empty_names: u8[][] = []
+
             return {
                 ...next,
                 bindings: {
                     ...next.bindings,
-                    types: bindings.types.with(position, type_id),
-                    names: bindings.names.with(position, source.names[index])
+                    types: copy(bindings.types).with(position, type_id),
+                    names: empty_names.concat(bindings.names).value.with(
+                        position,
+                        source.names[index]
+                    )
                 }
             }
         }

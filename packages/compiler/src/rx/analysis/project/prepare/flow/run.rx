@@ -3,137 +3,85 @@
 
     <Args in={Flow.Request} out={Flow.Outcome} />
 
-    <Call fn="tagged/request_kind" in={$in} />
+    <Switch on={$in}>
+        <Case value={Flow.Request.Start}>
+            <Call module="start" in={$in.Start} />
 
-    <Switch on={$ctx.request_kind}>
-        <Case value={Flow.RequestKind.Start}>
-            <Call fn="tagged/unwrap_start" in={$in} />
-
-            <If on={$ctx.unwrap_start.isNotNull}>
-                <Call module="start" in={$ctx.unwrap_start} />
-
-                <Return value={$ctx.start} />
-            </If>
+            <Return value={$ctx.start} />
         </Case>
 
-        <Case value={Flow.RequestKind.Step}>
-            <Call fn="tagged/unwrap_step" in={$in} />
+        <Case value={Flow.Request.Step}>
+            <Call fn="visit_state" in={$in.Step} />
 
-            <If on={$ctx.unwrap_step.isNotNull}>
-                <Call
-                    module="visit"
-                    in={{
-                        cursor: $ctx.unwrap_step
-                    }}
-                />
+            <Call module="visit" />
 
-                <Return value={$ctx.visit} />
-            </If>
+            <Return value={$ctx.visit} />
         </Case>
 
-        <Case value={Flow.RequestKind.ResumeCall}>
-            <Call fn="tagged/unwrap_resume_call" in={$in} />
+        <Case value={Flow.Request.ResumeCall}>
+            <Call
+                fn="append"
+                in={[
+                    $in.ResumeCall.cursor,
+                    $in.ResumeCall.payload,
+                    $in.ResumeCall.local
+                ]}
+            />
 
-            <If on={$ctx.unwrap_resume_call.isNotNull}>
-                <Call
-                    fn="append"
-                    in={[
-                        $ctx.unwrap_resume_call.cursor,
-                        $ctx.unwrap_resume_call.payload,
-                        $ctx.unwrap_resume_call.local
-                    ]}
-                />
+            <Call
+                fn="advance"
+                in={[
+                    $ctx.append,
+                    $in.ResumeCall.event
+                ]}
+            />
 
-                <Call
-                    fn="advance"
-                    in={[
-                        $ctx.append,
-                        $ctx.unwrap_resume_call.event
-                    ]}
-                />
+            <Call fn="visit_state" />
 
-                <Call
-                    module="visit"
-                    in={{
-                        cursor: $ctx.advance
-                    }}
-                />
+            <Call module="visit" />
 
-                <Return value={$ctx.visit} />
-            </If>
+            <Return value={$ctx.visit} />
         </Case>
 
-        <Case value={Flow.RequestKind.OpenCall}>
-            <Call fn="tagged/unwrap_open_call" in={$in} />
+        <Case value={Flow.Request.OpenCall}>
+            <Call module="../invocation/open" in={$in.OpenCall} />
 
-            <If on={$ctx.unwrap_open_call.isNotNull}>
-                <Call module="../invocation/open" in={$ctx.unwrap_open_call} />
-
-                <Call fn="tagged/wrap_opened" />
-
-                <Return value={$ctx.wrap_opened} />
-            </If>
+            <Return value={Flow.Outcome.Opened($ctx.open)} />
         </Case>
 
-        <Case value={Flow.RequestKind.CheckCall}>
-            <Call fn="tagged/unwrap_check_call" in={$in} />
+        <Case value={Flow.Request.CheckCall}>
+            <Call module="../invocation/check" in={$in.CheckCall} />
 
-            <If on={$ctx.unwrap_check_call.isNotNull}>
-                <Call module="../invocation/check" in={$ctx.unwrap_check_call} />
-
-                <Call fn="tagged/wrap_checked" />
-
-                <Return value={$ctx.wrap_checked} />
-            </If>
+            <Return value={Flow.Outcome.Checked($ctx.check)} />
         </Case>
 
-        <Case value={Flow.RequestKind.SelectCompiled}>
-            <Call fn="tagged/unwrap_select_compiled" in={$in} />
+        <Case value={Flow.Request.SelectCompiled}>
+            <Call
+                module="../invocation/select_compiled"
+                in={$in.SelectCompiled}
+            />
 
-            <If on={$ctx.unwrap_select_compiled.isNotNull}>
-                <Call
-                    module="../invocation/select_compiled"
-                    in={$ctx.unwrap_select_compiled}
-                />
-
-                <Call fn="tagged/wrap_selected_compiled" />
-
-                <Return value={$ctx.wrap_selected_compiled} />
-            </If>
+            <Return
+                value={Flow.Outcome.SelectedCompiled($ctx.select_compiled)}
+            />
         </Case>
 
-        <Case value={Flow.RequestKind.VerifyCompiled}>
-            <Call fn="tagged/unwrap_verify_compiled" in={$in} />
+        <Case value={Flow.Request.VerifyCompiled}>
+            <Call
+                module="../invocation/verify_compiled"
+                in={$in.VerifyCompiled}
+            />
 
-            <If on={$ctx.unwrap_verify_compiled.isNotNull}>
-                <Call
-                    module="../invocation/verify_compiled"
-                    in={$ctx.unwrap_verify_compiled}
-                />
-
-                <Call fn="tagged/wrap_verified" />
-
-                <Return value={$ctx.wrap_verified} />
-            </If>
+            <Return value={Flow.Outcome.Verified($ctx.verify_compiled)} />
         </Case>
 
-        <Case value={Flow.RequestKind.PreviousCall}>
-            <Call fn="tagged/unwrap_previous_call" in={$in} />
+        <Case value={Flow.Request.PreviousCall}>
+            <Call
+                fn="../invocation/previous_result"
+                in={$in.PreviousCall}
+            />
 
-            <If on={$ctx.unwrap_previous_call.isNotNull}>
-                <Call
-                    fn="../invocation/previous_result"
-                    in={$ctx.unwrap_previous_call}
-                />
-
-                <Call fn="tagged/wrap_previous_name" />
-
-                <Return value={$ctx.wrap_previous_name} />
-            </If>
+            <Return value={Flow.Outcome.PreviousName($ctx.previous_result)} />
         </Case>
     </Switch>
-
-    <Call fn="tagged/empty_outcome" in={false} />
-
-    <Return value={$ctx.empty_outcome} />
 </Module>

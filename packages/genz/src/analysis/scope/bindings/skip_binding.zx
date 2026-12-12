@@ -16,7 +16,8 @@ export default function (in: Input): Output {
     const src = pos < sources.length ? sources[pos] : null
 
     const next_used = match {
-        binding.used && src.isNotNull => cursor.aliased_used.push(src).value,
+        binding.used && src.isNotNull =>
+            copy(cursor.aliased_used).push(src).value,
         _ => cursor.aliased_used
     }
 

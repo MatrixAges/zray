@@ -1,5 +1,6 @@
-import type { Cursor } from "./model"
-import type { Payload } from "./payload/shape"
+import type { Case } from "../selection/rows"
+import type { Cursor, Selection } from "./model"
+import type { Payload, Task, Unit } from "./payload/shape"
 
 export type Input = [Cursor, Payload, bool]
 
@@ -10,29 +11,39 @@ export default function (in: Input): Output {
     const { result, task, group, selection } = payload
     const { plan } = cursor
 
+    const empty_results: u8[][] = []
+    const empty_tasks: Task[] = []
+    const empty_groups: Unit[] = []
+    const empty_cases: Case[] = []
+    const empty_selections: Selection[] = []
+
     const results = match {
         result.isNull => plan.results,
-        _ => plan.results.push(result.attribute).value
+        _ => empty_results.concat(plan.results).value.push(
+            result.attribute
+        ).value
     }
 
     const tasks = match {
         task.isNull => plan.tasks,
-        _ => plan.tasks.push(task).value
+        _ => empty_tasks.concat(plan.tasks).value.push(task).value
     }
 
     const groups = match {
         group.isNull => plan.groups,
-        _ => plan.groups.push(group).value
+        _ => empty_groups.concat(plan.groups).value.push(group).value
     }
 
     const cases = match {
         selection.isNull => plan.cases,
-        _ => plan.cases.concat(selection.cases).value
+        _ => empty_cases.concat(plan.cases).value.concat(
+            selection.cases
+        ).value
     }
 
     const selections = match {
         selection.isNull => plan.selections,
-        _ => plan.selections.push({
+        _ => empty_selections.concat(plan.selections).value.push({
             subject: selection.subject,
             case_start: plan.cases.length,
             case_end: cases.length

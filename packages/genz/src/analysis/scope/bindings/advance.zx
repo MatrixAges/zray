@@ -7,10 +7,15 @@ export type Output = Cursor
 export default function (in: Input): Output {
     const [cursor, position, span] = in
 
+    const spans = match {
+        span.isZero => cursor.spans,
+        _ => copy(cursor.spans).with(position, span)
+    }
+
     return {
         ...cursor,
         remaining: position,
-        spans: span.isZero ? cursor.spans : cursor.spans.with(position, span),
+        spans,
         running: position.isNotZero
     }
 }

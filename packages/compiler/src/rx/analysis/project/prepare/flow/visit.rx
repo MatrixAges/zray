@@ -12,24 +12,17 @@
     </Loop>
 
     <If on={$ctx.step.issue.isNotNull}>
-        <Call fn="tagged/wrap_issue" in={$ctx.step.issue} />
-
-        <Return value={$ctx.wrap_issue} />
+        <Return value={Flow.Outcome.Issue($ctx.step.issue)} />
     </If>
 
     <If on={$ctx.step.pending_call.isNotNull}>
-        <Call
-            fn="tagged/wrap_pending_call"
-            in={{
+        <Return
+            value={Flow.Outcome.PendingCall({
                 ...$ctx.step.pending_call,
                 cursor: $ctx.step.cursor
-            }}
+            })}
         />
-
-        <Return value={$ctx.wrap_pending_call} />
     </If>
 
-    <Call fn="tagged/wrap_plan" in={$ctx.step.cursor.plan} />
-
-    <Return value={$ctx.wrap_plan} />
+    <Return value={Flow.Outcome.Plan($ctx.step.cursor.plan)} />
 </Module>

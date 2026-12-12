@@ -19,7 +19,11 @@ export default function (in: Input): Output {
     return {
         ...next,
         index: add({
-            index: state.index,
+            index: {
+                count: state.index.count,
+                keys: copy(state.index.keys),
+                buckets: copy(state.index.buckets)
+            },
             key: state.symbol
         })
     }

@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             writer,
             frame,
             parts: match {
-                prepared.isNotNull && prepared.prepared => prepared.parts,
+                prepared.isNotNull && prepared.prepared => copy(prepared.parts),
                 _ => []
             },
             last: prepared.isNull ? 0 : prepared.last,
