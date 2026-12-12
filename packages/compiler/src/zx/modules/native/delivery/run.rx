@@ -71,6 +71,30 @@
         }}
     />
 
+    <If on={$ctx.load.intrinsics.isNotEmpty}>
+        <Call
+            fn="../publication/intrinsics"
+            in={{
+                specifier: $in.specifier,
+                intrinsics: $ctx.load.intrinsics,
+                existing: $ctx.members.members
+            }}
+        />
+
+        <Return
+            value={{
+                diagnostic: $ctx.load.diagnostic,
+                published: {
+                    exports: $ctx.exports,
+                    namespace: $ctx.namespace,
+                    functions: $ctx.members.functions,
+                    members: $ctx.intrinsics,
+                    publication: $ctx.write
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             diagnostic: $ctx.load.diagnostic,

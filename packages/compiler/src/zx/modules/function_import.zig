@@ -98,6 +98,7 @@ pub const member_fields = .{
 
 pub const Intrinsic = struct {
     pub const specifier = "std:utils";
+    pub const utility_count: usize = 16;
 
     pub const Operation = enum(u8) {
         pick,
@@ -116,12 +117,29 @@ pub const Intrinsic = struct {
         max,
         clamp,
         inRange,
+        createState,
+        createSelector,
+        createAction,
+        createAdapter,
+        createListener,
+        createRef,
+        createContext,
+        configureState,
+        useState,
+        useReducer,
+        useSelector,
+        useDispatch,
+        useMemo,
+        useRef,
+        useEffect,
+        useContext,
+        useEmit,
     };
 
-    pub const exports: [std.enums.values(Operation).len]Self = blk: {
-        var result: [std.enums.values(Operation).len]Self = undefined;
+    pub const exports: [utility_count]Self = blk: {
+        var result: [utility_count]Self = undefined;
 
-        for (std.enums.values(Operation), 0..) |field, index| {
+        for (std.enums.values(Operation)[0..utility_count], 0..) |field, index| {
             result[index] = .{ .name = @tagName(field), .intrinsic = field };
         }
 

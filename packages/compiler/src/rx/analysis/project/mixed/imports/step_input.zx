@@ -1,3 +1,5 @@
+import namespaceCallable from "@/zx/modules/binding/namespace_callable"
+
 import importNames from "./names"
 
 import type { PortShape } from "@/zx/modules/binding/model"
@@ -46,6 +48,16 @@ export default function (in: Input): Output {
             kind: declaration.kind,
             reexport: declaration.exported,
             wildcard: declaration.wildcard,
+            namespace_callable: namespaceCallable({
+                source: entry.members.pick(
+                    "id",
+                    "input_type",
+                    "output_type",
+                    "intrinsic",
+                    "count"
+                ),
+                fallback
+            }),
             start: declaration.span.start,
             end: declaration.span.end,
             names,

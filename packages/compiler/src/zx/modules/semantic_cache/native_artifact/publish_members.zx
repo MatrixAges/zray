@@ -3,6 +3,7 @@ import emptyExternal from "core/external_table/empty"
 import signature from "../../link/signature/publication/signature_row"
 import bind from "../../native/publication/binding"
 import declaration from "../../native/publication/declaration"
+import publishIntrinsics from "../../native/publication/intrinsics"
 import own from "../../native/publication/record"
 
 import type { Table } from "core/signature_table/model"
@@ -11,7 +12,9 @@ import type { Output as Binding } from "../../native/publication/binding"
 import type { Owner } from "../../native/publication/model"
 
 export type Input = {
+    specifier: string,
     members: Member[],
+    intrinsics: string[],
     owner: Owner
 }
 
@@ -21,7 +24,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { members, owner } = in
+    const { specifier, members, intrinsics, owner } = in
 
     const empty: Table = {
         files: [],
@@ -34,7 +37,7 @@ export default function (in: Input): Output {
 
     const bindings: Binding[] = []
 
-    return loop({
+    const built = loop({
         row: 0,
         files: empty.files,
         input_types: empty.input_types,
@@ -129,4 +132,17 @@ export default function (in: Input): Output {
             bindings: state.bindings
         })
     })
+
+    if (intrinsics.isEmpty) {
+        return built
+    }
+
+    return {
+        signatures: built.signatures,
+        bindings: publishIntrinsics({
+            specifier,
+            intrinsics,
+            existing: built.bindings
+        })
+    }
 }

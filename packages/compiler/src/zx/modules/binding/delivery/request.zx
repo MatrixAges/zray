@@ -1,10 +1,30 @@
+import namespaceCallable from "../namespace_callable"
+
 import type { Request } from "../model"
 import type { Input } from "./model"
 
 export type Output = Request
 
 export default function (in: Input): Output {
-    const { exports, constants, member_names, default_name, signature_names } = in
+    const {
+        exports,
+        constants,
+        member_names,
+        default_name,
+        signature_names,
+        members
+    } = in
+
+    const namespace_callable = match {
+        members.isNull => false,
+        _ => namespaceCallable({
+            source: {
+                ...members.named,
+                count: member_names.count
+            },
+            fallback: members.fallback
+        })
+    }
 
     return {
         ...in.pick(
@@ -17,6 +37,7 @@ export default function (in: Input): Output {
             "names",
             "type_kinds"
         ),
+        namespace_callable,
         exports: {
             rows: exports,
             length: exports.count

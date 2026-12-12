@@ -49,6 +49,30 @@
         }}
     />
 
+    <If on={$in.imports.count > $in.signatures.files.length}>
+        <Call
+            fn="intrinsic_bindings"
+            in={{
+                existing: $ctx.publish_members.members,
+                imports: $in.imports,
+                start: $in.signatures.files.length
+            }}
+        />
+
+        <Return
+            value={{
+                status: Result.Status.Ready,
+                installation: {
+                    ...$ctx.publish_members,
+                    members: $ctx.intrinsic_bindings,
+                    namespace: $ctx.namespace,
+                    exports: $ctx.bindings.omit("valid"),
+                    publication: $ctx.write
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             status: Result.Status.Ready,

@@ -1,0 +1,35 @@
+import { state_specifier } from "./const"
+
+export type Input = {
+    specifier: string,
+    name: string
+}
+
+export type Output = u8?
+
+export default function (in: Input): Output {
+    if (in.specifier != state_specifier) {
+        return null
+    }
+
+    return match in.name {
+        "createState" => 16,
+        "createSelector" => 17,
+        "createAction" => 18,
+        "createAdapter" => 19,
+        "createListener" => 20,
+        "createRef" => 21,
+        "createContext" => 22,
+        "configureState" => 23,
+        "useState" => 24,
+        "useReducer" => 25,
+        "useSelector" => 26,
+        "useDispatch" => 27,
+        "useMemo" => 28,
+        "useRef" => 29,
+        "useEffect" => 30,
+        "useContext" => 31,
+        "useEmit" => 32,
+        _ => null
+    }
+}

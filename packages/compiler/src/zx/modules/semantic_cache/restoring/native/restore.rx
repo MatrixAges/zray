@@ -7,12 +7,12 @@
 
     <Call fn="prepare_validation" in={$in} />
 
-    <If on={$in.admission.isNotNull}>
+    <If on={!$in.admitted}>
         <Call
             module="admit"
             in={{
                 request: $ctx.prepare_validation.request,
-                imports: $in.admission
+                imports: $in.imports
             }}
         />
 
@@ -50,6 +50,7 @@
                 ...$ctx.merge.value,
                 ...$in.destination,
                 signatures: $ctx.prepare_validation.request.signatures,
+                imports: $in.imports,
                 exported: $ctx.prepare_validation.request.exports,
                 namespace: $ctx.prepare_validation.request.declaration.namespace
             }}

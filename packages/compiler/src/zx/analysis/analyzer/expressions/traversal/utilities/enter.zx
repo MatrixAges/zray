@@ -1,6 +1,7 @@
 import interpret from "@/zx/analysis/analyzer/imports/operation"
 import readBinding from "@/zx/analysis/analyzer/imports/read"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+import { utility_intrinsic_count } from "@/zx/modules/intrinsic/const"
 import { Operation } from "@/zx/modules/intrinsic/model"
 
 import items from "../../items"
@@ -35,6 +36,20 @@ export default function (in: Input): Output {
     const operation = interpret(binding.intrinsic)
 
     if (operation.isNull) {
+        if (binding.intrinsic.isNotNull &&
+            binding.intrinsic >= utility_intrinsic_count)
+        {
+            return {
+                ...work,
+                state.diagnostic: {
+                    code: "contract",
+                    message: "state intrinsic is not valid in this context",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+
         return invalid({
             work,
             node: work.node

@@ -1,0 +1,44 @@
+import strings from "std:string"
+
+import lookupState from "@/zx/modules/intrinsic/state"
+
+import type { Output as Binding } from "./binding"
+
+export type Input = {
+    specifier: string,
+    intrinsics: string[],
+    existing: Binding[]
+}
+
+export type Output = Binding[]
+
+export default function (in: Input): Output {
+    const { specifier, intrinsics } = in
+
+    return loop({
+        index: 0,
+        members: copy(in.existing)
+    }, {
+        while: state => state.index < intrinsics.length,
+        next: state => {
+            const name = intrinsics[state.index]
+            const op = lookupState({
+                specifier,
+                name
+            })
+
+            if (op.isNotNull) {
+                state.members = state.members.push({
+                    name: strings.copy(name),
+                    id: null,
+                    input_type: null,
+                    output_type: null,
+                    intrinsic: op
+                }).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.members
+    })
+}

@@ -119,8 +119,8 @@ pub const Installation = struct {
         types.init(.{ .allocator = self.allocator, .payload = self.allocator, .types = self.types, .origins = &origins.items, .offsets = &offsets });
 
         const names = ir.Export.borrowNames(artifact.exports);
-        const imported = if (admitted) undefined else @import("function_import.zig").borrowColumns(artifact.function_imports);
-        const rows = if (admitted) undefined else imported.bind(@typeInfo(@FieldType(Input, "admission")).optional.child);
+        const imported = @import("function_import.zig").borrowColumns(artifact.function_imports);
+        const rows = imported.bind(@FieldType(Input, "imports"));
         const Signatures = @FieldType(Input, "signatures");
         const SignaturesExternal = @FieldType(Signatures, "external");
         var signatures: Signatures = undefined;
@@ -162,7 +162,8 @@ pub const Installation = struct {
             .base = base_view,
             .base_origins = base_origins_view,
             .origin_names = artifact.nominal_types.names,
-            .admission = if (admitted) null else rows,
+            .admitted = admitted,
+            .imports = rows,
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
             .destination = dest_view,
@@ -206,6 +207,7 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
     const input: Input = .{
         .source = entry.source,
         .namespace_bytes = entry.namespace,
+        .specifier = entry.specifier,
         .base = base_view,
         .origins = origins_view,
         .owner = owner_view,

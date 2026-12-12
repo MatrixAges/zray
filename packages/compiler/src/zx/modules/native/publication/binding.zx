@@ -10,9 +10,10 @@ export type Input = {
 
 export type Output = {
     name: string,
-    id: u32,
-    input_type: u32,
-    output_type: u32
+    id?: u32,
+    input_type?: u32,
+    output_type?: u32,
+    intrinsic?: u8
 }
 
 export default function (in: Input): Output {
@@ -22,6 +23,7 @@ export default function (in: Input): Output {
         name,
         id: integers.narrow(first + row),
         input_type: input,
-        output_type: output
+        output_type: output,
+        intrinsic: null
     }
 }

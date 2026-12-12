@@ -1,0 +1,50 @@
+import strings from "std:string"
+import memory from "memory"
+
+import readPorts from "@/zx/modules/binding/read_ports"
+
+import type { Output as Binding } from "@/zx/modules/native/publication/binding"
+import type { Rows } from "./bindings"
+
+export type Input = {
+    existing: Binding[],
+    imports: Rows,
+    start: u64
+}
+
+export type Output = Binding[]
+
+export default function (in: Input): Output {
+    const { imports, start } = in
+
+    const ports = imports.omit("name", "namespace")
+
+    return loop({
+        index: start,
+        members: copy(in.existing)
+    }, {
+        while: state => state.index < imports.count,
+        next: state => {
+            const index = state.index
+            const port = readPorts({
+                source: ports,
+                row: index
+            })
+
+            if (port.intrinsic.isNotNull) {
+                const name = memory.readTextColumn(imports.name, index, false).orEmpty
+
+                state.members = state.members.push({
+                    name: strings.copy(name),
+                    id: null,
+                    input_type: null,
+                    output_type: null,
+                    intrinsic: port.intrinsic
+                }).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.members
+    })
+}

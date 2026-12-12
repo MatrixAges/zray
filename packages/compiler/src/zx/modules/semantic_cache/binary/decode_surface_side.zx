@@ -1,6 +1,8 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
+import { max_intrinsic_code } from "@/zx/modules/intrinsic/const"
+
 import decodeExprKind from "./decode_expr_kind"
 import readBools from "./read_bools"
 import readOptStrs from "./read_opt_strs"
@@ -149,7 +151,7 @@ export default function (in: Input): Output {
             const has_intr = m_has_intr.values[state.index]
             const intr_val = m_intr_vals.values[state.index]
 
-            if (has_intr && intr_val > 15) {
+            if (has_intr && intr_val > max_intrinsic_code) {
                 state.ok = false
             } else {
                 const intrinsic: u8? = has_intr ? intr_val : null

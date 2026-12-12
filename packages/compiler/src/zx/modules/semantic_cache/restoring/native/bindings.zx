@@ -2,6 +2,7 @@ import memory from "memory"
 
 import readPorts from "@/zx/modules/binding/read_ports"
 import shape from "@/zx/modules/binding/shape"
+import lookupState from "@/zx/modules/intrinsic/state"
 
 import { local_module } from "../../native_artifact/const"
 
@@ -22,7 +23,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const count = in.signatures.files.length
 
-    if (in.imports.count != count) {
+    if (in.imports.count < count) {
         return false
     }
 
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
 
     const ports = imports.omit("name", "namespace")
 
-    return loop({
+    const valid_functions = loop({
         index: 0,
         valid: true
     }, {
@@ -108,6 +109,44 @@ export default function (in: Input): Output {
                 }
             }
 
+            current.index += 1
+        },
+        return: state => state.valid
+    })
+
+    if (!valid_functions || imports.count == count) {
+        return valid_functions
+    }
+
+    return loop({
+        index: count,
+        valid: true
+    }, {
+        while: current => current.valid && current.index < imports.count,
+        next: current => {
+            const index = current.index
+            const binding = readPorts({
+                source: ports,
+                row: index
+            })
+            const op = binding.intrinsic
+            const ns = memory.readTextColumn(imports.namespace, index, true)
+            const name = memory.readTextColumn(imports.name, index, false).orEmpty
+            const expected = match {
+                op.isNull => null,
+                _ => lookupState({
+                    specifier: declaration.specifier,
+                    name
+                })
+            }
+
+            current.valid = (
+                - shape(binding)
+                - and op.isNotNull
+                - and ns.isNull
+                - and expected.isNotNull
+                - and expected == op
+            )
             current.index += 1
         },
         return: state => state.valid

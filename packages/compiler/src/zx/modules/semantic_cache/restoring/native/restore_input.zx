@@ -9,8 +9,7 @@ export type Preparation = {
     base: Table,
     base_origins: Bindings,
     origin_names: string[],
-    validation: Validation,
-    admission?: Rows
+    validation: Validation
 }
 
 export type Input = Request & {
@@ -20,6 +19,7 @@ export type Input = Request & {
     types: Table,
     scalar_count: u64,
     maximum_count: u64,
-    admission?: Rows,
+    admitted: bool,
+    imports: Rows,
     destination: Publication.Pick("destination", "members", "module")
 }
