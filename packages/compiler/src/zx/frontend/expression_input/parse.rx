@@ -12,7 +12,19 @@
         ]}
     />
 
-    <Call module="../parser/expression_text" />
+    <If on={$in.state_block.orFalse}>
+        <Call
+            module="../parser/state_block_text"
+            in={$ctx.source_request}
+        />
+
+        <Return value={$ctx.state_block_text} />
+    </If>
+
+    <Call
+        module="../parser/expression_text"
+        in={$ctx.source_request}
+    />
 
     <Return value={$ctx.expression_text} />
 </Module>

@@ -40,6 +40,7 @@ pub const Options = struct {
     unit_bindings: []const []const u8 = &.{},
     nonnull_bindings: []const []const u8 = &.{},
     union_tag_label: bool = false,
+    draft_state: bool = false,
     expected: ?ir.TypeId = null,
     scratch_backing: ?std.mem.Allocator = null,
 };
@@ -194,6 +195,7 @@ const Generated = struct {
             .unit_bindings = options.unit_bindings,
             .nonnull_bindings = options.nonnull_bindings,
             .union_tag_label = options.union_tag_label,
+            .draft_state = options.draft_state,
             .expected = if (options.expected) |expected| @backingInt(expected) else null,
             .mode = mode,
             .existing_type_storage = if (options.type_storage) |storage| storage.count() != 0 else false,

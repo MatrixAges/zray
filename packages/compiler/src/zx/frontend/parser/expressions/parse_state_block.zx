@@ -1,0 +1,101 @@
+import { Phase as BodyPhase } from "../body/model"
+import emptyTree from "../body/state/empty_tree"
+import bodyInitial from "../body/state/initial"
+import bodyStep from "../body/step"
+import initial from "./state/initial"
+import { ExprKind, Phase } from "./state/model"
+import makeNode from "./state/node"
+
+import type { PreparedInput } from "./prepare/model"
+import type { Parsed } from "./result"
+
+export type Input = {
+    prepared: PreparedInput,
+    start: u64,
+    depth: u64,
+    minimum: u8,
+    allow_lambda: bool
+}
+
+export type Output = Parsed
+
+export default function (in: Input): Output {
+    const parsed = loop(bodyInitial({
+        expression: initial(in),
+        tree: emptyTree(),
+        state_block: true,
+        expression_only: false
+    }), {
+        while: current => current.control.phase != BodyPhase.Done,
+        next: current => {
+            current = bodyStep(current)
+        }
+    })
+
+    const has_body_diag = parsed.control.diagnostic.message.isNotEmpty
+    const has_expr_diag = parsed.expression.control.diagnostic.message.isNotEmpty
+    const has_lex_diag = parsed.expression.control.lexical_diagnostic.isNotZero
+    const has_type_diag = parsed.expression.control.type_diagnostic
+
+    const failed = (
+        - has_body_diag
+        - or has_expr_diag
+        - or has_lex_diag
+        - or has_type_diag
+    )
+
+    if (failed) {
+        const control = match {
+            has_body_diag => {
+                ...parsed.expression.control,
+                phase: Phase.Done,
+                diagnostic: parsed.control.diagnostic
+            },
+            _ => {
+                ...parsed.expression.control,
+                phase: Phase.Done
+            }
+        }
+
+        return {
+            prepared: parsed.expression.prepared,
+            tree: parsed.expression.tree,
+            types: parsed.expression.types,
+            frames: parsed.expression.frames,
+            control,
+            body: parsed.tree
+        }
+    }
+
+    const block_id = parsed.control.result
+    const span = parsed.tree.blocks[block_id].span
+
+    const root_node = {
+        ...makeNode({
+            kind: ExprKind.StateBlock,
+            start: span.start,
+            end: span.end,
+            depth: 1
+        }),
+        first: block_id
+    }
+
+    const result_id = parsed.expression.tree.nodes.length
+    const nodes = parsed.expression.tree.nodes.push(root_node).value
+
+    return {
+        prepared: parsed.expression.prepared,
+        tree: {
+            ...parsed.expression.tree,
+            nodes
+        },
+        types: parsed.expression.types,
+        frames: parsed.expression.frames,
+        control: {
+            ...parsed.expression.control,
+            phase: Phase.Done,
+            result: result_id
+        },
+        body: parsed.tree
+    }
+}

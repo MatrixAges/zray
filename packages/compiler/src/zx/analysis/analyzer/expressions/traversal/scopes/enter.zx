@@ -10,9 +10,14 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const frame = in.frames.iterations[in.frames.iterations.length - 1]
-
+    const has_iteration = in.frames.iterations.isNotEmpty
     const block = in.source.tree.nodes[in.node].first
+
+    const state_symbol: u32 = match {
+        has_iteration =>
+            in.frames.iterations[in.frames.iterations.length - 1].parameter,
+        _ => in.state.local.draft_symbol.orZero
+    }
 
     const base_scopes = enter({
         scopes: in.scopes,
@@ -20,26 +25,29 @@ export default function (in: Input): Output {
         facts_mark: mark(in.state.local.refinement.facts),
         tree: in.source.blocks,
         block: block,
-        state_symbol: frame.parameter,
+        state_symbol,
         value_block: false,
         expected: null
     })
 
-    const g_sym = frame.gen_step_symbol
+    if (has_iteration) {
+        const frame = in.frames.iterations[in.frames.iterations.length - 1]
+        const g_sym = frame.gen_step_symbol
 
-    if (frame.gen_wrapped && g_sym.isNotNull) {
-        const top = base_scopes.frames.length - 1
+        if (frame.gen_wrapped && g_sym.isNotNull) {
+            const top = base_scopes.frames.length - 1
 
-        return {
-            ...in,
-            scopes: {
-                ...base_scopes,
-                frames: base_scopes.frames.with(top, {
-                    ...base_scopes.frames[top],
-                    gen_symbol: g_sym
-                })
-            },
-            phase: Phase.ScopeNext
+            return {
+                ...in,
+                scopes: {
+                    ...base_scopes,
+                    frames: base_scopes.frames.with(top, {
+                        ...base_scopes.frames[top],
+                        gen_symbol: g_sym
+                    })
+                },
+                phase: Phase.ScopeNext
+            }
         }
     }
 

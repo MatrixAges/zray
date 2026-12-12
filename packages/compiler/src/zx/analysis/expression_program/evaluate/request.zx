@@ -18,9 +18,20 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const bindings = in.analysis.state.local.expression_bindings
+    const no_sym: u32? = null
+
+    const draft_symbol: u32? = match {
+        in.input.draft_state && bindings.isNotEmpty => bindings[0],
+        _ => no_sym
+    }
+
     return {
         request: {
-            state: in.analysis.state,
+            state: {
+                ...in.analysis.state,
+                local.draft_symbol: draft_symbol
+            },
             source: {
                 bytes: in.input.bytes,
                 tree: in.input.syntax.expressions,

@@ -568,6 +568,136 @@ test "createState resolves imported type aliases across state fields and reducer
     try std.testing.expect(try compiler.validateIr(allocator, res.value.analyzed.definition.objects[0].initial) == null);
 }
 
+test "createState reducers compile to pure loop-free ZX programs and emit valid Zig" {
+    const allocator = std.testing.allocator;
+
+    var result = try rx_analysis.app_state.analyze(allocator, .{
+        .owner = "cart/cart.state.zx",
+        .source = cart_state_source,
+    });
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .analyzed);
+
+    const slice = result.value.analyzed.slices[0];
+
+    try std.testing.expectEqual(@as(usize, 3), slice.reducers.len);
+
+    for (slice.reducers) |red| {
+        try std.testing.expectEqual(@as(usize, 0), red.program.stores.count());
+        try std.testing.expectEqual(slice.state_type, red.program.output_type);
+        try std.testing.expect(try compiler.validateIr(allocator, red.program) == null);
+
+        for (red.program.expressions.kinds) |kind| {
+            try std.testing.expect(kind != .Iteration);
+        }
+
+        const code = try compiler.zig.emit(allocator, red.program);
+
+        defer allocator.free(code);
+
+        try std.testing.expect(code.len > 0);
+    }
+
+    const branched_source =
+        \\import { createState } from "std:state"
+        \\
+        \\export type Counter = {
+        \\    value: u64
+        \\}
+        \\
+        \\export default createState<Counter>({
+        \\    name: "counter",
+        \\    initialState: { value: 0 },
+        \\    reducers: {
+        \\        addIfPositive: (state, delta: u64) => {
+        \\            if (delta > 0) {
+        \\                state.value += delta
+        \\            }
+        \\        }
+        \\    }
+        \\})
+        \\
+    ;
+
+    var branched = try rx_analysis.app_state.analyze(allocator, .{
+        .owner = "counter.state.zx",
+        .source = branched_source,
+    });
+
+    defer branched.deinit();
+
+    if (branched.value == .diagnostic) {
+        std.debug.print("branched diag ({s}): {s}\n", .{ branched.value.diagnostic.code, branched.value.diagnostic.message });
+    }
+
+    try std.testing.expect(branched.value == .analyzed);
+
+    const branched_red = branched.value.analyzed.slices[0].reducers[0];
+
+    try std.testing.expect(try compiler.validateIr(allocator, branched_red.program) == null);
+
+    for (branched_red.program.expressions.kinds) |kind| {
+        try std.testing.expect(kind != .Iteration);
+    }
+
+    const branched_zig = try compiler.zig.emit(allocator, branched_red.program);
+
+    defer allocator.free(branched_zig);
+
+    try std.testing.expect(branched_zig.len > 0);
+}
+
+test "createState reducer body type and field errors are diagnosed cleanly" {
+    const allocator = std.testing.allocator;
+
+    const bad_cases = [_]struct { owner: []const u8, source: []const u8, code: []const u8 }{
+        .{
+            .owner = "bad_type.state.zx",
+            .source =
+            \\import { createState } from "std:state"
+            \\export type Counter = { value: u64 }
+            \\export default createState<Counter>({
+            \\    name: "counter",
+            \\    initialState: { value: 0 },
+            \\    reducers: {
+            \\        broken: state => { state.value = "not_a_number" }
+            \\    }
+            \\})
+            ,
+            .code = "type_mismatch",
+        },
+        .{
+            .owner = "bad_field.state.zx",
+            .source =
+            \\import { createState } from "std:state"
+            \\export type Counter = { value: u64 }
+            \\export default createState<Counter>({
+            \\    name: "counter",
+            \\    initialState: { value: 0 },
+            \\    reducers: {
+            \\        broken: state => { state.missing = 1 }
+            \\    }
+            \\})
+            ,
+            .code = "name",
+        },
+    };
+
+    for (bad_cases) |case| {
+        var res = try rx_analysis.app_state.analyze(allocator, .{
+            .owner = case.owner,
+            .source = case.source,
+        });
+
+        defer res.deinit();
+
+        try std.testing.expect(res.value == .diagnostic);
+        try std.testing.expectEqualStrings(case.code, res.value.diagnostic.code);
+    }
+}
+
 test "createState analysis releases every failed allocation" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, analyzeCart, .{@as(u8, 0)});
 }

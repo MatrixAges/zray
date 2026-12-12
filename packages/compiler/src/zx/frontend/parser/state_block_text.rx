@@ -1,0 +1,41 @@
+<Module>
+    <Type from="syntax/model" as="Model" />
+    <Type from="../storage" as="Storage" />
+
+    <Args in={Storage.Request} out={Model.Expression} />
+
+    <Call
+        module="prepare"
+        in={$in.pick("source")}
+    />
+
+    <Call
+        fn="expressions/parse_state_block"
+        in={{
+            prepared: $ctx.prepare,
+            start: 0,
+            depth: 0,
+            minimum: 0,
+            allow_lambda: true
+        }}
+    />
+
+    <Call fn="expressions/finish" />
+
+    <Call
+        fn="syntax/retention/select_lexical"
+        in={{
+            tokens: $ctx.finish.tokens,
+            comments: $ctx.finish.comments,
+            omit_tokens: $in.omit_tokens,
+            omit_comments: $in.omit_comments
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.finish,
+            ...$ctx.select_lexical
+        }}
+    />
+</Module>

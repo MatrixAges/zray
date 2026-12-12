@@ -22,6 +22,15 @@ export default function (in: Input): Output {
         return enterValue(in)
     }
 
+    if (
+        first_node.kind == ExprKind.StateBlock && in.state.local.draft_symbol.isNotNull
+    ) {
+        return {
+            ...in,
+            phase: Phase.StateBlock
+        }
+    }
+
     if (first_node.kind == ExprKind.Pipeline) {
         return pipeline(in)
     }

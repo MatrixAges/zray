@@ -23,6 +23,7 @@ pub const SliceReducer = struct {
     payload_param: ?[]const u8,
     payload_type: ?zx.ir.TypeId,
     body_source: []const u8,
+    program: zx.ir.Program,
     location: rx.ast.Location,
 };
 
@@ -212,14 +213,68 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
         for (reducers, 0..) |*red_slot, idx| {
             const r = prepared.reducers[@intCast(item.first_reducer + idx)];
+            const body_src = options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)];
+            const state_param = try allocator.dupe(u8, r.state_param);
+            const payload_param = if (r.payload_param) |p| try allocator.dupe(u8, p) else null;
+            const payload_type: ?zx.ir.TypeId = if (r.payload_type) |pt| @fromBackingInt(pt) else null;
+            var parsed_body = try frontend.parseStateBlockInput(backing, body_src, path);
+
+            defer parsed_body.deinit();
+
+            if (parsed_body.diagnostic()) |issue| {
+                return fail(allocator, path, locate(options.source, r.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+            }
+
+            var binding_buf: [2]frontend.expressions.Binding = undefined;
+            binding_buf[0] = .{ .name = state_param, .type_id = program.output_type };
+
+            const bindings = if (payload_param != null and payload_type != null) blk: {
+                binding_buf[1] = .{ .name = payload_param.?, .type_id = payload_type.? };
+
+                break :blk binding_buf[0..2];
+            } else binding_buf[0..1];
+
+            var compiled_red = try frontend.expressions.compileInput(allocator, &parsed_body, .{
+                .types = types.view(),
+                .borrow_types = true,
+                .type_storage = &types,
+                .type_allocator = allocator,
+                .native_modules = natives,
+                .aliases = all_aliases,
+                .constants = options.constants,
+                .bindings = bindings,
+                .draft_state = true,
+                .expected = program.output_type,
+                .scratch_backing = backing,
+            }, false);
+
+            if (compiled_red.value == .diagnostic) {
+                const issue = compiled_red.value.diagnostic;
+                const out = try fail(allocator, path, locate(options.source, r.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+                compiled_red.deinit();
+
+                return out;
+            }
+
+            const red_program = compiled_red.value.ir;
+
+            if (try frontend.validateIr(allocator, red_program)) |issue| {
+                const out = try fail(allocator, path, locate(options.source, r.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+                compiled_red.deinit();
+
+                return out;
+            }
 
             red_slot.* = .{
                 .name = try allocator.dupe(u8, r.name),
                 .is_extra = r.is_extra,
-                .state_param = try allocator.dupe(u8, r.state_param),
-                .payload_param = if (r.payload_param) |p| try allocator.dupe(u8, p) else null,
-                .payload_type = if (r.payload_type) |pt| @fromBackingInt(pt) else null,
-                .body_source = try allocator.dupe(u8, options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)]),
+                .state_param = state_param,
+                .payload_param = payload_param,
+                .payload_type = payload_type,
+                .body_source = try allocator.dupe(u8, body_src),
+                .program = red_program,
                 .location = locate(options.source, r.span.start),
             };
         }
@@ -231,6 +286,10 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
     const complete = types.view();
 
     for (objects) |*obj| obj.initial.types = complete;
+
+    for (slices) |*s| {
+        for (s.reducers) |*r| r.program.types = complete;
+    }
 
     return .{ .analyzed = .{
         .definition = .{

@@ -96,21 +96,25 @@ pub const ExpressionInput = struct {
 pub const InputResult = ExpressionInput.Result;
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
-    const result = try parseWithMode(false, true, allocator, source, file_name);
+    const result = try parseWithMode(false, true, false, allocator, source, file_name);
 
     return result.native;
 }
 
 pub fn parseInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
-    return parseWithMode(true, true, allocator, source, file_name);
+    return parseWithMode(true, true, false, allocator, source, file_name);
+}
+
+pub fn parseStateBlockInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
+    return parseWithMode(true, true, true, allocator, source, file_name);
 }
 
 /// The caller keeps the source and filename alive until it releases the parse result.
 pub fn parseBorrowedInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
-    return parseWithMode(true, false, allocator, source, file_name);
+    return parseWithMode(true, false, false, allocator, source, file_name);
 }
 
-fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
+fn parseWithMode(comptime indexed: bool, copy_input: bool, state_block: bool, allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -127,6 +131,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const output = generated.executeValue(scratch.allocator(), .{
         .source = owned_source,
         .indexed = indexed,
+        .state_block = state_block,
     }) catch |err| {
         const issue = try diagnostic.generatedFailure(temporary, "expression parser", err);
 
