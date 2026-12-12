@@ -9,7 +9,8 @@ import name from "../name"
 import whitespace from "../whitespace"
 import advance from "./advance"
 import fail from "./fail"
-import publish from "./publish"
+import { Phase } from "./model"
+import transition from "./transition"
 
 import type { State } from "./model"
 
@@ -75,8 +76,11 @@ export default function (in: Input): Output {
         })
     }
 
-    return publish(advance({
-        state: advanced,
-        count: 1
-    }))
+    return transition({
+        state: advance({
+            state: advanced,
+            count: 1
+        }),
+        phase: Phase.Publish
+    })
 }

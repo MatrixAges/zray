@@ -11,42 +11,48 @@ import { Phase } from "./model"
 
 import type { State } from "./model"
 
-export type Input = State
+export type Input = {
+    state: State,
+    depth: u64,
+    previous_sibling: u64
+}
 
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.frames.length >= max_nesting_depth) {
+    const state_in = in.state
+
+    if (in.depth >= max_nesting_depth) {
         return fail({
-            state: in,
+            state: state_in,
             message: nesting_limit
         })
     }
 
-    const offset = in.control.location.offset
+    const offset = state_in.control.location.offset
 
-    if (offset == in.source.length || in.source[offset] != ascii_less_than) {
+    if (offset == state_in.source.length || state_in.source[offset] != ascii_less_than) {
         return fail({
-            state: in,
+            state: state_in,
             message: unexpected_token
         })
     }
 
     const location = {
         offset,
-        line: in.control.location.line,
-        column: in.control.location.column
+        line: state_in.control.location.line,
+        column: state_in.control.location.column
     }
 
     const parsed = name({
-        source: in.source,
+        source: state_in.source,
         offset: offset + 1
     })
 
     const end = parsed.end
 
     const state = advance({
-        state: in,
+        state: state_in,
         count: end - offset
     })
 
@@ -60,7 +66,6 @@ export default function (in: Input): Output {
     return {
         source: state.source,
         tree: state.tree,
-        frames: state.frames,
         frame: {
             name: {
                 start: offset + 1,
@@ -73,7 +78,7 @@ export default function (in: Input): Output {
             child_count: 0,
             text: 0,
             text_count: 0,
-            previous_sibling: state.frame.children
+            previous_sibling: in.previous_sibling
         },
         control: {
             ...state.control,

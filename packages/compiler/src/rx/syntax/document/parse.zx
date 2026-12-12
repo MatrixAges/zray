@@ -1,8 +1,13 @@
+import attributes from "./attributes"
+import content from "./content"
 import initial from "./initial"
-import { Phase } from "./model"
-import step from "./step"
+import { Phase, StepNext } from "./model"
+import open from "./open"
+import prelude from "./prelude"
+import trivia from "./trivia"
+import value from "./value/step"
 
-import type { State } from "./model"
+import type { ElementLocal, Node, State } from "./model"
 
 export type Input = [u8[], string, bool]
 
@@ -11,14 +16,219 @@ export type Output = State
 export default function (in: Input): Output {
     const [source, message, expressions] = in
 
-    return loop(initial({
+    const started = loop(initial({
         source,
         message,
         expressions
     }), {
-        while: value => value.control.phase != Phase.Done,
-        next: value => {
-            value = step(value)
+        while: state =>
+            state.control.phase == Phase.Prelude ||
+            state.control.phase == Phase.BeforeRoot,
+        next: state => {
+            state = match state.control.phase {
+                Phase.Prelude => prelude(state),
+                _ => trivia(state)
+            }
         }
     })
+
+    if (started.control.phase == Phase.Done) {
+        return started
+    }
+
+    const root_node: u64 = 0
+    const root_context: u64 = 0
+
+    const root_local: ElementLocal = {
+        saved: emptyNode(0),
+        opened: false
+    }
+
+    const res: { state: State, value: u64 } = walk({
+        state: started,
+        node: root_node,
+        context: root_context,
+        local: root_local
+    }, {
+        step: frame => {
+            const step_out = stepElement({
+                state: frame.state,
+                depth: frame.context,
+                previous_sibling: frame.node,
+                local: frame.local,
+                child_head: frame.values.last.orZero
+            })
+
+            const { state, local, next } = step_out
+
+            return match next {
+                StepNext.Visit(v) => {
+                    state,
+                    local,
+                    next: Walk.Visit({
+                        node: v.previous_sibling,
+                        context: v.depth
+                    })
+                },
+                StepNext.Done(head) => {
+                    state,
+                    local,
+                    next: Walk.Done(head)
+                }
+            }
+        }
+    })
+
+    if (res.value.isZero) {
+        return res.state
+    }
+
+    const after_root: State = {
+        source: res.state.source,
+        tree: res.state.tree,
+        frame: emptyNode(0),
+        control: {
+            ...res.state.control,
+            phase: Phase.AfterRoot,
+            result: res.value - 1
+        }
+    }
+
+    return loop(after_root, {
+        while: state => state.control.phase != Phase.Done,
+        next: state => {
+            state = trivia(state)
+        }
+    })
+}
+
+function stepElement(req: {
+    state: State,
+    depth: u64,
+    previous_sibling: u64,
+    local: ElementLocal,
+    child_head: u64
+}): {
+    state: State,
+    local: ElementLocal,
+    next: StepNext
+} {
+    if (req.local.opened && req.child_head.isZero) {
+        return {
+            state: req.state,
+            local: req.local,
+            next: StepNext.Done(0)
+        }
+    }
+
+    const resumed: State = match {
+        !req.local.opened => open({
+            state: req.state,
+            depth: req.depth,
+            previous_sibling: req.previous_sibling
+        }),
+        _ => {
+            source: req.state.source,
+            tree: req.state.tree,
+            frame: {
+                ...req.local.saved,
+                children: req.child_head,
+                child_count: req.local.saved.child_count + 1
+            },
+            control: {
+                ...req.state.control,
+                phase: Phase.Content
+            }
+        }
+    }
+
+    if (resumed.control.phase == Phase.Done) {
+        return {
+            state: resumed,
+            local: req.local,
+            next: StepNext.Done(0)
+        }
+    }
+
+    const next_state = loop(resumed, {
+        while: state =>
+            match state.control.phase {
+                Phase.Attributes => true,
+                Phase.Content => true,
+                Phase.Value => true,
+                _ => false
+            },
+        next: state => {
+            state = match state.control.phase {
+                Phase.Attributes => attributes(state),
+                Phase.Content => content(state),
+                _ => value(state)
+            }
+        }
+    })
+
+    if (next_state.control.phase == Phase.Open) {
+        return {
+            state: next_state,
+            local: {
+                saved: next_state.frame,
+                opened: true
+            },
+            next: StepNext.Visit({
+                previous_sibling: next_state.frame.children,
+                depth: req.depth + 1
+            })
+        }
+    }
+
+    if (next_state.control.phase == Phase.Publish) {
+        const { source, tree, frame: node, control } = next_state
+        const { nodes, attributes: attrs, text, parts } = tree
+
+        const id = nodes.length
+        const next_nodes = nodes.push(node).value
+
+        return {
+            state: {
+                source,
+                tree: {
+                    nodes: next_nodes,
+                    attributes: attrs,
+                    text,
+                    parts
+                },
+                frame: emptyNode(0),
+                control
+            },
+            local: req.local,
+            next: StepNext.Done(id + 1)
+        }
+    }
+
+    return {
+        state: next_state,
+        local: req.local,
+        next: StepNext.Done(0)
+    }
+}
+
+function emptyNode(zero: u64): Node {
+    return {
+        name: {
+            start: zero,
+            end: zero
+        },
+        location: {
+            offset: zero,
+            line: zero,
+            column: zero
+        },
+        attribute_start: zero,
+        attribute_count: zero,
+        children: zero,
+        child_count: zero,
+        text: zero,
+        text_count: zero,
+        previous_sibling: zero
+    }
 }

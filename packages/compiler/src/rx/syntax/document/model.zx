@@ -6,6 +6,7 @@ export enum Phase {
     Open,
     Attributes,
     Content,
+    Publish,
     AfterRoot,
     Value,
     Done
@@ -71,7 +72,21 @@ export type Control = {
 export type State = {
     source: u8[],
     tree: Tree,
-    frames: Node[],
     frame: Node,
     control: Control
+}
+
+export type ElementLocal = {
+    saved: Node,
+    opened: bool
+}
+
+export type StepVisit = {
+    previous_sibling: u64,
+    depth: u64
+}
+
+export enum StepNext {
+    Visit(StepVisit),
+    Done(u64)
 }

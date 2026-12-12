@@ -9,8 +9,8 @@ import starts from "../starts"
 import advance from "./advance"
 import close from "./close"
 import fail from "./fail"
-import { ValueKind } from "./model"
-import open from "./open"
+import { Phase, ValueKind } from "./model"
+import transition from "./transition"
 import start from "./value/start"
 
 import type { State } from "./model"
@@ -77,12 +77,9 @@ export default function (in: Input): Output {
     }
 
     if (in.source[offset] == ascii_less_than) {
-        return open({
-            source: in.source,
-            tree: in.tree,
-            frames: in.frames.push(in.frame).value,
-            frame: in.frame,
-            control: in.control
+        return transition({
+            state: in,
+            phase: Phase.Open
         })
     }
 

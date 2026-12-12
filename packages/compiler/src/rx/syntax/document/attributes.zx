@@ -6,7 +6,6 @@ import advance from "./advance"
 import attribute from "./attribute"
 import fail from "./fail"
 import { Phase } from "./model"
-import publish from "./publish"
 import transition from "./transition"
 
 import type { State } from "./model"
@@ -41,10 +40,13 @@ export default function (in: Input): Output {
     })
 
     if (closed) {
-        return publish(advance({
-            state,
-            count: xml_self_close.length
-        }))
+        return transition({
+            state: advance({
+                state,
+                count: xml_self_close.length
+            }),
+            phase: Phase.Publish
+        })
     }
 
     if (content) {
