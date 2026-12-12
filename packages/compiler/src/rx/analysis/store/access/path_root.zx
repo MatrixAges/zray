@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
-import { namespace } from "../const"
+import { namespace, state_namespace } from "../const"
 
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -17,19 +17,27 @@ export type Output = bool
 export default function (in: Input): Output {
     const alias = in.nodes[in.target]
 
+    if (isNamespace(in.source, alias, state_namespace)) {
+        return true
+    }
+
     if (alias.kind != ExprKind.Field) {
         return false
     }
 
     const root = in.nodes[alias.first]
 
-    if (root.kind != ExprKind.Identifier) {
+    return isNamespace(in.source, root, namespace) ||
+        isNamespace(in.source, root, state_namespace)
+}
+
+function isNamespace(source: u8[], node: ExprNode, prefix: string): bool {
+    if (node.kind != ExprKind.Identifier) {
         return false
     }
 
-    const name = root.name
-    const length = namespace.length
+    const name = node.name
 
-    return name.end - name.start == length &&
-        bytes.startsWithText(in.source, name.start, namespace)
+    return name.end - name.start == prefix.length &&
+        bytes.startsWithText(source, name.start, prefix)
 }

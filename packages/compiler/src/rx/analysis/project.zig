@@ -94,6 +94,7 @@ const InferencePhase = struct {
         allocator: std.mem.Allocator,
         backing: std.mem.Allocator,
         options: Options,
+        app_states: []const frontend.project.Source = &.{},
         cache: *frontend.project.ParseCache,
         inputs: *Inputs,
         frame: Frame = undefined,
@@ -119,9 +120,12 @@ const InferencePhase = struct {
             const history = self.options.history;
             const previous = if (history) |record| record.previous != null else false;
             const bodies_only = if (history) |record| record.bodies_only else false;
-            const stores = self.options.stores.len;
             const frame_alloc = frame_scratch orelse self.allocator;
             const call_alloc = if (frame_scratch != null and !self.options.retain_entry_calls) frame_alloc else self.allocator;
+
+            try self.normalize();
+
+            const stores = self.options.stores.len + self.app_states.len;
 
             var derivation: Derivation = .{
                 .allocator = self.allocator,
@@ -129,6 +133,7 @@ const InferencePhase = struct {
                 .call_allocator = call_alloc,
                 .backing = self.backing,
                 .options = &self.options,
+                .app_states = self.app_states,
                 .cache = self.cache,
                 .inputs = self.inputs,
                 .frame = &self.frame,
@@ -163,8 +168,6 @@ const InferencePhase = struct {
                 .Reuse => |value| value,
                 else => unreachable,
             };
-
-            try self.normalize();
 
             if (reuse == .Frame) {
                 self.frame = self.options.history.?.previous.?.derived;
@@ -247,7 +250,7 @@ const InferencePhase = struct {
         }
 
         fn normalize(self: *State) Error!void {
-            self.options.sources = switch (try frontend.project.prepareSources(self.allocator, self.options.sources, self.options.project)) {
+            const prepared = switch (try frontend.project.prepareSources(self.allocator, self.options.sources, self.options.project)) {
                 .sources => |items| items,
                 .diagnostic => |issue| {
                     const source = self.options.sources[issue.source_index.?];
@@ -263,6 +266,37 @@ const InferencePhase = struct {
                     return error.InvalidSource;
                 },
             };
+
+            var state_count: usize = 0;
+
+            for (prepared) |item| {
+                if (std.mem.endsWith(u8, item.path, ".state.zx")) state_count += 1;
+            }
+
+            if (state_count == 0) {
+                self.options.sources = prepared;
+                self.app_states = &.{};
+
+                return;
+            }
+
+            const zx_sources = try self.allocator.alloc(frontend.project.Source, prepared.len - state_count);
+            const app_states = try self.allocator.alloc(frontend.project.Source, state_count);
+            var zx_i: usize = 0;
+            var state_i: usize = 0;
+
+            for (prepared) |item| {
+                if (std.mem.endsWith(u8, item.path, ".state.zx")) {
+                    app_states[state_i] = item;
+                    state_i += 1;
+                } else {
+                    zx_sources[zx_i] = item;
+                    zx_i += 1;
+                }
+            }
+
+            self.options.sources = zx_sources;
+            self.app_states = app_states;
         }
         fn compile(self: *State) Error!void {
             const module_compile = @import("module_compile.zig");
@@ -290,6 +324,7 @@ pub const Derivation = struct {
     call_allocator: std.mem.Allocator,
     backing: std.mem.Allocator,
     options: *const Options,
+    app_states: []const frontend.project.Source = &.{},
     cache: *frontend.project.ParseCache,
     inputs: *Inputs,
     frame: *@import("project/history.zig").Frame,
@@ -390,6 +425,7 @@ pub const Derivation = struct {
             .sources = options.sources,
             .modules = self.sources,
             .stores = options.stores,
+            .app_states = self.app_states,
             .project = self.project_options,
             .parse_cache = self.cache,
             .prefetched = &self.prefetched,
@@ -618,7 +654,7 @@ pub const Derivation = struct {
         const registry = @import("store/registry.zig");
         const dependencies = &self.dependencies.?;
         const edges = dependencies.modules.items(.dependencies)[dependencies.sources.rx_end..];
-        const result = try registry.loadSignaturesIn(self.allocator, self.backing, self.options.stores, self.project_options.context, edges, self.indexed.?);
+        const result = try registry.loadSignaturesWithStates(self.allocator, self.backing, self.options.stores, self.app_states, self.project_options.context, edges, self.indexed.?);
 
         if (result == .diagnostic) {
             self.issue.* = result.diagnostic;

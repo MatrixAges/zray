@@ -109,6 +109,7 @@ pub const Scan = struct {
     sources: []const project.Source,
     modules: []const rx.ModuleSource,
     stores: []const rx.ModuleSource,
+    app_states: []const project.Source = &.{},
     cache: ?*project.ParseCache,
     owns_cache: bool,
     parsed: project.ParseCache.Prefetched = .{},
@@ -169,12 +170,39 @@ pub const Scan = struct {
 
         try references.collect(self.collector, module);
     }
+    pub fn collectAppState(self: *Scan, owner: usize, document: project.Source) Error!void {
+        const collector = self.collector;
+        const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
 
+        collector.begin(owner, document.source);
+
+        const scanned = imports_rule.executeCanonical(collector.temporary.allocator(), document.source) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        };
+
+        if (scanned.diagnostic) |issue| {
+            collector.issue = .{
+                .path = collector.modules.items(.path)[owner],
+                .location = rx.sourceLocation(document.source, @intCast(issue.start)),
+                .code = try collector.allocator.dupe(u8, issue.code),
+                .message = try collector.allocator.dupe(u8, issue.message),
+            };
+
+            return error.InvalidGraph;
+        }
+
+        try references.scanZx(collector, document.source, scanned.imports);
+    }
     pub fn collectOwner(self: *Scan, owner: usize) Error![]const u64 {
         switch (self.collector.sources.at(owner)) {
             .zx => try self.collectZX(owner),
             .rx => |row| try self.collectRX(owner, self.modules[row]),
-            .store => |row| try self.collectRX(owner, self.stores[row]),
+            .store => |row| if (row < self.stores.len)
+                try self.collectRX(owner, self.stores[row])
+            else
+                try self.collectAppState(owner, self.app_states[row - self.stores.len]),
         }
 
         return self.publish(owner);

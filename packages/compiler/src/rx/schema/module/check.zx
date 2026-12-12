@@ -1,5 +1,5 @@
 import { alias_attribute, argument_attribute, from_attribute } from "../attribute/const"
-import { arguments_tag, store_tag, type_tag } from "../execution/const"
+import { arguments_tag, state_tag, store_tag, type_tag } from "../execution/const"
 import claim from "../keys/claim"
 import emptyKeys from "../keys/empty"
 import attribute from "../tree/attribute"
@@ -84,6 +84,46 @@ export default function (in: Input): Output {
 
                     state.args = true
                 case store_tag:
+                    state.steps = true
+
+                    if (state.finding.isNull) {
+                        const explicit = attribute({
+                            ...visit,
+                            key: alias_attribute
+                        })
+                        const alias = match {
+                            explicit.isNotNull => explicit,
+                            _ => attribute({
+                                ...visit,
+                                key: from_attribute
+                            })
+                        }
+
+                        if (alias.isNotNull) {
+                            const entry = claim({
+                                seen: state.keys,
+                                key: alias.value,
+                                secondary: true,
+                                row: state.index,
+                                count
+                            })
+
+                            state.keys = entry.seen
+
+                            if (entry.previous.isNotNull) {
+                                state.finding = {
+                                    key: match {
+                                        explicit.isNotNull => alias_attribute,
+                                        _ => from_attribute
+                                    },
+                                    message:
+                                        "Store reference alias is already registered",
+                                    index: state.index
+                                }
+                            }
+                        }
+                    }
+                case state_tag:
                     state.steps = true
 
                     if (state.finding.isNull) {

@@ -236,6 +236,11 @@ pub const StoreSchema = struct {
         as: ?[]const u8 = null,
     }, schema.empty);
 
+    pub const StateReference = label("State", struct {
+        from: []const u8,
+        as: ?[]const u8 = null,
+    }, schema.empty);
+
     pub const Field = rx_schema.attributeSchema(schema.element("Field", struct {
         name: []const u8,
         type: []const u8,

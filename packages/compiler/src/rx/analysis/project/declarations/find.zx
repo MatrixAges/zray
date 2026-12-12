@@ -1,7 +1,10 @@
 import memory from "memory"
 
+import { state_tag } from "@/rx/schema/execution/const"
+
 import readNode from "../prepare/flow/tree"
 import fields from "./fields"
+import { Kind } from "./model"
 
 import type { Hit as Output, Visit } from "./workflow"
 
@@ -18,22 +21,24 @@ export default function (in: Input): Output {
 
     const layout = tree.layout
     const empty: u8[]? = null
+    const accept_state = kind == Kind.Store
 
     const found = loop({
         next: in.next,
-        node: empty
+        node: empty,
+        is_state: false
     }, {
         while: state => state.node.isNull && state.next < names.count,
         next: state => {
-            if (
-                (
-                    memory.readTextColumn(names, state.next, false).orEmpty
-                ) == tag
-            ) {
+            const name = memory.readTextColumn(names, state.next, false).orEmpty
+            const matched_state = accept_state && name == state_tag
+
+            if (name == tag || matched_state) {
                 state.node = readNode([
                     tree,
                     state.next
                 ])
+                state.is_state = matched_state
             }
 
             state.next += 1
@@ -62,7 +67,8 @@ export default function (in: Input): Output {
         declaration: {
             node,
             first: first.isNull ? missing : first,
-            second: attributes.second
+            second: attributes.second,
+            is_state: found.is_state
         }
     }
 }

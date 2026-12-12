@@ -1,6 +1,8 @@
 import { ascii_slash } from "core/ascii/const"
 
 import {
+    app_state_name_suffix,
+    app_state_suffix,
     current_directory,
     parent_directory,
     rx_suffix,
@@ -65,6 +67,40 @@ export default function (in: Input): Output {
             valid: !has_suffix || has_name,
             suffix: has_suffix ? "" : store_suffix,
             attached: !has_suffix
+        }
+    }
+
+    if (in.kind == Kind.StateReference) {
+        const has_full = ends({
+            source: in.path,
+            pattern: app_state_suffix
+        })
+
+        if (has_full) {
+            return {
+                valid: in.path.length - start > app_state_suffix.length,
+                suffix: "",
+                attached: false
+            }
+        }
+
+        const has_stem = ends({
+            source: in.path,
+            pattern: app_state_name_suffix
+        })
+
+        if (has_stem) {
+            return {
+                valid: in.path.length - start > app_state_name_suffix.length,
+                suffix: module_extension,
+                attached: true
+            }
+        }
+
+        return {
+            valid: true,
+            suffix: app_state_suffix,
+            attached: true
         }
     }
 

@@ -709,6 +709,7 @@ pub const Declarations = struct {
         const StoreObject = if (kind == .Store) @import("../store.zig").Object else void;
         const store_names = if (kind == .Store) zx.memory.borrowTextColumn("name", work.definitions) else {};
         const store_objects = if (kind == .Store) zx.memory.borrowSliceColumn(&.{"objects"}, work.definitions) else {};
+        const store_defaults = if (kind == .Store) zx.memory.borrowReadColumn(bool, "default_slice", work.definitions) else {};
         const import_path = &.{ "signature", "exports" };
         const export_names = if (kind == .TypeImport) zx.memory.borrowListPath([]const u8, import_path, &.{"name"}, work.signatures.modules) else {};
         const export_ids = if (kind == .TypeImport) zx.memory.borrowListPath(zx.ir.TypeId, import_path, &.{"type_id"}, work.signatures.modules) else {};
@@ -753,6 +754,7 @@ pub const Declarations = struct {
                 .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
                 .first = work.sources.rx_end,
                 .objects = zx.columns.pointer(@FieldType(StoreColumns, "objects"), &store_objects),
+                .default_slices = zx.columns.pointer(@FieldType(StoreColumns, "default_slices"), &store_defaults),
                 .layout = store_layout,
             } else null,
             .exports = if (kind == .TypeImport) export_columns else null,

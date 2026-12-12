@@ -1,10 +1,13 @@
 import identifier from "@/rx/schema/identifier"
 
+import { reference_separator, state_namespace } from "../const"
 import qualify from "../slot_name"
 
 export type Input = {
     scope: string,
-    object: string
+    object: string,
+    is_state: bool,
+    default_slice: bool
 }
 
 export type Output = string?
@@ -17,8 +20,17 @@ export default function (in: Input): Output {
         return null
     }
 
+    if (in.is_state) {
+        if (in.default_slice) {
+            return `${state_namespace}${reference_separator}${in.scope}`
+        }
+
+        return `${state_namespace}${reference_separator}${in.scope}${reference_separator}${in.object}`
+    }
+
     return qualify({
-        ...in,
+        scope: in.scope,
+        object: in.object,
         identity: false
     })
 }

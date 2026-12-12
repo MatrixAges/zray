@@ -79,9 +79,9 @@ const Construction = struct {
         const sources: model.Sources = .{ .zx_count = opts.sources.len, .rx_end = opts.sources.len + opts.modules.len };
         var storage: model.Modules = .empty;
 
-        try storage.setCapacity(allocator, sources.rx_end + opts.stores.len);
+        try storage.setCapacity(allocator, sources.rx_end + opts.stores.len + opts.app_states.len);
 
-        storage.len = sources.rx_end + opts.stores.len;
+        storage.len = sources.rx_end + opts.stores.len + opts.app_states.len;
         const modules = storage.slice();
         var temporary = Index.empty;
         const paths = opts.registered_paths orelse &temporary;
@@ -115,6 +115,7 @@ const Construction = struct {
             .sources = opts.sources,
             .modules = opts.modules,
             .stores = opts.stores,
+            .app_states = opts.app_states,
             .cache = opts.parse_cache orelse &local_cache,
             .owns_cache = opts.parse_cache == null,
         };
@@ -165,6 +166,7 @@ const Construction = struct {
             const zx_paths = memory.borrowTextColumn("path", opts.sources);
             const rx_paths = memory.borrowTextColumn("path", opts.modules);
             const stores = memory.borrowTextColumn("path", opts.stores);
+            const app_state_paths = memory.borrowTextColumn("path", opts.app_states);
 
             const records = if (opts.selection != null)
                 memory.borrowNestedColumn(rx.ModuleSource, &.{}, opts.modules)
@@ -179,11 +181,18 @@ const Construction = struct {
             const RangesField = @FieldType(Request, "ranges");
             const SelectionOptChild = @typeInfo(@FieldType(Request, "selection")).optional.child;
             const Selection = zx.facade.DerefOne(SelectionOptChild);
-            const paths_val: Paths = .{ .zx = zx.columns.pointer(@FieldType(Paths, "zx"), &zx_paths), .rx = zx.columns.pointer(@FieldType(Paths, "rx"), &rx_paths), .stores = zx.columns.pointer(@FieldType(Paths, "stores"), &stores) };
+
+            const paths_val: Paths = .{
+                .zx = zx.columns.pointer(@FieldType(Paths, "zx"), &zx_paths),
+                .rx = zx.columns.pointer(@FieldType(Paths, "rx"), &rx_paths),
+                .stores = zx.columns.pointer(@FieldType(Paths, "stores"), &stores),
+                .app_states = zx.columns.pointer(@FieldType(Paths, "app_states"), &app_state_paths),
+            };
 
             const ranges_val: zx.facade.DerefOne(RangesField) = .{
                 .zx_count = self.sources.zx_count,
                 .rx_end = self.sources.rx_end,
+                .state_start = self.sources.rx_end + opts.stores.len,
                 .end = self.modules.len,
             };
 
@@ -361,7 +370,11 @@ const Construction = struct {
             return .{ .graph = .{ .modules = self.modules, .sources = self.sources, .order = schedule.order, .batch_ends = schedule.batch_ends, .entry = entry, .additional_roots = additional_roots, .source_dependencies = dependencies } };
         }
         fn rxSource(self: *const Build, row: usize) ?rx.ModuleSource {
-            return switch (self.sources.at(row)) { .zx => null, .rx => |index| self.opts.modules[index], .store => |index| self.opts.stores[index] };
+            return switch (self.sources.at(row)) {
+                .zx => null,
+                .rx => |index| self.opts.modules[index],
+                .store => |index| if (index < self.opts.stores.len) self.opts.stores[index] else null,
+            };
         }
         fn reject(self: *Build, path_name: []const u8, location: rx.ast.Location, message: []const u8) Error {
             self.diagnostic = .{ .path = try self.allocator.dupe(u8, path_name), .location = location, .code = "module", .message = try self.allocator.dupe(u8, message) };
@@ -371,7 +384,13 @@ const Construction = struct {
         fn rejectRegistration(self: *Build, row: usize, normalized: ?[]const u8, message: []const u8) Error {
             const src = self.rxSource(row);
 
-            return self.reject(normalized orelse if (src) |s| s.path else self.opts.sources[row].path, if (src) |s| s.node.location else root_location, message);
+            const fallback = if (src) |s| s.path else switch (self.sources.at(row)) {
+                .zx => |index| self.opts.sources[index].path,
+                .store => |index| self.opts.app_states[index - self.opts.stores.len].path,
+                .rx => unreachable,
+            };
+
+            return self.reject(normalized orelse fallback, if (src) |s| s.node.location else root_location, message);
         }
         fn rejectCycle(self: *Build, row: usize, edge: usize) Error {
             const module = self.modules.get(row);

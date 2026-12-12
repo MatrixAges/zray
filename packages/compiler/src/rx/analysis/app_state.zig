@@ -239,6 +239,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .version = prepared.version,
             .types = complete,
             .objects = objects,
+            .default_slice = slices.len == 1 and slices[0].export_name == null,
         },
         .exports = exports,
         .slices = slices,

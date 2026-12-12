@@ -11,6 +11,7 @@ pub const Options = struct {
     sources: []const project.Source,
     modules: []const rx.ModuleSource,
     stores: []const rx.ModuleSource = &.{},
+    app_states: []const project.Source = &.{},
     project: project.Options,
     parse_cache: ?*project.ParseCache = null,
     /// Optional output for the immediately following signature analysis. Requires a shared cache.

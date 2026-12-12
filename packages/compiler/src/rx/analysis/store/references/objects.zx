@@ -1,3 +1,4 @@
+import readBool from "core/column_view/bool"
 import memory from "memory"
 
 import publish from "./publish"
@@ -8,13 +9,14 @@ import type { Output as Bindings } from "./publish"
 export type Input = {
     stores: Stores,
     owner: u64,
-    scope: string
+    scope: string,
+    is_state: bool
 }
 
 export type Output = Bindings
 
 export default function (in: Input): Output {
-    const { stores, owner, scope } = in
+    const { stores, owner, scope, is_state } = in
 
     const objects = stores.objects
     const row = owner - stores.first
@@ -23,8 +25,15 @@ export default function (in: Input): Output {
     const stride = objects.stride
     const layout = stores.layout
 
+    const default_slice = readBool({
+        column: stores.default_slices,
+        row
+    })
+
     return publish({
         scope,
+        is_state,
+        default_slice,
         objects: {
             count,
             names: {

@@ -110,6 +110,7 @@ pub const flow = struct {
     pub const Default = schema.element("Default", struct {}, children(.Body));
     pub const Else = schema.element("Else", struct {}, children(.Body));
     pub const StoreReference = @import("root.zig").store.StoreReference;
+    pub const StateReference = @import("root.zig").store.StateReference;
     pub const If = schema.element("If", struct { on: []const u8 }, schema.list(IfChild, .{ .min = 1 }));
 
     pub const Switch = schema.element("Switch", struct { on: []const u8 }, schema.list(schema.choice(.{
@@ -121,6 +122,7 @@ pub const flow = struct {
         .type = Type,
         .args = Args,
         .store = StoreReference,
+        .state = StateReference,
         .import = Import,
         .call = Call,
         .task = Task,

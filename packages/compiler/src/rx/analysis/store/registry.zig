@@ -1,6 +1,8 @@
 const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
+const zx = @import("zx");
+const AppState = @import("../app_state.zig");
 const Store = @import("../store.zig");
 const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
@@ -11,21 +13,35 @@ pub const Data = struct { definitions: []Store.Definition, context: frontend.Con
 pub const Value = union(enum) { data: Data, diagnostic: target.Diagnostic };
 
 pub fn loadSignatures(allocator: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
-    return loadSignaturesIn(allocator, allocator, sources, context, edges, signatures);
+    return loadSignaturesWithStates(allocator, allocator, sources, &.{}, context, edges, signatures);
 }
 
 pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
-    if (sources.len == 0) return .{ .data = .{ .definitions = &.{}, .context = context } };
+    return loadSignaturesWithStates(allocator, backing, sources, &.{}, context, edges, signatures);
+}
 
-    var data: Data = .{ .definitions = try allocator.alloc(Store.Definition, sources.len), .context = context };
+pub fn loadSignaturesWithStates(
+    allocator: std.mem.Allocator,
+    backing: std.mem.Allocator,
+    sources: []const rx.ModuleSource,
+    app_states: []const frontend.project.Source,
+    context: frontend.Context,
+    edges: []const []const Graph.Edge,
+    signatures: Signatures,
+) rx.HostError!Value {
+    const total = sources.len + app_states.len;
+
+    if (total == 0) return .{ .data = .{ .definitions = &.{}, .context = context } };
+
+    var data: Data = .{ .definitions = try allocator.alloc(Store.Definition, total), .context = context };
     var values = std.heap.ArenaAllocator.init(backing);
 
     defer values.deinit();
 
     var issue: ?target.Diagnostic = null;
 
-    for (sources, edges, 0..) |source, source_edges, row| {
-        const aliases = Imports.collect(allocator, values.allocator(), source, source_edges, signatures, data.context.types.kinds, &issue) catch |err| switch (err) {
+    for (sources, 0..) |source, row| {
+        const aliases = Imports.collect(allocator, values.allocator(), source, edges[row], signatures, data.context.types.kinds, &issue) catch |err| switch (err) {
             error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
             error.InvalidFlow => return .{ .diagnostic = issue.? },
         };
@@ -46,7 +62,106 @@ pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator
         _ = values.reset(.retain_capacity);
     }
 
+    for (app_states, 0..) |doc, offset| {
+        const row = sources.len + offset;
+
+        const aliases = collectAppStateAliases(values.allocator(), doc, edges[row], signatures, &issue) catch |err| switch (err) {
+            error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
+            error.InvalidFlow => return .{ .diagnostic = issue.? },
+        };
+
+        const result = try AppState.analyzeIn(allocator, backing, .{
+            .owner = doc.path,
+            .source = doc.source,
+            .types = data.context.types,
+            .nominal_types = data.context.nominal_types,
+            .native_modules = data.context.native_modules,
+            .aliases = aliases,
+        });
+
+        if (result == .diagnostic) return .{ .diagnostic = result.diagnostic };
+
+        data.definitions[row] = result.analyzed.definition;
+        data.context.types = result.analyzed.definition.types;
+        _ = values.reset(.retain_capacity);
+    }
+
     return .{ .data = data };
+}
+
+fn findSignatureExports(signatures: Signatures, source_row: usize) ?[]const zx.ir.Export {
+    for (signatures.modules) |mod| {
+        if (mod.source_row == source_row) return mod.signature.exports;
+    }
+
+    return null;
+}
+
+fn collectAppStateAliases(
+    allocator: std.mem.Allocator,
+    doc: frontend.project.Source,
+    source_edges: []const Graph.Edge,
+    signatures: Signatures,
+    issue: *?target.Diagnostic,
+) (rx.HostError || error{InvalidFlow})![]const zx.ir.Export {
+    const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
+
+    const scanned = imports_rule.executeCanonical(allocator, doc.source) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+        else => unreachable,
+    };
+
+    if (scanned.diagnostic) |diag| {
+        issue.* = .{
+            .path = doc.path,
+            .location = rx.sourceLocation(doc.source, @intCast(diag.start)),
+            .code = diag.code,
+            .message = diag.message,
+        };
+
+        return error.InvalidFlow;
+    }
+
+    var aliases: std.ArrayList(zx.ir.Export) = .empty;
+
+    for (scanned.imports) |imp| {
+        if (imp.kind != .TypeOnly and imp.kind != .Enumeration) continue;
+
+        var target_edge: ?Graph.Edge = null;
+
+        for (source_edges) |edge| {
+            if (edge.location.offset == imp.span.start) {
+                target_edge = edge;
+
+                break;
+            }
+        }
+
+        const edge = target_edge orelse continue;
+
+        if (edge.target != .source) continue;
+
+        const exports = findSignatureExports(signatures, edge.target.source) orelse continue;
+
+        for (0..@intCast(imp.count)) |i| {
+            const slot: usize = @intCast(imp.first + i);
+            const src_span = scanned.sources[slot];
+            const dst_span = scanned.names[slot];
+            const src_name = doc.source[@intCast(src_span.start)..@intCast(src_span.end)];
+            const dst_name = doc.source[@intCast(dst_span.start)..@intCast(dst_span.end)];
+
+            for (exports) |exp| {
+                if (std.mem.eql(u8, exp.name, src_name)) {
+                    try aliases.append(allocator, .{ .name = dst_name, .type_id = exp.type_id });
+
+                    break;
+                }
+            }
+        }
+    }
+
+    return aliases.items;
 }
 
 pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, contract: *const Contract, retained: bool) std.mem.Allocator.Error![]Store.Definition {

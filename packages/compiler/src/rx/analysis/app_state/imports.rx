@@ -1,0 +1,32 @@
+<Module>
+    <Type from="imports_model" as="Model" />
+
+    <Args in={u8[]} out={Model.Output} />
+
+    <Call
+        module="@/zx/frontend/parser/prepare"
+        in={{
+            source: $in
+        }}
+    />
+
+    <Call fn="@/zx/frontend/parser/program/imports" />
+
+    <Call
+        fn="@/zx/frontend/diagnostic/present"
+        in={match {
+            $ctx.prepare.lexical.lexed.diagnostic.message.isNotEmpty =>
+                $ctx.prepare.lexical.lexed.diagnostic,
+            _ => $ctx.imports.imports.control.diagnostic
+        }}
+    />
+
+    <Return
+        value={{
+            imports: $ctx.imports.imports.imports,
+            names: $ctx.imports.imports.names,
+            sources: $ctx.imports.imports.sources,
+            diagnostic: $ctx.present
+        }}
+    />
+</Module>

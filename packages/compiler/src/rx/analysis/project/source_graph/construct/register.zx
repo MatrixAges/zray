@@ -1,6 +1,6 @@
 import memory from "memory"
 
-import { store_suffix } from "@/const"
+import { app_state_suffix, store_suffix } from "@/const"
 import { Kind } from "@/rx/path_kind/model"
 import normalize from "@/rx/path_segments/normalize"
 
@@ -28,9 +28,18 @@ export default function (in: Input): Output {
         next: index => {
             const row = index.keys.length
             const is_store = row >= ranges.rx_end
+            const is_app_state = row >= ranges.state_start
             const path = match {
                 row < ranges.zx_count =>
                     (memory.readTextColumn(paths.zx, row, false).orEmpty),
+                is_app_state =>
+                    (
+                        memory.readTextColumn(
+                            paths.app_states,
+                            row - ranges.state_start,
+                            false
+                        ).orEmpty
+                    ),
                 is_store =>
                     (
                         memory.readTextColumn(
@@ -50,11 +59,17 @@ export default function (in: Input): Output {
             }
 
             if (row >= ranges.zx_count) {
+                const suffix = match {
+                    is_app_state => app_state_suffix,
+                    is_store => store_suffix,
+                    _ => ""
+                }
+
                 const plan = normalize({
                     directory: [],
                     path: path.bytes,
                     kind: is_store ? Kind.SpecialFile : Kind.ModuleFile,
-                    suffix: is_store ? store_suffix : ""
+                    suffix
                 })
 
                 if (!plan.valid) {

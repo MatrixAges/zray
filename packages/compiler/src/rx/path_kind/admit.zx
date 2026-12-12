@@ -2,6 +2,7 @@ import { ascii_slash } from "core/ascii/const"
 
 import {
     app_name,
+    app_state_name_suffix,
     current_directory,
     gateway_name_suffix,
     parent_directory,
@@ -81,24 +82,40 @@ export default function (in: Input): Output {
 
     switch (in.kind) {
         case Kind.ModuleReference:
-            return !equal({
+            const is_app = equal({
                 source: in.path,
                 start,
                 pattern: app_name
-            }) &&
-                !ends({
-                    source: in.path,
-                    pattern: gateway_name_suffix
-                }) &&
-                !ends({
-                    source: in.path,
-                    pattern: store_name_suffix
-                })
+            })
+
+            const is_gateway = ends({
+                source: in.path,
+                pattern: gateway_name_suffix
+            })
+
+            const is_store = ends({
+                source: in.path,
+                pattern: store_name_suffix
+            })
+
+            const is_app_state = ends({
+                source: in.path,
+                pattern: app_state_name_suffix
+            })
+
+            return (
+                - !is_app
+                - and !is_gateway
+                - and !is_store
+                - and !is_app_state
+            )
         case Kind.StoreReference:
             return !rx || ends({
                 source: in.path,
                 pattern: store_suffix
             })
+        case Kind.StateReference:
+            return !rx
         case Kind.FunctionReference:
             return !rx
         default:
