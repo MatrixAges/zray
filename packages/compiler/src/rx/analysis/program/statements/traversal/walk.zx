@@ -2,7 +2,7 @@ import integers from "std:integer"
 
 import { cases_lane, lane_count } from "../../control/const"
 import { Kind } from "../../control/model"
-import { Action, Region } from "./model"
+import { Action, Region, StepNext } from "./model"
 import record from "./record"
 import step from "./step"
 
@@ -10,58 +10,141 @@ import type {
     Config as Input,
     Event,
     Frame,
-    Input as StepInput,
+    FrameLocal,
     Output as StepOutput
 } from "./model"
 
 export type Output = Event[]
 
 export default function (in: Input): Output {
-    const parents: Frame[] = []
-    const events: Event[] = []
-    const shape = in.shape
-    const layout = in.layout
-    const borrow_root = in.borrow_root
+    const empty_events: Event[] = []
+    const root = in.shape.units.firsts.length - 1
+    const first: u64 = in.shape.units.firsts[root]
 
-    return loop({
-        frame: initial(in),
-        parents,
-        events,
+    const root_node: Frame = {
+        region: Region.Root,
+        block: integers.narrow(root),
+        position: first,
+        end: first + in.shape.units.counts[root],
+        step: 0,
+        target: 0,
+        cases: in.layout[root * lane_count + cases_lane]
+    }
+
+    const root_context: u64 = 0
+
+    const root_local: FrameLocal = {
+        position: 0,
+        cases: 0,
+        started: false
+    }
+
+    const res: { state: Event[], value: u64 } = walk({
+        state: empty_events,
+        node: root_node,
+        context: root_context,
+        local: root_local
+    }, {
+        step: frame => {
+            const { state, local, next } = stepFrame({
+                events: frame.state,
+                node: frame.node,
+                local: frame.local,
+                child_ret: frame.values.last.orZero,
+                cfg: in
+            })
+
+            return match next {
+                StepNext.Visit(child) => {
+                    state,
+                    local,
+                    next: Walk.Visit({
+                        node: child,
+                        context: frame.context + 1
+                    })
+                },
+                StepNext.Done(done) => {
+                    state,
+                    local,
+                    next: Walk.Done(done)
+                }
+            }
+        }
+    })
+
+    return res.state
+}
+
+function stepFrame(req: {
+    events: Event[],
+    node: Frame,
+    local: FrameLocal,
+    child_ret: u64,
+    cfg: Input
+}): {
+    state: Event[],
+    local: FrameLocal,
+    next: StepNext
+} {
+    const { shape, layout, borrow_root } = req.cfg
+
+    const node = req.node
+    const start_pos = req.local.started ? req.local.position : node.position
+
+    const start_cases: u32 = match {
+        !req.local.started => node.cases,
+        req.child_ret.isNotZero => integers.narrow(req.child_ret - 1),
+        _ => req.local.cases
+    }
+
+    const no_child: Frame? = null
+    const zero_ret: u64 = 0
+
+    const finished = loop({
+        events: req.events,
+        position: start_pos,
+        cases: start_cases,
+        child: no_child,
+        done_ret: zero_ret,
         done: false
     }, {
-        while: state => !state.done,
-        next: state => {
-            const frame = state.frame
-            const request = {
-                shape,
-                region: frame.region,
-                position: frame.position,
-                end: frame.end,
-                scope_step: frame.step,
-                case_first: frame.cases,
-                borrow_root
-            }
+        while: cur => !cur.done && cur.child.isNull,
+        next: cur => {
+            const position = callEnd(node, shape.steps.kinds, cur.position)
 
-            const position = callEnd(request)
-
-            if (frame.position < position) {
-                state.events = state.events.push({
+            if (cur.position < position) {
+                cur.events = cur.events.push({
                     action: Action.Calls,
-                    block: frame.block,
-                    first: integers.narrow(frame.position),
-                    count: integers.narrow(position - frame.position),
+                    block: node.block,
+                    first: integers.narrow(cur.position),
+                    count: integers.narrow(position - cur.position),
                     exhaustive: false
                 }).value
             }
 
             const event = step({
-                ...request,
-                position
+                shape,
+                region: node.region,
+                position,
+                end: node.end,
+                scope_step: node.step,
+                case_first: cur.cases,
+                borrow_root
             })
 
             if (event.action == Action.Done) {
-                state.done = true
+                cur.done = true
             } else {
+                const cur_frame: Frame = { ...node, cases: cur.cases }
+
+                cur.events = cur.events.push(record({
+                    units: shape.units,
+                    layout,
+                    frame: cur_frame,
+                    event,
+                    position
+                })).value
+
                 const opening = match event.action {
                     Action.OpenTask => true,
                     Action.OpenSelection => true,
@@ -69,77 +152,53 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                const depth = state.parents.length
-
-                state.events = state.events.push(record({
-                    units: shape.units,
-                    layout,
-                    frame,
-                    event,
-                    position
-                })).value
-
                 if (opening) {
-                    state.parents = state.parents.push({
-                        ...frame,
-                        position: event.next
-                    }).value
-                    state.frame = enter({
-                        parent: frame,
+                    cur.position = event.next
+                    cur.child = enter({
+                        parent: cur_frame,
                         event,
                         position,
                         layout
                     })
-                } else if (position == frame.end) {
-                    const parent = state.parents[depth - 1]
+                } else if (position == node.end) {
+                    cur.done = true
 
-                    const cases = match frame.region {
-                        Region.Case => parent.cases,
-                        Region.Selection => frame.cases + (event.count.orZero),
-                        _ => frame.cases
-                    }
-
-                    state.parents = state.parents.pop().value
-                    state.frame = {
-                        ...parent,
-                        cases
+                    if (node.region != Region.Case) {
+                        const sel = node.region == Region.Selection
+                        const count = event.count.orZero
+                        const next_cases: u64 = cur.cases + (sel ? count : 0)
+                        cur.done_ret = next_cases + 1
                     }
                 } else {
-                    state.frame = {
-                        ...frame,
-                        position: event.next
-                    }
+                    cur.position = event.next
                 }
             }
-        },
-        return: state => state.events
+        }
     })
-}
 
-function initial(cfg: Input): Frame {
-    const root = cfg.shape.units.firsts.length - 1
-    const first: u64 = cfg.shape.units.firsts[root]
+    const { events, position, cases, child, done_ret } = finished
 
     return {
-        region: Region.Root,
-        block: integers.narrow(root),
-        position: first,
-        end: first + cfg.shape.units.counts[root],
-        step: 0,
-        target: 0,
-        cases: cfg.layout[root * lane_count + cases_lane]
+        state: events,
+        local: {
+            position,
+            cases,
+            started: true
+        },
+        next: match {
+            child.isNotNull => StepNext.Visit(child),
+            _ => StepNext.Done(done_ret)
+        }
     }
 }
 
-function callEnd(req: StepInput): u64 {
-    if (req.region == Region.Selection) {
-        return req.position
+function callEnd(node: Frame, kinds: Kind[], pos: u64): u64 {
+    if (node.region == Region.Selection) {
+        return pos
     }
 
-    const kinds = req.shape.steps.kinds
-
-    return loop(req.position, {
-        while: row => row < req.end && kinds[row] == Kind.Call,
+    return loop(pos, {
+        while: row => row < node.end && kinds[row] == Kind.Call,
         next: row => {
             row += 1
         },
@@ -153,8 +212,7 @@ function enter(req: {
     position: u64,
     layout: u32[]
 }): Frame {
-    const event = req.event
-    const parent = req.parent
+    const { event, parent } = req
 
     const region = match event.action {
         Action.OpenTask => Region.Task,
@@ -170,7 +228,7 @@ function enter(req: {
         region,
         block,
         position,
-        end: position + (event.count.orZero),
+        end: position + event.count.orZero,
         step: req.position,
         target: event.target.orZero,
         cases: match region {
