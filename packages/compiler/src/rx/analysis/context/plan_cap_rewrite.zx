@@ -1,0 +1,187 @@
+import stepCapCall from "./cap_step_call"
+
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+import type {
+    ActiveProvider,
+    CallRewrite,
+    CapFrame,
+    CapScanState,
+    CloneSpec,
+    Input as PlanInput,
+    Output as PlanOutput,
+    PushCapCasesArgs
+} from "./cap_rewrite_model"
+import type { Unit } from "./scan_flow_model"
+
+export type Input = PlanInput
+
+export type Output = PlanOutput
+
+export type CapStepTarget = {
+    kind: Kind,
+    item: u32
+}
+
+export default function (in: Input): Output {
+    const init_frames: CapFrame[] = [
+        {
+            next_idx: in.root.first,
+            end_idx: in.root.first + in.root.count,
+            saved_providers: 0
+        }
+    ]
+
+    const empty_active: ActiveProvider[] = []
+    const empty_clones: CloneSpec[] = []
+    const empty_rewrites: CallRewrite[] = []
+    const empty_u: u32[] = []
+    const empty_s: string[] = []
+
+    const init_state: CapScanState = {
+        ok: true,
+        error_call_idx: 0,
+        error_code: "",
+        error_message: "",
+        frames: init_frames,
+        active: empty_active,
+        clones: empty_clones,
+        rewrites: empty_rewrites,
+        memo_fn: empty_u,
+        memo_sig: empty_s,
+        memo_res: empty_u
+    }
+
+    return loop(init_state, {
+        while: st => st.ok && st.frames.isNotEmpty,
+        next: st => {
+            const [rest_frames, top] = st.frames.pop()
+
+            st.frames = rest_frames
+
+            if (top.isNotNull) {
+                if (top.next_idx >= top.end_idx) {
+                    st.active = truncateProviders(st.active, top.saved_providers)
+                } else {
+                    const idx = top.next_idx
+                    const kind = in.kinds[idx]
+                    const item = in.items[idx]
+
+                    st.frames = st.frames.push({
+                        next_idx: idx + 1,
+                        end_idx: top.end_idx,
+                        saved_providers: top.saved_providers
+                    }).value
+
+                    st = stepCapItem(in, st, {
+                        kind,
+                        item
+                    })
+                }
+            }
+        },
+        return: st => ({
+            ok: st.ok,
+            error_call_idx: st.error_call_idx,
+            error_code: st.error_code,
+            error_message: st.error_message,
+            clones: st.clones,
+            rewrites: st.rewrites
+        })
+    })
+}
+
+function stepCapItem(
+    src: Input,
+    st: CapScanState,
+    target: CapStepTarget
+): CapScanState {
+    return match target.kind {
+        Kind.Call => stepCapCall({
+            src,
+            st,
+            item: target.item
+        }),
+        Kind.Task => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.task_bodies[target.item],
+                st.active.length
+            )
+        },
+        Kind.ParallelTask => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.task_bodies[target.item],
+                st.active.length
+            )
+        },
+        Kind.Parallel => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.group_bodies[target.item],
+                st.active.length
+            )
+        },
+        Kind.Selection => {
+            ...st,
+            frames: pushSelectionCases({
+                frames: st.frames,
+                start: src.selection_case_starts[target.item],
+                count: src.selection_case_counts[target.item],
+                case_bodies: src.case_bodies,
+                saved_providers: st.active.length
+            })
+        },
+        _ => st
+    }
+}
+
+function truncateProviders(
+    items: ActiveProvider[],
+    target_len: u64
+): ActiveProvider[] {
+    return loop({
+        arr: items
+    }, {
+        while: c => c.arr.length > target_len,
+        next: c => {
+            c.arr = c.arr.pop().value
+        },
+        return: c => c.arr
+    })
+}
+
+function pushUnitFrame(
+    frames: CapFrame[],
+    body: Unit,
+    saved_providers: u64
+): CapFrame[] {
+    return frames.push({
+        next_idx: body.first,
+        end_idx: body.first + body.count,
+        saved_providers
+    }).value
+}
+
+function pushSelectionCases(args: PushCapCasesArgs): CapFrame[] {
+    return loop({
+        frames: args.frames,
+        rem: args.count
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const idx = args.start + c.rem - 1
+
+            c.frames = pushUnitFrame(
+                c.frames,
+                args.case_bodies[idx],
+                args.saved_providers
+            )
+            c.rem -= 1
+        },
+        return: c => c.frames
+    })
+}

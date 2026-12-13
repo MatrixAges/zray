@@ -1,0 +1,83 @@
+export type DfsFrame = {
+    fn_id: u32,
+    pos: u32
+}
+
+export type Input = {
+    root_fn_id: u32,
+    fn_externals: u32?[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const root_idx: u64 = in.root_fn_id
+
+    if (root_idx >= in.fn_externals.length) {
+        return []
+    }
+
+    if (in.fn_externals[root_idx].isNotNull) {
+        return []
+    }
+
+    const init_stack: DfsFrame[] = [
+        {
+            fn_id: in.root_fn_id,
+            pos: 0
+        }
+    ]
+
+    const init_seen: u32[] = [in.root_fn_id]
+    const empty_post: u32[] = []
+
+    return loop({
+        stack: init_stack,
+        seen: init_seen,
+        post: empty_post
+    }, {
+        while: st => st.stack.isNotEmpty,
+        next: st => {
+            const [rest, top] = st.stack.pop()
+
+            st.stack = rest
+
+            if (top.isNotNull) {
+                const fn_idx: u64 = top.fn_id
+                const count = in.fn_callee_counts[fn_idx]
+
+                if (top.pos >= count) {
+                    st.post = st.post.push(top.fn_id).value
+                } else {
+                    const start = in.fn_callee_starts[fn_idx]
+                    const child = in.fn_callee_ids[start + top.pos]
+
+                    st.stack = st.stack.push({
+                        fn_id: top.fn_id,
+                        pos: top.pos + 1
+                    }).value
+
+                    const child_idx: u64 = child
+                    const can_visit =
+                        child != top.fn_id && child_idx < in.fn_externals.length
+
+                    if (can_visit && in.fn_externals[child_idx].isNull) {
+                        const already = st.seen.some(item => item == child)
+
+                        if (!already) {
+                            st.seen = st.seen.push(child).value
+                            st.stack = st.stack.push({
+                                fn_id: child,
+                                pos: 0
+                            }).value
+                        }
+                    }
+                }
+            }
+        },
+        return: st => st.post
+    })
+}

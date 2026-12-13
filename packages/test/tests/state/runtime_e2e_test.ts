@@ -2121,3 +2121,216 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2d-2 runtime E2E: Provider capability injects mock Clock across direct call, multi-level forwarding, If shadowing, custom hook, capability field, Parallel, and useContext', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zx-s2d2-runtime-'))
+
+    try {
+        const project = join(directory, 'project')
+        const execution = join(directory, 'execution')
+        const application = join(directory, 'app')
+
+        mkdirSync(execution, { recursive: true })
+        writeProjectFiles(project, {
+            'theme.state.zx': `import { createContext } from "std:state"
+
+export default createContext<u64>(10)
+`,
+            'test/mono_a.zx': `export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return 1000
+}
+`,
+            'test/mono_b.zx': `export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return 5000
+}
+`,
+            'test/unix_a.zx': `export type Input = void
+
+export type Output = i64
+
+export default function (in: Input): Output {
+    return 9000
+}
+`,
+            'test/sleep_noop.zx': `export type Input = u64
+
+export type Output = void
+
+export default function (in: Input): Output {
+    if (in > 0) {
+        return
+    }
+}
+`,
+            'test/fixed_clock_a.zx': `export { default as monotonicNs } from "./mono_a"
+export { default as sleepMs } from "./sleep_noop"
+export { default as nowUnixNs } from "./unix_a"
+`,
+            'test/fixed_clock_b.zx': `export { default as monotonicNs } from "./mono_b"
+export { default as sleepMs } from "./sleep_noop"
+export { default as nowUnixNs } from "./unix_a"
+`,
+            'use_now.zx': `import { useClock } from "std:time"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const c = useClock()
+
+    return c.monotonicNs()
+}
+`,
+            'read_field.zx': `import type { Clock } from "std:time"
+
+export type Input = {
+    clock: Clock,
+    bias: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.clock.monotonicNs() + in.bias
+}
+`,
+            'read_time.zx': `import { useContext } from "std:state"
+import { useClock } from "std:time"
+
+import readField from "./read_field"
+import theme from "./theme.state"
+import useNow from "./use_now"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const c = useClock()
+    const bias = useContext(theme)
+    const a = useNow()
+    const b = readField({ clock: c, bias: bias + in })
+
+    return a + b
+}
+`,
+            'pure_math.zx': `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in * 2 + 1
+}
+`,
+            'direct.rx': `<Module>
+    <Call fn="read_time" in={$in} />
+    <Return value={$ctx.read_time} />
+</Module>
+`,
+            'checkout.rx': `<Module>
+    <Call fn="read_time" in={$in} />
+    <Call fn="pure_math" in={$ctx.read_time} />
+    <Return value={$ctx.pure_math} />
+</Module>
+`,
+            'branch.rx': `<Module>
+    <If on={$in}>
+        <Provider capability="clock" with="test/fixed_clock_b" />
+        <Call fn="read_time" in={3} />
+        <Return value={$ctx.read_time} />
+        <Else>
+            <Call fn="read_time" in={3} />
+            <Return value={$ctx.read_time} />
+        </Else>
+    </If>
+</Module>
+`,
+            'main.rx': `<Module>
+    <Provider context="theme" value={100} />
+    <Provider capability="clock" with="test/fixed_clock_a" />
+    <Call module="direct.rx" in={1} />
+    <Call module="checkout.rx" in={2} />
+    <Call module="branch.rx" in={$in.override_inner} />
+    <Parallel>
+        <Task name="p_cap">
+            <Call fn="read_time" in={4} />
+            <Return value={$ctx.read_time} />
+        </Task>
+        <Task name="p_pure">
+            <Call fn="pure_math" in={5} />
+            <Return value={$ctx.pure_math} />
+        </Task>
+    </Parallel>
+    <Call fn="read_time" in={6} />
+    <Return value={{
+        direct: $ctx.direct,
+        forwarded: $ctx.checkout,
+        branched: $ctx.branch,
+        par_cap: $ctx.task.p_cap,
+        par_pure: $ctx.task.p_pure,
+        restored: $ctx.read_time
+    }} />
+</Module>
+`
+        })
+
+        runCommand(
+            compiler,
+            ['build', 'main.rx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            project
+        )
+
+        const result = spawnSync(application, [JSON.stringify({ override_inner: true })], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 180_000
+        })
+
+        assert.ifError(result.error)
+        assert.equal(result.signal, null, result.stderr)
+        assert.equal(result.status, 0, result.stderr)
+
+        const parsed = JSON.parse(result.stdout) as {
+            direct: number
+            forwarded: number
+            branched: number
+            par_cap: number
+            par_pure: number
+            restored: number
+        }
+
+        // read_time(x) under clock_a + theme=100: 1000 + (1000 + 100 + x) = 2100 + x
+        // read_time(3) under clock_b + theme=100: 5000 + (5000 + 100 + 3) = 10103
+        assert.equal(parsed.direct, 2101)
+        assert.equal(parsed.forwarded, 2102 * 2 + 1)
+        assert.equal(parsed.branched, 10103)
+        assert.equal(parsed.par_cap, 2104)
+        assert.equal(parsed.par_pure, 11)
+        assert.equal(parsed.restored, 2106)
+
+        const elseResult = spawnSync(application, [JSON.stringify({ override_inner: false })], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 180_000
+        })
+
+        assert.ifError(elseResult.error)
+        assert.equal(elseResult.signal, null, elseResult.stderr)
+        assert.equal(elseResult.status, 0, elseResult.stderr)
+
+        const elseParsed = JSON.parse(elseResult.stdout) as { branched: number }
+
+        assert.equal(elseParsed.branched, 2103)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

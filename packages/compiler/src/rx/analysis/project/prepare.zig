@@ -18,10 +18,12 @@ pub const TxOp = enum { none, begin, commit };
 pub const DispatchTarget = struct {
     reducer: ?*const @import("../app_state.zig").SliceReducer = null,
     slice_identity: []const u8 = "",
-    slice_type: zx.ir.TypeId = @enumFromInt(0),
+    slice_type: zx.ir.TypeId = @fromBackingInt(@intCast(0)),
     tx_op: TxOp = .none,
     provider_context: ?[]const u8 = null,
     provider_type: ?zx.ir.TypeId = null,
+    provider_capability: ?[]const u8 = null,
+    provider_with_source: ?usize = null,
 };
 
 pub const Call = struct {
@@ -457,7 +459,11 @@ const InvocationPreparation = struct {
         const edge = &loader.references.edges[@intCast(opened.edge.?)];
 
         state.admission = .{
-            .target = switch (edge.target) { .source => .Source, .compiled => .Compiled, .native => .Native },
+            .target = switch (edge.target) {
+                .source => .Source,
+                .compiled => .Compiled,
+                .native => .Native,
+            },
             .owner = if (edge.target == .source) edge.target.source else 0,
             .reference = if (state.attributes.function) |attribute| attribute.value else "",
             .named = edge.named,
@@ -548,7 +554,7 @@ const InvocationPreparation = struct {
             if (prev.call) |row| {
                 const prior = loader.calls.get(row);
 
-                if (prior.dispatch == null or prior.dispatch.?.provider_context == null) {
+                if (prior.dispatch == null or (prior.dispatch.?.provider_context == null and prior.dispatch.?.provider_capability == null)) {
                     prev_attr = std.mem.asBytes(prior.name_source);
                     prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
                 }
@@ -597,7 +603,7 @@ const InvocationPreparation = struct {
             const id: []const u8, const st: zx.ir.TypeId = if (loader.stores.paths.len > 0) .{ loader.stores.paths[0], @fromBackingInt(loader.stores.types[0]) } else blk: {
                 for (loader.definitions) |*def| if (def.slices.len > 0) break :blk .{ def.slices[0].identity, def.slices[0].state_type };
 
-                break :blk .{ "", @enumFromInt(0) };
+                break :blk .{ "", @fromBackingInt(@intCast(0)) };
             };
 
             try loader.calls.append(loader.allocator, .{ .node = raw_node, .input = null, .name_source = name_attr, .target_kind = .Dispatch, .target = index, .callee = .{ .signature = .{ .input_type = frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } }, .dispatch = .{ .slice_identity = id, .slice_type = st, .tx_op = if (std.mem.eql(u8, tx_attr.value, "begin")) .begin else .commit } });
@@ -727,8 +733,17 @@ const InvocationPreparation = struct {
         return false;
     }
     fn prepareProvider(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
-        const ctx_attr = rx.findAttribute(raw_node, "context") orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a context attribute");
-        const val_attr = rx.findAttribute(raw_node, "value") orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a value attribute");
+        const ctx_attr, const val_attr = .{ rx.findAttribute(raw_node, "context"), rx.findAttribute(raw_node, "value") };
+        const cap_attr, const with_attr = .{ rx.findAttribute(raw_node, "capability"), rx.findAttribute(raw_node, "with") };
+
+        if ((ctx_attr != null or val_attr != null) and (cap_attr != null or with_attr != null)) {
+            return loader.fail(raw_node.location, "contract", "Provider cannot mix context/value and capability/with attributes");
+        }
+
+        if (cap_attr != null or with_attr != null) return prepareCapabilityProvider(loader, raw_node, cap_attr, with_attr);
+
+        const ctx_ref = ctx_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a context or capability attribute");
+        const val_ref = val_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a value attribute");
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxResolveProvider", "rx_resolve_provider");
         const DefInfo = std.meta.Elem(@FieldType(rule.ValueInput, "defs"));
         const CtxInfo = std.meta.Elem(@FieldType(rule.ValueInput, "contexts"));
@@ -777,9 +792,9 @@ const InvocationPreparation = struct {
 
         const res = rule.executeCanonical(a, .{
             .owner = loader.owner,
-            .context_ref = ctx_attr.value,
-            .value_is_string = val_attr.kind == .string,
-            .value_text = val_attr.value,
+            .context_ref = ctx_ref.value,
+            .value_is_string = val_ref.kind == .string,
+            .value_text = val_ref.value,
             .defs = defs,
             .contexts = contexts.items,
             .state_decls = state_decls.items,
@@ -790,7 +805,7 @@ const InvocationPreparation = struct {
         };
 
         if (!res.ok) {
-            return loader.fail(ctx_attr.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
+            return loader.fail(ctx_ref.value_location, try loader.allocator.dupe(u8, res.error_code), try loader.allocator.dupe(u8, res.error_message));
         }
 
         const ctx_identity = try loader.allocator.dupe(u8, res.identity);
@@ -802,19 +817,19 @@ const InvocationPreparation = struct {
             .name = "in",
             .value = expr_text,
             .kind = .expression,
-            .location = val_attr.value_location,
-            .value_location = val_attr.value_location,
+            .location = val_ref.value_location,
+            .value_location = val_ref.value_location,
         };
 
         const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
 
         if (parsed.diagnostic()) |issue| {
-            return loader.fail(val_attr.value_location, @tagName(issue.code), issue.message);
+            return loader.fail(val_ref.value_location, @tagName(issue.code), issue.message);
         }
 
         var getters: []const Store.Binding = &.{};
 
-        if (val_attr.kind == .expression and loader.stores.names.len != 0 and std.mem.indexOfScalar(u8, val_attr.value, '$') != null) {
+        if (val_ref.kind == .expression and loader.stores.names.len != 0 and std.mem.indexOfScalar(u8, val_ref.value, '$') != null) {
             var names_buf: [2][]const u8 = undefined;
             var types_buf: [2]u32 = undefined;
 
@@ -854,8 +869,8 @@ const InvocationPreparation = struct {
             .name = "fn",
             .value = try std.fmt.allocPrint(loader.allocator, "__provider_{d}", .{index}),
             .kind = .string,
-            .location = ctx_attr.location,
-            .value_location = ctx_attr.value_location,
+            .location = ctx_ref.location,
+            .value_location = ctx_ref.value_location,
         };
 
         try loader.calls.append(loader.allocator, .{
@@ -870,6 +885,39 @@ const InvocationPreparation = struct {
         });
 
         try loader.recordArgument(index, parsed);
+
+        return false;
+    }
+    fn prepareCapabilityProvider(loader: *Loader, raw_node: rx.ast.Node, cap_attr: ?*const rx.ast.Attribute, with_attr: ?*const rx.ast.Attribute) Loader.Error!bool {
+        const cap = cap_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a capability attribute");
+        const with_ref = with_attr orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a with attribute");
+
+        const matched_edge = for (loader.references.edges) |edge| {
+            if (edge.reference != .dependency) continue;
+
+            const off = edge.location.offset;
+
+            if (off == with_ref.location.offset or off == with_ref.value_location.offset or off == raw_node.location.offset) break edge;
+        } else return loader.fail(with_ref.value_location, "capability", "Provider 'with' module reference was not resolved");
+
+        if (matched_edge.target != .source or matched_edge.target.source >= loader.signatures.graph.sources.zx_count) {
+            return loader.fail(with_ref.value_location, "capability", "Provider 'with' must resolve to a ZX module");
+        }
+
+        const index = loader.calls.len;
+        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+        name_attr.* = .{ .name = "fn", .value = try std.fmt.allocPrint(loader.allocator, "__provider_{d}", .{index}), .kind = .string, .location = cap.location, .value_location = cap.value_location };
+
+        try loader.calls.append(loader.allocator, .{
+            .node = raw_node,
+            .getters = &.{},
+            .input = null,
+            .name_source = name_attr,
+            .target_kind = .Dispatch,
+            .target = index,
+            .callee = .{ .signature = .{ .input_type = frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } },
+            .dispatch = .{ .provider_capability = try loader.allocator.dupe(u8, cap.value), .provider_with_source = matched_edge.target.source, .provider_type = frontend.types.scalarId(.void) },
+        });
 
         return false;
     }

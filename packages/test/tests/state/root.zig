@@ -9,4 +9,5 @@ comptime {
     _ = @import("effect_rows_test.zig");
     _ = @import("custom_hooks_and_std_caps_test.zig");
     _ = @import("context_provider_test.zig");
+    _ = @import("capability_provider_test.zig");
 }

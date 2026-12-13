@@ -191,6 +191,45 @@ pub fn reject(self: *Self, location: rx.ast.Location, code: []const u8, message:
     return error.InvalidSourceGraph;
 }
 
+pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old: []const u32, remap_new: []const u32) rx.HostError!void {
+    const orig = self.functions.at(orig_id);
+    const orig_ctrl, const extra = .{ orig.body.control.*, try self.allocator.dupe(u32, orig.expressions.extra) };
+
+    for (orig.expressions.kinds, orig.expressions.lhs, orig.expressions.rhs) |k, l, r| {
+        const len: usize = switch (k) {
+            .Call => 1,
+            .Parallel => r,
+            else => 0,
+        };
+
+        for (0..len) |j| for (remap_old, remap_new) |o, n| if (extra[l + j] == o) {
+            extra[l + j] = n;
+
+            break;
+        };
+    }
+
+    var exprs = orig.expressions;
+
+    exprs.extra = extra;
+
+    try self.functions.append(self.allocator, .{
+        .stores = orig.stores,
+        .store_mode = orig.store_mode,
+        .output_ownership = orig.output_ownership,
+        .contracts = orig.contracts,
+        .file_name = try std.fmt.allocPrint(self.allocator, "{s}::__cap_{d}", .{ orig.file_name, new_id }),
+        .input_type = orig.input_type,
+        .output_type = orig.output_type,
+        .symbols = orig.symbols,
+        .expressions = exprs,
+        .body = .{ .control = &orig_ctrl, .root = orig.body.root },
+    });
+
+    if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.allocator, new_id, ctxs);
+    if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.allocator, new_id, meta);
+}
+
 pub fn openEntry(state: *Self, output: *Module.Contract) Entry {
     const index = state.graph.entry;
     state.owner = index;

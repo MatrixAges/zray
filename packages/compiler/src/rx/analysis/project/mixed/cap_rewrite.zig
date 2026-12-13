@@ -1,0 +1,49 @@
+const std = @import("std");
+const zx = @import("zx");
+const State = @import("state.zig");
+const Prepare = @import("../prepare.zig");
+const Ahead = @import("ahead.zig");
+
+pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module, ids: []zx.ir.FunctionId) State.Error!void {
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPlanCapRewrite", "rx_plan_cap_rewrite");
+    const Decl = std.meta.Elem(@FieldType(rule.ValueInput, "provider_decls"));
+    const Unit = std.meta.Elem(@FieldType(rule.ValueInput, "task_bodies"));
+    const Member = std.meta.Elem(@FieldType(Decl, "members"));
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const a = arena.allocator();
+    const cap_in = try Ahead.Preparation.buildCapDecls(state, a, module, Decl, Member);
+    const edges = try Ahead.Preparation.collectCallEdges(state, a);
+    const views = try Ahead.Preparation.packPlanViews(a, module.plan, Unit);
+
+    const res = rule.executeCanonical(a, .{
+        .root = .{ .first = module.plan.root.first, .count = module.plan.root.count },
+        .kinds = module.plan.kinds,
+        .items = module.plan.items,
+        .task_bodies = views.tasks,
+        .group_bodies = views.groups,
+        .selection_case_starts = views.sel_starts,
+        .selection_case_counts = views.sel_counts,
+        .case_bodies = views.cases,
+        .call_fn_ids = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(ids)),
+        .call_rewritable = cap_in.rewritable,
+        .provider_decls = cap_in.decls,
+        .fn_inputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.input_types.items)),
+        .fn_outputs = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(state.functions.output_types.items)),
+        .fn_externals = state.functions.externals.items,
+        .ext_exports = state.functions.external.exports.items,
+        .fn_callee_starts = edges.starts,
+        .fn_callee_counts = edges.counts,
+        .fn_callee_ids = edges.ids,
+    }) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
+        else => unreachable,
+    };
+
+    if (!res.ok) return state.reject(module.calls.items(.node)[res.error_call_idx].location, try state.allocator.dupe(u8, res.error_code), res.error_message);
+    for (res.clones) |cl| try state.cloneFunctionWithRemap(cl.orig_fn_id, cl.new_fn_id, cl.remap_old, cl.remap_new);
+    for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
+}

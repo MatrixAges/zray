@@ -629,7 +629,7 @@ pub const Callees = struct {
     const Functions = zx.facade.DerefOne(FunctionsField);
     const Loading = @import("../prepare.zig");
 
-    pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const zx.ir.FunctionId {
+    pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]zx.ir.FunctionId {
         const calls = module.calls;
 
         if (calls.len == 0) return &.{};

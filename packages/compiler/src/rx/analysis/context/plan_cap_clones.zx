@@ -1,0 +1,217 @@
+import integers from "std:integer"
+
+import effectivePairs from "./cap_effective_pairs"
+import postOrder from "./cap_post_order"
+
+import type { ActiveProvider, CloneSpec } from "./cap_rewrite_model"
+
+export type MapState = {
+    map_old: u32[],
+    map_new: u32[],
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type StepArgs = {
+    base_fn_count: u64,
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    state: MapState
+}
+
+export type Input = {
+    callee_fn_id: u32,
+    active: ActiveProvider[],
+    base_fn_count: u64,
+    fn_externals: u32?[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type Output = {
+    resolved_fn_id: u32,
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export default function (in: Input): Output {
+    const eff = effectivePairs(in.active)
+
+    if (eff.old_ids.isEmpty) {
+        return {
+            resolved_fn_id: in.callee_fn_id,
+            clones: in.clones,
+            memo_fn: in.memo_fn,
+            memo_sig: in.memo_sig,
+            memo_res: in.memo_res
+        }
+    }
+
+    const order = postOrder({
+        root_fn_id: in.callee_fn_id,
+        fn_externals: in.fn_externals,
+        fn_callee_starts: in.fn_callee_starts,
+        fn_callee_counts: in.fn_callee_counts,
+        fn_callee_ids: in.fn_callee_ids
+    })
+
+    const finished = loop({
+        pos: 0,
+        state: {
+            map_old: eff.old_ids,
+            map_new: eff.new_ids,
+            clones: in.clones,
+            memo_fn: in.memo_fn,
+            memo_sig: in.memo_sig,
+            memo_res: in.memo_res
+        }
+    }, {
+        while: c => c.pos < order.length,
+        next: c => {
+            c.state = stepFunction(order[c.pos], eff.sig, {
+                base_fn_count: in.base_fn_count,
+                fn_callee_starts: in.fn_callee_starts,
+                fn_callee_counts: in.fn_callee_counts,
+                fn_callee_ids: in.fn_callee_ids,
+                state: c.state
+            })
+            c.pos += 1
+        },
+        return: c => c.state
+    })
+
+    const mapped = lookupMap(finished.map_old, finished.map_new, in.callee_fn_id)
+
+    return {
+        resolved_fn_id: mapped ?? in.callee_fn_id,
+        clones: finished.clones,
+        memo_fn: finished.memo_fn,
+        memo_sig: finished.memo_sig,
+        memo_res: finished.memo_res
+    }
+}
+
+function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
+    const none_u: u32? = null
+
+    return loop({
+        pos: 0,
+        found: none_u
+    }, {
+        while: c => c.pos < keys.length && c.found.isNull,
+        next: c => {
+            if (keys[c.pos] == needle) {
+                c.found = vals[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function lookupMemo(st: MapState, fn_id: u32, sig: string): u32? {
+    const none_u: u32? = null
+
+    return loop({
+        pos: 0,
+        found: none_u
+    }, {
+        while: c => c.pos < st.memo_fn.length && c.found.isNull,
+        next: c => {
+            if (st.memo_fn[c.pos] == fn_id && st.memo_sig[c.pos] == sig) {
+                c.found = st.memo_res[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
+    const st = args.state
+    const memo_hit = lookupMemo(st, fn_id, sig)
+
+    if (memo_hit.isNotNull) {
+        return {
+            ...st,
+            map_old: st.map_old.push(fn_id).value,
+            map_new: st.map_new.push(memo_hit).value
+        }
+    }
+
+    const fn_idx: u64 = fn_id
+    const start = args.fn_callee_starts[fn_idx]
+    const count = args.fn_callee_counts[fn_idx]
+    const empty_u: u32[] = []
+
+    const remaps = loop({
+        pos: 0,
+        has_self: false,
+        remap_old: empty_u,
+        remap_new: empty_u
+    }, {
+        while: c => c.pos < count,
+        next: c => {
+            const child = args.fn_callee_ids[start + c.pos]
+
+            if (child == fn_id) {
+                c.has_self = true
+            } else {
+                const mapped = lookupMap(st.map_old, st.map_new, child)
+
+                if (mapped.isNotNull) {
+                    const dup = c.remap_old.some(item => item == child)
+
+                    if (!dup) {
+                        c.remap_old = c.remap_old.push(child).value
+                        c.remap_new = c.remap_new.push(mapped).value
+                    }
+                }
+            }
+
+            c.pos += 1
+        }
+    })
+
+    if (remaps.remap_old.isEmpty) {
+        return st
+    }
+
+    const new_id: u32 = integers.narrow(args.base_fn_count + st.clones.length)
+
+    const final_old = match {
+        remaps.has_self => remaps.remap_old.push(fn_id).value,
+        _ => remaps.remap_old
+    }
+
+    const final_new = match {
+        remaps.has_self => remaps.remap_new.push(new_id).value,
+        _ => remaps.remap_new
+    }
+
+    return {
+        map_old: st.map_old.push(fn_id).value,
+        map_new: st.map_new.push(new_id).value,
+        clones: st.clones.push({
+            orig_fn_id: fn_id,
+            new_fn_id: new_id,
+            remap_old: final_old,
+            remap_new: final_new
+        }).value,
+        memo_fn: st.memo_fn.push(fn_id).value,
+        memo_sig: st.memo_sig.push(sig).value,
+        memo_res: st.memo_res.push(new_id).value
+    }
+}

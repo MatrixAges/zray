@@ -84,6 +84,15 @@ export default function (in: Input): Output {
             primary: service_attribute,
             required: true
         },
+        Tag.Provider => {
+            ...absent,
+            primary: "with",
+            target: Target.Function,
+            fallback_target: Target.Function,
+            role: Role.Dependency,
+            required: false,
+            package_allowed: true
+        },
         _ => absent
     }
 }

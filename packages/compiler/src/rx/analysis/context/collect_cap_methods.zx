@@ -1,0 +1,77 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+import pascalToSnake from "@/zx/analysis/analyzer/module/effects/pascal_to_snake"
+import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
+
+export type MatchSpec = {
+    fn_id: u32,
+    method: string,
+    input_type: u32,
+    output_type: u32
+}
+
+export type Input = {
+    raw_cap: string,
+    norm_cap: string,
+    fn_inputs: u32[],
+    fn_outputs: u32[],
+    fn_externals: u32?[],
+    ext_exports: string?[]
+}
+
+export type Output = MatchSpec[]
+
+export default function (in: Input): Output {
+    const empty_specs: MatchSpec[] = []
+    const prefix_len = capability_method_prefix.length
+
+    return loop({
+        pos: 0,
+        out: empty_specs
+    }, {
+        while: c => c.pos < in.fn_externals.length,
+        next: c => {
+            const ext = in.fn_externals[c.pos]
+
+            if (ext.isNotNull) {
+                const ext_idx: u64 = ext
+                const exp = in.ext_exports[ext_idx]
+
+                if (
+                    exp.isNotNull && strings.startsWith(exp, capability_method_prefix)
+                ) {
+                    const sep = bytes.indexOfText(exp.bytes, prefix_len, "__")
+
+                    if (sep.isNotNull && sep > prefix_len) {
+                        const label = encoding.sliceBytes(exp, prefix_len, sep)
+
+                        const same =
+                            label == in.raw_cap ||
+                            pascalToSnake(label) == in.norm_cap
+
+                        if (same) {
+                            const method = encoding.sliceBytes(
+                                exp,
+                                sep + 2,
+                                exp.length
+                            )
+
+                            c.out = c.out.push({
+                                fn_id: integers.narrow(c.pos),
+                                method,
+                                input_type: in.fn_inputs[c.pos],
+                                output_type: in.fn_outputs[c.pos]
+                            }).value
+                        }
+                    }
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

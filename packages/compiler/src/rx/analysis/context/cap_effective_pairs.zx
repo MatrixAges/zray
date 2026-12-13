@@ -1,0 +1,87 @@
+import strings from "std:string"
+
+import type { ActiveProvider, FnRemap } from "./cap_rewrite_model"
+
+export type Input = ActiveProvider[]
+
+export type Output = {
+    old_ids: u32[],
+    new_ids: u32[],
+    sig: string
+}
+
+export default function (in: Input): Output {
+    const empty_caps: string[] = []
+    const empty_u: u32[] = []
+    const empty_sig: string[] = []
+
+    const collected = loop({
+        rem: in.length,
+        seen_caps: empty_caps,
+        old_ids: empty_u,
+        new_ids: empty_u,
+        sig_parts: empty_sig
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const entry = in[c.rem - 1]
+            const already = c.seen_caps.some(k => k == entry.capability_norm)
+
+            if (!already) {
+                c.seen_caps = c.seen_caps.push(entry.capability_norm).value
+
+                const added = appendProviderPairs(
+                    entry.pairs,
+                    c.old_ids,
+                    c.new_ids
+                )
+
+                c.old_ids = added.old_ids
+                c.new_ids = added.new_ids
+                c.sig_parts = added.sig_parts.concat(c.sig_parts).value
+            }
+
+            c.rem -= 1
+        }
+    })
+
+    return {
+        old_ids: collected.old_ids,
+        new_ids: collected.new_ids,
+        sig: strings.join(";", collected.sig_parts)
+    }
+}
+
+function appendProviderPairs(
+    pairs: FnRemap[],
+    init_old: u32[],
+    init_new: u32[]
+): {
+    old_ids: u32[],
+    new_ids: u32[],
+    sig_parts: string[]
+} {
+    const empty_sig: string[] = []
+
+    return loop({
+        pos: 0,
+        old_ids: init_old,
+        new_ids: init_new,
+        sig_parts: empty_sig
+    }, {
+        while: c => c.pos < pairs.length,
+        next: c => {
+            const p = pairs[c.pos]
+
+            c.old_ids = c.old_ids.push(p.old_fn_id).value
+            c.new_ids = c.new_ids.push(p.new_fn_id).value
+            c.sig_parts = c.sig_parts.push(`${p.old_fn_id}=${p.new_fn_id}`).value
+            c.pos += 1
+        },
+        return: c => ({
+            old_ids: c.old_ids,
+            new_ids: c.new_ids,
+            sig_parts: c.sig_parts
+        })
+    })
+}

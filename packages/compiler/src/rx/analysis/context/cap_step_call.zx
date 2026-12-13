@@ -1,0 +1,111 @@
+import planCapClones from "./plan_cap_clones"
+import validateCapProvider from "./validate_cap_provider"
+
+import type {
+    CapProviderDecl,
+    CapScanState,
+    Input as PlanInput
+} from "./cap_rewrite_model"
+
+export type Input = {
+    src: PlanInput,
+    st: CapScanState,
+    item: u32
+}
+
+export type Output = CapScanState
+
+export default function (in: Input): Output {
+    const { src, st, item } = in
+
+    const decl = findDecl(src.provider_decls, item)
+
+    if (decl.isNotNull) {
+        const res = validateCapProvider({
+            decl,
+            fn_inputs: src.fn_inputs,
+            fn_outputs: src.fn_outputs,
+            fn_externals: src.fn_externals,
+            ext_exports: src.ext_exports
+        })
+
+        if (!res.ok) {
+            return {
+                ...st,
+                ok: false,
+                error_call_idx: item,
+                error_code: res.error_code,
+                error_message: res.error_message
+            }
+        }
+
+        return {
+            ...st,
+            active: st.active.push({
+                capability_norm: res.capability_norm,
+                pairs: res.pairs
+            }).value
+        }
+    }
+
+    const item_idx: u64 = item
+
+    if (!src.call_rewritable[item_idx] || st.active.isEmpty) {
+        return st
+    }
+
+    const orig_id = src.call_fn_ids[item_idx]
+
+    const planned = planCapClones({
+        callee_fn_id: orig_id,
+        active: st.active,
+        base_fn_count: src.fn_externals.length,
+        fn_externals: src.fn_externals,
+        fn_callee_starts: src.fn_callee_starts,
+        fn_callee_counts: src.fn_callee_counts,
+        fn_callee_ids: src.fn_callee_ids,
+        clones: st.clones,
+        memo_fn: st.memo_fn,
+        memo_sig: st.memo_sig,
+        memo_res: st.memo_res
+    })
+
+    const next_rewrites = match {
+        planned.resolved_fn_id != orig_id => st.rewrites.push({
+            call_idx: item,
+            new_fn_id: planned.resolved_fn_id
+        }).value,
+        _ => st.rewrites
+    }
+
+    return {
+        ...st,
+        clones: planned.clones,
+        rewrites: next_rewrites,
+        memo_fn: planned.memo_fn,
+        memo_sig: planned.memo_sig,
+        memo_res: planned.memo_res
+    }
+}
+
+function findDecl(
+    decls: CapProviderDecl[],
+    call_idx: u32
+): CapProviderDecl? {
+    const none_decl: CapProviderDecl? = null
+
+    return loop({
+        pos: 0,
+        found: none_decl
+    }, {
+        while: c => c.pos < decls.length && c.found.isNull,
+        next: c => {
+            if (decls[c.pos].call_idx == call_idx) {
+                c.found = decls[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

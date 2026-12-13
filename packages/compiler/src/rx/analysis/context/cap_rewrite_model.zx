@@ -1,0 +1,96 @@
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+import type { Unit } from "./scan_flow_model"
+
+export type ProviderMember = {
+    name: string,
+    fn_id?: u32,
+    input_type: u32,
+    output_type: u32,
+    has_stores: bool
+}
+
+export type CapProviderDecl = {
+    call_idx: u32,
+    capability: string,
+    members: ProviderMember[]
+}
+
+export type FnRemap = {
+    old_fn_id: u32,
+    new_fn_id: u32
+}
+
+export type ActiveProvider = {
+    capability_norm: string,
+    pairs: FnRemap[]
+}
+
+export type CloneSpec = {
+    orig_fn_id: u32,
+    new_fn_id: u32,
+    remap_old: u32[],
+    remap_new: u32[]
+}
+
+export type CallRewrite = {
+    call_idx: u32,
+    new_fn_id: u32
+}
+
+export type CapFrame = {
+    next_idx: u32,
+    end_idx: u32,
+    saved_providers: u64
+}
+
+export type CapScanState = {
+    ok: bool,
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    frames: CapFrame[],
+    active: ActiveProvider[],
+    clones: CloneSpec[],
+    rewrites: CallRewrite[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type PushCapCasesArgs = {
+    frames: CapFrame[],
+    start: u32,
+    count: u32,
+    case_bodies: Unit[],
+    saved_providers: u64
+}
+
+export type Input = {
+    root: Unit,
+    kinds: Kind[],
+    items: u32[],
+    task_bodies: Unit[],
+    group_bodies: Unit[],
+    selection_case_starts: u32[],
+    selection_case_counts: u32[],
+    case_bodies: Unit[],
+    call_fn_ids: u32[],
+    call_rewritable: bool[],
+    provider_decls: CapProviderDecl[],
+    fn_inputs: u32[],
+    fn_outputs: u32[],
+    fn_externals: u32?[],
+    ext_exports: string?[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[]
+}
+
+export type Output = {
+    ok: bool,
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    clones: CloneSpec[],
+    rewrites: CallRewrite[]
+}
