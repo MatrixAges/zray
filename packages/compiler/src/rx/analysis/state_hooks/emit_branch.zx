@@ -3,13 +3,16 @@ import encoding from "std:encoding"
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import { EmitTaskKind } from "./model"
+import rewriteCtxCalls from "./rewrite_ctx_calls"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ContextCallSite } from "./context_model"
 import type { EmitTask } from "./model"
 
 export type Input = {
     source: string,
     program: Program,
+    context_calls: ContextCallSite[],
     task: EmitTask,
     stack: EmitTask[]
 }
@@ -17,7 +20,7 @@ export type Input = {
 export type Output = EmitTask[]
 
 export default function (in: Input): Output {
-    const { source, program, task } = in
+    const { source, program, context_calls, task } = in
 
     const stmt = program.blocks.statements[task.index]
 
@@ -25,6 +28,7 @@ export default function (in: Input): Output {
         return pushBranch({
             source,
             program,
+            context_calls,
             task,
             stack: copy(in.stack)
         })
@@ -33,6 +37,7 @@ export default function (in: Input): Output {
     return pushSwitch({
         source,
         program,
+        context_calls,
         task,
         stack: copy(in.stack)
     })
@@ -74,14 +79,21 @@ function pushSeq(req: {
 function pushBranch(req: {
     source: string,
     program: Program,
+    context_calls: ContextCallSite[],
     task: EmitTask,
     stack: EmitTask[]
 }): EmitTask[] {
-    const { source, program, task } = req
+    const { source, program, context_calls, task } = req
 
     const stmt = program.blocks.statements[task.index]
     const cond_node = program.expressions.nodes[stmt.first]
-    const cond_src = encoding.sliceBytes(source, cond_node.span.start, cond_node.span.end)
+
+    const cond_src = rewriteCtxCalls({
+        source,
+        context_calls,
+        start: cond_node.span.start,
+        end: cond_node.span.end
+    })
 
     const after_else = match {
         stmt.third.isNotZero => pushElseBranch({
@@ -152,14 +164,22 @@ function pushElseBranch(req: {
 function pushSwitch(req: {
     source: string,
     program: Program,
+    context_calls: ContextCallSite[],
     task: EmitTask,
     stack: EmitTask[]
 }): EmitTask[] {
-    const { source, program, task } = req
+    const { source, program, context_calls, task } = req
 
     const stmt = program.blocks.statements[task.index]
     const subj_node = program.expressions.nodes[stmt.first]
-    const subj_src = encoding.sliceBytes(source, subj_node.span.start, subj_node.span.end)
+
+    const subj_src = rewriteCtxCalls({
+        source,
+        context_calls,
+        start: subj_node.span.start,
+        end: subj_node.span.end
+    })
+
     const with_end = pushText(req.stack, "    }\n")
 
     const with_cases = loop({

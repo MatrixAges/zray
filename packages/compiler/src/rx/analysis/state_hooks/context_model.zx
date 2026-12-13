@@ -1,0 +1,41 @@
+export type ContextImportMeta = {
+    local_name: string,
+    context_index: u64
+}
+
+export type ContextCalleeMeta = {
+    local_name: string,
+    orig_input_void: bool,
+    context_indices: u64[]
+}
+
+export type ContextHook = {
+    used_ctx_slot: u64,
+    value_name?: string,
+    destructure_lhs?: string,
+    annotation: string,
+    stmt_idx: u64
+}
+
+export type ContextCallSite = {
+    call_start: u64,
+    call_end: u64,
+    callee_end: u64,
+    args_start: u64,
+    args_end: u64,
+    orig_input_void: bool,
+    used_ctx_slots: u64[],
+    is_in_ref: bool
+}
+
+export type CtxRewriteFrame = {
+    cursor: u64,
+    end: u64,
+    suffix: string
+}
+
+export type PrefixEdit = {
+    start: u64,
+    end: u64,
+    text: string
+}

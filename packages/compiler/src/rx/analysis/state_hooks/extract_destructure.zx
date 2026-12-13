@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
+import extractContext from "./extract_context"
 import extractDispatch from "./extract_dispatch"
 import extractUseState from "./extract_use_state"
 import patternShadows from "./pattern_shadows"
@@ -93,6 +94,42 @@ export default function (in: Input): Output {
             shadows: next_state.sh,
             omitted_stmts: copy(cur.omitted_stmts).push(stmt_idx).value,
             diagnostic: disp.diagnostic
+        }
+    }
+
+    if (hooks.use_context_names.includes(cname)) {
+        const ctx_res = extractContext({
+            source: hooks.source,
+            program,
+            stmt_idx,
+            stmt,
+            init_node,
+            shadows: cur.shadows,
+            context_imports: hooks.context_imports,
+            used_contexts: cur.used_contexts,
+            is_destructure: true
+        })
+
+        if (ctx_res.hook.isNull) {
+            return {
+                ...cur,
+                used_contexts: ctx_res.used_contexts,
+                diagnostic: ctx_res.diagnostic
+            }
+        }
+
+        const with_sh = pushShadows({
+            cur,
+            source: hooks.source,
+            program,
+            stmt
+        })
+
+        return {
+            ...with_sh,
+            used_contexts: ctx_res.used_contexts,
+            context_hooks: copy(cur.context_hooks).push(ctx_res.hook).value,
+            diagnostic: ctx_res.diagnostic
         }
     }
 

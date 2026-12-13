@@ -1,0 +1,26 @@
+import encoding from "std:encoding"
+
+export type Input = {
+    source: string,
+    end_off: u64,
+    limit: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const has_cr =
+        in.end_off < in.limit &&
+        encoding.sliceBytes(in.source, in.end_off, in.end_off + 1) == "\r"
+
+    const after_cr = has_cr ? in.end_off + 1 : in.end_off
+
+    if (
+        after_cr < in.limit &&
+            encoding.sliceBytes(in.source, after_cr, after_cr + 1) == "\n"
+    ) {
+        return after_cr + 1
+    }
+
+    return after_cr
+}

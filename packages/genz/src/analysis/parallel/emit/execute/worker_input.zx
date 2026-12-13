@@ -1,3 +1,5 @@
+import eligiblePrototype from "@/analysis/state/borrowing/eligible_prototype"
+
 import type { Input as Worker } from "../../worker/execute/model"
 import type { Branch } from "./model"
 
@@ -18,6 +20,14 @@ export default function (in: Input): Output {
         input_type: source.function_inputs[row],
         output_type: source.function_outputs[row],
         context_name,
-        uses_io: source.io_functions[row]
+        uses_io: source.io_functions[row],
+        borrow_input: eligiblePrototype({
+            types: source.types,
+            input_id: source.function_inputs[row],
+            state_active: false,
+            borrowed: null,
+            thread: false,
+            public_value: false
+        })
     }
 }

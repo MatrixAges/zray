@@ -1,8 +1,9 @@
-import encoding from "std:encoding"
 import strings from "std:string"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
+import emitDispatch from "./emit_write_dispatch"
+import rewriteCtxCalls from "./rewrite_ctx_calls"
 import rewriteUpdater from "./rewrite_updater"
 
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
@@ -45,13 +46,13 @@ export default function (in: Input): Output {
         return emitDispatch({
             source,
             expressions,
+            context_calls: analyzed.context_calls,
             write_call,
             draft_target,
             cur_expr,
             shared_arg,
             ver,
-            commit_after,
-            empty_chunks
+            commit_after
         })
     }
 
@@ -73,7 +74,13 @@ export default function (in: Input): Output {
     const is_lambda = arg_node.kind == ExprKind.Lambda || rewritten.isNotNull
 
     const arg_src =
-        rewritten ?? encoding.sliceBytes(source, arg_node.span.start, arg_node.span.end)
+        rewritten ??
+        rewriteCtxCalls({
+            source,
+            context_calls: analyzed.context_calls,
+            start: arg_node.span.start,
+            end: arg_node.span.end
+        })
 
     const path = dottedField(hook.field_path)
 
@@ -139,82 +146,6 @@ export default function (in: Input): Output {
         next_cur_expr: cur_name,
         next_ver: ver + 2
     }
-}
-
-function emitDispatch(req: {
-    source: string,
-    expressions: ExprTree,
-    write_call: WriteCall,
-    draft_target: string,
-    cur_expr: string,
-    shared_arg: string,
-    ver: u64,
-    commit_after: bool,
-    empty_chunks: string[]
-}): Output {
-    const {
-        source,
-        expressions,
-        write_call,
-        draft_target,
-        cur_expr,
-        shared_arg,
-        ver,
-        commit_after
-    } = req
-
-    const alias = write_call.helper_alias
-    const arg_opt = write_call.arg_node
-
-    const payload_expr = match {
-        arg_opt.isNull => "",
-        shared_arg.isNotEmpty => shared_arg,
-        _ => `(${argSrc(source, expressions, arg_opt)})`
-    }
-
-    if (draft_target.isNotEmpty) {
-        const line = match {
-            arg_opt.isNotNull =>
-                `    ${draft_target} = ${alias}([${draft_target}, ${payload_expr}])\n`,
-            _ => `    ${draft_target} = ${alias}([${draft_target}])\n`
-        }
-
-        return {
-            chunks: copy(req.empty_chunks).push(line).value,
-            next_cur_expr: cur_expr,
-            next_ver: ver
-        }
-    }
-
-    const v = ver
-    const write_u = write_call.used_idx
-    const cur_name = `__cur_${v}`
-
-    const call_line = match {
-        arg_opt.isNotNull =>
-            `    const ${cur_name} = ${alias}([${cur_expr}, ${payload_expr}])\n`,
-        _ => `    const ${cur_name} = ${alias}([${cur_expr}])\n`
-    }
-
-    const with_call = copy(req.empty_chunks).push(call_line).value
-
-    const final_chunks = match {
-        commit_after =>
-            with_call.push(`    $__state_${write_u}.value = copy(${cur_name})\n`).value,
-        _ => with_call
-    }
-
-    return {
-        chunks: final_chunks,
-        next_cur_expr: cur_name,
-        next_ver: v + 1
-    }
-}
-
-function argSrc(source: string, expressions: ExprTree, arg_idx: u64): string {
-    const an = expressions.nodes[arg_idx]
-
-    return encoding.sliceBytes(source, an.span.start, an.span.end)
 }
 
 function dottedField(path: string[]): string {

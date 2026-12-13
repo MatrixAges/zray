@@ -17,6 +17,26 @@ export default function (in: Input): Output {
 
     const name = encoding.sliceBytes(hooks.source, node.span.start, node.span.end)
 
+    const is_orig_in_ref = !state.in_private && !hooks.orig_input_void && name == "in"
+
+    if (is_orig_in_ref) {
+        const empty_slots: u64[] = []
+
+        return {
+            ...state,
+            context_calls: copy(state.context_calls).push({
+                call_start: node.span.start,
+                call_end: node.span.end,
+                callee_end: node.span.start,
+                args_start: 0,
+                args_end: 0,
+                orig_input_void: false,
+                used_ctx_slots: empty_slots,
+                is_in_ref: true
+            }).value
+        }
+    }
+
     if (state.shadows.includes(name)) {
         return state
     }
@@ -35,6 +55,8 @@ export default function (in: Input): Output {
             "useSelector must be called directly at the top level of the function",
         hooks.use_dispatch_names.includes(name) =>
             "useDispatch must be called directly at the top level of the function",
+        hooks.use_context_names.includes(name) =>
+            "useContext must be called directly at the top level of the function",
         has_setter => "State setter cannot be used as a value or escaped",
         has_disp => "State dispatcher cannot be used as a value or escaped",
         hooks.state_imports.some(s => s.local_name == name) =>
@@ -43,6 +65,8 @@ export default function (in: Input): Output {
             "State selector cannot be used directly as a value; read it via useSelector",
         hooks.action_imports.some(a => a.local_name == name) =>
             "State action cannot be used directly as a value; dispatch it via useDispatch",
+        hooks.context_imports.some(c => c.local_name == name) =>
+            "Context definition cannot be used directly as a value; read it via useContext",
         _ => ""
     }
 

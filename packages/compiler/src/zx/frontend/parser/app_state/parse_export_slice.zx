@@ -4,6 +4,7 @@ import classifyNamedExport from "./classify_named_export"
 import parseAction from "./parse_action"
 import parseAdapter from "./parse_adapter"
 import parseAdapterSelectors from "./parse_adapter_selectors"
+import parseContext from "./parse_context"
 import parseDefaultExport from "./parse_default_export"
 import parseSelector from "./parse_selector"
 import parseSlice from "./parse_slice"
@@ -64,7 +65,9 @@ export default function (in: Input): Output {
         selectors: cur.selectors,
         actions: cur.actions,
         adapters: cur.adapters,
-        adapter_selectors: cur.adapter_selectors
+        adapter_selectors: cur.adapter_selectors,
+        contexts: cur.contexts,
+        context_callees: cur.context_callees
     })
 
     if (classified.duplicate) {
@@ -144,7 +147,31 @@ export default function (in: Input): Output {
         }
     }
 
-    if (cur.has_default) {
+    if (classified.kind == 4) {
+        const parsed = parseContext({
+            prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: false,
+            export_name: name_tok.span,
+            index: cur.index + 4
+        })
+
+        const contexts = match {
+            parsed.context.isNotNull => copy(cur.contexts).push(parsed.context).value,
+            _ => cur.contexts
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            contexts,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    if (cur.slices.some(s => s.is_default)) {
         return fail(cur, {
             code: "contract",
             start: tok.span.start,

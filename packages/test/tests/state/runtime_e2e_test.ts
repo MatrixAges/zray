@@ -1887,3 +1887,237 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2d-1 runtime E2E: createContext default fallback, Provider override, multi-level forwarding, shadowing, custom hook, useState, and Parallel', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2d1-ctx-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    mkdirSync(execution, { recursive: true })
+
+    try {
+        writeProjectFiles(project, {
+            'theme.state.zx': `import { createContext } from "std:state"
+
+export default createContext<string>("light")
+`,
+            'pricing.state.zx': `import { createContext, createState } from "std:state"
+
+export type Rules = {
+    tax_bps: u64,
+    vip_discount: u64
+}
+
+export type Ledger = {
+    total: u64
+}
+
+export const rules = createContext<Rules>()
+
+export const ledger = createState<Ledger>({
+    name: "ledger",
+    initialState: { total: 100 },
+    reducers: {
+        added: (state, delta: u64) => {
+            state.total += delta
+        }
+    }
+})
+`,
+            'helper.zx': `import { useContext } from "std:state"
+
+import { rules } from "./pricing.state"
+import theme from "./theme.state"
+
+export type Input = void
+
+export type Output = {
+    theme_name: string,
+    net_tax: u64
+}
+
+export default function (in: Input): Output {
+    const t = useContext(theme)
+    const r = useContext(rules)
+
+    return {
+        theme_name: t,
+        net_tax: r.tax_bps - r.vip_discount
+    }
+}
+`,
+            'helper_step.zx': `import helper from "./helper"
+
+export type Input = u64
+
+export type Output = {
+    theme_name: string,
+    net_tax: u64
+}
+
+export default function (in: Input): Output {
+    return helper()
+}
+`,
+            'par_helper_step.zx': `import helper from "./helper"
+
+export type Input = u64
+
+export type Output = {
+    theme_name: string,
+    net_tax: u64
+}
+
+export default function (in: Input): Output {
+    return helper()
+}
+`,
+            'use_quote.zx': `import { useContext } from "std:state"
+
+import helper from "./helper"
+import { rules } from "./pricing.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const r = useContext(rules)
+    const h = helper()
+
+    return in + h.net_tax + r.vip_discount
+}
+`,
+            'commit_order.zx': `import { useContext, useState } from "std:state"
+
+import { ledger, rules } from "./pricing.state"
+import theme from "./theme.state"
+import useQuote from "./use_quote"
+
+export type Input = u64
+
+export type Output = {
+    quoted: u64,
+    after_total: u64,
+    theme_seen: string
+}
+
+export default function (in: Input): Output {
+    const [snap, set_ledger] = useState(ledger)
+
+    const t = useContext(theme)
+    const r = useContext(rules)
+    const quoted = useQuote(in)
+
+    set_ledger(draft => {
+        draft.total += quoted + r.tax_bps
+    })
+
+    return {
+        quoted,
+        after_total: snap.total + quoted + r.tax_bps,
+        theme_seen: t
+    }
+}
+`,
+            'default_check.rx': `<Module>
+    <Call fn="helper_step" in={0} />
+    <Return value={$ctx.helper_step} />
+</Module>
+`,
+            'mid.rx': `<Module>
+    <Call fn="helper_step" in={0} />
+    <Return value={$ctx.helper_step} />
+</Module>
+`,
+            'branch_check.rx': `<Module>
+    <If on={$in}>
+        <Provider context="theme" value="inner-crimson" />
+        <Call fn="helper_step" in={0} />
+        <Return value={$ctx.helper_step} />
+        <Else>
+            <Call fn="helper_step" in={0} />
+            <Return value={$ctx.helper_step} />
+        </Else>
+    </If>
+</Module>
+`,
+            'main.rx': `<Module>
+    <State from="pricing" as="pricing" />
+    <Provider context="pricing.rules" value={{ tax_bps: 300, vip_discount: 20 }} />
+    <Call module="default_check.rx" />
+    <Provider context="theme" value="outer-slate" />
+    <Call module="mid.rx" />
+    <Call module="branch_check.rx" in={$in.override_inner} />
+    <Call fn="helper_step" in={0} />
+    <Parallel>
+        <Task name="par_helper">
+            <Call fn="par_helper_step" in={0} />
+            <Return value={$ctx.par_helper_step} />
+        </Task>
+        <Task name="par_quote">
+            <Call fn="use_quote" in={$in.base} />
+            <Return value={$ctx.use_quote} />
+        </Task>
+    </Parallel>
+    <Call fn="commit_order" in={$ctx.task.par_quote} />
+    <Return value={{
+        default_theme: $ctx.default_check.theme_name,
+        outer_mid_theme: $ctx.mid.theme_name,
+        outer_mid_tax: $ctx.mid.net_tax,
+        branch_theme: $ctx.branch_check.theme_name,
+        restored_theme: $ctx.helper_step.theme_name,
+        par_tax: $ctx.task.par_helper.net_tax,
+        par_quote: $ctx.task.par_quote,
+        committed_quoted: $ctx.commit_order.quoted,
+        committed_total: $ctx.commit_order.after_total,
+        committed_theme: $ctx.commit_order.theme_seen
+    }} />
+</Module>
+`
+        })
+
+        runCommand(
+            compiler,
+            ['build', 'main.rx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            project
+        )
+
+        const result = spawnSync(application, [JSON.stringify({ override_inner: true, base: 50 })], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 180_000
+        })
+
+        assert.ifError(result.error)
+        assert.equal(result.signal, null, result.stderr)
+        assert.equal(result.status, 0, result.stderr)
+
+        const parsed = JSON.parse(result.stdout) as {
+            default_theme: string
+            outer_mid_theme: string
+            outer_mid_tax: number
+            branch_theme: string
+            restored_theme: string
+            par_tax: number
+            par_quote: number
+            committed_quoted: number
+            committed_total: number
+            committed_theme: string
+        }
+
+        assert.equal(parsed.default_theme, 'light')
+        assert.equal(parsed.outer_mid_theme, 'outer-slate')
+        assert.equal(parsed.outer_mid_tax, 280)
+        assert.equal(parsed.branch_theme, 'inner-crimson')
+        assert.equal(parsed.restored_theme, 'outer-slate')
+        assert.equal(parsed.par_tax, 280)
+        assert.equal(parsed.par_quote, 350)
+        assert.equal(parsed.committed_quoted, 650)
+        assert.equal(parsed.committed_total, 1050)
+        assert.equal(parsed.committed_theme, 'outer-slate')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

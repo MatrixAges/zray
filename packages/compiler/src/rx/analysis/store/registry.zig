@@ -86,6 +86,7 @@ pub fn loadSignaturesWithStates(
         data.definitions[row].slices = result.analyzed.slices;
         data.definitions[row].selectors = result.analyzed.selectors;
         data.definitions[row].actions = result.analyzed.actions;
+        data.definitions[row].contexts = result.analyzed.contexts;
         data.context.types = result.analyzed.definition.types;
         _ = values.reset(.retain_capacity);
     }

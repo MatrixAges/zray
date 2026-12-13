@@ -8,6 +8,7 @@ const label = rx_schema.label;
 pub const Step = union(enum) {
     call: flow.Call.Data,
     dispatch: flow.Dispatch.Data,
+    provider: flow.Provider.Data,
     task: flow.Task.Data,
     parallel: flow.Parallel.Data,
     transaction: flow.Transaction.Data,
@@ -40,6 +41,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
     return switch (tag) {
         .Call => .{ .call = try flow.Call.decode(allocator, input, reporter, context) },
         .Dispatch => .{ .dispatch = try flow.Dispatch.decode(allocator, input, reporter, context) },
+        .Provider => .{ .provider = try flow.Provider.decode(allocator, input, reporter, context) },
         .Task => .{ .task = try flow.Task.decode(allocator, input, reporter, context) },
         .Parallel => .{ .parallel = try flow.Parallel.decode(allocator, input, reporter, context) },
         .Transaction => .{ .transaction = try flow.Transaction.decode(allocator, input, reporter, context) },
@@ -112,6 +114,11 @@ pub const flow = struct {
         payload: ?[]const u8 = null,
     }, schema.empty);
 
+    pub const Provider = schema.element("Provider", struct {
+        context: []const u8,
+        value: []const u8,
+    }, schema.empty);
+
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));
     pub const Transaction = schema.element("Transaction", struct {}, children(.Transaction));
@@ -136,6 +143,7 @@ pub const flow = struct {
         .import = Import,
         .call = Call,
         .dispatch = Dispatch,
+        .provider = Provider,
         .task = Task,
         .parallel = Parallel,
         .transaction = Transaction,

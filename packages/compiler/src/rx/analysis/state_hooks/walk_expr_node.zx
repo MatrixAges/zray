@@ -5,9 +5,9 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import pushExprChildren from "./push_expr_children"
+import checkCall from "./walk_expr_call"
 import walkExprIdent from "./walk_expr_ident"
 
-import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
 
@@ -111,129 +111,5 @@ export default function (in: Input): Output {
             node,
             in_lambda: item.in_lambda
         })
-    }
-}
-
-function checkCall(req: {
-    state: WalkState,
-    hooks: HooksInput,
-    expressions: ExprTree,
-    extracted: Extracted,
-    node: ExprNode,
-    in_lambda: bool
-}): WalkState {
-    const { state, hooks, expressions, extracted, node, in_lambda } = req
-
-    const callee = expressions.nodes[node.first]
-
-    const base_work = loop({
-        rem: node.count,
-        items: copy(state.work)
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const arg_idx: u64 = expressions.extra_data[node.head + pos]
-
-            cur.items = cur.items.push({
-                kind: WorkKind.Expr,
-                index: arg_idx,
-                is_default_top: false,
-                in_lambda,
-                mark: 0
-            }).value
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-
-    if (callee.kind != ExprKind.Identifier) {
-        return {
-            ...state,
-            work: base_work.push({
-                kind: WorkKind.Expr,
-                index: node.first,
-                is_default_top: false,
-                in_lambda,
-                mark: 0
-            }).value
-        }
-    }
-
-    const cname = encoding.sliceBytes(hooks.source, callee.span.start, callee.span.end)
-
-    if (state.shadows.includes(cname)) {
-        return {
-            ...state,
-            work: base_work
-        }
-    }
-
-    if (extracted.hooks.some(
-        h => h.setter_name.isNotNull && h.setter_name == cname
-    )) {
-        const msg = match {
-            in_lambda => "State setters cannot be called inside a lambda",
-            _ => "State setter cannot be used as a value or escaped"
-        }
-
-        return {
-            ...state,
-            diagnostic: {
-                code: in_lambda ? "capability" : "contract",
-                offset: node.span.start,
-                message: msg
-            }
-        }
-    }
-
-    const is_disp =
-        extracted.bound_dispatchers.some(d => d.local_name == cname) ||
-        extracted.dispatch_vars.some(d => d.local_name == cname)
-
-    if (is_disp) {
-        const msg = match {
-            in_lambda => "State dispatchers cannot be called inside a lambda",
-            _ => "State dispatcher call returns void and must be a statement"
-        }
-
-        return {
-            ...state,
-            diagnostic: {
-                code: in_lambda ? "capability" : "contract",
-                offset: node.span.start,
-                message: msg
-            }
-        }
-    }
-
-    const err_msg = match {
-        hooks.use_state_names.includes(cname) =>
-            "useState must be called at the top level of the function",
-        hooks.use_selector_names.includes(cname) =>
-            "useSelector must be called at the top level of the function",
-        hooks.use_dispatch_names.includes(cname) =>
-            "useDispatch must be called at the top level of the function",
-        hooks.selector_imports.some(s => s.local_name == cname) =>
-            "State selector cannot be called directly; pass it to useSelector",
-        hooks.action_imports.some(a => a.local_name == cname) =>
-            "State action cannot be called directly; dispatch it via useDispatch",
-        _ => ""
-    }
-
-    if (err_msg.isNotEmpty) {
-        return {
-            ...state,
-            diagnostic: {
-                code: "contract",
-                offset: node.span.start,
-                message: err_msg
-            }
-        }
-    }
-
-    return {
-        ...state,
-        work: base_work
     }
 }

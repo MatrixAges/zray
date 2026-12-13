@@ -73,6 +73,16 @@ export type PreparedAction = {
     span: Span
 }
 
+export type PreparedContext = {
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    identity: string,
+    value_type: u32,
+    default_span?: Span,
+    span: Span
+}
+
 export type ResolvedAdapter = {
     name: string,
     id_field: string,
@@ -93,6 +103,7 @@ export type Output = {
     reducers: PreparedReducer[],
     selectors: PreparedSelector[],
     actions: PreparedAction[],
+    contexts: PreparedContext[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

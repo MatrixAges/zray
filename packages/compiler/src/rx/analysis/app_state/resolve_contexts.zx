@@ -1,0 +1,191 @@
+import slotName from "@/rx/analysis/store/slot_name"
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedContext, PreparedSelector } from "./model"
+import type { RawAction } from "./validate_extras"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    contexts: PreparedContext[]
+}
+
+export default function (in: Input): Output {
+    const { owner, source, parsed, slices, raw_selectors, raw_actions } = in
+
+    const empty_contexts: PreparedContext[] = []
+
+    return loop({
+        state: copy(in.state),
+        pos: 0,
+        contexts: empty_contexts
+    }, {
+        while: cur =>
+            cur.pos < parsed.contexts.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const c = parsed.contexts[cur.pos]
+            const no_name: string? = null
+
+            const export_name: string? = match {
+                c.export_name.isNull => no_name,
+                _ => text({
+                    source,
+                    span: c.export_name
+                }).text
+            }
+
+            const name = export_name ?? "default"
+
+            if (hasCollision({
+                source,
+                parsed,
+                slices,
+                raw_selectors,
+                raw_actions,
+                contexts: cur.contexts,
+                is_default: c.is_default,
+                name
+            })) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        start: c.span.start,
+                        end: c.span.end,
+                        message: "duplicate state module export name"
+                    }
+                }
+            } else {
+                const resolved = resolveNode(cur.state, c.value_type)
+
+                cur.state = resolved
+
+                if (resolved.diagnostic.message.isEmpty) {
+                    if (containsCapability({
+                        tables: {
+                            base: resolved.context.base,
+                            delta: resolved.delta
+                        },
+                        id: resolved.result
+                    }).has_capability) {
+                        cur.state = {
+                            ...resolved,
+                            diagnostic: {
+                                code: "contract",
+                                start: c.span.start,
+                                end: c.span.end,
+                                message: "context type cannot contain a capability"
+                            }
+                        }
+                    } else {
+                        cur.contexts = cur.contexts.push({
+                            name,
+                            export_name,
+                            is_default: c.is_default,
+                            identity: slotName({
+                                scope: owner,
+                                object: name,
+                                identity: true
+                            }),
+                            value_type: resolved.result,
+                            default_span: c.default_span,
+                            span: c.span
+                        }).value
+                    }
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            contexts: cur.contexts
+        })
+    })
+}
+
+function hasCollision(req: {
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    contexts: PreparedContext[],
+    is_default: bool,
+    name: string
+}): bool {
+    const {
+        source,
+        parsed,
+        slices,
+        raw_selectors,
+        raw_actions,
+        contexts,
+        is_default,
+        name
+    } = req
+
+    if (is_default) {
+        return contexts.some(prev => prev.is_default)
+    }
+
+    if (contexts.some(prev => !prev.is_default && prev.name == name)) {
+        return true
+    }
+
+    if (slices.some(sl => sl.name == name || sl.export_name.orEmpty == name)) {
+        return true
+    }
+
+    if (raw_selectors.some(sel => sel.name == name)) {
+        return true
+    }
+
+    if (raw_actions.some(act => act.name == name)) {
+        return true
+    }
+
+    if (parsed.adapters.some(ad => text({ source, span: ad.name }).text == name)) {
+        return true
+    }
+
+    return parsed.adapter_selectors.some(asel =>
+        text({ source, span: asel.export_name }).text == name
+    )
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: {
+            enumeration: false,
+            index: node_index
+        }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}

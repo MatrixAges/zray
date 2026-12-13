@@ -75,6 +75,12 @@ pub const Metadata = struct {
     }
 };
 
+pub const DefaultContextBinding = struct {
+    identity: []const u8,
+    value_type: zx.ir.TypeId,
+    fn_id: zx.ir.FunctionId,
+};
+
 pub const Body = struct {
     lowered: Lowering.Result,
     nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types"),
@@ -100,7 +106,13 @@ pub const Options = struct {
     verified_functions: zx.ir.FunctionTable = .{},
     store_initializers: []const frontend.project.compiled.StoreInitializer = &.{},
     input_type: zx.ir.TypeId,
+    orig_input_type: ?zx.ir.TypeId = null,
     output_type: zx.ir.TypeId,
+    fn_contexts: ?*const std.AutoHashMapUnmanaged(u32, []const @import("project/mixed/state.zig").ContextReq) = null,
+    fn_context_meta: ?*const std.AutoHashMapUnmanaged(u32, @import("project/mixed/state.zig").ContextMeta) = null,
+    required_contexts: []const @import("project/mixed/state.zig").ContextReq = &.{},
+    default_contexts: []const DefaultContextBinding = &.{},
+    has_context_or_provider: bool = false,
 };
 
 pub threadlocal var retain_entry_metadata: bool = true;
@@ -131,7 +143,92 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
         .unit_input = options.input_type == @as(zx.ir.TypeId, @fromBackingInt(@intCast(@backingInt(zx.ir.Scalar.void)))),
     };
 
-    if (options.input_type != @as(zx.ir.TypeId, @fromBackingInt(@intCast(@backingInt(zx.ir.Scalar.void))))) try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
+    const void_type = @as(zx.ir.TypeId, @fromBackingInt(@intCast(@backingInt(zx.ir.Scalar.void))));
+    const orig_input = options.orig_input_type orelse options.input_type;
+    const orig_void = orig_input == void_type;
+    var captures_buf: ?Lowering.CaptureParameters = null;
+
+    if (options.required_contexts.len > 0) {
+        if (orig_void and options.required_contexts.len == 1) {
+            flow.unit_input = false;
+
+            try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
+            try flow.pushContext(options.required_contexts[0].identity, "$in", 0);
+        } else {
+            flow.unit_input = orig_void;
+
+            const n_extra: usize = if (orig_void) 0 else 1;
+            const total = n_extra + options.required_contexts.len;
+            const cap_names = try scope.allocator().alloc([]const u8, total);
+            const cap_positions = try scope.allocator().alloc(u32, total);
+            const cap_types = try scope.allocator().alloc(zx.ir.TypeId, total);
+            var pos: usize = 0;
+
+            if (!orig_void) {
+                cap_names[0] = "$in";
+                cap_positions[0] = 0;
+                cap_types[0] = orig_input;
+
+                try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = orig_input });
+
+                pos = 1;
+            }
+
+            for (options.required_contexts, 0..) |req, k| {
+                const cname = try std.fmt.allocPrint(scope.allocator(), "$__ctx_in_{d}", .{k});
+                cap_names[pos] = cname;
+                cap_positions[pos] = @intCast(pos);
+                cap_types[pos] = req.value_type;
+
+                try flow.bindings.append(flow.binding_allocator, .{ .name = cname, .type_id = req.value_type });
+                try flow.pushContext(req.identity, cname, 0);
+
+                pos += 1;
+            }
+
+            captures_buf = .{ .names = cap_names, .positions = cap_positions, .types = cap_types };
+        }
+    } else if (!flow.unit_input) {
+        try flow.bindings.append(flow.binding_allocator, .{ .name = "$in", .type_id = options.input_type });
+    }
+
+    if (options.default_contexts.len > 0) {
+        const alloc_ctx = flow.binding_allocator;
+        const steps_base = try flow.compiled.reserveSteps(alloc_ctx, @intCast(options.default_contexts.len));
+
+        std.debug.assert(steps_base == 0);
+
+        for (options.default_contexts, 0..) |dctx, k| {
+            const base = options.shared_functions;
+            const callee = try @import("project/mixed/state.zig").programView(flow.metadataAllocator(), base.at(@backingInt(dctx.fn_id)), dctx.fn_id, base, flow.types, options.native_modules);
+            const arg = try @import("call.zig").unit(flow.metadataAllocator(), flow.owner, flow.types, options.module.node.location);
+            const out_name = try std.fmt.allocPrint(alloc_ctx, "$__ctx_def_{d}", .{k});
+
+            const inv: Module.Call = .{
+                .function_id = dctx.fn_id,
+                .callee = callee,
+                .argument = arg,
+                .out = out_name,
+                .input_omitted = false,
+                .store_initializers = options.store_initializers,
+            };
+
+            const cid = try flow.appendCall(inv);
+
+            try flow.bindings.append(alloc_ctx, .{ .name = out_name, .type_id = dctx.value_type });
+            try flow.pushContext(dctx.identity, out_name, 0);
+
+            flow.compiled.steps.set(steps_base + @as(u32, @intCast(k)), .{
+                .kind = .Call,
+                .first = cid,
+                .count = 0,
+                .exhaustive = false,
+                .output = .None,
+            });
+        }
+
+        flow.prepended_steps = @intCast(options.default_contexts.len);
+    }
 
     _ = flow.root(options.plan.root) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
@@ -156,6 +253,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
         .types = types,
         .input_type = options.input_type,
         .output_type = options.output_type,
+        .captures = captures_buf,
         .calls = calls.items,
         .native_modules = native_modules,
         .shared_functions = options.shared_functions,

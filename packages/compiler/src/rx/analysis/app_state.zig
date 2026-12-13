@@ -54,12 +54,24 @@ pub const SliceAction = struct {
     location: rx.ast.Location,
 };
 
+pub const Context = struct {
+    name: []const u8,
+    export_name: ?[]const u8,
+    is_default: bool,
+    identity: []const u8,
+    value_type: zx.ir.TypeId,
+    default_source: ?[]const u8,
+    default_program: ?zx.ir.Program,
+    location: rx.ast.Location,
+};
+
 pub const Analyzed = struct {
     definition: Store.Definition,
     exports: []zx.ir.Export,
     slices: []Slice,
     selectors: []SliceSelector,
     actions: []SliceAction,
+    contexts: []Context = &.{},
 };
 
 pub const Value = union(enum) {
@@ -396,6 +408,72 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         };
     }
 
+    const contexts = try allocator.alloc(Context, prepared.contexts.len);
+
+    for (prepared.contexts, contexts) |ctx, *ctx_slot| {
+        const value_type: zx.ir.TypeId = @fromBackingInt(ctx.value_type);
+        var default_source: ?[]const u8 = null;
+        var default_program: ?zx.ir.Program = null;
+
+        if (ctx.default_span) |def_span| {
+            const def_src = options.source[@intCast(def_span.start)..@intCast(def_span.end)];
+            var parsed_def = try frontend.parseExpressionInput(backing, def_src, path);
+
+            defer parsed_def.deinit();
+
+            if (parsed_def.diagnostic()) |issue| {
+                return fail(allocator, path, locate(options.source, def_span.start + issue.span.start), @tagName(issue.code), issue.message);
+            }
+
+            var compiled_def = try frontend.expressions.compileInput(allocator, &parsed_def, .{
+                .types = types.view(),
+                .borrow_types = true,
+                .type_storage = &types,
+                .type_allocator = allocator,
+                .native_modules = natives,
+                .aliases = all_aliases,
+                .constants = options.constants,
+                .bindings = &.{},
+                .draft_state = false,
+                .expected = value_type,
+                .scratch_backing = backing,
+            }, false);
+
+            if (compiled_def.value == .diagnostic) {
+                const issue = compiled_def.value.diagnostic;
+                const out = try fail(allocator, path, locate(options.source, def_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+                compiled_def.deinit();
+
+                return out;
+            }
+
+            const def_program = compiled_def.value.ir;
+
+            if (try frontend.validateIr(allocator, def_program)) |issue| {
+                const out = try fail(allocator, path, locate(options.source, def_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+                compiled_def.deinit();
+
+                return out;
+            }
+
+            default_source = try allocator.dupe(u8, def_src);
+            default_program = def_program;
+        }
+
+        ctx_slot.* = .{
+            .name = try allocator.dupe(u8, ctx.name),
+            .export_name = if (ctx.export_name) |en| try allocator.dupe(u8, en) else null,
+            .is_default = ctx.is_default,
+            .identity = try allocator.dupe(u8, ctx.identity),
+            .value_type = value_type,
+            .default_source = default_source,
+            .default_program = default_program,
+            .location = locate(options.source, ctx.span.start),
+        };
+    }
+
     const complete = types.view();
 
     for (objects) |*obj| obj.initial.types = complete;
@@ -406,6 +484,10 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     for (selectors) |*s| s.program.types = complete;
 
+    for (contexts) |*c| {
+        if (c.default_program) |*prog| prog.types = complete;
+    }
+
     return .{ .analyzed = .{
         .definition = .{
             .source_path = path,
@@ -414,11 +496,13 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .types = complete,
             .objects = objects,
             .default_slice = slices.len == 1 and slices[0].export_name == null,
+            .contexts = contexts,
         },
         .exports = exports,
         .slices = slices,
         .selectors = selectors,
         .actions = actions,
+        .contexts = contexts,
     } };
 }
 

@@ -2,10 +2,17 @@ import encoding from "std:encoding"
 
 import emitWrite from "./emit_write"
 import nextUncondSetter from "./next_uncond_setter"
+import rewriteCtxCalls from "./rewrite_ctx_calls"
 
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { Analyzed, EmitTask, Input as HooksInput, WriteCall } from "./model"
+import type { ContextCallSite } from "./context_model"
+import type {
+    Analyzed,
+    EmitTask,
+    Input as HooksInput,
+    WriteCall
+} from "./model"
 
 export type Input = {
     hooks: HooksInput,
@@ -29,6 +36,7 @@ export default function (in: Input): Output {
     const prep = prepareSharedArg({
         source: hooks.source,
         expressions: program.expressions,
+        context_calls: analyzed.context_calls,
         calls: stmt_calls,
         ver: in.ver,
         chunks: in.chunks
@@ -115,6 +123,7 @@ function hasLaterSameSlice(calls: WriteCall[], start_pos: u64, used_idx: u64): b
 function prepareSharedArg(req: {
     source: string,
     expressions: ExprTree,
+    context_calls: ContextCallSite[],
     calls: WriteCall[],
     ver: u64,
     chunks: string[]
@@ -155,7 +164,14 @@ function prepareSharedArg(req: {
     }
 
     const an = req.expressions.nodes[stats.first_node]
-    const arg_src = encoding.sliceBytes(req.source, an.span.start, an.span.end)
+
+    const arg_src = rewriteCtxCalls({
+        source: req.source,
+        context_calls: req.context_calls,
+        start: an.span.start,
+        end: an.span.end
+    })
+
     const tmp = `__act_${req.ver}`
 
     return {

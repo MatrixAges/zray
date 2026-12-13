@@ -2,6 +2,8 @@ import bytes from "std:bytes"
 
 import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
+import isDuplicateExport from "./is_duplicate_export"
+
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
 import type { Span, Token } from "@/zx/frontend/lexer/token_model"
 import type { Cursor } from "./model"
@@ -62,7 +64,18 @@ export default function (in: Input): Output {
                     const after_pos = has_alias ? s.pos + 3 : s.pos + 1
                     const dup_local = hasSpan(source, s.exports, exp_span)
 
-                    if (dup_local || hasExportDup(cur, source, exp_span)) {
+                    const dup_ext = isDuplicateExport({
+                        source,
+                        name_span: exp_span,
+                        slices: cur.slices,
+                        selectors: cur.selectors,
+                        actions: cur.actions,
+                        adapters: cur.adapters,
+                        adapter_selectors: cur.adapter_selectors,
+                        contexts: cur.contexts
+                    })
+
+                    if (dup_local || dup_ext) {
                         s.diagnostic = makeDiag(
                             "name",
                             exp_span,
@@ -96,53 +109,6 @@ export default function (in: Input): Output {
             diagnostic: s.diagnostic
         })
     })
-}
-
-function hasExportDup(cur: Cursor, source: u8[], span: Span): bool {
-    const target = source.slice(span.start, span.end)
-
-    const in_slice = cur.slices.some(item => {
-        const exp = item.export_name
-
-        return exp.isNotNull &&
-            bytes.equals(source.slice(exp.start, exp.end), target)
-    })
-
-    if (in_slice) {
-        return true
-    }
-
-    const in_sel = cur.selectors.some(item =>
-        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
-    )
-
-    if (in_sel) {
-        return true
-    }
-
-    const in_act = cur.actions.some(item =>
-        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
-    )
-
-    if (in_act) {
-        return true
-    }
-
-    const in_adap = cur.adapters.some(item =>
-        item.exported &&
-        bytes.equals(source.slice(item.name.start, item.name.end), target)
-    )
-
-    if (in_adap) {
-        return true
-    }
-
-    return cur.adapter_selectors.some(item =>
-        bytes.equals(
-            source.slice(item.export_name.start, item.export_name.end),
-            target
-        )
-    )
 }
 
 function hasSpan(source: u8[], list: Span[], span: Span): bool {

@@ -1,5 +1,8 @@
+import bytes from "std:bytes"
+
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 
+import parseContext from "./parse_context"
 import parseSlice from "./parse_slice"
 
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
@@ -38,6 +41,40 @@ export default function (in: Input): Output {
         })
     }
 
+    const no_name: Span? = null
+    const source = cur.prepared.source
+    const next_bytes = source.slice(next.span.start, next.span.end)
+
+    const is_context = cur.context_callees.some(item =>
+        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    ) || bytes.equals(next_bytes, b"createContext")
+
+    if (is_context) {
+        const parsed_ctx = parseContext({
+            prepared: cur.prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: true,
+            export_name: no_name,
+            index: cur.index + 2
+        })
+
+        const contexts = match {
+            parsed_ctx.context.isNotNull =>
+                copy(cur.contexts).push(parsed_ctx.context).value,
+            _ => cur.contexts
+        }
+
+        return {
+            ...cur,
+            types: parsed_ctx.types,
+            contexts,
+            has_default: cur.has_default || parsed_ctx.context.isNotNull,
+            index: parsed_ctx.index,
+            diagnostic: parsed_ctx.diagnostic
+        }
+    }
+
     if (cur.has_named_slice) {
         return fail(cur, {
             code: "contract",
@@ -47,8 +84,6 @@ export default function (in: Input): Output {
                 "cannot mix export default createState with named createState exports"
         })
     }
-
-    const no_name: Span? = null
 
     const parsed = parseSlice({
         prepared: cur.prepared,

@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 
 import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
+import isDuplicateExport from "./is_duplicate_export"
 import parseType from "./parse_type"
 
 import type { Span, Token } from "@/zx/frontend/lexer/token_model"
@@ -10,6 +11,7 @@ import type {
     ActionDecl,
     AdapterDecl,
     AdapterSelectorDecl,
+    ContextDecl,
     Selector,
     Slice
 } from "./model"
@@ -24,7 +26,9 @@ export type Input = {
     selectors: Selector[],
     actions: ActionDecl[],
     adapters: AdapterDecl[],
-    adapter_selectors: AdapterSelectorDecl[]
+    adapter_selectors: AdapterSelectorDecl[],
+    contexts: ContextDecl[],
+    context_callees: Span[]
 }
 
 export type Output = {
@@ -33,12 +37,35 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const duplicate = hasDuplicate(in) || hasAdapterDuplicate(in)
+    const duplicate = isDuplicateExport({
+        source: in.source,
+        name_span: in.name_span,
+        slices: in.slices,
+        selectors: in.selectors,
+        actions: in.actions,
+        adapters: in.adapters,
+        adapter_selectors: in.adapter_selectors,
+        contexts: in.contexts
+    })
 
     if (duplicate) {
         return {
             duplicate: true,
             kind: 0
+        }
+    }
+
+    const callee_tok = tokenAt(in.tokens, in.callee_idx)
+    const callee_bytes = in.source.slice(callee_tok.span.start, callee_tok.span.end)
+
+    const is_context = in.context_callees.some(item =>
+        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    ) || bytes.equals(callee_bytes, b"createContext")
+
+    if (is_context) {
+        return {
+            duplicate: false,
+            kind: 4
         }
     }
 
@@ -99,61 +126,4 @@ function tokenAt(tokens: Token[], index: u64): Token {
 function isSelectIdKey(source: u8[], tok: Token): bool {
     return tok.kind == Kind.Identifier &&
         bytes.equals(source.slice(tok.span.start, tok.span.end), b"selectId")
-}
-
-function hasDuplicate(req: Input): bool {
-    const { source, slices, selectors, actions } = req
-
-    const span = req.name_span
-
-    const target = source.slice(span.start, span.end)
-
-    const hit_slice = slices.some(item => {
-        const existing = item.export_name
-
-        return existing.isNotNull &&
-            bytes.equals(source.slice(existing.start, existing.end), target)
-    })
-
-    if (hit_slice) {
-        return true
-    }
-
-    const hit_sel = selectors.some(item =>
-        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
-    )
-
-    if (hit_sel) {
-        return true
-    }
-
-    return actions.some(item =>
-        bytes.equals(
-            source.slice(item.export_name.start, item.export_name.end),
-            target
-        )
-    )
-}
-
-function hasAdapterDuplicate(req: Input): bool {
-    const { source, adapters, adapter_selectors } = req
-
-    const span = req.name_span
-    const target = source.slice(span.start, span.end)
-
-    const hit_adapter = adapters.some(item =>
-        item.exported &&
-        bytes.equals(source.slice(item.name.start, item.name.end), target)
-    )
-
-    if (hit_adapter) {
-        return true
-    }
-
-    return adapter_selectors.some(item =>
-        bytes.equals(
-            source.slice(item.export_name.start, item.export_name.end),
-            target
-        )
-    )
 }

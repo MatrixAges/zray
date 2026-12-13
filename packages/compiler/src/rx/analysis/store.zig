@@ -55,6 +55,7 @@ pub const Definition = struct {
     slices: []const @import("app_state.zig").Slice = &.{},
     selectors: []const @import("app_state.zig").SliceSelector = &.{},
     actions: []const @import("app_state.zig").SliceAction = &.{},
+    contexts: []const @import("app_state.zig").Context = &.{},
 };
 
 pub const Value = union(enum) { definition: Definition, diagnostic: target.Diagnostic };

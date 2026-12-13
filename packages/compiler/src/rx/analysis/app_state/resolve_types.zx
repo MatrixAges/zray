@@ -7,6 +7,7 @@ import text from "@/zx/analysis/semantic/resolving/source/text"
 import resolveActions from "./resolve_actions"
 import resolveAdapterSelectors from "./resolve_adapter_selectors"
 import resolveAdapters from "./resolve_adapters"
+import resolveContexts from "./resolve_contexts"
 import resolveReducers from "./resolve_reducers"
 import resolveSlices from "./resolve_slices"
 
@@ -18,6 +19,7 @@ import type { Export } from "@/zx/modules/native/interface/exports"
 import type {
     PreparedAction,
     PreparedConstant,
+    PreparedContext,
     PreparedReducer,
     PreparedSelector,
     PreparedSlice
@@ -26,6 +28,7 @@ import type { RawAction } from "./validate_extras"
 import type { ValidatedSlice } from "./validate_slices"
 
 export type Input = {
+    owner: string,
     source: u8[],
     parsed: Parsed,
     slices: ValidatedSlice[],
@@ -43,17 +46,19 @@ export type Output = {
     reducers: PreparedReducer[],
     selectors: PreparedSelector[],
     actions: PreparedAction[],
+    contexts: PreparedContext[],
     diagnostic?: Diagnostic
 }
 
 export default function (in: Input): Output {
-    const { source, parsed } = in
+    const { owner, source, parsed } = in
 
     const empty_consts: PreparedConstant[] = []
     const empty_slices: PreparedSlice[] = []
     const empty_reducers: PreparedReducer[] = []
     const empty_selectors: PreparedSelector[] = []
     const empty_actions: PreparedAction[] = []
+    const empty_contexts: PreparedContext[] = []
 
     const const_res = loop({
         state: copy(in.resolution),
@@ -100,16 +105,11 @@ export default function (in: Input): Output {
     })
 
     if (const_res.state.diagnostic.message.isNotEmpty) {
-        return {
-            delta: const_res.state.delta,
-            exports: in.exports,
-            constants: empty_consts,
-            slices: empty_slices,
-            reducers: empty_reducers,
-            selectors: empty_selectors,
-            actions: empty_actions,
-            diagnostic: const_res.state.diagnostic
-        }
+        return failOutput(
+            const_res.state.delta,
+            in.exports,
+            const_res.state.diagnostic
+        )
     }
 
     const adap_res = resolveAdapters({
@@ -119,16 +119,7 @@ export default function (in: Input): Output {
     })
 
     if (adap_res.diagnostic.isNotNull) {
-        return {
-            delta: adap_res.state.delta,
-            exports: in.exports,
-            constants: const_res.constants,
-            slices: empty_slices,
-            reducers: empty_reducers,
-            selectors: empty_selectors,
-            actions: empty_actions,
-            diagnostic: adap_res.diagnostic
-        }
+        return failOutput(adap_res.state.delta, in.exports, adap_res.diagnostic)
     }
 
     const slice_res = resolveSlices({
@@ -140,16 +131,11 @@ export default function (in: Input): Output {
     })
 
     if (slice_res.state.diagnostic.message.isNotEmpty) {
-        return {
-            delta: slice_res.state.delta,
-            exports: in.exports,
-            constants: const_res.constants,
-            slices: empty_slices,
-            reducers: empty_reducers,
-            selectors: empty_selectors,
-            actions: empty_actions,
-            diagnostic: slice_res.state.diagnostic
-        }
+        return failOutput(
+            slice_res.state.delta,
+            in.exports,
+            slice_res.state.diagnostic
+        )
     }
 
     const red_res = resolveReducers({
@@ -160,16 +146,11 @@ export default function (in: Input): Output {
     })
 
     if (red_res.state.diagnostic.message.isNotEmpty) {
-        return {
-            delta: red_res.state.delta,
-            exports: in.exports,
-            constants: const_res.constants,
-            slices: slice_res.slices,
-            reducers: empty_reducers,
-            selectors: empty_selectors,
-            actions: empty_actions,
-            diagnostic: red_res.state.diagnostic
-        }
+        return failOutput(
+            red_res.state.delta,
+            in.exports,
+            red_res.state.diagnostic
+        )
     }
 
     const sel_res = resolveAdapterSelectors({
@@ -181,16 +162,7 @@ export default function (in: Input): Output {
     })
 
     if (sel_res.diagnostic.isNotNull) {
-        return {
-            delta: red_res.state.delta,
-            exports: in.exports,
-            constants: const_res.constants,
-            slices: slice_res.slices,
-            reducers: red_res.reducers,
-            selectors: empty_selectors,
-            actions: empty_actions,
-            diagnostic: sel_res.diagnostic
-        }
+        return failOutput(red_res.state.delta, in.exports, sel_res.diagnostic)
     }
 
     const act_res = resolveActions({
@@ -198,18 +170,58 @@ export default function (in: Input): Output {
         state: red_res.state
     })
 
+    if (act_res.state.diagnostic.message.isNotEmpty) {
+        return failOutput(
+            act_res.state.delta,
+            in.exports,
+            act_res.state.diagnostic
+        )
+    }
+
+    const ctx_res = resolveContexts({
+        owner,
+        source,
+        parsed,
+        slices: in.slices,
+        raw_selectors: in.raw_selectors,
+        raw_actions: in.raw_actions,
+        state: act_res.state
+    })
+
     const final_diag: Diagnostic? =
-        act_res.state.diagnostic.message.isNotEmpty ? act_res.state.diagnostic : null
+        ctx_res.state.diagnostic.message.isNotEmpty ? ctx_res.state.diagnostic : null
 
     return {
-        delta: act_res.state.delta,
+        delta: ctx_res.state.delta,
         exports: in.exports,
         constants: const_res.constants,
         slices: slice_res.slices,
         reducers: red_res.reducers,
         selectors: sel_res.selectors,
         actions: act_res.actions,
+        contexts: ctx_res.contexts,
         diagnostic: final_diag
+    }
+}
+
+function failOutput(delta: Table, exports: Export[], diagnostic: Diagnostic): Output {
+    const empty_consts: PreparedConstant[] = []
+    const empty_slices: PreparedSlice[] = []
+    const empty_reducers: PreparedReducer[] = []
+    const empty_selectors: PreparedSelector[] = []
+    const empty_actions: PreparedAction[] = []
+    const empty_contexts: PreparedContext[] = []
+
+    return {
+        delta,
+        exports,
+        constants: empty_consts,
+        slices: empty_slices,
+        reducers: empty_reducers,
+        selectors: empty_selectors,
+        actions: empty_actions,
+        contexts: empty_contexts,
+        diagnostic
     }
 }
 

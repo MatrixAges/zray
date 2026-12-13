@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
+import extractContext from "./extract_context"
 import extractSelector from "./extract_selector"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
@@ -110,6 +111,34 @@ export default function (in: Input): Output {
                         }).value,
                         omitted_stmts: copy(cur.omitted_stmts).push(stmt_idx).value,
                         shadows: copy(cur.shadows).push(vname).value
+                    }
+                }
+
+                if (!shadowed && hooks.use_context_names.includes(cname)) {
+                    const ctx_res = extractContext({
+                        source: hooks.source,
+                        program,
+                        stmt_idx,
+                        stmt,
+                        init_node,
+                        shadows: cur.shadows,
+                        context_imports: hooks.context_imports,
+                        used_contexts: cur.used_contexts,
+                        is_destructure: false
+                    })
+
+                    const next_ctx_hooks = match {
+                        ctx_res.hook.isNotNull =>
+                            copy(cur.context_hooks).push(ctx_res.hook).value,
+                        _ => cur.context_hooks
+                    }
+
+                    return {
+                        ...cur,
+                        used_contexts: ctx_res.used_contexts,
+                        context_hooks: next_ctx_hooks,
+                        shadows: copy(cur.shadows).push(vname).value,
+                        diagnostic: ctx_res.diagnostic
                     }
                 }
             }

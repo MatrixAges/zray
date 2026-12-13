@@ -40,12 +40,20 @@ export default function (in: Input): Output {
         return: cur => cur.work
     })
 
+    const with_marker = with_privates.push({
+        kind: WorkKind.EnterPrivate,
+        index: 0,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }).value
+
     if (in.body.isNull) {
-        return with_privates
+        return with_marker
     }
 
     return pushBlock({
-        work: with_privates,
+        work: with_marker,
         blocks: in.blocks,
         blk_idx: in.body,
         is_default_top: true,

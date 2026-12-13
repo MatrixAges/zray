@@ -324,6 +324,22 @@ pub const Body = struct {
             .store_initializers = lowered.store_initializers,
         }, .{ .functions = options.shared_functions.count(), .types = options.types.count() }, options.module.node.location, state.finished.destination(index));
 
+        if (options.required_contexts.len != 0) {
+            if (state.finished.function(index)) |fn_id| {
+                const void_id = @backingInt(frontend.types.scalarId(.void));
+                const orig_in = options.orig_input_type orelse options.input_type;
+                const orig_void = @backingInt(orig_in) == void_id;
+                const wrap_kind: State.ContextWrapKind = if (orig_void and options.required_contexts.len == 1) .direct_wrap else .tuple_wrap;
+
+                try state.fn_contexts.put(state.allocator, @backingInt(fn_id), options.required_contexts);
+
+                try state.fn_context_meta.put(state.allocator, @backingInt(fn_id), .{
+                    .orig_input = orig_in,
+                    .wrap_kind = wrap_kind,
+                });
+            }
+        }
+
         return body.metadata;
     }
     pub fn link(state: *State, body: *const SourceLink.Input, prepared: Boundary, flow_location: ?rx.ast.Location, destination: Finished.Destination) State.Error!void {

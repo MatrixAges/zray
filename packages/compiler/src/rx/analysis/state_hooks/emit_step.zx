@@ -3,6 +3,7 @@ import strings from "std:string"
 
 import emitCondStmt from "./emit_cond_stmt"
 import emitStepWrites from "./emit_step_writes"
+import rewriteCtxCalls from "./rewrite_ctx_calls"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
@@ -69,7 +70,19 @@ export default function (in: Input): Output {
         const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
 
         if (sel.isNotNull) {
+            const sel_arg = match {
+                sel.arg_node.isNotNull => rewriteCtxCalls({
+                    source: hooks.source,
+                    context_calls: analyzed.context_calls,
+                    start: program.expressions.nodes[sel.arg_node].span.start,
+                    end: program.expressions.nodes[sel.arg_node].span.end
+                }),
+                _ => ""
+            }
+
             const line = match {
+                sel.arg_node.isNotNull =>
+                    `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}, ${sel_arg}])\n`,
                 sel.arg_source.isNotNull =>
                     `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}, ${sel.arg_source}])\n`,
                 _ =>
@@ -79,6 +92,29 @@ export default function (in: Input): Output {
             return {
                 ...st,
                 chunks: copy(st.chunks).push(line).value,
+                stack: copy(st.stack).push(next_task).value
+            }
+        }
+
+        const ch = analyzed.context_hooks.find(c => c.stmt_idx == stmt_idx)
+
+        if (ch.isNotNull) {
+            const line = match {
+                ch.value_name.isNotNull =>
+                    `    const ${ch.value_name}${ch.annotation} = __zx_ctx_val_${ch.used_ctx_slot}\n`,
+                ch.destructure_lhs.isNotNull =>
+                    `    const ${ch.destructure_lhs} = __zx_ctx_val_${ch.used_ctx_slot}\n`,
+                _ => ""
+            }
+
+            const next_chunks = match {
+                line.isNotEmpty => copy(st.chunks).push(line).value,
+                _ => st.chunks
+            }
+
+            return {
+                ...st,
+                chunks: next_chunks,
                 stack: copy(st.stack).push(next_task).value
             }
         }
@@ -126,7 +162,13 @@ export default function (in: Input): Output {
     }
 
     const sp = program.blocks.statements[stmt_idx].span
-    const raw_stmt = encoding.sliceBytes(hooks.source, sp.start, sp.end)
+
+    const raw_stmt = rewriteCtxCalls({
+        source: hooks.source,
+        context_calls: analyzed.context_calls,
+        start: sp.start,
+        end: sp.end
+    })
 
     return {
         ...st,

@@ -263,6 +263,18 @@ pub const ActionImport = struct {
     location: rx.ast.Location,
 };
 
+pub const ContextImport = struct {
+    local_name: []const u8,
+    context: *const @import("../../app_state.zig").Context,
+    location: rx.ast.Location,
+};
+
+pub const ContextCalleeImport = struct {
+    local_name: []const u8,
+    orig_input_void: bool,
+    contexts: []const State.ContextReq,
+};
+
 pub const Imports = struct {
     functions: []const Binding,
     published: []const Binding,
@@ -270,12 +282,17 @@ pub const Imports = struct {
     state_imports: []const StateImport = &.{},
     selector_imports: []const SelectorImport = &.{},
     action_imports: []const ActionImport = &.{},
+    context_imports: []const ContextImport = &.{},
+    context_callees: []const ContextCalleeImport = &.{},
     use_state_names: []const []const u8 = &.{},
     use_selector_names: []const []const u8 = &.{},
     use_dispatch_names: []const []const u8 = &.{},
+    use_context_names: []const []const u8 = &.{},
     pub fn hasStateHooks(self: @This()) bool {
         return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
-            self.use_state_names.len != 0 or self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0;
+            self.context_imports.len != 0 or self.context_callees.len != 0 or
+            self.use_state_names.len != 0 or self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0 or
+            self.use_context_names.len != 0;
     }
 };
 
@@ -306,9 +323,12 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var state_imports: std.ArrayList(StateImport) = .empty;
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
     var action_imports: std.ArrayList(ActionImport) = .empty;
+    var context_imports: std.ArrayList(ContextImport) = .empty;
+    var context_callees: std.ArrayList(ContextCalleeImport) = .empty;
     var use_state_names: std.ArrayList([]const u8) = .empty;
     var use_selector_names: std.ArrayList([]const u8) = .empty;
     var use_dispatch_names: std.ArrayList([]const u8) = .empty;
+    var use_context_names: std.ArrayList([]const u8) = .empty;
 
     for (sig.function_imports) |imp| {
         if (imp.intrinsic == .useState) {
@@ -317,6 +337,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useDispatch) {
             try use_dispatch_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useContext) {
+            try use_context_names.append(allocator, try allocator.dupe(u8, imp.name));
         }
     }
 
@@ -337,7 +359,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 const def_idx = edge.target.source - state.graph.sources.rx_end;
 
-                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0)) {
+                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0)) {
                     return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
                 }
 
@@ -354,11 +376,27 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 const count: usize = @intCast(declaration.count);
 
                 if (declaration.kind == .Function) {
+                    const tok = names_slice[first];
+
+                    if (count == 1) {
+                        const matched_default_ctx = for (def.contexts) |*ctx| {
+                            if (ctx.is_default) break ctx;
+                        } else null;
+
+                        if (matched_default_ctx) |dctx| {
+                            try context_imports.append(allocator, .{
+                                .local_name = try allocator.dupe(u8, source[tok.start..tok.end]),
+                                .context = dctx,
+                                .location = edge.locate(source_text),
+                            });
+
+                            continue;
+                        }
+                    }
+
                     if (!def.default_slice or count != 1) {
                         return state.fail(edge.locate(source_text), "state module has no default createState export");
                     }
-
-                    const tok = names_slice[first];
 
                     try state_imports.append(allocator, .{
                         .local_name = try allocator.dupe(u8, source[tok.start..tok.end]),
@@ -411,6 +449,22 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                             try action_imports.append(allocator, .{
                                 .local_name = try allocator.dupe(u8, local_name),
                                 .action = act,
+                                .location = edge.locate(source_text),
+                            });
+
+                            continue;
+                        }
+
+                        const matched_ctx = for (def.contexts) |*ctx| {
+                            if (ctx.export_name) |en| {
+                                if (std.mem.eql(u8, en, orig_name)) break ctx;
+                            }
+                        } else null;
+
+                        if (matched_ctx) |ctx| {
+                            try context_imports.append(allocator, .{
+                                .local_name = try allocator.dupe(u8, local_name),
+                                .context = ctx,
                                 .location = edge.locate(source_text),
                             });
 
@@ -509,16 +563,41 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         return state.fail(loc, message);
     }
 
+    const functions = try retainBindings(allocator, sig.function_imports, outcome.functions);
+    const void_type_id = @backingInt(frontend.types.scalarId(.void));
+
+    for (functions) |imp| {
+        if (imp.intrinsic != null) continue;
+
+        if (imp.id) |fid| {
+            const key = @backingInt(fid);
+
+            if (state.fn_contexts.get(key)) |ctxs| {
+                const orig_in = if (state.fn_context_meta.get(key)) |meta| meta.orig_input else imp.input_type;
+                const orig_input_void = if (orig_in) |oid| @backingInt(oid) == void_type_id else true;
+
+                try context_callees.append(allocator, .{
+                    .local_name = imp.name,
+                    .orig_input_void = orig_input_void,
+                    .contexts = ctxs,
+                });
+            }
+        }
+    }
+
     return .{
-        .functions = try retainBindings(allocator, sig.function_imports, outcome.functions),
+        .functions = functions,
         .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
         .generator_imports = try gen_imports.toOwnedSlice(allocator),
         .state_imports = try state_imports.toOwnedSlice(allocator),
         .selector_imports = try selector_imports.toOwnedSlice(allocator),
         .action_imports = try action_imports.toOwnedSlice(allocator),
+        .context_imports = try context_imports.toOwnedSlice(allocator),
+        .context_callees = try context_callees.toOwnedSlice(allocator),
         .use_state_names = try use_state_names.toOwnedSlice(allocator),
         .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
         .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
+        .use_context_names = try use_context_names.toOwnedSlice(allocator),
     };
 }
 
@@ -661,10 +740,68 @@ pub const Callees = struct {
             request.reply = reply;
         }
     }
-
     fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
         const alloc = state.allocator;
         const void_type = frontend.types.scalarId(.void);
+
+        if (dispatch.provider_type) |ptype| {
+            const type_key = @backingInt(ptype);
+
+            if (state.provider_identity_fns.get(type_key)) |cached| return cached;
+
+            var exprs: zx.ir.ExpressionStorage = .{};
+            const span: @FieldType(zx.ir.Expression, "span") = .{ .start = 0, .end = 0 };
+
+            const ref_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{
+                .type_id = ptype,
+                .span = span,
+                .value = .{ .reference = @enumFromInt(0) },
+            }));
+
+            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{
+                .name = "in",
+                .type_id = ptype,
+                .span = span,
+                .ownership = .copy,
+            }});
+
+            const fn_id: u32 = @intCast(state.functions.count());
+            const fn_name = try std.fmt.allocPrint(alloc, "__zx_provider_id_{d}", .{fn_id});
+            const body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = ref_expr }});
+
+            const dummy_prog: zx.ir.Program = .{
+                .file_name = fn_name,
+                .types = state.types.items.view(),
+                .input_type = ptype,
+                .output_type = ptype,
+                .symbols = symbols,
+                .expressions = exprs.view(),
+                .body = body,
+                .functions = state.functions.view(),
+                .native_modules = state.native_modules.view(),
+            };
+
+            var reporter: zx.Reporter = .{};
+
+            const ownership = frontend.analyzeOwnership(alloc, dummy_prog, &reporter) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.InvalidSourceGraph,
+            };
+
+            try state.functions.append(alloc, .{
+                .file_name = fn_name,
+                .input_type = ptype,
+                .output_type = ptype,
+                .output_ownership = ownership,
+                .symbols = symbols,
+                .expressions = exprs.view(),
+                .body = body,
+            });
+
+            try state.provider_identity_fns.put(alloc, type_key, fn_id);
+
+            return fn_id;
+        }
 
         if (dispatch.tx_op != .none) {
             const has_store = dispatch.slice_identity.len > 0;

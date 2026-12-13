@@ -3,6 +3,7 @@ import { StatementKind } from "@/zx/frontend/parser/body/model"
 import { WorkKind } from "./model"
 import walkBranch from "./walk_branch"
 import walkEvaluate from "./walk_evaluate"
+import walkShadows from "./walk_shadows"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
@@ -55,6 +56,21 @@ export default function (in: Input): Output {
                 ...state,
                 work: next_work,
                 shadows: copy(state.shadows).push(sel_hook.value_name).value
+            }
+        }
+
+        const ctx_hook = extracted.context_hooks.find(ch => ch.stmt_idx == item.index)
+
+        if (ctx_hook.isNotNull) {
+            return {
+                ...state,
+                shadows: walkShadows({
+                    shadows: state.shadows,
+                    source: hooks.source,
+                    program,
+                    index: item.index,
+                    is_private: false
+                })
             }
         }
 

@@ -32,6 +32,7 @@ export default function (in: Input): Output {
         selectors: empty_spans,
         actions: empty_spans,
         adapters: empty_spans,
+        contexts: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
@@ -58,6 +59,7 @@ export default function (in: Input): Output {
                         selectors: cur.selectors,
                         actions: cur.actions,
                         adapters: cur.adapters,
+                        contexts: cur.contexts,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -94,6 +96,9 @@ export default function (in: Input): Output {
                             } else if (src_name == "createAdapter") {
                                 inner.adapters =
                                     inner.adapters.push(local_span).value
+                            } else if (src_name == "createContext") {
+                                inner.contexts =
+                                    inner.contexts.push(local_span).value
                             }
 
                             inner.idx += 1
@@ -104,6 +109,7 @@ export default function (in: Input): Output {
                     cur.selectors = checked.selectors
                     cur.actions = checked.actions
                     cur.adapters = checked.adapters
+                    cur.contexts = checked.contexts
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -118,112 +124,82 @@ export default function (in: Input): Output {
         }
     }
 
-    const slice_diag = loop({
-        pos: 0,
-        diagnostic: no_diag
-    }, {
-        while: cur => cur.pos < parsed.slices.length && cur.diagnostic.isNull,
-        next: cur => {
-            const callee = parsed.slices[cur.pos].callee
+    const bad_slice = parsed.slices.find(
+        item => !isCalleeBound(source, scan.states, item.callee)
+    )
 
-            if (!isCalleeBound(source, scan.states, callee)) {
-                cur.diagnostic = {
-                    code: "contract",
-                    start: callee.start,
-                    end: callee.end,
-                    message: "createState must be imported from \"std:state\""
-                }
-            }
-
-            cur.pos += 1
-        },
-        return: cur => cur.diagnostic
-    })
-
-    if (slice_diag.isNotNull) {
+    if (bad_slice.isNotNull) {
         return {
-            diagnostic: slice_diag
+            diagnostic: contractDiag(
+                bad_slice.callee,
+                "createState must be imported from \"std:state\""
+            )
         }
     }
 
-    const sel_diag = loop({
-        pos: 0,
-        diagnostic: no_diag
-    }, {
-        while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.isNull,
-        next: cur => {
-            const callee = parsed.selectors[cur.pos].callee
+    const bad_sel = parsed.selectors.find(
+        item => !isCalleeBound(source, scan.selectors, item.callee)
+    )
 
-            if (!isCalleeBound(source, scan.selectors, callee)) {
-                cur.diagnostic = {
-                    code: "contract",
-                    start: callee.start,
-                    end: callee.end,
-                    message: "createSelector must be imported from \"std:state\""
-                }
-            }
-
-            cur.pos += 1
-        },
-        return: cur => cur.diagnostic
-    })
-
-    if (sel_diag.isNotNull) {
+    if (bad_sel.isNotNull) {
         return {
-            diagnostic: sel_diag
+            diagnostic: contractDiag(
+                bad_sel.callee,
+                "createSelector must be imported from \"std:state\""
+            )
         }
     }
 
-    const act_diag = loop({
-        pos: 0,
-        diagnostic: no_diag
-    }, {
-        while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
-        next: cur => {
-            const callee = parsed.actions[cur.pos].callee
+    const bad_act = parsed.actions.find(
+        item => !isCalleeBound(source, scan.actions, item.callee)
+    )
 
-            if (!isCalleeBound(source, scan.actions, callee)) {
-                cur.diagnostic = {
-                    code: "contract",
-                    start: callee.start,
-                    end: callee.end,
-                    message: "createAction must be imported from \"std:state\""
-                }
-            }
-
-            cur.pos += 1
-        },
-        return: cur => cur.diagnostic
-    })
-
-    if (act_diag.isNotNull) {
+    if (bad_act.isNotNull) {
         return {
-            diagnostic: act_diag
+            diagnostic: contractDiag(
+                bad_act.callee,
+                "createAction must be imported from \"std:state\""
+            )
+        }
+    }
+
+    const bad_adap = parsed.adapters.find(
+        item => !isCalleeBound(source, scan.adapters, item.callee)
+    )
+
+    if (bad_adap.isNotNull) {
+        return {
+            diagnostic: contractDiag(
+                bad_adap.callee,
+                "createAdapter must be imported from \"std:state\""
+            )
+        }
+    }
+
+    const bad_ctx = parsed.contexts.find(
+        item => !isCalleeBound(source, scan.contexts, item.callee)
+    )
+
+    if (bad_ctx.isNotNull) {
+        return {
+            diagnostic: contractDiag(
+                bad_ctx.callee,
+                "createContext must be imported from \"std:state\""
+            )
         }
     }
 
     return {
-        diagnostic: loop({
-            pos: 0,
-            diagnostic: no_diag
-        }, {
-            while: cur => cur.pos < parsed.adapters.length && cur.diagnostic.isNull,
-            next: cur => {
-                const callee = parsed.adapters[cur.pos].callee
+        diagnostic: no_diag
+    }
+}
 
-                if (!isCalleeBound(source, scan.adapters, callee)) {
-                    cur.diagnostic = {
-                        code: "contract",
-                        start: callee.start,
-                        end: callee.end,
-                        message: "createAdapter must be imported from \"std:state\""
-                    }
-                }
-
-                cur.pos += 1
-            },
-            return: cur => cur.diagnostic
-        })
+function contractDiag(span: Span, message: string): Diagnostic {
+    return {
+        code: "contract",
+        start: span.start,
+        end: span.end,
+        message
     }
 }
 

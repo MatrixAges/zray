@@ -1,3 +1,4 @@
+import address from "@/ast/context/address"
 import assignment from "@/ast/context/assignment"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -42,19 +43,27 @@ export default function (in: Input): Output {
         name: input_name.bytes
     })
 
+    const input_arg: Node = match {
+        in.source.borrow_input => address({
+            state: input.state,
+            value: input.id
+        }),
+        _ => input
+    }
+
     const base_args: u32[] = [
         allocator_id,
-        input.id
+        input_arg.id
     ]
 
     const ctx: Node = match {
         in.source.context_name.isNotNull => field({
-            state: input.state,
+            state: input_arg.state,
             target: self_id,
             name: context_name.bytes
         }),
         _ => ({
-            state: input.state,
+            state: input_arg.state,
             id: 0
         })
     }

@@ -1,13 +1,13 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import dotted from "./dotted_field"
+import emitTopStmt from "./emit_apply_stmt"
 import buildTxnAndKeep from "./emit_apply_txn"
 import emitPrefix from "./emit_prefix"
 import projectUsed from "./project_used"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { ApplyPlan, CaptureEntry } from "./apply_model"
+import type { ApplyPlan } from "./apply_model"
 import type { Analyzed, Input as HooksInput, UsedSlice, UsedSliceOut } from "./model"
 
 export type Input = {
@@ -102,98 +102,6 @@ export default function (in: Input): Output {
         used_slices: projectUsed(used_for_f),
         apply_keep_line: tk.keep_line
     }
-}
-
-function emitTopStmt(req: {
-    hooks: HooksInput,
-    program: Program,
-    analyzed: Analyzed,
-    plan: ApplyPlan,
-    stmt_idx: u64,
-    chunks: string[]
-}): string[] {
-    const { hooks, program, analyzed, plan, stmt_idx } = req
-
-    const hook = analyzed.hooks.find(h => h.stmt_idx == stmt_idx)
-
-    if (hook.isNotNull) {
-        if (hook.value_name.isNotNull) {
-            return copy(req.chunks).push(
-                `    const ${hook.value_name} = __snap_${hook.used_idx}${dotted(hook.field_path)}\n`
-            ).value
-        }
-
-        return req.chunks
-    }
-
-    const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
-
-    if (sel.isNotNull) {
-        const line = match {
-            sel.arg_source.isNotNull =>
-                `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}, ${sel.arg_source}])\n`,
-            _ =>
-                `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}])\n`
-        }
-
-        return copy(req.chunks).push(line).value
-    }
-
-    if (analyzed.omitted_stmts.includes(stmt_idx)) {
-        return req.chunks
-    }
-
-    if (analyzed.write_calls.some(w => w.stmt_idx == stmt_idx)) {
-        return loop({
-            pos: 0,
-            out: copy(req.chunks)
-        }, {
-            while: c => c.pos < plan.write_plans.length,
-            next: c => {
-                const wp = plan.write_plans[c.pos]
-
-                if (wp.write_call.stmt_idx == stmt_idx) {
-                    c.out = appendCaptures({
-                        chunks: c.out,
-                        captures: plan.captures,
-                        start: wp.cap_start,
-                        end: wp.cap_end
-                    })
-                }
-
-                c.pos += 1
-            },
-            return: c => c.out
-        })
-    }
-
-    const sp = program.blocks.statements[stmt_idx].span
-    const raw_stmt = encoding.sliceBytes(hooks.source, sp.start, sp.end)
-
-    return copy(req.chunks).push(`    ${raw_stmt}\n`).value
-}
-
-function appendCaptures(req: {
-    chunks: string[],
-    captures: CaptureEntry[],
-    start: u64,
-    end: u64
-}): string[] {
-    return loop({
-        idx: req.start,
-        out: copy(req.chunks)
-    }, {
-        while: c => c.idx < req.end,
-        next: c => {
-            const cap = req.captures[c.idx]
-
-            c.out = c.out.push(
-                `    const __zx_cap_${cap.cap_id} = copy(${cap.local_name})\n`
-            ).value
-            c.idx += 1
-        },
-        return: c => c.out
-    })
 }
 
 function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {

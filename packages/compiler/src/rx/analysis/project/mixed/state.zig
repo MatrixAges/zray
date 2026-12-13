@@ -11,6 +11,19 @@ const Types = frontend.project.artifact.type_link.Table;
 const Self = @This();
 pub const Error = rx.HostError || error{InvalidSourceGraph};
 
+pub const ContextReq = struct {
+    identity: []const u8,
+    value_type: ir.TypeId,
+    default_program: ?ir.Program = null,
+};
+
+pub const ContextWrapKind = enum { struct_wrap, tuple_wrap, direct_wrap };
+
+pub const ContextMeta = struct {
+    orig_input: ir.TypeId,
+    wrap_kind: ContextWrapKind,
+};
+
 allocator: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
 import_scratch: std.heap.ArenaAllocator,
@@ -29,6 +42,10 @@ generator_modules: std.ArrayList(frontend.project.GeneratorModule) = .empty,
 signature_indices: []const i64,
 owner: usize = 0,
 issue: ?target.Diagnostic = null,
+fn_contexts: std.AutoHashMapUnmanaged(u32, []const ContextReq) = .{},
+fn_context_meta: std.AutoHashMapUnmanaged(u32, ContextMeta) = .{},
+provider_identity_fns: std.AutoHashMapUnmanaged(u32, u32) = .{},
+context_default_fns: std.StringHashMapUnmanaged(u32) = .{},
 pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: SourceGraph, signatures: frontend.project.signature_project.Data, signature_indices: []const i64, types: ir.TypeTable, options: frontend.project.Options, definitions: []const @import("../../store.zig").Definition) Error!Self {
     var self = Self{
         .allocator = allocator,
@@ -92,7 +109,41 @@ pub fn destination(self: *Self) frontend.project.artifact.program_link.Destinati
     return .{ .allocator = self.allocator, .temporary = self.scratch.allocator(), .types = &self.types, .functions = &self.functions, .native_modules = &self.native_modules };
 }
 
-pub fn flowOptions(self: *Self, module: @import("../prepare.zig").Module, resolved: @import("../signatures.zig").Signature, ids: []const ir.FunctionId, arguments: @import("../prepare.zig").CallInputs.Module) @import("../../module_compile.zig").Options {
+pub fn ensureContextDefaultFn(self: *Self, req: ContextReq) Error!ir.FunctionId {
+    if (self.context_default_fns.get(req.identity)) |cached| return @fromBackingInt(cached);
+
+    const prog = req.default_program.?;
+    const void_type = frontend.types.scalarId(.void);
+    const fn_slot = self.functions.count();
+    var func = frontend.functionFromProgram(prog);
+    func.input_type = void_type;
+    func.file_name = try std.fmt.allocPrint(self.allocator, "__zx_ctx_default_{d}", .{fn_slot});
+
+    func.symbols = try ir.SymbolTable.fromValues(self.allocator, &.{.{
+        .name = "in",
+        .type_id = void_type,
+        .span = .{ .start = 0, .end = 0 },
+        .ownership = .copy,
+    }});
+
+    try self.functions.append(self.allocator, func);
+    try self.context_default_fns.put(self.allocator, req.identity, @intCast(fn_slot));
+
+    return @fromBackingInt(@as(u32, @intCast(fn_slot)));
+}
+
+pub fn flowOptions(
+    self: *Self,
+    module: @import("../prepare.zig").Module,
+    resolved: @import("../signatures.zig").Signature,
+    ids: []const ir.FunctionId,
+    arguments: @import("../prepare.zig").CallInputs.Module,
+    input_type: ir.TypeId,
+    orig_input_type: ir.TypeId,
+    required_contexts: []const ContextReq,
+    default_contexts: []const @import("../../module_compile.zig").DefaultContextBinding,
+    has_context_or_provider: bool,
+) @import("../../module_compile.zig").Options {
     return .{
         .entry = self.owner == self.graph.entry,
         .aliases = module.value_imports,
@@ -109,8 +160,14 @@ pub fn flowOptions(self: *Self, module: @import("../prepare.zig").Module, resolv
         .shared_functions = self.functions.view(),
         .verified_functions = self.verifiedFunctions(),
         .store_initializers = self.initializers.items,
-        .input_type = resolved.input_type,
+        .input_type = input_type,
+        .orig_input_type = orig_input_type,
         .output_type = resolved.output_type,
+        .fn_contexts = &self.fn_contexts,
+        .fn_context_meta = &self.fn_context_meta,
+        .required_contexts = required_contexts,
+        .default_contexts = default_contexts,
+        .has_context_or_provider = has_context_or_provider,
     };
 }
 

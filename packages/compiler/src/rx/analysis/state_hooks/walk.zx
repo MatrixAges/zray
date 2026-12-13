@@ -5,6 +5,7 @@ import walkInit from "./walk_init"
 import walkShadows from "./walk_shadows"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ContextCallSite } from "./context_model"
 import type {
     Analyzed,
     DiagnosticOut,
@@ -27,14 +28,18 @@ export default function (in: Input): Output {
 
     const empty_sh: string[] = []
     const empty_calls: WriteCall[] = []
+    const empty_ctx_calls: ContextCallSite[] = []
     const no_diag: DiagnosticOut? = null
 
     const initial: WalkState = {
         work: walkInit(program),
         shadows: empty_sh,
         used: copy(extracted.used),
+        used_contexts: copy(extracted.used_contexts),
         helpers: copy(extracted.helpers),
         write_calls: empty_calls,
+        context_calls: empty_ctx_calls,
+        in_private: false,
         diagnostic: no_diag
     }
 
@@ -46,7 +51,9 @@ export default function (in: Input): Output {
             st.work = rest
 
             if (item.isNotNull) {
-                if (item.kind == WorkKind.PopShadows) {
+                if (item.kind == WorkKind.EnterPrivate) {
+                    st.in_private = true
+                } else if (item.kind == WorkKind.PopShadows) {
                     st.shadows = copy(st.shadows.slice(0, item.mark))
                 } else if (item.kind == WorkKind.PushPrivateParams) {
                     st.shadows = walkShadows({
@@ -85,12 +92,19 @@ export default function (in: Input): Output {
         }
     })
 
+    const final_ctx_calls = match {
+        done.used_contexts.isEmpty => empty_ctx_calls,
+        _ => done.context_calls
+    }
+
     if (done.diagnostic.isNotNull) {
         return {
             ...extracted,
             used: done.used,
+            used_contexts: done.used_contexts,
             helpers: done.helpers,
             write_calls: done.write_calls,
+            context_calls: final_ctx_calls,
             diagnostic: done.diagnostic
         }
     }
@@ -98,8 +112,10 @@ export default function (in: Input): Output {
     return {
         ...extracted,
         used: done.used,
+        used_contexts: done.used_contexts,
         helpers: done.helpers,
         write_calls: done.write_calls,
+        context_calls: final_ctx_calls,
         diagnostic: null
     }
 }

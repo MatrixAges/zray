@@ -4,6 +4,7 @@ import stepConstant from "./extract_constant"
 import stepDestructure from "./extract_destructure"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ContextHook } from "./context_model"
 import type {
     BoundDispatcher,
     DiagnosticOut,
@@ -27,9 +28,11 @@ export default function (in: Input): Output {
     const { hooks, program } = in
 
     const empty_used: UsedSlice[] = []
+    const empty_used_contexts: u64[] = []
     const empty_helpers: HelperOut[] = []
     const empty_hooks: Hook[] = []
     const empty_sel_hooks: SelectorHook[] = []
+    const empty_ctx_hooks: ContextHook[] = []
     const empty_disps: BoundDispatcher[] = []
     const empty_dvars: DispatchVar[] = []
     const empty_omitted: u64[] = []
@@ -39,9 +42,11 @@ export default function (in: Input): Output {
     if (program.body.isNull) {
         return {
             used: empty_used,
+            used_contexts: empty_used_contexts,
             helpers: empty_helpers,
             hooks: empty_hooks,
             selector_hooks: empty_sel_hooks,
+            context_hooks: empty_ctx_hooks,
             bound_dispatchers: empty_disps,
             dispatch_vars: empty_dvars,
             omitted_stmts: empty_omitted,
@@ -54,9 +59,11 @@ export default function (in: Input): Output {
     return loop({
         pos: 0,
         used: empty_used,
+        used_contexts: empty_used_contexts,
         helpers: empty_helpers,
         hooks: empty_hooks,
         selector_hooks: empty_sel_hooks,
+        context_hooks: empty_ctx_hooks,
         bound_dispatchers: empty_disps,
         dispatch_vars: empty_dvars,
         omitted_stmts: empty_omitted,
@@ -88,9 +95,11 @@ export default function (in: Input): Output {
         },
         return: cur => ({
             used: cur.used,
+            used_contexts: cur.used_contexts,
             helpers: cur.helpers,
             hooks: cur.hooks,
             selector_hooks: cur.selector_hooks,
+            context_hooks: cur.context_hooks,
             bound_dispatchers: cur.bound_dispatchers,
             dispatch_vars: cur.dispatch_vars,
             omitted_stmts: cur.omitted_stmts,

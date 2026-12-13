@@ -137,7 +137,7 @@ const Work = struct {
                         item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
                     }
                 },
-                .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
+                .rx => |*item| item.value = if (item.options.has_context_or_provider) null else (lowerFlow(work.state, arena, item.options) catch null),
             }
         }
     }
@@ -167,8 +167,189 @@ pub const Preparation = struct {
         const source = self.state.graph.sources.at(index).rx;
         const module = self.derived.loaded.modules[source];
         const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
+        const resolved = self.derived.resolved.at(source);
+        var scan = try scanRequiredContexts(allocator, module.plan, module.calls, ids, &self.state.fn_contexts);
 
-        return self.state.flowOptions(module, self.derived.resolved.at(source), ids, self.arguments.module(source));
+        defer scan.unsatisfied.deinit(allocator);
+        defer scan.provided.deinit(allocator);
+
+        const is_export_root = for (self.derived.export_roots) |root_idx| {
+            if (root_idx == index) break true;
+        } else false;
+
+        const is_root = (index == self.state.graph.entry) or is_export_root;
+        var wrapped_input = resolved.input_type;
+        var req_contexts: []const State.ContextReq = &.{};
+        var def_contexts: []const Compilation.DefaultContextBinding = &.{};
+
+        if (scan.unsatisfied.items.len != 0) {
+            if (is_root) {
+                const defs = try self.state.allocator.alloc(Compilation.DefaultContextBinding, scan.unsatisfied.items.len);
+
+                for (scan.unsatisfied.items, defs) |req, *slot| {
+                    if (req.default_program == null) {
+                        self.state.issue = .{
+                            .path = self.state.graph.modules.items(.path)[index],
+                            .location = scan.first_loc,
+                            .code = "capability",
+                            .message = try std.fmt.allocPrint(self.state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}),
+                        };
+
+                        return error.InvalidSourceGraph;
+                    }
+
+                    slot.* = .{
+                        .identity = req.identity,
+                        .value_type = req.value_type,
+                        .fn_id = try self.state.ensureContextDefaultFn(req),
+                    };
+                }
+
+                def_contexts = defs;
+            } else {
+                const void_id = @backingInt(frontend.types.scalarId(.void));
+                const orig_void = @backingInt(resolved.input_type) == void_id;
+
+                if (orig_void and scan.unsatisfied.items.len == 1) {
+                    wrapped_input = scan.unsatisfied.items[0].value_type;
+                } else {
+                    const n_extra: usize = if (orig_void) 0 else 1;
+                    const elems = try allocator.alloc(zx.ir.TypeId, n_extra + scan.unsatisfied.items.len);
+
+                    defer allocator.free(elems);
+
+                    var p: usize = 0;
+
+                    if (!orig_void) {
+                        elems[0] = resolved.input_type;
+                        p = 1;
+                    }
+
+                    for (scan.unsatisfied.items) |req| {
+                        elems[p] = req.value_type;
+                        p += 1;
+                    }
+
+                    var reporter: zx.Reporter = .{};
+
+                    var types_builder: frontend.types = .{
+                        .allocator = self.state.allocator,
+                        .reporter = &reporter,
+                        .declarations = &.{},
+                        .items = self.state.types.items,
+                    };
+
+                    const prev_count = self.state.types.items.count();
+
+                    wrapped_input = types_builder.tuple(elems) catch |err| switch (@as(anyerror, err)) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        error.InternalOverflow => return error.InternalOverflow,
+                        else => return error.InvalidSourceGraph,
+                    };
+
+                    self.state.types.items = types_builder.items;
+
+                    if (self.state.types.items.count() > prev_count and self.state.types.base_index.hashes.items.len > prev_count) {
+                        self.state.types.base_index.invalidate();
+                    }
+                }
+
+                req_contexts = try self.state.allocator.dupe(State.ContextReq, scan.unsatisfied.items);
+            }
+        }
+
+        const any_special = scan.has_context_or_provider or req_contexts.len != 0 or def_contexts.len != 0;
+
+        return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, any_special);
+    }
+    const ContextScan = struct {
+        unsatisfied: std.ArrayList(State.ContextReq) = .empty,
+        provided: std.ArrayList([]const u8) = .empty,
+        first_loc: @import("rx").ast.Location = .{ .offset = 0, .line = 1, .column = 1 },
+        has_context_or_provider: bool = false,
+    };
+    fn scanRequiredContexts(
+        allocator: std.mem.Allocator,
+        plan: @import("../flow.zig").Plan,
+        calls: @import("../prepare.zig").Calls.Slice,
+        ids: []const zx.ir.FunctionId,
+        fn_contexts: *const std.AutoHashMapUnmanaged(u32, []const State.ContextReq),
+    ) std.mem.Allocator.Error!ContextScan {
+        var scan: ContextScan = .{};
+
+        try scanUnit(allocator, &scan, plan, plan.root, calls, ids, fn_contexts);
+
+        return scan;
+    }
+    fn scanUnit(
+        allocator: std.mem.Allocator,
+        scan: *ContextScan,
+        plan: @import("../flow.zig").Plan,
+        unit: @import("../flow.zig").Unit,
+        calls: @import("../prepare.zig").Calls.Slice,
+        ids: []const zx.ir.FunctionId,
+        fn_contexts: *const std.AutoHashMapUnmanaged(u32, []const State.ContextReq),
+    ) std.mem.Allocator.Error!void {
+        const saved = scan.provided.items.len;
+        defer scan.provided.items.len = saved;
+        const first: usize = unit.first;
+        const count: usize = unit.count;
+
+        for (0..count) |offset| {
+            const idx = first + offset;
+            const kind = plan.kinds[idx];
+            const item = plan.items[idx];
+
+            switch (kind) {
+                .Call => {
+                    if (calls.items(.dispatch)[item]) |disp| {
+                        if (disp.provider_context) |ctx_id| {
+                            scan.has_context_or_provider = true;
+
+                            try scan.provided.append(allocator, ctx_id);
+
+                            continue;
+                        }
+                    }
+
+                    if (fn_contexts.get(@backingInt(ids[item]))) |ctxs| {
+                        if (ctxs.len != 0) scan.has_context_or_provider = true;
+
+                        for (ctxs) |req| {
+                            const is_provided = for (scan.provided.items) |p| {
+                                if (std.mem.eql(u8, p, req.identity)) break true;
+                            } else false;
+
+                            if (!is_provided) {
+                                const already = for (scan.unsatisfied.items) |u| {
+                                    if (std.mem.eql(u8, u.identity, req.identity)) break true;
+                                } else false;
+
+                                if (!already) {
+                                    if (scan.unsatisfied.items.len == 0) {
+                                        scan.first_loc = calls.items(.node)[item].location;
+                                    }
+
+                                    try scan.unsatisfied.append(allocator, req);
+                                }
+                            }
+                        }
+                    }
+                },
+                .Task, .ParallelTask => {
+                    try scanUnit(allocator, scan, plan, plan.tasks[item].body, calls, ids, fn_contexts);
+                },
+                .Parallel => {
+                    try scanUnit(allocator, scan, plan, plan.groups[item], calls, ids, fn_contexts);
+                },
+                .Selection => {
+                    for (plan.selections[item].cases) |c| {
+                        try scanUnit(allocator, scan, plan, c.body, calls, ids, fn_contexts);
+                    }
+                },
+                .Result => {},
+            }
+        }
     }
     pub fn compileFlow(self: *const Preparation, index: usize) State.Error!?*Compilation.Metadata {
         const state = self.state;

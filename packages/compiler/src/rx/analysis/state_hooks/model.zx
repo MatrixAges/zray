@@ -1,3 +1,10 @@
+import type {
+    ContextCalleeMeta,
+    ContextCallSite,
+    ContextHook,
+    ContextImportMeta
+} from "./context_model"
+
 export type SliceMeta = {
     identity: string,
     first_reducer: u64,
@@ -37,11 +44,15 @@ export type Input = {
     use_state_names: string[],
     use_selector_names: string[],
     use_dispatch_names: string[],
+    use_context_names: string[],
+    orig_input_void: bool,
     all_slices: SliceMeta[],
     all_reducers: ReducerMeta[],
     state_imports: StateImportMeta[],
     selector_imports: SelectorImportMeta[],
-    action_imports: ActionImportMeta[]
+    action_imports: ActionImportMeta[],
+    context_imports: ContextImportMeta[],
+    context_callees: ContextCalleeMeta[]
 }
 
 export type UsedSliceOut = {
@@ -65,6 +76,7 @@ export type DiagnosticOut = {
 export type Output = {
     lowered_source: string,
     used_slices: UsedSliceOut[],
+    used_contexts: u64[],
     helpers: HelperOut[],
     apply_source: string,
     apply_keep_line: string,
@@ -122,9 +134,11 @@ export type WriteCall = {
 
 export type Extracted = {
     used: UsedSlice[],
+    used_contexts: u64[],
     helpers: HelperOut[],
     hooks: Hook[],
     selector_hooks: SelectorHook[],
+    context_hooks: ContextHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
     omitted_stmts: u64[],
@@ -137,7 +151,8 @@ export type ExtractCursor = Extracted & {
 }
 
 export type Analyzed = Extracted & {
-    write_calls: WriteCall[]
+    write_calls: WriteCall[],
+    context_calls: ContextCallSite[]
 }
 
 export enum WorkKind {
@@ -145,7 +160,8 @@ export enum WorkKind {
     Expr,
     PopShadows,
     PushStmtShadows,
-    PushPrivateParams
+    PushPrivateParams,
+    EnterPrivate
 }
 
 export type WorkItem = {
@@ -160,8 +176,11 @@ export type WalkState = {
     work: WorkItem[],
     shadows: string[],
     used: UsedSlice[],
+    used_contexts: u64[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    context_calls: ContextCallSite[],
+    in_private: bool,
     diagnostic?: DiagnosticOut
 }
 

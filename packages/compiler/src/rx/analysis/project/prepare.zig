@@ -20,6 +20,13 @@ pub const DispatchTarget = struct {
     slice_identity: []const u8 = "",
     slice_type: zx.ir.TypeId = @enumFromInt(0),
     tx_op: TxOp = .none,
+    provider_context: ?[]const u8 = null,
+    provider_type: ?zx.ir.TypeId = null,
+};
+
+pub const StateAlias = struct {
+    alias: []const u8,
+    def_idx: usize,
 };
 
 pub const Call = struct {
@@ -105,6 +112,7 @@ pub const Loader = struct {
     references: Graph.References = .{},
     owner: []const u8 = "",
     stores: Store.ReferenceScope = .{ .names = &.{}, .paths = &.{}, .types = &.{} },
+    state_aliases: []const StateAlias = &.{},
     calls: Calls = .empty,
     local_calls: bool = true,
     deferred_shortcut: bool = false,
@@ -223,9 +231,14 @@ const ModulePreparation = struct {
             loader.references = .{ .edges = self.registered[row] };
             loader.calls = .empty;
             loader.stores = .{ .names = &.{}, .paths = &.{}, .types = &.{} };
+            loader.state_aliases = &.{};
             loader.local_calls = true;
             loader.arguments = .empty;
             loader.deferred_shortcut = false;
+
+            if (self.definitions.len != 0) {
+                loader.state_aliases = try InvocationPreparation.collectStateAliases(loader.allocator, loader.backing, self.modules[row].node, self.definitions, loader.owner);
+            }
 
             if (self.definitions.len != 0 and loader.references.edges.len != 0) {
                 loader.stores = try Declarations.collect(self.modules[row].node, .Store, .{
@@ -415,6 +428,10 @@ const InvocationPreparation = struct {
             return prepareDispatch(loader, scratch, raw_node);
         }
 
+        if (std.mem.eql(u8, raw_node.name, "Provider")) {
+            return prepareProvider(loader, scratch, raw_node);
+        }
+
         var state: Invocation = .{ .loader = loader };
 
         state.initViews();
@@ -540,8 +557,10 @@ const InvocationPreparation = struct {
             if (prev.call) |row| {
                 const prior = loader.calls.get(row);
 
-                prev_attr = std.mem.asBytes(prior.name_source);
-                prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
+                if (prior.dispatch == null or prior.dispatch.?.provider_context == null) {
+                    prev_attr = std.mem.asBytes(prior.name_source);
+                    prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
+                }
             }
 
             const prev_out = try runStep(scratch, "PreviousCall", .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type });
@@ -713,6 +732,199 @@ const InvocationPreparation = struct {
 
             try loader.recordArgument(index, parsed);
         }
+
+        return false;
+    }
+    fn collectStateAliases(allocator: std.mem.Allocator, backing: std.mem.Allocator, root_node: rx.ast.Node, definitions: []const Store.Definition, owner: []const u8) std.mem.Allocator.Error![]const StateAlias {
+        var list: std.ArrayList(StateAlias) = .empty;
+
+        for (root_node.children) |child| {
+            if (!std.mem.eql(u8, child.name, "State")) continue;
+
+            const from_attr = rx.findAttribute(child, "from") orelse continue;
+            const alias = if (rx.findAttribute(child, "as")) |a| a.value else from_attr.value;
+
+            if (resolveStateDef(backing, definitions, &.{}, owner, from_attr.value)) |def_idx| {
+                try list.append(allocator, .{ .alias = try allocator.dupe(u8, alias), .def_idx = def_idx });
+            }
+        }
+
+        return list.items;
+    }
+    fn resolveStateDef(backing: std.mem.Allocator, definitions: []const Store.Definition, aliases: []const StateAlias, owner: []const u8, mod_ref: []const u8) ?usize {
+        if (mod_ref.len == 0) return null;
+
+        for (aliases) |sa| {
+            if (std.mem.eql(u8, sa.alias, mod_ref)) return sa.def_idx;
+        }
+
+        const dir = std.fs.path.dirname(owner) orelse "";
+
+        const with_ext = if (std.mem.endsWith(u8, mod_ref, ".state.zx"))
+            mod_ref
+
+        else if (std.mem.endsWith(u8, mod_ref, ".state"))
+            std.fmt.allocPrint(backing, "{s}.zx", .{mod_ref}) catch return null
+        else
+            std.fmt.allocPrint(backing, "{s}.state.zx", .{mod_ref}) catch return null;
+
+        defer if (with_ext.ptr != mod_ref.ptr) backing.free(with_ext);
+
+        const joined = if (std.mem.startsWith(u8, with_ext, "@/"))
+            with_ext[2..]
+        else
+            std.fs.path.resolvePosix(backing, &.{ dir, with_ext }) catch null;
+
+        defer if (joined) |j| if (j.ptr != with_ext.ptr and (with_ext.len <= 2 or j.ptr != with_ext[2..].ptr)) backing.free(j);
+
+        if (joined) |norm| {
+            const rel = std.mem.trimStart(u8, norm, "/");
+
+            for (definitions, 0..) |*def, idx| {
+                if (std.mem.eql(u8, def.source_path, rel)) return idx;
+            }
+        }
+
+        if (std.mem.indexOfScalar(u8, mod_ref, '/') == null) {
+            var matched: ?usize = null;
+
+            for (definitions, 0..) |*def, idx| {
+                if (def.contexts.len == 0 and def.slices.len == 0) continue;
+
+                if (std.mem.eql(u8, def.name, mod_ref)) {
+                    if (matched != null) return null;
+
+                    matched = idx;
+                }
+            }
+
+            if (matched) |idx| return idx;
+        }
+
+        return null;
+    }
+    fn prepareProvider(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
+        const ctx_attr = rx.findAttribute(raw_node, "context") orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a context attribute");
+        const val_attr = rx.findAttribute(raw_node, "value") orelse return loader.fail(raw_node.location, "missing_attribute", "Provider requires a value attribute");
+        const raw_ref = ctx_attr.value;
+        const slash = std.mem.lastIndexOfScalar(u8, raw_ref, '/');
+        const dot_rel = std.mem.lastIndexOfScalar(u8, if (slash) |s| raw_ref[s + 1 ..] else raw_ref, '.');
+        const mod_ref = if (dot_rel) |d| raw_ref[0..(if (slash) |s| s + 1 + d else d)] else raw_ref;
+        const member_opt: ?[]const u8 = if (dot_rel) |d| raw_ref[(if (slash) |s| s + 1 + d else d) + 1 ..] else null;
+
+        const def_idx = resolveStateDef(scratch, loader.definitions, loader.state_aliases, loader.owner, mod_ref) orelse {
+            return loader.fail(ctx_attr.value_location, "name", "unknown state module for Provider context");
+        };
+
+        const def = &loader.definitions[def_idx];
+        const AppState = @import("../app_state.zig");
+        var matched_ctx: ?*const AppState.Context = null;
+
+        for (def.contexts) |*ctx| {
+            if (member_opt) |member| {
+                if (ctx.export_name) |en| if (std.mem.eql(u8, en, member)) {
+                    matched_ctx = ctx;
+
+                    break;
+                };
+            } else if (ctx.is_default) {
+                matched_ctx = ctx;
+
+                break;
+            }
+        }
+
+        const ctx = matched_ctx orelse return loader.fail(ctx_attr.value_location, "name", "unknown context export");
+
+        const expr_text = if (val_attr.kind == .string) sblk: {
+            var out: std.ArrayList(u8) = .empty;
+
+            defer out.deinit(scratch);
+
+            try out.appendSlice(scratch, "\"");
+
+            for (val_attr.value) |ch| switch (ch) {
+                '\\' => try out.appendSlice(scratch, "\\\\"),
+                '"' => try out.appendSlice(scratch, "\\\""),
+                '\n' => try out.appendSlice(scratch, "\\n"),
+                '\r' => try out.appendSlice(scratch, "\\r"),
+                '\t' => try out.appendSlice(scratch, "\\t"),
+                else => try out.append(scratch, ch),
+            };
+
+            try out.appendSlice(scratch, "\"");
+
+            break :sblk try loader.allocator.dupe(u8, out.items);
+        } else try loader.allocator.dupe(u8, val_attr.value);
+
+        const synth_attr = try loader.allocator.create(rx.ast.Attribute);
+
+        synth_attr.* = .{
+            .name = "in",
+            .value = expr_text,
+            .kind = .expression,
+            .location = val_attr.value_location,
+            .value_location = val_attr.value_location,
+        };
+
+        const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
+
+        if (parsed.diagnostic()) |issue| {
+            return loader.fail(val_attr.value_location, @tagName(issue.code), issue.message);
+        }
+
+        var getters: []const Store.Binding = &.{};
+
+        if (val_attr.kind == .expression and loader.stores.names.len != 0 and std.mem.indexOfScalar(u8, val_attr.value, '$') != null) {
+            var names_buf: [2][]const u8 = undefined;
+            var types_buf: [2]u32 = undefined;
+
+            const query_names, const query_types = if (loader.stores.names.len == 1) blk: {
+                names_buf = .{ loader.stores.names[0], "__zx_unused_getter" };
+                types_buf = .{ loader.stores.types[0], loader.stores.types[0] };
+
+                break :blk .{ names_buf[0..], types_buf[0..] };
+            } else .{ loader.stores.names, loader.stores.types };
+
+            const selected = try @import("../expression.zig").Scope.select(scratch, parsed, .{ .names = query_names, .types = @ptrCast(query_types) }, &.{});
+            var list: std.ArrayList(Store.Binding) = .empty;
+
+            for (selected.bindings.names) |s_name| {
+                for (loader.stores.names, loader.stores.paths, loader.stores.types) |nm, pth, tp| {
+                    if (std.mem.eql(u8, nm, s_name)) {
+                        try list.append(loader.allocator, .{ .name = nm, .path = pth, .type_id = @fromBackingInt(tp) });
+
+                        break;
+                    }
+                }
+            }
+
+            getters = list.items;
+        }
+
+        const index = loader.calls.len;
+        const name_attr = try loader.allocator.create(rx.ast.Attribute);
+
+        name_attr.* = .{
+            .name = "fn",
+            .value = try std.fmt.allocPrint(loader.allocator, "__provider_{d}", .{index}),
+            .kind = .string,
+            .location = ctx_attr.location,
+            .value_location = ctx_attr.value_location,
+        };
+
+        try loader.calls.append(loader.allocator, .{
+            .node = raw_node,
+            .getters = getters,
+            .input = synth_attr,
+            .name_source = name_attr,
+            .target_kind = .Dispatch,
+            .target = index,
+            .callee = .{ .signature = .{ .input_type = ctx.value_type, .output_type = ctx.value_type } },
+            .dispatch = .{ .provider_context = ctx.identity, .provider_type = ctx.value_type },
+        });
+
+        try loader.recordArgument(index, parsed);
 
         return false;
     }

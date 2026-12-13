@@ -218,6 +218,10 @@ const TraversalRuntime = struct {
             std.debug.assert(length <= target.*);
 
             target.* = @intCast(length);
+
+            if (slot == 0) {
+                self.target.work.shrinkContextScope(@intCast(length));
+            }
         }
     };
 
@@ -226,11 +230,15 @@ const TraversalRuntime = struct {
 
         defer state.deinit();
 
+        const prepended = compiler.prepended_steps;
+        compiler.prepended_steps = 0;
+
         const root = try reserve(compiler, body);
 
+        std.debug.assert(prepended == 0 or root.target_first == prepended);
         run(&state, compiler.plan, root) catch |err| return @errorCast(err);
 
-        return compiler.compiled.unit(compiler.binding_allocator, root.target_first, root.count, true);
+        return compiler.compiled.unit(compiler.binding_allocator, root.target_first - prepended, root.count + prepended, true);
     }
     fn reserve(compiler: *Compiler, unit: Unit) std.mem.Allocator.Error!Opened {
         return begin(unit, try compiler.compiled.reserveSteps(compiler.binding_allocator, unit.count));
@@ -441,8 +449,20 @@ const TraversalRuntime = struct {
         state.shrink(0, commit.bindings);
 
         state.target.work.next_binding = @intCast(commit.next.?);
+        const res = state.target.work.selectedResult(commit.row, commit.visible);
+        const call_id = try state.call.publish(state.target.work, state.target.outputs(&state.target.work.bindings, commit.parallel), res);
 
-        return try state.call.publish(state.target.work, state.target.outputs(&state.target.work.bindings, commit.parallel), state.target.work.selectedResult(commit.row, commit.visible));
+        if (!commit.parallel) {
+            if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
+                if (disp.provider_context) |ctx_id| {
+                    if (res.name) |bname| {
+                        try state.target.work.pushContext(ctx_id, bname, state.target.work.bindings.len);
+                    }
+                }
+            }
+        }
+
+        return call_id;
     }
     fn evaluateFlowReturn(state: *State, item: u32, _: bool) Error!void {
         const compiler = state.target.work;

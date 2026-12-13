@@ -1,0 +1,229 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseExprSpan from "./parse_expr_span"
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { ContextDecl } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    opening: u64,
+    is_default: bool,
+    export_name?: Span,
+    index: u64
+}
+
+export type Output = {
+    context?: ContextDecl,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail(in.types, {
+            index: in.index,
+            code: "syntax",
+            span: callee_tok.span,
+            message: "expected createContext(...) call"
+        })
+    }
+
+    const after_callee = in.index + 1
+    const maybe_angle = tokenAt(tokens, after_callee)
+
+    if (maybe_angle.symbol != Symbol.Less) {
+        return fail(in.types, {
+            index: after_callee,
+            code: "syntax",
+            span: maybe_angle.span,
+            message: "createContext requires an explicit type argument <T>"
+        })
+    }
+
+    const generic = parseType({
+        tokens,
+        types: in.types,
+        index: after_callee + 1
+    })
+
+    if (generic.diagnostic.message.isNotEmpty) {
+        return {
+            context: null,
+            types: generic.types,
+            index: generic.index,
+            diagnostic: generic.diagnostic
+        }
+    }
+
+    const gt = tokenAt(tokens, generic.index)
+
+    if (gt.symbol != Symbol.Greater) {
+        return fail(generic.types, {
+            index: generic.index,
+            code: "syntax",
+            span: gt.span,
+            message: "expected >"
+        })
+    }
+
+    const open_paren_index = generic.index + 1
+    const open_paren = tokenAt(tokens, open_paren_index)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail(generic.types, {
+            index: open_paren_index,
+            code: "syntax",
+            span: open_paren.span,
+            message: "expected ("
+        })
+    }
+
+    const arg_index = open_paren_index + 1
+    const arg_tok = tokenAt(tokens, arg_index)
+    const no_span: Span? = null
+
+    if (arg_tok.symbol == Symbol.CloseParen) {
+        return finish({
+            src: in,
+            types: generic.types,
+            callee: callee_tok.span,
+            value_type: generic.type_id,
+            default_span: no_span,
+            close_index: arg_index,
+            close_paren: arg_tok
+        })
+    }
+
+    const expr = parseExprSpan({
+        prepared: in.prepared,
+        start: arg_index
+    })
+
+    if (expr.diagnostic.message.isNotEmpty) {
+        return {
+            context: null,
+            types: generic.types,
+            index: expr.index,
+            diagnostic: expr.diagnostic
+        }
+    }
+
+    const after_expr = tokenAt(tokens, expr.index)
+
+    if (after_expr.symbol == Symbol.Comma) {
+        return fail(generic.types, {
+            index: expr.index,
+            code: "syntax",
+            span: after_expr.span,
+            message: "createContext accepts at most one default value argument"
+        })
+    }
+
+    if (after_expr.symbol != Symbol.CloseParen) {
+        return fail(generic.types, {
+            index: expr.index,
+            code: "syntax",
+            span: after_expr.span,
+            message: "expected )"
+        })
+    }
+
+    return finish({
+        src: in,
+        types: generic.types,
+        callee: callee_tok.span,
+        value_type: generic.type_id,
+        default_span: expr.span,
+        close_index: expr.index,
+        close_paren: after_expr
+    })
+}
+
+function finish(req: {
+    src: Input,
+    types: TypeTree,
+    callee: Span,
+    value_type: u64,
+    default_span: Span?,
+    close_index: u64,
+    close_paren: Token
+}): Output {
+    const { src, types, callee, value_type, default_span, close_index, close_paren } = req
+
+    const tokens = src.prepared.lexical.lexed.tokens
+    const end_index = close_index + 1
+    const next_tok = tokenAt(tokens, end_index)
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return fail(types, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return fail(types, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "expected a newline or end of source"
+        })
+    }
+
+    return {
+        context: {
+            span: {
+                start: src.opening,
+                end: close_paren.span.end
+            },
+            is_default: src.is_default,
+            export_name: src.export_name,
+            callee,
+            value_type,
+            default_span
+        },
+        types,
+        index: end_index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(types: TypeTree, info: {
+    index: u64,
+    code: string,
+    span: Span,
+    message: string
+}): Output {
+    return {
+        context: null,
+        types,
+        index: info.index,
+        diagnostic: {
+            code: info.code,
+            start: info.span.start,
+            end: info.span.end,
+            message: info.message
+        }
+    }
+}

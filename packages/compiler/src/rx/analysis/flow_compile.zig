@@ -7,6 +7,13 @@ const Module = @import("module.zig");
 const Prepared = @import("project/flow.zig");
 const Flow = @import("program.zig").Flow;
 const expression = @import("expression.zig");
+
+pub const ContextBinding = struct {
+    identity: []const u8,
+    name: []const u8,
+    binding_depth: usize,
+};
+
 const Self = @This();
 pub const Error = rx.HostError || error{InvalidFlow};
 
@@ -35,6 +42,8 @@ nonnull: std.ArrayList([]const u8) = .empty,
 calls: std.ArrayList(Module.Call) = .empty,
 next_binding: usize = 0,
 unit_input: bool = false,
+prepended_steps: u32 = 0,
+context_scope: std.ArrayList(ContextBinding) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
     return Prepared.lower(self, sequence);
@@ -230,6 +239,151 @@ pub fn metadataAllocator(self: *const Self) std.mem.Allocator {
     return if (self.retain_metadata) self.allocator else self.binding_allocator;
 }
 
+pub fn resolveContextBinding(self: *const Self, identity: []const u8) ?[]const u8 {
+    var i = self.context_scope.items.len;
+
+    while (i > 0) {
+        i -= 1;
+
+        if (std.mem.eql(u8, self.context_scope.items[i].identity, identity)) {
+            return self.context_scope.items[i].name;
+        }
+    }
+
+    return null;
+}
+
+pub fn pushContext(self: *Self, identity: []const u8, name: []const u8, binding_depth: usize) std.mem.Allocator.Error!void {
+    try self.context_scope.append(self.binding_allocator, .{
+        .identity = identity,
+        .name = name,
+        .binding_depth = binding_depth,
+    });
+}
+
+pub fn shrinkContextScope(self: *Self, binding_len: usize) void {
+    while (self.context_scope.items.len > 0) {
+        const top = self.context_scope.items[self.context_scope.items.len - 1];
+
+        if (top.binding_depth <= binding_len) break;
+
+        _ = self.context_scope.pop();
+    }
+}
+
+pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*const rx.ast.Attribute, node_loc: rx.ast.Location, expected: zx.ir.TypeId) Error!?zx.ir.Program {
+    const fn_contexts = self.inputs.fn_contexts orelse return null;
+    const ctxs = fn_contexts.get(@backingInt(id)) orelse return null;
+
+    if (ctxs.len == 0) return null;
+
+    const fn_meta = self.inputs.fn_context_meta orelse return null;
+    const meta = fn_meta.get(@backingInt(id)) orelse return null;
+    const orig_in = meta.orig_input;
+    const orig_void = @backingInt(orig_in) == @backingInt(frontend.types.scalarId(.void));
+    var arena = std.heap.ArenaAllocator.init(self.scratch);
+
+    defer arena.deinit();
+
+    const a = arena.allocator();
+    var buf: std.ArrayList(u8) = .empty;
+
+    switch (meta.wrap_kind) {
+        .struct_wrap => {
+            try buf.appendSlice(a, "{ ");
+
+            if (!orig_void) {
+                const attr = orig_attr orelse return self.failAt(node_loc, .type_mismatch, "missing input argument");
+
+                try buf.appendSlice(a, "__zx_in: ");
+                try appendWrappedInputExpr(a, &buf, attr.*);
+                try buf.appendSlice(a, ", ");
+            }
+
+            for (ctxs, 0..) |req, k| {
+                if (k != 0) try buf.appendSlice(a, ", ");
+
+                const bind_name = self.resolveContextBinding(req.identity) orelse {
+                    return self.failAt(node_loc, .capability, "missing Context Provider for call");
+                };
+
+                try buf.appendSlice(a, try std.fmt.allocPrint(a, "__zx_ctx_{d}: {s}", .{ k, bind_name }));
+            }
+
+            try buf.appendSlice(a, " }");
+        },
+        .tuple_wrap => {
+            try buf.appendSlice(a, "[");
+
+            var first = true;
+
+            if (!orig_void) {
+                const attr = orig_attr orelse return self.failAt(node_loc, .type_mismatch, "missing input argument");
+
+                try appendWrappedInputExpr(a, &buf, attr.*);
+
+                first = false;
+            }
+
+            for (ctxs) |req| {
+                if (!first) try buf.appendSlice(a, ", ");
+
+                first = false;
+
+                const bind_name = self.resolveContextBinding(req.identity) orelse {
+                    return self.failAt(node_loc, .capability, "missing Context Provider for call");
+                };
+
+                try buf.appendSlice(a, bind_name);
+            }
+
+            try buf.appendSlice(a, "]");
+        },
+        .direct_wrap => {
+            const bind_name = self.resolveContextBinding(ctxs[0].identity) orelse {
+                return self.failAt(node_loc, .capability, "missing Context Provider for call");
+            };
+
+            try buf.appendSlice(a, bind_name);
+        },
+    }
+
+    const expr_loc = if (orig_attr) |attr| attr.value_location else node_loc;
+
+    const synth_attr: rx.ast.Attribute = .{
+        .name = "in",
+        .value = try self.allocator.dupe(u8, buf.items),
+        .kind = .expression,
+        .location = expr_loc,
+        .value_location = expr_loc,
+    };
+
+    return try self.value(synth_attr, expected, self.retain_metadata);
+}
+
+fn appendWrappedInputExpr(a: std.mem.Allocator, out: *std.ArrayList(u8), attr: rx.ast.Attribute) std.mem.Allocator.Error!void {
+    if (attr.kind == .string) {
+        try out.append(a, '"');
+
+        for (attr.value) |ch| switch (ch) {
+            '\\' => try out.appendSlice(a, "\\\\"),
+            '"' => try out.appendSlice(a, "\\\""),
+            '\n' => try out.appendSlice(a, "\\n"),
+            '\r' => try out.appendSlice(a, "\\r"),
+            '\t' => try out.appendSlice(a, "\\t"),
+            else => try out.append(a, ch),
+        };
+
+        try out.append(a, '"');
+
+        return;
+    }
+
+    try out.append(a, '(');
+    try out.appendSlice(a, attr.value);
+    try out.append(a, ')');
+}
+
 pub const Call = struct {
     const Compiler = Self;
     const Work = @This();
@@ -298,6 +452,19 @@ pub const Call = struct {
         const attribute = self.input.?;
         const expected = self.invocation.callee.input_type;
 
+        if (self.invocation.function_id) |fn_id| {
+            if (try compiler.compileWrappedArgument(fn_id, attribute, compiler.inputs.calls.items(.node)[self.row].location, expected)) |wrapped| {
+                if (self.loop_condition != null) {
+                    return compiler.failAt(self.loop_condition.?.value_location, .unsupported, "Calling a function using useContext inside RX <Loop> is not supported");
+                }
+
+                self.invocation.input_omitted = false;
+                self.invocation.argument = wrapped;
+
+                return;
+            }
+        }
+
         self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
             try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
 
@@ -306,7 +473,22 @@ pub const Call = struct {
     }
 
     pub fn unit(self: *Work, compiler: *Compiler) Compiler.Error!void {
-        self.invocation.argument = try @import("call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, compiler.inputs.calls.items(.node)[self.row].location);
+        const node_loc = compiler.inputs.calls.items(.node)[self.row].location;
+
+        if (self.invocation.function_id) |fn_id| {
+            if (try compiler.compileWrappedArgument(fn_id, null, node_loc, self.invocation.callee.input_type)) |wrapped| {
+                if (self.loop_condition != null) {
+                    return compiler.failAt(self.loop_condition.?.value_location, .unsupported, "Calling a function using useContext inside RX <Loop> is not supported");
+                }
+
+                self.invocation.input_omitted = false;
+                self.invocation.argument = wrapped;
+
+                return;
+            }
+        }
+
+        self.invocation.argument = try @import("call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, node_loc);
     }
 
     pub fn publish(self: *Work, compiler: *Compiler, outputs: *frontend.expressions.BindingStorage, result: Compiler.Result) Compiler.Error!u32 {
@@ -409,6 +591,15 @@ pub const ParallelTask = struct {
         var reporter: zx.Reporter = .{};
         var types: frontend.types = .{ .allocator = parent.allocator, .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
         var captures: Captures = .{ .allocator = temp, .marked = prepared.marked, .remaining = @intCast(prepared.remaining) };
+        var nested_context_scope: std.ArrayList(ContextBinding) = .empty;
+
+        for (parent.context_scope.items) |entry_ctx| {
+            try nested_context_scope.append(temp, .{
+                .identity = entry_ctx.identity,
+                .name = entry_ctx.name,
+                .binding_depth = 0,
+            });
+        }
 
         var nested: Self = .{
             .allocator = parent.allocator,
@@ -430,6 +621,7 @@ pub const ParallelTask = struct {
             .next_binding = parent.next_binding,
             .unit_input = parent.unit_input,
             .bindings = bindings,
+            .context_scope = nested_context_scope,
         };
 
         types.items = .{};

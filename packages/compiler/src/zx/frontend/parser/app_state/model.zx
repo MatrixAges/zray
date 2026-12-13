@@ -18,6 +18,8 @@ export type Cursor = {
     actions: ActionDecl[],
     adapters: AdapterDecl[],
     adapter_selectors: AdapterSelectorDecl[],
+    contexts: ContextDecl[],
+    context_callees: Span[],
     has_default: bool,
     has_named_slice: bool,
     index: u64,
@@ -95,6 +97,15 @@ export type AdapterSelectorDecl = {
     slice_ref?: Span
 }
 
+export type ContextDecl = {
+    span: Span,
+    is_default: bool,
+    export_name?: Span,
+    callee: Span,
+    value_type: u64,
+    default_span?: Span
+}
+
 export type ParseResult = {
     types: TypeTree,
     imports: Import[],
@@ -110,6 +121,7 @@ export type ParseResult = {
     actions: ActionDecl[],
     adapters: AdapterDecl[],
     adapter_selectors: AdapterSelectorDecl[],
+    contexts: ContextDecl[],
     diagnostic: Diagnostic
 }
 
@@ -128,5 +140,6 @@ export type Output = {
     actions: ActionDecl[],
     adapters: AdapterDecl[],
     adapter_selectors: AdapterSelectorDecl[],
+    contexts: ContextDecl[],
     diagnostic?: Diagnostic
 }

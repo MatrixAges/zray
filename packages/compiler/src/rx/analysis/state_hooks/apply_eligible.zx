@@ -25,7 +25,12 @@ export default function (in: Input): Output {
 
     const empty_u64: u64[] = []
 
-    if (analyzed.write_calls.isEmpty || program.body.isNull) {
+    const blocked =
+        analyzed.write_calls.isEmpty ||
+        analyzed.used_contexts.isNotEmpty ||
+        program.body.isNull
+
+    if (blocked) {
         return {
             eligible: false,
             last_write_pos: 0,
