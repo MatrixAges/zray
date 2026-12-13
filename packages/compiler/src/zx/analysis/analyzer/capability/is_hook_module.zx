@@ -1,0 +1,52 @@
+import bytes from "std:bytes"
+import { ascii_backslash, ascii_slash } from "core/ascii/const"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    file_name: string,
+    bytes: u8[],
+    function_name?: Span
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const fn_span = in.function_name
+
+    if (fn_span.isNotNull) {
+        const start: u64 = fn_span.start
+        const end: u64 = fn_span.end
+
+        if (start <= end && end <= in.bytes.length) {
+            if (isHookBytes(in.bytes.slice(start, end))) {
+                return true
+            }
+        }
+    }
+
+    const path_bytes = in.file_name.bytes
+    const slash = bytes.lastIndexOfScalar(path_bytes, ascii_slash)
+    const backslash = bytes.lastIndexOfScalar(path_bytes, ascii_backslash)
+    const from_slash: u64 = slash.isNull ? 0 : slash + 1
+    const from_backslash: u64 = backslash.isNull ? 0 : backslash + 1
+    const start = from_slash > from_backslash ? from_slash : from_backslash
+
+    return isHookBytes(path_bytes.slice(start, path_bytes.length))
+}
+
+function isHookBytes(raw: u8[]): bool {
+    if (raw.length <= 3) {
+        return false
+    }
+
+    const has_prefix = raw[0] == 'u' && raw[1] == 's' && raw[2] == 'e'
+
+    if (!has_prefix) {
+        return false
+    }
+
+    const ch = raw[3]
+
+    return (ch >= 65 && ch <= 90) || ch == 95
+}

@@ -8,7 +8,8 @@ export type Input = {
     types: Types,
     input_type: u32,
     output_type: u32,
-    span: Span
+    span: Span,
+    allow_capability_output: bool
 }
 
 export type Output = Diagnostic
@@ -39,7 +40,17 @@ export default function (in: Input): Output {
         id: in.output_type
     })
 
-    if (output_check.has_capability) {
+    if (output_check.invalid_container) {
+        return {
+            code: "capability",
+            message:
+                "capability handles cannot be stored in collections, optionals, or tagged unions",
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    if (!in.allow_capability_output && output_check.has_capability) {
         return {
             code: "capability",
             message:

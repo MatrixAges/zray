@@ -21,3 +21,28 @@ export declare function writeStdoutText(io, text: string): void throws { Invalid
 export declare function writeStderr(io, data: u8[]): void throws { WriteFailed } concurrent
 
 export declare function writeStderrText(io, text: string): void throws { InvalidUtf8, WriteFailed } concurrent
+
+export declare capability Process {
+    argv(allocator, process): string[] throws { InvalidUtf8, OutOfMemory } concurrent,
+    cwd(allocator, io): string throws {
+        Canceled, CurrentDirUnlinked, InvalidUtf8, NameTooLong, OutOfMemory, PathExceedsLimit,
+        Unexpected
+    } concurrent,
+    readStdin(allocator, io, max_bytes: u64): u8[] throws { OutOfMemory, ReadFailed, StreamTooLong } concurrent,
+    readStdinText(allocator, io, max_bytes: u64): string throws { InvalidUtf8, OutOfMemory, ReadFailed, StreamTooLong } concurrent,
+    writeStdout(io, data: u8[]): void throws { WriteFailed } concurrent,
+    writeStdoutText(io, text: string): void throws { InvalidUtf8, WriteFailed } concurrent,
+    writeStderr(io, data: u8[]): void throws { WriteFailed } concurrent,
+    writeStderrText(io, text: string): void throws { InvalidUtf8, WriteFailed } concurrent
+}
+
+export declare hook useProcess(): Process
+
+export declare capability Env {
+    getEnv(allocator, process, key: string): string? throws {
+        EnvironmentVariableMissing, InvalidEnvironmentKey, InvalidUtf8, InvalidWtf8,
+        OutOfMemory
+    } concurrent
+}
+
+export declare hook useEnv(): Env

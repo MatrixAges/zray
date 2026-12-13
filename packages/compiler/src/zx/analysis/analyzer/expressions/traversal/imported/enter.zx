@@ -1,9 +1,9 @@
-import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import checkHookContext from "@/zx/analysis/analyzer/capability/check_hook_context"
 import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import isHookName from "@/zx/analysis/analyzer/capability/is_hook_name"
 import readBinding from "@/zx/analysis/analyzer/imports/read"
 
 import items from "../../items"
@@ -106,8 +106,19 @@ export default function (in: Input): Output {
             id: imported.output_type
         }).has_capability
 
-    const is_hook_call =
-        returns_capability || (is_local_private && isHookCallName(imported.name))
+    if (returns_capability && !isHookName(imported.name)) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "contract",
+                message: "hook imports must use a name starting with 'use'",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const is_hook_call = returns_capability || isHookName(imported.name)
 
     if (is_hook_call) {
         const hook_diag = checkHookContext({
@@ -173,14 +184,4 @@ export default function (in: Input): Output {
         ...work,
         frames.imported: work.frames.imported.push(frame).value
     })
-}
-
-function isHookCallName(name: string): bool {
-    if (!strings.startsWith(name, "use") || name.length <= 3) {
-        return false
-    }
-
-    const ch = name[3]
-
-    return (ch >= 65 && ch <= 90) || ch == 95
 }

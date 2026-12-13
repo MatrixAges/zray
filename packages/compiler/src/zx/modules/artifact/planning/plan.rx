@@ -71,9 +71,22 @@
     />
 
     <Call
+        fn="functions/body_calls"
+        in={{
+            request: $in.request,
+            modules: $in.modules,
+            signatures: $in.signatures,
+            expressions: $in.body_expressions,
+            contracts: $in.body_contracts,
+            own_function: $in.own_function,
+            plan: $ctx.function_imports
+        }}
+    />
+
+    <Call
         fn="functions/own"
         in={{
-            plan: $ctx.function_imports,
+            plan: $ctx.body_calls,
             own_function: $in.own_function
         }}
     />

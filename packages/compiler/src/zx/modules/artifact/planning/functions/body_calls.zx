@@ -1,0 +1,157 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Status } from "@/zx/analysis/semantic/extracting/planning/model"
+
+import dependencies from "./dependencies"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Modules } from "core/native_module_table/model"
+import type { Request } from "@/zx/analysis/semantic/extracting/planning/model"
+import type { Plan, Signatures } from "./model"
+
+export type Input = {
+    request: Request,
+    modules: Modules,
+    signatures: Signatures,
+    expressions?: Expressions,
+    contracts?: Contracts,
+    own_function?: u32,
+    plan: Plan
+}
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    if (in.plan.state.status != Status.Ready || in.expressions.isNull) {
+        return in.plan
+    }
+
+    const after_body = scanExpressions({
+        request: in.request,
+        modules: in.modules,
+        signatures: in.signatures,
+        expressions: in.expressions,
+        own_function: in.own_function,
+        plan: in.plan
+    })
+
+    if (after_body.state.status != Status.Ready || in.contracts.isNull) {
+        return after_body
+    }
+
+    const contract_exprs = in.contracts.expressions
+
+    return loop({
+        plan: after_body,
+        ci: 0
+    }, {
+        while: state =>
+            state.plan.state.status == Status.Ready &&
+            state.ci < contract_exprs.length,
+        next: state => {
+            state.plan = scanExpressions({
+                request: in.request,
+                modules: in.modules,
+                signatures: in.signatures,
+                expressions: contract_exprs[state.ci],
+                own_function: in.own_function,
+                plan: state.plan
+            })
+            state.ci += 1
+        },
+        return: state => state.plan
+    })
+}
+
+function scanExpressions(req: {
+    request: Request,
+    modules: Modules,
+    signatures: Signatures,
+    expressions: Expressions,
+    own_function?: u32,
+    plan: Plan
+}): Plan {
+    const { kinds, lhs, extra } = req.expressions
+
+    return loop({
+        plan: req.plan,
+        row: 0
+    }, {
+        while: state =>
+            state.plan.state.status == Status.Ready &&
+            state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == ExpressionKind.Call) {
+                const slot: u64 = lhs[state.row]
+
+                if (slot >= extra.length) {
+                    state.plan.state.status = Status.Invalid
+                } else {
+                    state.plan = includeFunction({
+                        request: req.request,
+                        modules: req.modules,
+                        signatures: req.signatures,
+                        fn_id: extra[slot],
+                        own_function: req.own_function,
+                        plan: state.plan
+                    })
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.plan
+    })
+}
+
+function includeFunction(req: {
+    request: Request,
+    modules: Modules,
+    signatures: Signatures,
+    fn_id: u32,
+    own_function?: u32,
+    plan: Plan
+}): Plan {
+    const { fn_id, own_function } = req
+
+    if (own_function.isNotNull && fn_id == own_function) {
+        return req.plan
+    }
+
+    const index: u64 = fn_id
+
+    if (index >= req.plan.functions.mapping.length) {
+        return {
+            ...req.plan,
+            state.status: Status.Invalid
+        }
+    }
+
+    if (req.plan.functions.mapping[index].isNotZero) {
+        return req.plan
+    }
+
+    const updated = dependencies({
+        request: req.request,
+        modules: req.modules,
+        signatures: req.signatures,
+        plan: req.plan,
+        index
+    })
+
+    if (updated.state.status != Status.Ready) {
+        return updated
+    }
+
+    const count = updated.functions.count
+    const order = updated.functions.order.with(count, fn_id)
+    const mapping = updated.functions.mapping.with(index, count + 1)
+
+    return {
+        ...updated,
+        functions.count: count + 1,
+        functions.order: order,
+        functions.mapping: mapping
+    }
+}

@@ -1,8 +1,12 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import mark from "./mark"
 
-import type { Body } from "./model"
+import type { Expressions } from "core/expression_table/model"
+import type { Body, Request } from "./model"
 
 export type Input = {
+    request: Request,
     body?: Body,
     roots?: bool[]
 }
@@ -10,7 +14,7 @@ export type Input = {
 export type Output = bool[]?
 
 export default function (in: Input): Output {
-    const { body, roots } = in
+    const { request, body, roots } = in
 
     if (roots.isNull) {
         return null
@@ -50,12 +54,22 @@ export default function (in: Input): Output {
         return null
     }
 
+    const with_calls = markCallExprs({
+        request,
+        roots: with_expressions,
+        expressions: body.expressions
+    })
+
+    if (with_calls.isNull) {
+        return null
+    }
+
     const contracts = body.contracts
 
     const checked = loop({
         index: 0,
         valid: true,
-        roots: with_expressions
+        roots: with_calls
     }, {
         while: state => state.valid && state.index < contracts.kinds.length,
         next: state => {
@@ -68,16 +82,29 @@ export default function (in: Input): Output {
                 state.valid = false
                 state.roots = []
             } else {
+                const contract_exprs = contracts.expressions[state.index]
+
                 const expressions = mark({
                     roots: symbols,
-                    values: contracts.expressions[state.index].types
+                    values: contract_exprs.types
                 })
 
                 if (expressions.isNull) {
                     state.valid = false
                     state.roots = []
                 } else {
-                    state.roots = expressions
+                    const calls = markCallExprs({
+                        request,
+                        roots: expressions,
+                        expressions: contract_exprs
+                    })
+
+                    if (calls.isNull) {
+                        state.valid = false
+                        state.roots = []
+                    } else {
+                        state.roots = calls
+                    }
                 }
             }
 
@@ -96,5 +123,100 @@ export default function (in: Input): Output {
     return mark({
         roots: checked.roots,
         values: body.stores.types
+    })
+}
+
+function markCallExprs(req: {
+    request: Request,
+    roots: bool[],
+    expressions: Expressions
+}): bool[]? {
+    const { kinds, lhs, extra } = req.expressions
+
+    return loop({
+        row: 0,
+        valid: true,
+        roots: req.roots
+    }, {
+        while: state => state.valid && state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == ExpressionKind.Call) {
+                const updated = markCallSlot({
+                    request: req.request,
+                    roots: state.roots,
+                    slot: lhs[state.row],
+                    extra
+                })
+
+                if (updated.isNull) {
+                    state.valid = false
+                    state.roots = []
+                } else {
+                    state.roots = updated
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => match {
+            state.valid => state.roots,
+            _ => null
+        }
+    })
+}
+
+function markCallSlot(req: {
+    request: Request,
+    roots: bool[],
+    slot: u32,
+    extra: u32[]
+}): bool[]? {
+    const slot: u64 = req.slot
+
+    if (slot >= req.extra.length) {
+        return null
+    }
+
+    const { functions, modules } = req.request
+
+    const fn_id: u64 = req.extra[slot]
+
+    if (fn_id >= functions.files.length) {
+        return null
+    }
+
+    const with_types = mark({
+        roots: req.roots,
+        values: [
+            functions.input_types[fn_id],
+            functions.output_types[fn_id]
+        ]
+    })
+
+    if (with_types.isNull) {
+        return null
+    }
+
+    const ext_slot = functions.externals[fn_id]
+
+    if (ext_slot.isNull) {
+        return with_types
+    }
+
+    const ext: u64 = ext_slot
+
+    if (ext >= functions.external.modules.length) {
+        return null
+    }
+
+    const native: u64 = functions.external.modules[ext]
+
+    if (native >= modules.specifiers.length) {
+        return null
+    }
+
+    return mark({
+        roots: with_types,
+        values: modules.type_ids[native]
     })
 }

@@ -93,3 +93,52 @@ export declare function spawnSyncWithInput(allocator, io, in: InputOptions): Res
   StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
   UnrecognizedVolume, WouldBlock
 } concurrent
+
+export declare capability ChildProcess {
+    spawnBatchSync(
+        allocator,
+        io,
+        in: string[][]
+    ): BatchFailure?[] throws { Canceled, OutOfMemory } concurrent,
+    spawnSync(allocator, io, in: Options): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
+    } concurrent,
+    spawnSyncBytes(allocator, io, in: ByteArguments): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
+    } concurrent,
+    spawnSyncWithInput(allocator, io, in: InputOptions): Result throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
+        ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
+        FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
+        InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
+        InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
+        IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+        NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
+        PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
+        StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
+        UnrecognizedVolume, WouldBlock
+    } concurrent
+}
+
+export declare hook useChildProcess(): ChildProcess

@@ -28,3 +28,5 @@ pub const time = @import("time.zig");
 pub const math = @import("math.zig");
 pub const json = @import("json/root.zig");
 pub const json_api = @import("json/api.zig");
+pub const random = @import("crypto/random.zig");
+pub const log = @import("log.zig");

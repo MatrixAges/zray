@@ -41,6 +41,15 @@
 
             <If on={$ctx.task.output.diagnostic.message.isEmpty}>
                 <Call
+                    fn="capability/is_hook_module"
+                    in={{
+                        file_name: $in.file_name,
+                        bytes: $in.bytes,
+                        function_name: $in.syntax.function_name
+                    }}
+                />
+
+                <Call
                     fn="signature/check_capability"
                     in={{
                         types: {
@@ -51,7 +60,9 @@
                         },
                         input_type: $ctx.task.input.id,
                         output_type: $ctx.task.output.id,
-                        span: $in.syntax.blocks.blocks[$in.syntax.body].span
+                        span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                        allow_capability_output:
+                            !$in.syntax.generator && $ctx.is_hook_module
                     }}
                 />
 

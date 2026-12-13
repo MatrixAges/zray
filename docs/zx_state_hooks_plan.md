@@ -55,7 +55,7 @@
 先说明一个事实：只看 `.d.zx` 中哪些函数需要 `io` / `process` 隐式参数（`core/src/external_table` 已有 `io`、`process` 列），编译器对直接 `import fs from "std:fs"` 的调用**也能推断出 effect**。所以“让编译器知道哪里有副作用”不是使用 hooks 的理由。真正的理由是下面六条，直接 import 做不到：
 
 1. **可以替换实现**：import 时绑死的全局函数，在测试、确定性故障注入、沙箱和多平台适配时只能靠改代码或特殊编译开关。能力从 hook 取得后，实际实现由所在 RX 子树最近的 `<Provider capability=…>` 决定，在编译期静态替换，运行时零成本。
-2. **最小权限（object-capability）**：直接 import 意味着任何 ZX 文件、任何第三方包里的纯工具函数都能悄悄读写文件、启动子进程。用 hook 之后，只有处理函数和自定义 `use*` hook 能取得能力句柄，句柄只能显式向下传递，不能存进数据或 State。没有收到 `fs` 句柄的函数**一定**碰不到文件系统；库的 `.d.zx` 用 `uses { fs }` 公开它需要的能力。
+2. **最小权限（object-capability）**：直接 import 意味着任何 ZX 文件、任何第三方包里的纯工具函数都能悄悄读写文件、启动子进程。用 hook 之后，只有处理函数和自定义 `use*` hook 能取得能力句柄，句柄只能显式向下传递，不能存进数据或 State。没有收到 `fs` 句柄的函数**一定**碰不到文件系统；分离编译的库由编译器把自动推导的 effect 行写入 `.zxcir` 元数据，不在 `.zx` / `.d.zx` 中手写 `uses { ... }` 语法。
 3. **事务正确性**：Call 失败时 State 写入会被丢弃，但如果中途已经直接发出 HTTP 请求或写了文件，就会出现“状态回滚了，外部却已经改了”。能力统一从 hook 取得后，编译器能确定外部动作在事务中的位置，需要“提交成功后才执行”的动作放进 `useEffect`。直接调用可能分散在任意深度的函数中，很难做到这一点。
 4. **副作用位置集中、可读**：hook 只能写在处理函数顶层，一个处理函数用到哪些外部能力，看开头几行和 import 就知道。审计、lint 和门禁脚本可以直接统计，不必扫描整个调用链。
 5. **纯函数由编译器保证，可以放心优化**：不调用 hook、也不接收能力句柄的函数一定是纯函数。编译器可以做记忆化、公共子表达式消除、重排、删除未使用的调用，自动判断 `Parallel` 能否并行；reducer、selector、updater 也能被证明为纯，因此可以在提交时重新求值而不会丢失更新。
@@ -69,15 +69,15 @@
 
 本方案属于**代数效应（algebraic effects）**家族。代数效应把副作用看作函数发起的“请求”，由外层 handler 决定如何处理，并且在类型中可见；代表有 OCaml 5、Koka、Effekt，以及 Scala 的 ZIO（`ZIO[R, E, A]` + `ZLayer`）和它在 TypeScript 中的移植 Effect-TS（`Effect<A, E, R>` + `Layer`）。
 
-| Effect-TS / ZIO                 | 本方案                                                  |
-| ------------------------------- | ------------------------------------------------------- |
-| `R`（需要的服务）               | 编译器推断的 effect 行 `uses { fs, clock, state.cart }` |
-| `E`（类型化错误）               | ZX 已有的 `throws { … }`                                |
-| `Context.Tag` + `yield*` 取服务 | `useFs()`、`useContext(ctx)`                            |
-| `Layer` / `Effect.provide`      | RX `<Provider capability=… with=…>` 按子树注入          |
-| `Scope` / `acquireRelease`      | `createRef` + `dispose`，按获取顺序的逆序释放           |
-| `Ref` / STM                     | State（快照 + 事务提交）                                |
-| 中断（interruption）            | `useSignal` / `useDeadline`                             |
+| Effect-TS / ZIO                 | 本方案                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `R`（需要的服务）               | 编译器全自动推断的内部 effect 行（如 `{ fs, clock, state.cart }`，无源码 `uses` 语法） |
+| `E`（类型化错误）               | ZX 已有的 `throws { … }`                                                               |
+| `Context.Tag` + `yield*` 取服务 | `useFs()`、`useContext(ctx)`                                                           |
+| `Layer` / `Effect.provide`      | RX `<Provider capability=… with=…>` 按子树注入                                         |
+| `Scope` / `acquireRelease`      | `createRef` + `dispose`，按获取顺序的逆序释放                                          |
+| `Ref` / STM                     | State（快照 + 事务提交）                                                               |
+| 中断（interruption）            | `useSignal` / `useDeadline`                                                            |
 
 **关键差别**：
 
@@ -325,7 +325,7 @@ flowchart LR
 | 推算项               | 做法                                                                                                                                 | 收益                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | 读集合 / 写集合      | 对 hook 返回值做数据流分析，精确到字段路径                                                                                           | 能力校验、选择性失效、冲突检测                                                                 |
-| effect 行            | Koka 式 effect 推断：`uses { state.cart: rw, fs, clock }`                                                                            | 纯函数得到编译器担保，可以记忆化、并行、重排、消除死调用                                       |
+| effect 行            | Koka 式全自动内部 effect 推断（如 `{ state.cart: rw, fs, clock }`，不设源码 `uses { ... }` 语法）                                    | 纯函数得到编译器担保，可以记忆化、并行、重排、消除死调用                                       |
 | 能力线程化           | evidence passing：每个处理函数生成一个只包含所需指针的隐藏能力参数                                                                   | 零动态分派，单态化                                                                             |
 | 依赖数组             | `useMemo` / `useEffect` / `createSelector` 的依赖自动推断（React Compiler 的做法）                                                   | 不会出现手写依赖过期的 bug                                                                     |
 | action 去函数化      | updater lambda 和捕获的值经 Reynolds 去函数化，变成“action 类型 + payload + reducer 分支”                                            | 可序列化 action，dev 下可追踪和时间旅行；release 下派发点直接静态调用 reducer，不生成 `switch` |
@@ -491,7 +491,7 @@ export default function (in: Input): Output {
 ```
 
 - 自定义 hook 一律**内联或单态化**，零调用开销；它的 effect 行会并入调用方。
-- 库导出的自定义 hook 在 `.d.zx` 中自动带上 `uses { … }`，保证分离编译时 effect 行完整。也可以手写 `uses` 作为断言，类似显式返回类型。
+- 不设源码级 `uses { ... }` 语法（`.zx` 主函数、私有函数与 `.d.zx` 均不手写 `uses`）；effect 行完全由编译器自动推导并写入签名表、语义缓存与分离编译库的 `.zxcir` 元数据。
 
 ### 7.6 上下文与能力注入
 
@@ -777,7 +777,7 @@ export default createListener({
 
 **改动点**
 
-1. **effect 行计算**：以 `external_table` 的 `io`/`process` 列为种子，在 ZX 调用图上传播（调用图除自递归外无环，一趟拓扑序即可），结果写入签名表与语义缓存；编译库的 `.d.zx` 产物自动带 `uses { … }`。
+1. **effect 行计算**：以 `external_table` 的 `io`/`process` 列为种子，在 ZX 调用图上传播（调用图除自递归外无环，一趟拓扑序即可），结果写入签名表与语义缓存；分离编译库通过 `.zxcir` 元数据传递自动推导的 effect 行（**取消源码级 `uses { ... }` 语法**，不在 `.zx` 或 `.d.zx` 中解析或要求手写 `uses`）。
 2. **声明语法**：`parser/native` 新增 `export declare hook` 与 `export declare capability`；`contextual_words.json` 新增 `hook`、`capability`（上下文关键字，不影响同名标识符）。
 3. **std 接口改写**：每个有副作用的模块把需要 `io`/`process` 的函数移入 `export declare capability`，再导出一个 `export declare hook useXxx()`。**原生 Zig 实现不变**：能力方法仍映射到原来的原生函数，`io`/`process` 由编译器在调用点注入，能力值本身降为零大小或只含 `io` 的结构。
 4. **降级**：hook 调用降为一个能力绑定；方法调用降为现有的原生调用，复用 genz `uses_io` 透传路径。
@@ -856,7 +856,7 @@ export default createListener({
 2. **引导窗口**：凡是自举源码要用的新语法，都需要“先支持、晋升 `stage0`，再迁移、再晋升”两步；窗口期内自举源码禁止使用新语法。
 3. **缓存与指纹**：每个改变 IR 或生成物的阶段，都要升级语义缓存、生成器指纹和 Store 缓存版本号。
 4. **性能红线**：State 改动主要落在用户程序生成路径，但 `cli` 自身大量使用 Store，编译 `cli` 的 RSS、墙钟和体积同样受影响，必须过 `smoke_stage1.py` 默认红线，不得放宽阈值。
-5. **分离编译与库发布**：`library_publish/fixtures/store` 表明库可以携带 Store。新设计中库导出 slice 和 hook，`.d.zx` 必须带 slice 声明与 `uses`；跨库 slice 身份为“包名 + 规范路径 + slice 名”。
+5. **分离编译与库发布**：`library_publish/fixtures/store` 表明库可以携带 Store。新设计中库导出 slice 和 hook，由 `.zxcir` 自动携带 slice 声明与编译器推导的 effect 行（不在 `.zx` / `.d.zx` 中手写 `uses`）；跨库 slice 身份为“包名 + 规范路径 + slice 名”。
 6. **零运行时审计**：生成物中不得出现动态注册表、字符串查找或通用解释循环；flat combining、LRU、去函数化的 `apply` 全部按类型静态生成；派发点直接静态调用 reducer，不生成 action `switch`。
 7. **越界红线不放松**：生成代码中的原子与 arena 操作不受“用户层禁止”约束，但 RX/ZX/std 源码不得新增这类写法。
 8. **诊断质量**：Hooks 规则、缺少 Provider、写集合超出 `<State>` 授权、二等句柄逃逸、监听环、`StateConflict`，每类都有独立错误码和修复提示，并进入 `zxc lint`。

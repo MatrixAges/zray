@@ -1741,3 +1741,153 @@ export default function (in: Input): Output uses { fs, clock } {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2c runtime E2E: custom use_fs_clock hook and expanded std capability hooks', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2c-caps-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const target_file = join(execution, 'blake3_note.txt')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'use_fs_clock.zx': `import { useFs } from "std:fs"
+import { useClock } from "std:time"
+
+import type { Fs } from "std:fs"
+import type { Clock } from "std:time"
+
+export type Input = void
+
+export type Output = {
+    fs: Fs,
+    clock: Clock
+}
+
+export default function (in: Input): Output uses { fs, clock } {
+    return {
+        fs: useFs(),
+        clock: useClock()
+    }
+}
+`,
+            'main.zx': `import { blake3FinalHex, blake3Init, useBlake3 } from "std:crypto/blake3"
+import encoding from "std:encoding"
+import { useLogger } from "std:log"
+import { useEnv, useProcess } from "std:process"
+import { useRandom } from "std:random"
+
+import useFsClock from "./use_fs_clock"
+
+export type Input = string
+
+export type Output = {
+    text: string,
+    mono_positive: bool,
+    env_val: string,
+    cwd_non_empty: bool,
+    uuid_len: u64,
+    rand_len: u64,
+    digest: string
+}
+
+export default function (in: Input): Output uses {
+    blake3,
+    clock,
+    env,
+    fs,
+    log,
+    process,
+    random
+} {
+    const log = useLogger()
+    const rng = useRandom()
+    const env = useEnv()
+    const proc = useProcess()
+    const b3 = useBlake3()
+
+    const { fs, clock } = useFsClock()
+
+    log.debug("cap-debug")
+    log.info("cap-info")
+    log.warn("cap-warn")
+    log.error("cap-error")
+
+    const text = fs.readText({ path: in, max_bytes: 4096 })
+    const mono = clock.monotonicNs()
+    const env_val = env.getEnv("ZXC_CAP_TEST_ENV") ?? "missing"
+    const cwd = proc.cwd()
+    const uuid = rng.randomUuidV4()
+    const rand = rng.randomBytes(16)
+    const st0 = blake3Init("".bytes)
+
+    const st1 = b3.blake3UpdateFile({
+        state: st0,
+        path: in,
+        size: text.bytes.length,
+        prefix: null
+    })
+
+    const digest = encoding.decodeUtf8(blake3FinalHex(st1))
+
+    return {
+        text,
+        mono_positive: mono > 0,
+        env_val,
+        cwd_non_empty: cwd.length > 0,
+        uuid_len: uuid.length,
+        rand_len: rand.length,
+        digest
+    }
+}
+`
+        })
+
+        runCommand(
+            compiler,
+            ['build', 'main.zx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            project
+        )
+
+        writeFileSync(target_file, 'hello-s2c-blake3')
+
+        const result = spawnSync(application, [JSON.stringify(target_file)], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 180_000,
+            env: {
+                ...process.env,
+                ZXC_CAP_TEST_ENV: 'cap-env-ok'
+            }
+        })
+
+        assert.ifError(result.error)
+        assert.equal(result.signal, null, result.stderr)
+        assert.equal(result.status, 0, result.stderr)
+
+        const parsed = JSON.parse(result.stdout) as {
+            text: string
+            mono_positive: boolean
+            env_val: string
+            cwd_non_empty: boolean
+            uuid_len: number
+            rand_len: number
+            digest: string
+        }
+
+        assert.equal(parsed.text, 'hello-s2c-blake3')
+        assert.equal(parsed.mono_positive, true)
+        assert.equal(parsed.env_val, 'cap-env-ok')
+        assert.equal(parsed.cwd_non_empty, true)
+        assert.equal(parsed.uuid_len, 36)
+        assert.equal(parsed.rand_len, 16)
+        assert.match(parsed.digest, /^[0-9a-f]{64}$/)
+        assert.match(result.stderr, /\[INFO\] cap-info/)
+        assert.match(result.stderr, /\[ERROR\] cap-error/)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

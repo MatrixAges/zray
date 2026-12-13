@@ -1,10 +1,10 @@
 import integers from "std:integer"
-import strings from "std:string"
 import { ValueKind } from "core/expression_table/append/model"
 import appendProjection from "core/expression_table/append/projection"
 import appendValue from "core/expression_table/append/value"
 
 import bind from "../../bindings/append"
+import isHookName from "../../capability/is_hook_name"
 import localInit from "../../local/initial"
 import constantStmt from "../../statements/constant"
 import traversalInit from "../../statements/traversal/initial"
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         functions: in.base_functions,
         extra_functions: in.privates,
         native_modules: in.module.context.native_modules,
-        hook_allowed: !sig.generator && strings.startsWith(sig.name, "use"),
+        hook_allowed: !sig.generator && isHookName(sig.name),
         generators: in.generators,
         imported_generators: in.imported_generators,
         gen_modules: in.gen_modules,

@@ -1,5 +1,6 @@
 import readPorts from "../../binding/read_ports"
 import shape from "../../binding/shape"
+import mark from "./mark"
 import markFunction from "./mark_function"
 
 import type { PortRows, PortShape } from "../../binding/model"
@@ -43,6 +44,18 @@ export default function (in: Input): Output {
                     request,
                     roots: state.roots,
                     ports
+                })
+
+                if (updated.isNull) {
+                    state.valid = false
+                    state.roots = []
+                } else {
+                    state.roots = updated
+                }
+            } else if (ports.output_type.isNotNull) {
+                const updated = mark({
+                    roots: state.roots,
+                    values: [ports.output_type]
                 })
 
                 if (updated.isNull) {
