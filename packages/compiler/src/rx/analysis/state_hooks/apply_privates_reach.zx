@@ -1,0 +1,155 @@
+import encoding from "std:encoding"
+
+import { TypeKind } from "@/zx/frontend/parser/types/model"
+
+import collectIdents from "./apply_collect_idents"
+import pushBlock from "./push_block"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    p_names: string[],
+    seed_idents: string[],
+    check_io: bool
+}
+
+export type Output = {
+    ok: bool,
+    reach: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty_b: bool[] = []
+    const empty_u: u64[] = []
+    const n = in.p_names.length
+
+    const init = loop({
+        pos: 0,
+        vis: empty_b,
+        q: empty_u
+    }, {
+        while: c => c.pos < n,
+        next: c => {
+            const hit = in.seed_idents.includes(in.p_names[c.pos])
+
+            c.vis = c.vis.push(hit).value
+
+            if (hit) {
+                c.q = c.q.push(c.pos).value
+            }
+
+            c.pos += 1
+        }
+    })
+
+    const reach = loop({
+        vis: init.vis,
+        q: init.q
+    }, {
+        while: st => st.q.isNotEmpty,
+        next: st => {
+            const [rest, p] = st.q.pop()
+
+            st.q = rest
+
+            if (p.isNotNull) {
+                const pf = in.program.private_functions[p]
+                const empty_w: WorkItem[] = []
+
+                const idents = collectIdents({
+                    source: in.source,
+                    program: in.program,
+                    work: pushBlock({
+                        work: empty_w,
+                        blocks: in.program.blocks,
+                        blk_idx: pf.body,
+                        is_default_top: false,
+                        in_lambda: false,
+                        mark: 0
+                    })
+                })
+
+                const next_st = loop({
+                    idx: 0,
+                    vis: st.vis,
+                    q: st.q
+                }, {
+                    while: c => c.idx < n,
+                    next: c => {
+                        if (
+                            !c.vis[c.idx] && idents.includes(in.p_names[c.idx])
+                        ) {
+                            c.vis[c.idx] = true
+                            c.q = c.q.push(c.idx).value
+                        }
+
+                        c.idx += 1
+                    }
+                })
+
+                st.vis = next_st.vis
+                st.q = next_st.q
+            }
+        },
+        return: st => st.vis
+    })
+
+    if (!in.check_io) {
+        return {
+            ok: true,
+            reach
+        }
+    }
+
+    const bad_io = loop({
+        pos: 0,
+        bad: false
+    }, {
+        while: c => !c.bad && c.pos < n,
+        next: c => {
+            if (reach[c.pos]) {
+                const pf = in.program.private_functions[c.pos]
+
+                if (
+                    usesIoType({
+                        source: in.source,
+                        program: in.program,
+                        start: pf.span.start,
+                        end: pf.span.end
+                    })
+                ) {
+                    c.bad = true
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.bad
+    })
+
+    return {
+        ok: !bad_io,
+        reach
+    }
+}
+
+function usesIoType(req: {
+    source: string,
+    program: Program,
+    start: u64,
+    end: u64
+}): bool {
+    return req.program.types.nodes.some(n => {
+        const in_range =
+            n.kind == TypeKind.Named &&
+            n.name.start >= req.start &&
+            n.name.end <= req.end
+
+        const nm = encoding.sliceBytes(req.source, n.name.start, n.name.end)
+
+        return in_range && (nm == "Input" || nm == "Output")
+    })
+}

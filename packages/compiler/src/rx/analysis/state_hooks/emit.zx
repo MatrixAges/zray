@@ -1,10 +1,14 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
+import applyPlan from "./apply_plan"
+import buildApplySource from "./apply_source"
+import emitApply from "./emit_apply"
 import emitBranch from "./emit_branch"
 import emitPrefix from "./emit_prefix"
 import emitStep from "./emit_step"
 import { EmitTaskKind } from "./model"
+import projectUsed from "./project_used"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
@@ -26,6 +30,11 @@ export type Input = {
 export type Output = {
     lowered_source: string,
     used_slices: UsedSliceOut[],
+    apply_source: string,
+    apply_keep_line: string,
+    apply_written_slices: u64[],
+    apply_conflicts: bool[],
+    apply_has_txn: bool,
     diagnostic?: DiagnosticOut
 }
 
@@ -33,6 +42,42 @@ export default function (in: Input): Output {
     const { hooks, program, analyzed, facts } = in
 
     const no_diag: DiagnosticOut? = null
+    const empty_u64: u64[] = []
+    const empty_b: bool[] = []
+
+    const plan = applyPlan({
+        hooks,
+        program,
+        analyzed,
+        facts
+    })
+
+    if (plan.eligible) {
+        const f_out = emitApply({
+            hooks,
+            program,
+            analyzed,
+            plan
+        })
+
+        const apply_source = buildApplySource({
+            hooks,
+            program,
+            analyzed,
+            plan
+        })
+
+        return {
+            lowered_source: f_out.lowered_source,
+            used_slices: f_out.used_slices,
+            apply_source,
+            apply_keep_line: f_out.apply_keep_line,
+            apply_written_slices: plan.written_slices,
+            apply_conflicts: plan.conflicts,
+            apply_has_txn: plan.captures.isNotEmpty,
+            diagnostic: no_diag
+        }
+    }
 
     const prefix_chunks = emitPrefix({
         hooks,
@@ -43,14 +88,18 @@ export default function (in: Input): Output {
     if (program.body.isNull) {
         return {
             lowered_source: strings.concatAll(prefix_chunks),
-            used_slices: projectUsed(analyzed),
+            used_slices: projectUsed(analyzed.used),
+            apply_source: "",
+            apply_keep_line: "",
+            apply_written_slices: empty_u64,
+            apply_conflicts: empty_b,
+            apply_has_txn: false,
             diagnostic: no_diag
         }
     }
 
     const slice_n = analyzed.used.length
     const empty_s: string[] = []
-    const empty_b: bool[] = []
 
     const init = loop({
         pos: 0,
@@ -125,6 +174,11 @@ export default function (in: Input): Output {
         return {
             lowered_source: "",
             used_slices: [],
+            apply_source: "",
+            apply_keep_line: "",
+            apply_written_slices: empty_u64,
+            apply_conflicts: empty_b,
+            apply_has_txn: false,
             diagnostic: done.diagnostic
         }
     }
@@ -155,29 +209,12 @@ export default function (in: Input): Output {
 
     return {
         lowered_source: strings.concatAll(final_chunks),
-        used_slices: projectUsed(analyzed),
+        used_slices: projectUsed(analyzed.used),
+        apply_source: "",
+        apply_keep_line: "",
+        apply_written_slices: empty_u64,
+        apply_conflicts: empty_b,
+        apply_has_txn: false,
         diagnostic: no_diag
     }
-}
-
-function projectUsed(analyzed: Analyzed): UsedSliceOut[] {
-    const empty: UsedSliceOut[] = []
-
-    return loop({
-        pos: 0,
-        out: empty
-    }, {
-        while: cur => cur.pos < analyzed.used.length,
-        next: cur => {
-            const u = analyzed.used[cur.pos]
-
-            cur.out = cur.out.push({
-                slice_index: u.slice_index,
-                has_read: u.has_read,
-                has_write: u.has_write
-            }).value
-            cur.pos += 1
-        },
-        return: cur => cur.out
-    })
 }

@@ -1,0 +1,198 @@
+import address from "@/ast/context/address"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import standardField from "@/ast/context/standard_field"
+
+import { arena_allocator_name, heap_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    af_id: u32,
+    ws_id: u32,
+    draft_id: u32,
+    dst_id: u32,
+    zero: u32,
+    is_err_ct: u32,
+    out_t_expr: u32
+}
+
+export type Output = {
+    context: Context,
+    fma_call: u32,
+    ta_init: u32,
+    u_ap: u32,
+    u_av: u32,
+    u_dp: u32,
+    u_dv: u32
+}
+
+export type CallParams = {
+    context: Context,
+    af_id: u32,
+    ws_id: u32,
+    draft_id: u32,
+    zero: u32,
+    is_err_ct: u32,
+    out_t_expr: u32,
+    alloc_arg: u32,
+    call_arg: u32
+}
+
+/// Builds `fillMultiArg`, `ArenaAllocator.init`, and the four `unpackMultiOut(callReducerFn(...))` expressions.
+export default function (in: Input): Output {
+    const av_id = identifier({
+        state: in.context,
+        name: b"arg_val"
+    })
+
+    const av_addr = address({
+        state: av_id.state,
+        value: av_id.id
+    })
+
+    const fma_fn = identifier({
+        state: av_addr.state,
+        name: b"fillMultiArg"
+    })
+
+    const fma_call = call({
+        state: fma_fn.state,
+        callee: fma_fn.id,
+        arguments: [
+            in.ws_id,
+            in.zero,
+            av_addr.id,
+            in.draft_id
+        ],
+        fallible: false
+    })
+
+    const ta_t = standardField({
+        state: fma_call.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const ta_init = invoke({
+        state: ta_t.state,
+        target: ta_t.id,
+        path: ["init"],
+        arguments: [in.dst_id]
+    })
+
+    const ta_id = identifier({
+        state: ta_init.state,
+        name: b"tmp_arena"
+    })
+
+    const ta_addr = address({
+        state: ta_id.state,
+        value: ta_id.id
+    })
+
+    const u_ap = buildUnpackCall({
+        context: ta_addr.state,
+        af_id: in.af_id,
+        ws_id: in.ws_id,
+        draft_id: in.draft_id,
+        zero: in.zero,
+        is_err_ct: in.is_err_ct,
+        out_t_expr: in.out_t_expr,
+        alloc_arg: ta_addr.id,
+        call_arg: av_addr.id
+    })
+
+    const u_av = buildUnpackCall({
+        context: u_ap.context,
+        af_id: in.af_id,
+        ws_id: in.ws_id,
+        draft_id: in.draft_id,
+        zero: in.zero,
+        is_err_ct: in.is_err_ct,
+        out_t_expr: in.out_t_expr,
+        alloc_arg: ta_addr.id,
+        call_arg: av_id.id
+    })
+
+    const u_dp = buildUnpackCall({
+        context: u_av.context,
+        af_id: in.af_id,
+        ws_id: in.ws_id,
+        draft_id: in.draft_id,
+        zero: in.zero,
+        is_err_ct: in.is_err_ct,
+        out_t_expr: in.out_t_expr,
+        alloc_arg: in.dst_id,
+        call_arg: av_addr.id
+    })
+
+    const u_dv = buildUnpackCall({
+        context: u_dp.context,
+        af_id: in.af_id,
+        ws_id: in.ws_id,
+        draft_id: in.draft_id,
+        zero: in.zero,
+        is_err_ct: in.is_err_ct,
+        out_t_expr: in.out_t_expr,
+        alloc_arg: in.dst_id,
+        call_arg: av_id.id
+    })
+
+    return {
+        context: u_dv.context,
+        fma_call: fma_call.id,
+        ta_init: ta_init.id,
+        u_ap: u_ap.expr,
+        u_av: u_av.expr,
+        u_dp: u_dp.expr,
+        u_dv: u_dv.expr
+    }
+}
+
+function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
+    const cr_fn = identifier({
+        state: req.context,
+        name: b"callReducerFn"
+    })
+
+    const cr_call = checked(call({
+        state: cr_fn.state,
+        callee: cr_fn.id,
+        arguments: [
+            req.af_id,
+            req.alloc_arg,
+            req.call_arg,
+            req.is_err_ct,
+            req.out_t_expr
+        ],
+        fallible: false
+    }))
+
+    const umo_fn = identifier({
+        state: cr_call.state,
+        name: b"unpackMultiOut"
+    })
+
+    const umo_call = checked(call({
+        state: umo_fn.state,
+        callee: umo_fn.id,
+        arguments: [
+            req.ws_id,
+            req.zero,
+            cr_call.id,
+            req.draft_id
+        ],
+        fallible: false
+    }))
+
+    return {
+        context: umo_call.state,
+        expr: umo_call.id
+    }
+}

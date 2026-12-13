@@ -1,0 +1,183 @@
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import text from "@/ast/context/text"
+import tuple from "@/ast/context/tuple"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import { context_name } from "../const"
+import { commit_apply_fn_name } from "../storage/const"
+
+import type { Node, State } from "@/ast/context/model"
+
+export type CommitApply = {
+    module?: u8[],
+    fn_name: u8[],
+    fn_is_value: bool,
+    write_slots: u64[],
+    has_txn: bool,
+    txn_name: u8[],
+    conflicts: bool[]
+}
+
+export type Input = [State, CommitApply]
+
+export type Output = Node
+
+/// Builds `try zx_context.commitApplyFn(<callee>, .{ <w0>, ... }, <has_txn>, <txn_or_empty>, .{ <c0>, ... })`.
+export default function (in: Input): Output {
+    const [base, apply] = in
+
+    const empty_mod: u8[] = []
+
+    const callee = resolveCallee({
+        base,
+        mod_bytes: apply.module ?? empty_mod,
+        fn_name: apply.fn_name
+    })
+
+    const writes = buildWriteTuple({
+        state: callee.state,
+        slots: apply.write_slots
+    })
+
+    const has_txn = boolean({
+        state: writes.state,
+        value: apply.has_txn
+    })
+
+    const txn_arg = match {
+        apply.has_txn => identifier({
+            state: has_txn.state,
+            name: apply.txn_name
+        }),
+        _ => tuple({
+            state: has_txn.state,
+            values: []
+        })
+    }
+
+    const conflicts = buildConflictTuple({
+        state: txn_arg.state,
+        flags: apply.conflicts
+    })
+
+    const context = identifier({
+        state: conflicts.state,
+        name: context_name.bytes
+    })
+
+    const method = field({
+        state: context.state,
+        target: context.id,
+        name: commit_apply_fn_name.bytes
+    })
+
+    return call({
+        state: method.state,
+        callee: method.id,
+        arguments: [
+            callee.id,
+            writes.id,
+            has_txn.id,
+            txn_arg.id,
+            conflicts.id
+        ],
+        fallible: true
+    })
+}
+
+function resolveCallee(req: {
+    base: State,
+    mod_bytes: u8[],
+    fn_name: u8[]
+}): Node {
+    if (req.mod_bytes.isEmpty) {
+        return identifier({
+            state: req.base,
+            name: req.fn_name
+        })
+    }
+
+    const mod_str = text({
+        state: req.base,
+        kind: K.String,
+        value: req.mod_bytes
+    })
+
+    const mod_imp = builtin({
+        state: mod_str.state,
+        name: Builtin.Import,
+        arguments: [mod_str.id]
+    })
+
+    return field({
+        state: mod_imp.state,
+        target: mod_imp.id,
+        name: req.fn_name
+    })
+}
+
+function buildWriteTuple(req: {
+    state: State,
+    slots: u64[]
+}): Node {
+    const empty_ids: u32[] = []
+
+    const built = loop({
+        state: req.state,
+        ids: empty_ids,
+        idx: 0
+    }, {
+        while: c => c.idx < req.slots.length,
+        next: c => {
+            const lit = integer({
+                state: c.state,
+                value: req.slots[c.idx]
+            })
+            c.state = lit.state
+            c.ids = c.ids.push(lit.id).value
+            c.idx += 1
+        }
+    })
+
+    return tuple({
+        state: built.state,
+        values: built.ids
+    })
+}
+
+function buildConflictTuple(req: {
+    state: State,
+    flags: bool[]
+}): Node {
+    const empty_ids: u32[] = []
+
+    const built = loop({
+        state: req.state,
+        ids: empty_ids,
+        idx: 0
+    }, {
+        while: c => c.idx < req.flags.length,
+        next: c => {
+            const lit = boolean({
+                state: c.state,
+                value: req.flags[c.idx]
+            })
+            c.state = lit.state
+            c.ids = c.ids.push(lit.id).value
+            c.idx += 1
+        }
+    })
+
+    return tuple({
+        state: built.state,
+        values: built.ids
+    })
+}

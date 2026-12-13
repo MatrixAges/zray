@@ -1,0 +1,76 @@
+import strings from "std:string"
+
+import padTwo from "./apply_pad"
+
+import type { ApplyPlan, CaptureEntry } from "./apply_model"
+
+export type Input = {
+    plan: ApplyPlan
+}
+
+export type Output = {
+    txn_line: string,
+    keep_line: string
+}
+
+export default function (in: Input): Output {
+    const { plan } = in
+
+    const txn_line = match {
+        plan.captures.isNotEmpty => buildTxnLine(plan.captures),
+        _ => ""
+    }
+
+    return {
+        txn_line,
+        keep_line: buildKeepLine(plan)
+    }
+}
+
+function buildTxnLine(captures: CaptureEntry[]): string {
+    const empty_s: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < captures.length,
+        next: c => {
+            const cap = captures[c.pos]
+            const sep = c.pos.isPositive ? ", " : ""
+
+            c.arr =
+                c.arr.push(`${sep}${cap.field_name}: __zx_cap_${cap.cap_id}`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    return `    const __zx_txn = { ${strings.concatAll(parts)} }\n`
+}
+
+function buildKeepLine(plan: ApplyPlan): string {
+    const empty_s: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < plan.written_slices.length,
+        next: c => {
+            const w = plan.written_slices[c.pos]
+            const sep = c.pos.isPositive ? ", " : ""
+
+            c.arr = c.arr.push(`${sep}__s_${padTwo(c.pos)}: copy(__snap_${w})`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const with_txn = match {
+        plan.captures.isNotEmpty => parts.push(", __txn: copy(__zx_txn)").value,
+        _ => parts
+    }
+
+    return `    if (false) { const __zx_keep = __zx_apply_fn({ ${strings.concatAll(with_txn)} }) }\n`
+}

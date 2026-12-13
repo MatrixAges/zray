@@ -1,0 +1,27 @@
+import strings from "std:string"
+
+export type Input = string[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.isEmpty) {
+        return ""
+    }
+
+    const empty_p: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        out: empty_p
+    }, {
+        while: cur => cur.pos < in.length,
+        next: cur => {
+            cur.out = cur.out.push(`.${in[cur.pos]}`).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+
+    return strings.concatAll(parts)
+}

@@ -13,6 +13,8 @@ const PreludeState = zx.facade.DerefOptionalField(Reply, "prelude");
 const StmtSync = zx.facade.DerefOptionalField(Reply, "stmt_sync");
 const StmtReceipt = zx.facade.DerefOptionalField(Reply, "stmt_receipt");
 const StatementsSource = zx.facade.DerefOptionalField(BodyInput, "statements");
+const Transaction = zx.facade.DerefField(BodyInput, "transaction");
+const CommitApply = zx.facade.DerefOptionalField(Transaction, "commit_apply");
 pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
 
 pub const Request = struct {
@@ -36,7 +38,6 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     if (!request.aggregate and !request.prototype_only) @import("context.zig").reset(self, .Body);
 
     const Contracts = zx.facade.DerefField(BodyInput, "contracts");
-    const Transaction = zx.facade.DerefField(BodyInput, "transaction");
     const Placement = zx.facade.DerefField(BodyInput, "placement");
     const ErrorSource = zx.facade.DerefField(BodyInput, "error_source");
     const block = program.body.block();
@@ -72,6 +73,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             if (std.mem.eql(u8, handle, "__zx_tx_begin")) break :blk 1;
             if (std.mem.eql(u8, handle, "__zx_tx_commit")) break :blk 2;
             if (std.mem.eql(u8, handle, "__zx_apply_dispatch")) break :blk 3;
+            if (std.mem.startsWith(u8, handle, "__zx_apply:")) break :blk 4;
         }
 
         break :blk 0;
@@ -80,45 +82,28 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     var dispatch_module: ?[]const u8 = null;
     var dispatch_fn: []const u8 = "";
     var dispatch_has_payload = false;
+    var txn_sym: ?usize = null;
+    var commit_apply_val: ?CommitApply = null;
 
     if (tx_op == 3 and !request.prototype_only) {
         if (std.mem.indexOfScalar(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds, .Call)) |call_idx| {
-            const red_id = program.expressions.extra[program.expressions.lhs[call_idx]];
-            const is_val = red_id < self.value_functions.len and self.value_functions[red_id];
-            dispatch_module = if (self.function_modules) |mods| mods[red_id] else null;
+            const d = try resolveDispatch(self, program.expressions.extra[program.expressions.lhs[call_idx]], false);
 
-            dispatch_fn = if (self.function_modules != null)
-                (if (is_val) "callValue" else "call")
-
-            else if (is_val)
-                try std.fmt.allocPrint(self.allocator, "function_{d}_value", .{red_id})
-            else
-                try std.fmt.allocPrint(self.allocator, "function_{d}", .{red_id});
-
+            dispatch_module = d.mod;
+            dispatch_fn = d.name;
             dispatch_has_payload = std.mem.indexOfScalar(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds, .Reference) != null;
-
-            if (self.function_modules == null) {
-                const req_facade = @import("generated_requests_facade");
-                const Req = @typeInfo(@TypeOf(req_facade.executeState)).@"fn".param_types[1].?;
-                const Push = @typeInfo(@FieldType(Req, "function_requests_push")).optional.child;
-
-                const pushed = req_facade.executeState(self.allocator, zx.columns.zeroInit(Req, .{
-                    .op = .FunctionRequestsPush,
-                    .state = self.function_requests.*,
-                    .function_requests_push = Push{ .id = red_id, .variant = @fromBackingInt(@intCast(@intFromBool(is_val))) },
-                })) catch |err| return publication.failure(err);
-
-                self.function_requests.* = pushed.state;
-            }
         }
+    } else if (tx_op == 4 and !request.prototype_only) {
+        commit_apply_val = try buildCommitApply(self, &txn_sym);
     }
 
-    const transaction_val: Transaction = .{
+    var transaction_val: Transaction = .{
         .mode = @fromBackingInt(@backingInt(program.store_mode)),
         .tx_op = tx_op,
         .dispatch_module = dispatch_module,
         .dispatch_fn = dispatch_fn,
         .dispatch_has_payload = dispatch_has_payload,
+        .commit_apply = if (commit_apply_val) |*ca| zx.facade.ref(@FieldType(Transaction, "commit_apply"), ca) else null,
         .name = self.pending_name,
         .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
         .first = block.first,
@@ -213,6 +198,14 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             self.allows_allocation = prepare.allows_allocation;
 
+            if (commit_apply_val != null and txn_sym != null) {
+                self.used[txn_sym.?] = true;
+                commit_apply_val.?.txn_name = self.names[txn_sym.?];
+                transaction_val.commit_apply = zx.facade.ref(@FieldType(Transaction, "commit_apply"), &commit_apply_val.?);
+                input.transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val);
+                req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);
+            }
+
             if (outcome.state.?.stage == .Statements) {
                 saved_state = self.state_symbols.current().*;
                 saved_stack = self.stack_symbols.current().*;
@@ -252,7 +245,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             scope.publish(self, &pred, .Predicate);
         } else if (outcome.read_prelude != null) {
-            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = if (tx_op == 3) false else self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context or (tx_op == 3), .used_input = if (tx_op == 3) dispatch_has_payload else self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
+            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = if (tx_op == 3) false else self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context or (tx_op == 3) or (tx_op == 4), .used_input = if (tx_op == 3) dispatch_has_payload else self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
             reply.prelude = zx.facade.ref(@FieldType(Reply, "prelude"), &prelude_state);
         } else if (outcome.publish) |prelude| {
             _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);
@@ -289,3 +282,61 @@ pub const Value = struct {
         }
     };
 };
+
+fn resolveDispatch(self: *Lower, cid: u32, force_regular: bool) Error!struct { mod: ?[]const u8, name: []const u8, is_val: bool } {
+    const is_val = !force_regular and cid < self.value_functions.len and self.value_functions[cid];
+    const mod = if (self.function_modules) |mods| mods[cid] else null;
+    const name = if (self.function_modules != null) (if (is_val) "callValue" else "call") else if (is_val) try std.fmt.allocPrint(self.allocator, "function_{d}_value", .{cid}) else try std.fmt.allocPrint(self.allocator, "function_{d}", .{cid});
+
+    if (self.function_modules == null) {
+        const req_facade = @import("generated_requests_facade");
+        const Req = @typeInfo(@TypeOf(req_facade.executeState)).@"fn".param_types[1].?;
+        const Push = @typeInfo(@FieldType(Req, "function_requests_push")).optional.child;
+        const pushed = req_facade.executeState(self.allocator, zx.columns.zeroInit(Req, .{ .op = .FunctionRequestsPush, .state = self.function_requests.*, .function_requests_push = Push{ .id = cid, .variant = @fromBackingInt(@intCast(@intFromBool(is_val))) } })) catch |err| return publication.failure(err);
+
+        self.function_requests.* = pushed.state;
+    }
+
+    return .{ .mod = mod, .name = name, .is_val = is_val };
+}
+
+fn buildCommitApply(self: *Lower, txn_sym: *?usize) Error!?CommitApply {
+    const program = &self.program;
+    var found_cid: ?u32 = null;
+    var last_cid: ?u32 = null;
+
+    for (program.expressions.kinds, 0..) |k, ei| {
+        if (k != .Call) continue;
+
+        const cid = program.expressions.extra[program.expressions.lhs[ei]];
+
+        last_cid = cid;
+
+        if (cid < program.functions.files.len and std.mem.endsWith(u8, program.functions.files[cid], "::__zx_apply")) found_cid = cid;
+    }
+
+    const cid = (found_cid orelse last_cid) orelse return null;
+    const d = try resolveDispatch(self, cid, true);
+    const handles = program.stores.handles;
+    var w_count: usize = 0;
+
+    for (handles) |h| if (h.len >= 13 and std.mem.startsWith(u8, h, "__zx_apply:") and h[11] == '1') { w_count += 1; };
+
+    const write_slots = try self.allocator.alloc(u64, w_count);
+    const conflicts = try self.allocator.alloc(bool, program.stores.count());
+
+    @memset(conflicts, false);
+
+    var wi: usize = 0;
+
+    for (handles, 0..) |h, i| {
+        if (h.len >= 13 and std.mem.startsWith(u8, h, "__zx_apply:")) {
+            if (h[11] == '1') { write_slots[wi] = @intCast(i); wi += 1; }
+            if (h[12] == '1' and i < conflicts.len) conflicts[i] = true;
+        }
+    }
+
+    for (program.symbols.names, 0..) |sname, si| if (std.mem.eql(u8, sname, "__zx_txn")) { txn_sym.* = si; break; };
+
+    return .{ .module = d.mod, .fn_name = d.name, .fn_is_value = d.is_val, .write_slots = write_slots, .has_txn = txn_sym.* != null, .txn_name = if (txn_sym.* != null) "__zx_txn" else "", .conflicts = conflicts };
+}

@@ -1,0 +1,70 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { SpliceSite } from "./apply_model"
+
+export type Input = {
+    source: string,
+    start: u64,
+    end: u64,
+    sites: SpliceSite[],
+    rewrite_param: string,
+    has_skip: bool
+}
+
+export type Output = {
+    ok: bool,
+    spliced: string
+}
+
+export default function (in: Input): Output {
+    const empty_p: string[] = []
+
+    const built = loop({
+        idx: 0,
+        cursor: in.start,
+        parts: empty_p,
+        valid: true
+    }, {
+        while: c => c.valid && c.idx < in.sites.length,
+        next: c => {
+            const site = in.sites[c.idx]
+
+            if (site.start < c.cursor || site.end > in.end) {
+                c.valid = false
+            } else {
+                const head = encoding.sliceBytes(in.source, c.cursor, site.start)
+
+                c.parts =
+                    c.parts.push(head).value
+                    .push(site.prefix_shorthand).value
+                    .push(
+                        site.replacement
+                    ).value
+                c.cursor = site.end
+            }
+
+            c.idx += 1
+        }
+    })
+
+    if (!built.valid) {
+        return {
+            ok: false,
+            spliced: ""
+        }
+    }
+
+    const tail = encoding.sliceBytes(in.source, built.cursor, in.end)
+    const raw = strings.concatAll(built.parts.push(tail).value)
+
+    const final_src = match {
+        in.has_skip => `${in.rewrite_param} => (${raw})`,
+        _ => raw
+    }
+
+    return {
+        ok: true,
+        spliced: final_src
+    }
+}

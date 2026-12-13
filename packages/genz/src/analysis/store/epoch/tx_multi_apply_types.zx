@@ -1,0 +1,138 @@
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    type_t: u32,
+    any_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    alloc_t: u32,
+    s_void_err: u32,
+    zero: u32,
+    one: u32,
+    nil: u32,
+    undef: u32,
+    af_id: u32,
+    ws_id: u32,
+    ht_id: u32,
+    draft_id: u32,
+    txn_id: u32,
+    dst_id: u32
+}
+
+/// Emits shared types and parameter identifiers for `TxMultiApply`.
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const any_t = primitive({
+        state: type_t.state,
+        value: P.Anytype
+    })
+
+    const usize_t = primitive({
+        state: any_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const alloc_t = standardField({
+        state: bool_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const zero = integer({
+        state: alloc_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const nil = nullValue(one.state)
+    const undef = undefinedValue(nil.state)
+
+    const s_void_err = fallibleType({
+        state: {
+            ...in,
+            context: undef.state
+        },
+        payload: in.unit
+    })
+
+    const af_id = identifier({
+        state: s_void_err.state.context,
+        name: b"apply_fn"
+    })
+
+    const ws_id = identifier({
+        state: af_id.state,
+        name: b"write_slots"
+    })
+
+    const ht_id = identifier({
+        state: ws_id.state,
+        name: b"has_txn"
+    })
+
+    const draft_id = identifier({
+        state: ht_id.state,
+        name: b"draft"
+    })
+
+    const txn_id = identifier({
+        state: draft_id.state,
+        name: b"txn"
+    })
+
+    const dst_id = identifier({
+        state: txn_id.state,
+        name: b"dst"
+    })
+
+    return {
+        state: {
+            ...s_void_err.state,
+            context: dst_id.state
+        },
+        type_t: type_t.id,
+        any_t: any_t.id,
+        usize_t: usize_t.id,
+        bool_t: bool_t.id,
+        alloc_t: alloc_t.id,
+        s_void_err: s_void_err.id,
+        zero: zero.id,
+        one: one.id,
+        nil: nil.id,
+        undef: undef.id,
+        af_id: af_id.id,
+        ws_id: ws_id.id,
+        ht_id: ht_id.id,
+        draft_id: draft_id.id,
+        txn_id: txn_id.id,
+        dst_id: dst_id.id
+    }
+}

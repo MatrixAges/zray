@@ -30,7 +30,10 @@
             in={$ctx.transaction_sections.fallthrough}
         />
 
-        <If on={$in.source.transaction.tx_op.isNotZero}>
+        <If
+            on={$in.source.transaction.tx_op.isNotZero &&
+                $in.source.transaction.tx_op != 4}
+        >
             <Call
                 fn="join"
                 in={{

@@ -1262,3 +1262,224 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S1f-2 runtime E2E: ZX useState updater, auto-rewritten setState, useDispatch, and Transaction rollback run atomically via commitApplyFn', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-state-s1f2-'))
+
+    try {
+        const project = join(directory, 'app')
+        const addon_path = join(directory, 'state_s1f2.node')
+
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'metrics.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64,
+    tags: string[]
+}
+
+export type Audit = {
+    writes: u64,
+    last_tag: string
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: {
+        count: 0,
+        tags: []
+    },
+    reducers: {
+        bumped: (state, delta: u64) => {
+            state.count += delta
+        }
+    }
+})
+
+export const audit = createState<Audit>({
+    name: "audit",
+    initialState: {
+        writes: 0,
+        last_tag: ""
+    }
+})
+`,
+            'apply_hooks.zx': `import { useDispatch, useState } from "std:state"
+
+import { audit, counter } from "./metrics.state"
+
+export type Input = {
+    delta: u64,
+    tag: string,
+    should_fail: bool
+}
+
+export type Output = {
+    seen_count: u64,
+    writes: u64
+}
+
+export default function (in: Input): Output {
+    const [c, set_c] = useState(counter)
+    const [a, set_a] = useState(audit)
+    const { bumped } = useDispatch(counter)
+
+    const guard: u64[] = [c.count]
+
+    set_c(d => {
+        const [tags, _] = d.tags.push(in.tag)
+
+        d.tags = tags
+        d.count += in.delta
+    })
+
+    set_a({
+        writes: a.writes + 1,
+        last_tag: in.tag
+    })
+
+    bumped(in.delta * 2)
+
+    if (in.should_fail) {
+        return {
+            seen_count: guard[1],
+            writes: 0
+        }
+    }
+
+    return {
+        seen_count: c.count + in.delta * 3,
+        writes: a.writes + 1
+    }
+}
+`,
+            'tx_apply_hooks.zx': `import { useDispatch, useState } from "std:state"
+
+import { audit, counter } from "./metrics.state"
+
+export type Input = {
+    delta: u64,
+    tag: string,
+    should_fail: bool
+}
+
+export type Output = {
+    seen_count: u64,
+    writes: u64
+}
+
+export default function (in: Input): Output {
+    const [c, set_c] = useState(counter)
+    const [a, set_a] = useState(audit)
+    const { bumped } = useDispatch(counter)
+
+    const guard: u64[] = [c.count]
+
+    set_c(d => {
+        const [tags, _] = d.tags.push(in.tag)
+
+        d.tags = tags
+        d.count += in.delta
+    })
+
+    set_a({
+        writes: a.writes + 1,
+        last_tag: in.tag
+    })
+
+    bumped(in.delta * 2)
+
+    if (in.should_fail) {
+        return {
+            seen_count: guard[1],
+            writes: 0
+        }
+    }
+
+    return {
+        seen_count: c.count + in.delta * 3,
+        writes: a.writes + 1
+    }
+}
+`,
+            'read.zx': `import { useState } from "std:state"
+
+import { audit, counter } from "./metrics.state"
+
+export type Input = u64
+
+export type Output = {
+    count: u64,
+    tag_count: u64,
+    writes: u64,
+    last_tag: string
+}
+
+export default function (in: Input): Output {
+    const [c] = useState(counter)
+    const [a] = useState(audit)
+
+    return {
+        count: c.count + (in * 0),
+        tag_count: c.tags.length,
+        writes: a.writes,
+        last_tag: a.last_tag
+    }
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{ delta: u64, tag: string, fail_tx: bool }}
+        out={{ count: u64, tag_count: u64, writes: u64, last_tag: string }}
+    />
+
+    <State from="metrics" as="m" />
+
+    <Call fn="apply_hooks" in={{ delta: $in.delta, tag: $in.tag, should_fail: false }} />
+
+    <Transaction>
+        <Call fn="tx_apply_hooks" in={{ delta: 10, tag: "tx", should_fail: $in.fail_tx }} />
+    </Transaction>
+
+    <Call fn="read" in={0} />
+
+    <Return value={$ctx.read} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { delta: bigint; tag: string; fail_tx: boolean }) => {
+                count: bigint
+                tag_count: bigint
+                writes: bigint
+                last_tag: string
+            }
+        }
+
+        // First call: standalone (+3*2=6, tag "alpha") + Transaction (+3*10=30, tag "tx") => count 36, tag_count 2, writes 2, last_tag "tx"
+        assert.deepEqual(loaded.execute({ delta: 2n, tag: 'alpha', fail_tx: false }), {
+            count: 36n,
+            tag_count: 2n,
+            writes: 2n,
+            last_tag: 'tx'
+        })
+
+        // Second call: standalone commits (+3*3=9 => 45, tag "beta", writes 3), Transaction fails and rolls back (+30, tag "tx")
+        assert.throws(() => loaded.execute({ delta: 3n, tag: 'beta', fail_tx: true }))
+
+        // Third call: starts from persisted standalone commit (45, 3, 3) + adds standalone (+3*1=3, "gamma") + Transaction (+30, "tx")
+        assert.deepEqual(loaded.execute({ delta: 1n, tag: 'gamma', fail_tx: false }), {
+            count: 78n,
+            tag_count: 5n,
+            writes: 5n,
+            last_tag: 'tx'
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

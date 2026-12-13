@@ -1,22 +1,37 @@
 import expressionStatement from "@/ast/context/expression_statement"
 import initialize from "@/ast/context/initialize"
 
+import commitApplyValue from "./commit_apply_value"
 import commit from "./commit_value"
 
 import type { Input as Bases } from "@/ast/context/model"
+import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Expressions } from "@/ast/expressions/model"
 import type { Columns as Statements } from "@/ast/statements/model"
+import type { CommitApply } from "./commit_apply_value"
 
-export type Input = Bases
+export type Input = {
+    bases: Bases,
+    commit_apply?: CommitApply
+}
 
 export type Output = {
     expressions: Expressions,
+    forms: Forms,
     statements: Statements,
     valid: bool
 }
 
 export default function (in: Input): Output {
-    const result = commit(initialize(in))
+    const base = initialize(in.bases)
+
+    const result = match {
+        in.commit_apply.isNotNull => commitApplyValue([
+            base,
+            in.commit_apply
+        ]),
+        _ => commit(base)
+    }
 
     const state = expressionStatement({
         state: result.state,
@@ -25,6 +40,7 @@ export default function (in: Input): Output {
 
     return {
         expressions: state.expressions,
+        forms: state.forms,
         statements: state.statements,
         valid: state.valid
     }

@@ -1,0 +1,137 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import pushBranchWork from "./apply_captures_branch"
+import { WorkKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx?: u64,
+    lambda_node_idx?: u64,
+    work: WorkItem[],
+    shadows: string[]
+}
+
+export type Output = {
+    work: WorkItem[],
+    shadows: string[]
+}
+
+export default function (in: Input): Output {
+    if (in.lambda_node_idx.isNotNull) {
+        const node = in.program.expressions.nodes[in.lambda_node_idx]
+
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PopShadows,
+            index: 0,
+            is_default_top: false,
+            in_lambda: false,
+            mark: in.shadows.length
+        }).value
+
+        const next_sh = loop({
+            pos: 0,
+            out: copy(in.shadows)
+        }, {
+            while: c => c.pos < node.count,
+            next: c => {
+                const p_idx: u64 = in.program.expressions.extra_data[node.head + c.pos]
+                const sp = in.program.expressions.parameters[p_idx].name
+
+                c.out = c.out.push(encoding.sliceBytes(
+                    in.source,
+                    sp.start,
+                    sp.end
+                )).value
+                c.pos += 1
+            },
+            return: c => c.out
+        })
+
+        return {
+            work: pushExpr(w1, node.first),
+            shadows: next_sh
+        }
+    }
+
+    const si = in.stmt_idx.orZero
+    const stmt = in.program.blocks.statements[si]
+    const k = stmt.kind
+
+    if (k == StatementKind.Constant || k == StatementKind.Destructure) {
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PushStmtShadows,
+            index: si,
+            is_default_top: false,
+            in_lambda: false,
+            mark: 0
+        }).value
+
+        const next_w = match {
+            stmt.first < in.program.expressions.nodes.length => pushExpr(w1, stmt.first),
+            _ => w1
+        }
+
+        return {
+            work: next_w,
+            shadows: in.shadows
+        }
+    }
+
+    if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
+        return {
+            work: pushExpr(pushExpr(in.work, stmt.second), stmt.first),
+            shadows: in.shadows
+        }
+    }
+
+    if (k == StatementKind.Evaluate) {
+        return {
+            work: pushExpr(in.work, stmt.first),
+            shadows: in.shadows
+        }
+    }
+
+    const is_ret_or_yield = (
+        - k == StatementKind.Result
+        - or k == StatementKind.Yield
+        - or k == StatementKind.YieldAll
+    )
+
+    if (is_ret_or_yield) {
+        const next_w = match {
+            stmt.first.isNotZero => pushExpr(in.work, stmt.first - 1),
+            _ => copy(in.work)
+        }
+
+        return {
+            work: next_w,
+            shadows: in.shadows
+        }
+    }
+
+    return {
+        work: pushBranchWork({
+            work: in.work,
+            program: in.program,
+            stmt,
+            shadows_len: in.shadows.length
+        }),
+        shadows: in.shadows
+    }
+}
+
+function pushExpr(work: WorkItem[], idx: u64): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: idx,
+        is_default_top: false,
+        in_lambda: true,
+        mark: 0
+    }).value
+}

@@ -1,0 +1,209 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import optionalUnwrap from "@/ast/context/optional_unwrap"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+import buildUnpackBody from "./tx_multi_apply_unpack_body"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    any_t: u32,
+    usize_t: u32,
+    s_void_err: u32,
+    nil: u32,
+    ws_id: u32,
+    idx_id: u32,
+    draft_id: u32,
+    ws_i: u32,
+    next_idx: u32,
+    ct_lt: u32
+}
+
+export type Output = State
+
+/// Emits `unpackMultiOut(comptime write_slots, comptime idx, out_val, draft) !void`.
+export default function (in: Input): Output {
+    const out_id = identifier({
+        state: in.state.context,
+        name: b"out_val"
+    })
+
+    const val_id = identifier({
+        state: out_id.state,
+        name: b"val"
+    })
+
+    const to_out = builtin({
+        state: val_id.state,
+        name: Builtin.TypeOf,
+        arguments: [out_id.id]
+    })
+
+    const ti_out = builtin({
+        state: to_out.state,
+        name: Builtin.TypeInfo,
+        arguments: [to_out.id]
+    })
+
+    const out_str = field({
+        state: ti_out.state,
+        target: ti_out.id,
+        name: b"struct"
+    })
+
+    const out_fnames = field({
+        state: out_str.state,
+        target: out_str.id,
+        name: b"field_names"
+    })
+
+    const out_fname_i = subscript({
+        state: out_fnames.state,
+        target: out_fnames.id,
+        index: in.idx_id
+    })
+
+    const val_init = builtin({
+        state: out_fname_i.state,
+        name: Builtin.Field,
+        arguments: [
+            out_id.id,
+            out_fname_i.id
+        ]
+    })
+
+    const to_val = builtin({
+        state: val_init.state,
+        name: Builtin.TypeOf,
+        arguments: [val_id.id]
+    })
+
+    const ti_val = builtin({
+        state: to_val.state,
+        name: Builtin.TypeInfo,
+        arguments: [to_val.id]
+    })
+
+    const l_opt = text({
+        state: ti_val.state,
+        kind: K.EnumLiteral,
+        value: b"optional"
+    })
+
+    const is_opt = binary({
+        state: l_opt.state,
+        operator: Op.Equal,
+        left: ti_val.id,
+        right: l_opt.id
+    })
+
+    const ct_opt = comptime({
+        state: is_opt.state,
+        value: is_opt.id
+    })
+
+    const val_ne = binary({
+        state: ct_opt.state,
+        operator: Op.NotEqual,
+        left: val_id.id,
+        right: in.nil
+    })
+
+    const val_unw = optionalUnwrap({
+        state: val_ne.state,
+        value: val_id.id
+    })
+
+    const set_opt = checked(invoke({
+        state: val_unw.state,
+        target: in.draft_id,
+        path: ["set"],
+        arguments: [
+            in.ws_i,
+            val_unw.id
+        ]
+    }))
+
+    const set_plain = checked(invoke({
+        state: set_opt.state,
+        target: in.draft_id,
+        path: ["set"],
+        arguments: [
+            in.ws_i,
+            val_id.id
+        ]
+    }))
+
+    const umo_fn = identifier({
+        state: set_plain.state,
+        name: b"unpackMultiOut"
+    })
+
+    const umo_rec = checked(call({
+        state: umo_fn.state,
+        callee: umo_fn.id,
+        arguments: [
+            in.ws_id,
+            in.next_idx,
+            out_id.id,
+            in.draft_id
+        ],
+        fallible: false
+    }))
+
+    const body = buildUnpackBody({
+        stmts: in.state.statements,
+        val_init: val_init.id,
+        val_ne: val_ne.id,
+        ct_opt: ct_opt.id,
+        ct_lt: in.ct_lt,
+        set_opt: set_opt.id,
+        set_plain: set_plain.id,
+        umo_rec: umo_rec.id
+    })
+
+    return addFunction({
+        state: {
+            ...in.state,
+            context: umo_rec.state,
+            statements: body
+        },
+        name: b"unpackMultiOut",
+        names: [
+            b"write_slots",
+            b"idx",
+            b"out_val",
+            b"draft"
+        ],
+        types: [
+            in.any_t,
+            in.usize_t,
+            in.any_t,
+            in.any_t
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: in.s_void_err,
+        exported: false,
+        root: true
+    })
+}

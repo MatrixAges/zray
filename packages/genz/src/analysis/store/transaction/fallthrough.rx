@@ -4,7 +4,7 @@
 
     <Args in={Fallthrough.Input} out={u64} />
 
-    <If on={$in.tx_op.isNotZero}>
+    <If on={$in.tx_op.isNotZero && $in.tx_op != 4}>
         <Call fn="../rows.readAstOrigin" in={$in.writer} />
 
         <Call
@@ -74,7 +74,13 @@
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
 
-    <Call fn="commit" />
+    <Call
+        fn="commit"
+        in={{
+            bases: $ctx.readAstOrigin,
+            commit_apply: $in.commit_apply
+        }}
+    />
 
     <Call fn="../rows.requireAllocation" in={$ctx.commit.valid} />
 
@@ -85,6 +91,7 @@
             {
                 expression: {
                     source: $ctx.commit.expressions,
+                    forms: $ctx.commit.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }

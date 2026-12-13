@@ -1,0 +1,226 @@
+import strings from "std:string"
+
+import padTwo from "./apply_pad"
+import sliceSource from "./apply_source_slice"
+import emitWritePlan from "./apply_source_write"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ApplyPlan } from "./apply_model"
+import type { Analyzed, Input as HooksInput } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    plan: ApplyPlan
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, plan } = in
+
+    const empty_chunks: string[] = []
+
+    const with_helpers = loop({
+        pos: 0,
+        chunks: empty_chunks
+    }, {
+        while: c => c.pos < analyzed.helpers.length,
+        next: c => {
+            const h = analyzed.helpers[c.pos]
+
+            const used =
+                !h.is_selector &&
+                analyzed.write_calls.some(
+                    w => w.is_dispatch && w.helper_alias == h.alias
+                )
+
+            if (used) {
+                c.chunks =
+                    c.chunks.push(
+                        `import ${h.alias} from "__zx_state_helper_${c.pos}"\n`
+                    ).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.chunks
+    })
+
+    const with_type_imp = with_helpers.push(buildTypeImport(plan)).value
+
+    const prefix_src = sliceSource({
+        hooks,
+        program,
+        keep_privates: plan.keep_privates,
+        range_start: 0,
+        range_end: program.function_start
+    })
+
+    const with_prefix = with_type_imp.push(prefix_src).value
+    const slice_fields = buildSliceFields(plan)
+
+    const in_fields = match {
+        plan.captures.isNotEmpty => `${slice_fields}, __txn: __ZxApplyTxn`,
+        _ => slice_fields
+    }
+
+    const out_fields = slice_fields
+
+    const with_hdr =
+        with_prefix.push(`export type Input = { ${in_fields} }\n`).value
+        .push(
+            `export type Output = { ${out_fields} }\n`
+        ).value
+        .push(
+            "export default function (in: Input): Output {\n"
+        ).value
+
+    const with_txn = match {
+        plan.captures.isNotEmpty =>
+            with_hdr.push("    const __zx_txn = in.__txn\n").value,
+        _ => with_hdr
+    }
+
+    const init_curs = initCurs(analyzed.used.length, plan.written_slices)
+    const empty_s: string[] = []
+
+    const body = loop({
+        pos: 0,
+        ver: 0,
+        curs: init_curs,
+        emitted_shared: empty_s,
+        chunks: with_txn
+    }, {
+        while: st => st.pos < plan.write_plans.length,
+        next: st => {
+            const res = emitWritePlan({
+                analyzed,
+                wp: plan.write_plans[st.pos],
+                ver: st.ver,
+                curs: st.curs,
+                emitted_shared: st.emitted_shared,
+                chunks: st.chunks
+            })
+
+            st.ver = res.ver
+            st.curs = res.curs
+            st.emitted_shared = res.emitted_shared
+            st.chunks = res.chunks
+            st.pos += 1
+        }
+    })
+
+    const ret_fields = buildReturnFields(plan.written_slices, body.curs)
+
+    const with_ret =
+        body.chunks.push(`    return { ${ret_fields} }\n}\n`).value
+
+    const body_end = program.blocks.blocks[program.body.orZero].span.end
+
+    const tail_src = sliceSource({
+        hooks,
+        program,
+        keep_privates: plan.keep_privates,
+        range_start: body_end,
+        range_end: hooks.source.length
+    })
+
+    return strings.concatAll(with_ret.push(tail_src).value)
+}
+
+function buildTypeImport(plan: ApplyPlan): string {
+    const empty_s: string[] = []
+
+    const names = loop({
+        pos: 0,
+        parts: empty_s
+    }, {
+        while: c => c.pos < plan.written_slices.length,
+        next: c => {
+            const sep = c.pos.isPositive ? ", " : ""
+
+            c.parts = c.parts.push(`${sep}__ZxApplySlice${c.pos}`).value
+            c.pos += 1
+        },
+        return: c => c.parts
+    })
+
+    const full = match {
+        plan.captures.isNotEmpty => names.push(", __ZxApplyTxn").value,
+        _ => names
+    }
+
+    return `import type { ${strings.concatAll(full)} } from "__zx_apply_types"\n`
+}
+
+function buildSliceFields(plan: ApplyPlan): string {
+    const empty_s: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < plan.written_slices.length,
+        next: c => {
+            const sep = c.pos.isPositive ? ", " : ""
+
+            c.arr =
+                c.arr.push(`${sep}__s_${padTwo(c.pos)}: __ZxApplySlice${c.pos}`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    return strings.concatAll(parts)
+}
+
+function buildReturnFields(written: u64[], curs: string[]): string {
+    const empty_s: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < written.length,
+        next: c => {
+            const sep = c.pos.isPositive ? ", " : ""
+
+            c.arr =
+                c.arr.push(`${sep}__s_${padTwo(c.pos)}: ${curs[written[c.pos]]}`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    return strings.concatAll(parts)
+}
+
+function initCurs(slice_n: u64, written: u64[]): string[] {
+    const empty_s: string[] = []
+
+    const base = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < slice_n,
+        next: c => {
+            c.arr = c.arr.push("").value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    return loop({
+        pos: 0,
+        arr: base
+    }, {
+        while: c => c.pos < written.length,
+        next: c => {
+            c.arr[written[c.pos]] = `in.__s_${padTwo(c.pos)}`
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+}

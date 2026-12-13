@@ -10,6 +10,7 @@ import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate/r
 import type {
     Environment as References
 } from "@/analysis/functions/requests/reference/model"
+import type { CommitApply } from "@/analysis/store/transaction/commit_apply_value"
 import type { Facts as LocalsFacts } from "@/analysis/value/locals/model"
 import type { Storage as LocalsStorage } from "@/analysis/value/locals/registration"
 import type { Effects } from "../../emit/set_effects"
@@ -70,6 +71,7 @@ export type Context = {
     output_type: u32,
     store_mode: StoreMode,
     store_count: u64,
+    commit_apply?: CommitApply,
     names: u8[][],
     symbol_types: u32[],
     used: bool[],
@@ -90,10 +92,6 @@ export type Input = {
 export type Planned = Input & {
     plan: Schedule,
     effects: Effects
-}
-
-export type Published = Effects & {
-    span?: u64
 }
 
 export type Run = Planned.Pick(
@@ -198,50 +196,4 @@ export type ScheduleWalk = Run & {
     pending_action?: PendingAction,
     operand?: u32,
     pause?: SchedulePause
-}
-
-export type FlatRowsRequest = {
-    flat: Planned,
-    stack: ScopeCheckpoint,
-    rows: ScopeWalk,
-    receipt: Receipt
-}
-
-export type WalkReceipt = {
-    walk: ScheduleWalk,
-    receipt: Receipt
-}
-
-export enum Request {
-    Start(Input),
-    FlatRows(FlatRowsRequest),
-    Walk(ScheduleWalk),
-    WalkReceipt(WalkReceipt)
-}
-
-export type ResultOutcome = {
-    result: Published
-}
-
-export type FlatWorkOutcome = {
-    flat: Planned,
-    stack: ScopeCheckpoint,
-    rows: ScopeWalk,
-    work: Work
-}
-
-export enum WalkPause {
-    Work(Work),
-    Binding(SelectionBinding)
-}
-
-export type WalkOutcome = {
-    walk: ScheduleWalk,
-    pause: WalkPause
-}
-
-export enum Outcome {
-    Result(ResultOutcome),
-    FlatWork(FlatWorkOutcome),
-    Walk(WalkOutcome)
 }

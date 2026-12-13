@@ -1,0 +1,75 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import omitStateImport from "./omit_state_import"
+
+import type { Import } from "@/zx/frontend/parser/imports/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Input as HooksInput } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { hooks, program } = in
+
+    const imp_ok = loop({
+        pos: 0,
+        ok: true
+    }, {
+        while: c => c.ok && c.pos < program.imports.length,
+        next: c => {
+            const imp = program.imports[c.pos]
+
+            if (!omitStateImport({
+                hooks,
+                program,
+                row: c.pos
+            })) {
+                c.ok = checkImportNames(hooks.source, program, imp)
+            }
+
+            c.pos += 1
+        },
+        return: c => c.ok
+    })
+
+    if (!imp_ok) {
+        return false
+    }
+
+    return !program.declarations.some(d => {
+        const nm = encoding.sliceBytes(hooks.source, d.name.start, d.name.end)
+
+        return strings.startsWith(nm, "__zx_") || strings.startsWith(nm, "__ZxApply")
+    })
+}
+
+function checkImportNames(src: string, prog: Program, imp: Import): bool {
+    return loop({
+        k: 0,
+        ok: true
+    }, {
+        while: c => c.ok && c.k < imp.count,
+        next: c => {
+            const sp = prog.import_names[imp.first + c.k]
+            const nm = encoding.sliceBytes(src, sp.start, sp.end)
+
+            const is_io = nm == "Input" || nm == "Output"
+            const is_zx = strings.startsWith(nm, "__zx_")
+            const is_ap = strings.startsWith(nm, "__ZxApply")
+            const bad = is_io || is_zx || is_ap
+
+            if (bad) {
+                c.ok = false
+            }
+
+            c.k += 1
+        },
+        return: c => c.ok
+    })
+}

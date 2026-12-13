@@ -1,0 +1,145 @@
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import { Policy } from "../lifecycle/model"
+import {
+    commit_apply_fn_mapped_name,
+    commit_apply_mapped_name,
+    tx_multi_apply_name
+} from "../storage/const"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `commitApplyFnMapped(self, comptime mapping, comptime apply_fn, comptime write_slots, comptime has_txn, txn, local_conflicts) !void`.
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const ret_t = fallible({
+        state: in,
+        payload: in.unit
+    })
+
+    const any_t = primitive({
+        state: ret_t.state.context,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const map_id = identifier({
+        state: bool_t.state,
+        name: b"mapping"
+    })
+
+    const af_id = identifier({
+        state: map_id.state,
+        name: b"apply_fn"
+    })
+
+    const ws_id = identifier({
+        state: af_id.state,
+        name: b"write_slots"
+    })
+
+    const ht_id = identifier({
+        state: ws_id.state,
+        name: b"has_txn"
+    })
+
+    const txn_id = identifier({
+        state: ht_id.state,
+        name: b"txn"
+    })
+
+    const conf_id = identifier({
+        state: txn_id.state,
+        name: b"local_conflicts"
+    })
+
+    const tma_fn = identifier({
+        state: conf_id.state,
+        name: tx_multi_apply_name.bytes
+    })
+
+    const tma_call = call({
+        state: tma_fn.state,
+        callee: tma_fn.id,
+        arguments: [
+            af_id.id,
+            ws_id.id,
+            ht_id.id
+        ],
+        fallible: false
+    })
+
+    const tma_apply = field({
+        state: tma_call.state,
+        target: tma_call.id,
+        name: b"apply"
+    })
+
+    const cam_call = invoke({
+        state: tma_apply.state,
+        target: ret_t.state.self,
+        path: [commit_apply_mapped_name],
+        arguments: [
+            map_id.id,
+            tma_apply.id,
+            txn_id.id,
+            conf_id.id
+        ]
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            context: cam_call.state,
+            statements: result({
+                state: ret_t.state.statements,
+                value: cam_call.id
+            })
+        },
+        name: commit_apply_fn_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            b"mapping",
+            b"apply_fn",
+            b"write_slots",
+            b"has_txn",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            ret_t.state.request_pointer,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: ret_t.id
+    })
+}

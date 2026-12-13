@@ -1,0 +1,93 @@
+import applySplices from "./apply_captures_splice"
+import stepWork from "./apply_captures_step"
+import { WorkKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { CaptureEntry, LocalEntry, SpliceSite } from "./apply_model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    expr_idx: u64,
+    locals: LocalEntry[],
+    skip_name?: string,
+    rewrite_param: string,
+    existing_captures: CaptureEntry[]
+}
+
+export type Output = {
+    ok: bool,
+    spliced: string,
+    captures: CaptureEntry[],
+    tainted_slices: u64[]
+}
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+    const empty_str: string[] = []
+    const empty_sites: SpliceSite[] = []
+
+    const root = in.program.expressions.nodes[in.expr_idx]
+
+    const start_work: WorkItem[] = [{
+        kind: WorkKind.Expr,
+        index: in.expr_idx,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }]
+
+    const scan = loop({
+        work: start_work,
+        shadows: empty_str,
+        captures: copy(in.existing_captures),
+        sites: empty_sites,
+        tainted: empty_u64,
+        ok: true
+    }, {
+        while: st => st.ok && st.work.isNotEmpty,
+        next: st => {
+            const [rest, item] = st.work.pop()
+
+            st.work = rest
+
+            if (item.isNotNull) {
+                st = stepWork({
+                    source: in.source,
+                    program: in.program,
+                    locals: in.locals,
+                    skip_name: in.skip_name,
+                    rewrite_param: in.rewrite_param,
+                    item,
+                    st
+                })
+            }
+        }
+    })
+
+    if (!scan.ok) {
+        return {
+            ok: false,
+            spliced: "",
+            captures: copy(in.existing_captures),
+            tainted_slices: empty_u64
+        }
+    }
+
+    const res = applySplices({
+        source: in.source,
+        start: root.span.start,
+        end: root.span.end,
+        sites: scan.sites,
+        rewrite_param: in.rewrite_param,
+        has_skip: in.skip_name.isNotNull
+    })
+
+    return {
+        ok: res.ok,
+        spliced: res.spliced,
+        captures: res.ok ? scan.captures : copy(in.existing_captures),
+        tainted_slices: res.ok ? scan.tainted : empty_u64
+    }
+}

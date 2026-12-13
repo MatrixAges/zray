@@ -1,0 +1,182 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import padTwo from "./apply_pad"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { CaptureEntry, LocalEntry, SpliceSite } from "./apply_model"
+
+export type Input = {
+    source: string,
+    locals: LocalEntry[],
+    skip_name?: string,
+    rewrite_param: string,
+    span: Span,
+    is_shorthand: bool,
+    shadows: string[],
+    captures: CaptureEntry[],
+    sites: SpliceSite[],
+    tainted: u64[]
+}
+
+export type Output = {
+    captures: CaptureEntry[],
+    sites: SpliceSite[],
+    tainted: u64[],
+    ok: bool
+}
+
+export default function (in: Input): Output {
+    const ident = encoding.sliceBytes(in.source, in.span.start, in.span.end)
+
+    if (in.shadows.includes(ident)) {
+        return {
+            captures: in.captures,
+            sites: in.sites,
+            tainted: in.tainted,
+            ok: true
+        }
+    }
+
+    if (strings.startsWith(ident, "__zx_") || strings.startsWith(ident, "__ZxApply")) {
+        return {
+            captures: in.captures,
+            sites: in.sites,
+            tainted: in.tainted,
+            ok: false
+        }
+    }
+
+    const pfx = match {
+        in.is_shorthand => `${ident}: `,
+        _ => ""
+    }
+
+    if (in.skip_name.isNotNull && ident == in.skip_name) {
+        return {
+            captures: in.captures,
+            sites: copy(in.sites).push({
+                start: in.span.start,
+                end: in.span.end,
+                replacement: in.rewrite_param,
+                prefix_shorthand: pfx
+            }).value,
+            tainted: in.tainted,
+            ok: true
+        }
+    }
+
+    const loc = findLastLocal(in.locals, ident)
+
+    if (loc.isNull) {
+        return {
+            captures: in.captures,
+            sites: in.sites,
+            tainted: in.tainted,
+            ok: true
+        }
+    }
+
+    const ensured = ensureCapture(in.captures, loc)
+
+    if (!ensured.ok) {
+        return {
+            captures: in.captures,
+            sites: in.sites,
+            tainted: in.tainted,
+            ok: false
+        }
+    }
+
+    return {
+        captures: ensured.captures,
+        sites: copy(in.sites).push({
+            start: in.span.start,
+            end: in.span.end,
+            replacement: `__zx_txn.${ensured.field}`,
+            prefix_shorthand: pfx
+        }).value,
+        tainted: mergeTaints(in.tainted, loc.taints),
+        ok: true
+    }
+}
+
+function findLastLocal(locals: LocalEntry[], name: string): LocalEntry? {
+    const empty_l: LocalEntry? = null
+
+    return loop({
+        rem: locals.length,
+        found: empty_l
+    }, {
+        while: c => c.rem.isPositive && c.found.isNull,
+        next: c => {
+            const p = c.rem - 1
+
+            if (locals[p].name == name) {
+                c.found = locals[p]
+            }
+
+            c.rem = p
+        },
+        return: c => c.found
+    })
+}
+
+function ensureCapture(
+    captures: CaptureEntry[],
+    loc: LocalEntry
+): {
+    ok: bool,
+    captures: CaptureEntry[],
+    field: string
+} {
+    const existing = captures.find(c => c.local_name == loc.name)
+
+    if (existing.isNotNull) {
+        return {
+            ok: true,
+            captures: copy(captures),
+            field: existing.field_name
+        }
+    }
+
+    const idx = captures.length
+
+    if (idx >= 100) {
+        return {
+            ok: false,
+            captures: copy(captures),
+            field: ""
+        }
+    }
+
+    const field = `__c_${padTwo(idx)}`
+
+    return {
+        ok: true,
+        captures: copy(captures).push({
+            cap_id: idx,
+            field_name: field,
+            local_name: loc.name,
+            taints: loc.taints
+        }).value,
+        field
+    }
+}
+
+function mergeTaints(dst: u64[], src: u64[]): u64[] {
+    return loop({
+        pos: 0,
+        out: copy(dst)
+    }, {
+        while: c => c.pos < src.length,
+        next: c => {
+            if (!c.out.includes(src[c.pos])) {
+                c.out = c.out.push(src[c.pos]).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

@@ -1,0 +1,118 @@
+import strings from "std:string"
+
+import type { WritePlan } from "./apply_model"
+import type { Analyzed } from "./model"
+
+export type Input = {
+    analyzed: Analyzed,
+    wp: WritePlan,
+    ver: u64,
+    curs: string[],
+    emitted_shared: string[],
+    chunks: string[]
+}
+
+export type Output = {
+    ver: u64,
+    curs: string[],
+    emitted_shared: string[],
+    chunks: string[]
+}
+
+export default function (in: Input): Output {
+    const { analyzed, wp } = in
+
+    const wc = wp.write_call
+    const u = wc.used_idx
+    const cur_name = `__cur_${in.ver}`
+    const next_curs = copy(in.curs).with(u, cur_name)
+
+    if (wc.is_dispatch) {
+        const emit_shared =
+            wp.shared_payload_var.isNotEmpty &&
+            !in.emitted_shared.includes(wp.shared_payload_var)
+
+        const c1 = match {
+            emit_shared => copy(in.chunks).push(
+                `    const ${wp.shared_payload_var} = (${wp.rewritten_arg})\n`
+            ).value,
+            _ => copy(in.chunks)
+        }
+
+        const next_shared = match {
+            emit_shared => copy(in.emitted_shared).push(wp.shared_payload_var).value,
+            _ => in.emitted_shared
+        }
+
+        const payload = match {
+            wp.shared_payload_var.isNotEmpty => `copy(${wp.shared_payload_var})`,
+            wc.arg_node.isNotNull => `(${wp.rewritten_arg})`,
+            _ => ""
+        }
+
+        const line = match {
+            payload.isNotEmpty =>
+                `    const ${cur_name} = ${wc.helper_alias}([${in.curs[u]}, ${payload}])\n`,
+            _ => `    const ${cur_name} = ${wc.helper_alias}([${in.curs[u]}])\n`
+        }
+
+        return {
+            ver: in.ver + 1,
+            curs: next_curs,
+            emitted_shared: next_shared,
+            chunks: c1.push(line).value
+        }
+    }
+
+    const hook = analyzed.hooks[wc.hook_idx]
+
+    if (hook.field_path.isEmpty) {
+        const line = match {
+            wp.is_lambda =>
+                `    const ${cur_name} = __zx_draft(${in.curs[u]}, ${wp.rewritten_arg})\n`,
+            _ => `    const ${cur_name} = (${wp.rewritten_arg})\n`
+        }
+
+        return {
+            ver: in.ver + 1,
+            curs: next_curs,
+            emitted_shared: in.emitted_shared,
+            chunks: copy(in.chunks).push(line).value
+        }
+    }
+
+    const path = dottedField(hook.field_path)
+    const lv = in.ver + 1
+
+    const line = match {
+        wp.is_lambda =>
+            `    const ${cur_name} = __zx_draft(${in.curs[u]}, __ld_${lv} => { __ld_${lv}${path} = __zx_draft(__ld_${lv}${path}, ${wp.rewritten_arg}) })\n`,
+        _ =>
+            `    const ${cur_name} = __zx_draft(${in.curs[u]}, __ld_${lv} => { __ld_${lv}${path} = (${wp.rewritten_arg}) })\n`
+    }
+
+    return {
+        ver: in.ver + 2,
+        curs: next_curs,
+        emitted_shared: in.emitted_shared,
+        chunks: copy(in.chunks).push(line).value
+    }
+}
+
+function dottedField(path: string[]): string {
+    const empty_p: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_p
+    }, {
+        while: c => c.pos < path.length,
+        next: c => {
+            c.arr = c.arr.push(`.${path[c.pos]}`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    return strings.concatAll(parts)
+}

@@ -1,0 +1,228 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    any_t: u32,
+    usize_t: u32,
+    one: u32,
+    ws_id: u32,
+    draft_id: u32
+}
+
+export type Output = {
+    state: State,
+    idx_id: u32,
+    ws_i: u32,
+    next_idx: u32,
+    ct_lt: u32
+}
+
+/// Emits `fillMultiArg(comptime write_slots, comptime idx, arg_ptr, draft) void`.
+export default function (in: Input): Output {
+    const st0 = in.state
+
+    const idx_id = identifier({
+        state: st0.context,
+        name: b"idx"
+    })
+
+    const ap_id = identifier({
+        state: idx_id.state,
+        name: b"arg_ptr"
+    })
+
+    const ws_len = field({
+        state: ap_id.state,
+        target: in.ws_id,
+        name: b"len"
+    })
+
+    const lt_len = binary({
+        state: ws_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: ws_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const ap_deref = dereference({
+        state: ct_lt.state,
+        value: ap_id.id
+    })
+
+    const to_ap = builtin({
+        state: ap_deref.state,
+        name: Builtin.TypeOf,
+        arguments: [ap_id.id]
+    })
+
+    const ti_ap = builtin({
+        state: to_ap.state,
+        name: Builtin.TypeInfo,
+        arguments: [to_ap.id]
+    })
+
+    const ap_ptr = field({
+        state: ti_ap.state,
+        target: ti_ap.id,
+        name: b"pointer"
+    })
+
+    const ap_child = field({
+        state: ap_ptr.state,
+        target: ap_ptr.id,
+        name: b"child"
+    })
+
+    const ti_child = builtin({
+        state: ap_child.state,
+        name: Builtin.TypeInfo,
+        arguments: [ap_child.id]
+    })
+
+    const child_str = field({
+        state: ti_child.state,
+        target: ti_child.id,
+        name: b"struct"
+    })
+
+    const ap_fnames = field({
+        state: child_str.state,
+        target: child_str.id,
+        name: b"field_names"
+    })
+
+    const ap_fname_i = subscript({
+        state: ap_fnames.state,
+        target: ap_fnames.id,
+        index: idx_id.id
+    })
+
+    const lhs_field = builtin({
+        state: ap_fname_i.state,
+        name: Builtin.Field,
+        arguments: [
+            ap_deref.id,
+            ap_fname_i.id
+        ]
+    })
+
+    const ws_i = subscript({
+        state: lhs_field.state,
+        target: in.ws_id,
+        index: idx_id.id
+    })
+
+    const draft_get = invoke({
+        state: ws_i.state,
+        target: in.draft_id,
+        path: ["get"],
+        arguments: [ws_i.id]
+    })
+
+    const next_idx = binary({
+        state: draft_get.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: in.one
+    })
+
+    const fma_fn = identifier({
+        state: next_idx.state,
+        name: b"fillMultiArg"
+    })
+
+    const fma_rec = call({
+        state: fma_fn.state,
+        callee: fma_fn.id,
+        arguments: [
+            in.ws_id,
+            next_idx.id,
+            ap_id.id,
+            in.draft_id
+        ],
+        fallible: false
+    })
+
+    const sc_fill = open(st0.statements)
+
+    const f_a0 = assignment({
+        state: sc_fill.state,
+        target: lhs_field.id,
+        value: draft_get.id
+    })
+
+    const f_a1 = evaluate({
+        state: f_a0,
+        value: fma_rec.id,
+        discard: false
+    })
+
+    const st_fill = addFunction({
+        state: {
+            ...st0,
+            context: fma_rec.state,
+            statements: branch({
+                scope: {
+                    ...sc_fill,
+                    state: f_a1
+                },
+                condition: ct_lt.id
+            })
+        },
+        name: b"fillMultiArg",
+        names: [
+            b"write_slots",
+            b"idx",
+            b"arg_ptr",
+            b"draft"
+        ],
+        types: [
+            in.any_t,
+            in.usize_t,
+            in.any_t,
+            in.any_t
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: st0.unit,
+        exported: false,
+        root: true
+    })
+
+    return {
+        state: st_fill,
+        idx_id: idx_id.id,
+        ws_i: ws_i.id,
+        next_idx: next_idx.id,
+        ct_lt: ct_lt.id
+    }
+}

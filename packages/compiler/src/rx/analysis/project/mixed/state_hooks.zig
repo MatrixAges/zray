@@ -113,31 +113,101 @@ pub fn compile(
         return state.reject(.{ .offset = offset, .line = loc.line, .column = loc.column }, issue.code, issue.message);
     }
 
+    const path = state.graph.modules.items(.path)[index];
     const synths = try registerHelpers(temp, state, prepared.bindings.selector_imports, flat_reducers, res.helpers);
-    var lowered_parsed = try frontend.parseModule(temp, res.lowered_source, state.graph.modules.items(.path)[index]);
+    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices);
+    var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
+    var lowered_src = res.lowered_source;
+
+    if (res.apply_source.len != 0) {
+        const apply_synth = try compileApplyModule(temp, state, &scratch, path, prepared, flat_slices, f_bindings, store_bindings, res);
+
+        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
+
+        if (std.mem.indexOf(u8, lowered_src, "// __ZX_APPLY_IMPORT__\n")) |p| lowered_src = try std.mem.concat(temp, u8, &.{ lowered_src[0..p], "import __zx_apply_fn from \"__zx_apply_fn\"\n", lowered_src[p + 23 ..] });
+        if (std.mem.indexOf(u8, lowered_src, "// __ZX_APPLY_KEEP__\n")) |p| lowered_src = try std.mem.concat(temp, u8, &.{ lowered_src[0..p], res.apply_keep_line, lowered_src[p + 21 ..] });
+    }
+
+    var lowered_parsed = try frontend.parseModule(temp, lowered_src, path);
 
     defer lowered_parsed.deinit();
 
-    if (lowered_parsed.diagnostic()) |issue| {
-        return Zx.diagnostic(state, res.lowered_source, issue);
-    }
+    if (lowered_parsed.diagnostic()) |issue| return Zx.diagnostic(state, lowered_src, issue);
 
-    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices);
     var filtered_prepared = prepared;
-    filtered_prepared.source = res.lowered_source;
-    filtered_prepared.parsed = &lowered_parsed;
-    filtered_prepared.checked = true;
-    filtered_prepared.bindings.functions = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
+    filtered_prepared.source, filtered_prepared.parsed, filtered_prepared.checked, filtered_prepared.bindings.functions = .{ lowered_src, &lowered_parsed, true, f_bindings };
 
-    const outcome = try Zx.analyze(state, temp, temp, &scratch, true, filtered_prepared, store_bindings);
+    var outcome = try Zx.analyze(state, temp, temp, &scratch, true, filtered_prepared, store_bindings);
 
-    if (outcome == .diagnostic) {
-        return Zx.diagnostic(state, res.lowered_source, outcome.diagnostic);
+    if (outcome == .diagnostic) return Zx.diagnostic(state, lowered_src, outcome.diagnostic);
+
+    if (res.apply_source.len != 0) {
+        const handles = try temp.dupe([]const u8, outcome.analyzed.result.value.ir.stores.handles);
+        var slot: usize = 0;
+
+        for (res.used_slices, 0..) |u, u_idx| if (u.has_read or u.has_write) {
+            handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(res.apply_conflicts[u_idx]) });
+            slot += 1;
+        };
+
+        outcome.analyzed.result.value.ir.stores.handles = handles;
     }
 
     try Zx.link(state, outcome.analyzed, destination);
 
     Zx.releaseSyntax(state, cache, index);
+}
+
+fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), res: anytype) State.Error!SynthImport {
+    const txn_type = if (res.apply_has_txn) try probeTxnType(temp, state, path, prepared, f_bindings, store_bindings, res.lowered_source) else null;
+    const base_n = prepared.signature.type_imports.len;
+    const aliases = try temp.alloc(zx.ir.Export, base_n + res.apply_written_slices.len + @intFromBool(txn_type != null));
+
+    @memcpy(aliases[0..base_n], prepared.signature.type_imports);
+
+    for (res.apply_written_slices, 0..) |w_idx, k| aliases[base_n + k] = .{ .name = try std.fmt.allocPrint(temp, "__ZxApplySlice{d}", .{k}), .type_id = flat_slices[@intCast(res.used_slices[@intCast(w_idx)].slice_index)].state_type };
+    if (txn_type) |tt| aliases[aliases.len - 1] = .{ .name = "__ZxApplyTxn", .type_id = tt };
+
+    const apply_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path});
+    var apply_parsed = try frontend.parseModule(temp, res.apply_source, apply_path);
+
+    defer apply_parsed.deinit();
+
+    if (apply_parsed.diagnostic()) |issue| return Zx.diagnostic(state, res.apply_source, issue);
+
+    var apply_prep = prepared;
+    const apply_bindings = try filterUnusedHelpers(temp, f_bindings, res.apply_source);
+    apply_prep.source, apply_prep.parsed, apply_prep.checked = .{ res.apply_source, &apply_parsed, true };
+    apply_prep.signature.type_imports, apply_prep.signature.signature.exports, apply_prep.signature.signature.constant_exports = .{ aliases, &.{}, &.{} };
+    apply_prep.bindings.functions, apply_prep.bindings.published = .{ apply_bindings, &.{} };
+
+    const outcome = try Zx.analyze(state, temp, temp, scratch, true, apply_prep, &.{});
+
+    if (outcome == .diagnostic) return Zx.diagnostic(state, res.apply_source, outcome.diagnostic);
+
+    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+
+    try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
+
+    return .{ .alias = "__zx_apply_fn", .id = @fromBackingInt(loaded.function.?), .input_type = loaded.surface.input_type, .output_type = loaded.surface.output_type };
+}
+
+fn probeTxnType(temp: std.mem.Allocator, state: *State, path: []const u8, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), src: []const u8) State.Error!zx.ir.TypeId {
+    var parsed = try frontend.parseModule(temp, src, path);
+
+    defer parsed.deinit();
+
+    if (parsed.diagnostic()) |issue| return Zx.diagnostic(state, src, issue);
+
+    const p = try frontend.analyzeResolvedIn(temp, &parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
+
+    if (p.value == .diagnostic) return Zx.diagnostic(state, src, p.value.diagnostic);
+
+    const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, state.types.items.count()) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge apply txn type");
+
+    for (p.value.ir.symbols.names, 0..) |nm, si| if (std.mem.eql(u8, nm, "__zx_txn")) return map[p.value.ir.symbols.types[si]];
+
+    unreachable;
 }
 
 fn findSliceIndex(flat_slices: []const *const AppState.Slice, target: *const AppState.Slice) usize {
@@ -146,6 +216,17 @@ fn findSliceIndex(flat_slices: []const *const AppState.Slice, target: *const App
     }
 
     unreachable;
+}
+
+fn filterUnusedHelpers(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport, src: []const u8) ![]const frontend.project.FunctionImport {
+    const out = try alloc.alloc(frontend.project.FunctionImport, bindings.len);
+    var n: usize = 0;
+
+    for (bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or std.mem.indexOf(u8, src, b.name) != null) {
+        out[n], n = .{ b, n + 1 };
+    };
+
+    return out[0..n];
 }
 
 fn buildStateImports(alloc: std.mem.Allocator, flat_slices: []const *const AppState.Slice, imports: anytype) ![]const StateImportMeta {

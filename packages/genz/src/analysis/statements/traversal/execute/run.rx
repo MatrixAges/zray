@@ -1,10 +1,11 @@
 <Module>
     <Type from="model" as="Execution" />
+    <Type from="outcome_model" as="Outcome" />
 
-    <Args in={Execution.Request} out={Execution.Outcome} />
+    <Args in={Outcome.Request} out={Outcome.Outcome} />
 
     <Switch on={$in}>
-        <Case value={Execution.Request.FlatRows}>
+        <Case value={Outcome.Request.FlatRows}>
             <Call
                 module="flat_rows"
                 in={{
@@ -21,7 +22,7 @@
             <Return value={$ctx.flat_rows} />
         </Case>
 
-        <Case value={Execution.Request.WalkReceipt}>
+        <Case value={Outcome.Request.WalkReceipt}>
             <Call fn="request/unwrap_walk_receipt" in={$in} />
 
             <If on={$ctx.unwrap_walk_receipt.isNotNull}>
@@ -33,7 +34,7 @@
             </If>
         </Case>
 
-        <Case value={Execution.Request.Walk}>
+        <Case value={Outcome.Request.Walk}>
             <Call fn="request/unwrap_walk" in={$in} />
 
             <If on={$ctx.unwrap_walk.isNotNull}>
@@ -50,7 +51,7 @@
             </If>
         </Case>
 
-        <Case value={Execution.Request.Start}>
+        <Case value={Outcome.Request.Start}>
             <Call fn="request/unwrap_start" in={$in} />
 
             <If on={$ctx.unwrap_start.isNotNull}>

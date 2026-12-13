@@ -1,0 +1,165 @@
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import addFunction from "./ast/add_function"
+import buildCalls from "./tx_multi_apply_calls"
+
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    alloc_t: u32,
+    any_t: u32,
+    s_void_err: u32,
+    zero: u32,
+    undef: u32,
+    af_id: u32,
+    ws_id: u32,
+    draft_id: u32,
+    txn_id: u32,
+    dst_id: u32,
+    arg_t_expr: u32,
+    out_t_expr: u32,
+    is_ptr_ct: u32,
+    is_err_ct: u32,
+    is_arena_ct: u32,
+    ct_has_txn: u32,
+    txn_field: u32
+}
+
+export type Output = State
+
+/// Emits `pub fn apply(dst: std.mem.Allocator, draft: anytype, txn: anytype) !void` inside `TxMultiApply`.
+export default function (in: Input): Output {
+    const calls = buildCalls({
+        context: in.state.context,
+        af_id: in.af_id,
+        ws_id: in.ws_id,
+        draft_id: in.draft_id,
+        dst_id: in.dst_id,
+        zero: in.zero,
+        is_err_ct: in.is_err_ct,
+        out_t_expr: in.out_t_expr
+    })
+
+    const s1 = binding({
+        state: in.state.statements,
+        name: b"arg_val",
+        type_expr: in.arg_t_expr,
+        value: in.undef,
+        mutable: true
+    })
+
+    const s2 = evaluate({
+        state: s1,
+        value: calls.fma_call,
+        discard: false
+    })
+
+    const sc_txn = open(s2)
+
+    const s3 = branch({
+        scope: {
+            ...sc_txn,
+            state: assignment({
+                state: sc_txn.state,
+                target: in.txn_field,
+                value: in.txn_id
+            })
+        },
+        condition: in.ct_has_txn
+    })
+
+    const sc_ar = open(s3)
+
+    const ar_b = binding({
+        state: sc_ar.state,
+        name: b"tmp_arena",
+        type_expr: null,
+        value: calls.ta_init,
+        mutable: true
+    })
+
+    const sc_ap = open(ar_b)
+
+    const after_ap = branch({
+        scope: {
+            ...sc_ap,
+            state: finishBranch({
+                stmts: sc_ap.state,
+                expr: calls.u_ap
+            })
+        },
+        condition: in.is_ptr_ct
+    })
+
+    const after_ar = branch({
+        scope: {
+            ...sc_ar,
+            state: finishBranch({
+                stmts: after_ap,
+                expr: calls.u_av
+            })
+        },
+        condition: in.is_arena_ct
+    })
+
+    const sc_dp = open(after_ar)
+
+    const after_dp = branch({
+        scope: {
+            ...sc_dp,
+            state: finishBranch({
+                stmts: sc_dp.state,
+                expr: calls.u_dp
+            })
+        },
+        condition: in.is_ptr_ct
+    })
+
+    return addFunction({
+        state: {
+            ...in.state,
+            context: calls.context,
+            statements: finishBranch({
+                stmts: after_dp,
+                expr: calls.u_dv
+            })
+        },
+        name: b"apply",
+        names: [
+            b"dst",
+            b"draft",
+            b"txn"
+        ],
+        types: [
+            in.alloc_t,
+            in.any_t,
+            in.any_t
+        ],
+        return_type: in.s_void_err,
+        exported: true,
+        root: false
+    })
+}
+
+function finishBranch(req: {
+    stmts: Statements,
+    expr: u32
+}): Statements {
+    const e0 = evaluate({
+        state: req.stmts,
+        value: req.expr,
+        discard: false
+    })
+
+    return result({
+        state: e0,
+        value: null
+    })
+}

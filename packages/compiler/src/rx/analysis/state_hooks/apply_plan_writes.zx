@@ -1,0 +1,233 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import applyCaptures from "./apply_captures"
+import rewriteUpdater from "./rewrite_updater"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { CaptureEntry, LocalEntry, WritePlan } from "./apply_model"
+import type { Analyzed, Input as HooksInput, WriteCall } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    stmt_calls: WriteCall[],
+    locals: LocalEntry[],
+    conflicts: bool[],
+    prior: bool[],
+    captures: CaptureEntry[],
+    write_plans: WritePlan[],
+    ver: u64
+}
+
+export type Output = {
+    conflicts: bool[],
+    prior: bool[],
+    captures: CaptureEntry[],
+    write_plans: WritePlan[],
+    ver: u64,
+    ok: bool
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, stmt_calls, locals } = in
+
+    const d_args = loop({
+        pos: 0,
+        count: 0
+    }, {
+        while: c => c.pos < stmt_calls.length,
+        next: c => {
+            if (
+                stmt_calls[c.pos].is_dispatch && stmt_calls[c.pos].arg_node.isNotNull
+            ) {
+                c.count += 1
+            }
+
+            c.pos += 1
+        },
+        return: c => c.count
+    })
+
+    return loop({
+        pos: 0,
+        conflicts: copy(in.conflicts),
+        prior: copy(in.prior),
+        captures: copy(in.captures),
+        write_plans: copy(in.write_plans),
+        ver: in.ver,
+        shared_var: "",
+        shared_src: "",
+        ok: true
+    }, {
+        while: st => st.ok && st.pos < stmt_calls.length,
+        next: st => {
+            const wc = stmt_calls[st.pos]
+            const cap_start = st.captures.length
+
+            if (wc.is_dispatch) {
+                if (wc.arg_node.isNull) {
+                    st.write_plans = st.write_plans.push({
+                        write_call: wc,
+                        is_lambda: false,
+                        rewritten_arg: "",
+                        cap_start,
+                        cap_end: cap_start,
+                        shared_payload_var: ""
+                    }).value
+                } else if (st.shared_src.isNotEmpty) {
+                    st.write_plans = st.write_plans.push({
+                        write_call: wc,
+                        is_lambda: false,
+                        rewritten_arg: st.shared_src,
+                        cap_start,
+                        cap_end: cap_start,
+                        shared_payload_var: st.shared_var
+                    }).value
+                } else {
+                    const cap = applyCaptures({
+                        source: hooks.source,
+                        program,
+                        expr_idx: wc.arg_node,
+                        locals,
+                        skip_name: null,
+                        rewrite_param: "",
+                        existing_captures: st.captures
+                    })
+
+                    st.ok = cap.ok
+                    st.captures = cap.captures
+                    st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
+
+                    if (d_args >= 2) {
+                        st.shared_var = `__act_${st.ver}`
+                        st.ver += 1
+                        st.shared_src = cap.spliced
+                    }
+
+                    st.write_plans = st.write_plans.push({
+                        write_call: wc,
+                        is_lambda: false,
+                        rewritten_arg: cap.spliced,
+                        cap_start,
+                        cap_end: st.captures.length,
+                        shared_payload_var: st.shared_var
+                    }).value
+                }
+            } else {
+                const arg_idx = wc.arg_node.orZero
+                const arg_node = program.expressions.nodes[arg_idx]
+
+                if (arg_node.kind == ExprKind.Lambda) {
+                    const cap = applyCaptures({
+                        source: hooks.source,
+                        program,
+                        expr_idx: arg_idx,
+                        locals,
+                        skip_name: null,
+                        rewrite_param: "",
+                        existing_captures: st.captures
+                    })
+
+                    st.ok = cap.ok
+                    st.captures = cap.captures
+                    st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
+                    st.write_plans = st.write_plans.push({
+                        write_call: wc,
+                        is_lambda: true,
+                        rewritten_arg: cap.spliced,
+                        cap_start,
+                        cap_end: st.captures.length,
+                        shared_payload_var: ""
+                    }).value
+                } else {
+                    const rw = rewriteUpdater({
+                        source: hooks.source,
+                        expressions: program.expressions,
+                        analyzed,
+                        write_call: wc,
+                        ver: st.ver,
+                        has_prior_write: st.prior[wc.used_idx]
+                    })
+
+                    if (rw.isNotNull) {
+                        const param = `__zx_u_${st.ver}`
+
+                        st.ver += 1
+
+                        const cap = applyCaptures({
+                            source: hooks.source,
+                            program,
+                            expr_idx: arg_idx,
+                            locals,
+                            skip_name: analyzed.hooks[wc.hook_idx].value_name,
+                            rewrite_param: param,
+                            existing_captures: st.captures
+                        })
+
+                        st.ok = cap.ok
+                        st.captures = cap.captures
+                        st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
+                        st.write_plans = st.write_plans.push({
+                            write_call: wc,
+                            is_lambda: true,
+                            rewritten_arg: cap.spliced,
+                            cap_start,
+                            cap_end: st.captures.length,
+                            shared_payload_var: ""
+                        }).value
+                    } else {
+                        st.conflicts[wc.used_idx] = true
+
+                        const cap = applyCaptures({
+                            source: hooks.source,
+                            program,
+                            expr_idx: arg_idx,
+                            locals,
+                            skip_name: null,
+                            rewrite_param: "",
+                            existing_captures: st.captures
+                        })
+
+                        st.ok = cap.ok
+                        st.captures = cap.captures
+                        st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
+                        st.write_plans = st.write_plans.push({
+                            write_call: wc,
+                            is_lambda: false,
+                            rewritten_arg: cap.spliced,
+                            cap_start,
+                            cap_end: st.captures.length,
+                            shared_payload_var: ""
+                        }).value
+                    }
+                }
+            }
+
+            st.prior[wc.used_idx] = true
+            st.pos += 1
+        },
+        return: st => ({
+            conflicts: st.conflicts,
+            prior: st.prior,
+            captures: st.captures,
+            write_plans: st.write_plans,
+            ver: st.ver,
+            ok: st.ok
+        })
+    })
+}
+
+function markConflicts(dst: bool[], tainted: u64[]): bool[] {
+    return loop({
+        pos: 0,
+        out: copy(dst)
+    }, {
+        while: c => c.pos < tainted.length,
+        next: c => {
+            c.out[tainted[c.pos]] = true
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

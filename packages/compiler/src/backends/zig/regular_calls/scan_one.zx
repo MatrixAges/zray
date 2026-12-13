@@ -17,7 +17,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const raw = in.source.bytes
-    const needle = "\")).call("
+    const needle_call = "\")).call("
+    const needle_arg = "\")).call,"
     const needle_len: u64 = 8
     const zero: u64 = 0
     const none: u64? = null
@@ -29,7 +30,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.cursor <= raw.length,
         next: s => {
-            const quote_end = bytes.indexOfText(raw, s.cursor, needle)
+            const p0 = bytes.indexOfText(raw, s.cursor, needle_call)
+            const p1 = bytes.indexOfText(raw, s.cursor, needle_arg)
+
+            const quote_end: u64? = match {
+                p0.isNotNull && p1.isNotNull => p0 < p1 ? p0 : p1,
+                p0.isNotNull => p0,
+                _ => p1
+            }
 
             if (quote_end.isNotNull) {
                 const start = quote_end > 256 ? quote_end - 256 : zero

@@ -1,0 +1,39 @@
+import type { WriteCall } from "./model"
+
+export type LocalEntry = {
+    name: string,
+    taints: u64[]
+}
+
+export type CaptureEntry = {
+    cap_id: u64,
+    field_name: string,
+    local_name: string,
+    taints: u64[]
+}
+
+export type SpliceSite = {
+    start: u64,
+    end: u64,
+    replacement: string,
+    prefix_shorthand: string
+}
+
+export type WritePlan = {
+    write_call: WriteCall,
+    is_lambda: bool,
+    rewritten_arg: string,
+    cap_start: u64,
+    cap_end: u64,
+    shared_payload_var: string
+}
+
+export type ApplyPlan = {
+    eligible: bool,
+    last_write_pos: u64,
+    written_slices: u64[],
+    conflicts: bool[],
+    captures: CaptureEntry[],
+    write_plans: WritePlan[],
+    keep_privates: bool[]
+}

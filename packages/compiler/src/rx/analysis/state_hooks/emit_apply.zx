@@ -1,0 +1,218 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import dotted from "./dotted_field"
+import buildTxnAndKeep from "./emit_apply_txn"
+import emitPrefix from "./emit_prefix"
+import projectUsed from "./project_used"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ApplyPlan, CaptureEntry } from "./apply_model"
+import type { Analyzed, Input as HooksInput, UsedSlice, UsedSliceOut } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    plan: ApplyPlan
+}
+
+export type Output = {
+    lowered_source: string,
+    used_slices: UsedSliceOut[],
+    apply_keep_line: string
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, plan } = in
+
+    const used_for_f = forceWrittenReads(analyzed.used)
+
+    const analyzed_f: Analyzed = {
+        ...analyzed,
+        used: used_for_f
+    }
+
+    const base_prefix = emitPrefix({
+        hooks,
+        program,
+        analyzed: analyzed_f
+    })
+
+    const mark_str: string[] = ["// __ZX_APPLY_IMPORT__\n"]
+    const prefix_chunks = mark_str.concat(base_prefix).value
+
+    const tk = buildTxnAndKeep({ plan })
+    const blk = program.blocks.blocks[program.body.orZero]
+
+    const body = loop({
+        pos: 0,
+        chunks: prefix_chunks
+    }, {
+        while: st => st.pos < blk.count,
+        next: st => {
+            const stmt_idx: u64 = program.blocks.extra_data[blk.head + st.pos]
+
+            st.chunks = emitTopStmt({
+                hooks,
+                program,
+                analyzed,
+                plan,
+                stmt_idx,
+                chunks: st.chunks
+            })
+
+            if (st.pos == plan.last_write_pos) {
+                if (tk.txn_line.isNotEmpty) {
+                    st.chunks = st.chunks.push(tk.txn_line).value
+                }
+
+                st.chunks = st.chunks.push("// __ZX_APPLY_KEEP__\n").value
+            }
+
+            st.pos += 1
+        }
+    })
+
+    const body_end = blk.span.end
+
+    const has_brace =
+        body_end.isPositive &&
+        encoding.sliceBytes(hooks.source, body_end - 1, body_end) == "}"
+
+    const with_close = match {
+        has_brace => body.chunks.push("}\n").value,
+        _ => body.chunks
+    }
+
+    const final_chunks = match {
+        body_end < hooks.source.length =>
+            with_close.push(
+                encoding.sliceBytes(
+                    hooks.source,
+                    body_end,
+                    hooks.source.length
+                )
+            ).value,
+        _ => with_close
+    }
+
+    return {
+        lowered_source: strings.concatAll(final_chunks),
+        used_slices: projectUsed(used_for_f),
+        apply_keep_line: tk.keep_line
+    }
+}
+
+function emitTopStmt(req: {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    plan: ApplyPlan,
+    stmt_idx: u64,
+    chunks: string[]
+}): string[] {
+    const { hooks, program, analyzed, plan, stmt_idx } = req
+
+    const hook = analyzed.hooks.find(h => h.stmt_idx == stmt_idx)
+
+    if (hook.isNotNull) {
+        if (hook.value_name.isNotNull) {
+            return copy(req.chunks).push(
+                `    const ${hook.value_name} = __snap_${hook.used_idx}${dotted(hook.field_path)}\n`
+            ).value
+        }
+
+        return req.chunks
+    }
+
+    const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
+
+    if (sel.isNotNull) {
+        const line = match {
+            sel.arg_source.isNotNull =>
+                `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}, ${sel.arg_source}])\n`,
+            _ =>
+                `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}])\n`
+        }
+
+        return copy(req.chunks).push(line).value
+    }
+
+    if (analyzed.omitted_stmts.includes(stmt_idx)) {
+        return req.chunks
+    }
+
+    if (analyzed.write_calls.some(w => w.stmt_idx == stmt_idx)) {
+        return loop({
+            pos: 0,
+            out: copy(req.chunks)
+        }, {
+            while: c => c.pos < plan.write_plans.length,
+            next: c => {
+                const wp = plan.write_plans[c.pos]
+
+                if (wp.write_call.stmt_idx == stmt_idx) {
+                    c.out = appendCaptures({
+                        chunks: c.out,
+                        captures: plan.captures,
+                        start: wp.cap_start,
+                        end: wp.cap_end
+                    })
+                }
+
+                c.pos += 1
+            },
+            return: c => c.out
+        })
+    }
+
+    const sp = program.blocks.statements[stmt_idx].span
+    const raw_stmt = encoding.sliceBytes(hooks.source, sp.start, sp.end)
+
+    return copy(req.chunks).push(`    ${raw_stmt}\n`).value
+}
+
+function appendCaptures(req: {
+    chunks: string[],
+    captures: CaptureEntry[],
+    start: u64,
+    end: u64
+}): string[] {
+    return loop({
+        idx: req.start,
+        out: copy(req.chunks)
+    }, {
+        while: c => c.idx < req.end,
+        next: c => {
+            const cap = req.captures[c.idx]
+
+            c.out = c.out.push(
+                `    const __zx_cap_${cap.cap_id} = copy(${cap.local_name})\n`
+            ).value
+            c.idx += 1
+        },
+        return: c => c.out
+    })
+}
+
+function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {
+    const empty_u: UsedSlice[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: c => c.pos < used.length,
+        next: c => {
+            const u = used[c.pos]
+
+            c.out = c.out.push({
+                ...u,
+                has_read: u.has_read || u.has_write
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

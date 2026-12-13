@@ -1,0 +1,90 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    work: WorkItem[],
+    program: Program,
+    stmt: Statement,
+    shadows_len: u64
+}
+
+export type Output = WorkItem[]
+
+export default function (in: Input): Output {
+    const { work, program, stmt, shadows_len } = in
+
+    if (stmt.kind == StatementKind.Branch) {
+        const w1 = match {
+            stmt.third.isNotZero => pushBlock({
+                work,
+                blocks: program.blocks,
+                blk_idx: stmt.third - 1,
+                is_default_top: false,
+                in_lambda: true,
+                mark: shadows_len
+            }),
+            _ => copy(work)
+        }
+
+        const w2 = pushBlock({
+            work: w1,
+            blocks: program.blocks,
+            blk_idx: stmt.second,
+            is_default_top: false,
+            in_lambda: true,
+            mark: shadows_len
+        })
+
+        return pushExpr(w2, stmt.first)
+    }
+
+    if (stmt.kind != StatementKind.Switch) {
+        return copy(work)
+    }
+
+    const with_cases = loop({
+        rem: stmt.count,
+        items: copy(work)
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const pos = c.rem - 1
+            const case_idx: u64 = program.blocks.extra_data[stmt.head + pos]
+            const sc = program.blocks.cases[case_idx]
+
+            c.items = pushBlock({
+                work: c.items,
+                blocks: program.blocks,
+                blk_idx: sc.body,
+                is_default_top: false,
+                in_lambda: true,
+                mark: shadows_len
+            })
+
+            if (sc.value.isNotZero) {
+                c.items = pushExpr(c.items, sc.value - 1)
+            }
+
+            c.rem = pos
+        },
+        return: c => c.items
+    })
+
+    return pushExpr(with_cases, stmt.first)
+}
+
+function pushExpr(work: WorkItem[], idx: u64): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: idx,
+        is_default_top: false,
+        in_lambda: true,
+        mark: 0
+    }).value
+}

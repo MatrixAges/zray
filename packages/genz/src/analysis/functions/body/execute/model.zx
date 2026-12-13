@@ -3,6 +3,7 @@ import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Lowering } from "lowering_host"
 import type { Query } from "@/analysis/state/queries/model"
+import type { CommitApply } from "@/analysis/store/transaction/commit_apply_value"
 import type { Source as Placement } from "@/analysis/uniqueness/order/placement_model"
 import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
@@ -13,6 +14,7 @@ export type Transaction = {
     dispatch_module?: u8[],
     dispatch_fn: u8[],
     dispatch_has_payload: bool,
+    commit_apply?: CommitApply,
     name: u8[],
     control: Control,
     first: u64,

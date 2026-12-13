@@ -1,0 +1,150 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import stepBlockOrLambda from "./apply_captures_block"
+import stepIdent from "./apply_captures_ident"
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+import rewriteChildren from "./rewrite_children"
+import walkShadows from "./walk_shadows"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { CaptureEntry, LocalEntry, SpliceSite } from "./apply_model"
+import type { WorkItem } from "./model"
+
+export type CaptureScan = {
+    work: WorkItem[],
+    shadows: string[],
+    captures: CaptureEntry[],
+    sites: SpliceSite[],
+    tainted: u64[],
+    ok: bool
+}
+
+export type Input = {
+    source: string,
+    program: Program,
+    locals: LocalEntry[],
+    skip_name?: string,
+    rewrite_param: string,
+    item: WorkItem,
+    st: CaptureScan
+}
+
+export type Output = CaptureScan
+
+export default function (in: Input): Output {
+    const { source, program, locals, skip_name, rewrite_param, item, st } = in
+
+    if (item.kind == WorkKind.PopShadows) {
+        return {
+            ...st,
+            shadows: copy(st.shadows).slice(0, item.mark)
+        }
+    }
+
+    if (item.kind == WorkKind.PushStmtShadows) {
+        return {
+            ...st,
+            shadows: walkShadows({
+                shadows: st.shadows,
+                source,
+                program,
+                index: item.index,
+                is_private: false
+            })
+        }
+    }
+
+    if (item.kind == WorkKind.BlockStmt) {
+        const res = stepBlockOrLambda({
+            source,
+            program,
+            stmt_idx: item.index,
+            lambda_node_idx: null,
+            work: st.work,
+            shadows: st.shadows
+        })
+
+        return {
+            ...st,
+            work: res.work,
+            shadows: res.shadows
+        }
+    }
+
+    const node = program.expressions.nodes[item.index]
+    const k = node.kind
+
+    const deny_rw =
+        skip_name.isNotNull && (k == ExprKind.StateBlock || k == ExprKind.Match)
+
+    if (deny_rw) {
+        return {
+            ...st,
+            ok: false
+        }
+    }
+
+    if (k == ExprKind.Identifier) {
+        const res = stepIdent({
+            source,
+            locals,
+            skip_name,
+            rewrite_param,
+            span: node.span,
+            is_shorthand: item.is_default_top,
+            shadows: st.shadows,
+            captures: st.captures,
+            sites: st.sites,
+            tainted: st.tainted
+        })
+
+        return {
+            ...st,
+            captures: res.captures,
+            sites: res.sites,
+            tainted: res.tainted,
+            ok: res.ok
+        }
+    }
+
+    if (k == ExprKind.Lambda) {
+        const res = stepBlockOrLambda({
+            source,
+            program,
+            stmt_idx: null,
+            lambda_node_idx: item.index,
+            work: st.work,
+            shadows: st.shadows
+        })
+
+        return {
+            ...st,
+            work: res.work,
+            shadows: res.shadows
+        }
+    }
+
+    if (k == ExprKind.StateBlock) {
+        return {
+            ...st,
+            work: pushBlock({
+                work: st.work,
+                blocks: program.blocks,
+                blk_idx: node.first,
+                is_default_top: false,
+                in_lambda: true,
+                mark: st.shadows.length
+            })
+        }
+    }
+
+    return {
+        ...st,
+        work: rewriteChildren({
+            work: st.work,
+            expressions: program.expressions,
+            node
+        })
+    }
+}

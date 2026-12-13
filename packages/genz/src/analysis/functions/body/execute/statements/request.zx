@@ -4,7 +4,7 @@ import {
     Outcome as StmtOutcome,
     Request as StmtRequest,
     WalkPause
-} from "@/analysis/statements/traversal/execute/model"
+} from "@/analysis/statements/traversal/execute/outcome_model"
 
 import type { Receipt } from "@/analysis/expressions/evaluate/requests"
 import type { Input as StmtInput } from "@/analysis/statements/traversal/execute/model"
@@ -44,6 +44,7 @@ export default function (in: Input): Output {
             output_type: source.output_id,
             store_mode: source.transaction.mode,
             store_count: source.store_count,
+            commit_apply: source.transaction.commit_apply,
             names: sync.names,
             used: sync.used,
             symbol_types: statements.symbol_types,

@@ -1,0 +1,155 @@
+import integers from "std:integer"
+
+import tuple from "@/ast/context/tuple"
+import container from "@/ast/expressions/container"
+import evaluate from "@/ast/statements/builder/evaluate"
+import result from "@/ast/statements/builder/result"
+
+import { tx_multi_apply_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import emitBody from "./tx_multi_apply_body"
+import emitFill from "./tx_multi_apply_fill"
+import buildMeta from "./tx_multi_apply_meta"
+import buildTypes from "./tx_multi_apply_types"
+import emitUnpack from "./tx_multi_apply_unpack"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `fillMultiArg`, `unpackMultiOut`, and `TxMultiApply(comptime apply_fn, comptime write_slots, comptime has_txn) type`.
+export default function (in: Input): Output {
+    const t = buildTypes(in)
+
+    const filled = emitFill({
+        state: t.state,
+        any_t: t.any_t,
+        usize_t: t.usize_t,
+        one: t.one,
+        ws_id: t.ws_id,
+        draft_id: t.draft_id
+    })
+
+    const unpacked = emitUnpack({
+        state: filled.state,
+        any_t: t.any_t,
+        usize_t: t.usize_t,
+        s_void_err: t.s_void_err,
+        nil: t.nil,
+        ws_id: t.ws_id,
+        idx_id: filled.idx_id,
+        draft_id: t.draft_id,
+        ws_i: filled.ws_i,
+        next_idx: filled.next_idx,
+        ct_lt: filled.ct_lt
+    })
+
+    const meta = buildMeta({
+        context: unpacked.context,
+        alloc_t: t.alloc_t,
+        zero: t.zero,
+        one: t.one,
+        af_id: t.af_id,
+        ws_id: t.ws_id,
+        ht_id: t.ht_id
+    })
+
+    const decls_first =
+        unpacked.source.declaration_base +
+        integers.narrow(unpacked.declarations.tags.length)
+
+    const st_body = emitBody({
+        state: {
+            ...unpacked,
+            context: meta.context
+        },
+        alloc_t: t.alloc_t,
+        any_t: t.any_t,
+        s_void_err: t.s_void_err,
+        zero: t.zero,
+        undef: t.undef,
+        af_id: t.af_id,
+        ws_id: t.ws_id,
+        draft_id: t.draft_id,
+        txn_id: t.txn_id,
+        dst_id: t.dst_id,
+        arg_t_expr: meta.arg_t_expr,
+        out_t_expr: meta.out_t_expr,
+        is_ptr_ct: meta.is_ptr_ct,
+        is_err_ct: meta.is_err_ct,
+        is_arena_ct: meta.is_arena_ct,
+        ct_has_txn: meta.ct_has_txn,
+        txn_field: meta.txn_field
+    })
+
+    const disc_outer = tuple({
+        state: st_body.context,
+        values: [
+            t.af_id,
+            t.ws_id,
+            t.ht_id
+        ]
+    })
+
+    const cont = container({
+        table: {
+            ...disc_outer.state.expressions.pick("tags", "offsets"),
+            ...st_body.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: st_body.source.bases.expression_base,
+        fields_first: 0,
+        fields_count: 0,
+        declarations_first: decls_first,
+        declarations_count: 1
+    })
+
+    const st_disc = evaluate({
+        state: st_body.statements,
+        value: disc_outer.id,
+        discard: true
+    })
+
+    return addFunction({
+        state: {
+            ...st_body,
+            context: {
+                ...disc_outer.state,
+                expressions: {
+                    ...disc_outer.state.expressions,
+                    ...cont.table.pick("tags", "offsets")
+                },
+                valid: disc_outer.state.valid && cont.valid
+            },
+            extra: {
+                ...st_body.extra,
+                ...cont.table.omit("tags", "offsets")
+            },
+            statements: result({
+                state: st_disc,
+                value: cont.id
+            })
+        },
+        name: tx_multi_apply_name.bytes,
+        names: [
+            b"apply_fn",
+            b"write_slots",
+            b"has_txn"
+        ],
+        types: [
+            t.any_t,
+            t.any_t,
+            t.bool_t
+        ],
+        comptime_flags: [
+            true,
+            true,
+            true
+        ],
+        return_type: t.type_t,
+        exported: false,
+        root: true
+    })
+}

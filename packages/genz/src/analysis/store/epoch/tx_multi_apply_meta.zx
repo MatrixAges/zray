@@ -1,0 +1,206 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import comptime from "@/ast/context/comptime"
+import conditional from "@/ast/context/conditional"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import extractFn from "./tx_multi_apply_fn_meta"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    alloc_t: u32,
+    zero: u32,
+    one: u32,
+    af_id: u32,
+    ws_id: u32,
+    ht_id: u32
+}
+
+export type Output = {
+    context: Context,
+    arg_t_expr: u32,
+    out_t_expr: u32,
+    is_ptr_ct: u32,
+    is_err_ct: u32,
+    is_arena_ct: u32,
+    ct_has_txn: u32,
+    txn_field: u32
+}
+
+/// Inspects `apply_fn` parameter and return types at comptime for `TxMultiApply`.
+export default function (in: Input): Output {
+    const fn_types = extractFn({
+        context: in.context,
+        zero: in.zero,
+        one: in.one,
+        af_id: in.af_id
+    })
+
+    const l_ptr = text({
+        state: fn_types.context,
+        kind: K.EnumLiteral,
+        value: b"pointer"
+    })
+
+    const l_eu = text({
+        state: l_ptr.state,
+        kind: K.EnumLiteral,
+        value: b"error_union"
+    })
+
+    const ti_p1 = builtin({
+        state: l_eu.state,
+        name: Builtin.TypeInfo,
+        arguments: [fn_types.p1]
+    })
+
+    const is_ptr_raw = binary({
+        state: ti_p1.state,
+        operator: Op.Equal,
+        left: ti_p1.id,
+        right: l_ptr.id
+    })
+
+    const is_ptr_ct = comptime({
+        state: is_ptr_raw.state,
+        value: is_ptr_raw.id
+    })
+
+    const p1_ptr = field({
+        state: is_ptr_ct.state,
+        target: ti_p1.id,
+        name: b"pointer"
+    })
+
+    const p1_child = field({
+        state: p1_ptr.state,
+        target: p1_ptr.id,
+        name: b"child"
+    })
+
+    const arg_t_expr = conditional({
+        state: p1_child.state,
+        condition: is_ptr_raw.id,
+        yes: p1_child.id,
+        no: fn_types.p1
+    })
+
+    const ti_rt = builtin({
+        state: arg_t_expr.state,
+        name: Builtin.TypeInfo,
+        arguments: [fn_types.rt]
+    })
+
+    const is_err_raw = binary({
+        state: ti_rt.state,
+        operator: Op.Equal,
+        left: ti_rt.id,
+        right: l_eu.id
+    })
+
+    const is_err_ct = comptime({
+        state: is_err_raw.state,
+        value: is_err_raw.id
+    })
+
+    const rt_eu = field({
+        state: is_err_ct.state,
+        target: ti_rt.id,
+        name: b"error_union"
+    })
+
+    const rt_pay = field({
+        state: rt_eu.state,
+        target: rt_eu.id,
+        name: b"payload"
+    })
+
+    const out_t_expr = conditional({
+        state: rt_pay.state,
+        condition: is_err_raw.id,
+        yes: rt_pay.id,
+        no: fn_types.rt
+    })
+
+    const is_arena_raw = binary({
+        state: out_t_expr.state,
+        operator: Op.NotEqual,
+        left: fn_types.p0,
+        right: in.alloc_t
+    })
+
+    const is_arena_ct = comptime({
+        state: is_arena_raw.state,
+        value: is_arena_raw.id
+    })
+
+    const ct_has_txn = comptime({
+        state: is_arena_ct.state,
+        value: in.ht_id
+    })
+
+    const ti_arg_t = builtin({
+        state: ct_has_txn.state,
+        name: Builtin.TypeInfo,
+        arguments: [arg_t_expr.id]
+    })
+
+    const arg_str = field({
+        state: ti_arg_t.state,
+        target: ti_arg_t.id,
+        name: b"struct"
+    })
+
+    const arg_fnames = field({
+        state: arg_str.state,
+        target: arg_str.id,
+        name: b"field_names"
+    })
+
+    const ws_len = field({
+        state: arg_fnames.state,
+        target: in.ws_id,
+        name: b"len"
+    })
+
+    const txn_fname = subscript({
+        state: ws_len.state,
+        target: arg_fnames.id,
+        index: ws_len.id
+    })
+
+    const av_ref = identifier({
+        state: txn_fname.state,
+        name: b"arg_val"
+    })
+
+    const txn_field = builtin({
+        state: av_ref.state,
+        name: Builtin.Field,
+        arguments: [
+            av_ref.id,
+            txn_fname.id
+        ]
+    })
+
+    return {
+        context: txn_field.state,
+        arg_t_expr: arg_t_expr.id,
+        out_t_expr: out_t_expr.id,
+        is_ptr_ct: is_ptr_ct.id,
+        is_err_ct: is_err_ct.id,
+        is_arena_ct: is_arena_ct.id,
+        ct_has_txn: ct_has_txn.id,
+        txn_field: txn_field.id
+    }
+}

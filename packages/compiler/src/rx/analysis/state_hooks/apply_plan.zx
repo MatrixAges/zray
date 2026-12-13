@@ -1,0 +1,159 @@
+import applyEligible from "./apply_eligible"
+import planStmtWrites from "./apply_plan_writes"
+import applyPrivates from "./apply_privates"
+import applyTopLocals from "./apply_top_locals"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ApplyPlan, CaptureEntry, LocalEntry, WritePlan } from "./apply_model"
+import type { Analyzed, ControlFacts, Input as HooksInput, WriteCall } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export type Output = ApplyPlan
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, facts } = in
+
+    const elig = applyEligible({
+        hooks,
+        program,
+        analyzed,
+        facts
+    })
+
+    if (!elig.eligible) {
+        return ineligible(false)
+    }
+
+    const priv = applyPrivates({
+        hooks,
+        program,
+        analyzed
+    })
+
+    if (!priv.ok) {
+        return ineligible(false)
+    }
+
+    const blk = program.blocks.blocks[program.body.orZero]
+    const empty_u64: u64[] = []
+    const init_locals: LocalEntry[] = [{ name: "in", taints: empty_u64 }]
+    const empty_caps: CaptureEntry[] = []
+    const empty_wps: WritePlan[] = []
+    const slice_n = analyzed.used.length
+
+    const built = loop({
+        pos: 0,
+        locals: init_locals,
+        conflicts: initBoolArr(slice_n),
+        prior: initBoolArr(slice_n),
+        captures: empty_caps,
+        write_plans: empty_wps,
+        ver: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.pos <= elig.last_write_pos && st.pos < blk.count,
+        next: st => {
+            const si: u64 = program.blocks.extra_data[blk.head + st.pos]
+            const stmt_calls = collectStmtCalls(analyzed.write_calls, si)
+
+            if (stmt_calls.isEmpty) {
+                st.locals = applyTopLocals({
+                    hooks,
+                    program,
+                    analyzed,
+                    locals: st.locals,
+                    stmt_idx: si
+                })
+            } else {
+                const res = planStmtWrites({
+                    hooks,
+                    program,
+                    analyzed,
+                    stmt_calls,
+                    locals: st.locals,
+                    conflicts: st.conflicts,
+                    prior: st.prior,
+                    captures: st.captures,
+                    write_plans: st.write_plans,
+                    ver: st.ver
+                })
+
+                st.conflicts = res.conflicts
+                st.prior = res.prior
+                st.captures = res.captures
+                st.write_plans = res.write_plans
+                st.ver = res.ver
+                st.ok = res.ok
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (!built.ok) {
+        return ineligible(false)
+    }
+
+    return {
+        eligible: true,
+        last_write_pos: elig.last_write_pos,
+        written_slices: elig.written_slices,
+        conflicts: built.conflicts,
+        captures: built.captures,
+        write_plans: built.write_plans,
+        keep_privates: priv.keep_privates
+    }
+}
+
+function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
+    const empty: WriteCall[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: it => it.pos < calls.length,
+        next: it => {
+            if (calls[it.pos].stmt_idx == stmt_idx) {
+                it.out = it.out.push(calls[it.pos]).value
+            }
+
+            it.pos += 1
+        },
+        return: it => it.out
+    })
+}
+
+function initBoolArr(len: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: c => c.pos < len,
+        next: c => {
+            c.out = c.out.push(false).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function ineligible(flag: bool): ApplyPlan {
+    return {
+        eligible: flag,
+        last_write_pos: 0,
+        written_slices: [],
+        conflicts: [],
+        captures: [],
+        write_plans: [],
+        keep_privates: []
+    }
+}

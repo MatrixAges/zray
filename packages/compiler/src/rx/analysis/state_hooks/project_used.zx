@@ -1,0 +1,27 @@
+import type { UsedSlice, UsedSliceOut } from "./model"
+
+export type Input = UsedSlice[]
+
+export type Output = UsedSliceOut[]
+
+export default function (in: Input): Output {
+    const empty: UsedSliceOut[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < in.length,
+        next: cur => {
+            const u = in[cur.pos]
+
+            cur.out = cur.out.push({
+                slice_index: u.slice_index,
+                has_read: u.has_read,
+                has_write: u.has_write
+            }).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}

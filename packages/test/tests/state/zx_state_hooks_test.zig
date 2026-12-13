@@ -1800,3 +1800,406 @@ test "S1f-1 generated State emits commitApplyMapped, CountingAllocator, sealPubl
         return error.HarnessTestFailed;
     }
 }
+
+test "S1f-2 ZX state hook updaters, auto-rewritten setters, and useDispatch emit commitApplyFn and handle concurrent execution, Transaction, and StateConflict" {
+    const allocator = std.testing.allocator;
+
+    const s1f2_state_zx =
+        \\import { createState } from "std:state"
+        \\
+        \\export type Item = {
+        \\    id: u64,
+        \\    price: u64
+        \\}
+        \\
+        \\export type Cart = {
+        \\    items: Item[],
+        \\    revision: u64
+        \\}
+        \\
+        \\export type Audit = {
+        \\    writes: u64,
+        \\    total_price: u64
+        \\}
+        \\
+        \\export const cart = createState<Cart>({
+        \\    name: "cart",
+        \\    initialState: {
+        \\        items: [],
+        \\        revision: 0
+        \\    },
+        \\    reducers: {
+        \\        bumped: (state, delta: u64) => {
+        \\            state.revision += delta
+        \\        }
+        \\    }
+        \\})
+        \\
+        \\export const audit = createState<Audit>({
+        \\    name: "audit",
+        \\    initialState: {
+        \\        writes: 0,
+        \\        total_price: 0
+        \\    }
+        \\})
+        \\
+    ;
+
+    const worker_zx =
+        \\import { useDispatch, useState } from "std:state"
+        \\
+        \\import { audit, cart } from "./metrics.state"
+        \\
+        \\export type Input = {
+        \\    id: u64,
+        \\    price: u64,
+        \\    delta: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [c, set_c] = useState(cart)
+        \\    const [a, set_a] = useState(audit)
+        \\    const { bumped } = useDispatch(cart)
+        \\
+        \\    set_c(d => {
+        \\        const [items, _] = d.items.push({ id: in.id, price: in.price })
+        \\        d.items = items
+        \\        d.revision += 1
+        \\    })
+        \\
+        \\    set_a({ writes: a.writes + 1, total_price: a.total_price + in.price })
+        \\    bumped(in.delta)
+        \\
+        \\    return c.revision + 1 + in.delta
+        \\}
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={{ id: u64, price: u64, delta: u64 }} out={u64} />
+        \\    <State from="metrics" as="m" />
+        \\    <Call fn="worker" in={$in} />
+        \\    <Return value={$ctx.worker} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "metrics.state.zx", .source = s1f2_state_zx },
+            .{ .path = "worker.zx", .source = worker_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("s1f2 diag ({s}): {s}\n", .{ result.value.diagnostic.code, result.value.diagnostic.message });
+    }
+
+    try std.testing.expect(result.value == .contract);
+
+    const contract = result.value.contract;
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
+
+    defer allocator.free(initializers);
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    var state_src: ?[]const u8 = null;
+    var found_commit_apply_fn = false;
+
+    for (bundle.modules) |mod| {
+        if (std.mem.eql(u8, mod.name, "zxc_state")) {
+            state_src = mod.source;
+        } else if (std.mem.indexOf(u8, mod.source, "commitApplyFn(") != null) {
+            found_commit_apply_fn = true;
+
+            if (std.mem.indexOf(u8, mod.source, ".{ 0, 1") == null or
+                std.mem.indexOf(u8, mod.source, ".{ false, false") == null or
+                std.mem.indexOf(u8, mod.source, "var pending") != null or
+                std.mem.indexOf(u8, mod.source, "(pending).store_") != null)
+            {
+                std.debug.print("s1f2 worker mod unexpected:\n{s}\n", .{mod.source});
+
+                return error.UnexpectedWorkerSource;
+            }
+        }
+    }
+
+    if (!found_commit_apply_fn) {
+        for (bundle.modules) |mod| {
+            if (!std.mem.eql(u8, mod.name, "zxc_state")) {
+                std.debug.print("s1f2 mod ({s}):\n{s}\n", .{ mod.name, mod.source });
+            }
+        }
+
+        return error.MissingCommitApplyFn;
+    }
+
+    const src = state_src orelse return error.MissingState;
+
+    try std.testing.expect(std.mem.indexOf(u8, src, "TxMultiApply") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "commitApplyFnMapped") != null);
+
+    // Also verify snapshot-capturing updater emits conflict guard (.{ true })
+    const snap_conflict_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import { cart } from "./metrics.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [c, set_c] = useState(cart)
+        \\
+        \\    set_c(d => ({ items: d.items, revision: c.revision + in }))
+        \\
+        \\    return c.revision
+        \\}
+        \\
+    ;
+
+    var parsed_conf = try rx.parseXml(allocator, "<Module><State from='metrics' as='m' /><Call fn='snap_conf' in={$in} /><Return value={$ctx.snap_conf} /></Module>");
+
+    defer parsed_conf.deinit();
+
+    var conf_res = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_conf.value.node }},
+        .sources = &.{
+            .{ .path = "metrics.state.zx", .source = s1f2_state_zx },
+            .{ .path = "snap_conf.zx", .source = snap_conflict_zx },
+        },
+    });
+
+    defer conf_res.deinit();
+
+    if (conf_res.value == .diagnostic) {
+        std.debug.print("s1f2 conf diag ({s}): {s}\n", .{ conf_res.value.diagnostic.code, conf_res.value.diagnostic.message });
+    }
+
+    try std.testing.expect(conf_res.value == .contract);
+
+    var conf_analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = conf_res.value.contract.program },
+        .nominal_types = conf_res.value.contract.nominal_types,
+    };
+
+    defer conf_analyzed.deinit();
+
+    var conf_bundle = try compiler.zig.emitModules(allocator, &conf_analyzed);
+
+    defer conf_bundle.deinit();
+
+    var found_conflict_guard = false;
+
+    for (conf_bundle.modules) |mod| {
+        if (std.mem.indexOf(u8, mod.source, "commitApplyFn(") != null and std.mem.indexOf(u8, mod.source, ".{ true") != null) {
+            found_conflict_guard = true;
+        }
+    }
+
+    if (!found_conflict_guard) {
+        for (conf_bundle.modules) |mod| {
+            std.debug.print("s1f2 conf mod ({s}):\n{s}\n", .{ mod.name, mod.source });
+        }
+
+        return error.MissingConflictGuard;
+    }
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "application.zig", .data = bundle.entry.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+
+    for (bundle.modules) |mod| {
+        const fname = try std.fmt.allocPrint(allocator, "{s}.zig", .{mod.name});
+
+        defer allocator.free(fname);
+
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = fname, .data = mod.source });
+    }
+
+    const harness =
+        \\const std = @import("std");
+        \\const State = @import("zxc_state");
+        \\
+        \\fn inArena(arena: *const std.heap.ArenaAllocator, address: usize) bool {
+        \\    var it = arena.state.used_list;
+        \\    while (it) |node| {
+        \\        const start = @intFromPtr(node) + @sizeOf(@TypeOf(node.*));
+        \\        if (address >= start and address < start + node.end_index) return true;
+        \\        it = node.next;
+        \\    }
+        \\    return false;
+        \\}
+        \\
+        \\const WorkerCtx = struct {
+        \\    state: *State,
+        \\    tid: u64,
+        \\    failed: std.atomic.Value(bool) = .init(false),
+        \\    fn run(self: *WorkerCtx) void {
+        \\        var req = self.state.request();
+        \\        defer req.deinit();
+        \\        var i: u64 = 0;
+        \\        while (i < 25) : (i += 1) {
+        \\            _ = req.execute(.{ .id = self.tid * 100 + i, .price = 10 + i, .delta = 2 }) catch {
+        \\                self.failed.store(true, .release);
+        \\                return;
+        \\            };
+        \\        }
+        \\    }
+        \\};
+        \\
+        \\test "S1f-2 runtime: concurrent ZX updaters, auto-rewrites, useDispatch, sealPublished, and Transaction replay" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var state = State{ .arena = &arena };
+        \\    defer state.deinit();
+        \\    try state.initialize();
+        \\
+        \\    var workers: [4]WorkerCtx = undefined;
+        \\    var threads: [4]std.Thread = undefined;
+        \\    for (&workers, 0..) |*w, idx| {
+        \\        w.* = .{ .state = &state, .tid = @intCast(idx) };
+        \\        threads[idx] = try std.Thread.spawn(.{}, WorkerCtx.run, .{w});
+        \\    }
+        \\    for (threads) |t| t.join();
+        \\    for (workers) |w| try std.testing.expect(!w.failed.load(.acquire));
+        \\
+        \\    const pub_root = state.published_root.load(.acquire);
+        \\    try std.testing.expectEqual(@as(u64, 300), pub_root.store_0.revision);
+        \\    try std.testing.expectEqual(@as(usize, 100), pub_root.store_0.items.len);
+        \\    try std.testing.expectEqual(@as(u64, 100), pub_root.store_1.writes);
+        \\    try std.testing.expectEqual(@as(u64, 2200), pub_root.store_1.total_price);
+        \\    if (@hasField(@TypeOf(pub_root.store_0.items), "cap")) {
+        \\        try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.items.cap);
+        \\    }
+        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.items.ptr)));
+        \\
+        \\    // Non-conflicting tx_log entry replays cleanly across concurrent publish; conflicting entry returns StateConflict
+        \\    var req_tx = state.request();
+        \\    defer req_tx.deinit();
+        \\    var req_other = state.request();
+        \\    defer req_other.deinit();
+        \\
+        \\    const non_conflicting_apply = struct {
+        \\        fn apply(_: std.mem.Allocator, draft: anytype, _: void) anyerror!void {
+        \\            var c = draft.get(0);
+        \\            c.revision += 50;
+        \\            try draft.set(0, c);
+        \\            var a = draft.get(1);
+        \\            a.writes += 1;
+        \\            a.total_price += 100;
+        \\            try draft.set(1, a);
+        \\        }
+        \\    }.apply;
+        \\
+        \\    req_tx.beginTransaction();
+        \\    try req_tx.commitApplyMapped(.{ 0, 1 }, non_conflicting_apply, {}, .{ false, false });
+        \\    try std.testing.expectEqual(@as(usize, 1), req_tx.tx_log.items.len);
+        \\    try std.testing.expectEqual(@as(u64, 350), req_tx.store_0.revision);
+        \\    try std.testing.expectEqual(@as(u64, 101), req_tx.store_1.writes);
+        \\    try std.testing.expectEqual(@as(u64, 300), state.published_root.load(.acquire).store_0.revision);
+        \\
+        \\    _ = try req_other.execute(.{ .id = 501, .price = 20, .delta = 2 });
+        \\    try std.testing.expectEqual(@as(u64, 303), state.published_root.load(.acquire).store_0.revision);
+        \\    try std.testing.expectEqual(@as(u64, 101), state.published_root.load(.acquire).store_1.writes);
+        \\
+        \\    try req_tx.commitTransaction();
+        \\    const after_tx = state.published_root.load(.acquire);
+        \\    try std.testing.expectEqual(@as(u64, 353), after_tx.store_0.revision);
+        \\    try std.testing.expectEqual(@as(u64, 102), after_tx.store_1.writes);
+        \\    try std.testing.expectEqual(@as(u64, 2320), after_tx.store_1.total_price);
+        \\
+        \\    var req_conf = state.request();
+        \\    defer req_conf.deinit();
+        \\    req_conf.beginTransaction();
+        \\    try req_conf.commitApplyMapped(.{ 0, 1 }, non_conflicting_apply, {}, .{ true, false });
+        \\    _ = try req_other.execute(.{ .id = 502, .price = 30, .delta = 2 });
+        \\    try std.testing.expectError(error.StateConflict, req_conf.commitTransaction());
+        \\    req_conf.abortTransaction();
+        \\    try std.testing.expectEqual(@as(u64, 356), state.published_root.load(.acquire).store_0.revision);
+        \\    try std.testing.expectEqual(@as(u64, 103), state.published_root.load(.acquire).store_1.writes);
+        \\}
+    ;
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "s1f2_harness.zig", .data = harness });
+
+    var argv: std.ArrayList([]const u8) = .empty;
+
+    defer argv.deinit(allocator);
+
+    try argv.appendSlice(allocator, &.{ "zig", "test", "-OReleaseSmall", "--dep", "application", "--dep", "zxc_state", "--dep", "zxc_abi", "-Mroot=s1f2_harness.zig" });
+
+    var mod_args: std.ArrayList([]const u8) = .empty;
+
+    defer {
+        for (mod_args.items) |s| allocator.free(s);
+
+        mod_args.deinit(allocator);
+    }
+
+    for (bundle.modules) |mod| {
+        try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+        for (mod.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+        const m_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}.zig", .{ mod.name, mod.name });
+
+        try mod_args.append(allocator, m_arg);
+        try argv.append(allocator, m_arg);
+    }
+
+    try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+    for (bundle.entry.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+    try argv.appendSlice(allocator, &.{ "-Mapplication=application.zig", "-Mzxc_abi=types.zig" });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(tmp_path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .cwd = .{ .path = tmp_path },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("s1f2_harness zig test failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.HarnessTestFailed;
+    }
+}

@@ -6,6 +6,8 @@ import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
 
 import mappingArray from "../begin/array"
 import {
+    commit_apply_fn_mapped_name,
+    commit_apply_fn_name,
     commit_apply_mapped_name,
     commit_apply_name,
     commit_reducer_mapped_name,
@@ -83,10 +85,25 @@ export default function (in: Input): Output {
         name: b"payload"
     })
 
+    const af_id = identifier({
+        state: pay_id.state,
+        name: b"apply_fn"
+    })
+
+    const ws_id = identifier({
+        state: af_id.state,
+        name: b"write_slots"
+    })
+
+    const ht_id = identifier({
+        state: ws_id.state,
+        name: b"has_txn"
+    })
+
     const with_apply = appendMethod({
         input: {
             ...in,
-            state.context: pay_id.state
+            state.context: ht_id.state
         },
         name: commit_apply_name.bytes,
         target: parent.id,
@@ -117,7 +134,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    return appendMethod({
+    const with_reducer = appendMethod({
         input: with_apply,
         name: commit_reducer_name.bytes,
         target: parent.id,
@@ -144,6 +161,45 @@ export default function (in: Input): Output {
             false,
             true,
             true,
+            false
+        ]
+    })
+
+    return appendMethod({
+        input: with_reducer,
+        name: commit_apply_fn_name.bytes,
+        target: parent.id,
+        path: [commit_apply_fn_mapped_name],
+        args: [
+            ct_map.id,
+            af_id.id,
+            ws_id.id,
+            ht_id.id,
+            txn_id.id,
+            conf_id.id
+        ],
+        p_names: [
+            self_name.bytes,
+            b"apply_fn",
+            b"write_slots",
+            b"has_txn",
+            b"txn",
+            b"local_conflicts"
+        ],
+        p_types: [
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        p_comptime: [
+            false,
+            true,
+            true,
+            true,
+            false,
             false
         ]
     })

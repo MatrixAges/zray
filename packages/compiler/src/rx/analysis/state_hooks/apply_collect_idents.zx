@@ -1,0 +1,128 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import pushBranchWork from "./apply_captures_branch"
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+import rewriteChildren from "./rewrite_children"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    work: WorkItem[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    return loop({
+        work: copy(in.work),
+        idents: empty_s
+    }, {
+        while: st => st.work.isNotEmpty,
+        next: st => {
+            const [rest, item] = st.work.pop()
+
+            st.work = rest
+
+            if (item.isNotNull) {
+                if (item.kind == WorkKind.BlockStmt) {
+                    st.work = stepBlock(st.work, in.program, item.index)
+                } else if (item.kind == WorkKind.Expr) {
+                    const node = in.program.expressions.nodes[item.index]
+
+                    if (node.kind == ExprKind.Identifier) {
+                        const nm = encoding.sliceBytes(
+                            in.source,
+                            node.span.start,
+                            node.span.end
+                        )
+
+                        if (!st.idents.includes(nm)) {
+                            st.idents = st.idents.push(nm).value
+                        }
+                    } else if (node.kind == ExprKind.Lambda) {
+                        st.work = pushExpr(st.work, node.first)
+                    } else if (node.kind == ExprKind.StateBlock) {
+                        st.work = pushBlock({
+                            work: st.work,
+                            blocks: in.program.blocks,
+                            blk_idx: node.first,
+                            is_default_top: false,
+                            in_lambda: true,
+                            mark: 0
+                        })
+                    } else {
+                        st.work = rewriteChildren({
+                            work: st.work,
+                            expressions: in.program.expressions,
+                            node
+                        })
+                    }
+                }
+            }
+        },
+        return: st => st.idents
+    })
+}
+
+function stepBlock(work: WorkItem[], program: Program, stmt_idx: u64): WorkItem[] {
+    const s = program.blocks.statements[stmt_idx]
+    const k = s.kind
+
+    const has_expr = (
+        - k == StatementKind.Constant
+        - or k == StatementKind.Destructure
+        - or k == StatementKind.Evaluate
+    )
+
+    if (has_expr) {
+        if (s.first < program.expressions.nodes.length) {
+            return pushExpr(work, s.first)
+        }
+
+        return work
+    }
+
+    if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
+        return pushExpr(pushExpr(work, s.second), s.first)
+    }
+
+    const is_ret_or_yield = (
+        - k == StatementKind.Result
+        - or k == StatementKind.Yield
+        - or k == StatementKind.YieldAll
+    )
+
+    if (is_ret_or_yield) {
+        if (s.first.isNotZero) {
+            return pushExpr(work, s.first - 1)
+        }
+
+        return work
+    }
+
+    return pushBranchWork({
+        work,
+        program,
+        stmt: s,
+        shadows_len: 0
+    })
+}
+
+function pushExpr(work: WorkItem[], idx: u64): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: idx,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }).value
+}

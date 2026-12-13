@@ -1,0 +1,166 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import stepBlockOrLambda from "./apply_captures_block"
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+import rewriteChildren from "./rewrite_children"
+import walkShadows from "./walk_shadows"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalEntry } from "./apply_model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    expr_idx: u64,
+    locals: LocalEntry[]
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+    const empty_str: string[] = []
+
+    if (in.expr_idx >= in.program.expressions.nodes.length) {
+        return empty_u64
+    }
+
+    const start_work: WorkItem[] = [{
+        kind: WorkKind.Expr,
+        index: in.expr_idx,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }]
+
+    return loop({
+        work: start_work,
+        shadows: empty_str,
+        taints: empty_u64
+    }, {
+        while: st => st.work.isNotEmpty,
+        next: st => {
+            const [rest, item] = st.work.pop()
+
+            st.work = rest
+
+            if (item.isNotNull) {
+                if (item.kind == WorkKind.PopShadows) {
+                    st.shadows = copy(st.shadows).slice(0, item.mark)
+                } else if (item.kind == WorkKind.PushStmtShadows) {
+                    st.shadows = walkShadows({
+                        shadows: st.shadows,
+                        source: in.source,
+                        program: in.program,
+                        index: item.index,
+                        is_private: false
+                    })
+                } else if (item.kind == WorkKind.BlockStmt) {
+                    const res = stepBlockOrLambda({
+                        source: in.source,
+                        program: in.program,
+                        stmt_idx: item.index,
+                        lambda_node_idx: null,
+                        work: st.work,
+                        shadows: st.shadows
+                    })
+
+                    st.work = res.work
+                    st.shadows = res.shadows
+                } else {
+                    const node = in.program.expressions.nodes[item.index]
+
+                    if (node.kind == ExprKind.Identifier) {
+                        const name = encoding.sliceBytes(
+                            in.source,
+                            node.span.start,
+                            node.span.end
+                        )
+
+                        if (!st.shadows.includes(name)) {
+                            st.taints = addLocalTaints(st.taints, in.locals, name)
+                        }
+                    } else if (node.kind == ExprKind.Lambda) {
+                        const res = stepBlockOrLambda({
+                            source: in.source,
+                            program: in.program,
+                            stmt_idx: null,
+                            lambda_node_idx: item.index,
+                            work: st.work,
+                            shadows: st.shadows
+                        })
+
+                        st.work = res.work
+                        st.shadows = res.shadows
+                    } else if (node.kind == ExprKind.StateBlock) {
+                        st.work = pushBlock({
+                            work: st.work,
+                            blocks: in.program.blocks,
+                            blk_idx: node.first,
+                            is_default_top: false,
+                            in_lambda: true,
+                            mark: st.shadows.length
+                        })
+                    } else {
+                        st.work = rewriteChildren({
+                            work: st.work,
+                            expressions: in.program.expressions,
+                            node
+                        })
+                    }
+                }
+            }
+        },
+        return: st => st.taints
+    })
+}
+
+function addLocalTaints(
+    taints: u64[],
+    locals: LocalEntry[],
+    name: string
+): u64[] {
+    const empty_idx: u64? = null
+
+    const found = loop({
+        rem: locals.length,
+        idx: empty_idx
+    }, {
+        while: c => c.rem.isPositive && c.idx.isNull,
+        next: c => {
+            const p = c.rem - 1
+
+            if (locals[p].name == name) {
+                c.idx = p
+            }
+
+            c.rem = p
+        },
+        return: c => c.idx
+    })
+
+    if (found.isNull) {
+        return taints
+    }
+
+    const src = locals[found].taints
+
+    return loop({
+        pos: 0,
+        out: copy(taints)
+    }, {
+        while: c => c.pos < src.length,
+        next: c => {
+            if (!c.out.includes(src[c.pos])) {
+                c.out = c.out.push(src[c.pos]).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

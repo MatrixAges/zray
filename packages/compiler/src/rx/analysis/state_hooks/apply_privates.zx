@@ -1,0 +1,171 @@
+import encoding from "std:encoding"
+
+import collectIdents from "./apply_collect_idents"
+import propagateReach from "./apply_privates_reach"
+import { WorkKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, Input as HooksInput, WorkItem } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed
+}
+
+export type Output = {
+    ok: bool,
+    keep_privates: bool[]
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed } = in
+
+    const p_count = program.private_functions.length
+    const empty_b: bool[] = []
+    const empty_s: string[] = []
+
+    if (p_count.isZero) {
+        return {
+            ok: true,
+            keep_privates: empty_b
+        }
+    }
+
+    const p_names = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < p_count,
+        next: c => {
+            const sp = program.private_functions[c.pos].name
+
+            c.arr = c.arr.push(encoding.sliceBytes(hooks.source, sp.start, sp.end)).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const f_idents = collectIdents({
+        source: hooks.source,
+        program,
+        work: buildFWork(program, analyzed)
+    })
+
+    const f_res = propagateReach({
+        source: hooks.source,
+        program,
+        p_names,
+        seed_idents: f_idents,
+        check_io: false
+    })
+
+    if (f_res.reach.some(r => !r)) {
+        return {
+            ok: false,
+            keep_privates: empty_b
+        }
+    }
+
+    const a_idents = collectIdents({
+        source: hooks.source,
+        program,
+        work: buildApplyWork(analyzed)
+    })
+
+    const a_res = propagateReach({
+        source: hooks.source,
+        program,
+        p_names,
+        seed_idents: a_idents,
+        check_io: true
+    })
+
+    if (!a_res.ok) {
+        return {
+            ok: false,
+            keep_privates: empty_b
+        }
+    }
+
+    return {
+        ok: true,
+        keep_privates: a_res.reach
+    }
+}
+
+function buildFWork(program: Program, analyzed: Analyzed): WorkItem[] {
+    const empty_w: WorkItem[] = []
+
+    if (program.body.isNull) {
+        return empty_w
+    }
+
+    const blk = program.blocks.blocks[program.body]
+
+    return loop({
+        pos: 0,
+        items: empty_w
+    }, {
+        while: c => c.pos < blk.count,
+        next: c => {
+            const si: u64 = program.blocks.extra_data[blk.head + c.pos]
+            const sel = analyzed.selector_hooks.find(s => s.stmt_idx == si)
+
+            if (sel.isNotNull) {
+                if (sel.arg_node.isNotNull) {
+                    c.items = pushExpr(c.items, sel.arg_node)
+                }
+            } else {
+                const is_hook = analyzed.hooks.some(h => h.stmt_idx == si)
+                const is_omitted = analyzed.omitted_stmts.includes(si)
+                const is_write = analyzed.write_calls.some(w => w.stmt_idx == si)
+                const is_plain = !is_hook && !is_omitted && !is_write
+
+                if (is_plain) {
+                    c.items = c.items.push({
+                        kind: WorkKind.BlockStmt,
+                        index: si,
+                        is_default_top: false,
+                        in_lambda: false,
+                        mark: 0
+                    }).value
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+}
+
+function buildApplyWork(analyzed: Analyzed): WorkItem[] {
+    const empty_w: WorkItem[] = []
+
+    return loop({
+        pos: 0,
+        items: empty_w
+    }, {
+        while: c => c.pos < analyzed.write_calls.length,
+        next: c => {
+            const arg = analyzed.write_calls[c.pos].arg_node
+
+            if (arg.isNotNull) {
+                c.items = pushExpr(c.items, arg)
+            }
+
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+}
+
+function pushExpr(work: WorkItem[], idx: u64): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: idx,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }).value
+}

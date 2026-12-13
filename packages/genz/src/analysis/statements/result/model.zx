@@ -1,23 +1,28 @@
 import type { StatementRows } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Input as Bases, State as Context } from "@/ast/context/model"
+import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Expressions } from "@/ast/expressions/model"
+import type { CommitApply } from "../../store/transaction/commit_apply_value"
 
 export type Input = {
     frame: Lowering,
     value?: u32,
     transaction: bool,
+    commit_apply?: CommitApply,
     bases: Bases
 }
 
 export type State = {
     frame: Lowering,
     context: Context,
+    commit_apply?: CommitApply,
     value?: u32
 }
 
 export type Output = {
     expressions?: Expressions,
+    forms?: Forms,
     statements: StatementRows,
     serial: u64,
     valid: bool

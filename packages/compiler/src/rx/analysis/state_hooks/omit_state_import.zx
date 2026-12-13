@@ -1,0 +1,47 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Input as HooksInput } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    row: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const imp = in.program.imports[in.row]
+
+    if (imp.kind == ImportKind.TypeOnly) {
+        return false
+    }
+
+    const raw = encoding.sliceBytes(in.hooks.source, imp.path.start, imp.path.end)
+
+    const has_quotes =
+        raw.length >= 2 && strings.startsWith(raw, "\"") && strings.endsWith(raw, "\"")
+
+    const path_text = match {
+        has_quotes =>
+            encoding.sliceBytes(in.hooks.source, imp.path.start + 1, imp.path.end - 1),
+        _ => raw
+    }
+
+    if (path_text == "std:state") {
+        return true
+    }
+
+    if (
+        in.row < in.hooks.state_source_edges.length &&
+            in.hooks.state_source_edges[in.row]
+    ) {
+        return true
+    }
+
+    return strings.endsWith(path_text, ".state")
+}

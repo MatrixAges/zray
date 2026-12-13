@@ -1,0 +1,79 @@
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+
+import type { State as Statements } from "@/ast/statements/builder/model"
+
+export type Input = {
+    stmts: Statements,
+    val_init: u32,
+    val_ne: u32,
+    ct_opt: u32,
+    ct_lt: u32,
+    set_opt: u32,
+    set_plain: u32,
+    umo_rec: u32
+}
+
+export type Output = Statements
+
+/// Builds the `if (comptime idx < write_slots.len)` statement body for `unpackMultiOut`.
+export default function (in: Input): Output {
+    const sc_lt = open(in.stmts)
+
+    const b0 = binding({
+        state: sc_lt.state,
+        name: b"val",
+        type_expr: null,
+        value: in.val_init,
+        mutable: false
+    })
+
+    const sc_opt = open(b0)
+    const sc_nn = open(sc_opt.state)
+
+    const br_nn = branch({
+        scope: {
+            ...sc_nn,
+            state: evaluate({
+                state: sc_nn.state,
+                value: in.set_opt,
+                discard: false
+            })
+        },
+        condition: in.val_ne
+    })
+
+    const opt_yes = close(br_nn)
+
+    const br_opt = elseBranch({
+        scope: {
+            ...sc_opt,
+            state: evaluate({
+                state: opt_yes.state,
+                value: in.set_plain,
+                discard: false
+            })
+        },
+        condition: in.ct_opt,
+        yes_first: opt_yes.first,
+        yes_count: opt_yes.count
+    })
+
+    const after_rec = evaluate({
+        state: br_opt,
+        value: in.umo_rec,
+        discard: false
+    })
+
+    return branch({
+        scope: {
+            ...sc_lt,
+            state: after_rec
+        },
+        condition: in.ct_lt
+    })
+}

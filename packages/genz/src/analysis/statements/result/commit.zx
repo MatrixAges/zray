@@ -1,12 +1,20 @@
 import header from "@/ast/statements/header"
 import { StatementsKind } from "@/printer/model/statements"
 
+import commitApplyValue from "../../store/transaction/commit_apply_value"
 import commit from "../../store/transaction/commit_value"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const result = commit(in.context)
+    const result = match {
+        in.commit_apply.isNotNull => commitApplyValue([
+            in.context,
+            in.commit_apply
+        ]),
+        _ => commit(in.context)
+    }
+
     const table = result.state.statements
 
     const row = header({
