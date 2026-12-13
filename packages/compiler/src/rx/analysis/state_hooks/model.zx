@@ -1,0 +1,197 @@
+export type SliceMeta = {
+    identity: string,
+    first_reducer: u64,
+    reducer_count: u64
+}
+
+export type ReducerMeta = {
+    name: string,
+    is_extra: bool,
+    has_payload: bool,
+    payload_type?: u32
+}
+
+export type StateImportMeta = {
+    local_name: string,
+    slice_index: u64
+}
+
+export type SelectorImportMeta = {
+    local_name: string,
+    slice_index: u64,
+    selector_index: u64
+}
+
+export type ActionImportMeta = {
+    local_name: string,
+    action_type: string,
+    has_payload: bool,
+    payload_type?: u32
+}
+
+export type Input = {
+    source: string,
+    source_bytes: u8[],
+    state_source_edges: bool[],
+    use_state_names: string[],
+    use_selector_names: string[],
+    use_dispatch_names: string[],
+    all_slices: SliceMeta[],
+    all_reducers: ReducerMeta[],
+    state_imports: StateImportMeta[],
+    selector_imports: SelectorImportMeta[],
+    action_imports: ActionImportMeta[]
+}
+
+export type UsedSliceOut = {
+    slice_index: u64,
+    has_read: bool,
+    has_write: bool
+}
+
+export type HelperOut = {
+    is_selector: bool,
+    target_index: u64,
+    alias: string
+}
+
+export type DiagnosticOut = {
+    code: string,
+    offset: u64,
+    message: string
+}
+
+export type Output = {
+    lowered_source: string,
+    used_slices: UsedSliceOut[],
+    helpers: HelperOut[],
+    diagnostic?: DiagnosticOut
+}
+
+export type UsedSlice = {
+    slice_index: u64,
+    has_read: bool,
+    has_write: bool,
+    first_write_offset?: u64
+}
+
+export type Hook = {
+    used_idx: u64,
+    field_path: string[],
+    value_name?: string,
+    setter_name?: string,
+    stmt_idx: u64
+}
+
+export type SelectorHook = {
+    used_idx: u64,
+    value_name: string,
+    helper_alias: string,
+    annotation: string,
+    stmt_idx: u64
+}
+
+export type BoundDispatcher = {
+    local_name: string,
+    used_idx: u64,
+    reducer_idx: u64,
+    stmt_idx: u64
+}
+
+export type DispatchVar = {
+    local_name: string,
+    stmt_idx: u64
+}
+
+export type WriteCall = {
+    stmt_idx: u64,
+    is_dispatch: bool,
+    hook_idx: u64,
+    helper_alias: string,
+    arg_node?: u64
+}
+
+export type Extracted = {
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    hooks: Hook[],
+    selector_hooks: SelectorHook[],
+    bound_dispatchers: BoundDispatcher[],
+    dispatch_vars: DispatchVar[],
+    omitted_stmts: u64[],
+    diagnostic?: DiagnosticOut
+}
+
+export type ExtractCursor = Extracted & {
+    pos: u64,
+    shadows: string[]
+}
+
+export type Analyzed = Extracted & {
+    write_calls: WriteCall[],
+    write_used_idx?: u64
+}
+
+export enum WorkKind {
+    BlockStmt,
+    Expr,
+    PopShadows,
+    PushStmtShadows,
+    PushPrivateParams
+}
+
+export type WorkItem = {
+    kind: WorkKind,
+    index: u64,
+    is_default_top: bool,
+    in_lambda: bool,
+    mark: u64
+}
+
+export type WalkState = {
+    work: WorkItem[],
+    shadows: string[],
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    diagnostic?: DiagnosticOut
+}
+
+export type ControlFacts = {
+    stmt_has_write: bool[],
+    stmt_has_return: bool[],
+    stmt_all_return: bool[],
+    stmt_all_writing_return: bool[],
+    block_has_write: bool[],
+    block_has_return: bool[],
+    block_ends_return: bool[]
+}
+
+export type DfsNode = {
+    is_stmt: bool,
+    index: u64,
+    post: bool
+}
+
+export type FlowState = ControlFacts & {
+    stack: DfsNode[],
+    stmt_done: bool[],
+    block_done: bool[]
+}
+
+export enum EmitTaskKind {
+    BlockSeq,
+    BranchOrSwitch,
+    Text
+}
+
+export type EmitTask = {
+    kind: EmitTaskKind,
+    index: u64,
+    pos: u64,
+    top_level: bool,
+    draft_param?: string,
+    cur_expr?: string,
+    has_later_write: bool,
+    text: string
+}

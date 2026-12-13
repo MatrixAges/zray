@@ -1,0 +1,39 @@
+import type { HelperOut } from "./model"
+
+export type Input = {
+    helpers: HelperOut[],
+    is_selector: bool,
+    target_index: u64
+}
+
+export type Output = {
+    helpers: HelperOut[],
+    alias: string
+}
+
+export default function (in: Input): Output {
+    const existing = in.helpers.find(h =>
+        h.is_selector == in.is_selector && h.target_index == in.target_index
+    )
+
+    if (existing.isNotNull) {
+        return {
+            helpers: copy(in.helpers),
+            alias: existing.alias
+        }
+    }
+
+    const idx = in.helpers.length
+    const alias = `__zx_sh_${idx}`
+
+    const next_helpers = copy(in.helpers).push({
+        is_selector: in.is_selector,
+        target_index: in.target_index,
+        alias
+    }).value
+
+    return {
+        helpers: next_helpers,
+        alias
+    }
+}

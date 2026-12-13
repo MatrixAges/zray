@@ -1,0 +1,45 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import type { Tree } from "@/zx/frontend/parser/body/model"
+import type { WriteCall } from "./model"
+
+export type Input = {
+    blocks: Tree,
+    write_calls: WriteCall[],
+    blk_idx: u64,
+    pos: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const blk = in.blocks.blocks[in.blk_idx]
+
+    return loop({
+        idx: in.pos + 1,
+        found: false,
+        stop: false
+    }, {
+        while: cur => cur.idx < blk.count && !cur.found && !cur.stop,
+        next: cur => {
+            const next_si: u64 = in.blocks.extra_data[blk.head + cur.idx]
+
+            if (in.write_calls.some(w => w.stmt_idx == next_si)) {
+                cur.found = true
+            } else {
+                const k = in.blocks.statements[next_si].kind
+
+                const stops =
+                    k == StatementKind.Result || k == StatementKind.Branch ||
+                    k == StatementKind.Switch
+
+                if (stops) {
+                    cur.stop = true
+                }
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.found
+    })
+}

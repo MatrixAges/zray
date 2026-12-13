@@ -1,0 +1,61 @@
+import encoding from "std:encoding"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Extracted, Input as HooksInput, WalkState } from "./model"
+
+export type Input = {
+    state: WalkState,
+    hooks: HooksInput,
+    extracted: Extracted,
+    node: ExprNode
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, hooks, extracted, node } = in
+
+    const name = encoding.sliceBytes(hooks.source, node.span.start, node.span.end)
+
+    if (state.shadows.includes(name)) {
+        return state
+    }
+
+    const has_setter =
+        extracted.hooks.some(h => h.setter_name.isNotNull && h.setter_name == name)
+
+    const has_disp =
+        extracted.bound_dispatchers.some(d => d.local_name == name) ||
+        extracted.dispatch_vars.some(d => d.local_name == name)
+
+    const msg = match {
+        hooks.use_state_names.includes(name) =>
+            "useState must be called directly at the top level of the function",
+        hooks.use_selector_names.includes(name) =>
+            "useSelector must be called directly at the top level of the function",
+        hooks.use_dispatch_names.includes(name) =>
+            "useDispatch must be called directly at the top level of the function",
+        has_setter => "State setter cannot be used as a value or escaped",
+        has_disp => "State dispatcher cannot be used as a value or escaped",
+        hooks.state_imports.some(s => s.local_name == name) =>
+            "State slice cannot be used directly as a value; read or update it via useState",
+        hooks.selector_imports.some(s => s.local_name == name) =>
+            "State selector cannot be used directly as a value; read it via useSelector",
+        hooks.action_imports.some(a => a.local_name == name) =>
+            "State action cannot be used directly as a value; dispatch it via useDispatch",
+        _ => ""
+    }
+
+    if (msg.isNotEmpty) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                offset: node.span.start,
+                message: msg
+            }
+        }
+    }
+
+    return state
+}

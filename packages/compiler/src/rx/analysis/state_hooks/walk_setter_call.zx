@@ -1,0 +1,87 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { WorkKind } from "./model"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Extracted, WalkState, WorkItem } from "./model"
+
+export type Input = {
+    state: WalkState,
+    program: Program,
+    extracted: Extracted,
+    item: WorkItem,
+    node: ExprNode,
+    hook_idx: u64
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, program, extracted, item, node, hook_idx } = in
+
+    if (item.in_lambda) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "capability",
+                offset: node.span.start,
+                message: "State setters cannot be called inside a lambda"
+            }
+        }
+    }
+
+    if (node.count != 1) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                offset: node.span.start,
+                message: "State setter requires exactly one argument"
+            }
+        }
+    }
+
+    const hook = extracted.hooks[hook_idx]
+    const arg_idx: u64 = program.expressions.extra_data[node.head]
+    const arg_node = program.expressions.nodes[arg_idx]
+
+    const needs_read =
+        hook.field_path.isNotEmpty || arg_node.kind == ExprKind.Lambda ||
+        !item.is_default_top
+
+    const prev_u = state.used[hook.used_idx]
+
+    const write_off: u64? = match {
+        prev_u.first_write_offset.isNull => node.span.start,
+        _ => prev_u.first_write_offset
+    }
+
+    const next_used = copy(state.used).with(hook.used_idx, {
+        ...prev_u,
+        has_write: true,
+        has_read: prev_u.has_read || needs_read,
+        first_write_offset: write_off
+    })
+
+    const next_calls = copy(state.write_calls).push({
+        stmt_idx: item.index,
+        is_dispatch: false,
+        hook_idx,
+        helper_alias: "",
+        arg_node: arg_idx
+    }).value
+
+    return {
+        ...state,
+        used: next_used,
+        write_calls: next_calls,
+        work: copy(state.work).push({
+            kind: WorkKind.Expr,
+            index: arg_idx,
+            is_default_top: false,
+            in_lambda: item.in_lambda,
+            mark: 0
+        }).value
+    }
+}

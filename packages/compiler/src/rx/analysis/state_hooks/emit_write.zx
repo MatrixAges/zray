@@ -1,0 +1,222 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Analyzed, WriteCall } from "./model"
+
+export type Input = {
+    source: string,
+    expressions: ExprTree,
+    analyzed: Analyzed,
+    write_call: WriteCall,
+    draft_param?: string,
+    cur_expr?: string,
+    ver: u64,
+    commit_after: bool
+}
+
+export type Output = {
+    chunks: string[],
+    next_cur_expr?: string,
+    next_ver: u64
+}
+
+export default function (in: Input): Output {
+    const {
+        source,
+        expressions,
+        analyzed,
+        write_call,
+        draft_param,
+        cur_expr,
+        ver,
+        commit_after
+    } = in
+
+    const empty_chunks: string[] = []
+    const no_str: string? = null
+
+    if (write_call.is_dispatch) {
+        return emitDispatch({
+            source,
+            expressions,
+            analyzed,
+            write_call,
+            draft_param,
+            cur_expr,
+            ver,
+            commit_after,
+            empty_chunks,
+            no_str
+        })
+    }
+
+    const hook = analyzed.hooks[write_call.hook_idx]
+    const arg_node = expressions.nodes[write_call.arg_node.orZero]
+    const arg_src = encoding.sliceBytes(source, arg_node.span.start, arg_node.span.end)
+    const is_lambda = arg_node.kind == ExprKind.Lambda
+    const path = dottedField(hook.field_path)
+
+    if (draft_param.isNotNull) {
+        const line = match {
+            is_lambda =>
+                `    ${draft_param}${path} = __zx_draft(${draft_param}${path}, ${arg_src})\n`,
+            _ => `    ${draft_param}${path} = (${arg_src})\n`
+        }
+
+        return {
+            chunks: empty_chunks.push(line).value,
+            next_cur_expr: cur_expr,
+            next_ver: ver
+        }
+    }
+
+    const v = ver
+    const write_u = analyzed.write_used_idx.orZero
+    const cur_name = `__cur_${v}`
+
+    if (hook.field_path.isEmpty) {
+        const base = cur_expr.orEmpty
+
+        const head_line = match {
+            is_lambda => `    const ${cur_name} = __zx_draft(${base}, ${arg_src})\n`,
+            _ => `    const ${cur_name} = (${arg_src})\n`
+        }
+
+        const with_head = empty_chunks.push(head_line).value
+
+        const final_chunks = match {
+            commit_after =>
+                with_head.push(
+                    `    $__state_${write_u}.value = copy(${cur_name})\n`
+                ).value,
+            _ => with_head
+        }
+
+        return {
+            chunks: final_chunks,
+            next_cur_expr: cur_name,
+            next_ver: v + 1
+        }
+    }
+
+    const base = cur_expr.orEmpty
+    const lv = v + 1
+
+    const inner_line = match {
+        is_lambda =>
+            `    const ${cur_name} = __zx_draft(${base}, __ld_${lv} => { __ld_${lv}${path} = __zx_draft(__ld_${lv}${path}, ${arg_src}) })\n`,
+        _ =>
+            `    const ${cur_name} = __zx_draft(${base}, __ld_${lv} => { __ld_${lv}${path} = (${arg_src}) })\n`
+    }
+
+    const with_inner = empty_chunks.push(inner_line).value
+
+    const final_chunks = match {
+        commit_after =>
+            with_inner.push(`    $__state_${write_u}.value = copy(${cur_name})\n`).value,
+        _ => with_inner
+    }
+
+    return {
+        chunks: final_chunks,
+        next_cur_expr: cur_name,
+        next_ver: v + 2
+    }
+}
+
+function emitDispatch(req: {
+    source: string,
+    expressions: ExprTree,
+    analyzed: Analyzed,
+    write_call: WriteCall,
+    draft_param?: string,
+    cur_expr?: string,
+    ver: u64,
+    commit_after: bool,
+    empty_chunks: string[],
+    no_str: string?
+}): Output {
+    const {
+        source,
+        expressions,
+        analyzed,
+        write_call,
+        draft_param,
+        cur_expr,
+        ver,
+        commit_after
+    } = req
+
+    const alias = write_call.helper_alias
+    const arg_opt = write_call.arg_node
+
+    if (draft_param.isNotNull) {
+        const line = match {
+            arg_opt.isNotNull =>
+                `    ${draft_param} = ${alias}([${draft_param}, (${argSrc(source, expressions, arg_opt)})])\n`,
+            _ => `    ${draft_param} = ${alias}([${draft_param}])\n`
+        }
+
+        return {
+            chunks: copy(req.empty_chunks).push(line).value,
+            next_cur_expr: cur_expr,
+            next_ver: ver
+        }
+    }
+
+    const v = ver
+    const write_u = analyzed.write_used_idx.orZero
+    const base = cur_expr.orEmpty
+    const cur_name = `__cur_${v}`
+
+    const call_line = match {
+        arg_opt.isNotNull =>
+            `    const ${cur_name} = ${alias}([${base}, (${argSrc(source, expressions, arg_opt)})])\n`,
+        _ => `    const ${cur_name} = ${alias}([${base}])\n`
+    }
+
+    const with_call = copy(req.empty_chunks).push(call_line).value
+
+    const final_chunks = match {
+        commit_after =>
+            with_call.push(`    $__state_${write_u}.value = copy(${cur_name})\n`).value,
+        _ => with_call
+    }
+
+    return {
+        chunks: final_chunks,
+        next_cur_expr: cur_name,
+        next_ver: v + 1
+    }
+}
+
+function argSrc(source: string, expressions: ExprTree, arg_idx: u64): string {
+    const an = expressions.nodes[arg_idx]
+
+    return encoding.sliceBytes(source, an.span.start, an.span.end)
+}
+
+function dottedField(path: string[]): string {
+    if (path.isEmpty) {
+        return ""
+    }
+
+    const empty_parts: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        arr: empty_parts
+    }, {
+        while: cur => cur.pos < path.length,
+        next: cur => {
+            cur.arr = cur.arr.push(`.${path[cur.pos]}`).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    return strings.concatAll(parts)
+}

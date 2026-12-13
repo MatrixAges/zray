@@ -1,0 +1,193 @@
+import encoding from "std:encoding"
+
+import { PatternKind } from "@/zx/frontend/parser/body/model"
+
+import type { Statement, Tree } from "@/zx/frontend/parser/body/model"
+import type { DiagnosticOut } from "./model"
+
+export type Input = {
+    source: string,
+    blocks: Tree,
+    stmt: Statement
+}
+
+export type Output = {
+    value_name?: string,
+    setter_name?: string,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { source, blocks, stmt } = in
+
+    const no_diag: DiagnosticOut? = null
+    const no_str: string? = null
+
+    if (stmt.second.isNotZero) {
+        const pat = blocks.names[stmt.second - 1]
+
+        if (pat.kind != PatternKind.Sequence) {
+            return {
+                value_name: no_str,
+                setter_name: no_str,
+                diagnostic: {
+                    code: "contract",
+                    offset: stmt.span.start,
+                    message:
+                        "useState result must be destructured as const [value, setValue] = useState(slice)"
+                }
+            }
+        }
+
+        if (pat.count.isZero || pat.count > 2) {
+            return {
+                value_name: no_str,
+                setter_name: no_str,
+                diagnostic: {
+                    code: "contract",
+                    offset: stmt.span.start,
+                    message:
+                        "useState destructuring accepts 1 or 2 bindings: [value] or [value, setValue]"
+                }
+            }
+        }
+
+        return collectSeqBindings({
+            source,
+            blocks,
+            head: pat.head,
+            count: pat.count
+        })
+    }
+
+    if (stmt.count.isZero || stmt.count > 2) {
+        return {
+            value_name: no_str,
+            setter_name: no_str,
+            diagnostic: {
+                code: "contract",
+                offset: stmt.span.start,
+                message:
+                    "useState destructuring accepts 1 or 2 bindings: [value] or [value, setValue]"
+            }
+        }
+    }
+
+    const res = loop({
+        pos: 0,
+        first_name: no_str,
+        second_name: no_str
+    }, {
+        while: cur => cur.pos < stmt.count,
+        next: cur => {
+            const child = blocks.names[blocks.extra_data[stmt.head + cur.pos]]
+            const txt = encoding.sliceBytes(source, child.span.start, child.span.end)
+            const bound: string? = txt == "_" ? no_str : txt
+
+            if (cur.pos.isZero) {
+                cur.first_name = bound
+            } else {
+                cur.second_name = bound
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    const dup_bindings =
+        res.first_name.isNotNull && res.second_name.isNotNull &&
+        res.first_name == res.second_name
+
+    if (dup_bindings) {
+        return {
+            value_name: no_str,
+            setter_name: no_str,
+            diagnostic: {
+                code: "name",
+                offset: stmt.span.start,
+                message: "duplicate binding in useState destructuring"
+            }
+        }
+    }
+
+    return {
+        value_name: res.first_name,
+        setter_name: res.second_name,
+        diagnostic: no_diag
+    }
+}
+
+function collectSeqBindings(req: {
+    source: string,
+    blocks: Tree,
+    head: u64,
+    count: u64
+}): Output {
+    const no_diag: DiagnosticOut? = null
+    const no_str: string? = null
+
+    const res = loop({
+        pos: 0,
+        first_name: no_str,
+        second_name: no_str,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < req.count && cur.diagnostic.isNull,
+        next: cur => {
+            const child = req.blocks.names[req.blocks.extra_data[req.head + cur.pos]]
+
+            if (child.kind == PatternKind.Hole) {
+                cur.pos += 1
+            } else if (child.kind == PatternKind.Name) {
+                const txt =
+                    encoding.sliceBytes(req.source, child.span.start, child.span.end)
+                const bound: string? = txt == "_" ? no_str : txt
+
+                if (cur.pos.isZero) {
+                    cur.first_name = bound
+                } else {
+                    cur.second_name = bound
+                }
+
+                cur.pos += 1
+            } else {
+                cur.diagnostic = {
+                    code: "contract",
+                    offset: child.span.start,
+                    message:
+                        "useState destructuring bindings must be simple identifiers or _"
+                }
+            }
+        }
+    })
+
+    if (res.diagnostic.isNotNull) {
+        return {
+            value_name: no_str,
+            setter_name: no_str,
+            diagnostic: res.diagnostic
+        }
+    }
+
+    const dup_bindings =
+        res.first_name.isNotNull && res.second_name.isNotNull &&
+        res.first_name == res.second_name
+
+    if (dup_bindings) {
+        return {
+            value_name: no_str,
+            setter_name: no_str,
+            diagnostic: {
+                code: "name",
+                offset: req.blocks.names[req.blocks.extra_data[req.head]].span.start,
+                message: "duplicate binding in useState destructuring"
+            }
+        }
+    }
+
+    return {
+        value_name: res.first_name,
+        setter_name: res.second_name,
+        diagnostic: no_diag
+    }
+}

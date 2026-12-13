@@ -1,0 +1,226 @@
+import encoding from "std:encoding"
+
+import ensureUsedSlice from "./ensure_used_slice"
+import registerHelper from "./register_helper"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type {
+    ActionImportMeta,
+    DiagnosticOut,
+    HelperOut,
+    Input as HooksInput,
+    UsedSlice,
+    WriteCall
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    expressions: ExprTree,
+    shadows: string[],
+    stmt_idx: u64,
+    outer_span_start: u64,
+    act_call: ExprNode,
+    act_callee: ExprNode,
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    calls: WriteCall[]
+}
+
+export type Output = {
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    arg_to_walk?: u64,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { hooks, expressions, act_call, act_callee } = in
+
+    const act_name =
+        encoding.sliceBytes(hooks.source, act_callee.span.start, act_callee.span.end)
+
+    const act_imp: ActionImportMeta? = match {
+        in.shadows.includes(act_name) => null,
+        _ => hooks.action_imports.find(imp => imp.local_name == act_name)
+    }
+
+    if (act_imp.isNull) {
+        return fail(
+            in,
+            act_call.span.start,
+            "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call"
+        )
+    }
+
+    const expected_args: u64 = act_imp.has_payload ? 1 : 0
+
+    if (act_call.count != expected_args) {
+        return fail(
+            in,
+            act_call.span.start,
+            "State action payload argument count mismatch"
+        )
+    }
+
+    const no_arg: u64? = null
+
+    const payload_opt: u64? = match {
+        act_call.count == 1 => expressions.extra_data[act_call.head],
+        _ => no_arg
+    }
+
+    const target = resolveExtraTarget(hooks, act_imp.action_type)
+
+    if (target.count.isZero) {
+        return fail(
+            in,
+            act_call.span.start,
+            "no slice extraReducer handles this action"
+        )
+    }
+
+    if (target.count >= 2) {
+        return fail(
+            in,
+            act_call.span.start,
+            "multi-slice atomic writes will be supported in S1"
+        )
+    }
+
+    const red = hooks.all_reducers[target.reducer_idx]
+
+    if (red.has_payload) {
+        if (!act_imp.has_payload) {
+            return fail(
+                in,
+                act_call.span.start,
+                "action payload mismatch with extraReducer"
+            )
+        }
+
+        const bad_type =
+            red.payload_type.isNotNull && act_imp.payload_type.isNotNull &&
+            red.payload_type != act_imp.payload_type
+
+        if (bad_type) {
+            return fail(
+                in,
+                act_call.span.start,
+                "action payload type does not match extraReducer payload type"
+            )
+        }
+    }
+
+    const ensured = ensureUsedSlice({
+        used: in.used,
+        all_slices: hooks.all_slices,
+        slice_index: target.slice_index,
+        has_read: true
+    })
+
+    const prev_u = ensured.used[ensured.used_idx]
+
+    const write_off: u64? = match {
+        prev_u.first_write_offset.isNull => in.outer_span_start,
+        _ => prev_u.first_write_offset
+    }
+
+    const next_used = copy(ensured.used).with(ensured.used_idx, {
+        ...prev_u,
+        has_write: true,
+        first_write_offset: write_off
+    })
+
+    const reg = registerHelper({
+        helpers: in.helpers,
+        is_selector: false,
+        target_index: target.reducer_idx
+    })
+
+    const pass_arg = red.has_payload ? payload_opt : no_arg
+
+    const next_calls = copy(in.calls).push({
+        stmt_idx: in.stmt_idx,
+        is_dispatch: true,
+        hook_idx: 0,
+        helper_alias: reg.alias,
+        arg_node: pass_arg
+    }).value
+
+    return {
+        used: next_used,
+        helpers: reg.helpers,
+        write_calls: next_calls,
+        arg_to_walk: payload_opt,
+        diagnostic: null
+    }
+}
+
+function resolveExtraTarget(hooks: HooksInput, action_type: string): {
+    count: u64,
+    slice_index: u64,
+    reducer_idx: u64
+} {
+    return loop({
+        sl_pos: 0,
+        count: 0,
+        slice_index: 0,
+        reducer_idx: 0
+    }, {
+        while: st => st.sl_pos < hooks.all_slices.length,
+        next: st => {
+            const slice = hooks.all_slices[st.sl_pos]
+
+            const inner = loop({
+                r_pos: 0,
+                count: st.count,
+                slice_index: st.slice_index,
+                reducer_idx: st.reducer_idx
+            }, {
+                while: r => r.r_pos < slice.reducer_count,
+                next: r => {
+                    const idx = slice.first_reducer + r.r_pos
+                    const red = hooks.all_reducers[idx]
+
+                    if (red.is_extra && red.name == action_type) {
+                        r.count += 1
+
+                        if (r.count == 1) {
+                            r.slice_index = st.sl_pos
+                            r.reducer_idx = idx
+                        }
+                    }
+
+                    r.r_pos += 1
+                }
+            })
+
+            st.count = inner.count
+            st.slice_index = inner.slice_index
+            st.reducer_idx = inner.reducer_idx
+            st.sl_pos += 1
+        },
+        return: st => ({
+            count: st.count,
+            slice_index: st.slice_index,
+            reducer_idx: st.reducer_idx
+        })
+    })
+}
+
+function fail(input: Input, offset: u64, message: string): Output {
+    const no_arg: u64? = null
+
+    return {
+        used: copy(input.used),
+        helpers: copy(input.helpers),
+        write_calls: copy(input.calls),
+        arg_to_walk: no_arg,
+        diagnostic: {
+            code: "contract",
+            offset,
+            message
+        }
+    }
+}

@@ -1,0 +1,171 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import { WorkKind } from "./model"
+import walkBranch from "./walk_branch"
+import walkEvaluate from "./walk_evaluate"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
+
+export type Input = {
+    state: WalkState,
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted,
+    item: WorkItem
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, hooks, program, extracted, item } = in
+
+    const stmt = program.blocks.statements[item.index]
+
+    if (item.is_default_top) {
+        const hook = extracted.hooks.find(h => h.stmt_idx == item.index)
+
+        if (hook.isNotNull) {
+            const next_sh = match {
+                hook.value_name.isNotNull =>
+                    copy(state.shadows).push(hook.value_name).value,
+                _ => state.shadows
+            }
+
+            return {
+                ...state,
+                shadows: next_sh
+            }
+        }
+
+        const sel_hook = extracted.selector_hooks.find(sh => sh.stmt_idx == item.index)
+
+        if (sel_hook.isNotNull) {
+            return {
+                ...state,
+                shadows: copy(state.shadows).push(sel_hook.value_name).value
+            }
+        }
+
+        if (extracted.omitted_stmts.includes(item.index)) {
+            return state
+        }
+    }
+
+    if (stmt.kind == StatementKind.Constant) {
+        return {
+            ...state,
+            work: pushExpr({
+                work: pushShadow(state.work, item.index),
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: stmt.first < program.expressions.nodes.length
+            })
+        }
+    }
+
+    if (stmt.kind == StatementKind.Destructure) {
+        return {
+            ...state,
+            work: pushExpr({
+                work: pushShadow(state.work, item.index),
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: true
+            })
+        }
+    }
+
+    const is_return_or_yield =
+        stmt.kind == StatementKind.Result || stmt.kind == StatementKind.Yield ||
+        stmt.kind == StatementKind.YieldAll
+
+    if (is_return_or_yield) {
+        return {
+            ...state,
+            work: pushExpr({
+                work: state.work,
+                index: stmt.first.isPositive ? stmt.first - 1 : 0,
+                in_lambda: item.in_lambda,
+                valid: stmt.first.isNotZero
+            })
+        }
+    }
+
+    if (stmt.kind == StatementKind.StoreSet) {
+        return {
+            ...state,
+            work: pushExpr({
+                work: state.work,
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: true
+            })
+        }
+    }
+
+    if (stmt.kind == StatementKind.StateUpdate) {
+        const w1 = pushExpr({
+            work: state.work,
+            index: stmt.second,
+            in_lambda: item.in_lambda,
+            valid: true
+        })
+
+        return {
+            ...state,
+            work: pushExpr({
+                work: w1,
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: true
+            })
+        }
+    }
+
+    if (stmt.kind == StatementKind.Evaluate) {
+        return walkEvaluate({
+            state,
+            hooks,
+            program,
+            extracted,
+            item
+        })
+    }
+
+    return walkBranch({
+        state,
+        program,
+        stmt,
+        in_lambda: item.in_lambda
+    })
+}
+
+function pushShadow(work: WorkItem[], index: u64): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.PushStmtShadows,
+        index,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }).value
+}
+
+function pushExpr(req: {
+    work: WorkItem[],
+    index: u64,
+    in_lambda: bool,
+    valid: bool
+}): WorkItem[] {
+    if (!req.valid) {
+        return req.work
+    }
+
+    return copy(req.work).push({
+        kind: WorkKind.Expr,
+        index: req.index,
+        is_default_top: false,
+        in_lambda: req.in_lambda,
+        mark: 0
+    }).value
+}

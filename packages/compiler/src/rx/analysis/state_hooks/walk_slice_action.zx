@@ -1,0 +1,186 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import ensureUsedSlice from "./ensure_used_slice"
+import registerHelper from "./register_helper"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type {
+    DiagnosticOut,
+    HelperOut,
+    Input as HooksInput,
+    SliceMeta,
+    StateImportMeta,
+    UsedSlice,
+    WriteCall
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    expressions: ExprTree,
+    shadows: string[],
+    stmt_idx: u64,
+    outer_span_start: u64,
+    act_call: ExprNode,
+    act_callee: ExprNode,
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    calls: WriteCall[]
+}
+
+export type Output = {
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    arg_to_walk?: u64,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { hooks, expressions, act_call, act_callee } = in
+
+    const mid = expressions.nodes[act_callee.first]
+
+    if (
+        mid.kind != ExprKind.Field ||
+            encoding.sliceBytes(hooks.source, mid.name.start, mid.name.end) !=
+            "actions"
+    ) {
+        return fail(
+            in,
+            act_call.span.start,
+            "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call"
+        )
+    }
+
+    const base = expressions.nodes[mid.first]
+
+    if (base.kind != ExprKind.Identifier) {
+        return fail(
+            in,
+            act_call.span.start,
+            "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call"
+        )
+    }
+
+    const slice_name = encoding.sliceBytes(hooks.source, base.span.start, base.span.end)
+
+    const slice_imp: StateImportMeta? = match {
+        in.shadows.includes(slice_name) => null,
+        _ => hooks.state_imports.find(imp => imp.local_name == slice_name)
+    }
+
+    if (slice_imp.isNull) {
+        return fail(in, base.span.start, "unknown state slice in dispatch call")
+    }
+
+    const slice = hooks.all_slices[slice_imp.slice_index]
+
+    const red_name =
+        encoding.sliceBytes(hooks.source, act_callee.name.start, act_callee.name.end)
+
+    const red_idx = findReducer(hooks, slice, red_name)
+
+    if (red_idx.isNull) {
+        return fail(in, act_callee.name.start, "unknown reducer on state slice")
+    }
+
+    const has_payload = hooks.all_reducers[red_idx].has_payload
+    const expected_args: u64 = has_payload ? 1 : 0
+
+    if (act_call.count != expected_args) {
+        return fail(
+            in,
+            act_call.span.start,
+            "State reducer payload argument count mismatch"
+        )
+    }
+
+    const no_arg: u64? = null
+
+    const arg_opt: u64? = match {
+        act_call.count == 1 => expressions.extra_data[act_call.head],
+        _ => no_arg
+    }
+
+    const ensured = ensureUsedSlice({
+        used: in.used,
+        all_slices: hooks.all_slices,
+        slice_index: slice_imp.slice_index,
+        has_read: true
+    })
+
+    const prev_u = ensured.used[ensured.used_idx]
+
+    const write_off: u64? = match {
+        prev_u.first_write_offset.isNull => in.outer_span_start,
+        _ => prev_u.first_write_offset
+    }
+
+    const next_used = copy(ensured.used).with(ensured.used_idx, {
+        ...prev_u,
+        has_write: true,
+        first_write_offset: write_off
+    })
+
+    const reg = registerHelper({
+        helpers: in.helpers,
+        is_selector: false,
+        target_index: red_idx
+    })
+
+    const next_calls = copy(in.calls).push({
+        stmt_idx: in.stmt_idx,
+        is_dispatch: true,
+        hook_idx: 0,
+        helper_alias: reg.alias,
+        arg_node: arg_opt
+    }).value
+
+    return {
+        used: next_used,
+        helpers: reg.helpers,
+        write_calls: next_calls,
+        arg_to_walk: arg_opt,
+        diagnostic: null
+    }
+}
+
+function findReducer(hooks: HooksInput, slice: SliceMeta, name: string): u64? {
+    const empty_idx: u64? = null
+
+    return loop({
+        pos: 0,
+        found: empty_idx
+    }, {
+        while: cur => cur.pos < slice.reducer_count && cur.found.isNull,
+        next: cur => {
+            const idx = slice.first_reducer + cur.pos
+            const r = hooks.all_reducers[idx]
+
+            if (!r.is_extra && r.name == name) {
+                cur.found = idx
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}
+
+function fail(input: Input, offset: u64, message: string): Output {
+    const no_arg: u64? = null
+
+    return {
+        used: copy(input.used),
+        helpers: copy(input.helpers),
+        write_calls: copy(input.calls),
+        arg_to_walk: no_arg,
+        diagnostic: {
+            code: "contract",
+            offset,
+            message
+        }
+    }
+}

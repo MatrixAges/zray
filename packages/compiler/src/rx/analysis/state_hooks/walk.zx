@@ -1,0 +1,164 @@
+import { WorkKind } from "./model"
+import walkBlockStmt from "./walk_block_stmt"
+import walkExprNode from "./walk_expr_node"
+import walkInit from "./walk_init"
+import walkShadows from "./walk_shadows"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    DiagnosticOut,
+    Extracted,
+    Input as HooksInput,
+    UsedSlice,
+    WalkState,
+    WriteCall
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted
+}
+
+export type Output = Analyzed
+
+export default function (in: Input): Output {
+    const { hooks, program, extracted } = in
+
+    const empty_sh: string[] = []
+    const empty_calls: WriteCall[] = []
+    const no_diag: DiagnosticOut? = null
+
+    const initial: WalkState = {
+        work: walkInit(program),
+        shadows: empty_sh,
+        used: copy(extracted.used),
+        helpers: copy(extracted.helpers),
+        write_calls: empty_calls,
+        diagnostic: no_diag
+    }
+
+    const done = loop(initial, {
+        while: st => st.work.isNotEmpty && st.diagnostic.isNull,
+        next: st => {
+            const [rest, item] = st.work.pop()
+
+            st.work = rest
+
+            if (item.isNotNull) {
+                if (item.kind == WorkKind.PopShadows) {
+                    st.shadows = copy(st.shadows.slice(0, item.mark))
+                } else if (item.kind == WorkKind.PushPrivateParams) {
+                    st.shadows = walkShadows({
+                        shadows: st.shadows,
+                        source: hooks.source,
+                        program,
+                        index: item.index,
+                        is_private: true
+                    })
+                } else if (item.kind == WorkKind.PushStmtShadows) {
+                    st.shadows = walkShadows({
+                        shadows: st.shadows,
+                        source: hooks.source,
+                        program,
+                        index: item.index,
+                        is_private: false
+                    })
+                } else if (item.kind == WorkKind.Expr) {
+                    st = walkExprNode({
+                        state: st,
+                        hooks,
+                        program,
+                        extracted,
+                        item
+                    })
+                } else {
+                    st = walkBlockStmt({
+                        state: st,
+                        hooks,
+                        program,
+                        extracted,
+                        item
+                    })
+                }
+            }
+        }
+    })
+
+    if (done.diagnostic.isNotNull) {
+        return {
+            ...extracted,
+            used: done.used,
+            helpers: done.helpers,
+            write_calls: done.write_calls,
+            write_used_idx: null,
+            diagnostic: done.diagnostic
+        }
+    }
+
+    const writes = countWrites(done.used)
+
+    if (writes.count >= 2) {
+        return {
+            ...extracted,
+            used: done.used,
+            helpers: done.helpers,
+            write_calls: done.write_calls,
+            write_used_idx: writes.first_idx,
+            diagnostic: {
+                code: "contract",
+                offset: writes.second_offset,
+                message: "multi-slice atomic writes will be supported in S1"
+            }
+        }
+    }
+
+    return {
+        ...extracted,
+        used: done.used,
+        helpers: done.helpers,
+        write_calls: done.write_calls,
+        write_used_idx: writes.first_idx,
+        diagnostic: null
+    }
+}
+
+function countWrites(used: UsedSlice[]): {
+    count: u64,
+    first_idx?: u64,
+    second_offset: u64
+} {
+    const no_idx: u64? = null
+
+    return loop({
+        pos: 0,
+        count: 0,
+        first_idx: no_idx,
+        second_offset: 0,
+        has_second: false
+    }, {
+        while: cur => cur.pos < used.length,
+        next: cur => {
+            const u = used[cur.pos]
+
+            if (u.has_write) {
+                cur.count += 1
+
+                if (cur.first_idx.isNull) {
+                    cur.first_idx = cur.pos
+                } else if (!cur.has_second) {
+                    cur.second_offset = u.first_write_offset.orZero
+                    cur.has_second = true
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            count: cur.count,
+            first_idx: cur.first_idx,
+            second_offset: cur.second_offset
+        })
+    })
+}

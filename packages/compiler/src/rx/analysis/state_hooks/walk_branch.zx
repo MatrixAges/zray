@@ -1,0 +1,92 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WalkState, WorkItem } from "./model"
+
+export type Input = {
+    state: WalkState,
+    program: Program,
+    stmt: Statement,
+    in_lambda: bool
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, program, stmt, in_lambda } = in
+
+    if (stmt.kind == StatementKind.Branch) {
+        const w1 = match {
+            stmt.third.isNotZero => pushBlock({
+                work: state.work,
+                blocks: program.blocks,
+                blk_idx: stmt.third - 1,
+                is_default_top: false,
+                in_lambda,
+                mark: state.shadows.length
+            }),
+            _ => state.work
+        }
+
+        const w2 = pushBlock({
+            work: w1,
+            blocks: program.blocks,
+            blk_idx: stmt.second,
+            is_default_top: false,
+            in_lambda,
+            mark: state.shadows.length
+        })
+
+        return {
+            ...state,
+            work: pushExpr(w2, stmt.first, in_lambda)
+        }
+    }
+
+    const next_work = loop({
+        rem: stmt.count,
+        work: copy(state.work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const case_idx: u64 = program.blocks.extra_data[stmt.head + pos]
+            const c = program.blocks.cases[case_idx]
+
+            cur.work = pushBlock({
+                work: cur.work,
+                blocks: program.blocks,
+                blk_idx: c.body,
+                is_default_top: false,
+                in_lambda,
+                mark: state.shadows.length
+            })
+
+            if (c.value.isNotZero) {
+                cur.work = pushExpr(cur.work, c.value - 1, in_lambda)
+            }
+
+            cur.rem = pos
+        },
+        return: cur => cur.work
+    })
+
+    return {
+        ...state,
+        work: pushExpr(next_work, stmt.first, in_lambda)
+    }
+}
+
+function pushExpr(work: WorkItem[], index: u64, in_lambda: bool): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index,
+        is_default_top: false,
+        in_lambda,
+        mark: 0
+    }).value
+}

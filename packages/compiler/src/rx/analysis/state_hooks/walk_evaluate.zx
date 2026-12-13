@@ -1,0 +1,229 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { WorkKind } from "./model"
+import registerHelper from "./register_helper"
+import walkGenericDispatch from "./walk_generic_dispatch"
+import walkSetterCall from "./walk_setter_call"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
+
+export type Input = {
+    state: WalkState,
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted,
+    item: WorkItem
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, hooks, program, extracted, item } = in
+
+    const stmt = program.blocks.statements[item.index]
+    const expr_idx = stmt.first
+    const node = program.expressions.nodes[expr_idx]
+
+    if (node.kind == ExprKind.Call) {
+        const callee = program.expressions.nodes[node.first]
+
+        if (callee.kind == ExprKind.Identifier) {
+            const cname =
+                encoding.sliceBytes(hooks.source, callee.span.start, callee.span.end)
+
+            if (!state.shadows.includes(cname)) {
+                return handleIdentCall({
+                    state,
+                    hooks,
+                    program,
+                    extracted,
+                    item,
+                    node,
+                    cname
+                })
+            }
+        }
+    }
+
+    return {
+        ...state,
+        work: pushExpr(state.work, expr_idx, item.in_lambda)
+    }
+}
+
+function handleIdentCall(req: {
+    state: WalkState,
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted,
+    item: WorkItem,
+    node: ExprNode,
+    cname: string
+}): WalkState {
+    const { state, hooks, program, extracted, item, node, cname } = req
+
+    const err_msg = match {
+        hooks.use_state_names.includes(cname) =>
+            "useState result must be destructured as const [value, setValue] = useState(slice)",
+        hooks.use_selector_names.includes(cname) =>
+            "useSelector result must be bound to a const identifier",
+        hooks.use_dispatch_names.includes(cname) =>
+            "useDispatch result must be bound to a const or destructured",
+        _ => ""
+    }
+
+    if (err_msg.isNotEmpty) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                offset: node.span.start,
+                message: err_msg
+            }
+        }
+    }
+
+    const bd = extracted.bound_dispatchers.find(d => d.local_name == cname)
+
+    if (bd.isNotNull) {
+        if (item.in_lambda) {
+            return {
+                ...state,
+                diagnostic: {
+                    code: "capability",
+                    offset: node.span.start,
+                    message: "State dispatchers cannot be called inside a lambda"
+                }
+            }
+        }
+
+        const has_payload = hooks.all_reducers[bd.reducer_idx].has_payload
+        const expected_args: u64 = has_payload ? 1 : 0
+
+        if (node.count != expected_args) {
+            return {
+                ...state,
+                diagnostic: {
+                    code: "contract",
+                    offset: node.span.start,
+                    message: "State reducer payload argument count mismatch"
+                }
+            }
+        }
+
+        const no_arg: u64? = null
+
+        const arg_opt: u64? = match {
+            node.count == 1 => program.expressions.extra_data[node.head],
+            _ => no_arg
+        }
+
+        const prev_u = state.used[bd.used_idx]
+
+        const write_off: u64? = match {
+            prev_u.first_write_offset.isNull => node.span.start,
+            _ => prev_u.first_write_offset
+        }
+
+        const next_used = copy(state.used).with(bd.used_idx, {
+            ...prev_u,
+            has_read: true,
+            has_write: true,
+            first_write_offset: write_off
+        })
+
+        const reg = registerHelper({
+            helpers: state.helpers,
+            is_selector: false,
+            target_index: bd.reducer_idx
+        })
+
+        const next_calls = copy(state.write_calls).push({
+            stmt_idx: item.index,
+            is_dispatch: true,
+            hook_idx: 0,
+            helper_alias: reg.alias,
+            arg_node: arg_opt
+        }).value
+
+        const next_work = match {
+            arg_opt.isNotNull => pushExpr(state.work, arg_opt, item.in_lambda),
+            _ => state.work
+        }
+
+        return {
+            ...state,
+            used: next_used,
+            helpers: reg.helpers,
+            write_calls: next_calls,
+            work: next_work
+        }
+    }
+
+    if (extracted.dispatch_vars.some(d => d.local_name == cname)) {
+        const res = walkGenericDispatch({
+            hooks,
+            expressions: program.expressions,
+            shadows: state.shadows,
+            stmt_idx: item.index,
+            node,
+            in_lambda: item.in_lambda,
+            used: state.used,
+            helpers: state.helpers,
+            write_calls: state.write_calls
+        })
+
+        const next_work = match {
+            res.arg_to_walk.isNotNull =>
+                pushExpr(state.work, res.arg_to_walk, item.in_lambda),
+            _ => state.work
+        }
+
+        return {
+            ...state,
+            used: res.used,
+            helpers: res.helpers,
+            write_calls: res.write_calls,
+            work: next_work,
+            diagnostic: res.diagnostic
+        }
+    }
+
+    const hook_idx =
+        extracted.hooks.findIndex(h => h.setter_name.isNotNull && h.setter_name == cname)
+
+    if (hook_idx.isNotNull) {
+        return walkSetterCall({
+            state,
+            program,
+            extracted,
+            item,
+            node,
+            hook_idx
+        })
+    }
+
+    return {
+        ...state,
+        work:
+            pushExpr(
+                state.work,
+                program.blocks.statements[item.index].first,
+                item.in_lambda
+            )
+    }
+}
+
+function pushExpr(work: WorkItem[], expr_idx: u64, in_lambda: bool): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: expr_idx,
+        is_default_top: false,
+        in_lambda,
+        mark: 0
+    }).value
+}

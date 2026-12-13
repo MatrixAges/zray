@@ -1,0 +1,166 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import emitBranch from "./emit_branch"
+import emitPrefix from "./emit_prefix"
+import emitStep from "./emit_step"
+import { EmitTaskKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    ControlFacts,
+    DiagnosticOut,
+    EmitTask,
+    Input as HooksInput,
+    UsedSliceOut
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export type Output = {
+    lowered_source: string,
+    used_slices: UsedSliceOut[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, facts } = in
+
+    const no_diag: DiagnosticOut? = null
+
+    const prefix_chunks = emitPrefix({
+        hooks,
+        program,
+        analyzed
+    })
+
+    if (program.body.isNull) {
+        return {
+            lowered_source: strings.concatAll(prefix_chunks),
+            used_slices: projectUsed(analyzed),
+            diagnostic: no_diag
+        }
+    }
+
+    const no_str: string? = null
+
+    const init_cur = match {
+        analyzed.write_used_idx.isNotNull &&
+            analyzed.used[analyzed.write_used_idx].has_read =>
+            `__snap_${analyzed.write_used_idx}`,
+        _ => no_str
+    }
+
+    const start_stack: EmitTask[] = [{
+        kind: EmitTaskKind.BlockSeq,
+        index: program.body,
+        pos: 0,
+        top_level: true,
+        draft_param: null,
+        cur_expr: init_cur,
+        has_later_write: false,
+        text: ""
+    }]
+
+    const done = loop({
+        chunks: prefix_chunks,
+        ver: 0,
+        stack: start_stack,
+        diagnostic: no_diag
+    }, {
+        while: st => st.stack.isNotEmpty && st.diagnostic.isNull,
+        next: st => {
+            const [rest, task] = st.stack.pop()
+
+            st.stack = rest
+
+            if (task.isNotNull) {
+                if (task.kind == EmitTaskKind.Text) {
+                    st.chunks = st.chunks.push(task.text).value
+                } else if (task.kind == EmitTaskKind.BranchOrSwitch) {
+                    st.stack = emitBranch({
+                        source: hooks.source,
+                        program,
+                        task,
+                        stack: st.stack
+                    })
+                } else {
+                    st = emitStep({
+                        st,
+                        hooks,
+                        program,
+                        analyzed,
+                        facts,
+                        task
+                    })
+                }
+            }
+        }
+    })
+
+    if (done.diagnostic.isNotNull) {
+        return {
+            lowered_source: "",
+            used_slices: [],
+            diagnostic: done.diagnostic
+        }
+    }
+
+    const blk = program.blocks.blocks[program.body]
+    const body_end = blk.span.end
+
+    const has_brace =
+        body_end.isPositive &&
+        encoding.sliceBytes(hooks.source, body_end - 1, body_end) == "}"
+
+    const with_close = match {
+        has_brace => done.chunks.push("}\n").value,
+        _ => done.chunks
+    }
+
+    const final_chunks = match {
+        body_end < hooks.source.length =>
+            with_close.push(
+                encoding.sliceBytes(
+                    hooks.source,
+                    body_end,
+                    hooks.source.length
+                )
+            ).value,
+        _ => with_close
+    }
+
+    return {
+        lowered_source: strings.concatAll(final_chunks),
+        used_slices: projectUsed(analyzed),
+        diagnostic: no_diag
+    }
+}
+
+function projectUsed(analyzed: Analyzed): UsedSliceOut[] {
+    const empty: UsedSliceOut[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < analyzed.used.length,
+        next: cur => {
+            const u = analyzed.used[cur.pos]
+
+            cur.out = cur.out.push({
+                slice_index: u.slice_index,
+                has_read: u.has_read,
+                has_write: u.has_write
+            }).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}

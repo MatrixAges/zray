@@ -1,0 +1,169 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import ensureUsedSlice from "./ensure_used_slice"
+import hookDestructure from "./hook_destructure"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { DiagnosticOut, Hook, SliceMeta, StateImportMeta, UsedSlice } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    shadows: string[],
+    state_imports: StateImportMeta[],
+    all_slices: SliceMeta[],
+    used: UsedSlice[]
+}
+
+export type Output = {
+    hook?: Hook,
+    used: UsedSlice[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_used = copy(in.used)
+    const no_hook: Hook? = null
+
+    if (in.init_node.count != 1) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message: "useState expects one state slice or slice field argument"
+            }
+        }
+    }
+
+    const slots = hookDestructure({
+        source: in.source,
+        blocks: in.program.blocks,
+        stmt: in.stmt
+    })
+
+    if (slots.diagnostic.isNotNull) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            diagnostic: slots.diagnostic
+        }
+    }
+
+    const arg_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
+
+    const target = parseSliceTarget({
+        source: in.source,
+        expressions: in.program.expressions,
+        expr_idx: arg_idx,
+        shadows: in.shadows,
+        state_imports: in.state_imports
+    })
+
+    if (target.diagnostic.isNotNull) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            diagnostic: target.diagnostic
+        }
+    }
+
+    const added = ensureUsedSlice({
+        used: empty_used,
+        all_slices: in.all_slices,
+        slice_index: target.slice_index,
+        has_read: slots.value_name.isNotNull
+    })
+
+    return {
+        hook: {
+            used_idx: added.used_idx,
+            field_path: target.field_path,
+            value_name: slots.value_name,
+            setter_name: slots.setter_name,
+            stmt_idx: in.stmt_idx
+        },
+        used: added.used,
+        diagnostic: null
+    }
+}
+
+function parseSliceTarget(req: {
+    source: string,
+    expressions: ExprTree,
+    expr_idx: u64,
+    shadows: string[],
+    state_imports: StateImportMeta[]
+}): {
+    slice_index: u64,
+    field_path: string[],
+    diagnostic?: DiagnosticOut
+} {
+    const empty_fields: string[] = []
+    const no_diag: DiagnosticOut? = null
+
+    const run = loop({
+        cur: req.expr_idx,
+        fields: empty_fields,
+        slice_index: 0,
+        found: false,
+        diagnostic: no_diag
+    }, {
+        while: st => !st.found && st.diagnostic.isNull,
+        next: st => {
+            const node = req.expressions.nodes[st.cur]
+
+            if (node.kind == ExprKind.Identifier) {
+                const name =
+                    encoding.sliceBytes(req.source, node.span.start, node.span.end)
+
+                const imp: StateImportMeta? = match {
+                    req.shadows.includes(name) => null,
+                    _ => req.state_imports.find(item => item.local_name == name)
+                }
+
+                if (imp.isNull) {
+                    st.diagnostic = {
+                        code: "contract",
+                        offset: node.span.start,
+                        message:
+                            "useState target must be an imported state slice or slice field"
+                    }
+                } else {
+                    st.slice_index = imp.slice_index
+                    st.found = true
+                }
+            } else if (node.kind == ExprKind.Field) {
+                st.fields = st.fields.push(
+                    encoding.sliceBytes(
+                        req.source,
+                        node.name.start,
+                        node.name.end
+                    )
+                ).value
+                st.cur = node.first
+            } else {
+                st.diagnostic = {
+                    code: "contract",
+                    offset: node.span.start,
+                    message:
+                        "useState target must be an imported state slice or slice field"
+                }
+            }
+        }
+    })
+
+    return {
+        slice_index: run.slice_index,
+        field_path: run.fields.reverse().value,
+        diagnostic: run.diagnostic
+    }
+}

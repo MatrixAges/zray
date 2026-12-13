@@ -1,0 +1,162 @@
+import { EmitTaskKind } from "./model"
+import nextUncondSetter from "./next_uncond_setter"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, ControlFacts, DiagnosticOut, EmitTask } from "./model"
+
+export type EmitState = {
+    chunks: string[],
+    ver: u64,
+    stack: EmitTask[],
+    diagnostic?: DiagnosticOut
+}
+
+export type Input = {
+    st: EmitState,
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts,
+    task: EmitTask
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const { st, program, analyzed, facts, task } = in
+
+    const stmt_idx: u64 =
+        program.blocks.extra_data[program.blocks.blocks[task.index].head + task.pos]
+
+    const next_task: EmitTask = {
+        ...task,
+        pos: task.pos + 1
+    }
+
+    const later =
+        task.has_later_write ||
+        blockHasWriteAfter({
+            program,
+            facts,
+            blk_idx: task.index,
+            pos: task.pos
+        })
+
+    const direct =
+        task.draft_param.isNotNull || !later || facts.stmt_all_writing_return[stmt_idx]
+
+    if (direct) {
+        const s1 = copy(st.stack).push(next_task).value
+
+        const s2 = s1.push({
+            kind: EmitTaskKind.BranchOrSwitch,
+            index: stmt_idx,
+            pos: 0,
+            top_level: false,
+            draft_param: task.draft_param,
+            cur_expr: task.cur_expr,
+            has_later_write: later,
+            text: ""
+        }).value
+
+        return {
+            ...st,
+            stack: s2
+        }
+    }
+
+    if (facts.stmt_has_return[stmt_idx]) {
+        return {
+            ...st,
+            diagnostic: {
+                code: "contract",
+                offset: program.blocks.statements[stmt_idx].span.start,
+                message:
+                    "conditional state update with partial early return before a subsequent setter is not supported"
+            }
+        }
+    }
+
+    const v = st.ver
+    const write_u = analyzed.write_used_idx.orZero
+    const base = task.cur_expr.orEmpty
+    const dp = `__d_${v}`
+    const cur_name = `__cur_${v}`
+
+    const uncond_next = nextUncondSetter({
+        blocks: program.blocks,
+        write_calls: analyzed.write_calls,
+        blk_idx: task.index,
+        pos: task.pos
+    })
+
+    const s1 = copy(st.stack).push({
+        ...next_task,
+        cur_expr: cur_name
+    }).value
+
+    const s2 = match {
+        !uncond_next =>
+            pushText(s1, `    $__state_${write_u}.value = copy(${cur_name})\n`),
+        _ => s1
+    }
+
+    const s3 = pushText(s2, "    })\n")
+
+    const s4 = s3.push({
+        kind: EmitTaskKind.BranchOrSwitch,
+        index: stmt_idx,
+        pos: 0,
+        top_level: false,
+        draft_param: dp,
+        cur_expr: null,
+        has_later_write: false,
+        text: ""
+    }).value
+
+    const s5 = pushText(s4, `    const ${cur_name} = __zx_draft(${base}, ${dp} => {\n`)
+
+    return {
+        ...st,
+        ver: v + 1,
+        stack: s5
+    }
+}
+
+function pushText(stack: EmitTask[], text: string): EmitTask[] {
+    return copy(stack).push({
+        kind: EmitTaskKind.Text,
+        index: 0,
+        pos: 0,
+        top_level: false,
+        draft_param: null,
+        cur_expr: null,
+        has_later_write: false,
+        text
+    }).value
+}
+
+function blockHasWriteAfter(req: {
+    program: Program,
+    facts: ControlFacts,
+    blk_idx: u64,
+    pos: u64
+}): bool {
+    const blk = req.program.blocks.blocks[req.blk_idx]
+
+    return loop({
+        idx: req.pos + 1,
+        found: false
+    }, {
+        while: cur => cur.idx < blk.count && !cur.found,
+        next: cur => {
+            const si: u64 = req.program.blocks.extra_data[blk.head + cur.idx]
+
+            if (req.facts.stmt_has_write[si]) {
+                cur.found = true
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.found
+    })
+}

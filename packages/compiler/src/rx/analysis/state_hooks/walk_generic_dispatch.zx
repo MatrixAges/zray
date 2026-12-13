@@ -1,0 +1,131 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import handleExtraAction from "./walk_extra_action"
+import handleSliceAction from "./walk_slice_action"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type {
+    DiagnosticOut,
+    HelperOut,
+    Input as HooksInput,
+    UsedSlice,
+    WriteCall
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    expressions: ExprTree,
+    shadows: string[],
+    stmt_idx: u64,
+    node: ExprNode,
+    in_lambda: bool,
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[]
+}
+
+export type Output = {
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    arg_to_walk?: u64,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const no_arg: u64? = null
+    const next_used = copy(in.used)
+    const next_helpers = copy(in.helpers)
+    const next_calls = copy(in.write_calls)
+
+    if (in.in_lambda) {
+        return {
+            used: next_used,
+            helpers: next_helpers,
+            write_calls: next_calls,
+            arg_to_walk: no_arg,
+            diagnostic: {
+                code: "capability",
+                offset: in.node.span.start,
+                message: "State dispatchers cannot be called inside a lambda"
+            }
+        }
+    }
+
+    if (in.node.count != 1) {
+        return {
+            used: next_used,
+            helpers: next_helpers,
+            write_calls: next_calls,
+            arg_to_walk: no_arg,
+            diagnostic: {
+                code: "contract",
+                offset: in.node.span.start,
+                message: "dispatch requires one action call argument"
+            }
+        }
+    }
+
+    const act_call_idx: u64 = in.expressions.extra_data[in.node.head]
+    const act_call = in.expressions.nodes[act_call_idx]
+
+    if (act_call.kind != ExprKind.Call) {
+        return {
+            used: next_used,
+            helpers: next_helpers,
+            write_calls: next_calls,
+            arg_to_walk: no_arg,
+            diagnostic: {
+                code: "contract",
+                offset: act_call.span.start,
+                message:
+                    "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call"
+            }
+        }
+    }
+
+    const act_callee = in.expressions.nodes[act_call.first]
+
+    if (act_callee.kind == ExprKind.Field) {
+        return handleSliceAction({
+            hooks: in.hooks,
+            expressions: in.expressions,
+            shadows: in.shadows,
+            stmt_idx: in.stmt_idx,
+            outer_span_start: in.node.span.start,
+            act_call,
+            act_callee,
+            used: next_used,
+            helpers: next_helpers,
+            calls: next_calls
+        })
+    }
+
+    if (act_callee.kind == ExprKind.Identifier) {
+        return handleExtraAction({
+            hooks: in.hooks,
+            expressions: in.expressions,
+            shadows: in.shadows,
+            stmt_idx: in.stmt_idx,
+            outer_span_start: in.node.span.start,
+            act_call,
+            act_callee,
+            used: next_used,
+            helpers: next_helpers,
+            calls: next_calls
+        })
+    }
+
+    return {
+        used: next_used,
+        helpers: next_helpers,
+        write_calls: next_calls,
+        arg_to_walk: no_arg,
+        diagnostic: {
+            code: "contract",
+            offset: act_call.span.start,
+            message:
+                "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call"
+        }
+    }
+}

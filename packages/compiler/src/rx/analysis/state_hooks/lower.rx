@@ -1,0 +1,96 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call
+        module="@/zx/frontend/parser/program.rx"
+        in={{
+            source: $in.source_bytes,
+            omit_tokens: true,
+            omit_comments: true
+        }}
+    />
+
+    <If on={$ctx.program.diagnostic.isNotNull}>
+        <Return
+            value={{
+                lowered_source: "",
+                used_slices: [],
+                helpers: [],
+                diagnostic: {
+                    code: $ctx.program.diagnostic.code,
+                    offset: $ctx.program.diagnostic.start,
+                    message: $ctx.program.diagnostic.message
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="extract"
+        in={{
+            hooks: $in,
+            program: $ctx.program
+        }}
+    />
+
+    <If on={$ctx.extract.diagnostic.isNotNull}>
+        <Return
+            value={{
+                lowered_source: "",
+                used_slices: [],
+                helpers: [],
+                diagnostic: $ctx.extract.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="walk"
+        in={{
+            hooks: $in,
+            program: $ctx.program,
+            extracted: $ctx.extract
+        }}
+    />
+
+    <If on={$ctx.walk.diagnostic.isNotNull}>
+        <Return
+            value={{
+                lowered_source: "",
+                used_slices: [],
+                helpers: [],
+                diagnostic: $ctx.walk.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="control_flow"
+        in={{
+            blocks: $ctx.program.blocks,
+            body: $ctx.program.body,
+            write_calls: $ctx.walk.write_calls
+        }}
+    />
+
+    <Call
+        fn="emit"
+        in={{
+            hooks: $in,
+            program: $ctx.program,
+            analyzed: $ctx.walk,
+            facts: $ctx.control_flow
+        }}
+    />
+
+    <Return
+        value={{
+            lowered_source: $ctx.emit.lowered_source,
+            used_slices: $ctx.emit.used_slices,
+            helpers: $ctx.walk.helpers,
+            diagnostic: $ctx.emit.diagnostic
+        }}
+    />
+</Module>

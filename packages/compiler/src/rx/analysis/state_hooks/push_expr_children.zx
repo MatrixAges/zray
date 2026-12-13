@@ -1,0 +1,240 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { WorkKind } from "./model"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}
+
+export type Output = WorkItem[]
+
+export default function (in: Input): Output {
+    const { expressions, node, in_lambda } = in
+
+    const items = copy(in.work)
+    const k = node.kind
+
+    const is_unary_like = match k {
+        ExprKind.Field => true,
+        ExprKind.Unary => true,
+        ExprKind.Capture => true,
+        ExprKind.Propagate => true,
+        ExprKind.Async => true,
+        ExprKind.Await => true,
+        ExprKind.Cancel => true,
+        _ => false
+    }
+
+    if (is_unary_like) {
+        return pushOne(items, node.first, in_lambda)
+    }
+
+    const is_binary_like = match k {
+        ExprKind.Index => true,
+        ExprKind.Range => true,
+        ExprKind.Binary => true,
+        ExprKind.Pipeline => true,
+        _ => false
+    }
+
+    if (is_binary_like) {
+        return pushOne(pushOne(items, node.second, in_lambda), node.first, in_lambda)
+    }
+
+    if (k == ExprKind.Conditional) {
+        return pushOne(
+            pushOne(
+                pushOne(items, node.third, in_lambda),
+                node.second,
+                in_lambda
+            ),
+            node.first,
+            in_lambda
+        )
+    }
+
+    return match k {
+        ExprKind.List => pushListRev({
+            work: items,
+            expressions,
+            node,
+            in_lambda
+        }),
+        ExprKind.Map => pushMapRev({
+            work: items,
+            expressions,
+            node,
+            in_lambda
+        }),
+        ExprKind.Object => pushObjRev({
+            work: items,
+            expressions,
+            node,
+            in_lambda
+        }),
+        ExprKind.Template => pushTemplateRev({
+            work: items,
+            expressions,
+            node,
+            in_lambda
+        }),
+        ExprKind.Match => pushMatchRev({
+            work: items,
+            expressions,
+            node,
+            in_lambda
+        }),
+        _ => items
+    }
+}
+
+function pushOne(work: WorkItem[], idx: u64, in_lambda: bool): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index: idx,
+        is_default_top: false,
+        in_lambda,
+        mark: 0
+    }).value
+}
+
+function pushListRev(req: {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}): WorkItem[] {
+    return loop({
+        rem: req.node.count,
+        items: copy(req.work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const idx: u64 = req.expressions.extra_data[req.node.head + pos]
+
+            cur.items = pushOne(cur.items, idx, req.in_lambda)
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+}
+
+function pushMapRev(req: {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}): WorkItem[] {
+    return loop({
+        rem: req.node.count,
+        items: copy(req.work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const base = req.node.head + pos * 2
+            const k: u64 = req.expressions.extra_data[base]
+            const v: u64 = req.expressions.extra_data[base + 1]
+
+            cur.items = pushOne(pushOne(cur.items, v, req.in_lambda), k, req.in_lambda)
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+}
+
+function pushObjRev(req: {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}): WorkItem[] {
+    return loop({
+        rem: req.node.count,
+        items: copy(req.work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const f_idx: u64 = req.expressions.extra_data[req.node.head + pos]
+
+            cur.items =
+                pushOne(cur.items, req.expressions.fields[f_idx].value, req.in_lambda)
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+}
+
+function pushTemplateRev(req: {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}): WorkItem[] {
+    return loop({
+        rem: req.node.count,
+        items: copy(req.work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const p_idx: u64 = req.expressions.extra_data[req.node.head + pos]
+            const p = req.expressions.parts[p_idx]
+
+            if (p.expression) {
+                cur.items = pushOne(cur.items, p.value, req.in_lambda)
+            }
+
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+}
+
+function pushMatchRev(req: {
+    work: WorkItem[],
+    expressions: ExprTree,
+    node: ExprNode,
+    in_lambda: bool
+}): WorkItem[] {
+    const with_fallback = match {
+        req.node.second.isNotZero =>
+            pushOne(req.work, req.node.second - 1, req.in_lambda),
+        _ => copy(req.work)
+    }
+
+    const with_arms = loop({
+        rem: req.node.count,
+        items: with_fallback
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const a_idx: u64 = req.expressions.extra_data[req.node.head + pos]
+            const arm = req.expressions.arms[a_idx]
+
+            cur.items =
+                pushOne(
+                    pushOne(cur.items, arm.result, req.in_lambda),
+                    arm.condition,
+                    req.in_lambda
+                )
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+
+    if (req.node.first.isNotZero) {
+        return pushOne(with_arms, req.node.first - 1, req.in_lambda)
+    }
+
+    return with_arms
+}

@@ -1,0 +1,94 @@
+import stepNode from "./control_flow_node"
+
+import type { Tree } from "@/zx/frontend/parser/body/model"
+import type { ControlFacts, DfsNode, WriteCall } from "./model"
+
+export type Input = {
+    blocks: Tree,
+    body?: u64,
+    write_calls: WriteCall[]
+}
+
+export type Output = ControlFacts
+
+export default function (in: Input): Output {
+    const { blocks, body, write_calls } = in
+
+    const stmt_n = blocks.statements.length
+    const blk_n = blocks.blocks.length
+
+    const stmt_has_write = loop({
+        pos: 0,
+        arr: initBoolArray(stmt_n)
+    }, {
+        while: cur => cur.pos < write_calls.length,
+        next: cur => {
+            cur.arr[write_calls[cur.pos].stmt_idx] = true
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const start_stack: DfsNode[] = match {
+        body.isNotNull => [{
+            is_stmt: false,
+            index: body,
+            post: false
+        }],
+        _ => []
+    }
+
+    const done = loop({
+        stack: start_stack,
+        stmt_has_write,
+        stmt_has_return: initBoolArray(stmt_n),
+        stmt_all_return: initBoolArray(stmt_n),
+        stmt_all_writing_return: initBoolArray(stmt_n),
+        block_has_write: initBoolArray(blk_n),
+        block_has_return: initBoolArray(blk_n),
+        block_ends_return: initBoolArray(blk_n),
+        stmt_done: initBoolArray(stmt_n),
+        block_done: initBoolArray(blk_n)
+    }, {
+        while: cur => cur.stack.isNotEmpty,
+        next: cur => {
+            const [rest, top] = cur.stack.pop()
+
+            cur.stack = rest
+
+            if (top.isNotNull) {
+                cur = stepNode({
+                    state: cur,
+                    blocks,
+                    top
+                })
+            }
+        }
+    })
+
+    return {
+        stmt_has_write: done.stmt_has_write,
+        stmt_has_return: done.stmt_has_return,
+        stmt_all_return: done.stmt_all_return,
+        stmt_all_writing_return: done.stmt_all_writing_return,
+        block_has_write: done.block_has_write,
+        block_has_return: done.block_has_return,
+        block_ends_return: done.block_ends_return
+    }
+}
+
+function initBoolArray(len: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({
+        pos: 0,
+        arr: empty
+    }, {
+        while: cur => cur.pos < len,
+        next: cur => {
+            cur.arr = cur.arr.push(false).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+}

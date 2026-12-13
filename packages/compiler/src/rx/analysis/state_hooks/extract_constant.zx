@@ -1,0 +1,123 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import extractSelector from "./extract_selector"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ExtractCursor, Input as HooksInput } from "./model"
+
+export type Input = {
+    cur: ExtractCursor,
+    hooks: HooksInput,
+    program: Program,
+    stmt_idx: u64
+}
+
+export type Output = ExtractCursor
+
+export default function (in: Input): Output {
+    const { cur, hooks, program, stmt_idx } = in
+
+    const stmt = program.blocks.statements[stmt_idx]
+    const init_idx = stmt.first
+    const vname = encoding.sliceBytes(hooks.source, stmt.name.start, stmt.name.end)
+
+    if (init_idx < program.expressions.nodes.length) {
+        const init_node = program.expressions.nodes[init_idx]
+
+        if (init_node.kind == ExprKind.Call) {
+            const callee = program.expressions.nodes[init_node.first]
+
+            if (callee.kind == ExprKind.Identifier) {
+                const cname =
+                    encoding.sliceBytes(hooks.source, callee.span.start, callee.span.end)
+
+                const shadowed = cur.shadows.includes(cname)
+
+                if (!shadowed && hooks.use_state_names.includes(cname)) {
+                    return {
+                        ...cur,
+                        diagnostic: {
+                            code: "contract",
+                            offset: init_node.span.start,
+                            message:
+                                "useState result must be destructured as const [value, setValue] = useState(slice)"
+                        }
+                    }
+                }
+
+                if (!shadowed && hooks.use_selector_names.includes(cname)) {
+                    const sel = extractSelector({
+                        source: hooks.source,
+                        nodes: program.expressions,
+                        stmt_idx,
+                        stmt,
+                        init_node,
+                        shadows: cur.shadows,
+                        selector_imports: hooks.selector_imports,
+                        all_slices: hooks.all_slices,
+                        used: cur.used,
+                        helpers: cur.helpers
+                    })
+
+                    const next_sel_hooks = match {
+                        sel.hook.isNotNull =>
+                            copy(cur.selector_hooks).push(sel.hook).value,
+                        _ => cur.selector_hooks
+                    }
+
+                    return {
+                        ...cur,
+                        used: sel.used,
+                        helpers: sel.helpers,
+                        selector_hooks: next_sel_hooks,
+                        shadows: copy(cur.shadows).push(vname).value,
+                        diagnostic: sel.diagnostic
+                    }
+                }
+
+                if (!shadowed && hooks.use_dispatch_names.includes(cname)) {
+                    if (init_node.count.isNotZero) {
+                        return {
+                            ...cur,
+                            diagnostic: {
+                                code: "contract",
+                                offset: init_node.span.start,
+                                message:
+                                    "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)"
+                            }
+                        }
+                    }
+
+                    if (stmt.annotation.isNotZero) {
+                        return {
+                            ...cur,
+                            diagnostic: {
+                                code: "contract",
+                                offset: stmt.span.start,
+                                message:
+                                    "useDispatch binding cannot have a type annotation"
+                            }
+                        }
+                    }
+
+                    return {
+                        ...cur,
+                        dispatch_vars: copy(cur.dispatch_vars).push({
+                            local_name: vname,
+                            stmt_idx
+                        }).value,
+                        omitted_stmts: copy(cur.omitted_stmts).push(stmt_idx).value,
+                        shadows: copy(cur.shadows).push(vname).value
+                    }
+                }
+            }
+        }
+    }
+
+    return {
+        ...cur,
+        shadows: copy(cur.shadows).push(vname).value
+    }
+}

@@ -1,0 +1,100 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import stepConstant from "./extract_constant"
+import stepDestructure from "./extract_destructure"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    BoundDispatcher,
+    DiagnosticOut,
+    DispatchVar,
+    Extracted,
+    HelperOut,
+    Hook,
+    Input as HooksInput,
+    SelectorHook,
+    UsedSlice
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program
+}
+
+export type Output = Extracted
+
+export default function (in: Input): Output {
+    const { hooks, program } = in
+
+    const empty_used: UsedSlice[] = []
+    const empty_helpers: HelperOut[] = []
+    const empty_hooks: Hook[] = []
+    const empty_sel_hooks: SelectorHook[] = []
+    const empty_disps: BoundDispatcher[] = []
+    const empty_dvars: DispatchVar[] = []
+    const empty_omitted: u64[] = []
+    const empty_shadows: string[] = []
+    const no_diag: DiagnosticOut? = null
+
+    if (program.body.isNull) {
+        return {
+            used: empty_used,
+            helpers: empty_helpers,
+            hooks: empty_hooks,
+            selector_hooks: empty_sel_hooks,
+            bound_dispatchers: empty_disps,
+            dispatch_vars: empty_dvars,
+            omitted_stmts: empty_omitted,
+            diagnostic: no_diag
+        }
+    }
+
+    const blk = program.blocks.blocks[program.body]
+
+    return loop({
+        pos: 0,
+        used: empty_used,
+        helpers: empty_helpers,
+        hooks: empty_hooks,
+        selector_hooks: empty_sel_hooks,
+        bound_dispatchers: empty_disps,
+        dispatch_vars: empty_dvars,
+        omitted_stmts: empty_omitted,
+        shadows: empty_shadows,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < blk.count && cur.diagnostic.isNull,
+        next: cur => {
+            const stmt_idx: u64 = program.blocks.extra_data[blk.head + cur.pos]
+            const stmt = program.blocks.statements[stmt_idx]
+
+            if (stmt.kind == StatementKind.Constant) {
+                cur = stepConstant({
+                    cur: copy(cur),
+                    hooks,
+                    program,
+                    stmt_idx
+                })
+            } else if (stmt.kind == StatementKind.Destructure) {
+                cur = stepDestructure({
+                    cur: copy(cur),
+                    hooks,
+                    program,
+                    stmt_idx
+                })
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            used: cur.used,
+            helpers: cur.helpers,
+            hooks: cur.hooks,
+            selector_hooks: cur.selector_hooks,
+            bound_dispatchers: cur.bound_dispatchers,
+            dispatch_vars: cur.dispatch_vars,
+            omitted_stmts: cur.omitted_stmts,
+            diagnostic: cur.diagnostic
+        })
+    })
+}

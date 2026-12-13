@@ -1,0 +1,195 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import { EmitTaskKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { EmitTask } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    task: EmitTask,
+    stack: EmitTask[]
+}
+
+export type Output = EmitTask[]
+
+export default function (in: Input): Output {
+    const { source, program, task } = in
+
+    const stmt = program.blocks.statements[task.index]
+
+    if (stmt.kind == StatementKind.Branch) {
+        return pushBranch({
+            source,
+            program,
+            task,
+            stack: copy(in.stack)
+        })
+    }
+
+    return pushSwitch({
+        source,
+        program,
+        task,
+        stack: copy(in.stack)
+    })
+}
+
+function pushText(stack: EmitTask[], text: string): EmitTask[] {
+    return copy(stack).push({
+        kind: EmitTaskKind.Text,
+        index: 0,
+        pos: 0,
+        top_level: false,
+        draft_param: null,
+        cur_expr: null,
+        has_later_write: false,
+        text
+    }).value
+}
+
+function pushSeq(req: {
+    stack: EmitTask[],
+    blk_idx: u64,
+    task: EmitTask
+}): EmitTask[] {
+    return copy(req.stack).push({
+        kind: EmitTaskKind.BlockSeq,
+        index: req.blk_idx,
+        pos: 0,
+        top_level: false,
+        draft_param: req.task.draft_param,
+        cur_expr: req.task.cur_expr,
+        has_later_write: req.task.has_later_write,
+        text: ""
+    }).value
+}
+
+function pushBranch(req: {
+    source: string,
+    program: Program,
+    task: EmitTask,
+    stack: EmitTask[]
+}): EmitTask[] {
+    const { source, program, task } = req
+
+    const stmt = program.blocks.statements[task.index]
+    const cond_node = program.expressions.nodes[stmt.first]
+    const cond_src = encoding.sliceBytes(source, cond_node.span.start, cond_node.span.end)
+
+    const after_else = match {
+        stmt.third.isNotZero => pushElseBranch({
+            source,
+            program,
+            task,
+            else_idx: stmt.third - 1,
+            stack: copy(req.stack)
+        }),
+        _ => pushText(req.stack, "    }\n")
+    }
+
+    const with_then = pushSeq({
+        stack: after_else,
+        blk_idx: stmt.second,
+        task
+    })
+
+    return pushText(with_then, `    if (${cond_src}) {\n`)
+}
+
+function pushElseBranch(req: {
+    source: string,
+    program: Program,
+    task: EmitTask,
+    else_idx: u64,
+    stack: EmitTask[]
+}): EmitTask[] {
+    const { source, program, task, else_idx } = req
+
+    const else_blk = program.blocks.blocks[else_idx]
+
+    const is_else_if =
+        else_blk.count == 1 &&
+        encoding.sliceBytes(source, else_blk.span.start, else_blk.span.start + 1) !=
+        "{" &&
+        program.blocks.statements[program.blocks.extra_data[else_blk.head]].kind ==
+        StatementKind.Branch
+
+    if (is_else_if) {
+        const nested_si: u64 = program.blocks.extra_data[else_blk.head]
+
+        const with_nested = copy(req.stack).push({
+            kind: EmitTaskKind.BranchOrSwitch,
+            index: nested_si,
+            pos: 0,
+            top_level: false,
+            draft_param: task.draft_param,
+            cur_expr: task.cur_expr,
+            has_later_write: task.has_later_write,
+            text: ""
+        }).value
+
+        return pushText(with_nested, "    } else\n")
+    }
+
+    const s1 = pushText(req.stack, "    }\n")
+
+    const s2 = pushSeq({
+        stack: s1,
+        blk_idx: else_idx,
+        task
+    })
+
+    return pushText(s2, "    } else {\n")
+}
+
+function pushSwitch(req: {
+    source: string,
+    program: Program,
+    task: EmitTask,
+    stack: EmitTask[]
+}): EmitTask[] {
+    const { source, program, task } = req
+
+    const stmt = program.blocks.statements[task.index]
+    const subj_node = program.expressions.nodes[stmt.first]
+    const subj_src = encoding.sliceBytes(source, subj_node.span.start, subj_node.span.end)
+    const with_end = pushText(req.stack, "    }\n")
+
+    const with_cases = loop({
+        rem: stmt.count,
+        s: with_end
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const ci: u64 = program.blocks.extra_data[stmt.head + pos]
+            const c = program.blocks.cases[ci]
+
+            cur.s = pushSeq({
+                stack: cur.s,
+                blk_idx: c.body,
+                task
+            })
+
+            const header = match {
+                c.value.isNotZero =>
+                    `    case ${encoding.sliceBytes(
+                    source,
+                    program.expressions.nodes[c.value - 1].span.start,
+                    program.expressions.nodes[c.value - 1].span.end
+                )}:\n`,
+                _ => "    default:\n"
+            }
+
+            cur.s = pushText(cur.s, header)
+            cur.rem = pos
+        },
+        return: cur => cur.s
+    })
+
+    return pushText(with_cases, `    switch (${subj_src}) {\n`)
+}

@@ -1,0 +1,182 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import registerHelper from "./register_helper"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type {
+    DiagnosticOut,
+    HelperOut,
+    SelectorHook,
+    SelectorImportMeta,
+    SliceMeta,
+    UsedSlice
+} from "./model"
+
+export type Input = {
+    source: string,
+    nodes: ExprTree,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    shadows: string[],
+    selector_imports: SelectorImportMeta[],
+    all_slices: SliceMeta[],
+    used: UsedSlice[],
+    helpers: HelperOut[]
+}
+
+export type Output = {
+    hook?: SelectorHook,
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_used = copy(in.used)
+    const empty_helpers = copy(in.helpers)
+    const no_hook: SelectorHook? = null
+
+    if (in.init_node.count != 1) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            helpers: empty_helpers,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message: "useSelector expects one imported selector argument"
+            }
+        }
+    }
+
+    const arg_idx: u64 = in.nodes.extra_data[in.init_node.head]
+    const arg_node = in.nodes.nodes[arg_idx]
+
+    if (arg_node.kind != ExprKind.Identifier) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            helpers: empty_helpers,
+            diagnostic: {
+                code: "contract",
+                offset: arg_node.span.start,
+                message: "useSelector target must be an imported createSelector"
+            }
+        }
+    }
+
+    const sel_name =
+        encoding.sliceBytes(in.source, arg_node.span.start, arg_node.span.end)
+
+    const sel_imp: SelectorImportMeta? = match {
+        in.shadows.includes(sel_name) => null,
+        _ => in.selector_imports.find(imp => imp.local_name == sel_name)
+    }
+
+    if (sel_imp.isNull) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            helpers: empty_helpers,
+            diagnostic: {
+                code: "contract",
+                offset: arg_node.span.start,
+                message: "useSelector target must be an imported createSelector"
+            }
+        }
+    }
+
+    const added = ensureUsedSlice(empty_used, in.all_slices, sel_imp.slice_index)
+
+    const reg = registerHelper({
+        helpers: empty_helpers,
+        is_selector: true,
+        target_index: sel_imp.selector_index
+    })
+
+    const value_name =
+        encoding.sliceBytes(in.source, in.stmt.name.start, in.stmt.name.end)
+
+    const annotation = extractAnnotation(in.source, in.stmt, in.init_node)
+
+    return {
+        hook: {
+            used_idx: added.used_idx,
+            value_name,
+            helper_alias: reg.alias,
+            annotation,
+            stmt_idx: in.stmt_idx
+        },
+        used: added.used,
+        helpers: reg.helpers,
+        diagnostic: null
+    }
+}
+
+function extractAnnotation(source: string, stmt: Statement, init_node: ExprNode): string {
+    if (stmt.annotation.isZero) {
+        return ""
+    }
+
+    const start = stmt.name.end
+    const end = init_node.span.start
+
+    if (end <= start || end > source.length) {
+        return ""
+    }
+
+    const between = encoding.sliceBytes(source, start, end)
+    const eq = strings.indexOf(between, "=")
+
+    if (eq.isNull) {
+        return ""
+    }
+
+    return encoding.sliceBytes(source, start, start + eq).trimmedEnd
+}
+
+function ensureUsedSlice(
+    used: UsedSlice[],
+    all_slices: SliceMeta[],
+    slice_index: u64
+): {
+    used: UsedSlice[],
+    used_idx: u64
+} {
+    const target_identity = all_slices[slice_index].identity
+
+    const found =
+        used.findIndex(u => all_slices[u.slice_index].identity == target_identity)
+
+    const next_used = copy(used)
+
+    if (found.isNotNull) {
+        const prev = used[found]
+
+        return {
+            used: copy(used).with(found, {
+                ...prev,
+                has_read: true
+            }),
+            used_idx: found
+        }
+    }
+
+    const no_off: u64? = null
+    const used_idx = next_used.length
+
+    return {
+        used: next_used.push({
+            slice_index,
+            has_read: true,
+            has_write: false,
+            first_write_offset: no_off
+        }).value,
+        used_idx
+    }
+}

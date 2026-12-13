@@ -1,0 +1,55 @@
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = Program
+
+export type Output = WorkItem[]
+
+export default function (in: Input): Output {
+    const empty_work: WorkItem[] = []
+
+    const with_privates = loop({
+        rem: in.private_functions.length,
+        work: empty_work
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const idx = cur.rem - 1
+            const pf = in.private_functions[idx]
+
+            cur.work = pushBlock({
+                work: cur.work,
+                blocks: in.blocks,
+                blk_idx: pf.body,
+                is_default_top: false,
+                in_lambda: true,
+                mark: 0
+            })
+            cur.work = cur.work.push({
+                kind: WorkKind.PushPrivateParams,
+                index: idx,
+                is_default_top: false,
+                in_lambda: false,
+                mark: 0
+            }).value
+            cur.rem = idx
+        },
+        return: cur => cur.work
+    })
+
+    if (in.body.isNull) {
+        return with_privates
+    }
+
+    return pushBlock({
+        work: with_privates,
+        blocks: in.blocks,
+        blk_idx: in.body,
+        is_default_top: true,
+        in_lambda: false,
+        mark: 0
+    })
+}

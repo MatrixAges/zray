@@ -1,0 +1,99 @@
+import encoding from "std:encoding"
+
+import { PatternKind } from "@/zx/frontend/parser/body/model"
+
+import type { Statement, Tree } from "@/zx/frontend/parser/body/model"
+
+export type Input = {
+    source: string,
+    blocks: Tree,
+    stmt: Statement
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { source, blocks, stmt } = in
+
+    const empty_names: string[] = []
+
+    if (stmt.second.isZero) {
+        return loop({
+            pos: 0,
+            names: empty_names
+        }, {
+            while: cur => cur.pos < stmt.count,
+            next: cur => {
+                const n_idx = blocks.extra_data[stmt.head + cur.pos]
+                const sp = blocks.names[n_idx].span
+                const txt = encoding.sliceBytes(source, sp.start, sp.end)
+
+                if (txt != "_") {
+                    cur.names = cur.names.push(txt).value
+                }
+
+                cur.pos += 1
+            },
+            return: cur => cur.names
+        })
+    }
+
+    const start_stack: u64[] = [stmt.second - 1]
+
+    return loop({
+        stack: start_stack,
+        names: empty_names
+    }, {
+        while: cur => cur.stack.isNotEmpty,
+        next: cur => {
+            const [rest, pat_idx] = cur.stack.pop()
+
+            cur.stack = rest
+
+            if (pat_idx.isNotNull) {
+                const pat = blocks.names[pat_idx]
+
+                if (pat.kind == PatternKind.Name) {
+                    const txt = encoding.sliceBytes(source, pat.span.start, pat.span.end)
+
+                    if (txt != "_") {
+                        cur.names = cur.names.push(txt).value
+                    }
+                } else if (
+                    pat.kind == PatternKind.Sequence || pat.kind == PatternKind.Object
+                ) {
+                    cur.stack = pushChildren({
+                        stack: cur.stack,
+                        blocks,
+                        head: pat.head,
+                        count: pat.count
+                    })
+                }
+            }
+        },
+        return: cur => cur.names
+    })
+}
+
+function pushChildren(req: {
+    stack: u64[],
+    blocks: Tree,
+    head: u64,
+    count: u64
+}): u64[] {
+    const { blocks, head, count } = req
+
+    return loop({
+        pos: 0,
+        items: copy(req.stack)
+    }, {
+        while: cur => cur.pos < count,
+        next: cur => {
+            const child_idx: u64 = blocks.extra_data[head + cur.pos]
+
+            cur.items = cur.items.push(child_idx).value
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+}

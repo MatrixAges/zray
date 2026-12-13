@@ -1,0 +1,50 @@
+import type { SliceMeta, UsedSlice } from "./model"
+
+export type Input = {
+    used: UsedSlice[],
+    all_slices: SliceMeta[],
+    slice_index: u64,
+    has_read: bool
+}
+
+export type Output = {
+    used: UsedSlice[],
+    used_idx: u64
+}
+
+export default function (in: Input): Output {
+    const target_identity = in.all_slices[in.slice_index].identity
+
+    const found =
+        in.used.findIndex(u => in.all_slices[u.slice_index].identity == target_identity)
+
+    if (found.isNotNull) {
+        const prev = in.used[found]
+
+        const next_used = match {
+            in.has_read && !prev.has_read => copy(in.used).with(found, {
+                ...prev,
+                has_read: true
+            }),
+            _ => copy(in.used)
+        }
+
+        return {
+            used: next_used,
+            used_idx: found
+        }
+    }
+
+    const no_off: u64? = null
+    const used_idx = in.used.length
+
+    return {
+        used: copy(in.used).push({
+            slice_index: in.slice_index,
+            has_read: in.has_read,
+            has_write: false,
+            first_write_offset: no_off
+        }).value,
+        used_idx
+    }
+}

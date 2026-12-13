@@ -1,0 +1,175 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import emitCondStmt from "./emit_cond_stmt"
+import emitWrite from "./emit_write"
+import nextUncondSetter from "./next_uncond_setter"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    ControlFacts,
+    DiagnosticOut,
+    EmitTask,
+    Input as HooksInput
+} from "./model"
+
+export type EmitState = {
+    chunks: string[],
+    ver: u64,
+    stack: EmitTask[],
+    diagnostic?: DiagnosticOut
+}
+
+export type Input = {
+    st: EmitState,
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts,
+    task: EmitTask
+}
+
+export type Output = EmitState
+
+export default function (in: Input): Output {
+    const { st, hooks, program, analyzed, facts, task } = in
+
+    const blk = program.blocks.blocks[task.index]
+
+    if (task.pos >= blk.count) {
+        return st
+    }
+
+    const stmt_idx: u64 = program.blocks.extra_data[blk.head + task.pos]
+
+    const next_task: EmitTask = {
+        ...task,
+        pos: task.pos + 1
+    }
+
+    if (task.top_level) {
+        const hook = analyzed.hooks.find(h => h.stmt_idx == stmt_idx)
+
+        if (hook.isNotNull) {
+            const next_chunks = match {
+                hook.value_name.isNotNull => copy(st.chunks).push(
+                    `    const ${hook.value_name} = __snap_${hook.used_idx}${dotted(hook.field_path)}\n`
+                ).value,
+                _ => st.chunks
+            }
+
+            return {
+                ...st,
+                chunks: next_chunks,
+                stack: copy(st.stack).push(next_task).value
+            }
+        }
+
+        const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
+
+        if (sel.isNotNull) {
+            return {
+                ...st,
+                chunks: copy(st.chunks).push(
+                    `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}])\n`
+                ).value,
+                stack: copy(st.stack).push(next_task).value
+            }
+        }
+
+        if (analyzed.omitted_stmts.includes(stmt_idx)) {
+            return {
+                ...st,
+                stack: copy(st.stack).push(next_task).value
+            }
+        }
+    }
+
+    const wc = analyzed.write_calls.find(w => w.stmt_idx == stmt_idx)
+
+    if (wc.isNotNull) {
+        const uncond_next = nextUncondSetter({
+            blocks: program.blocks,
+            write_calls: analyzed.write_calls,
+            blk_idx: task.index,
+            pos: task.pos
+        })
+
+        const ew = emitWrite({
+            source: hooks.source,
+            expressions: program.expressions,
+            analyzed,
+            write_call: wc,
+            draft_param: task.draft_param,
+            cur_expr: task.cur_expr,
+            ver: st.ver,
+            commit_after: !uncond_next
+        })
+
+        return {
+            ...st,
+            chunks: appendChunks(st.chunks, ew.chunks),
+            ver: ew.next_ver,
+            stack: copy(st.stack).push({
+                ...next_task,
+                cur_expr: ew.next_cur_expr
+            }).value
+        }
+    }
+
+    if (facts.stmt_has_write[stmt_idx]) {
+        return emitCondStmt({
+            st,
+            program,
+            analyzed,
+            facts,
+            task
+        })
+    }
+
+    const sp = program.blocks.statements[stmt_idx].span
+    const raw_stmt = encoding.sliceBytes(hooks.source, sp.start, sp.end)
+
+    return {
+        ...st,
+        chunks: copy(st.chunks).push(`    ${raw_stmt}\n`).value,
+        stack: copy(st.stack).push(next_task).value
+    }
+}
+
+function appendChunks(dst: string[], src: string[]): string[] {
+    return loop({
+        pos: 0,
+        out: copy(dst)
+    }, {
+        while: cur => cur.pos < src.length,
+        next: cur => {
+            cur.out = cur.out.push(src[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function dotted(path: string[]): string {
+    if (path.isEmpty) {
+        return ""
+    }
+
+    const empty_p: string[] = []
+
+    const parts = loop({
+        pos: 0,
+        out: empty_p
+    }, {
+        while: cur => cur.pos < path.length,
+        next: cur => {
+            cur.out = cur.out.push(`.${path[cur.pos]}`).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+
+    return strings.concatAll(parts)
+}

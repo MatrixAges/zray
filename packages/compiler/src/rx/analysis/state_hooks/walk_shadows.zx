@@ -1,0 +1,74 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import patternShadows from "./pattern_shadows"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+
+export type Input = {
+    shadows: string[],
+    source: string,
+    program: Program,
+    index: u64,
+    is_private: bool
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.is_private) {
+        const pf = in.program.private_functions[in.index]
+
+        return loop({
+            pos: 0,
+            sh: copy(in.shadows)
+        }, {
+            while: cur => cur.pos < pf.parameter_count,
+            next: cur => {
+                const p = in.program.private_parameters[pf.first_parameter + cur.pos]
+
+                cur.sh =
+                    cur.sh.push(
+                        encoding.sliceBytes(
+                            in.source,
+                            p.name.start,
+                            p.name.end
+                        )
+                    ).value
+                cur.pos += 1
+            },
+            return: cur => cur.sh
+        })
+    }
+
+    const stmt = in.program.blocks.statements[in.index]
+
+    if (stmt.kind == StatementKind.Constant) {
+        return copy(in.shadows).push(
+            encoding.sliceBytes(
+                in.source,
+                stmt.name.start,
+                stmt.name.end
+            )
+        ).value
+    }
+
+    const names = patternShadows({
+        source: in.source,
+        blocks: in.program.blocks,
+        stmt
+    })
+
+    return loop({
+        pos: 0,
+        sh: copy(in.shadows)
+    }, {
+        while: cur => cur.pos < names.length,
+        next: cur => {
+            cur.sh = cur.sh.push(names[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.sh
+    })
+}

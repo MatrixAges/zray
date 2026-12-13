@@ -1,0 +1,218 @@
+import encoding from "std:encoding"
+
+import { PatternKind } from "@/zx/frontend/parser/body/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import ensureUsedSlice from "./ensure_used_slice"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    BoundDispatcher,
+    DiagnosticOut,
+    ReducerMeta,
+    SliceMeta,
+    StateImportMeta,
+    UsedSlice
+} from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    shadows: string[],
+    state_imports: StateImportMeta[],
+    all_slices: SliceMeta[],
+    all_reducers: ReducerMeta[],
+    used: UsedSlice[]
+}
+
+export type Output = {
+    dispatchers: BoundDispatcher[],
+    used: UsedSlice[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_dispatchers: BoundDispatcher[] = []
+    const empty_used = copy(in.used)
+
+    if (in.init_node.count != 1) {
+        return {
+            dispatchers: empty_dispatchers,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message:
+                    "useDispatch destructuring expects one imported state slice argument"
+            }
+        }
+    }
+
+    const arg_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
+    const arg_node = in.program.expressions.nodes[arg_idx]
+
+    if (arg_node.kind != ExprKind.Identifier) {
+        return {
+            dispatchers: empty_dispatchers,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: arg_node.span.start,
+                message: "useDispatch target must be an imported state slice"
+            }
+        }
+    }
+
+    const slice_name =
+        encoding.sliceBytes(in.source, arg_node.span.start, arg_node.span.end)
+
+    const slice_imp: StateImportMeta? = match {
+        in.shadows.includes(slice_name) => null,
+        _ => in.state_imports.find(imp => imp.local_name == slice_name)
+    }
+
+    if (slice_imp.isNull) {
+        return {
+            dispatchers: empty_dispatchers,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: arg_node.span.start,
+                message: "useDispatch target must be an imported state slice"
+            }
+        }
+    }
+
+    if (in.stmt.second.isZero) {
+        return {
+            dispatchers: empty_dispatchers,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.stmt.span.start,
+                message:
+                    "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)"
+            }
+        }
+    }
+
+    const pat = in.program.blocks.names[in.stmt.second - 1]
+
+    if (pat.kind != PatternKind.Object || pat.count.isZero) {
+        return {
+            dispatchers: empty_dispatchers,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.stmt.span.start,
+                message:
+                    "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)"
+            }
+        }
+    }
+
+    const target_slice = in.all_slices[slice_imp.slice_index]
+
+    const added = ensureUsedSlice({
+        used: empty_used,
+        all_slices: in.all_slices,
+        slice_index: slice_imp.slice_index,
+        has_read: false
+    })
+
+    const no_diag: DiagnosticOut? = null
+
+    const run = loop({
+        pos: 0,
+        items: empty_dispatchers,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < pat.count && cur.diagnostic.isNull,
+        next: cur => {
+            const child =
+                in.program.blocks.names[in.program.blocks.extra_data[pat.head + cur.pos]]
+
+            if (child.kind != PatternKind.Name) {
+                cur.diagnostic = {
+                    code: "contract",
+                    offset: child.span.start,
+                    message:
+                        "useDispatch destructuring bindings must be simple identifiers"
+                }
+            } else {
+                const local_name =
+                    encoding.sliceBytes(in.source, child.span.start, child.span.end)
+
+                if (local_name == "_") {
+                    cur.diagnostic = {
+                        code: "contract",
+                        offset: child.span.start,
+                        message:
+                            "useDispatch destructuring bindings must be simple identifiers"
+                    }
+                } else if (cur.items.some(prev => prev.local_name == local_name)) {
+                    cur.diagnostic = {
+                        code: "name",
+                        offset: child.span.start,
+                        message: "duplicate binding in useDispatch destructuring"
+                    }
+                } else {
+                    const red_name =
+                        encoding.sliceBytes(in.source, child.key.start, child.key.end)
+                    const red_idx =
+                        findSliceReducer(in.all_reducers, target_slice, red_name)
+
+                    if (red_idx.isNull) {
+                        cur.diagnostic = {
+                            code: "contract",
+                            offset: child.key.start,
+                            message: "unknown reducer on state slice"
+                        }
+                    } else {
+                        cur.items = cur.items.push({
+                            local_name,
+                            used_idx: added.used_idx,
+                            reducer_idx: red_idx,
+                            stmt_idx: in.stmt_idx
+                        }).value
+                    }
+                }
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    return {
+        dispatchers: run.items,
+        used: added.used,
+        diagnostic: run.diagnostic
+    }
+}
+
+function findSliceReducer(reducers: ReducerMeta[], slice: SliceMeta, name: string): u64? {
+    const empty_idx: u64? = null
+
+    return loop({
+        pos: 0,
+        found: empty_idx
+    }, {
+        while: cur => cur.pos < slice.reducer_count && cur.found.isNull,
+        next: cur => {
+            const idx = slice.first_reducer + cur.pos
+            const r = reducers[idx]
+
+            if (!r.is_extra && r.name == name) {
+                cur.found = idx
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}

@@ -1,0 +1,48 @@
+import { WorkKind } from "./model"
+
+import type { Tree } from "@/zx/frontend/parser/body/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    work: WorkItem[],
+    blocks: Tree,
+    blk_idx: u64,
+    is_default_top: bool,
+    in_lambda: bool,
+    mark: u64
+}
+
+export type Output = WorkItem[]
+
+export default function (in: Input): Output {
+    const blk = in.blocks.blocks[in.blk_idx]
+
+    const base = copy(in.work).push({
+        kind: WorkKind.PopShadows,
+        index: 0,
+        is_default_top: false,
+        in_lambda: false,
+        mark: in.mark
+    }).value
+
+    return loop({
+        rem: blk.count,
+        items: base
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const idx = cur.rem - 1
+            const stmt_idx: u64 = in.blocks.extra_data[blk.head + idx]
+
+            cur.items = cur.items.push({
+                kind: WorkKind.BlockStmt,
+                index: stmt_idx,
+                is_default_top: in.is_default_top,
+                in_lambda: in.in_lambda,
+                mark: 0
+            }).value
+            cur.rem = idx
+        },
+        return: cur => cur.items
+    })
+}
