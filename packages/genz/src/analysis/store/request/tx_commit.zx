@@ -30,6 +30,8 @@ import {
 import emptyPending from "./empty_pending"
 import fallible from "./fallible"
 import method from "./method"
+import guardReturn from "./tx_commit_guard"
+import emitNoopCommit from "./tx_commit_noop"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -89,7 +91,7 @@ export default function (in: Input): Output {
         state: next_depth.state,
         operator: Op.Greater,
         left: depth.id,
-        right: zero.id
+        right: one.id
     })
 
     const empty = emptyPending({
@@ -153,46 +155,52 @@ export default function (in: Input): Output {
         condition: is_zero.id
     })
 
-    const s1 = assignment({
-        state: s0,
-        target: depth.id,
-        value: next_depth.id
+    const s1 = guardReturn({
+        statements: s0,
+        condition: still_nested.id,
+        depth_target: depth.id,
+        depth_value: next_depth.id
     })
 
-    const s2 = guard({
+    const s2 = binding({
         state: s1,
-        condition: still_nested.id
-    })
-
-    const s3 = binding({
-        state: s2,
         name: b"zx_changes",
         type_expr: null,
         value: pending.id,
         mutable: false
     })
 
-    const s4 = assignment({
-        state: s3,
-        target: pending.id,
-        value: empty.value
-    })
-
-    const s5 = guard({
-        state: s4,
-        condition: rejected.id
+    const s3 = guardReturn({
+        statements: s2,
+        condition: rejected.id,
+        depth_target: depth.id,
+        depth_value: next_depth.id,
+        pending_target: pending.id,
+        pending_value: empty.value
     })
 
     const cleared = invalidate({
         context: commit_call.state,
-        statements: s5,
+        statements: s3,
         claim: claim.id
     })
 
-    const s6 = evaluate({
+    const s4 = evaluate({
         state: cleared.statements,
         value: commit_call.id,
         discard: false
+    })
+
+    const s5 = assignment({
+        state: s4,
+        target: depth.id,
+        value: next_depth.id
+    })
+
+    const s6 = assignment({
+        state: s5,
+        target: pending.id,
+        value: empty.value
     })
 
     return method({
@@ -201,30 +209,6 @@ export default function (in: Input): Output {
             context: cleared.context,
             fields: empty.fields,
             statements: s6
-        },
-        name: commit_tx_name.bytes,
-        names: [self_name.bytes],
-        types: [ret_t.state.request_pointer],
-        return_type: ret_t.id
-    })
-}
-
-function emitNoopCommit(input: Input): Output {
-    const ret_t = fallible({
-        state: input,
-        payload: input.unit
-    })
-
-    const discard_self = evaluate({
-        state: ret_t.state.statements,
-        value: ret_t.state.self,
-        discard: true
-    })
-
-    return method({
-        state: {
-            ...ret_t.state,
-            statements: discard_self
         },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],

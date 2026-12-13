@@ -1,0 +1,55 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+export type Input = {
+    source: string,
+    start: u64,
+    end: u64,
+    target: string,
+    param: string,
+    starts: u64[],
+    ends: u64[],
+    shorthand: bool[]
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    const built = loop({
+        idx: 0,
+        cursor: in.start,
+        parts: empty,
+        valid: true
+    }, {
+        while: c => c.valid && c.idx < in.starts.length,
+        next: c => {
+            const s = in.starts[c.idx]
+            const e = in.ends[c.idx]
+
+            if (s < c.cursor || e > in.end) {
+                c.valid = false
+            } else {
+                const head = encoding.sliceBytes(in.source, c.cursor, s)
+                const rep = match {
+                    in.shorthand[c.idx] => `${in.target}: ${in.param}`,
+                    _ => in.param
+                }
+
+                c.parts = c.parts.push(head).value.push(rep).value
+                c.cursor = e
+            }
+
+            c.idx += 1
+        }
+    })
+
+    if (!built.valid) {
+        return null
+    }
+
+    const tail = encoding.sliceBytes(in.source, built.cursor, in.end)
+
+    return strings.concatAll(built.parts.push(tail).value)
+}

@@ -827,3 +827,118 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S1d runtime E2E: auto-rewritten absolute write accumulates across Calls and Transaction with rodata initialState', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s1d-rewrite-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'counter.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    label: string,
+    value: u64
+}
+
+export default createState<Counter>({
+    name: "counter",
+    initialState: {
+        label: "init-rodata",
+        value: 10
+    }
+})
+`,
+            'inc.zx': `import { useState } from "std:state"
+
+import counter from "./counter.state"
+
+export type Input = u64
+
+export type Output = {
+    label: string,
+    value: u64
+}
+
+export default function (in: Input): Output {
+    const [c, set_c] = useState(counter)
+
+    set_c({
+        label: c.label,
+        value: c.value + in
+    })
+
+    return {
+        label: c.label,
+        value: c.value + in
+    }
+}
+`,
+            'bump.zx': `import { useState } from "std:state"
+
+import counter from "./counter.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [c, set_c] = useState(counter)
+
+    set_c({
+        label: c.label,
+        value: c.value + in
+    })
+
+    return c.value + in
+}
+`,
+            'snapshot.zx': `export type Input = {
+    label: string,
+    value: u64
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={{ label: string, value: u64 }} />
+
+    <State from="counter" as="c" />
+
+    <Transaction>
+        <Call fn="inc" in={$in} />
+        <Call fn="bump" in={5} />
+    </Transaction>
+
+    <Call
+        fn="snapshot"
+        in={{
+            label: $state.c.label,
+            value: $state.c.value
+        }}
+    />
+
+    <Return value={$ctx.snapshot} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: bigint) => { label: string; value: bigint }
+        }
+
+        assert.deepEqual(loaded.execute(10n), { label: 'init-rodata', value: 25n })
+        assert.deepEqual(loaded.execute(15n), { label: 'init-rodata', value: 45n })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

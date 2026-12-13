@@ -1,12 +1,14 @@
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
 import append from "@/ast/fields/append"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
 
 import { initial_prefix, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
-import { output_name } from "../../storage/const"
+import { output_name, version_prefix } from "../../storage/const"
 
 import type { Node } from "@/ast/context/model"
 import type { State } from "../model"
@@ -50,7 +52,7 @@ export default function (in: Input): Output {
         value: output.id
     })
 
-    return {
+    const base_out: Output = {
         ...in.state,
         context: address.state,
         initial: append({
@@ -64,6 +66,44 @@ export default function (in: Input): Output {
             table: in.state.members,
             name: slot_name,
             value: address.id,
+            default_value: null,
+            comptime_parameter: false
+        })
+    }
+
+    if (in.state.policy == Policy.ReadOnly) {
+        return base_out
+    }
+
+    const ver_name = name({
+        prefix: version_prefix.bytes,
+        index: in.index
+    })
+
+    const init_ver = readSlotExpr({
+        state: base_out,
+        slot_name: ver_name
+    })
+
+    const u64_t = primitive({
+        state: init_ver.state,
+        value: ExpressionsPrimitive.U64
+    })
+
+    return {
+        ...base_out,
+        context: u64_t.state,
+        initial: append({
+            table: base_out.initial,
+            name: ver_name,
+            value: init_ver.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        members: append({
+            table: base_out.members,
+            name: ver_name,
+            value: u64_t.id,
             default_value: null,
             comptime_parameter: false
         })

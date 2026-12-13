@@ -1,0 +1,185 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import { WorkKind } from "./model"
+import pushRewriteChildren from "./rewrite_children"
+import collectForbidden from "./rewrite_forbidden"
+import spliceArg from "./rewrite_splice"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Analyzed, WorkItem, WriteCall } from "./model"
+
+export type Input = {
+    source: string,
+    expressions: ExprTree,
+    analyzed: Analyzed,
+    write_call: WriteCall,
+    ver: u64,
+    has_prior_write: bool
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { source, expressions, analyzed, write_call, ver, has_prior_write } = in
+
+    const skip_call = write_call.is_dispatch || has_prior_write
+
+    if (skip_call || write_call.arg_node.isNull) {
+        return null
+    }
+
+    const arg_idx = write_call.arg_node
+    const arg_node = expressions.nodes[arg_idx]
+    const target_name = analyzed.hooks[write_call.hook_idx].value_name
+
+    if (arg_node.kind == ExprKind.Lambda || target_name.isNull) {
+        return null
+    }
+
+    const forbidden = collectForbidden({
+        analyzed,
+        active_hook: write_call.hook_idx
+    })
+
+    if (forbidden.includes(target_name)) {
+        return null
+    }
+
+    const empty_sh: string[] = []
+    const empty_st: u64[] = []
+    const empty_en: u64[] = []
+    const empty_fl: bool[] = []
+
+    const scan = loop({
+        work: [
+            {
+                kind: WorkKind.Expr,
+                index: arg_idx,
+                is_default_top: false,
+                in_lambda: false,
+                mark: 0
+            }
+        ],
+        shadows: empty_sh,
+        starts: empty_st,
+        ends: empty_en,
+        shorthand: empty_fl,
+        aborted: false
+    }, {
+        while: st => !st.aborted && st.work.isNotEmpty,
+        next: st => {
+            const last = st.work.length - 1
+            const item = st.work[last]
+            const rest = copy(st.work).pop().value
+
+            if (item.kind == WorkKind.PopShadows) {
+                st.shadows = copy(st.shadows).slice(0, item.mark)
+                st.work = rest
+            } else {
+                const node = expressions.nodes[item.index]
+
+                if (
+                    node.kind == ExprKind.StateBlock || node.kind == ExprKind.Match
+                ) {
+                    st.aborted = true
+                    st.work = rest
+                } else if (node.kind == ExprKind.Identifier) {
+                    const ident =
+                        encoding.sliceBytes(source, node.span.start, node.span.end)
+
+                    if (!st.shadows.includes(ident)) {
+                        if (forbidden.includes(ident)) {
+                            st.aborted = true
+                        } else if (ident == target_name) {
+                            st.starts = copy(st.starts).push(node.span.start).value
+                            st.ends = copy(st.ends).push(node.span.end).value
+                            st.shorthand =
+                                copy(st.shorthand).push(item.is_default_top).value
+                        }
+                    }
+
+                    st.work = rest
+                } else if (node.kind == ExprKind.Lambda) {
+                    st.shadows = appendParams({
+                        source,
+                        expressions,
+                        node,
+                        shadows: st.shadows
+                    })
+                    st.work = pushLambdaWork(rest, node.first, st.shadows.length)
+                } else {
+                    st.work = pushRewriteChildren({
+                        work: rest,
+                        expressions,
+                        node
+                    })
+                }
+            }
+        }
+    })
+
+    if (scan.aborted || scan.starts.isEmpty) {
+        return null
+    }
+
+    const param = `__zx_u_${ver}`
+
+    const rebuilt = spliceArg({
+        source,
+        start: arg_node.span.start,
+        end: arg_node.span.end,
+        target: target_name,
+        param,
+        starts: scan.starts,
+        ends: scan.ends,
+        shorthand: scan.shorthand
+    })
+
+    return match {
+        rebuilt.isNull => null,
+        _ => `${param} => (${rebuilt})`
+    }
+}
+
+function appendParams(req: {
+    source: string,
+    expressions: ExprTree,
+    node: ExprNode,
+    shadows: string[]
+}): string[] {
+    return loop({
+        pos: 0,
+        out: copy(req.shadows)
+    }, {
+        while: c => c.pos < req.node.count,
+        next: c => {
+            const p_idx: u64 = req.expressions.extra_data[req.node.head + c.pos]
+            const sp = req.expressions.parameters[p_idx].name
+
+            c.out =
+                c.out.push(encoding.sliceBytes(req.source, sp.start, sp.end)).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function pushLambdaWork(rest: WorkItem[], body_idx: u64, mark: u64): WorkItem[] {
+    const w1 = copy(rest).push({
+        kind: WorkKind.PopShadows,
+        index: 0,
+        is_default_top: false,
+        in_lambda: false,
+        mark
+    }).value
+
+    return w1.push({
+        kind: WorkKind.Expr,
+        index: body_idx,
+        is_default_top: false,
+        in_lambda: true,
+        mark: 0
+    }).value
+}

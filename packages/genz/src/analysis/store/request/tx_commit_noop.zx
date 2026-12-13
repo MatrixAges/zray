@@ -1,0 +1,32 @@
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import { self_name } from "../lifecycle/const"
+import { commit_tx_name } from "../storage/const"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const ret_t = fallible({
+        state: in,
+        payload: in.unit
+    })
+
+    const discard_self = evaluate({
+        state: ret_t.state.statements,
+        value: ret_t.state.self,
+        discard: true
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            statements: discard_self
+        },
+        name: commit_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [ret_t.state.request_pointer],
+        return_type: ret_t.id
+    })
+}

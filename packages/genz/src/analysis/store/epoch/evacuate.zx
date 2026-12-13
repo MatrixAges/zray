@@ -344,8 +344,13 @@ export default function (in: Input): Output {
         name: b"cur_root"
     })
 
-    const next_root_create = checked(invoke({
+    const cur_root_deref = dereference({
         state: cur_root_id.state,
+        value: cur_root_id.id
+    })
+
+    const next_root_create = checked(invoke({
+        state: cur_root_deref.state,
         target: dst_id.id,
         path: ["create"],
         arguments: [root_t.id]
@@ -354,6 +359,11 @@ export default function (in: Input): Output {
     const next_root_id = identifier({
         state: next_root_create.state,
         name: b"next_root"
+    })
+
+    const next_root_deref = dereference({
+        state: next_root_id.state,
+        value: next_root_id.id
     })
 
     const b_cur_root = binding({
@@ -372,9 +382,15 @@ export default function (in: Input): Output {
         mutable: false
     })
 
+    const b_copy_root = assignment({
+        state: b_next_root,
+        target: next_root_deref.id,
+        value: cur_root_deref.id
+    })
+
     const phase1 = loop({
-        context: next_root_id.state,
-        statements: b_next_root,
+        context: next_root_deref.state,
+        statements: b_copy_root,
         index: 0
     }, {
         while: cur => cur.index < count,

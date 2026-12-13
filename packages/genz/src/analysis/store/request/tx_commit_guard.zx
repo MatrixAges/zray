@@ -1,0 +1,48 @@
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import type { State as Statements } from "@/ast/statements/builder/model"
+
+export type Input = {
+    statements: Statements,
+    condition: u32,
+    depth_target: u32,
+    depth_value: u32,
+    pending_target?: u32,
+    pending_value?: u32
+}
+
+export type Output = Statements
+
+export default function (in: Input): Output {
+    const scope = open(in.statements)
+
+    const s_depth = assignment({
+        state: scope.state,
+        target: in.depth_target,
+        value: in.depth_value
+    })
+
+    const body = match {
+        in.pending_target.isNotNull && in.pending_value.isNotNull => assignment({
+            state: s_depth,
+            target: in.pending_target,
+            value: in.pending_value
+        }),
+        _ => s_depth
+    }
+
+    return branch({
+        scope: {
+            ...scope,
+            state: result({
+                state: body,
+                value: null
+            })
+        },
+        condition: in.condition,
+        capture: null
+    })
+}

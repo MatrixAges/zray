@@ -3,6 +3,8 @@ import strings from "std:string"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
+import rewriteUpdater from "./rewrite_updater"
+
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
 import type { Analyzed, WriteCall } from "./model"
 
@@ -55,8 +57,24 @@ export default function (in: Input): Output {
 
     const hook = analyzed.hooks[write_call.hook_idx]
     const arg_node = expressions.nodes[write_call.arg_node.orZero]
-    const arg_src = encoding.sliceBytes(source, arg_node.span.start, arg_node.span.end)
-    const is_lambda = arg_node.kind == ExprKind.Lambda
+
+    const has_prior_write =
+        draft_target.isNotEmpty || cur_expr != `__snap_${write_call.used_idx}`
+
+    const rewritten = rewriteUpdater({
+        source,
+        expressions,
+        analyzed,
+        write_call,
+        ver,
+        has_prior_write
+    })
+
+    const is_lambda = arg_node.kind == ExprKind.Lambda || rewritten.isNotNull
+
+    const arg_src =
+        rewritten ?? encoding.sliceBytes(source, arg_node.span.start, arg_node.span.end)
+
     const path = dottedField(hook.field_path)
 
     if (draft_target.isNotEmpty) {
@@ -73,9 +91,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const v = ver
     const write_u = write_call.used_idx
-    const cur_name = `__cur_${v}`
+    const cur_name = `__cur_${ver}`
 
     if (hook.field_path.isEmpty) {
         const head_line = match {
@@ -96,11 +113,11 @@ export default function (in: Input): Output {
         return {
             chunks: final_chunks,
             next_cur_expr: cur_name,
-            next_ver: v + 1
+            next_ver: ver + 1
         }
     }
 
-    const lv = v + 1
+    const lv = ver + 1
 
     const inner_line = match {
         is_lambda =>
@@ -120,7 +137,7 @@ export default function (in: Input): Output {
     return {
         chunks: final_chunks,
         next_cur_expr: cur_name,
-        next_ver: v + 2
+        next_ver: ver + 2
     }
 }
 

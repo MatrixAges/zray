@@ -43,7 +43,8 @@ import {
     ptr_forward_map_name,
     published_root_type_name,
     reader_slot_name,
-    unpinned_name
+    unpinned_name,
+    version_prefix
 } from "../storage/const"
 import addFunction from "./ast/add_function"
 
@@ -544,8 +545,29 @@ export default function (in: Input): Output {
         }
     })
 
+    const ver_loop = loop({
+        context: pr_loop.context,
+        fields: pr_loop.fields,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            cur.fields = appendField({
+                table: cur.fields,
+                name: name({
+                    prefix: version_prefix.bytes,
+                    index: cur.index
+                }),
+                value: u64_t.id,
+                default_value: null,
+                comptime_parameter: false
+            })
+            cur.index += 1
+        }
+    })
+
     const pr_hdr = header({
-        ...pr_loop.context.expressions.pick("tags", "offsets"),
+        ...ver_loop.context.expressions.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: K.StructType,
         offset: in.extra.struct_type_start.length + 3
@@ -566,11 +588,11 @@ export default function (in: Input): Output {
 
     return {
         ...after_unlock,
-        context: pr_loop.context,
+        context: ver_loop.context,
         context.expressions.tags: pr_hdr.tags,
         context.expressions.offsets: pr_hdr.offsets,
-        context.valid: pr_loop.context.valid && pr_hdr.valid,
-        fields: pr_loop.fields,
+        context.valid: ver_loop.context.valid && pr_hdr.valid,
+        fields: ver_loop.fields,
         declarations: pr_decl.state,
         roots: after_unlock.roots
             .push(lock_decl_id).value
@@ -581,7 +603,11 @@ export default function (in: Input): Output {
             struct_type_start:
                 after_unlock.extra.struct_type_start.push(pr_fields_start).value,
             struct_type_len:
-                after_unlock.extra.struct_type_len.push(integers.narrow(count)).value
+                after_unlock.extra.struct_type_len.push(
+                    integers.narrow(
+                        count * 2
+                    )
+                ).value
         },
         valid: after_unlock.valid && lock_decl.valid && pr_decl.valid
     }

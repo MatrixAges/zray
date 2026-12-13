@@ -38,6 +38,7 @@ import {
     value_prefix
 } from "../lifecycle/const"
 import name from "../lifecycle/name"
+import reject from "../lifecycle/reject"
 import {
     active_name,
     arena_allocator_name,
@@ -52,7 +53,9 @@ import {
     ptr_forward_map_name,
     published_root_field_name,
     published_root_type_name,
-    regions_name
+    regions_name,
+    state_conflict_error,
+    version_prefix
 } from "../storage/const"
 import addFunction from "./ast/add_function"
 import deferExpression from "./ast/defer_expr"
@@ -113,8 +116,13 @@ export default function (in: Input): Output {
         value: 0
     })
 
-    const two = integer({
+    const one = integer({
         state: zero.state,
+        value: 1
+    })
+
+    const two = integer({
+        state: one.state,
         value: 2
     })
 
@@ -356,8 +364,76 @@ export default function (in: Input): Output {
         mutable: false
     })
 
+    const objects = in.source.objects
+    const count = objects.count
+
+    const conflict_check = loop({
+        context: st_def.context,
+        statements: s5,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            if (objects.writable[cur.index]) {
+                const slot_name = name({
+                    prefix: store_prefix.bytes,
+                    index: cur.index
+                })
+                const ver_name = name({
+                    prefix: version_prefix.bytes,
+                    index: cur.index
+                })
+                const chg_slot = field({
+                    state: cur.context,
+                    target: changes_id.id,
+                    name: slot_name
+                })
+                const nil_chk = nullValue(chg_slot.state)
+                const is_written = binary({
+                    state: nil_chk.state,
+                    operator: Op.NotEqual,
+                    left: chg_slot.id,
+                    right: nil_chk.id
+                })
+                const prev_ver = field({
+                    state: is_written.state,
+                    target: prev_root_id.id,
+                    name: ver_name
+                })
+                const req_ver = field({
+                    state: prev_ver.state,
+                    target: req_id.id,
+                    name: ver_name
+                })
+                const ver_mismatch = binary({
+                    state: req_ver.state,
+                    operator: Op.NotEqual,
+                    left: prev_ver.id,
+                    right: req_ver.id
+                })
+                const cond = binary({
+                    state: ver_mismatch.state,
+                    operator: Op.LogicalAnd,
+                    left: is_written.id,
+                    right: ver_mismatch.id
+                })
+                const rejected = reject({
+                    context: cond.state,
+                    statements: cur.statements,
+                    condition: cond.id,
+                    error: state_conflict_error.bytes
+                })
+
+                cur.context = rejected.context
+                cur.statements = rejected.statements
+            }
+
+            cur.index += 1
+        }
+    })
+
     const s6 = binding({
-        state: s5,
+        state: conflict_check.statements,
         name: b"next_root",
         type_expr: null,
         value: next_root_create.id,
@@ -370,12 +446,10 @@ export default function (in: Input): Output {
         value: prev_root_deref.id
     })
 
-    const objects = in.source.objects
-    const count = objects.count
-
     const phase1 = loop({
         state: {
             ...st_def,
+            context: conflict_check.context,
             statements: s7
         },
         index: 0
@@ -470,8 +544,28 @@ export default function (in: Input): Output {
                     state: next_slot_ptr.state,
                     name: box_name
                 })
-                const type_sz = builtin({
+                const ver_name = name({
+                    prefix: version_prefix.bytes,
+                    index: cur.index
+                })
+                const prev_ver = field({
                     state: outer_box_id.state,
+                    target: prev_root_id.id,
+                    name: ver_name
+                })
+                const next_ver_slot = field({
+                    state: prev_ver.state,
+                    target: next_root_id.id,
+                    name: ver_name
+                })
+                const bumped_ver = binary({
+                    state: next_ver_slot.state,
+                    operator: Op.Add,
+                    left: prev_ver.id,
+                    right: one.id
+                })
+                const type_sz = builtin({
+                    state: bumped_ver.state,
                     name: Builtin.SizeOf,
                     arguments: [out_t.id]
                 })
@@ -514,8 +608,13 @@ export default function (in: Input): Output {
                     target: next_slot_ptr.id,
                     value: local_box_id.id
                 })
-                const b_save = assignment({
+                const b_ver = assignment({
                     state: b_root,
+                    target: next_ver_slot.id,
+                    value: bumped_ver.id
+                })
+                const b_save = assignment({
+                    state: b_ver,
                     target: outer_box_id.id,
                     value: local_box_id.id
                 })
@@ -604,8 +703,22 @@ export default function (in: Input): Output {
                     target: req_id.id,
                     name: slot_name
                 })
-                const prev_slot_expr = builtin({
+                const ver_name = name({
+                    prefix: version_prefix.bytes,
+                    index: cur.index
+                })
+                const next_ver_slot = field({
                     state: req_slot.state,
+                    target: next_root_id.id,
+                    name: ver_name
+                })
+                const req_ver_slot = field({
+                    state: next_ver_slot.state,
+                    target: req_id.id,
+                    name: ver_name
+                })
+                const prev_slot_expr = builtin({
+                    state: req_ver_slot.state,
                     name: Builtin.IntFromPtr,
                     arguments: [req_slot.id]
                 })
@@ -648,8 +761,13 @@ export default function (in: Input): Output {
                     target: req_slot.id,
                     value: cap_id.id
                 })
-                const b_rek = evaluate({
+                const b_ver = assignment({
                     state: b_req,
+                    target: req_ver_slot.id,
+                    value: next_ver_slot.id
+                })
+                const b_rek = evaluate({
+                    state: b_ver,
                     value: rekey_call.id,
                     discard: false
                 })

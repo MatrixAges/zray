@@ -1,0 +1,75 @@
+import field from "@/ast/context/field"
+import assignment from "@/ast/statements/builder/assignment"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { version_prefix } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    root_id: u32,
+    self: u32,
+    index: u64
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements
+}
+
+export default function (in: Input): Output {
+    const s1 = syncOne({
+        context: in.context,
+        statements: in.statements,
+        root_id: in.root_id,
+        self: in.self,
+        key: name({
+            prefix: store_prefix.bytes,
+            index: in.index
+        })
+    })
+
+    return syncOne({
+        context: s1.context,
+        statements: s1.statements,
+        root_id: in.root_id,
+        self: in.self,
+        key: name({
+            prefix: version_prefix.bytes,
+            index: in.index
+        })
+    })
+}
+
+function syncOne(req: {
+    context: Context,
+    statements: Statements,
+    root_id: u32,
+    self: u32,
+    key: u8[]
+}): Output {
+    const src = field({
+        state: req.context,
+        target: req.root_id,
+        name: req.key
+    })
+
+    const dst = field({
+        state: src.state,
+        target: req.self,
+        name: req.key
+    })
+
+    return {
+        context: dst.state,
+        statements: assignment({
+            state: req.statements,
+            target: dst.id,
+            value: src.id
+        })
+    }
+}
