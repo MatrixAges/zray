@@ -1,0 +1,131 @@
+import integers from "std:integer"
+
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import result from "@/ast/context/result"
+import declaration from "@/ast/declarations/append_function"
+import append from "@/ast/fields/append"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
+
+import { begin_tx_name, commit_tx_name } from "../storage/const"
+import { parent_name, self_name } from "./const"
+import returnType from "./return_type"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+export default function (in: Input): Output {
+    return appendForward(
+        appendForward(in, begin_tx_name, false),
+        commit_tx_name,
+        true
+    )
+}
+
+function appendForward(input: Output, name: string, fallible: bool): Output {
+    const initial = input.state
+
+    const self = identifier({
+        state: initial.context,
+        name: self_name.bytes
+    })
+
+    const parent = field({
+        state: self.state,
+        target: self.id,
+        name: parent_name.bytes
+    })
+
+    const callee = field({
+        state: parent.state,
+        target: parent.id,
+        name: name.bytes
+    })
+
+    const invoke = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [],
+        fallible
+    })
+
+    const self_t = primitive({
+        state: invoke.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const unit_t = primitive({
+        state: self_t.state,
+        value: ExpressionsPrimitive.Void
+    })
+
+    const ret_state = match {
+        fallible => returnType({
+            ...initial,
+            context: unit_t.state
+        }),
+        _ => {
+            id: unit_t.id,
+            state: {
+                ...initial,
+                context: unit_t.state
+            }
+        }
+    }
+
+    const first = integers.narrow(
+        initial.source.bases.field_base + ret_state.state.fields.name.length
+    )
+
+    const fields = append({
+        table: ret_state.state.fields,
+        name: self_name.bytes,
+        value: self_t.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const body = integers.narrow(
+        initial.source.bases.statement_base +
+            ret_state.state.context.statements.tags.length
+    )
+
+    const context = result({
+        state: ret_state.state.context,
+        value: invoke.id
+    })
+
+    const declared = declaration({
+        table: ret_state.state.declarations,
+        value: {
+            base: integers.narrow(
+                initial.source.declaration_base +
+                    initial.declarations.tags.length
+            ),
+            name: name.bytes,
+            parameters_start: first,
+            parameters_count: 1,
+            return_type: ret_state.id,
+            body_start: body,
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...input,
+        state: {
+            ...ret_state.state,
+            fields,
+            context: {
+                ...context,
+                valid: context.valid && declared.valid
+            },
+            declarations: declared.table
+        }
+    }
+}

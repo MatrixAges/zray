@@ -634,3 +634,196 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S1c runtime E2E: RX Transaction provides read-your-writes, atomic commit, and full rollback across Calls', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s1c-tx-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'ledger.state.zx': `import { createState } from "std:state"
+
+export type Balance = {
+    amount: u64
+}
+
+export type Log = {
+    entries: u64,
+    last: u64
+}
+
+export const balance = createState<Balance>({
+    name: "balance",
+    initialState: { amount: 100 },
+    reducers: {
+        credited: (state, delta: u64) => {
+            state.amount += delta
+        }
+    }
+})
+
+export const log = createState<Log>({
+    name: "log",
+    initialState: { entries: 0, last: 0 }
+})
+`,
+            'debit.zx': `import { useState } from "std:state"
+
+import { balance } from "./ledger.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [b, set_b] = useState(balance)
+
+    set_b(d => {
+        d.amount += in
+    })
+
+    return b.amount + in
+}
+`,
+            'record.zx': `import { useState } from "std:state"
+
+import { balance, log } from "./ledger.state"
+
+export type Input = {
+    seen_balance: u64,
+    should_fail: bool
+}
+
+export type Output = {
+    seen: u64,
+    read_your_writes: u64
+}
+
+export default function (in: Input): Output {
+    const [b, _] = useState(balance)
+    const [l, set_l] = useState(log)
+
+    const items: u64[] = [b.amount]
+
+    if (in.should_fail) {
+        return {
+            seen: items[1],
+            read_your_writes: 0
+        }
+    }
+
+    set_l({
+        entries: l.entries + 1,
+        last: b.amount
+    })
+
+    return {
+        seen: in.seen_balance,
+        read_your_writes: b.amount
+    }
+}
+`,
+            'snapshot.zx': `export type Input = {
+    balance: u64,
+    entries: u64,
+    last: u64
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            delta: u64,
+            fail: bool
+        }}
+        out={{
+            seen: u64,
+            ryws: u64,
+            live_balance: u64,
+            live_entries: u64,
+            live_last: u64
+        }}
+    />
+
+    <State from="ledger" as="l" />
+
+    <Transaction>
+        <Call fn="debit" in={$in.delta} />
+
+        <Dispatch action="l.balance.credited" payload={5} />
+
+        <Call
+            fn="record"
+            in={{
+                seen_balance: $ctx.debit,
+                should_fail: $in.fail
+            }}
+        />
+    </Transaction>
+
+    <Call
+        fn="snapshot"
+        in={{
+            balance: $state.l.balance.amount,
+            entries: $state.l.log.entries,
+            last: $state.l.log.last
+        }}
+    />
+
+    <Return
+        value={{
+            seen: $ctx.record.seen,
+            ryws: $ctx.record.read_your_writes,
+            live_balance: $ctx.snapshot.balance,
+            live_entries: $ctx.snapshot.entries,
+            live_last: $ctx.snapshot.last
+        }}
+    />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { delta: bigint; fail: boolean }) => {
+                seen: bigint
+                ryws: bigint
+                live_balance: bigint
+                live_entries: bigint
+                live_last: bigint
+            }
+        }
+
+        // First call commits atomically: debit +20 -> 120; Dispatch +5 -> 125; record reads 125 (read-your-writes)
+        assert.deepEqual(loaded.execute({ delta: 20n, fail: false }), {
+            seen: 120n,
+            ryws: 125n,
+            live_balance: 125n,
+            live_entries: 1n,
+            live_last: 125n
+        })
+
+        // Second call fails inside record after debit +50 & Dispatch +5: entire Transaction rolls back
+        assert.throws(() => loaded.execute({ delta: 50n, fail: true }))
+
+        // Third call sees pre-failure committed balance 125 and advances (+10 +5 -> 140) cleanly
+        assert.deepEqual(loaded.execute({ delta: 10n, fail: false }), {
+            seen: 135n,
+            ryws: 140n,
+            live_balance: 140n,
+            live_entries: 2n,
+            live_last: 140n
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

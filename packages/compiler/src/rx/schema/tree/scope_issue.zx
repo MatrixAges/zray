@@ -1,0 +1,25 @@
+import { parallel_tag, return_tag, transaction_tag } from "../execution/const"
+
+export type Input = {
+    in_tx: bool,
+    in_parallel: bool,
+    tag: string
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { in_tx, in_parallel, tag } = in
+
+    return match {
+        in_tx && tag == parallel_tag =>
+            "<Parallel> is not allowed inside <Transaction>",
+        in_tx && tag == return_tag =>
+            "<Return> is not allowed inside <Transaction>",
+        in_tx && tag == transaction_tag =>
+            "Nested <Transaction> is not allowed",
+        in_parallel && tag == transaction_tag =>
+            "<Transaction> is not allowed inside <Parallel>",
+        _ => null
+    }
+}

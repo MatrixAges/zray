@@ -10,6 +10,7 @@ pub const Step = union(enum) {
     dispatch: flow.Dispatch.Data,
     task: flow.Task.Data,
     parallel: flow.Parallel.Data,
+    transaction: flow.Transaction.Data,
     @"switch": flow.Switch.Data,
     @"if": flow.If.Data,
     loop: flow.Loop.Data,
@@ -41,6 +42,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
         .Dispatch => .{ .dispatch = try flow.Dispatch.decode(allocator, input, reporter, context) },
         .Task => .{ .task = try flow.Task.decode(allocator, input, reporter, context) },
         .Parallel => .{ .parallel = try flow.Parallel.decode(allocator, input, reporter, context) },
+        .Transaction => .{ .transaction = try flow.Transaction.decode(allocator, input, reporter, context) },
         .Switch => .{ .@"switch" = try flow.Switch.decode(allocator, input, reporter, context) },
         .Loop => .{ .loop = try flow.Loop.decode(allocator, input, reporter, context) },
         .If => .{ .@"if" = try flow.If.decode(allocator, input, reporter, context) },
@@ -58,7 +60,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
 const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxExecutionTag", "rx_execution_tag");
 pub const Tag = rule.ValueOutput;
 const Input = rule.ValueInput;
-pub const Scope = enum { Any, Body, Task, Parallel };
+pub const Scope = enum { Any, Body, Task, Parallel, Transaction };
 
 fn classify(name: []const u8, scope: @FieldType(Input, "scope")) Tag {
     var buffer: [512]u8 = undefined;
@@ -112,6 +114,7 @@ pub const flow = struct {
 
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));
+    pub const Transaction = schema.element("Transaction", struct {}, children(.Transaction));
     pub const Loop = schema.element("Loop", struct { on: []const u8 }, schema.sequence(.{Call}));
     pub const Case = schema.element("Case", struct { value: []const u8 }, children(.Body));
     pub const Default = schema.element("Default", struct {}, children(.Body));
@@ -135,6 +138,7 @@ pub const flow = struct {
         .dispatch = Dispatch,
         .task = Task,
         .parallel = Parallel,
+        .transaction = Transaction,
         .@"switch" = Switch,
         .@"if" = If,
         .loop = Loop,

@@ -30,6 +30,22 @@
             in={$ctx.transaction_sections.fallthrough}
         />
 
+        <If on={$in.source.transaction.tx_op.isNotZero}>
+            <Call
+                fn="join"
+                in={{
+                    writer: $in.source.writer,
+                    spans: [
+                        $in.state.prelude,
+                        $ctx.collectReferenceSpans,
+                        $ctx.fallthrough
+                    ]
+                }}
+            />
+
+            <Return value={$ctx.join} />
+        </If>
+
         <Call
             fn="join"
             in={{

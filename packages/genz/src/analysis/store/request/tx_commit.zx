@@ -1,0 +1,234 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import guard from "@/ast/statements/builder/guard"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import { parent_name } from "../adapter/const"
+import { claim_field } from "../claim/const"
+import invalidate from "../claim/invalidate"
+import { arena_name, self_name, validate_name } from "../lifecycle/const"
+import { Policy } from "../lifecycle/model"
+import {
+    commit_root_name,
+    commit_tx_name,
+    tx_depth_field_name,
+    tx_pending_field_name
+} from "../storage/const"
+import emptyPending from "./empty_pending"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return emitNoopCommit(in)
+    }
+
+    const ret_t = fallible({
+        state: in,
+        payload: in.unit
+    })
+
+    const depth = field({
+        state: ret_t.state.context,
+        target: in.self,
+        name: tx_depth_field_name.bytes
+    })
+
+    const pending = field({
+        state: depth.state,
+        target: in.self,
+        name: tx_pending_field_name.bytes
+    })
+
+    const claim = field({
+        state: pending.state,
+        target: in.self,
+        name: claim_field.bytes
+    })
+
+    const zero = integer({
+        state: claim.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const is_zero = binary({
+        state: one.state,
+        operator: Op.Equal,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const next_depth = binary({
+        state: is_zero.state,
+        operator: Op.Subtract,
+        left: depth.id,
+        right: one.id
+    })
+
+    const still_nested = binary({
+        state: next_depth.state,
+        operator: Op.Greater,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const empty = emptyPending({
+        context: still_nested.state,
+        fields: in.fields,
+        field_base: in.source.bases.field_base,
+        count: in.source.objects.count
+    })
+
+    const changes_id = identifier({
+        state: empty.context,
+        name: b"zx_changes"
+    })
+
+    const valid = checked(invoke({
+        state: changes_id.state,
+        target: in.self_namespace,
+        path: [validate_name],
+        arguments: [changes_id.id]
+    }))
+
+    const rejected = unary({
+        state: valid.state,
+        operator: UOp.Not,
+        operand: valid.id
+    })
+
+    const parent = field({
+        state: rejected.state,
+        target: in.self,
+        name: parent_name.bytes
+    })
+
+    const self_arena = field({
+        state: parent.state,
+        target: in.self,
+        name: arena_name.bytes
+    })
+
+    const arena_addr = address({
+        state: self_arena.state,
+        value: self_arena.id
+    })
+
+    const nil = nullValue(arena_addr.state)
+
+    const commit_call = checked(invoke({
+        state: nil.state,
+        target: parent.id,
+        path: [commit_root_name],
+        arguments: [
+            arena_addr.id,
+            in.self,
+            changes_id.id,
+            nil.id
+        ]
+    }))
+
+    const s0 = guard({
+        state: ret_t.state.statements,
+        condition: is_zero.id
+    })
+
+    const s1 = assignment({
+        state: s0,
+        target: depth.id,
+        value: next_depth.id
+    })
+
+    const s2 = guard({
+        state: s1,
+        condition: still_nested.id
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: b"zx_changes",
+        type_expr: null,
+        value: pending.id,
+        mutable: false
+    })
+
+    const s4 = assignment({
+        state: s3,
+        target: pending.id,
+        value: empty.value
+    })
+
+    const s5 = guard({
+        state: s4,
+        condition: rejected.id
+    })
+
+    const cleared = invalidate({
+        context: commit_call.state,
+        statements: s5,
+        claim: claim.id
+    })
+
+    const s6 = evaluate({
+        state: cleared.statements,
+        value: commit_call.id,
+        discard: false
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            context: cleared.context,
+            fields: empty.fields,
+            statements: s6
+        },
+        name: commit_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [ret_t.state.request_pointer],
+        return_type: ret_t.id
+    })
+}
+
+function emitNoopCommit(input: Input): Output {
+    const ret_t = fallible({
+        state: input,
+        payload: input.unit
+    })
+
+    const discard_self = evaluate({
+        state: ret_t.state.statements,
+        value: ret_t.state.self,
+        discard: true
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            statements: discard_self
+        },
+        name: commit_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [ret_t.state.request_pointer],
+        return_type: ret_t.id
+    })
+}

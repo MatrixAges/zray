@@ -1,0 +1,56 @@
+import call from "@/ast/context/call"
+import expressionStatement from "@/ast/context/expression_statement"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import initialize from "@/ast/context/initialize"
+
+import { context_name } from "../const"
+import { begin_tx_name, commit_tx_name } from "../storage/const"
+
+import type { Input as Bases } from "@/ast/context/model"
+import type { Columns as Expressions } from "@/ast/expressions/model"
+import type { Columns as Statements } from "@/ast/statements/model"
+
+export type Input = [Bases, u8]
+
+export type Output = {
+    expressions: Expressions,
+    statements: Statements,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const [bases, tx_op] = in
+
+    const fallible = tx_op == 2
+    const method_name = fallible ? commit_tx_name.bytes : begin_tx_name.bytes
+
+    const context = identifier({
+        state: initialize(bases),
+        name: context_name.bytes
+    })
+
+    const callee = field({
+        state: context.state,
+        target: context.id,
+        name: method_name
+    })
+
+    const invoked = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [],
+        fallible
+    })
+
+    const state = expressionStatement({
+        state: invoked.state,
+        value: invoked.id
+    })
+
+    return {
+        expressions: state.expressions,
+        statements: state.statements,
+        valid: state.valid
+    }
+}

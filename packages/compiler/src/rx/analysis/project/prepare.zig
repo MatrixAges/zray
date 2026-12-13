@@ -13,11 +13,13 @@ pub const Callee = union(enum) { module: usize, signature: frontend.project.sign
 const CalleeInput = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCallees", "rx_mixed_callees").ValueInput;
 const CalleeTargets = zx.facade.DerefOne(@FieldType(CalleeInput, "calls"));
 pub const CalleeKind = std.meta.Elem(@FieldType(CalleeTargets, "kinds"));
+pub const TxOp = enum { none, begin, commit };
 
 pub const DispatchTarget = struct {
-    reducer: *const @import("../app_state.zig").SliceReducer,
-    slice_identity: []const u8,
-    slice_type: zx.ir.TypeId,
+    reducer: ?*const @import("../app_state.zig").SliceReducer = null,
+    slice_identity: []const u8 = "",
+    slice_type: zx.ir.TypeId = @enumFromInt(0),
+    tx_op: TxOp = .none,
 };
 
 pub const Call = struct {
@@ -549,7 +551,50 @@ const InvocationPreparation = struct {
 
         return publication.local;
     }
+
+    fn hasTx(node: rx.ast.Node) bool {
+        if (std.mem.eql(u8, node.name, "Transaction")) return true;
+        for (node.children) |c| if (hasTx(c)) return true;
+
+        return false;
+    }
+    fn rewriteTx(a: std.mem.Allocator, nodes: []const rx.ast.Node) std.mem.Allocator.Error![]const rx.ast.Node {
+        var out: std.ArrayList(rx.ast.Node) = .empty;
+
+        for (nodes) |n| {
+            if (!std.mem.eql(u8, n.name, "Transaction")) {
+                try out.append(a, .{ .name = n.name, .location = n.location, .attributes = n.attributes, .children = try rewriteTx(a, n.children), .text = n.text });
+
+                continue;
+            }
+
+            for ([2][]const u8{ "begin", "commit" }, 0..) |tag, pass| {
+                const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__tx", .value = tag, .kind = .string, .location = n.location, .value_location = n.location }});
+
+                try out.append(a, .{ .name = "Dispatch", .location = n.location, .attributes = attrs });
+                if (pass == 0) for (n.children) |c| try out.append(a, .{ .name = c.name, .location = c.location, .attributes = c.attributes, .children = try rewriteTx(a, c.children), .text = c.text });
+            }
+        }
+
+        return out.items;
+    }
     fn prepareDispatch(loader: *Loader, scratch: std.mem.Allocator, raw_node: rx.ast.Node) Loader.Error!bool {
+        if (rx.findAttribute(raw_node, "__tx")) |tx_attr| {
+            const index = loader.calls.len;
+            const name_attr = try loader.allocator.create(rx.ast.Attribute);
+            name_attr.* = .{ .name = "fn", .value = try std.fmt.allocPrint(loader.allocator, "__dispatch_{d}", .{index}), .kind = .string, .location = tx_attr.location, .value_location = tx_attr.value_location };
+
+            const id: []const u8, const st: zx.ir.TypeId = if (loader.stores.paths.len > 0) .{ loader.stores.paths[0], @fromBackingInt(loader.stores.types[0]) } else blk: {
+                for (loader.definitions) |*def| if (def.slices.len > 0) break :blk .{ def.slices[0].identity, def.slices[0].state_type };
+
+                break :blk .{ "", @enumFromInt(0) };
+            };
+
+            try loader.calls.append(loader.allocator, .{ .node = raw_node, .input = null, .name_source = name_attr, .target_kind = .Dispatch, .target = index, .callee = .{ .signature = .{ .input_type = frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } }, .dispatch = .{ .slice_identity = id, .slice_type = st, .tx_op = if (std.mem.eql(u8, tx_attr.value, "begin")) .begin else .commit } });
+
+            return false;
+        }
+
         const action_attr = rx.findAttribute(raw_node, "action") orelse return loader.fail(raw_node.location, "missing_attribute", "Dispatch requires an action attribute");
         const payload_attr = rx.findAttribute(raw_node, "payload");
         const dot = std.mem.lastIndexOfScalar(u8, action_attr.value, '.') orelse return loader.fail(action_attr.value_location, "contract", "Dispatch action must use '<alias>.<reducer>' or '<alias>.<slice>.<reducer>'");
@@ -773,12 +818,15 @@ const InvocationPreparation = struct {
         setter: ?*const rx.ast.Attribute = null,
     };
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
-        if (source.node.children.len == 0) return .{};
+        const rewritten = hasTx(source.node);
+        const root_node = if (rewritten) (try rewriteTx(loader.allocator, &.{source.node}))[0] else source.node;
+
+        if (root_node.children.len == 0) return .{};
 
         const layout = comptime rx.astLayout(FlowLayout);
-        var start: Start = .{ .indexed = null, .source = .{ .root = std.mem.asBytes(&source.node), .layout = layout } };
+        var start: Start = .{ .indexed = null, .source = .{ .root = std.mem.asBytes(&root_node), .layout = layout } };
 
-        if (source.indexedFlow()) |flow_layout| {
+        if (if (rewritten) null else source.indexedFlow()) |flow_layout| {
             var capacity: Capacity = undefined;
 
             inline for (@typeInfo(Capacity).@"struct".field_names) |name| {

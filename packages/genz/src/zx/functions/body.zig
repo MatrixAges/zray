@@ -67,8 +67,18 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .predicates = program.contracts.predicates,
     };
 
+    const tx_op: u8 = if (program.store_mode == .transaction) blk: {
+        for (program.stores.handles) |handle| {
+            if (std.mem.eql(u8, handle, "__zx_tx_begin")) break :blk 1;
+            if (std.mem.eql(u8, handle, "__zx_tx_commit")) break :blk 2;
+        }
+
+        break :blk 0;
+    } else 0;
+
     const transaction_val: Transaction = .{
         .mode = @fromBackingInt(@backingInt(program.store_mode)),
+        .tx_op = tx_op,
         .name = self.pending_name,
         .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
         .first = block.first,

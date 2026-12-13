@@ -7,9 +7,11 @@ import {
     if_tag,
     import_tag,
     loop_tag,
+    parallel_tag,
     return_tag,
     switch_tag,
-    task_tag
+    task_tag,
+    transaction_tag
 } from "../execution/const"
 import checkModule from "../module/check"
 import checkIf from "../selection/if_layout"
@@ -20,6 +22,7 @@ import children from "./children"
 import name from "./name"
 import next from "./next"
 import nodeAttributes from "./node_attributes"
+import scopeIssue from "./scope_issue"
 
 import type { Cursor, Input } from "./model"
 
@@ -36,11 +39,17 @@ export default function (in: Input): Output {
     const { tree } = in
 
     const parents: Cursor[] = []
+    const parent_tx: bool[] = []
+    const parent_parallel: bool[] = []
     const none: Output = null
 
     const walked = loop({
         current: in.first,
         parents,
+        parent_tx,
+        parent_parallel,
+        in_tx: false,
+        in_parallel: false,
         finding: none,
         done: false
     }, {
@@ -52,8 +61,14 @@ export default function (in: Input): Output {
                 if (state.parents.isEmpty) {
                     state.done = true
                 } else {
-                    state.current = state.parents[state.parents.length - 1]
+                    const last = state.parents.length - 1
+
+                    state.current = state.parents[last]
+                    state.in_tx = state.parent_tx[last]
+                    state.in_parallel = state.parent_parallel[last]
                     state.parents = state.parents.pop().value
+                    state.parent_tx = state.parent_tx.pop().value
+                    state.parent_parallel = state.parent_parallel.pop().value
                 }
             } else {
                 const visit = {
@@ -66,6 +81,20 @@ export default function (in: Input): Output {
                 const has_children = nested.rows.isNotEmpty || nested.head.isNotZero
 
                 state.current = next(visit)
+
+                const scope_msg = scopeIssue({
+                    in_tx: state.in_tx,
+                    in_parallel: state.in_parallel,
+                    tag
+                })
+
+                if (scope_msg.isNotNull) {
+                    state.finding = {
+                        ...node,
+                        invalid_kind: false,
+                        message: scope_msg
+                    }
+                }
 
                 const is_module_el = match tag {
                     call_tag => true,
@@ -82,7 +111,7 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (is_module_el) {
+                if (state.finding.isNull && is_module_el) {
                     const attr_issue = nodeAttributes({
                         tree,
                         node,
@@ -163,6 +192,15 @@ export default function (in: Input): Output {
                             state.current.rows.isNotEmpty || state.current.head.isNotZero
                         ) {
                             state.parents = state.parents.push(state.current).value
+                            state.parent_tx = state.parent_tx.push(state.in_tx).value
+                            state.parent_parallel =
+                                state.parent_parallel.push(state.in_parallel).value
+                        }
+
+                        if (tag == transaction_tag) {
+                            state.in_tx = true
+                        } else if (tag == parallel_tag) {
+                            state.in_parallel = true
                         }
 
                         state.current = nested

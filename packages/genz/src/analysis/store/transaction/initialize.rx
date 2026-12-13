@@ -4,6 +4,10 @@
 
     <Args in={Initial.Input} out={u64} />
 
+    <If on={$in.tx_op.isNotZero}>
+        <Return value={0} />
+    </If>
+
     <Call
         fn="policy"
         in={[

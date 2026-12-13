@@ -469,3 +469,93 @@ test "RX Dispatch diagnostics reject undeclared state, unknown reducer, payload 
         try std.testing.expectEqualStrings(case.code, res.value.diagnostic.code);
     }
 }
+
+test "RX Transaction compiles valid sequential Call, Dispatch, and If flows" {
+    const allocator = std.testing.allocator;
+
+    const main_rx =
+        \\<Module>
+        \\    <State from="metrics" as="m" />
+        \\    <Transaction>
+        \\        <Dispatch action="m.counter.incremented" />
+        \\        <Call fn="add_pair" in={{ left: $state.m.counter.value, right: $state.m.audit.writes }} />
+        \\        <If on={$ctx.add_pair > 0}>
+        \\            <Dispatch action="m.audit.recorded" />
+        \\        </If>
+        \\    </Transaction>
+        \\    <Return value={$ctx.add_pair} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+            .{ .path = "add_pair.zx", .source = add_pair_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected Transaction diagnostic ({s}): {s}\n",
+            .{ result.value.diagnostic.code, result.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(result.value == .contract);
+    try std.testing.expect(try compiler.validateIr(allocator, result.value.contract.program) == null);
+
+    const emitted = try compiler.zig.emit(allocator, result.value.contract.program);
+
+    defer allocator.free(emitted);
+
+    try std.testing.expect(emitted.len > 0);
+}
+
+test "RX Transaction diagnostics reject Parallel, Return, nested Transaction, and Transaction inside Parallel" {
+    const allocator = std.testing.allocator;
+
+    const bad_cases = [_][]const u8{
+        "<Module><State from='cart' as='cart' /><Transaction><Parallel><Dispatch action='cart.reset' /></Parallel></Transaction><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Transaction><Return value={0} /></Transaction><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Transaction><If on={true}><Return value={0} /></If></Transaction><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Transaction><Transaction><Dispatch action='cart.reset' /></Transaction></Transaction><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Transaction><If on={true}><Transaction><Dispatch action='cart.reset' /></Transaction></If></Transaction><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Parallel><Transaction><Dispatch action='cart.reset' /></Transaction></Parallel><Return value={0} /></Module>",
+        "<Module><State from='cart' as='cart' /><Parallel><Task name='t'><Transaction><Dispatch action='cart.reset' /></Transaction></Task></Parallel><Return value={0} /></Module>",
+    };
+
+    for (bad_cases) |xml| {
+        var parsed = try rx.parseXml(allocator, xml);
+
+        defer parsed.deinit();
+
+        try std.testing.expect(parsed.value == .node);
+
+        var res = try rx_analysis.project.infer(allocator, .{
+            .entry = "main.rx",
+            .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+            .sources = &.{
+                .{ .path = "model.zx", .source = model_zx },
+                .{ .path = "cart.state.zx", .source = cart_state_zx },
+            },
+        });
+
+        defer res.deinit();
+
+        if (res.value != .diagnostic) {
+            std.debug.print("expected Transaction diagnostic for {s}, but succeeded\n", .{xml});
+
+            return error.TestExpectedDiagnostic;
+        }
+    }
+}

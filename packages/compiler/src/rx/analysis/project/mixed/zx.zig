@@ -612,6 +612,7 @@ pub const Callees = struct {
                         const tk = calls.items(.target_kind)[call_row];
 
                         if (tk != .Source and tk != .NamedSource) continue;
+                        if (calls.items(.dispatch)[call_row]) |d| if (d.tx_op != .none) continue;
                         if (calls.items(.target)[call_row] >= state.graph.sources.zx_count) continue;
 
                         const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
@@ -660,11 +661,55 @@ pub const Callees = struct {
             request.reply = reply;
         }
     }
-
     fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
         const alloc = state.allocator;
-        const red = dispatch.reducer.program;
         const void_type = frontend.types.scalarId(.void);
+
+        if (dispatch.tx_op != .none) {
+            const has_store = dispatch.slice_identity.len > 0;
+            const handle: []const u8 = if (dispatch.tx_op == .begin) "__zx_tx_begin" else "__zx_tx_commit";
+            const fn_id = state.functions.count();
+            const fn_name = try std.fmt.allocPrint(alloc, "{s}_{d}", .{ handle, fn_id });
+            var exprs: zx.ir.ExpressionStorage = .{};
+
+            const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{
+                .type_id = void_type,
+                .span = .{ .start = 0, .end = 0 },
+                .value = .unit,
+            }));
+
+            const store_table: zx.ir.StoreTable = if (has_store) .{
+                .paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity}),
+                .handles = try alloc.dupe([]const u8, &.{handle}),
+                .types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)}),
+                .readable = try alloc.dupe(bool, &.{false}),
+                .writable = try alloc.dupe(bool, &.{true}),
+            } else .{};
+
+            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{
+                .name = "in",
+                .type_id = void_type,
+                .span = .{ .start = 0, .end = 0 },
+                .ownership = .copy,
+            }});
+
+            try state.functions.append(alloc, .{
+                .file_name = fn_name,
+                .input_type = void_type,
+                .output_type = void_type,
+                .output_ownership = .copy,
+                .store_mode = if (has_store) .transaction else .orchestration,
+                .symbols = symbols,
+                .expressions = exprs.view(),
+                .body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = unit_expr }}),
+                .stores = store_table,
+            });
+
+            return @intCast(fn_id);
+        }
+
+        const reducer = dispatch.reducer.?;
+        const red = reducer.program;
         const red_block = red.body.block();
         const extra_headers: usize = 1 + @intFromBool(red.output_ownership == .borrowed);
         var exprs: zx.ir.ExpressionStorage = .{};
@@ -722,7 +767,7 @@ pub const Callees = struct {
         const readable = try alloc.dupe(bool, &.{false});
         const writable = try alloc.dupe(bool, &.{true});
         const store_table: zx.ir.StoreTable = .{ .paths = paths, .handles = handles, .types = st_types, .readable = readable, .writable = writable };
-        const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, dispatch.reducer.name });
+        const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, reducer.name });
         const fn_id = state.functions.count();
 
         try state.functions.append(alloc, .{

@@ -1,0 +1,134 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { claim_field } from "../claim/const"
+import invalidate from "../claim/invalidate"
+import { self_name } from "../lifecycle/const"
+import { Policy } from "../lifecycle/model"
+import {
+    begin_tx_name,
+    tx_depth_field_name,
+    tx_pending_field_name
+} from "../storage/const"
+import emptyPending from "./empty_pending"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        const discard_self = evaluate({
+            state: in.statements,
+            value: in.self,
+            discard: true
+        })
+
+        return method({
+            state: {
+                ...in,
+                statements: discard_self
+            },
+            name: begin_tx_name.bytes,
+            names: [self_name.bytes],
+            types: [in.request_pointer],
+            return_type: in.unit
+        })
+    }
+
+    const depth = field({
+        state: in.context,
+        target: in.self,
+        name: tx_depth_field_name.bytes
+    })
+
+    const pending = field({
+        state: depth.state,
+        target: in.self,
+        name: tx_pending_field_name.bytes
+    })
+
+    const claim = field({
+        state: pending.state,
+        target: in.self,
+        name: claim_field.bytes
+    })
+
+    const zero = integer({
+        state: claim.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const is_outer = binary({
+        state: one.state,
+        operator: Op.Equal,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const next_depth = binary({
+        state: is_outer.state,
+        operator: Op.Add,
+        left: depth.id,
+        right: one.id
+    })
+
+    const empty = emptyPending({
+        context: next_depth.state,
+        fields: in.fields,
+        field_base: in.source.bases.field_base,
+        count: in.source.objects.count
+    })
+
+    const scope = open(in.statements)
+
+    const reset_pending = assignment({
+        state: scope.state,
+        target: pending.id,
+        value: empty.value
+    })
+
+    const cleared = invalidate({
+        context: empty.context,
+        statements: reset_pending,
+        claim: claim.id
+    })
+
+    const outer_if = branch({
+        scope: {
+            ...scope,
+            state: cleared.statements
+        },
+        condition: is_outer.id,
+        capture: null
+    })
+
+    const inc = assignment({
+        state: outer_if,
+        target: depth.id,
+        value: next_depth.id
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: cleared.context,
+            fields: empty.fields,
+            statements: inc
+        },
+        name: begin_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [in.request_pointer],
+        return_type: in.unit
+    })
+}

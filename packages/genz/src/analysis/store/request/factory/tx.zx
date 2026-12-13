@@ -1,0 +1,60 @@
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import append from "@/ast/fields/append_values"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
+
+import { Policy } from "../../lifecycle/model"
+import { tx_depth_field_name, tx_pending_field_name } from "../../storage/const"
+import emptyPending from "../empty_pending"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const u32_t = primitive({
+        state: in.context,
+        value: ExpressionsPrimitive.U32
+    })
+
+    const zero = integer({
+        state: u32_t.state,
+        value: 0
+    })
+
+    const empty = emptyPending({
+        context: zero.state,
+        fields: in.fields,
+        field_base: in.source.bases.field_base,
+        count: in.source.objects.count
+    })
+
+    const names = [
+        tx_depth_field_name.bytes,
+        tx_pending_field_name.bytes
+    ]
+
+    return {
+        ...in,
+        context: empty.context,
+        fields: empty.fields,
+        initial: append({
+            table: in.initial,
+            names,
+            values: [
+                zero.id,
+                empty.value
+            ]
+        }),
+        members: append({
+            table: in.members,
+            names,
+            values: [
+                u32_t.id,
+                empty.type_expr
+            ]
+        })
+    }
+}

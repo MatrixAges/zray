@@ -17,7 +17,7 @@ import { arena_name, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
 import { child_allocator_name, deinit_name } from "../../regions/const"
-import { published_root_field_name } from "../../storage/const"
+import { abort_tx_name, published_root_field_name } from "../../storage/const"
 
 import type { State as Output } from "../model"
 
@@ -167,10 +167,23 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const nil = nullValue(answer.state)
+    const abort = invoke({
+        state: answer.state,
+        target: state.self,
+        path: [abort_tx_name],
+        arguments: []
+    })
+
+    const aborted = evaluate({
+        state: saved,
+        value: abort.id,
+        discard: false
+    })
+
+    const nil = nullValue(abort.state)
 
     const cleared = assignment({
-        state: saved,
+        state: aborted,
         target: claim.id,
         value: nil.id
     })

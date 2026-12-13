@@ -1,13 +1,23 @@
 import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
 import nullValue from "@/ast/context/null_value"
+import branch from "@/ast/statements/builder/branch"
 import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
 
 import { claim_field } from "../../claim/const"
 import { arena_name } from "../../lifecycle/const"
-import { commit_root_name } from "../../storage/const"
+import {
+    commit_root_name,
+    stage_tx_name,
+    tx_depth_field_name
+} from "../../storage/const"
 
 import type { Commit as Output } from "../model"
 
@@ -40,8 +50,33 @@ export default function (in: Input): Output {
         _ => nullValue(arena_addr.state)
     }
 
-    const commit_call = checked(invoke({
+    const depth = field({
         state: claim_arg.state,
+        target: state.self,
+        name: tx_depth_field_name.bytes
+    })
+
+    const zero = integer({
+        state: depth.state,
+        value: 0
+    })
+
+    const in_tx = binary({
+        state: zero.state,
+        operator: Op.Greater,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const stage_call = checked(invoke({
+        state: in_tx.state,
+        target: state.self,
+        path: [stage_tx_name],
+        arguments: [commit.changes]
+    }))
+
+    const commit_call = checked(invoke({
+        state: stage_call.state,
         target: commit.parent,
         path: [commit_root_name],
         arguments: [
@@ -52,13 +87,33 @@ export default function (in: Input): Output {
         ]
     }))
 
+    const scope = open(state.statements)
+
+    const staged_stmt = evaluate({
+        state: scope.state,
+        value: stage_call.id,
+        discard: false
+    })
+
+    const staged_branch = branch({
+        scope: {
+            ...scope,
+            state: result({
+                state: staged_stmt,
+                value: null
+            })
+        },
+        condition: in_tx.id,
+        capture: null
+    })
+
     return {
         ...commit,
         state: {
             ...state,
             context: commit_call.state,
             statements: evaluate({
-                state: state.statements,
+                state: staged_branch,
                 value: commit_call.id,
                 discard: false
             })
