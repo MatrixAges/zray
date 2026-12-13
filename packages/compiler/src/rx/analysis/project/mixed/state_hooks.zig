@@ -17,8 +17,8 @@ const ReducerMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "all_reducer
 const StateImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "state_imports"));
 const SelectorImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "selector_imports"));
 const ActionImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "action_imports"));
-const ContextImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "context_imports"));
-const ContextCalleeMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "context_callees"));
+const RawContextImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_imports"));
+const RawContextCalleeMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_callees"));
 
 const SynthImport = struct {
     alias: []const u8,
@@ -89,11 +89,13 @@ pub fn compile(
     const selector_imports = try buildSelectorImports(temp, flat_slices, prepared.bindings.selector_imports);
     const action_imports = try buildActionImports(temp, prepared.bindings.action_imports);
     const state_source_edges = try buildStateSourceEdges(temp, state, index, prepared.parsed);
-    const context_pool = try collectFlatContexts(temp, state, prepared.bindings);
-    const context_imports = try buildContextImports(temp, context_pool.items, prepared.bindings.context_imports);
-    const context_callees = try buildContextCallees(temp, context_pool.items, prepared.bindings.context_callees);
+    const raw_context_imports = try buildRawContextImports(temp, prepared.bindings.context_imports);
+    const raw_context_callees = try buildRawContextCallees(temp, prepared.bindings.context_callees);
+    const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_type = prepared.signature.signature.ports.input_type;
-    const orig_input_void = @backingInt(orig_input_type) == @backingInt(frontend.types.scalarId(.void));
+    const orig_output_type = prepared.signature.signature.ports.output_type;
+    const orig_input_void = @backingInt(orig_input_type) == void_id;
+    const orig_output_void = @backingInt(orig_output_type) == void_id;
 
     const res = lower_rule.executeCanonical(temp, .{
         .source = prepared.source,
@@ -104,13 +106,15 @@ pub fn compile(
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
         .orig_input_void = orig_input_void,
+        .orig_output_void = orig_output_void,
+        .is_entry = index == state.graph.entry,
         .all_slices = all_slices,
         .all_reducers = all_reducers,
         .state_imports = state_imports,
         .selector_imports = selector_imports,
         .action_imports = action_imports,
-        .context_imports = context_imports,
-        .context_callees = context_callees,
+        .raw_context_imports = raw_context_imports,
+        .raw_context_callees = raw_context_callees,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
@@ -124,10 +128,10 @@ pub fn compile(
         return state.reject(.{ .offset = offset, .line = loc.line, .column = loc.column }, issue.code, issue.message);
     }
 
-    const used_context_reqs = try state.allocator.alloc(State.ContextReq, res.used_contexts.len);
+    const used_context_reqs = try state.allocator.alloc(State.ContextReq, res.used_context_identities.len);
 
-    for (res.used_contexts, used_context_reqs) |ctx_idx, *slot| {
-        slot.* = context_pool.items[@intCast(ctx_idx)];
+    for (res.used_context_identities, used_context_reqs) |ctx_id, *slot| {
+        slot.* = resolveContextReq(prepared.bindings, ctx_id);
     }
 
     const path = state.graph.modules.items(.path)[index];
@@ -199,7 +203,7 @@ pub fn compile(
             }
         }
 
-        try compileEntryContextWrapper(temp, state, &scratch, path, prepared, outcome.analyzed, used_context_reqs, orig_input_type, destination);
+        try compileEntryContextWrapper(temp, state, &scratch, path, prepared, outcome.analyzed, used_context_reqs, orig_input_type, res.entry_wrapper_source, destination);
 
         Zx.releaseSyntax(state, cache, index);
 
@@ -455,78 +459,50 @@ fn filterAndAppendHookBindings(
     return out;
 }
 
-fn findOrAppendContext(pool: *std.ArrayList(State.ContextReq), alloc: std.mem.Allocator, req: State.ContextReq) !u64 {
-    for (pool.items, 0..) |existing, i| {
-        if (std.mem.eql(u8, existing.identity, req.identity)) return @intCast(i);
-    }
-
-    const pos: u64 = @intCast(pool.items.len);
-
-    try pool.append(alloc, req);
-
-    return pos;
-}
-
-fn collectFlatContexts(alloc: std.mem.Allocator, state: *const State, bindings: Zx.Imports) !std.ArrayList(State.ContextReq) {
-    var pool: std.ArrayList(State.ContextReq) = .empty;
-
-    for (state.definitions) |def| {
-        for (def.contexts) |ctx| {
-            _ = try findOrAppendContext(&pool, alloc, .{
-                .identity = ctx.identity,
-                .value_type = ctx.value_type,
-                .default_program = ctx.default_program,
-            });
-        }
-    }
-
+fn resolveContextReq(bindings: Zx.Imports, identity: []const u8) State.ContextReq {
     for (bindings.context_imports) |imp| {
-        _ = try findOrAppendContext(&pool, alloc, .{
-            .identity = imp.context.identity,
-            .value_type = imp.context.value_type,
-            .default_program = imp.context.default_program,
-        });
+        if (std.mem.eql(u8, imp.context.identity, identity)) {
+            return .{
+                .identity = imp.context.identity,
+                .value_type = imp.context.value_type,
+                .default_program = imp.context.default_program,
+            };
+        }
     }
 
     for (bindings.context_callees) |callee| {
         for (callee.contexts) |req| {
-            _ = try findOrAppendContext(&pool, alloc, req);
+            if (std.mem.eql(u8, req.identity, identity)) return req;
         }
     }
 
-    return pool;
+    unreachable;
 }
 
-fn buildContextImports(alloc: std.mem.Allocator, pool: []const State.ContextReq, imports: []const Zx.ContextImport) ![]const ContextImportMeta {
-    const out = try alloc.alloc(ContextImportMeta, imports.len);
+fn buildRawContextImports(alloc: std.mem.Allocator, imports: []const Zx.ContextImport) ![]const RawContextImportMeta {
+    const out = try alloc.alloc(RawContextImportMeta, imports.len);
 
     for (imports, out) |imp, *slot| {
-        const idx = for (pool, 0..) |c, i| {
-            if (std.mem.eql(u8, c.identity, imp.context.identity)) break @as(u64, @intCast(i));
-        } else unreachable;
-
-        slot.* = .{ .local_name = imp.local_name, .context_index = idx };
+        slot.* = .{ .local_name = imp.local_name, .identity = imp.context.identity };
     }
 
     return out;
 }
 
-fn buildContextCallees(alloc: std.mem.Allocator, pool: []const State.ContextReq, callees: []const Zx.ContextCalleeImport) ![]const ContextCalleeMeta {
-    const out = try alloc.alloc(ContextCalleeMeta, callees.len);
+fn buildRawContextCallees(alloc: std.mem.Allocator, callees: []const Zx.ContextCalleeImport) ![]const RawContextCalleeMeta {
+    const out = try alloc.alloc(RawContextCalleeMeta, callees.len);
 
     for (callees, out) |callee, *slot| {
-        const indices = try alloc.alloc(u64, callee.contexts.len);
+        const ids = try alloc.alloc([]const u8, callee.contexts.len);
 
-        for (callee.contexts, indices) |req, *id_slot| {
-            id_slot.* = for (pool, 0..) |c, i| {
-                if (std.mem.eql(u8, c.identity, req.identity)) break @as(u64, @intCast(i));
-            } else unreachable;
+        for (callee.contexts, ids) |req, *id_slot| {
+            id_slot.* = req.identity;
         }
 
         slot.* = .{
             .local_name = callee.local_name,
             .orig_input_void = callee.orig_input_void,
-            .context_indices = indices,
+            .identities = ids,
         };
     }
 
@@ -542,6 +518,7 @@ fn compileEntryContextWrapper(
     inner_analyzed: Zx.Analyzed,
     reqs: []const State.ContextReq,
     orig_input_type: zx.ir.TypeId,
+    wrap_src: []const u8,
     destination: State.Finished.Destination,
 ) State.Error!void {
     var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
@@ -553,63 +530,30 @@ fn compileEntryContextWrapper(
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_void = @backingInt(orig_input_type) == void_id;
     const orig_output_void = @backingInt(orig_output_type) == void_id;
-    var buf: std.ArrayList(u8) = .empty;
-    var wrap_bindings: std.ArrayList(frontend.project.FunctionImport) = .empty;
+    const wrap_bindings = try temp.alloc(frontend.project.FunctionImport, 1 + reqs.len);
 
-    try buf.appendSlice(temp, "import __zx_ctx_inner from \"__zx_ctx_inner\"\n");
-
-    try wrap_bindings.append(temp, .{
+    wrap_bindings[0] = .{
         .name = "__zx_ctx_inner",
         .namespace = null,
         .id = inner_fn_id,
         .input_type = inner_loaded.surface.input_type,
         .output_type = inner_loaded.surface.output_type,
         .intrinsic = null,
-    });
+    };
 
     for (reqs, 0..) |req, k| {
         const def_id = try state.ensureContextDefaultFn(req);
-        const alias = try std.fmt.allocPrint(temp, "__zx_ctx_def_{d}", .{k});
 
-        try buf.appendSlice(temp, try std.fmt.allocPrint(temp, "import {s} from \"{s}\"\n", .{ alias, alias }));
-
-        try wrap_bindings.append(temp, .{
-            .name = alias,
+        wrap_bindings[1 + k] = .{
+            .name = try std.fmt.allocPrint(temp, "__zx_ctx_def_{d}", .{k}),
             .namespace = null,
             .id = def_id,
             .input_type = frontend.types.scalarId(.void),
             .output_type = req.value_type,
             .intrinsic = null,
-        });
+        };
     }
 
-    if (!orig_input_void and !orig_output_void) {
-        try buf.appendSlice(temp, "import type { __ZxEntryIn, __ZxEntryOut } from \"__zx_entry_types\"\n");
-    } else if (!orig_input_void) {
-        try buf.appendSlice(temp, "import type { __ZxEntryIn } from \"__zx_entry_types\"\n");
-    } else if (!orig_output_void) {
-        try buf.appendSlice(temp, "import type { __ZxEntryOut } from \"__zx_entry_types\"\n");
-    }
-
-    try buf.appendSlice(temp, "export type Input = ");
-    try buf.appendSlice(temp, if (orig_input_void) "void\n" else "__ZxEntryIn\n");
-    try buf.appendSlice(temp, "export type Output = ");
-    try buf.appendSlice(temp, if (orig_output_void) "void\n" else "__ZxEntryOut\n");
-    try buf.appendSlice(temp, "export default function (in: Input): Output {\n");
-    try buf.appendSlice(temp, if (orig_output_void) "    __zx_ctx_inner({ " else "    return __zx_ctx_inner({ ");
-
-    if (!orig_input_void) {
-        try buf.appendSlice(temp, "__zx_in: in, ");
-    }
-
-    for (0..reqs.len) |k| {
-        if (k != 0) try buf.appendSlice(temp, ", ");
-        try buf.appendSlice(temp, try std.fmt.allocPrint(temp, "__zx_ctx_{d}: __zx_ctx_def_{d}()", .{ k, k }));
-    }
-
-    try buf.appendSlice(temp, " })\n}\n");
-
-    const wrap_src = buf.items;
     const wrap_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path});
     var wrap_parsed = try frontend.parseModule(temp, wrap_src, wrap_path);
 
@@ -635,7 +579,7 @@ fn compileEntryContextWrapper(
     wrap_prep.signature.type_imports = wrap_aliases[0..a_idx];
     wrap_prep.signature.constant_imports = &.{};
     wrap_prep.signature.signature.exports, wrap_prep.signature.signature.constant_exports = .{ prepared.signature.signature.exports, prepared.signature.signature.constant_exports };
-    wrap_prep.bindings.functions, wrap_prep.bindings.published, wrap_prep.bindings.generator_imports = .{ wrap_bindings.items, &.{}, &.{} };
+    wrap_prep.bindings.functions, wrap_prep.bindings.published, wrap_prep.bindings.generator_imports = .{ wrap_bindings, &.{}, &.{} };
 
     const wrap_outcome = try Zx.analyze(state, temp, temp, scratch, true, wrap_prep, &.{});
 

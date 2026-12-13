@@ -2,7 +2,9 @@ import type {
     ContextCalleeMeta,
     ContextCallSite,
     ContextHook,
-    ContextImportMeta
+    ContextImportMeta,
+    RawContextCallee,
+    RawContextImport
 } from "./context_model"
 
 export type SliceMeta = {
@@ -76,7 +78,8 @@ export type DiagnosticOut = {
 export type Output = {
     lowered_source: string,
     used_slices: UsedSliceOut[],
-    used_contexts: u64[],
+    used_context_identities: string[],
+    entry_wrapper_source: string,
     helpers: HelperOut[],
     apply_source: string,
     apply_keep_line: string,

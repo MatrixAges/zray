@@ -157,6 +157,40 @@
             <Return value={Result.Response.RxHistoryBodyEdits($ctx.check)} />
         </Case>
 
+        <Case value={Facade.Request.RxScanFlowContexts}>
+            <Call fn="../context/scan_flow" in={$in.RxScanFlowContexts} />
+
+            <Return
+                value={Result.Response.RxScanFlowContexts($ctx.scan_flow)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxBuildWrappedArg}>
+            <Call
+                fn="../context/build_wrapped_arg"
+                in={$in.RxBuildWrappedArg}
+            />
+
+            <Return
+                value={Result.Response.RxBuildWrappedArg(
+                    $ctx.build_wrapped_arg
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxResolveProvider}>
+            <Call
+                fn="../context/resolve_provider"
+                in={$in.RxResolveProvider}
+            />
+
+            <Return
+                value={Result.Response.RxResolveProvider(
+                    $ctx.resolve_provider
+                )}
+            />
+        </Case>
+
         <Default>
             <Return value={Result.Response.Empty(false)} />
         </Default>

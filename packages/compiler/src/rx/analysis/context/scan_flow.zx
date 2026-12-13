@@ -1,0 +1,228 @@
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+import type {
+    Frame,
+    PushCasesArgs,
+    ScanState,
+    StepTarget,
+    Unit
+} from "./scan_flow_model"
+
+export type Input = {
+    root: Unit,
+    kinds: Kind[],
+    items: u32[],
+    task_bodies: Unit[],
+    group_bodies: Unit[],
+    selection_case_starts: u32[],
+    selection_case_counts: u32[],
+    case_bodies: Unit[],
+    call_providers: string[],
+    call_req_starts: u32[],
+    call_req_counts: u32[],
+    call_req_ids: u32[],
+    req_identities: string[]
+}
+
+export type Output = {
+    unsatisfied_req_indices: u32[],
+    first_call_idx: u64,
+    has_context_or_provider: bool
+}
+
+export default function (in: Input): Output {
+    const init_frames: Frame[] = [
+        {
+            next_idx: in.root.first,
+            end_idx: in.root.first + in.root.count,
+            saved_provided: 0
+        }
+    ]
+
+    const empty_provided: string[] = []
+    const empty_unsat: u32[] = []
+    const empty_unsat_ids: string[] = []
+
+    const init_state: ScanState = {
+        frames: init_frames,
+        provided: empty_provided,
+        unsatisfied: empty_unsat,
+        unsatisfied_ids: empty_unsat_ids,
+        first_call_idx: 0,
+        has_context_or_provider: false
+    }
+
+    return loop(init_state, {
+        while: st => st.frames.isNotEmpty,
+        next: st => {
+            const [rest_frames, top] = st.frames.pop()
+
+            st.frames = rest_frames
+
+            if (top.isNotNull) {
+                if (top.next_idx >= top.end_idx) {
+                    st.provided = truncateProvided(
+                        st.provided,
+                        top.saved_provided
+                    )
+                } else {
+                    const idx = top.next_idx
+                    const kind = in.kinds[idx]
+                    const item = in.items[idx]
+
+                    st.frames = st.frames.push({
+                        next_idx: idx + 1,
+                        end_idx: top.end_idx,
+                        saved_provided: top.saved_provided
+                    }).value
+
+                    st = stepItem(in, st, {
+                        kind,
+                        item
+                    })
+                }
+            }
+        },
+        return: st => ({
+            unsatisfied_req_indices: st.unsatisfied,
+            first_call_idx: st.first_call_idx,
+            has_context_or_provider: st.has_context_or_provider
+        })
+    })
+}
+
+function stepItem(src: Input, st: ScanState, target: StepTarget): ScanState {
+    return match target.kind {
+        Kind.Call => stepCall(src, st, target.item),
+        Kind.Task => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.task_bodies[target.item],
+                st.provided.length
+            )
+        },
+        Kind.ParallelTask => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.task_bodies[target.item],
+                st.provided.length
+            )
+        },
+        Kind.Parallel => {
+            ...st,
+            frames: pushUnitFrame(
+                st.frames,
+                src.group_bodies[target.item],
+                st.provided.length
+            )
+        },
+        Kind.Selection => {
+            ...st,
+            frames: pushSelectionCases({
+                frames: st.frames,
+                start: src.selection_case_starts[target.item],
+                count: src.selection_case_counts[target.item],
+                case_bodies: src.case_bodies,
+                saved_provided: st.provided.length
+            })
+        },
+        _ => st
+    }
+}
+
+function stepCall(src: Input, st: ScanState, item: u32): ScanState {
+    const prov = src.call_providers[item]
+
+    if (!prov.isEmpty) {
+        return {
+            ...st,
+            provided: st.provided.push(prov).value,
+            has_context_or_provider: true
+        }
+    }
+
+    const start = src.call_req_starts[item]
+    const count = src.call_req_counts[item]
+
+    if (count.isZero) {
+        return st
+    }
+
+    return loop({
+        pos: 0,
+        unsat: st.unsatisfied,
+        unsat_ids: st.unsatisfied_ids,
+        first_call_idx: st.first_call_idx
+    }, {
+        while: c => c.pos < count,
+        next: c => {
+            const req_idx = src.call_req_ids[start + c.pos]
+            const req_id = src.req_identities[req_idx]
+            const is_provided = st.provided.some(p => p == req_id)
+            const already = c.unsat_ids.some(u => u == req_id)
+
+            if (!is_provided && !already) {
+                if (c.unsat.isEmpty) {
+                    c.first_call_idx = item
+                }
+
+                c.unsat = c.unsat.push(req_idx).value
+                c.unsat_ids = c.unsat_ids.push(req_id).value
+            }
+
+            c.pos += 1
+        },
+        return: c => ({
+            ...st,
+            unsatisfied: c.unsat,
+            unsatisfied_ids: c.unsat_ids,
+            first_call_idx: c.first_call_idx,
+            has_context_or_provider: true
+        })
+    })
+}
+
+function truncateProvided(items: string[], target_len: u64): string[] {
+    return loop({
+        arr: items
+    }, {
+        while: c => c.arr.length > target_len,
+        next: c => {
+            c.arr = c.arr.pop().value
+        },
+        return: c => c.arr
+    })
+}
+
+function pushUnitFrame(
+    frames: Frame[],
+    body: Unit,
+    saved_provided: u64
+): Frame[] {
+    return frames.push({
+        next_idx: body.first,
+        end_idx: body.first + body.count,
+        saved_provided
+    }).value
+}
+
+function pushSelectionCases(args: PushCasesArgs): Frame[] {
+    return loop({
+        frames: args.frames,
+        rem: args.count
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const idx = args.start + c.rem - 1
+
+            c.frames = pushUnitFrame(
+                c.frames,
+                args.case_bodies[idx],
+                args.saved_provided
+            )
+            c.rem -= 1
+        },
+        return: c => c.frames
+    })
+}

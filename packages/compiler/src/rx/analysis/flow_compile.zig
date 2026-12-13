@@ -286,102 +286,44 @@ pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*co
     defer arena.deinit();
 
     const a = arena.allocator();
-    var buf: std.ArrayList(u8) = .empty;
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxBuildWrappedArg", "rx_build_wrapped_arg");
+    const bindings = try a.alloc([]const u8, ctxs.len);
 
-    switch (meta.wrap_kind) {
-        .struct_wrap => {
-            try buf.appendSlice(a, "{ ");
+    for (ctxs, bindings) |req, *slot| {
+        slot.* = self.resolveContextBinding(req.identity) orelse "";
+    }
 
-            if (!orig_void) {
-                const attr = orig_attr orelse return self.failAt(node_loc, .type_mismatch, "missing input argument");
+    const res = rule.executeCanonical(a, .{
+        .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)),
+        .orig_void = orig_void,
+        .has_orig_attr = orig_attr != null,
+        .orig_is_string = if (orig_attr) |attr| attr.kind == .string else false,
+        .orig_value = if (orig_attr) |attr| attr.value else "",
+        .bindings = bindings,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
+        else => unreachable,
+    };
 
-                try buf.appendSlice(a, "__zx_in: ");
-                try appendWrappedInputExpr(a, &buf, attr.*);
-                try buf.appendSlice(a, ", ");
-            }
+    if (!res.ok) {
+        const msg = try self.allocator.dupe(u8, res.error_message);
+        const code: @FieldType(zx.Diagnostic, "code") = if (std.mem.eql(u8, res.error_code, "type_mismatch")) .type_mismatch else .capability;
 
-            for (ctxs, 0..) |req, k| {
-                if (k != 0) try buf.appendSlice(a, ", ");
-
-                const bind_name = self.resolveContextBinding(req.identity) orelse {
-                    return self.failAt(node_loc, .capability, "missing Context Provider for call");
-                };
-
-                try buf.appendSlice(a, try std.fmt.allocPrint(a, "__zx_ctx_{d}: {s}", .{ k, bind_name }));
-            }
-
-            try buf.appendSlice(a, " }");
-        },
-        .tuple_wrap => {
-            try buf.appendSlice(a, "[");
-
-            var first = true;
-
-            if (!orig_void) {
-                const attr = orig_attr orelse return self.failAt(node_loc, .type_mismatch, "missing input argument");
-
-                try appendWrappedInputExpr(a, &buf, attr.*);
-
-                first = false;
-            }
-
-            for (ctxs) |req| {
-                if (!first) try buf.appendSlice(a, ", ");
-
-                first = false;
-
-                const bind_name = self.resolveContextBinding(req.identity) orelse {
-                    return self.failAt(node_loc, .capability, "missing Context Provider for call");
-                };
-
-                try buf.appendSlice(a, bind_name);
-            }
-
-            try buf.appendSlice(a, "]");
-        },
-        .direct_wrap => {
-            const bind_name = self.resolveContextBinding(ctxs[0].identity) orelse {
-                return self.failAt(node_loc, .capability, "missing Context Provider for call");
-            };
-
-            try buf.appendSlice(a, bind_name);
-        },
+        return self.failAt(node_loc, code, msg);
     }
 
     const expr_loc = if (orig_attr) |attr| attr.value_location else node_loc;
 
     const synth_attr: rx.ast.Attribute = .{
         .name = "in",
-        .value = try self.allocator.dupe(u8, buf.items),
+        .value = try self.allocator.dupe(u8, res.expr),
         .kind = .expression,
         .location = expr_loc,
         .value_location = expr_loc,
     };
 
     return try self.value(synth_attr, expected, self.retain_metadata);
-}
-
-fn appendWrappedInputExpr(a: std.mem.Allocator, out: *std.ArrayList(u8), attr: rx.ast.Attribute) std.mem.Allocator.Error!void {
-    if (attr.kind == .string) {
-        try out.append(a, '"');
-
-        for (attr.value) |ch| switch (ch) {
-            '\\' => try out.appendSlice(a, "\\\\"),
-            '"' => try out.appendSlice(a, "\\\""),
-            '\n' => try out.appendSlice(a, "\\n"),
-            '\r' => try out.appendSlice(a, "\\r"),
-            '\t' => try out.appendSlice(a, "\\t"),
-            else => try out.append(a, ch),
-        };
-
-        try out.append(a, '"');
-
-        return;
-    }
-
-    try out.append(a, '(');
-    try out.appendSlice(a, attr.value);
-    try out.append(a, ')');
 }
 
 pub const Call = struct {

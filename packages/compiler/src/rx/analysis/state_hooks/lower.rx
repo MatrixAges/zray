@@ -1,7 +1,8 @@
 <Module>
+    <Type from="lower_model" as="Lower" />
     <Type from="model" as="Model" />
 
-    <Args in={Model.Input} out={Model.Output} />
+    <Args in={Lower.LowerInput} out={Model.Output} />
 
     <Call
         module="@/zx/frontend/parser/program.rx"
@@ -17,7 +18,8 @@
             value={{
                 lowered_source: "",
                 used_slices: [],
-                used_contexts: [],
+                used_context_identities: [],
+                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -33,10 +35,12 @@
         />
     </If>
 
+    <Call fn="plan_contexts" in={$in} />
+
     <Call
         fn="extract"
         in={{
-            hooks: $in,
+            hooks: $ctx.plan_contexts.hooks,
             program: $ctx.program
         }}
     />
@@ -46,7 +50,8 @@
             value={{
                 lowered_source: "",
                 used_slices: [],
-                used_contexts: [],
+                used_context_identities: [],
+                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -61,7 +66,7 @@
     <Call
         fn="walk"
         in={{
-            hooks: $in,
+            hooks: $ctx.plan_contexts.hooks,
             program: $ctx.program,
             extracted: $ctx.extract
         }}
@@ -72,7 +77,8 @@
             value={{
                 lowered_source: "",
                 used_slices: [],
-                used_contexts: [],
+                used_context_identities: [],
+                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -96,10 +102,21 @@
     <Call
         fn="emit"
         in={{
-            hooks: $in,
+            hooks: $ctx.plan_contexts.hooks,
             program: $ctx.program,
             analyzed: $ctx.walk,
             facts: $ctx.control_flow
+        }}
+    />
+
+    <Call
+        fn="build_entry_wrapper"
+        in={{
+            pool: $ctx.plan_contexts.pool,
+            used_slots: $ctx.walk.used_contexts,
+            orig_input_void: $in.orig_input_void,
+            orig_output_void: $in.orig_output_void,
+            is_entry: $in.is_entry
         }}
     />
 
@@ -107,7 +124,8 @@
         value={{
             lowered_source: $ctx.emit.lowered_source,
             used_slices: $ctx.emit.used_slices,
-            used_contexts: $ctx.walk.used_contexts,
+            used_context_identities: $ctx.build_entry_wrapper.used_identities,
+            entry_wrapper_source: $ctx.build_entry_wrapper.entry_wrapper_source,
             helpers: $ctx.walk.helpers,
             apply_source: $ctx.emit.apply_source,
             apply_keep_line: $ctx.emit.apply_keep_line,

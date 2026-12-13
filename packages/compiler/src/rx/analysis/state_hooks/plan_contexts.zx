@@ -1,0 +1,139 @@
+import type {
+    ContextCalleeMeta,
+    ContextImportMeta,
+    RawContextCallee,
+    RawContextImport
+} from "./context_model"
+import type { LowerInput } from "./lower_model"
+import type { Input as HooksInput } from "./model"
+
+export type Input = LowerInput
+
+export type Output = {
+    pool: string[],
+    hooks: HooksInput
+}
+
+export default function (in: Input): Output {
+    const empty_pool: string[] = []
+    const empty_imp: ContextImportMeta[] = []
+    const empty_callee: ContextCalleeMeta[] = []
+
+    const imp_res = buildImports(empty_pool, empty_imp, in.raw_context_imports)
+    const cal_res = buildCallees(imp_res.pool, empty_callee, in.raw_context_callees)
+
+    return {
+        pool: cal_res.pool,
+        hooks: {
+            ...in.omit(
+                "orig_output_void",
+                "is_entry",
+                "raw_context_imports",
+                "raw_context_callees"
+            ),
+            context_imports: imp_res.imports,
+            context_callees: cal_res.callees
+        }
+    }
+}
+
+function intern(pool: string[], id: string): {
+    pool: string[],
+    index: u64
+} {
+    const idx = pool.findIndex(item => item == id)
+
+    if (idx.isNotNull) {
+        return {
+            pool,
+            index: idx
+        }
+    }
+
+    const pos = pool.length
+
+    return {
+        pool: copy(pool).push(id).value,
+        index: pos
+    }
+}
+
+function buildImports(
+    init_pool: string[],
+    init_out: ContextImportMeta[],
+    raw: RawContextImport[]
+): {
+    pool: string[],
+    imports: ContextImportMeta[]
+} {
+    return loop({
+        pos: 0,
+        pool: init_pool,
+        imports: init_out
+    }, {
+        while: cur => cur.pos < raw.length,
+        next: cur => {
+            const item = raw[cur.pos]
+            const added = intern(cur.pool, item.identity)
+
+            cur.pool = added.pool
+            cur.imports = cur.imports.push({
+                local_name: item.local_name,
+                context_index: added.index
+            }).value
+            cur.pos += 1
+        },
+        return: cur => ({
+            pool: cur.pool,
+            imports: cur.imports
+        })
+    })
+}
+
+function buildCallees(
+    init_pool: string[],
+    init_out: ContextCalleeMeta[],
+    raw: RawContextCallee[]
+): {
+    pool: string[],
+    callees: ContextCalleeMeta[]
+} {
+    return loop({
+        pos: 0,
+        pool: init_pool,
+        callees: init_out
+    }, {
+        while: cur => cur.pos < raw.length,
+        next: cur => {
+            const c = raw[cur.pos]
+            const empty_u: u64[] = []
+
+            const mapped = loop({
+                idx: 0,
+                pool: cur.pool,
+                slots: empty_u
+            }, {
+                while: s => s.idx < c.identities.length,
+                next: s => {
+                    const added = intern(s.pool, c.identities[s.idx])
+
+                    s.pool = added.pool
+                    s.slots = s.slots.push(added.index).value
+                    s.idx += 1
+                }
+            })
+
+            cur.pool = mapped.pool
+            cur.callees = cur.callees.push({
+                local_name: c.local_name,
+                orig_input_void: c.orig_input_void,
+                context_indices: mapped.slots
+            }).value
+            cur.pos += 1
+        },
+        return: cur => ({
+            pool: cur.pool,
+            callees: cur.callees
+        })
+    })
+}

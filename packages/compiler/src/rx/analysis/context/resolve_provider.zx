@@ -1,0 +1,199 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import escapeString from "./escape_string"
+import resolveStateDef from "./resolve_state_def"
+
+import type { StateAlias, StateDefInfo } from "./resolve_state_def"
+
+export type ContextInfo = {
+    def_idx: u64,
+    identity: string,
+    export_name?: string,
+    is_default: bool,
+    value_type: u32
+}
+
+export type StateAliasDecl = {
+    from: string,
+    as_name: string
+}
+
+export type Input = {
+    owner: string,
+    context_ref: string,
+    value_is_string: bool,
+    value_text: string,
+    defs: StateDefInfo[],
+    contexts: ContextInfo[],
+    state_decls: StateAliasDecl[]
+}
+
+export type Output = {
+    ok: bool,
+    error_code: string,
+    error_message: string,
+    identity: string,
+    value_type: u32,
+    expr_text: string
+}
+
+export type RefParts = {
+    mod_ref: string,
+    member: string?
+}
+
+export type AliasBuildInput = {
+    owner: string,
+    defs: StateDefInfo[],
+    decls: StateAliasDecl[],
+    empty_aliases: StateAlias[]
+}
+
+export default function (in: Input): Output {
+    const empty_aliases: StateAlias[] = []
+    const parts = splitContextRef(in.context_ref)
+
+    const aliases = buildAliases({
+        owner: in.owner,
+        defs: in.defs,
+        decls: in.state_decls,
+        empty_aliases
+    })
+
+    const def_idx = resolveStateDef({
+        owner: in.owner,
+        mod_ref: parts.mod_ref,
+        aliases,
+        defs: in.defs
+    })
+
+    if (def_idx.isNull) {
+        return fail("unknown state module for Provider context")
+    }
+
+    const ctx = findContext(in.contexts, def_idx, parts.member)
+
+    if (ctx.isNull) {
+        return fail("unknown context export")
+    }
+
+    const expr_text = match {
+        in.value_is_string => escapeString(in.value_text),
+        _ => in.value_text
+    }
+
+    return {
+        ok: true,
+        error_code: "",
+        error_message: "",
+        identity: ctx.identity,
+        value_type: ctx.value_type,
+        expr_text
+    }
+}
+
+function fail(message: string): Output {
+    return {
+        ok: false,
+        error_code: "name",
+        error_message: message,
+        identity: "",
+        value_type: 0,
+        expr_text: ""
+    }
+}
+
+function splitContextRef(raw_ref: string): RefParts {
+    const raw_bytes = raw_ref.bytes
+    const slash = bytes.lastIndexOfScalar(raw_bytes, 47)
+
+    const tail_start: u64 = match {
+        slash.isNotNull => slash + 1,
+        _ => 0
+    }
+
+    const tail = bytes.slice(raw_bytes, tail_start, raw_bytes.length)
+    const dot_rel = bytes.lastIndexOfScalar(tail, 46)
+
+    if (dot_rel.isNull) {
+        return {
+            mod_ref: raw_ref,
+            member: null
+        }
+    }
+
+    const split_at = tail_start + dot_rel
+
+    return {
+        mod_ref: encoding.sliceBytes(raw_ref, 0, split_at),
+        member: encoding.sliceBytes(raw_ref, split_at + 1, raw_ref.length)
+    }
+}
+
+function buildAliases(args: AliasBuildInput): StateAlias[] {
+    return loop({
+        pos: 0,
+        out: args.empty_aliases
+    }, {
+        while: c => c.pos < args.decls.length,
+        next: c => {
+            const decl = args.decls[c.pos]
+
+            const def_idx = resolveStateDef({
+                owner: args.owner,
+                mod_ref: decl.from,
+                aliases: args.empty_aliases,
+                defs: args.defs
+            })
+
+            if (def_idx.isNotNull) {
+                const alias_name = match {
+                    decl.as_name.isEmpty => decl.from,
+                    _ => decl.as_name
+                }
+
+                c.out = c.out.push({
+                    alias: alias_name,
+                    def_idx
+                }).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function findContext(
+    contexts: ContextInfo[],
+    def_idx: u64,
+    member: string?
+): ContextInfo? {
+    const empty_ctx: ContextInfo? = null
+
+    return loop({
+        pos: 0,
+        found: empty_ctx
+    }, {
+        while: c => c.pos < contexts.length && c.found.isNull,
+        next: c => {
+            const ctx = contexts[c.pos]
+
+            if (ctx.def_idx == def_idx) {
+                const matched = match {
+                    member.isNotNull =>
+                        ctx.export_name.isNotNull && ctx.export_name == member,
+                    _ => ctx.is_default
+                }
+
+                if (matched) {
+                    c.found = ctx
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

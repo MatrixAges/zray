@@ -1,0 +1,34 @@
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+
+export type Unit = {
+    first: u32,
+    count: u32
+}
+
+export type Frame = {
+    next_idx: u32,
+    end_idx: u32,
+    saved_provided: u64
+}
+
+export type ScanState = {
+    frames: Frame[],
+    provided: string[],
+    unsatisfied: u32[],
+    unsatisfied_ids: string[],
+    first_call_idx: u64,
+    has_context_or_provider: bool
+}
+
+export type PushCasesArgs = {
+    frames: Frame[],
+    start: u32,
+    count: u32,
+    case_bodies: Unit[],
+    saved_provided: u64
+}
+
+export type StepTarget = {
+    kind: Kind,
+    item: u32
+}

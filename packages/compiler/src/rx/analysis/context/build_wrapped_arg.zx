@@ -1,0 +1,132 @@
+import strings from "std:string"
+
+import escapeString from "./escape_string"
+
+export enum WrapKind {
+    StructWrap,
+    TupleWrap,
+    DirectWrap
+}
+
+export type Input = {
+    wrap_kind: WrapKind,
+    orig_void: bool,
+    has_orig_attr: bool,
+    orig_is_string: bool,
+    orig_value: string,
+    bindings: string[]
+}
+
+export type Output = {
+    ok: bool,
+    error_code: string,
+    error_message: string,
+    expr: string
+}
+
+export default function (in: Input): Output {
+    const needs_orig = !in.orig_void && in.wrap_kind != WrapKind.DirectWrap
+
+    if (needs_orig && !in.has_orig_attr) {
+        return fail("type_mismatch", "missing input argument")
+    }
+
+    const missing = in.bindings.some(item => item.isEmpty)
+
+    if (missing) {
+        return fail("capability", "missing Context Provider for call")
+    }
+
+    if (in.wrap_kind == WrapKind.DirectWrap) {
+        return okExpr(in.bindings[0])
+    }
+
+    const orig_expr = match {
+        in.orig_void => "",
+        in.orig_is_string => escapeString(in.orig_value),
+        _ => `(${in.orig_value})`
+    }
+
+    if (in.wrap_kind == WrapKind.StructWrap) {
+        return okExpr(buildStructExpr(in.orig_void, orig_expr, in.bindings))
+    }
+
+    return okExpr(buildTupleExpr(in.orig_void, orig_expr, in.bindings))
+}
+
+function fail(code: string, message: string): Output {
+    return {
+        ok: false,
+        error_code: code,
+        error_message: message,
+        expr: ""
+    }
+}
+
+function okExpr(expr: string): Output {
+    return {
+        ok: true,
+        error_code: "",
+        error_message: "",
+        expr
+    }
+}
+
+function buildStructExpr(
+    orig_void: bool,
+    orig_expr: string,
+    bindings: string[]
+): string {
+    const empty_parts: string[] = []
+
+    const init_parts = match {
+        orig_void => empty_parts,
+        _ => empty_parts.push(`__zx_in: ${orig_expr}`).value
+    }
+
+    const parts = loop({
+        pos: 0,
+        arr: init_parts
+    }, {
+        while: c => c.pos < bindings.length,
+        next: c => {
+            c.arr =
+                c.arr.push(`__zx_ctx_${c.pos}: ${bindings[c.pos]}`).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const joined = strings.join(", ", parts)
+
+    return `{ ${joined} }`
+}
+
+function buildTupleExpr(
+    orig_void: bool,
+    orig_expr: string,
+    bindings: string[]
+): string {
+    const empty_parts: string[] = []
+
+    const init_parts = match {
+        orig_void => empty_parts,
+        _ => empty_parts.push(orig_expr).value
+    }
+
+    const parts = loop({
+        pos: 0,
+        arr: init_parts
+    }, {
+        while: c => c.pos < bindings.length,
+        next: c => {
+            c.arr = c.arr.push(bindings[c.pos]).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const joined = strings.join(", ", parts)
+
+    return `[${joined}]`
+}

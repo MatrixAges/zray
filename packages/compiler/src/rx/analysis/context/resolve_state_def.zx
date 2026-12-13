@@ -1,0 +1,165 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import resolvePosix from "@/zx/modules/path/posix/resolve"
+
+export type StateAlias = {
+    alias: string,
+    def_idx: u64
+}
+
+export type StateDefInfo = {
+    name: string,
+    source_path: string,
+    non_empty: bool
+}
+
+export type Input = {
+    owner: string,
+    mod_ref: string,
+    aliases: StateAlias[],
+    defs: StateDefInfo[]
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (in.mod_ref.isEmpty) {
+        return null
+    }
+
+    const alias_hit = findAliasDef(in.aliases, in.mod_ref)
+
+    if (alias_hit.isNotNull) {
+        return alias_hit
+    }
+
+    const with_ext = match {
+        strings.endsWith(in.mod_ref, ".state.zx") => in.mod_ref,
+        strings.endsWith(in.mod_ref, ".state") => `${in.mod_ref}.zx`,
+        _ => `${in.mod_ref}.state.zx`
+    }
+
+    const dir = posixDirname(in.owner)
+
+    const norm = match {
+        strings.startsWith(with_ext, "@/") => encoding.sliceBytes(
+            with_ext,
+            2,
+            with_ext.length
+        ),
+        _ => resolvePosix({
+            root: dir,
+            path: with_ext
+        })
+    }
+
+    const rel = stripLeadingSlashes(norm)
+    const path_hit = findDefByPath(in.defs, rel)
+
+    if (path_hit.isNotNull) {
+        return path_hit
+    }
+
+    if (strings.indexOf(in.mod_ref, "/").isNull) {
+        return findUniqueDefByName(in.defs, in.mod_ref)
+    }
+
+    return null
+}
+
+function findAliasDef(aliases: StateAlias[], mod_ref: string): u64? {
+    const empty_hit: u64? = null
+
+    return loop({
+        pos: 0,
+        found: empty_hit
+    }, {
+        while: c => c.pos < aliases.length && c.found.isNull,
+        next: c => {
+            if (aliases[c.pos].alias == mod_ref) {
+                c.found = aliases[c.pos].def_idx
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function findDefByPath(defs: StateDefInfo[], rel: string): u64? {
+    const empty_hit: u64? = null
+
+    return loop({
+        pos: 0,
+        found: empty_hit
+    }, {
+        while: c => c.pos < defs.length && c.found.isNull,
+        next: c => {
+            if (defs[c.pos].source_path == rel) {
+                c.found = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function findUniqueDefByName(defs: StateDefInfo[], mod_ref: string): u64? {
+    const empty_hit: u64? = null
+
+    return loop({
+        pos: 0,
+        matched: empty_hit,
+        ambiguous: false
+    }, {
+        while: c => c.pos < defs.length && !c.ambiguous,
+        next: c => {
+            const def = defs[c.pos]
+
+            if (def.non_empty && def.name == mod_ref) {
+                if (c.matched.isNotNull) {
+                    c.ambiguous = true
+                    c.matched = null
+                } else {
+                    c.matched = c.pos
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.matched
+    })
+}
+
+function stripLeadingSlashes(text: string): string {
+    const raw = text.bytes
+
+    const start = loop({
+        pos: 0
+    }, {
+        while: c => c.pos < raw.length && raw[c.pos] == 47,
+        next: c => {
+            c.pos += 1
+        },
+        return: c => c.pos
+    })
+
+    return encoding.sliceBytes(text, start, text.length)
+}
+
+function posixDirname(text: string): string {
+    const slash = bytes.lastIndexOfScalar(text.bytes, 47)
+
+    if (slash.isNull) {
+        return ""
+    }
+
+    if (slash.isZero) {
+        return "/"
+    }
+
+    return encoding.sliceBytes(text, 0, slash)
+}

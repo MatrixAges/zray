@@ -1,0 +1,12 @@
+import type { RawContextCallee, RawContextImport } from "./context_model"
+import type { Input as BaseInput } from "./model"
+
+export type LowerInput = BaseInput.Omit(
+    "context_imports",
+    "context_callees"
+) & {
+    orig_output_void: bool,
+    is_entry: bool,
+    raw_context_imports: RawContextImport[],
+    raw_context_callees: RawContextCallee[]
+}
