@@ -1,0 +1,191 @@
+import resolveStateDef from "./resolve_state_def"
+
+import type { StateAlias, StateDefInfo } from "./resolve_state_def"
+
+export type SliceRefInfo = {
+    local_name: string,
+    import_source?: string,
+    import_export?: string,
+    import_is_default: bool,
+    offset: u64
+}
+
+export type RootSliceDecl = {
+    def_idx: u64,
+    owner: string,
+    default_slice: bool,
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    identity: string
+}
+
+export type RootDeclInput = {
+    def_idx: u64,
+    owner: string,
+    refs: SliceRefInfo[]
+}
+
+export type ResolvedRoot = {
+    identities: string[]
+}
+
+export type Input = {
+    defs: StateDefInfo[],
+    def_default_slices: bool[],
+    slices: RootSliceDecl[],
+    roots: RootDeclInput[]
+}
+
+export type Output = {
+    ok: bool,
+    error_def_idx: u64,
+    error_offset: u64,
+    error_code: string,
+    error_message: string,
+    resolved: ResolvedRoot[]
+}
+
+export default function (in: Input): Output {
+    const empty_aliases: StateAlias[] = []
+    const empty_res: ResolvedRoot[] = []
+
+    const state = loop({
+        pos: 0,
+        ok: true,
+        error_def_idx: 0,
+        error_offset: 0,
+        error_code: "",
+        error_message: "",
+        resolved: empty_res
+    }, {
+        while: c => c.ok && c.pos < in.roots.length,
+        next: c => {
+            const root = in.roots[c.pos]
+            const empty_ids: string[] = []
+
+            const one = loop({
+                rpos: 0,
+                ok: true,
+                error_offset: 0,
+                error_code: "",
+                error_message: "",
+                ids: empty_ids
+            }, {
+                while: x => x.ok && x.rpos < root.refs.length,
+                next: x => {
+                    const ref = root.refs[x.rpos]
+
+                    const target_def: u64? = match {
+                        ref.import_source.isNotNull => resolveStateDef({
+                            owner: root.owner,
+                            mod_ref: ref.import_source,
+                            aliases: empty_aliases,
+                            defs: in.defs
+                        }),
+                        _ => root.def_idx
+                    }
+
+                    if (target_def.isNull) {
+                        x.ok = false
+                        x.error_offset = ref.offset
+                        x.error_code = "contract"
+                        x.error_message =
+                            `configureState slice module '${ref.import_source.orEmpty}' could not be resolved`
+                    } else {
+                        const hit = findSlice(in.slices, {
+                            def_idx: target_def,
+                            default_slice: in.def_default_slices[target_def],
+                            ref
+                        })
+
+                        if (hit.isNull) {
+                            x.ok = false
+                            x.error_offset = ref.offset
+                            x.error_code = "contract"
+                            x.error_message =
+                                `configureState slice reference '${ref.local_name}' is not a createState slice`
+                        } else if (x.ids.some(existing => existing == hit)) {
+                            x.ok = false
+                            x.error_offset = ref.offset
+                            x.error_code = "contract"
+                            x.error_message =
+                                `duplicate slice '${ref.local_name}' in configureState`
+                        } else {
+                            x.ids = x.ids.push(hit).value
+                        }
+                    }
+
+                    x.rpos += 1
+                }
+            })
+
+            if (!one.ok) {
+                c.ok = false
+                c.error_def_idx = root.def_idx
+                c.error_offset = one.error_offset
+                c.error_code = one.error_code
+                c.error_message = one.error_message
+            } else {
+                c.resolved = c.resolved.push({ identities: one.ids }).value
+            }
+
+            c.pos += 1
+        }
+    })
+
+    return {
+        ok: state.ok,
+        error_def_idx: state.error_def_idx,
+        error_offset: state.error_offset,
+        error_code: state.error_code,
+        error_message: state.error_message,
+        resolved: state.resolved
+    }
+}
+
+function findSlice(
+    slices: RootSliceDecl[],
+    args: {
+        def_idx: u64,
+        default_slice: bool,
+        ref: SliceRefInfo
+    }
+): string? {
+    const empty: string? = null
+
+    return loop({
+        pos: 0,
+        found: empty
+    }, {
+        while: c => c.pos < slices.length && c.found.isNull,
+        next: c => {
+            const sl = slices[c.pos]
+
+            if (sl.def_idx == args.def_idx) {
+                const is_def_slot = sl.is_default || args.default_slice
+                const is_def_ref =
+                    args.ref.import_source.isNotNull && args.ref.import_is_default
+                const match_default = is_def_ref && is_def_slot
+
+                const wanted: string = match {
+                    args.ref.import_source.isNotNull &&
+                        args.ref.import_export.isNotNull =>
+                        args.ref.import_export,
+                    _ => args.ref.local_name
+                }
+
+                const has_named_exp = sl.export_name.isNotNull && sl.export_name == wanted
+                const has_match_name = has_named_exp || sl.name == wanted
+                const match_named = !is_def_ref && has_match_name
+
+                if (match_default || match_named) {
+                    c.found = sl.identity
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

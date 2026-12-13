@@ -1,9 +1,9 @@
-import bytes from "std:bytes"
-import encoding from "std:encoding"
-
+import buildStateAliases from "./build_state_aliases"
 import escapeString from "./escape_string"
 import resolveStateDef from "./resolve_state_def"
+import splitStateRef from "./split_state_ref"
 
+import type { StateAliasDecl } from "./build_state_aliases"
 import type { StateAlias, StateDefInfo } from "./resolve_state_def"
 
 export type ContextInfo = {
@@ -12,11 +12,6 @@ export type ContextInfo = {
     export_name?: string,
     is_default: bool,
     value_type: u32
-}
-
-export type StateAliasDecl = {
-    from: string,
-    as_name: string
 }
 
 export type Input = {
@@ -38,23 +33,11 @@ export type Output = {
     expr_text: string
 }
 
-export type RefParts = {
-    mod_ref: string,
-    member: string?
-}
-
-export type AliasBuildInput = {
-    owner: string,
-    defs: StateDefInfo[],
-    decls: StateAliasDecl[],
-    empty_aliases: StateAlias[]
-}
-
 export default function (in: Input): Output {
     const empty_aliases: StateAlias[] = []
-    const parts = splitContextRef(in.context_ref)
+    const parts = splitStateRef(in.context_ref)
 
-    const aliases = buildAliases({
+    const aliases = buildStateAliases({
         owner: in.owner,
         defs: in.defs,
         decls: in.state_decls,
@@ -102,67 +85,6 @@ function fail(message: string): Output {
         value_type: 0,
         expr_text: ""
     }
-}
-
-function splitContextRef(raw_ref: string): RefParts {
-    const raw_bytes = raw_ref.bytes
-    const slash = bytes.lastIndexOfScalar(raw_bytes, 47)
-
-    const tail_start: u64 = match {
-        slash.isNotNull => slash + 1,
-        _ => 0
-    }
-
-    const tail = bytes.slice(raw_bytes, tail_start, raw_bytes.length)
-    const dot_rel = bytes.lastIndexOfScalar(tail, 46)
-
-    if (dot_rel.isNull) {
-        return {
-            mod_ref: raw_ref,
-            member: null
-        }
-    }
-
-    const split_at = tail_start + dot_rel
-
-    return {
-        mod_ref: encoding.sliceBytes(raw_ref, 0, split_at),
-        member: encoding.sliceBytes(raw_ref, split_at + 1, raw_ref.length)
-    }
-}
-
-function buildAliases(args: AliasBuildInput): StateAlias[] {
-    return loop({
-        pos: 0,
-        out: args.empty_aliases
-    }, {
-        while: c => c.pos < args.decls.length,
-        next: c => {
-            const decl = args.decls[c.pos]
-
-            const def_idx = resolveStateDef({
-                owner: args.owner,
-                mod_ref: decl.from,
-                aliases: args.empty_aliases,
-                defs: args.defs
-            })
-
-            if (def_idx.isNotNull) {
-                const alias_name = match {
-                    decl.as_name.isEmpty => decl.from,
-                    _ => decl.as_name
-                }
-
-                c.out = c.out.push({
-                    alias: alias_name,
-                    def_idx
-                }).value
-            }
-
-            c.pos += 1
-        },
-        return: c => c.out
-    })
 }
 
 function findContext(

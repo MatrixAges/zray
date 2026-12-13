@@ -1,0 +1,51 @@
+import resolveStateDef from "./resolve_state_def"
+
+import type { StateAlias, StateDefInfo } from "./resolve_state_def"
+
+export type StateAliasDecl = {
+    from: string,
+    as_name: string
+}
+
+export type Input = {
+    owner: string,
+    defs: StateDefInfo[],
+    decls: StateAliasDecl[],
+    empty_aliases: StateAlias[]
+}
+
+export type Output = StateAlias[]
+
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        out: in.empty_aliases
+    }, {
+        while: c => c.pos < in.decls.length,
+        next: c => {
+            const decl = in.decls[c.pos]
+
+            const def_idx = resolveStateDef({
+                owner: in.owner,
+                mod_ref: decl.from,
+                aliases: in.empty_aliases,
+                defs: in.defs
+            })
+
+            if (def_idx.isNotNull) {
+                const alias_name = match {
+                    decl.as_name.isEmpty => decl.from,
+                    _ => decl.as_name
+                }
+
+                c.out = c.out.push({
+                    alias: alias_name,
+                    def_idx
+                }).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

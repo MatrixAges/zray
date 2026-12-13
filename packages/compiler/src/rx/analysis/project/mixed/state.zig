@@ -191,7 +191,7 @@ pub fn reject(self: *Self, location: rx.ast.Location, code: []const u8, message:
     return error.InvalidSourceGraph;
 }
 
-pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old: []const u32, remap_new: []const u32) rx.HostError!void {
+pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old: []const u32, remap_new: []const u32, store_old: []const []const u8, store_new: []const []const u8) rx.HostError!void {
     const orig = self.functions.at(orig_id);
     const orig_ctrl, const extra = .{ orig.body.control.*, try self.allocator.dupe(u32, orig.expressions.extra) };
 
@@ -209,16 +209,30 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
         };
     }
 
-    var exprs = orig.expressions;
+    var exprs, var stores = .{ orig.expressions, orig.stores };
 
     exprs.extra = extra;
 
+    if (store_old.len != 0 and orig.stores.paths.len != 0) {
+        const sp = try self.allocator.dupe([]const u8, orig.stores.paths);
+
+        for (sp) |*p| for (store_old, store_new) |o, n| if (std.mem.eql(u8, p.*, o)) {
+            p.* = try self.allocator.dupe(u8, n);
+
+            break;
+        };
+
+        stores.paths = sp;
+    }
+
+    const tag: []const u8 = if (store_old.len != 0) "__root" else "__cap";
+
     try self.functions.append(self.allocator, .{
-        .stores = orig.stores,
+        .stores = stores,
         .store_mode = orig.store_mode,
         .output_ownership = orig.output_ownership,
         .contracts = orig.contracts,
-        .file_name = try std.fmt.allocPrint(self.allocator, "{s}::__cap_{d}", .{ orig.file_name, new_id }),
+        .file_name = try std.fmt.allocPrint(self.allocator, "{s}::{s}_{d}", .{ orig.file_name, tag, new_id }),
         .input_type = orig.input_type,
         .output_type = orig.output_type,
         .symbols = orig.symbols,
@@ -230,8 +244,29 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
     if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.allocator, new_id, meta);
 }
 
+pub fn ensureRootInitializer(self: *Self, base_id: []const u8, scoped_id: []const u8) std.mem.Allocator.Error!void {
+    for (self.initializers.items) |it| {
+        if (std.mem.eql(u8, it.identity, scoped_id)) return;
+    }
+
+    for (self.initializers.items) |it| {
+        if (std.mem.eql(u8, it.identity, base_id)) {
+            try self.initializers.append(self.allocator, .{ .identity = try self.allocator.dupe(u8, scoped_id), .schema_version = it.schema_version, .function = it.function });
+
+            return;
+        }
+    }
+}
+
+pub fn rewriteCallGetter(self: *Self, slot: *[]const @import("../../store.zig").Binding, idx: u32, new_path: []const u8) std.mem.Allocator.Error!void {
+    const gs = try self.allocator.dupe(@import("../../store.zig").Binding, slot.*);
+    gs[idx].path = try self.allocator.dupe(u8, new_path);
+    slot.* = gs;
+}
+
 pub fn openEntry(state: *Self, output: *Module.Contract) Entry {
     const index = state.graph.entry;
+
     state.owner = index;
 
     return .{ .state = state, .output = output, .table = state.functions.view(), .loaded = state.finished.get(index) };
@@ -247,9 +282,16 @@ pub const Entry = struct {
         const loaded = self.loaded.?;
 
         var program: ir.Program = .{
-            .file_name = state.graph.modules.items(.path)[state.owner], .types = state.types.items.view(),
-            .input_type = loaded.input_type, .output_type = loaded.output_type, .symbols = .{}, .expressions = .{},
-            .body = .{}, .functions = self.table.prefix(visible), .native_modules = state.native_modules.view(), .type_only = true,
+            .file_name = state.graph.modules.items(.path)[state.owner],
+            .types = state.types.items.view(),
+            .input_type = loaded.input_type,
+            .output_type = loaded.output_type,
+            .symbols = .{},
+            .expressions = .{},
+            .body = .{},
+            .functions = self.table.prefix(visible),
+            .native_modules = state.native_modules.view(),
+            .type_only = true,
         };
 
         self.install(&program, null);
@@ -267,10 +309,17 @@ pub const Entry = struct {
         program.exports, program.constant_exports = .{ loaded.exports, loaded.constant_exports };
 
         self.output.* = .{
-            .program = program.*, .types = program.types, .native_modules = program.native_modules,
-            .nominal_types = state.types.origins.items.view(), .input_type = program.input_type, .output_type = program.output_type,
-            .entry_function = entry, .public_functions = loaded.members, .store_initializers = state.initializers.items,
-            .calls = &.{}, .result = null,
+            .program = program.*,
+            .types = program.types,
+            .native_modules = program.native_modules,
+            .nominal_types = state.types.origins.items.view(),
+            .input_type = program.input_type,
+            .output_type = program.output_type,
+            .entry_function = entry,
+            .public_functions = loaded.members,
+            .store_initializers = state.initializers.items,
+            .calls = &.{},
+            .result = null,
         };
     }
     pub fn reject(self: *const Entry, message: []const u8) Error {

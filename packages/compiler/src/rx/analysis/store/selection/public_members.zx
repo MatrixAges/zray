@@ -1,57 +1,71 @@
 import memory from "memory"
 
 import choose from "./choose"
-import { Choice } from "./model"
 import namedMembers from "./named_members"
 
-import type { Members } from "./model"
+import type { MatchResult as Output, Members } from "./model"
 
 export type Input = {
     members: Members,
-    identity: string
+    identity: string,
+    matched: string[]
 }
-
-export type Output = Choice
 
 export default function (in: Input): Output {
     const { members, identity } = in
     const { bindings, stores, entries } = members
 
-    const entry = loop({
+    const after_entries = loop({
         position: 0,
-        result: Choice.Unused
+        valid: true,
+        matched: in.matched
     }, {
-        while: state => state.position < entries.count && state.result == Choice.Unused,
+        while: state => state.valid && state.position < entries.count,
         next: state => {
             const id = memory.readColumnOptionalU32(entries, state.position)
 
-            if (id.isNotNull) {
-                state.result = choose({
+            const res = match {
+                id.isNotNull => choose({
                     stores,
                     id,
-                    identity
+                    identity,
+                    matched: state.matched
+                }),
+                _ => ({
+                    valid: true,
+                    matched: state.matched
                 })
             }
 
-            if (state.result == Choice.Unused) {
-                state.result = namedMembers({
+            if (!res.valid) {
+                state.valid = false
+                state.matched = res.matched
+            } else {
+                const named = namedMembers({
                     members,
                     position: state.position,
-                    identity
+                    identity,
+                    matched: res.matched
                 })
+
+                state.valid = named.valid
+                state.matched = named.matched
             }
 
             state.position += 1
         },
-        return: state => state.result
+        return: state => ({
+            valid: state.valid,
+            matched: state.matched
+        })
     })
 
     return loop({
         position: 0,
-        result: entry
+        valid: after_entries.valid,
+        matched: after_entries.matched
     }, {
-        while: state =>
-            state.position < bindings.count && state.result == Choice.Unused,
+        while: state => state.valid && state.position < bindings.count,
         next: state => {
             const position = state.position
 
@@ -66,16 +80,23 @@ export default function (in: Input): Output {
                 const id = memory.readColumnOptionalU32(bindings.id, position)
 
                 if (id.isNull) {
-                    state.result = Choice.InvalidMember
+                    state.valid = false
                 } else {
-                    state.result = choose({
+                    const res = choose({
                         stores,
                         id,
-                        identity
+                        identity,
+                        matched: state.matched
                     })
+
+                    state.valid = res.valid
+                    state.matched = res.matched
                 }
             }
         },
-        return: state => state.result
+        return: state => ({
+            valid: state.valid,
+            matched: state.matched
+        })
     })
 }

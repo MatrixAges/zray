@@ -18,6 +18,7 @@ import type {
     ContextDecl,
     ParseResult,
     Reducer,
+    RootDecl,
     Selector,
     Slice
 } from "./model"
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
     const empty_adapters: AdapterDecl[] = []
     const empty_adapter_selectors: AdapterSelectorDecl[] = []
     const empty_contexts: ContextDecl[] = []
+    const empty_roots: RootDecl[] = []
 
     if (prior_diag.message.isNotEmpty) {
         return {
@@ -69,11 +71,16 @@ export default function (in: Input): Output {
             adapters: empty_adapters,
             adapter_selectors: empty_adapter_selectors,
             contexts: empty_contexts,
+            roots: empty_roots,
             diagnostic: prior_diag
         }
     }
 
-    const context_callees = collectContextCallees(prepared.source, in.imports)
+    const context_callees =
+        collectStateCallees(prepared.source, in.imports, b"createContext")
+
+    const root_callees =
+        collectStateCallees(prepared.source, in.imports, b"configureState")
 
     const result = loop({
         prepared,
@@ -89,7 +96,9 @@ export default function (in: Input): Output {
         adapters: empty_adapters,
         adapter_selectors: empty_adapter_selectors,
         contexts: empty_contexts,
+        roots: empty_roots,
         context_callees,
+        root_callees,
         has_default: false,
         has_named_slice: false,
         index: in.imports.control.index,
@@ -105,14 +114,18 @@ export default function (in: Input): Output {
     const eof_tok =
         tokens[result.index < tokens.length ? result.index : tokens.length - 1]
 
+    const empty_slices_acts = result.slices.isEmpty && result.actions.isEmpty
+    const empty_ctx_roots = result.contexts.isEmpty && result.roots.isEmpty
+    const empty_mod = empty_slices_acts && empty_ctx_roots
+
     const final_diag: Diagnostic = match {
         result.diagnostic.message.isNotEmpty => result.diagnostic,
-        result.slices.isEmpty && result.actions.isEmpty && result.contexts.isEmpty => {
+        empty_mod => {
             code: "contract",
             start: eof_tok.span.start,
             end: eof_tok.span.end,
             message:
-                "*.state.zx must export at least one createState, createAction, or createContext definition"
+                "*.state.zx must export at least one createState, createAction, createContext, or configureState definition"
         },
         _ => result.diagnostic
     }
@@ -133,11 +146,12 @@ export default function (in: Input): Output {
         adapters: result.adapters,
         adapter_selectors: result.adapter_selectors,
         contexts: result.contexts,
+        roots: result.roots,
         diagnostic: final_diag
     }
 }
 
-function collectContextCallees(source: u8[], state: ImportState): Span[] {
+function collectStateCallees(source: u8[], state: ImportState, target: u8[]): Span[] {
     const empty: Span[] = []
 
     return loop({
@@ -171,7 +185,7 @@ function collectContextCallees(source: u8[], state: ImportState): Span[] {
                                     src_span.start,
                                     src_span.end
                                 ),
-                                b"createContext"
+                                target
                             )) {
                                 inner.callees = inner.callees.push(local_span).value
                             }

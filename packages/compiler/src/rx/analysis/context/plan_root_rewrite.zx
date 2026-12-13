@@ -1,0 +1,174 @@
+import stepCall from "./plan_root_call"
+
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+import type {
+    CallRewrite,
+    CloneSpec,
+    GetterRewrite,
+    Input as PlanInput,
+    NeededInit,
+    Output as PlanOutput,
+    PushRootCasesArgs,
+    RootFrame,
+    RootScanState,
+    Unit
+} from "./root_rewrite_model"
+
+export type Input = PlanInput
+
+export type Output = PlanOutput
+
+export default function (in: Input): Output {
+    const init_frames: RootFrame[] = [
+        {
+            next_idx: in.root.first,
+            end_idx: in.root.first + in.root.count,
+            saved_roots: 0
+        }
+    ]
+
+    const empty_s: string[] = []
+    const empty_clones: CloneSpec[] = []
+    const empty_rewrites: CallRewrite[] = []
+    const empty_getters: GetterRewrite[] = []
+    const empty_inits: NeededInit[] = []
+    const empty_u: u32[] = []
+
+    const init_state: RootScanState = {
+        ok: true,
+        error_call_idx: 0,
+        error_code: "",
+        error_message: "",
+        frames: init_frames,
+        active: empty_s,
+        clones: empty_clones,
+        rewrites: empty_rewrites,
+        getter_rewrites: empty_getters,
+        needed_inits: empty_inits,
+        memo_fn: empty_u,
+        memo_sig: empty_s,
+        memo_res: empty_u
+    }
+
+    return loop(init_state, {
+        while: st => st.ok && st.frames.isNotEmpty,
+        next: st => {
+            const [rest_frames, top] = st.frames.pop()
+
+            st.frames = rest_frames
+
+            if (top.isNotNull) {
+                if (top.next_idx >= top.end_idx) {
+                    st.active = truncateRoots(st.active, top.saved_roots)
+                } else {
+                    const idx = top.next_idx
+                    const kind = in.kinds[idx]
+                    const item = in.items[idx]
+
+                    st.frames = st.frames.push({
+                        next_idx: idx + 1,
+                        end_idx: top.end_idx,
+                        saved_roots: top.saved_roots
+                    }).value
+
+                    st = stepItem({
+                        src: in,
+                        st,
+                        kind,
+                        item
+                    })
+                }
+            }
+        },
+        return: st => ({
+            ok: st.ok,
+            error_call_idx: st.error_call_idx,
+            error_code: st.error_code,
+            error_message: st.error_message,
+            clones: st.clones,
+            rewrites: st.rewrites,
+            getter_rewrites: st.getter_rewrites,
+            needed_inits: st.needed_inits
+        })
+    })
+}
+
+function stepItem(args: {
+    src: Input,
+    st: RootScanState,
+    kind: Kind,
+    item: u32
+}): RootScanState {
+    const { src, st, kind, item } = args
+
+    return match kind {
+        Kind.Call => stepCall({ src, st, item }),
+        Kind.Task => {
+            ...st,
+            frames: pushUnitFrame(st.frames, src.task_bodies[item], st.active.length)
+        },
+        Kind.ParallelTask => {
+            ...st,
+            frames: pushUnitFrame(st.frames, src.task_bodies[item], st.active.length)
+        },
+        Kind.Parallel => {
+            ...st,
+            frames: pushUnitFrame(st.frames, src.group_bodies[item], st.active.length)
+        },
+        Kind.Selection => {
+            ...st,
+            frames: pushCases({
+                frames: st.frames,
+                start: src.selection_case_starts[item],
+                count: src.selection_case_counts[item],
+                case_bodies: src.case_bodies,
+                saved_roots: st.active.length
+            })
+        },
+        _ => st
+    }
+}
+
+function truncateRoots(items: string[], target_len: u64): string[] {
+    return loop({
+        arr: items
+    }, {
+        while: c => c.arr.length > target_len,
+        next: c => {
+            c.arr = c.arr.pop().value
+        },
+        return: c => c.arr
+    })
+}
+
+function pushUnitFrame(
+    frames: RootFrame[],
+    body: Unit,
+    saved_roots: u64
+): RootFrame[] {
+    return frames.push({
+        next_idx: body.first,
+        end_idx: body.first + body.count,
+        saved_roots
+    }).value
+}
+
+function pushCases(args: PushRootCasesArgs): RootFrame[] {
+    return loop({
+        frames: args.frames,
+        rem: args.count
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const idx = args.start + c.rem - 1
+
+            c.frames = pushUnitFrame(
+                c.frames,
+                args.case_bodies[idx],
+                args.saved_roots
+            )
+            c.rem -= 1
+        },
+        return: c => c.frames
+    })
+}

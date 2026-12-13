@@ -33,6 +33,7 @@ export default function (in: Input): Output {
         actions: empty_spans,
         adapters: empty_spans,
         contexts: empty_spans,
+        roots: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
@@ -60,6 +61,7 @@ export default function (in: Input): Output {
                         actions: cur.actions,
                         adapters: cur.adapters,
                         contexts: cur.contexts,
+                        roots: cur.roots,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -99,6 +101,9 @@ export default function (in: Input): Output {
                             } else if (src_name == "createContext") {
                                 inner.contexts =
                                     inner.contexts.push(local_span).value
+                            } else if (src_name == "configureState") {
+                                inner.roots =
+                                    inner.roots.push(local_span).value
                             }
 
                             inner.idx += 1
@@ -110,6 +115,7 @@ export default function (in: Input): Output {
                     cur.actions = checked.actions
                     cur.adapters = checked.adapters
                     cur.contexts = checked.contexts
+                    cur.roots = checked.roots
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -185,6 +191,19 @@ export default function (in: Input): Output {
             diagnostic: contractDiag(
                 bad_ctx.callee,
                 "createContext must be imported from \"std:state\""
+            )
+        }
+    }
+
+    const bad_root = parsed.roots.find(
+        item => !isCalleeBound(source, scan.roots, item.callee)
+    )
+
+    if (bad_root.isNotNull) {
+        return {
+            diagnostic: contractDiag(
+                bad_root.callee,
+                "configureState must be imported from \"std:state\""
             )
         }
     }

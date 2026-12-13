@@ -65,6 +65,9 @@ pub const Context = struct {
     location: rx.ast.Location,
 };
 
+pub const RootSliceRef = struct { local_name: []const u8, import_source: ?[]const u8 = null, import_export: ?[]const u8 = null, import_is_default: bool = false, location: rx.ast.Location };
+pub const StateRoot = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, slice_refs: []const RootSliceRef = &.{}, slice_identities: [][]const u8 = &.{}, location: rx.ast.Location };
+
 pub const Analyzed = struct {
     definition: Store.Definition,
     exports: []zx.ir.Export,
@@ -72,6 +75,7 @@ pub const Analyzed = struct {
     selectors: []SliceSelector,
     actions: []SliceAction,
     contexts: []Context = &.{},
+    roots: []StateRoot = &.{},
 };
 
 pub const Value = union(enum) {
@@ -488,6 +492,22 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         if (c.default_program) |*prog| prog.types = complete;
     }
 
+    const roots = try allocator.alloc(StateRoot, prepared.roots.len);
+
+    for (prepared.roots, roots) |rt, *rt_slot| {
+        const refs = try allocator.alloc(RootSliceRef, rt.slice_refs.len);
+
+        for (rt.slice_refs, refs) |rf, *rf_slot| rf_slot.* = .{
+            .local_name = try allocator.dupe(u8, rf.local_name),
+            .import_source = if (rf.import_source) |s| try allocator.dupe(u8, s) else null,
+            .import_export = if (rf.import_export) |e| try allocator.dupe(u8, e) else null,
+            .import_is_default = rf.import_is_default,
+            .location = locate(options.source, rf.span.start),
+        };
+
+        rt_slot.* = .{ .name = try allocator.dupe(u8, rt.name), .export_name = if (rt.export_name) |e| try allocator.dupe(u8, e) else null, .is_default = rt.is_default, .identity = try allocator.dupe(u8, rt.identity), .slice_refs = refs, .location = locate(options.source, rt.span.start) };
+    }
+
     return .{ .analyzed = .{
         .definition = .{
             .source_path = path,
@@ -497,12 +517,14 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .objects = objects,
             .default_slice = slices.len == 1 and slices[0].export_name == null,
             .contexts = contexts,
+            .roots = roots,
         },
         .exports = exports,
         .slices = slices,
         .selectors = selectors,
         .actions = actions,
         .contexts = contexts,
+        .roots = roots,
     } };
 }
 

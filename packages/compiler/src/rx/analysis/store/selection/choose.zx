@@ -1,28 +1,31 @@
-import find from "core/store_table/find"
-
-import { Choice } from "./model"
+import matchPaths from "./match_paths"
 
 import type { Stores } from "core/store_table/model"
+import type { MatchResult as Output } from "./model"
 
 export type Input = {
     stores: Stores[],
     id: u32,
-    identity: string
+    identity: string,
+    matched: string[]
 }
-
-export type Output = Choice
 
 export default function (in: Input): Output {
     const row: u64 = in.id
 
     if (row >= in.stores.length) {
-        return Choice.InvalidMember
+        return {
+            valid: false,
+            matched: in.matched
+        }
     }
 
-    const slot = find({
-        paths: in.stores[row].paths,
-        identity: in.identity
-    })
-
-    return slot.isNull ? Choice.Unused : Choice.Needed
+    return {
+        valid: true,
+        matched: matchPaths({
+            paths: in.stores[row].paths,
+            base_identity: in.identity,
+            matched: in.matched
+        })
+    }
 }

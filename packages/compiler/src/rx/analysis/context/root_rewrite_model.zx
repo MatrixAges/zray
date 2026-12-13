@@ -1,0 +1,109 @@
+import type { Kind } from "@/rx/analysis/project/flow/traversal/model"
+
+export type Unit = {
+    first: u32,
+    count: u32
+}
+
+export type RootDecl = {
+    identity: string,
+    slice_identities: string[]
+}
+
+export type RootProviderDecl = {
+    call_idx: u32,
+    root_identity: string
+}
+
+export type CloneSpec = {
+    orig_fn_id: u32,
+    new_fn_id: u32,
+    remap_old: u32[],
+    remap_new: u32[],
+    store_old: string[],
+    store_new: string[]
+}
+
+export type CallRewrite = {
+    call_idx: u32,
+    new_fn_id: u32
+}
+
+export type GetterRewrite = {
+    call_idx: u32,
+    getter_idx: u32,
+    new_path: string
+}
+
+export type NeededInit = {
+    base_identity: string,
+    scoped_identity: string
+}
+
+export type RootFrame = {
+    next_idx: u32,
+    end_idx: u32,
+    saved_roots: u64
+}
+
+export type RootScanState = {
+    ok: bool,
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    frames: RootFrame[],
+    active: string[],
+    clones: CloneSpec[],
+    rewrites: CallRewrite[],
+    getter_rewrites: GetterRewrite[],
+    needed_inits: NeededInit[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type PushRootCasesArgs = {
+    frames: RootFrame[],
+    start: u32,
+    count: u32,
+    case_bodies: Unit[],
+    saved_roots: u64
+}
+
+export type Input = {
+    root: Unit,
+    is_root: bool,
+    kinds: Kind[],
+    items: u32[],
+    task_bodies: Unit[],
+    group_bodies: Unit[],
+    selection_case_starts: u32[],
+    selection_case_counts: u32[],
+    case_bodies: Unit[],
+    call_fn_ids: u32[],
+    call_provider_flags: bool[],
+    call_getter_starts: u32[],
+    call_getter_counts: u32[],
+    call_getter_paths: string[],
+    provider_decls: RootProviderDecl[],
+    all_roots: RootDecl[],
+    fn_externals: u32?[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    fn_store_starts: u32[],
+    fn_store_counts: u32[],
+    fn_store_paths: string[],
+    fn_store_handles: string[]
+}
+
+export type Output = {
+    ok: bool,
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    clones: CloneSpec[],
+    rewrites: CallRewrite[],
+    getter_rewrites: GetterRewrite[],
+    needed_inits: NeededInit[]
+}

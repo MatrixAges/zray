@@ -83,6 +83,23 @@ export type PreparedContext = {
     span: Span
 }
 
+export type PreparedRootSliceRef = {
+    local_name: string,
+    import_source?: string,
+    import_export?: string,
+    import_is_default: bool,
+    span: Span
+}
+
+export type PreparedRoot = {
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    identity: string,
+    slice_refs: PreparedRootSliceRef[],
+    span: Span
+}
+
 export type ResolvedAdapter = {
     name: string,
     id_field: string,
@@ -104,6 +121,7 @@ export type Output = {
     selectors: PreparedSelector[],
     actions: PreparedAction[],
     contexts: PreparedContext[],
+    roots: PreparedRoot[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

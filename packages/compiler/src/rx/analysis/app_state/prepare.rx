@@ -17,6 +17,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.parse.diagnostic
             }}
         />
@@ -42,6 +43,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.validate_imports.diagnostic
             }}
         />
@@ -68,6 +70,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.validate_slices.diagnostic
             }}
         />
@@ -94,10 +97,20 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.validate_extras.diagnostic
             }}
         />
     </If>
+
+    <Call
+        fn="resolve_roots"
+        in={{
+            owner: $in.owner,
+            source: $in.source,
+            parsed: $ctx.parse
+        }}
+    />
 
     <Call
         fn="type_context"
@@ -129,6 +142,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.prepare.resolution.diagnostic
             }}
         />
@@ -160,6 +174,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.exports.diagnostic
             }}
         />
@@ -191,6 +206,7 @@
                 selectors: [],
                 actions: [],
                 contexts: [],
+                roots: [],
                 diagnostic: $ctx.resolve_types.diagnostic
             }}
         />
@@ -207,7 +223,8 @@
                 reducers: $ctx.resolve_types.reducers,
                 selectors: $ctx.resolve_types.selectors,
                 actions: $ctx.resolve_types.actions,
-                contexts: $ctx.resolve_types.contexts
+                contexts: $ctx.resolve_types.contexts,
+                roots: $ctx.resolve_roots
             }}
         />
     </If>
@@ -233,6 +250,7 @@
             selectors: $ctx.resolve_types.selectors,
             actions: $ctx.resolve_types.actions,
             contexts: $ctx.resolve_types.contexts,
+            roots: $ctx.resolve_roots,
             publication: $ctx.append
         }}
     />

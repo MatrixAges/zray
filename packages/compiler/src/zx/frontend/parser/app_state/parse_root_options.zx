@@ -1,0 +1,149 @@
+import bytes from "std:bytes"
+
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseRootSlices from "./parse_root_slices"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    source: u8[],
+    tokens: Token[],
+    start: u64
+}
+
+export type Output = {
+    pos: u64,
+    has_slices: bool,
+    refs: Span[],
+    diag: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, tokens } = in
+
+    const empty_refs: Span[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    return loop({
+        pos: in.start,
+        has_slices: false,
+        has_mw: false,
+        has_preloaded: false,
+        refs: empty_refs,
+        done: false,
+        diag: empty_diag
+    }, {
+        while: c => !c.done && c.diag.message.isEmpty,
+        next: c => {
+            const key_tok = tokenAt(tokens, c.pos)
+
+            if (key_tok.symbol == Symbol.CloseBrace) {
+                c.pos += 1
+                c.done = true
+            } else if (key_tok.kind != Kind.Identifier) {
+                c.diag = makeDiag("syntax", key_tok.span, "expected property name")
+            } else if (tokenAt(tokens, c.pos + 1).symbol != Symbol.Colon) {
+                c.diag =
+                    makeDiag("syntax", tokenAt(tokens, c.pos + 1).span, "expected :")
+            } else {
+                const key = source.slice(key_tok.span.start, key_tok.span.end)
+                const val_idx = c.pos + 2
+
+                if (bytes.equals(key, b"slices")) {
+                    if (c.has_slices) {
+                        c.diag = makeDiag(
+                            "syntax",
+                            key_tok.span,
+                            "duplicate configureState property"
+                        )
+                    } else {
+                        const arr = parseRootSlices({ tokens, start: val_idx })
+                        c.has_slices = true
+                        c.refs = arr.refs
+                        c.pos = arr.next_pos
+                        c.diag = arr.diag
+                    }
+                } else if (bytes.equals(key, b"middleware")) {
+                    const is_empty_arr =
+                        tokenAt(tokens, val_idx).symbol == Symbol.OpenBracket &&
+                        tokenAt(tokens, val_idx + 1).symbol ==
+                        Symbol.CloseBracket
+
+                    if (c.has_mw) {
+                        c.diag = makeDiag(
+                            "syntax",
+                            key_tok.span,
+                            "duplicate configureState property"
+                        )
+                    } else if (is_empty_arr) {
+                        c.has_mw = true
+                        c.pos = val_idx + 2
+                    } else {
+                        c.diag = makeDiag(
+                            "unsupported",
+                            tokenAt(tokens, val_idx).span,
+                            "configureState middleware must currently be omitted or empty []"
+                        )
+                    }
+                } else if (bytes.equals(key, b"preloadedState")) {
+                    if (c.has_preloaded) {
+                        c.diag = makeDiag(
+                            "syntax",
+                            key_tok.span,
+                            "duplicate configureState property"
+                        )
+                    } else if (tokenAt(tokens, val_idx).word == Keyword.Null) {
+                        c.has_preloaded = true
+                        c.pos = val_idx + 1
+                    } else {
+                        c.diag = makeDiag(
+                            "unsupported",
+                            tokenAt(tokens, val_idx).span,
+                            "configureState preloadedState must currently be omitted or null"
+                        )
+                    }
+                } else {
+                    c.diag = makeDiag(
+                        "contract",
+                        key_tok.span,
+                        "unknown configureState option"
+                    )
+                }
+
+                const can_comma = !c.done && c.diag.message.isEmpty
+
+                if (can_comma && tokenAt(tokens, c.pos).symbol == Symbol.Comma) {
+                    c.pos += 1
+                }
+            }
+        },
+        return: c => ({
+            pos: c.pos,
+            has_slices: c.has_slices,
+            refs: c.refs,
+            diag: c.diag
+        })
+    })
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function makeDiag(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

@@ -4,13 +4,12 @@ import classifyNamedExport from "./classify_named_export"
 import parseAction from "./parse_action"
 import parseAdapter from "./parse_adapter"
 import parseAdapterSelectors from "./parse_adapter_selectors"
-import parseContext from "./parse_context"
 import parseDefaultExport from "./parse_default_export"
+import parseNamedMeta from "./parse_named_meta"
 import parseSelector from "./parse_selector"
 import parseSlice from "./parse_slice"
 
-import type { Diagnostic } from "@/zx/frontend/lexer/model"
-import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { Token } from "@/zx/frontend/lexer/token_model"
 import type { Cursor } from "./model"
 
 export type Input = {
@@ -37,12 +36,15 @@ export default function (in: Input): Output {
     const name_tok = tokenAt(tokens, cur.index + 2)
 
     if (name_tok.kind != Kind.Identifier) {
-        return fail(cur, {
-            code: "syntax",
-            start: name_tok.span.start,
-            end: name_tok.span.end,
-            message: "expected an identifier"
-        })
+        return {
+            ...cur,
+            diagnostic: {
+                code: "syntax",
+                start: name_tok.span.start,
+                end: name_tok.span.end,
+                message: "expected an identifier"
+            }
+        }
     }
 
     if (
@@ -67,20 +69,25 @@ export default function (in: Input): Output {
         adapters: cur.adapters,
         adapter_selectors: cur.adapter_selectors,
         contexts: cur.contexts,
-        context_callees: cur.context_callees
+        roots: cur.roots,
+        context_callees: cur.context_callees,
+        root_callees: cur.root_callees
     })
 
     if (classified.duplicate) {
-        return fail(cur, {
-            code: "name",
-            start: name_tok.span.start,
-            end: name_tok.span.end,
-            message: "duplicate state module export name"
-        })
+        return {
+            ...cur,
+            diagnostic: {
+                code: "name",
+                start: name_tok.span.start,
+                end: name_tok.span.end,
+                message: "duplicate state module export name"
+            }
+        }
     }
 
     if (classified.kind == 1) {
-        const parsed = parseAction({
+        const p = parseAction({
             prepared,
             types: cur.types,
             opening: tok.span.start,
@@ -89,21 +96,21 @@ export default function (in: Input): Output {
         })
 
         const actions = match {
-            parsed.action.isNotNull => copy(cur.actions).push(parsed.action).value,
+            p.action.isNotNull => copy(cur.actions).push(p.action).value,
             _ => cur.actions
         }
 
         return {
             ...cur,
-            types: parsed.types,
+            types: p.types,
             actions,
-            index: parsed.index,
-            diagnostic: parsed.diagnostic
+            index: p.index,
+            diagnostic: p.diagnostic
         }
     }
 
     if (classified.kind == 2) {
-        const parsed = parseSelector({
+        const p = parseSelector({
             prepared,
             opening: tok.span.start,
             export_name: name_tok.span,
@@ -111,15 +118,15 @@ export default function (in: Input): Output {
         })
 
         const selectors = match {
-            parsed.selector.isNotNull => copy(cur.selectors).push(parsed.selector).value,
+            p.selector.isNotNull => copy(cur.selectors).push(p.selector).value,
             _ => cur.selectors
         }
 
         return {
             ...cur,
             selectors,
-            index: parsed.index,
-            diagnostic: parsed.diagnostic
+            index: p.index,
+            diagnostic: p.diagnostic
         }
     }
 
@@ -147,38 +154,26 @@ export default function (in: Input): Output {
         }
     }
 
-    if (classified.kind == 4) {
-        const parsed = parseContext({
-            prepared,
-            types: cur.types,
-            opening: tok.span.start,
-            is_default: false,
-            export_name: name_tok.span,
-            index: cur.index + 4
+    if (classified.kind == 4 || classified.kind == 5) {
+        return parseNamedMeta({
+            cur,
+            tok,
+            name_span: name_tok.span,
+            kind: classified.kind
         })
-
-        const contexts = match {
-            parsed.context.isNotNull => copy(cur.contexts).push(parsed.context).value,
-            _ => cur.contexts
-        }
-
-        return {
-            ...cur,
-            types: parsed.types,
-            contexts,
-            index: parsed.index,
-            diagnostic: parsed.diagnostic
-        }
     }
 
     if (cur.slices.some(s => s.is_default)) {
-        return fail(cur, {
-            code: "contract",
-            start: tok.span.start,
-            end: name_tok.span.end,
-            message:
-                "cannot mix export default createState with named createState exports"
-        })
+        return {
+            ...cur,
+            diagnostic: {
+                code: "contract",
+                start: tok.span.start,
+                end: name_tok.span.end,
+                message:
+                    "cannot mix export default createState with named createState exports"
+            }
+        }
     }
 
     const parsed = parseSlice({
@@ -209,11 +204,4 @@ export default function (in: Input): Output {
 
 function tokenAt(tokens: Token[], index: u64): Token {
     return tokens[index < tokens.length ? index : tokens.length - 1]
-}
-
-function fail(cur: Cursor, diag: Diagnostic): Output {
-    return {
-        ...cur,
-        diagnostic: diag
-    }
 }

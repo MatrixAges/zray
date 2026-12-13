@@ -44,6 +44,6 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
     };
 
     if (!res.ok) return state.reject(module.calls.items(.node)[res.error_call_idx].location, try state.allocator.dupe(u8, res.error_code), res.error_message);
-    for (res.clones) |cl| try state.cloneFunctionWithRemap(cl.orig_fn_id, cl.new_fn_id, cl.remap_old, cl.remap_new);
+    for (res.clones) |cl| try state.cloneFunctionWithRemap(cl.orig_fn_id, cl.new_fn_id, cl.remap_old, cl.remap_new, &.{}, &.{});
     for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
 }

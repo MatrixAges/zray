@@ -1,0 +1,132 @@
+import postOrder from "./cap_post_order"
+import encodeRootSig from "./encode_root_sig"
+import stepFunction from "./plan_root_step"
+
+import type { CloneSpec, NeededInit, RootDecl } from "./root_rewrite_model"
+
+export type Input = {
+    callee_fn_id: u32,
+    active: string[],
+    all_roots: RootDecl[],
+    is_root: bool,
+    base_fn_count: u64,
+    fn_externals: u32?[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    fn_store_starts: u32[],
+    fn_store_counts: u32[],
+    fn_store_paths: string[],
+    fn_store_handles: string[],
+    clones: CloneSpec[],
+    needed_inits: NeededInit[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export type Output = {
+    ok: bool,
+    error_message: string,
+    resolved_fn_id: u32,
+    clones: CloneSpec[],
+    needed_inits: NeededInit[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
+export default function (in: Input): Output {
+    const order = postOrder({
+        root_fn_id: in.callee_fn_id,
+        fn_externals: in.fn_externals,
+        fn_callee_starts: in.fn_callee_starts,
+        fn_callee_counts: in.fn_callee_counts,
+        fn_callee_ids: in.fn_callee_ids
+    })
+
+    const sig = encodeRootSig(in.active)
+    const empty_u: u32[] = []
+
+    const finished = loop({
+        pos: 0,
+        state: {
+            ok: true,
+            error_message: "",
+            map_old: empty_u,
+            map_new: empty_u,
+            clones: in.clones,
+            needed_inits: in.needed_inits,
+            memo_fn: in.memo_fn,
+            memo_sig: in.memo_sig,
+            memo_res: in.memo_res
+        }
+    }, {
+        while: c => c.state.ok && c.pos < order.length,
+        next: c => {
+            c.state = stepFunction({
+                fn_id: order[c.pos],
+                sig,
+                active: in.active,
+                all_roots: in.all_roots,
+                is_root: in.is_root,
+                base_fn_count: in.base_fn_count,
+                fn_callee_starts: in.fn_callee_starts,
+                fn_callee_counts: in.fn_callee_counts,
+                fn_callee_ids: in.fn_callee_ids,
+                fn_store_starts: in.fn_store_starts,
+                fn_store_counts: in.fn_store_counts,
+                fn_store_paths: in.fn_store_paths,
+                fn_store_handles: in.fn_store_handles,
+                state: c.state
+            })
+            c.pos += 1
+        },
+        return: c => c.state
+    })
+
+    if (!finished.ok) {
+        return {
+            ok: false,
+            error_message: finished.error_message,
+            resolved_fn_id: in.callee_fn_id,
+            clones: finished.clones,
+            needed_inits: finished.needed_inits,
+            memo_fn: finished.memo_fn,
+            memo_sig: finished.memo_sig,
+            memo_res: finished.memo_res
+        }
+    }
+
+    const mapped = lookupMap(finished.map_old, finished.map_new, in.callee_fn_id)
+
+    return {
+        ok: true,
+        error_message: "",
+        resolved_fn_id: mapped ?? in.callee_fn_id,
+        clones: finished.clones,
+        needed_inits: finished.needed_inits,
+        memo_fn: finished.memo_fn,
+        memo_sig: finished.memo_sig,
+        memo_res: finished.memo_res
+    }
+}
+
+function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
+    const none_u: u32? = null
+
+    return loop({
+        pos: 0,
+        found: none_u
+    }, {
+        while: c => c.pos < keys.length && c.found.isNull,
+        next: c => {
+            if (keys[c.pos] == needle) {
+                c.found = vals[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

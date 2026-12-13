@@ -2334,3 +2334,247 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2-multi-root-a runtime E2E: configureState + Provider state isolates roots across useState, Dispatch, forwarded sub-flows, If shadowing, default root, and Transaction rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zx-s2-multiroot-runtime-'))
+
+    try {
+        const project = join(directory, 'project')
+        const addon_path = join(directory, 'app.node')
+
+        writeProjectFiles(project, {
+            'counter.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { count: 10 },
+    reducers: {
+        bumped: (state, delta: u64) => {
+            state.count += delta
+        }
+    }
+})
+`,
+            'telemetry.state.zx': `import { createState } from "std:state"
+
+export type Telemetry = {
+    hits: u64
+}
+
+export default createState<Telemetry>({
+    name: "telemetry",
+    initialState: { hits: 100 },
+    reducers: {}
+})
+`,
+            'legacy.state.zx': `import { createState } from "std:state"
+
+export type Legacy = {
+    ticks: u64
+}
+
+export default createState<Legacy>({
+    name: "legacy",
+    initialState: { ticks: 5 },
+    reducers: {}
+})
+`,
+            'roots.state.zx': `import { configureState } from "std:state"
+
+import { counter } from "./counter.state"
+import telemetry from "./telemetry.state"
+
+export const root_a = configureState({ slices: [counter] })
+export const root_b = configureState({ slices: [counter] })
+export const metrics_root = configureState({ slices: [telemetry] })
+`,
+            'inc_counter.zx': `import { useState } from "std:state"
+
+import { counter } from "./counter.state"
+
+export type Input = {
+    delta: u64,
+    abort: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_counter] = useState(counter)
+
+    set_counter(draft => {
+        draft.count += in.delta
+    })
+
+    const guard_items: u64[] = [snap.count]
+
+    if (in.abort) {
+        return guard_items[1]
+    }
+
+    return snap.count + in.delta
+}
+`,
+            'bump_metrics.zx': `import { useState } from "std:state"
+
+import telemetry from "./telemetry.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_telemetry] = useState(telemetry)
+
+    set_telemetry(draft => {
+        draft.hits += in
+    })
+
+    return snap.hits + in
+}
+`,
+            'bump_legacy.zx': `import { useState } from "std:state"
+
+import legacy from "./legacy.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_legacy] = useState(legacy)
+
+    set_legacy(draft => {
+        draft.ticks += in
+    })
+
+    return snap.ticks + in
+}
+`,
+            'sub_inc.rx': `<Module>
+    <State from="counter" as="counter" />
+    <Call fn="inc_counter" in={{ delta: $in, abort: false }} />
+    <Return value={$ctx.inc_counter} />
+</Module>
+`,
+            'shadow_branch.rx': `<Module>
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <If on={$in}>
+        <Provider state={roots.root_b} />
+        <Call fn="inc_counter" in={{ delta: 20, abort: false }} />
+        <Return value={$ctx.inc_counter} />
+        <Else>
+            <Call fn="inc_counter" in={{ delta: 1, abort: false }} />
+            <Return value={$ctx.inc_counter} />
+        </Else>
+    </If>
+</Module>
+`,
+            'run_a.rx': `<Module>
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_a} />
+    <Dispatch action="counter.counter.bumped" payload={5} />
+    <Call module="sub_inc.rx" in={$in} />
+    <Return value={$ctx.sub_inc} />
+</Module>
+`,
+            'run_b.rx': `<Module>
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <Provider state="roots.root_b" />
+    <Call fn="inc_counter" in={{ delta: $in, abort: false }} />
+    <Return value={$ctx.inc_counter} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            abort_txn: bool
+        }}
+        out={{
+            root_a_after_sub: u64,
+            root_b_isolated: u64,
+            metrics_single: u64,
+            legacy_default: u64,
+            shadow_b: u64,
+            root_a_live: u64
+        }}
+    />
+    <State from="counter" as="counter" />
+    <State from="telemetry" as="telemetry" />
+    <State from="legacy" as="legacy" />
+    <State from="roots" as="roots" />
+    <Call module="run_a.rx" in={7} />
+    <Call module="run_b.rx" in={2} />
+    <Call fn="bump_metrics" in={9} />
+    <Call fn="bump_legacy" in={4} />
+    <Provider state={roots.root_a} />
+    <Call module="shadow_branch.rx" in={true} />
+    <Transaction>
+        <Call module="sub_inc.rx" in={500} />
+        <Call fn="inc_counter" in={{ delta: 1, abort: $in.abort_txn }} />
+    </Transaction>
+    <Return value={{
+        root_a_after_sub: $ctx.run_a,
+        root_b_isolated: $ctx.run_b,
+        metrics_single: $ctx.bump_metrics,
+        legacy_default: $ctx.bump_legacy,
+        shadow_b: $ctx.shadow_branch,
+        root_a_live: $ctx.inc_counter
+    }} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { abort_txn: boolean }) => {
+                root_a_after_sub: bigint
+                root_b_isolated: bigint
+                metrics_single: bigint
+                legacy_default: bigint
+                shadow_b: bigint
+                root_a_live: bigint
+            }
+        }
+
+        // First call:
+        // root_a: 10 + Dispatch(5) + sub_inc(7) = 22; Transaction adds +500 + 1 = 523
+        // root_b: isolated from root_a! 10 + 2 = 12; shadow_branch switches into root_b: 12 + 20 = 32
+        // metrics_root (single owner): 100 + 9 = 109
+        // legacy (unowned): 5 + 4 = 9
+        assert.deepEqual(loaded.execute({ abort_txn: false }), {
+            root_a_after_sub: 22n,
+            root_b_isolated: 12n,
+            metrics_single: 109n,
+            legacy_default: 9n,
+            shadow_b: 32n,
+            root_a_live: 523n
+        })
+
+        // Second call aborts inside Transaction after +5 +7 +500 on root_a, +2 +20 on root_b, etc.:
+        assert.throws(() => loaded.execute({ abort_txn: true }))
+
+        // Third call sees ALL roots rolled back cleanly from committed call 1 (wait: standalone commits BEFORE Transaction stay committed? Wait - here run_a/run_b/metrics/legacy ran BEFORE <Transaction>, so standalone commits before <Transaction> committed, and ONLY the <Transaction> (+500, +1) rolled back!):
+        // Wait: on call 2: root_a ran standalone +5+7 (=535), THEN Transaction aborted (+500 rolled back).
+        // Call 3: root_a starts at 535, +5+7 = 547, +500 +1 = 1048!
+        // root_b started at 32 -> call 2 standalone +2 +20 = 54 -> call 3: 54 + 2 = 56, shadow_b: 56 + 20 = 76!
+        assert.deepEqual(loaded.execute({ abort_txn: false }), {
+            root_a_after_sub: 547n,
+            root_b_isolated: 56n,
+            metrics_single: 127n,
+            legacy_default: 17n,
+            shadow_b: 76n,
+            root_a_live: 1048n
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

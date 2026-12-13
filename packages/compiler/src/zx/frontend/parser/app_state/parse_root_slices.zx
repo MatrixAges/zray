@@ -1,0 +1,86 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    tokens: Token[],
+    start: u64
+}
+
+export type Output = {
+    refs: Span[],
+    next_pos: u64,
+    diag: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty: Span[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const open = tokenAt(in.tokens, in.start)
+
+    if (open.symbol != Symbol.OpenBracket) {
+        return {
+            refs: empty,
+            next_pos: in.start,
+            diag: {
+                code: "syntax",
+                start: open.span.start,
+                end: open.span.end,
+                message: "configureState slices must be an array [...]"
+            }
+        }
+    }
+
+    return loop({
+        pos: in.start + 1,
+        refs: empty,
+        done: false,
+        diag: empty_diag
+    }, {
+        while: c => !c.done && c.diag.message.isEmpty,
+        next: c => {
+            const tok = tokenAt(in.tokens, c.pos)
+
+            if (tok.symbol == Symbol.CloseBracket) {
+                c.pos += 1
+                c.done = true
+            } else if (tok.kind != Kind.Identifier) {
+                c.diag = {
+                    code: "contract",
+                    start: tok.span.start,
+                    end: tok.span.end,
+                    message: "configureState slices items must be slice identifiers"
+                }
+            } else {
+                c.refs = c.refs.push(tok.span).value
+                c.pos += 1
+
+                const after = tokenAt(in.tokens, c.pos)
+
+                if (after.symbol == Symbol.Comma) {
+                    c.pos += 1
+                } else if (after.symbol != Symbol.CloseBracket) {
+                    c.diag = {
+                        code: "syntax",
+                        start: after.span.start,
+                        end: after.span.end,
+                        message: "expected , or ]"
+                    }
+                }
+            }
+        },
+        return: c => ({ refs: c.refs, next_pos: c.pos, diag: c.diag })
+    })
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}

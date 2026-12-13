@@ -1,0 +1,21 @@
+import type { NeededInit } from "./root_rewrite_model"
+
+export type Input = {
+    items: NeededInit[],
+    base_identity: string,
+    scoped_identity: string
+}
+
+export type Output = NeededInit[]
+
+export default function (in: Input): Output {
+    const exists = in.items.some(item => item.scoped_identity == in.scoped_identity)
+
+    return match {
+        exists => in.items,
+        _ => in.items.push({
+            base_identity: in.base_identity,
+            scoped_identity: in.scoped_identity
+        }).value
+    }
+}

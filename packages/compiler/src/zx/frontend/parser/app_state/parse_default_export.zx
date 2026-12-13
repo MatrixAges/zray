@@ -3,6 +3,7 @@ import bytes from "std:bytes"
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 
 import parseContext from "./parse_context"
+import parseRoot from "./parse_root"
 import parseSlice from "./parse_slice"
 
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
@@ -72,6 +73,33 @@ export default function (in: Input): Output {
             has_default: cur.has_default || parsed_ctx.context.isNotNull,
             index: parsed_ctx.index,
             diagnostic: parsed_ctx.diagnostic
+        }
+    }
+
+    const is_root = cur.root_callees.some(item =>
+        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    ) || bytes.equals(next_bytes, b"configureState")
+
+    if (is_root) {
+        const parsed_root = parseRoot({
+            prepared: cur.prepared,
+            opening: tok.span.start,
+            is_default: true,
+            export_name: no_name,
+            index: cur.index + 2
+        })
+
+        const roots = match {
+            parsed_root.root.isNotNull => copy(cur.roots).push(parsed_root.root).value,
+            _ => cur.roots
+        }
+
+        return {
+            ...cur,
+            roots,
+            has_default: cur.has_default || parsed_root.root.isNotNull,
+            index: parsed_root.index,
+            diagnostic: parsed_root.diagnostic
         }
     }
 

@@ -232,19 +232,69 @@ pub const Preparation = struct {
 
         return .{ .starts = starts, .counts = counts, .ids = ids.items };
     }
+    pub fn collectStoreSlots(state: *const State, a: std.mem.Allocator) std.mem.Allocator.Error!struct { starts: []u32, counts: []u32, paths: [][]const u8, handles: [][]const u8 } {
+        const fn_count = state.functions.count();
+        const starts, const counts = .{ try a.alloc(u32, fn_count), try a.alloc(u32, fn_count) };
+        var paths: std.ArrayList([]const u8), var handles: std.ArrayList([]const u8) = .{ .empty, .empty };
+
+        for (0..fn_count) |f| {
+            starts[f] = @intCast(paths.items.len);
+            const st = state.functions.stores.items[f];
+            counts[f] = @intCast(st.paths.len);
+
+            try paths.appendSlice(a, st.paths);
+            try handles.appendSlice(a, st.handles);
+        }
+
+        return .{ .starts = starts, .counts = counts, .paths = paths.items, .handles = handles.items };
+    }
+    pub fn packRootInputs(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Prov: type) std.mem.Allocator.Error!struct { flags: []bool, g_starts: []u32, g_counts: []u32, g_paths: [][]const u8, provs: []Prov, roots: []Decl } {
+        const flags, const gs_start, const gs_count = .{ try a.alloc(bool, module.calls.len), try a.alloc(u32, module.calls.len), try a.alloc(u32, module.calls.len) };
+        var paths: std.ArrayList([]const u8), var provs: std.ArrayList(Prov), var roots: std.ArrayList(Decl) = .{ .empty, .empty, .empty };
+
+        for (0..module.calls.len) |c| {
+            const disp = module.calls.items(.dispatch)[c];
+
+            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null) else false;
+
+            if (disp) |d| if (d.provider_state_root) |rid| try provs.append(a, .{ .call_idx = @intCast(c), .root_identity = rid });
+
+            const gs = module.calls.items(.getters)[c];
+
+            gs_start[c], gs_count[c] = .{ @intCast(paths.items.len), @intCast(gs.len) };
+
+            for (gs) |g| try paths.append(a, g.path);
+        }
+
+        for (state.definitions) |d| for (d.roots) |rt| try roots.append(a, .{ .identity = rt.identity, .slice_identities = rt.slice_identities });
+
+        return .{ .flags = flags, .g_starts = gs_start, .g_counts = gs_count, .g_paths = paths.items, .provs = provs.items, .roots = roots.items };
+    }
     fn prepareFlow(self: *const Preparation, index: usize, allocator: std.mem.Allocator, is_ahead: bool) State.Error!Compilation.Options {
         const source = self.state.graph.sources.at(index).rx;
         const module = self.derived.loaded.modules[source];
         const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
         const resolved = self.derived.resolved.at(source);
-        var any_ctx_provider, var any_cap_provider = .{ false, false };
+        var any_ctx_provider, var any_cap_provider, var any_state_provider = .{ false, false, false };
 
         for (module.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| {
             if (disp.provider_context != null) any_ctx_provider = true;
             if (disp.provider_capability != null) any_cap_provider = true;
+            if (disp.provider_state_root != null) any_state_provider = true;
         };
 
-        if (is_ahead and any_cap_provider) {
+        const any_defined_root = for (self.state.definitions) |d| {
+            if (d.roots.len != 0) break true;
+        } else false;
+
+        const is_export_root = for (self.derived.export_roots) |root_idx| {
+            if (root_idx == index) break true;
+        } else false;
+
+        const is_root = (index == self.state.graph.entry) or is_export_root;
+        const any_root_rewrite = any_state_provider or any_defined_root;
+
+        if (is_ahead and (any_cap_provider or any_root_rewrite)) {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
         }
 
@@ -252,15 +302,14 @@ pub const Preparation = struct {
             try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids);
         }
 
-        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider);
+        if (!is_ahead and any_root_rewrite) {
+            try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
         }
 
-        const is_export_root = for (self.derived.export_roots) |root_idx| {
-            if (root_idx == index) break true;
-        } else false;
+        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
+            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite);
+        }
 
-        const is_root = (index == self.state.graph.entry) or is_export_root;
         var wrapped_input = resolved.input_type;
         var req_contexts: []const State.ContextReq = &.{};
         var def_contexts: []const Compilation.DefaultContextBinding = &.{};
@@ -326,7 +375,7 @@ pub const Preparation = struct {
             else => unreachable,
         };
 
-        const has_context_or_provider = scan_res.has_context_or_provider or any_cap_provider;
+        const has_context_or_provider = scan_res.has_context_or_provider or any_cap_provider or any_root_rewrite;
 
         if (scan_res.unsatisfied_req_indices.len != 0) {
             const first_loc = module.calls.items(.node)[scan_res.first_call_idx].location;

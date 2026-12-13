@@ -1,17 +1,15 @@
 import memory from "memory"
 
 import choose from "./choose"
-import { Choice } from "./model"
 
-import type { Members } from "./model"
+import type { MatchResult as Output, Members } from "./model"
 
 export type Input = {
     members: Members,
     position: u64,
-    identity: string
+    identity: string,
+    matched: string[]
 }
-
-export type Output = Choice
 
 export default function (in: Input): Output {
     const { members, position, identity } = in
@@ -20,22 +18,30 @@ export default function (in: Input): Output {
 
     return loop({
         index: 0,
-        result: Choice.Unused
+        valid: true,
+        matched: in.matched
     }, {
-        while: state => state.index < count && state.result == Choice.Unused,
+        while: state => state.valid && state.index < count,
         next: state => {
             const id = memory.readListOptionalU32(members.named, position, state.index)
 
             if (id.isNotNull) {
-                state.result = choose({
+                const res = choose({
                     stores: members.stores,
                     id,
-                    identity
+                    identity,
+                    matched: state.matched
                 })
+
+                state.valid = res.valid
+                state.matched = res.matched
             }
 
             state.index += 1
         },
-        return: state => state.result
+        return: state => ({
+            valid: state.valid,
+            matched: state.matched
+        })
     })
 }

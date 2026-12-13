@@ -104,7 +104,11 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
     if (checking) if (try parsed.check(bindings)) |issue| return diagnostic(state, source, issue);
 
     return .{
-        .index = index, .source = source, .parsed = parsed, .signature = sig, .checked = checking,
+        .index = index,
+        .source = source,
+        .parsed = parsed,
+        .signature = sig,
+        .checked = checking,
         .bindings = try collectImports(state, bindings, parsed, index, &sig, source),
     };
 }
@@ -116,10 +120,18 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
     const base = state.functions.view();
 
     const result = try frontend.analyzeSharedBody(temporary, prepared.parsed, .{
-        .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = stores, .base_index = &state.types.base_index,
+        .types = state.types.items.view(),
+        .nominal_types = state.types.origins.items.view(),
+        .native_modules = state.native_modules.view(),
+        .stores = stores,
+        .base_index = &state.types.base_index,
     }, .{
-        .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = prepared.bindings.functions,
-        .functions = base, .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items,
+        .aliases = prepared.signature.type_imports,
+        .constant_imports = prepared.signature.constant_imports,
+        .imports = prepared.bindings.functions,
+        .functions = base,
+        .verified_functions = state.verifiedFunctions(),
+        .store_initializers = state.initializers.items,
         .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{},
         .generator_imports = prepared.bindings.generator_imports,
     }, scratch, retain_scratch);
@@ -127,10 +139,17 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
     if (result.value == .diagnostic) return .{ .diagnostic = result.value.diagnostic };
 
     return .{ .analyzed = .{
-        .index = prepared.index, .source = prepared.source, .parsed = prepared.parsed, .bindings = prepared.bindings,
-        .result = result, .functions = base.count(), .types = state.types.items.count(),
-        .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len,
-        .signature = prepared.signature, .members = prepared.bindings.published,
+        .index = prepared.index,
+        .source = prepared.source,
+        .parsed = prepared.parsed,
+        .bindings = prepared.bindings,
+        .result = result,
+        .functions = base.count(),
+        .types = state.types.items.count(),
+        .native_modules = state.native_modules.count(),
+        .initializers = state.initializers.items.len,
+        .signature = prepared.signature,
+        .members = prepared.bindings.published,
     } };
 }
 
@@ -529,7 +548,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             slot.members = slot.member_columns.bind(@TypeOf(slot.members));
 
             slot.entry = .{
-                .row = row, .target = if (edge.target == .source) .Source else .Compiled,
+                .row = row,
+                .target = if (edge.target == .source) .Source else .Compiled,
                 .function_id = if (function) |id| @backingInt(id) else null,
                 .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
                 .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
@@ -541,16 +561,19 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     const decls_val: Declarations = .{
-        .source = source, .imports = imports,
+        .source = source,
+        .imports = imports,
         .names = names_slice,
         .originals = originals_slice,
     };
 
     const outcome = rule.executeCanonical(temp, .{
-        .edge_count = edges.len, .entries = entries.items,
+        .edge_count = edges.len,
+        .entries = entries.items,
         .declarations = decls_val,
         .type_kinds = state.types.items.kinds.items,
-        .inputs = state.functions.input_types.items, .outputs = state.functions.output_types.items,
+        .inputs = state.functions.input_types.items,
+        .outputs = state.functions.output_types.items,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow => return error.InternalOverflow,
@@ -658,8 +681,13 @@ pub const Callees = struct {
 
         var request: Input = .{
             .calls = call_rows,
-            .published = published, .functions = undefined, .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end,
-            .function_count = undefined, .cursor = null, .reply = null,
+            .published = published,
+            .functions = undefined,
+            .zx_count = state.graph.sources.zx_count,
+            .rx_end = state.graph.sources.rx_end,
+            .function_count = undefined,
+            .cursor = null,
+            .reply = null,
         };
 
         var reply: Reply = undefined;
@@ -697,8 +725,13 @@ pub const Callees = struct {
                         const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
 
                         for (fn_stores.paths) |slice_identity| {
+                            const check_id = if (std.mem.startsWith(u8, slice_identity, "$store.@root("))
+                                if (std.mem.indexOf(u8, slice_identity, ")/")) |m| try std.fmt.allocPrint(allocator, "$store.{s}", .{slice_identity[m + 2 ..]}) else slice_identity
+                            else
+                                slice_identity;
+
                             const authorized = for (module.state_identities) |allowed| {
-                                if (std.mem.eql(u8, allowed, slice_identity)) break true;
+                                if (std.mem.eql(u8, allowed, slice_identity) or std.mem.eql(u8, allowed, check_id)) break true;
                             } else false;
 
                             if (!authorized) {
@@ -755,7 +788,7 @@ pub const Callees = struct {
             const ref_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{
                 .type_id = ptype,
                 .span = span,
-                .value = .{ .reference = @enumFromInt(0) },
+                .value = .{ .reference = @fromBackingInt(@intCast(0)) },
             }));
 
             const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{
@@ -861,7 +894,7 @@ pub const Callees = struct {
         const sg_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = dispatch.slice_type, .span = span, .value = .{ .store_get = 0 } }));
 
         const arg_expr: zx.ir.ExprId = if (reducer.payload_type != null) blk: {
-            const var_0: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = wrapper_in_type, .span = span, .value = .{ .reference = @enumFromInt(0) } }));
+            const var_0: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = wrapper_in_type, .span = span, .value = .{ .reference = @fromBackingInt(@intCast(0)) } }));
 
             break :blk @fromBackingInt(try exprs.append(alloc, .{ .type_id = red.input_type, .span = span, .value = .{ .tuple = &.{ sg_expr, var_0 } } }));
         } else if (@backingInt(red.input_type) != @backingInt(dispatch.slice_type))

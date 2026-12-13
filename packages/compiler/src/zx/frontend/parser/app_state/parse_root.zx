@@ -1,0 +1,158 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseRootOptions from "./parse_root_options"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { RootDecl } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    opening: u64,
+    is_default: bool,
+    export_name?: Span,
+    index: u64
+}
+
+export type Output = {
+    root?: RootDecl,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail({
+            index: in.index,
+            code: "syntax",
+            span: callee_tok.span,
+            message: "expected configureState(...) call"
+        })
+    }
+
+    const open_paren = tokenAt(tokens, in.index + 1)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail({
+            index: in.index + 1,
+            code: "syntax",
+            span: open_paren.span,
+            message: "expected ("
+        })
+    }
+
+    const open_brace = tokenAt(tokens, in.index + 2)
+
+    if (open_brace.symbol != Symbol.OpenBrace) {
+        return fail({
+            index: in.index + 2,
+            code: "syntax",
+            span: open_brace.span,
+            message: "expected {"
+        })
+    }
+
+    const parsed_opts = parseRootOptions({
+        source: in.prepared.source,
+        tokens,
+        start: in.index + 3
+    })
+
+    if (parsed_opts.diag.message.isNotEmpty) {
+        return {
+            root: null,
+            index: parsed_opts.pos,
+            diagnostic: parsed_opts.diag
+        }
+    }
+
+    if (!parsed_opts.has_slices || parsed_opts.refs.isEmpty) {
+        return fail({
+            index: parsed_opts.pos,
+            code: "contract",
+            span: open_brace.span,
+            message: "configureState requires a non-empty slices array"
+        })
+    }
+
+    const close_paren = tokenAt(tokens, parsed_opts.pos)
+
+    if (close_paren.symbol != Symbol.CloseParen) {
+        return fail({
+            index: parsed_opts.pos,
+            code: "syntax",
+            span: close_paren.span,
+            message: "expected )"
+        })
+    }
+
+    const end_index = parsed_opts.pos + 1
+    const after_tok = tokenAt(tokens, end_index)
+
+    if (after_tok.symbol == Symbol.Semicolon) {
+        return fail({
+            index: end_index,
+            code: "syntax",
+            span: after_tok.span,
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (after_tok.kind != Kind.Eof && !after_tok.line_break) {
+        return fail({
+            index: end_index,
+            code: "syntax",
+            span: after_tok.span,
+            message: "expected a newline or end of source"
+        })
+    }
+
+    return {
+        root: {
+            span: {
+                start: in.opening,
+                end: close_paren.span.end
+            },
+            is_default: in.is_default,
+            export_name: in.export_name,
+            callee: callee_tok.span,
+            slice_refs: parsed_opts.refs
+        },
+        index: end_index,
+        diagnostic: empty_diag
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(req: {
+    index: u64,
+    code: string,
+    span: Span,
+    message: string
+}): Output {
+    return {
+        root: null,
+        index: req.index,
+        diagnostic: {
+            code: req.code,
+            start: req.span.start,
+            end: req.span.end,
+            message: req.message
+        }
+    }
+}

@@ -1,0 +1,147 @@
+import buildStateAliases from "./build_state_aliases"
+import resolveStateDef from "./resolve_state_def"
+import splitStateRef from "./split_state_ref"
+
+import type { StateAliasDecl } from "./build_state_aliases"
+import type { StateAlias, StateDefInfo } from "./resolve_state_def"
+
+export type RootInfo = {
+    def_idx: u64,
+    identity: string,
+    export_name?: string,
+    is_default: bool
+}
+
+export type Input = {
+    owner: string,
+    state_ref: string,
+    defs: StateDefInfo[],
+    roots: RootInfo[],
+    state_decls: StateAliasDecl[]
+}
+
+export type Output = {
+    ok: bool,
+    error_code: string,
+    error_message: string,
+    identity: string
+}
+
+export default function (in: Input): Output {
+    const empty_aliases: StateAlias[] = []
+    const trimmed = in.state_ref.trimmed
+    const parts = splitStateRef(trimmed)
+
+    const aliases = buildStateAliases({
+        owner: in.owner,
+        defs: in.defs,
+        decls: in.state_decls,
+        empty_aliases
+    })
+
+    const def_idx = resolveStateDef({
+        owner: in.owner,
+        mod_ref: parts.mod_ref,
+        aliases,
+        defs: in.defs
+    })
+
+    if (def_idx.isNotNull) {
+        const hit = findRootInDef(in.roots, def_idx, parts.member)
+
+        if (hit.isNull) {
+            return fail(`unknown configureState root export '${trimmed}'`)
+        }
+
+        return {
+            ok: true,
+            error_code: "",
+            error_message: "",
+            identity: hit.identity
+        }
+    }
+
+    if (parts.member.isNull) {
+        const unique = findUniqueRootByExport(in.roots, trimmed)
+
+        if (unique.isNotNull) {
+            return {
+                ok: true,
+                error_code: "",
+                error_message: "",
+                identity: unique.identity
+            }
+        }
+    }
+
+    return fail(`unknown configureState root '${trimmed}' for Provider state`)
+}
+
+function fail(message: string): Output {
+    return {
+        ok: false,
+        error_code: "capability",
+        error_message: message,
+        identity: ""
+    }
+}
+
+function findRootInDef(
+    roots: RootInfo[],
+    def_idx: u64,
+    member: string?
+): RootInfo? {
+    const empty_root: RootInfo? = null
+
+    return loop({
+        pos: 0,
+        found: empty_root
+    }, {
+        while: c => c.pos < roots.length && c.found.isNull,
+        next: c => {
+            const rt = roots[c.pos]
+
+            if (rt.def_idx == def_idx) {
+                const matched = match {
+                    member.isNotNull =>
+                        rt.export_name.isNotNull && rt.export_name == member,
+                    _ => rt.is_default
+                }
+
+                if (matched) {
+                    c.found = rt
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function findUniqueRootByExport(roots: RootInfo[], name: string): RootInfo? {
+    const empty_root: RootInfo? = null
+
+    return loop({
+        pos: 0,
+        found: empty_root,
+        ambiguous: false
+    }, {
+        while: c => c.pos < roots.length && !c.ambiguous,
+        next: c => {
+            const rt = roots[c.pos]
+
+            if (rt.export_name.isNotNull && rt.export_name == name) {
+                if (c.found.isNotNull) {
+                    c.ambiguous = true
+                    c.found = null
+                } else {
+                    c.found = rt
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

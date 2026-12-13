@@ -1,0 +1,64 @@
+import parseContext from "./parse_context"
+import parseRoot from "./parse_root"
+
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { Cursor } from "./model"
+
+export type Input = {
+    cur: Cursor,
+    tok: Token,
+    name_span: Span,
+    kind: u8
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { cur, tok, name_span, kind } = in
+
+    const prepared = cur.prepared
+
+    if (kind == 4) {
+        const parsed = parseContext({
+            prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: false,
+            export_name: name_span,
+            index: cur.index + 4
+        })
+
+        const contexts = match {
+            parsed.context.isNotNull => copy(cur.contexts).push(parsed.context).value,
+            _ => cur.contexts
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            contexts,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    const p = parseRoot({
+        prepared,
+        opening: tok.span.start,
+        is_default: false,
+        export_name: name_span,
+        index: cur.index + 4
+    })
+
+    const roots = match {
+        p.root.isNotNull => copy(cur.roots).push(p.root).value,
+        _ => cur.roots
+    }
+
+    return {
+        ...cur,
+        roots,
+        index: p.index,
+        diagnostic: p.diagnostic
+    }
+}

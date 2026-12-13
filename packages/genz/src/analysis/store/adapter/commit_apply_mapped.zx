@@ -1,0 +1,193 @@
+import comptimeValue from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import {
+    commit_apply_fn_mapped_name,
+    commit_apply_mapped_name,
+    commit_reducer_mapped_name
+} from "../storage/const"
+import appendMethod from "./commit_apply_method"
+import { parent_name, self_name, slots_name } from "./const"
+import mappedSlots from "./mapped_slots"
+
+import type { State } from "@/ast/context/model"
+import type { Readable } from "./model"
+
+export type Input = Readable
+
+export type Output = Readable
+
+export type ForwardSpec = {
+    method_key: string,
+    extra_names: u8[][],
+    extra_is_bool: bool[],
+    extra_comptime: bool[]
+}
+
+/// Emits `commitApplyMapped`, `commitReducerMapped`, and `commitApplyFnMapped` forwarding mapped slots to `parent`.
+export default function (in: Input): Output {
+    if (in.state.source.mapping.isEmpty) {
+        return in
+    }
+
+    const specs: ForwardSpec[] = [
+        {
+            method_key: commit_apply_mapped_name,
+            extra_names: [b"local_apply", b"txn", b"local_conflicts"],
+            extra_is_bool: [false, false, false],
+            extra_comptime: [true, false, false]
+        },
+        {
+            method_key: commit_reducer_mapped_name,
+            extra_names: [b"reducer_fn", b"has_payload", b"payload"],
+            extra_is_bool: [false, true, false],
+            extra_comptime: [true, true, false]
+        },
+        {
+            method_key: commit_apply_fn_mapped_name,
+            extra_names: [
+                b"apply_fn",
+                b"write_slots",
+                b"has_txn",
+                b"txn",
+                b"local_conflicts"
+            ],
+            extra_is_bool: [
+                false,
+                false,
+                true,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                false,
+                false
+            ]
+        }
+    ]
+
+    return loop({
+        pos: 0,
+        cur: in
+    }, {
+        while: c => c.pos < specs.length,
+        next: c => {
+            c.cur = emitForward(c.cur, specs[c.pos])
+            c.pos += 1
+        },
+        return: c => c.cur
+    })
+}
+
+function makeIds(state: State, names: u8[][]): {
+    state: State,
+    ids: u32[]
+} {
+    const empty: u32[] = []
+
+    return loop({
+        pos: 0,
+        st: state,
+        ids: empty
+    }, {
+        while: cur => cur.pos < names.length,
+        next: cur => {
+            const node = identifier({
+                state: cur.st,
+                name: names[cur.pos]
+            })
+
+            cur.st = node.state
+            cur.ids = cur.ids.push(node.id).value
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.st,
+            ids: cur.ids
+        })
+    })
+}
+
+function emitForward(input: Output, spec: ForwardSpec): Output {
+    const mapped = mappedSlots({
+        state: input.state.context,
+        mapping: input.state.source.mapping
+    })
+
+    const ct_map = comptimeValue({
+        state: mapped.state,
+        value: mapped.id
+    })
+
+    const self_id = identifier({
+        state: ct_map.state,
+        name: self_name.bytes
+    })
+
+    const parent = field({
+        state: self_id.state,
+        target: self_id.id,
+        name: parent_name.bytes
+    })
+
+    const any_t = primitive({
+        state: parent.state,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const names = makeIds(bool_t.state, spec.extra_names)
+    const args_init: u32[] = [ct_map.id]
+    const p_names_init: u8[][] = [self_name.bytes, slots_name.bytes]
+    const p_types_init: u32[] = [any_t.id, any_t.id]
+    const p_ct_init: bool[] = [false, true]
+
+    const packed = loop({
+        pos: 0,
+        args: args_init,
+        p_names: p_names_init,
+        p_types: p_types_init,
+        p_ct: p_ct_init
+    }, {
+        while: c => c.pos < spec.extra_names.length,
+        next: c => {
+            c.args = c.args.push(names.ids[c.pos]).value
+            c.p_names = c.p_names.push(spec.extra_names[c.pos]).value
+            c.p_types = c.p_types.push(
+                spec.extra_is_bool[c.pos] ? bool_t.id : any_t.id
+            ).value
+            c.p_ct = c.p_ct.push(spec.extra_comptime[c.pos]).value
+            c.pos += 1
+        },
+        return: c => ({
+            args: c.args,
+            p_names: c.p_names,
+            p_types: c.p_types,
+            p_ct: c.p_ct
+        })
+    })
+
+    return appendMethod({
+        input: {
+            ...input,
+            state.context: names.state
+        },
+        name: spec.method_key.bytes,
+        target: parent.id,
+        path: [spec.method_key],
+        args: packed.args,
+        p_names: packed.p_names,
+        p_types: packed.p_types,
+        p_comptime: packed.p_ct
+    })
+}

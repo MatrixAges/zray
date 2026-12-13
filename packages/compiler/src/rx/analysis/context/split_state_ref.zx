@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = {
+    mod_ref: string,
+    member: string?
+}
+
+export default function (in: Input): Output {
+    const raw_bytes = in.bytes
+    const slash = bytes.lastIndexOfScalar(raw_bytes, 47)
+
+    const tail_start: u64 = match {
+        slash.isNotNull => slash + 1,
+        _ => 0
+    }
+
+    const tail = bytes.slice(raw_bytes, tail_start, raw_bytes.length)
+    const dot_rel = bytes.lastIndexOfScalar(tail, 46)
+
+    if (dot_rel.isNull) {
+        return {
+            mod_ref: in,
+            member: null
+        }
+    }
+
+    const split_at = tail_start + dot_rel
+
+    return {
+        mod_ref: encoding.sliceBytes(in, 0, split_at),
+        member: encoding.sliceBytes(in, split_at + 1, in.length)
+    }
+}

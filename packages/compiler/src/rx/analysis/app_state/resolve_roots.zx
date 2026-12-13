@@ -1,0 +1,136 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+
+import stemName from "./stem_name"
+import unquote from "./unquote"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedRoot, PreparedRootSliceRef } from "./model"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed
+}
+
+export type Output = PreparedRoot[]
+
+export default function (in: Input): Output {
+    const empty_roots: PreparedRoot[] = []
+
+    if (in.parsed.roots.isEmpty) {
+        return empty_roots
+    }
+
+    const owner_stem = stemName(in.owner)
+
+    return in.parsed.roots.map(decl => {
+        const exp: string? = match {
+            decl.export_name.isNotNull => text({
+                source: in.source,
+                span: decl.export_name
+            }).text,
+            _ => null
+        }
+
+        const name = exp ?? owner_stem
+        const identity = `${in.owner}:${name}`
+
+        const slice_refs = decl.slice_refs.map(
+            ref_span => resolveRef({
+                source: in.source,
+                parsed: in.parsed,
+                ref_span
+            })
+        ).value
+
+        return {
+            name,
+            export_name: exp,
+            is_default: decl.is_default,
+            identity,
+            slice_refs,
+            span: decl.span
+        }
+    }).value
+}
+
+function resolveRef(args: {
+    source: u8[],
+    parsed: Parsed,
+    ref_span: Span
+}): PreparedRootSliceRef {
+    const { source, parsed, ref_span } = args
+
+    const local_name = text({ source, span: ref_span }).text
+    const empty_str: string? = null
+
+    const hit = loop({
+        pos: 0,
+        found_source: empty_str,
+        found_export: empty_str,
+        found_default: false,
+        done: false
+    }, {
+        while: c => c.pos < parsed.imports.length && !c.done,
+        next: c => {
+            const imp = parsed.imports[c.pos]
+
+            if (imp.kind == ImportKind.Function && imp.count.isPositive) {
+                const imp_local = text({
+                    source,
+                    span: parsed.import_names[imp.first]
+                }).text
+
+                if (imp_local == local_name) {
+                    c.found_source = unquote({ source, span: imp.path })
+                    c.found_default = true
+                    c.done = true
+                }
+            } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
+                const inner = loop({
+                    i: 0,
+                    matched: false,
+                    exp: empty_str
+                }, {
+                    while: x => x.i < imp.count && !x.matched,
+                    next: x => {
+                        const slot = imp.first + x.i
+                        const imp_local = text({
+                            source,
+                            span: parsed.import_names[slot]
+                        }).text
+
+                        if (imp_local == local_name) {
+                            x.matched = true
+                            x.exp = text({
+                                source,
+                                span: parsed.import_sources[slot]
+                            }).text
+                        }
+
+                        x.i += 1
+                    }
+                })
+
+                if (inner.matched) {
+                    c.found_source = unquote({ source, span: imp.path })
+                    c.found_export = inner.exp
+                    c.found_default = false
+                    c.done = true
+                }
+            }
+
+            c.pos += 1
+        }
+    })
+
+    return {
+        local_name,
+        import_source: hit.found_source,
+        import_export: hit.found_export,
+        import_is_default: hit.found_default,
+        span: ref_span
+    }
+}

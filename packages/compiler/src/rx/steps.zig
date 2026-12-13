@@ -119,6 +119,7 @@ pub const flow = struct {
         value: ?[]const u8 = null,
         capability: ?[]const u8 = null,
         with: ?[]const u8 = null,
+        state: ?[]const u8 = null,
     }, schema.empty);
 
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));

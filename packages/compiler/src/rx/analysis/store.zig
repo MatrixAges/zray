@@ -14,7 +14,9 @@ pub const Binding = struct {
 };
 
 pub const ReferenceScope = zx.facade.Operation(
-    @import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns",
+    @import("generated_execution_rx_facade"),
+    "RxStoreReferenceColumns",
+    "rx_store_reference_columns",
 ).ValueOutput;
 
 pub const GetterScope = struct {
@@ -56,6 +58,7 @@ pub const Definition = struct {
     selectors: []const @import("app_state.zig").SliceSelector = &.{},
     actions: []const @import("app_state.zig").SliceAction = &.{},
     contexts: []const @import("app_state.zig").Context = &.{},
+    roots: []@import("app_state.zig").StateRoot = &.{},
 };
 
 pub const Value = union(enum) { definition: Definition, diagnostic: target.Diagnostic };
@@ -177,7 +180,14 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
     for (result.items, initializers) |item, *slot| {
         const definition = &definitions[@intCast(item.definition)];
         const object = &definition.objects[@intCast(item.object)];
-        slot.* = .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
+
+        const owned_id = if (std.mem.eql(u8, item.identity, object.identity))
+            object.identity
+
+        else
+            try allocator.dupe(u8, item.identity);
+
+        slot.* = .{ .identity = owned_id, .schema_version = definition.version, .program = &object.initial };
     }
 
     return initializers;
@@ -207,9 +217,12 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
     const object_table: Table = .{ .fragments = std.mem.sliceAsBytes(fragments), .starts = groups.starts, .offsets = offsets, .next = groups.next, .layout = layout_val };
 
     const shared_val: Shared = .{
-        .table = table, .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
-        .origins = origins, .names = options.nominal_types.names,
-        .scalar_count = std.enums.values(zx.ir.Scalar).len, .maximum_count = std.math.maxInt(u32),
+        .table = table,
+        .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
+        .origins = origins,
+        .names = options.nominal_types.names,
+        .scalar_count = std.enums.values(zx.ir.Scalar).len,
+        .maximum_count = std.math.maxInt(u32),
     };
 
     const Aliases = zx.facade.DerefOne(AliasesField);
@@ -218,7 +231,8 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
     const plan = definition_rule.executeCanonical(arena.allocator(), .{
         .shared = shared_val,
         .aliases = aliases_val,
-        .table = object_table, .owner = path,
+        .table = object_table,
+        .owner = path,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
@@ -242,8 +256,12 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
 
     for (plan.objects) |object| {
         const initialized = try InitializerModule.compile(allocator, backing, .{
-            .owner = path, .location = fragments[object.first].location, .field_types = resolved.resolved.fields,
-            .types = &types, .native_modules = natives, .aliases = values,
+            .owner = path,
+            .location = fragments[object.first].location,
+            .field_types = resolved.resolved.fields,
+            .types = &types,
+            .native_modules = natives,
+            .aliases = values,
         }, object.fields);
 
         if (initialized == .diagnostic) return failure(allocator, path, initialized.diagnostic.location, @tagName(initialized.diagnostic.issue.code), initialized.diagnostic.issue.message);

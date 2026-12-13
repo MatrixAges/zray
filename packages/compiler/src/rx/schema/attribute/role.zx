@@ -30,7 +30,10 @@ export default function (in: Input): Output {
         case "Dispatch":
             return in.attribute == "payload" ? Role.Value : Role.Static
         case "Provider":
-            return in.attribute == "value" ? Role.Value : Role.Static
+            return match {
+                in.attribute == "value" || in.attribute == "state" => Role.Value,
+                _ => Role.Static
+            }
         case "Field":
             return match in.attribute {
                 "type" => Role.Type,

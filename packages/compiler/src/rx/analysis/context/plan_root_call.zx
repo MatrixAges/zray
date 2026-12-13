@@ -1,0 +1,237 @@
+import integers from "std:integer"
+
+import addNeededInit from "./add_needed_init"
+import planRootClones from "./plan_root_clones"
+import resolveSlicePath from "./resolve_slice_path"
+
+import type {
+    Input as PlanInput,
+    RootProviderDecl,
+    RootScanState
+} from "./root_rewrite_model"
+
+export type Input = {
+    src: PlanInput,
+    st: RootScanState,
+    item: u32
+}
+
+export type Output = RootScanState
+
+export default function (in: Input): Output {
+    const { src, st, item } = in
+
+    const {
+        ok,
+        error_call_idx,
+        error_code,
+        error_message,
+        frames,
+        active,
+        clones,
+        rewrites,
+        getter_rewrites,
+        needed_inits,
+        memo_fn,
+        memo_sig,
+        memo_res
+    } = scanCallGetters({ src, st, item })
+
+    if (!ok) {
+        return {
+            ok,
+            error_call_idx,
+            error_code,
+            error_message,
+            frames,
+            active,
+            clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits,
+            memo_fn,
+            memo_sig,
+            memo_res
+        }
+    }
+
+    const decl = findDecl(src.provider_decls, item)
+
+    if (decl.isNotNull) {
+        return {
+            ok,
+            error_call_idx,
+            error_code,
+            error_message,
+            frames,
+            active: active.push(decl.root_identity).value,
+            clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits,
+            memo_fn,
+            memo_sig,
+            memo_res
+        }
+    }
+
+    const item_idx: u64 = item
+
+    if (src.call_provider_flags[item_idx]) {
+        return {
+            ok,
+            error_call_idx,
+            error_code,
+            error_message,
+            frames,
+            active,
+            clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits,
+            memo_fn,
+            memo_sig,
+            memo_res
+        }
+    }
+
+    const orig_id = src.call_fn_ids[item_idx]
+
+    const planned = planRootClones({
+        callee_fn_id: orig_id,
+        active,
+        all_roots: src.all_roots,
+        is_root: src.is_root,
+        base_fn_count: src.fn_externals.length,
+        fn_externals: src.fn_externals,
+        fn_callee_starts: src.fn_callee_starts,
+        fn_callee_counts: src.fn_callee_counts,
+        fn_callee_ids: src.fn_callee_ids,
+        fn_store_starts: src.fn_store_starts,
+        fn_store_counts: src.fn_store_counts,
+        fn_store_paths: src.fn_store_paths,
+        fn_store_handles: src.fn_store_handles,
+        clones,
+        needed_inits,
+        memo_fn,
+        memo_sig,
+        memo_res
+    })
+
+    if (!planned.ok) {
+        return {
+            ok: false,
+            error_call_idx: item,
+            error_code: "capability",
+            error_message: planned.error_message,
+            frames,
+            active,
+            clones: planned.clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits: planned.needed_inits,
+            memo_fn: planned.memo_fn,
+            memo_sig: planned.memo_sig,
+            memo_res: planned.memo_res
+        }
+    }
+
+    const next_rewrites = match {
+        planned.resolved_fn_id != orig_id => rewrites.push({
+            call_idx: item,
+            new_fn_id: planned.resolved_fn_id
+        }).value,
+        _ => rewrites
+    }
+
+    return {
+        ok,
+        error_call_idx,
+        error_code,
+        error_message,
+        frames,
+        active,
+        clones: planned.clones,
+        rewrites: next_rewrites,
+        getter_rewrites,
+        needed_inits: planned.needed_inits,
+        memo_fn: planned.memo_fn,
+        memo_sig: planned.memo_sig,
+        memo_res: planned.memo_res
+    }
+}
+
+function scanCallGetters(req: Input): RootScanState {
+    const { src, st, item } = req
+
+    const idx: u64 = item
+    const g_start = src.call_getter_starts[idx]
+    const g_count = src.call_getter_counts[idx]
+
+    return loop({
+        pos: 0,
+        cur: st
+    }, {
+        while: c => c.cur.ok && c.pos < g_count,
+        next: c => {
+            const path = src.call_getter_paths[g_start + c.pos]
+
+            const res = resolveSlicePath({
+                slice_path: path,
+                active_roots: c.cur.active,
+                all_roots: src.all_roots,
+                is_tx_handle: false,
+                is_root: src.is_root
+            })
+
+            if (!res.ok) {
+                c.cur = {
+                    ...c.cur,
+                    ok: false,
+                    error_call_idx: item,
+                    error_code: "capability",
+                    error_message: res.error_message
+                }
+            } else if (res.new_path.isNotNull) {
+                c.cur = {
+                    ...c.cur,
+                    needed_inits: addNeededInit({
+                        items: c.cur.needed_inits,
+                        base_identity: res.base_identity,
+                        scoped_identity: res.new_path
+                    }),
+                    getter_rewrites: c.cur.getter_rewrites.push({
+                        call_idx: item,
+                        getter_idx: integers.narrow(c.pos),
+                        new_path: res.new_path
+                    }).value
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.cur
+    })
+}
+
+function findDecl(
+    decls: RootProviderDecl[],
+    call_idx: u32
+): RootProviderDecl? {
+    const empty_decl: RootProviderDecl? = null
+
+    return loop({
+        pos: 0,
+        found: empty_decl
+    }, {
+        while: c => c.pos < decls.length && c.found.isNull,
+        next: c => {
+            if (decls[c.pos].call_idx == call_idx) {
+                c.found = decls[c.pos]
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}

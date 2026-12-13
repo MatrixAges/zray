@@ -12,6 +12,7 @@ import type {
     AdapterDecl,
     AdapterSelectorDecl,
     ContextDecl,
+    RootDecl,
     Selector,
     Slice
 } from "./model"
@@ -28,7 +29,9 @@ export type Input = {
     adapters: AdapterDecl[],
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
-    context_callees: Span[]
+    roots: RootDecl[],
+    context_callees: Span[],
+    root_callees: Span[]
 }
 
 export type Output = {
@@ -45,7 +48,8 @@ export default function (in: Input): Output {
         actions: in.actions,
         adapters: in.adapters,
         adapter_selectors: in.adapter_selectors,
-        contexts: in.contexts
+        contexts: in.contexts,
+        roots: in.roots
     })
 
     if (duplicate) {
@@ -66,6 +70,17 @@ export default function (in: Input): Output {
         return {
             duplicate: false,
             kind: 4
+        }
+    }
+
+    const is_root = in.root_callees.some(item =>
+        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    ) || bytes.equals(callee_bytes, b"configureState")
+
+    if (is_root) {
+        return {
+            duplicate: false,
+            kind: 5
         }
     }
 

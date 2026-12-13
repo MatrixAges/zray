@@ -87,9 +87,12 @@ pub fn loadSignaturesWithStates(
         data.definitions[row].selectors = result.analyzed.selectors;
         data.definitions[row].actions = result.analyzed.actions;
         data.definitions[row].contexts = result.analyzed.contexts;
+        data.definitions[row].roots = result.analyzed.roots;
         data.context.types = result.analyzed.definition.types;
         _ = values.reset(.retain_capacity);
     }
+
+    if (try @import("resolve_roots.zig").resolve(allocator, backing, data.definitions, app_states, sources.len)) |diag| return .{ .diagnostic = diag };
 
     return .{ .data = data };
 }

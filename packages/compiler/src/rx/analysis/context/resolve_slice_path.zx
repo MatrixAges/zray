@@ -1,0 +1,150 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { RootDecl } from "./root_rewrite_model"
+
+export type Input = {
+    slice_path: string,
+    active_roots: string[],
+    all_roots: RootDecl[],
+    is_tx_handle: bool,
+    is_root: bool
+}
+
+export type Output = {
+    ok: bool,
+    new_path?: string,
+    base_identity: string,
+    error_message: string
+}
+
+export default function (in: Input): Output {
+    const empty_str: string? = null
+
+    if (strings.startsWith(in.slice_path, "$store.@root(")) {
+        return {
+            ok: true,
+            new_path: empty_str,
+            base_identity: baseIdentityOf(in.slice_path),
+            error_message: ""
+        }
+    }
+
+    const active_match = findInnermostActiveRoot(
+        in.active_roots,
+        in.all_roots,
+        in.slice_path
+    )
+
+    if (active_match.isNotNull) {
+        return {
+            ok: true,
+            new_path: formatScopedStorePath(active_match, in.slice_path),
+            base_identity: in.slice_path,
+            error_message: ""
+        }
+    }
+
+    const empty_owners: string[] = []
+
+    const owners = loop({
+        pos: 0,
+        arr: empty_owners
+    }, {
+        while: c => c.pos < in.all_roots.length,
+        next: c => {
+            const rt = in.all_roots[c.pos]
+
+            if (rt.slice_identities.some(s => s == in.slice_path)) {
+                c.arr = c.arr.push(rt.identity).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    if (owners.isEmpty) {
+        return {
+            ok: true,
+            new_path: empty_str,
+            base_identity: in.slice_path,
+            error_message: ""
+        }
+    }
+
+    if (owners.isSingle || in.is_tx_handle) {
+        return {
+            ok: true,
+            new_path: formatScopedStorePath(owners[0], in.slice_path),
+            base_identity: in.slice_path,
+            error_message: ""
+        }
+    }
+
+    if (!in.is_root) {
+        return {
+            ok: true,
+            new_path: empty_str,
+            base_identity: in.slice_path,
+            error_message: ""
+        }
+    }
+
+    return {
+        ok: false,
+        new_path: empty_str,
+        base_identity: in.slice_path,
+        error_message:
+            `Slice '${in.slice_path}' belongs to multiple configureState roots; mount one with <Provider state={...} />`
+    }
+}
+
+function formatScopedStorePath(root_id: string, raw_path: string): string {
+    const suffix = match {
+        strings.startsWith(raw_path, "$store.") =>
+            encoding.sliceBytes(raw_path, 7, raw_path.length),
+        _ => raw_path
+    }
+
+    return `$store.@root(${root_id})/${suffix}`
+}
+
+function baseIdentityOf(path: string): string {
+    const marker = bytes.indexOfText(path.bytes, 0, ")/")
+
+    if (marker.isNull) {
+        return path
+    }
+
+    const tail = encoding.sliceBytes(path, marker + 2, path.length)
+
+    return `$store.${tail}`
+}
+
+function findInnermostActiveRoot(
+    active_roots: string[],
+    all_roots: RootDecl[],
+    slice_path: string
+): string? {
+    const empty_str: string? = null
+
+    return loop({
+        rem: active_roots.length,
+        found: empty_str
+    }, {
+        while: c => c.rem.isPositive && c.found.isNull,
+        next: c => {
+            const rid = active_roots[c.rem - 1]
+            const rt = all_roots.find(item => item.identity == rid)
+
+            if (rt.isNotNull && rt.slice_identities.some(s => s == slice_path)) {
+                c.found = rid
+            }
+
+            c.rem -= 1
+        },
+        return: c => c.found
+    })
+}

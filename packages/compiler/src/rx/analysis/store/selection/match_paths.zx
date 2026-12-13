@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+export type Input = {
+    paths: string[],
+    base_identity: string,
+    matched: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        out: in.matched
+    }, {
+        while: cur => cur.pos < in.paths.length,
+        next: cur => {
+            const path = in.paths[cur.pos]
+
+            if (
+                pathMatches(path, in.base_identity) &&
+                    !cur.out.some(item => item == path)
+            ) {
+                cur.out = cur.out.push(path).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function pathMatches(path: string, base_identity: string): bool {
+    if (path == base_identity) {
+        return true
+    }
+
+    if (!strings.startsWith(path, "$store.@root(")) {
+        return false
+    }
+
+    return baseIdentityOf(path) == base_identity
+}
+
+function baseIdentityOf(path: string): string {
+    const marker = bytes.indexOfText(path.bytes, 0, ")/")
+
+    if (marker.isNull) {
+        return path
+    }
+
+    const tail = encoding.sliceBytes(path, marker + 2, path.length)
+
+    return `$store.${tail}`
+}

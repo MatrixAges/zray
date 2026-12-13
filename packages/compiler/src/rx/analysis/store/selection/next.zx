@@ -1,7 +1,6 @@
-import find from "core/store_table/find"
 import memory from "memory"
 
-import { Choice } from "./model"
+import matchPaths from "./match_paths"
 import publicMembers from "./public_members"
 
 import type { ListColumn } from "memory"
@@ -26,32 +25,56 @@ export default function (in: Input): Output {
         next: state => {
             const identity =
                 memory.readListText(in.identities, in.definition, state.next)
-            const entry = find({
+            const empty_matched: string[] = []
+            const from_entry = matchPaths({
                 paths: in.entry,
-                identity
+                base_identity: identity,
+                matched: empty_matched
+            })
+            const res = publicMembers({
+                members: in.members,
+                identity,
+                matched: from_entry
             })
 
-            const choice = match {
-                entry.isNotNull => Choice.Needed,
-                _ => publicMembers({
-                    members: in.members,
-                    identity
+            if (res.valid) {
+                state.items = appendMatched({
+                    items: state.items,
+                    definition: in.definition,
+                    object: state.next,
+                    matched: res.matched
                 })
             }
 
-            if (choice == Choice.Needed) {
-                state.items = state.items.push({
-                    definition: in.definition,
-                    object: state.next
-                }).value
-            }
-
-            state.valid = choice != Choice.InvalidMember
+            state.valid = res.valid
             state.next += 1
         },
         return: state => ({
             valid: state.valid,
             items: state.items
         })
+    })
+}
+
+function appendMatched(req: {
+    items: Selected[],
+    definition: u64,
+    object: u64,
+    matched: string[]
+}): Selected[] {
+    return loop({
+        pos: 0,
+        out: req.items
+    }, {
+        while: c => c.pos < req.matched.length,
+        next: c => {
+            c.out = c.out.push({
+                definition: req.definition,
+                object: req.object,
+                identity: req.matched[c.pos]
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
     })
 }
