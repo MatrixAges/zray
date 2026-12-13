@@ -1,0 +1,40 @@
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in == "Logger") {
+        return "log"
+    }
+
+    const raw = in.bytes
+    const empty: u8[] = []
+
+    const out = loop({
+        pos: 0,
+        bytes: empty
+    }, {
+        while: st => st.pos < raw.length,
+        next: st => {
+            const b = raw[st.pos]
+
+            const insert_sep = (
+                - b.isUpper
+                - and st.pos.isPositive
+                - and raw[st.pos - 1] != '_'
+            )
+
+            if (insert_sep) {
+                st.bytes = st.bytes.push('_').value
+            }
+
+            st.bytes = st.bytes.push(b.toLower).value
+            st.pos += 1
+        },
+        return: st => st.bytes
+    })
+
+    return encoding.decodeUtf8(out)
+}

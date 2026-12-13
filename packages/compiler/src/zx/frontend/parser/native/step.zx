@@ -11,6 +11,7 @@ import parameters from "./parameters"
 import publish from "./publish"
 import current from "./token"
 import typed from "./typed"
+import uses from "./uses"
 
 import type { NativeState } from "./model"
 
@@ -46,11 +47,13 @@ export default function (in: Input): Output {
             hooks: in.hooks,
             parameters: in.parameters,
             errors: in.errors,
+            uses: in.uses,
             declarations,
             control: {
                 injected: in.control.injected,
                 parameter: in.control.parameter,
                 in_capability: in.control.in_capability,
+                in_hook: in.control.in_hook,
                 capability: in.control.capability,
                 capability_kw: in.control.capability_kw,
                 current: in.control.current,
@@ -89,6 +92,10 @@ export default function (in: Input): Output {
         case Phase.ErrorOpen: return modifiers(in)
         case Phase.ErrorName: return errors(in)
         case Phase.ErrorSeparator: return errors(in)
+        case Phase.Uses: return uses(in)
+        case Phase.UsesOpen: return uses(in)
+        case Phase.UsesName: return uses(in)
+        case Phase.UsesSeparator: return uses(in)
         case Phase.Concurrent: return modifiers(in)
         case Phase.End: return publish(in)
         default: return in

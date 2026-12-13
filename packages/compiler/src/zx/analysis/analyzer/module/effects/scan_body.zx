@@ -1,0 +1,102 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import row from "core/type_table/row"
+
+import isCapability from "../../capability/is_capability"
+import inputEffects from "./input_effects"
+import merge from "./merge"
+import pascalToSnake from "./pascal_to_snake"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    stores: Stores,
+    tables: Tables,
+    input_type: u32,
+    prefix: string[][],
+    suffix?: string[][],
+    self_function: u64
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const initial = inputEffects({
+        tables: in.tables,
+        id: in.input_type
+    })
+
+    const with_store = match in.stores.paths.isNotEmpty {
+        true => merge({
+            left: initial,
+            right: ["state"]
+        }),
+        _ => initial
+    }
+
+    const count = in.expressions.kinds.length
+
+    return loop({
+        pos: 0,
+        effects: with_store
+    }, {
+        while: st => st.pos < count,
+        next: st => {
+            const kind = in.expressions.kinds[st.pos]
+
+            if (kind == ExpressionKind.StoreGet) {
+                st.effects = merge({
+                    left: st.effects,
+                    right: ["state"]
+                })
+            } else if (kind == ExpressionKind.EnumValue) {
+                const type_id = in.expressions.types[st.pos]
+
+                if (isCapability({
+                    tables: in.tables,
+                    id: type_id
+                })) {
+                    const label = row({
+                        tables: in.tables,
+                        id: type_id
+                    }).label
+
+                    st.effects = merge({
+                        left: st.effects,
+                        right: [pascalToSnake(label)]
+                    })
+                }
+            } else if (kind == ExpressionKind.Call) {
+                const first: u64 = in.expressions.lhs[st.pos]
+                const target: u64 = in.expressions.extra[first]
+
+                if (target != in.self_function) {
+                    if (target < in.prefix.length) {
+                        st.effects = merge({
+                            left: st.effects,
+                            right: in.prefix[target]
+                        })
+                    } else {
+                        const suffix = in.suffix
+
+                        if (suffix.isNotNull) {
+                            const rel = target - in.prefix.length
+
+                            if (rel < suffix.length) {
+                                st.effects = merge({
+                                    left: st.effects,
+                                    right: suffix[rel]
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.effects
+    })
+}

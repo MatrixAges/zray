@@ -16,6 +16,10 @@ export enum HeaderPhase {
     Close,
     ResultColon,
     ResultName,
+    Uses,
+    UsesOpen,
+    UsesName,
+    UsesSeparator,
     Contract,
     ContractOpen,
     Predicate,
@@ -36,6 +40,7 @@ export type Control = {
     generator: bool,
     generator_return_type?: u64,
     output_seq_type?: u64,
+    uses_present: bool,
     has_ensures: bool,
     ensures: bool,
     contract_start: u64,
@@ -47,5 +52,6 @@ export type State = {
     expression: ExprState,
     body: Tree,
     contracts: Contract[],
+    uses_effects: Span[],
     control: Control
 }

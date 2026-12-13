@@ -5,6 +5,7 @@ import isSeqType from "../../types/is_seq"
 import parseBody from "./parse_body"
 import parseParams from "./parse_params"
 import parseType from "./parse_type"
+import parseUses from "./parse_uses"
 import tokenAt from "./token"
 
 import type { PreparedInput } from "../../expressions/prepare/model"
@@ -132,7 +133,21 @@ export default function (in: Input): Output {
         id: ret.result
     })
 
-    const after_ret = tokenAt({ prepared, index: ret.index })
+    const uses_parsed = parseUses({
+        prepared,
+        index: ret.index
+    })
+
+    if (uses_parsed.diagnostic.message.isNotEmpty) {
+        return {
+            ...state,
+            types: ret.types,
+            index: uses_parsed.index,
+            diagnostic: uses_parsed.diagnostic
+        }
+    }
+
+    const after_ret = tokenAt({ prepared, index: uses_parsed.index })
 
     const is_contract = match after_ret.word {
         Keyword.Requires => true,
@@ -144,7 +159,7 @@ export default function (in: Input): Output {
         return {
             ...state,
             types: ret.types,
-            index: ret.index,
+            index: uses_parsed.index,
             diagnostic: {
                 code: "contract",
                 start: after_ret.span.start,
@@ -159,7 +174,7 @@ export default function (in: Input): Output {
         types: ret.types,
         expressions: state.expressions,
         blocks: state.blocks,
-        start: ret.index
+        start: uses_parsed.index
     })
 
     if (body.diagnostic.message.isNotEmpty) {
@@ -189,12 +204,25 @@ export default function (in: Input): Output {
 
     const parameters = state.private_parameters.concat(params.added).value
 
+    const first_use = state.private_uses_spans.length
+    const uses_count = uses_parsed.added.length
+
+    const uses_list = state.private_uses.push({
+        present: uses_parsed.present,
+        first_use,
+        count: uses_count
+    }).value
+
+    const uses_spans = state.private_uses_spans.concat(uses_parsed.added).value
+
     return {
         types: body.types,
         expressions: body.expressions,
         blocks: body.blocks,
         private_functions: functions,
         private_parameters: parameters,
+        private_uses: uses_list,
+        private_uses_spans: uses_spans,
         index: body.index,
         diagnostic: {
             code: "",

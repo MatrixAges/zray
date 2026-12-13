@@ -1,0 +1,33 @@
+export type Input = {
+    left: string[],
+    right: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.right.isEmpty) {
+        return in.left
+    }
+
+    if (in.left.isEmpty && in.right.isSingle) {
+        return in.right
+    }
+
+    return loop({
+        pos: 0,
+        items: copy(in.left)
+    }, {
+        while: st => st.pos < in.right.length,
+        next: st => {
+            const item = in.right[st.pos]
+
+            if (!st.items.includes(item)) {
+                st.items = st.items.push(item).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.items
+    })
+}

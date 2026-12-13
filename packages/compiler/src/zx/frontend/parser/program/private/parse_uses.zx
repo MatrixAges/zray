@@ -1,0 +1,174 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import tokenAt from "./token"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "../../expressions/prepare/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    index: u64
+}
+
+export type Output = {
+    present: bool,
+    added: Span[],
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty_diagnostic: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const tok = tokenAt({
+        prepared: in.prepared,
+        index: in.index
+    })
+
+    const source = in.prepared.source
+    const sp = tok.span
+    const is_identifier = tok.kind == Kind.Identifier
+
+    const has_length =
+        sp.start < sp.end && sp.end <= source.length && sp.end - sp.start == 4
+
+    const is_uses =
+        is_identifier &&
+        has_length &&
+        bytes.startsWithText(source, sp.start, "uses")
+
+    const empty_spans: Span[] = []
+
+    if (!is_uses) {
+        return {
+            present: false,
+            added: empty_spans,
+            index: in.index,
+            diagnostic: empty_diagnostic
+        }
+    }
+
+    const open = tokenAt({
+        prepared: in.prepared,
+        index: in.index + 1
+    })
+
+    if (open.symbol != Symbol.OpenBrace) {
+        return {
+            present: true,
+            added: empty_spans,
+            index: in.index + 1,
+            diagnostic: {
+                code: "syntax",
+                start: open.span.start,
+                end: open.span.end,
+                message: "expected {"
+            }
+        }
+    }
+
+    return loop({
+        pos: in.index + 2,
+        spans: empty_spans,
+        done: false,
+        diagnostic: empty_diagnostic
+    }, {
+        while: state => !state.done && state.diagnostic.message.isEmpty,
+        next: state => {
+            const cur_tok = tokenAt({
+                prepared: in.prepared,
+                index: state.pos
+            })
+
+            if (cur_tok.symbol == Symbol.CloseBrace) {
+                state.pos += 1
+                state.done = true
+            } else if (cur_tok.kind != Kind.Identifier) {
+                state.diagnostic = {
+                    code: "syntax",
+                    start: cur_tok.span.start,
+                    end: cur_tok.span.end,
+                    message: "expected an identifier"
+                }
+            } else {
+                const seg = loop({
+                    pos: state.pos + 1,
+                    end: cur_tok.span.end,
+                    failed: false,
+                    err_start: 0,
+                    err_end: 0
+                }, {
+                    while: s =>
+                        !s.failed &&
+                        tokenAt({
+                            prepared: in.prepared,
+                            index: s.pos
+                        }).symbol == Symbol.Dot,
+                    next: s => {
+                        const ident = tokenAt({
+                            prepared: in.prepared,
+                            index: s.pos + 1
+                        })
+
+                        if (ident.kind != Kind.Identifier) {
+                            s.failed = true
+                            s.err_start = ident.span.start
+                            s.err_end = ident.span.end
+                        } else {
+                            s.end = ident.span.end
+                            s.pos += 2
+                        }
+                    }
+                })
+
+                if (seg.failed) {
+                    state.diagnostic = {
+                        code: "syntax",
+                        start: seg.err_start,
+                        end: seg.err_end,
+                        message: "expected an identifier"
+                    }
+                } else {
+                    state.spans = state.spans.push({
+                        start: cur_tok.span.start,
+                        end: seg.end
+                    }).value
+
+                    const sep = tokenAt({
+                        prepared: in.prepared,
+                        index: seg.pos
+                    })
+
+                    if (sep.symbol == Symbol.CloseBrace) {
+                        state.pos = seg.pos + 1
+                        state.done = true
+                    } else if (sep.symbol == Symbol.Comma) {
+                        state.pos = seg.pos + 1
+                    } else {
+                        state.pos = seg.pos
+                        state.diagnostic = {
+                            code: "syntax",
+                            start: sep.span.start,
+                            end: sep.span.end,
+                            message: "expected , or }"
+                        }
+                    }
+                }
+            }
+        },
+        return: state => ({
+            present: true,
+            added: state.spans,
+            index: state.pos,
+            diagnostic: state.diagnostic
+        })
+    })
+}

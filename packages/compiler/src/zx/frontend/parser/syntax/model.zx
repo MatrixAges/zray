@@ -19,6 +19,12 @@ export type PrivateParameter = {
     value: u64
 }
 
+export type PrivateUses = {
+    present: bool
+    first_use: u64
+    count: u64
+}
+
 export type PrivateFunction = {
     name: Span
     span: Span
@@ -46,6 +52,10 @@ export type Program = Tables & {
     has_store: bool
     generator: bool
     generator_return_type?: u64
+    uses_present: bool
+    uses_effects: Span[]
+    private_uses: PrivateUses[]
+    private_uses_spans: Span[]
     function_start: u64
     function_name?: Span
     local_span?: Span

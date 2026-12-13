@@ -6,4 +6,5 @@ comptime {
     _ = @import("zx_dispatch_selector_test.zig");
     _ = @import("driver_equivalence_test.zig");
     _ = @import("capability_hooks_test.zig");
+    _ = @import("effect_rows_test.zig");
 }

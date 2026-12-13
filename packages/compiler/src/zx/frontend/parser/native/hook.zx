@@ -31,6 +31,7 @@ export default function (in: Input): Output {
         return advance({
             state: {
                 ...in,
+                control.in_hook: true,
                 control.current.name: name
             },
             phase: Phase.HookOpen,
@@ -134,12 +135,16 @@ export default function (in: Input): Output {
             start: in.control.current.name.start,
             end: in.control.current.name.end
         },
-        output: in.control.current.output
+        output: in.control.current.output,
+        uses_present: in.control.current.uses_present,
+        first_use: in.control.current.first_use,
+        uses_count: in.uses.length - in.control.current.first_use
     }
 
     return advance({
         state: {
             ...in,
+            control.in_hook: false,
             hooks: in.hooks.push(item).value
         },
         phase: Phase.Start,

@@ -60,6 +60,9 @@ export default function (in: Input): Output {
         errors_present: false,
         first_error: in.errors.length,
         error_count: 0,
+        uses_present: false,
+        first_use: in.uses.length,
+        uses_count: 0,
         concurrent: false
     }
 
@@ -73,11 +76,13 @@ export default function (in: Input): Output {
             hooks: in.hooks,
             parameters: in.parameters,
             errors: in.errors,
+            uses: in.uses,
             control: {
                 phase: in.control.phase,
                 index: in.control.index,
                 parameter: in.control.parameter,
                 in_capability: in.control.in_capability,
+                in_hook: false,
                 capability: in.control.capability,
                 capability_kw: in.control.capability_kw,
                 diagnostic: in.control.diagnostic,

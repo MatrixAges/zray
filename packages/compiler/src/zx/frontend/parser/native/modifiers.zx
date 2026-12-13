@@ -22,8 +22,8 @@ export default function (in: Input): Output {
     }
 
     const phase = match in.control.phase {
-        Phase.Throws => present ? Phase.ErrorOpen : Phase.Concurrent,
-        Phase.ErrorOpen => present ? Phase.ErrorName : Phase.Concurrent,
+        Phase.Throws => present ? Phase.ErrorOpen : Phase.Uses,
+        Phase.ErrorOpen => present ? Phase.ErrorName : Phase.Uses,
         _ => Phase.End
     }
 
@@ -37,12 +37,14 @@ export default function (in: Input): Output {
             hooks: in.hooks,
             parameters: in.parameters,
             errors: in.errors,
+            uses: in.uses,
             control: {
                 phase: in.control.phase,
                 index: in.control.index,
                 injected: in.control.injected,
                 parameter: in.control.parameter,
                 in_capability: in.control.in_capability,
+                in_hook: in.control.in_hook,
                 capability: in.control.capability,
                 capability_kw: in.control.capability_kw,
                 diagnostic: in.control.diagnostic,
@@ -62,6 +64,9 @@ export default function (in: Input): Output {
                     },
                     first_error: in.control.current.first_error,
                     error_count: in.control.current.error_count,
+                    uses_present: in.control.current.uses_present,
+                    first_use: in.control.current.first_use,
+                    uses_count: in.control.current.uses_count,
                     concurrent: match {
                         !throwing && !opening => present,
                         _ => in.control.current.concurrent

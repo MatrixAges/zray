@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
+
+import pascalToSnake from "./pascal_to_snake"
+
+import type { Table as External } from "core/external_table/model"
+
+export type Input = {
+    external: External,
+    ext: u64
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const exp = in.external.exports[in.ext]
+
+    if (exp.isNotNull && strings.startsWith(exp, capability_method_prefix)) {
+        const raw = exp.bytes
+        const start = capability_method_prefix.length
+        const sep = bytes.indexOfText(raw, start, "__")
+
+        if (sep.isNotNull && sep > start) {
+            const cap = encoding.decodeUtf8(raw.slice(start, sep))
+
+            return [pascalToSnake(cap)]
+        }
+    }
+
+    const empty: string[] = []
+    const with_io = in.external.io[in.ext] ? empty.push("io").value : empty
+
+    return in.external.process[in.ext] ? with_io.push("process").value : with_io
+}

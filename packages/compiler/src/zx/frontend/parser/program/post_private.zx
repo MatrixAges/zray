@@ -47,6 +47,8 @@ export default function (in: Input): Output {
         blocks: in.body.tree,
         private_functions: in.prefix.private_functions,
         private_parameters: in.prefix.private_parameters,
+        private_uses: in.prefix.private_uses,
+        private_uses_spans: in.prefix.private_uses_spans,
         index: expression.control.index,
         before_default: false,
         enabled: header_ok && body_ok
@@ -62,9 +64,12 @@ export default function (in: Input): Output {
             ...in.prefix,
             private_functions: parsed.private_functions,
             private_parameters: parsed.private_parameters,
+            private_uses: parsed.private_uses,
+            private_uses_spans: parsed.private_uses_spans,
             private_diagnostic
         },
         contracts: in.contracts,
+        uses_effects: in.uses_effects,
         header: in.header,
         body: {
             ...in.body,

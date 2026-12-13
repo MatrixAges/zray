@@ -1,7 +1,8 @@
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { BlockTree } from "../../body/model"
 import type { ExprTree, TypeState } from "../../expressions/state/model"
-import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
+import type { PrivateFunction, PrivateParameter, PrivateUses } from "../../syntax/model"
 
 export type State = {
     types: TypeState,
@@ -9,6 +10,8 @@ export type State = {
     blocks: BlockTree,
     private_functions: PrivateFunction[],
     private_parameters: PrivateParameter[],
+    private_uses: PrivateUses[],
+    private_uses_spans: Span[],
     index: u64,
     diagnostic: Diagnostic
 }

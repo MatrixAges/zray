@@ -1,0 +1,183 @@
+import bytes from "std:bytes"
+
+import { Keyword } from "../../lexer/keyword_model"
+import { Kind, Symbol } from "../../lexer/token_model"
+import consume from "./consume"
+import expect from "./expect"
+import fail from "./fail"
+import { HeaderPhase } from "./model"
+
+import type { Span } from "../../lexer/token_model"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const token = in.control.token
+
+    if (in.control.phase == HeaderPhase.Uses) {
+        const source = in.expression.prepared.source
+        const sp = token.span
+        const is_identifier = token.kind == Kind.Identifier
+
+        const has_length =
+            sp.start < sp.end && sp.end <= source.length && sp.end - sp.start == 4
+
+        const is_uses =
+            is_identifier &&
+            has_length &&
+            bytes.startsWithText(source, sp.start, "uses")
+
+        if (!is_uses) {
+            return {
+                expression: in.expression,
+                body: in.body,
+                contracts: in.contracts,
+                uses_effects: in.uses_effects,
+                control: {
+                    ...in.control,
+                    phase: HeaderPhase.Contract
+                }
+            }
+        }
+
+        return consume({
+            state: {
+                ...in,
+                control.uses_present: true
+            },
+            phase: HeaderPhase.UsesOpen
+        })
+    }
+
+    if (in.control.phase == HeaderPhase.UsesOpen) {
+        return expect({
+            state: in,
+            word: Keyword.Root,
+            symbol: Symbol.OpenBrace,
+            phase: HeaderPhase.UsesName,
+            message: "{"
+        })
+    }
+
+    if (in.control.phase == HeaderPhase.UsesSeparator) {
+        if (token.symbol == Symbol.CloseBrace) {
+            return consume({
+                state: in,
+                phase: HeaderPhase.Contract
+            })
+        }
+
+        if (token.symbol != Symbol.Comma) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected , or }"
+            })
+        }
+
+        return consume({
+            state: in,
+            phase: HeaderPhase.UsesName
+        })
+    }
+
+    if (token.symbol == Symbol.CloseBrace) {
+        return consume({
+            state: in,
+            phase: HeaderPhase.Contract
+        })
+    }
+
+    if (token.kind != Kind.Identifier) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected an identifier"
+        })
+    }
+
+    const tokens = in.expression.prepared.lexical.lexed.tokens
+
+    const parsed = loop({
+        pos: in.expression.control.index + 1,
+        end: token.span.end,
+        failed: false,
+        err_start: 0,
+        err_end: 0
+    }, {
+        while: cur =>
+            !cur.failed &&
+            cur.pos < tokens.length &&
+            tokens[cur.pos].symbol == Symbol.Dot,
+        next: cur => {
+            const dot = tokens[cur.pos]
+            const next_idx = cur.pos + 1
+
+            if (next_idx >= tokens.length) {
+                cur.failed = true
+                cur.err_start = dot.span.end
+                cur.err_end = dot.span.end
+            } else {
+                const ident = tokens[next_idx]
+
+                if (ident.kind != Kind.Identifier) {
+                    cur.failed = true
+                    cur.err_start = ident.span.start
+                    cur.err_end = ident.span.end
+                } else {
+                    cur.end = ident.span.end
+                    cur.pos = next_idx + 1
+                }
+            }
+        }
+    })
+
+    if (parsed.failed) {
+        return {
+            expression: in.expression,
+            body: in.body,
+            contracts: in.contracts,
+            uses_effects: in.uses_effects,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "syntax",
+                    start: parsed.err_start,
+                    end: parsed.err_end,
+                    message: "expected an identifier"
+                }
+            }
+        }
+    }
+
+    const entry: Span = {
+        start: token.span.start,
+        end: parsed.end
+    }
+
+    return {
+        expression: {
+            prepared: in.expression.prepared,
+            tree: in.expression.tree,
+            types: in.expression.types,
+            frames: in.expression.frames,
+            control: {
+                ...in.expression.control,
+                index: parsed.pos,
+                root_index: parsed.pos,
+                last_end: parsed.end
+            }
+        },
+        body: in.body,
+        contracts: in.contracts,
+        uses_effects: in.uses_effects.push(entry).value,
+        control: {
+            ...in.control,
+            phase: HeaderPhase.UsesSeparator
+        }
+    }
+}

@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -1601,6 +1601,142 @@ export default function (in: Input): Output {
             count: 1
         })
         assert.equal(readFileSync(target_file, 'utf8'), 'hello-s2a-capability')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S2b runtime E2E: compiled --mode lib package propagates effect rows across .zxcir without library sources', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2b-lib-'))
+    const lib_src = join(directory, 'lib-src')
+    const published = join(directory, 'published')
+    const consumer = join(directory, 'consumer')
+    const lib_pkg = join(consumer, 'pkgs', 'cap-lib')
+    const execution = join(directory, 'run')
+    const target_file = join(execution, 'lib_note.txt')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(lib_src)
+        mkdirSync(execution)
+
+        writeProjectFiles(lib_src, {
+            'pkg.yaml': `name: cap-lib
+version: 1.0.0
+exports:
+  ./clock_lib: clock_lib.zx
+  ./fs_reader: fs_reader.zx
+`,
+            'clock_lib.zx': `import { useClock } from "std:time"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output uses { clock } {
+    return useClock().monotonicNs()
+}
+`,
+            'fs_reader.zx': `import type { Fs } from "std:fs"
+
+export type Input = {
+    fs: Fs,
+    path: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output uses { fs } {
+    return in.fs.readText({ path: in.path, max_bytes: 4096 })
+}
+`
+        })
+
+        runCommand(compiler, ['build', 'pkg.yaml', '--mode', 'lib', '--out', published], lib_src)
+
+        mkdirSync(join(consumer, 'pkgs'), { recursive: true })
+        cpSync(published, lib_pkg, { recursive: true })
+        rmSync(lib_src, { recursive: true, force: true })
+        rmSync(published, { recursive: true, force: true })
+
+        writeProjectFiles(consumer, {
+            'pkg.yaml': `name: cap-consumer
+version: 1.0.0
+entry: main.zx
+workspace:
+  packages:
+    - pkgs/*
+dependencies:
+  cap-lib: workspace:*
+`,
+            'bad_main.zx': `import { useFs } from "std:fs"
+import readClock from "cap-lib/clock_lib"
+import readFromLib from "cap-lib/fs_reader"
+
+export type Input = string
+
+export type Output = {
+    ts: u64,
+    text: string
+}
+
+export default function (in: Input): Output uses {} {
+    const fs = useFs()
+
+    return {
+        ts: readClock(),
+        text: readFromLib({ fs, path: in })
+    }
+}
+`,
+            'main.zx': `import { useFs } from "std:fs"
+import readClock from "cap-lib/clock_lib"
+import readFromLib from "cap-lib/fs_reader"
+
+export type Input = string
+
+export type Output = {
+    ts: u64,
+    text: string
+}
+
+export default function (in: Input): Output uses { fs, clock } {
+    const fs = useFs()
+
+    return {
+        ts: readClock(),
+        text: readFromLib({ fs, path: in })
+    }
+}
+`
+        })
+
+        const bad_check = spawnSync(compiler, ['check', 'bad_main.zx', '--project', 'pkg.yaml'], {
+            cwd: consumer,
+            encoding: 'utf8',
+            timeout: 180_000
+        })
+
+        assert.ifError(bad_check.error)
+        assert.equal(bad_check.signal, null)
+        assert.notEqual(bad_check.status, 0)
+        assert.match(bad_check.stderr + bad_check.stdout, /undeclared effect/)
+
+        runCommand(
+            compiler,
+            ['build', 'main.zx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            consumer
+        )
+
+        writeFileSync(target_file, 'hello-s2b-lib')
+
+        const parsed = JSON.parse(runCommand(application, [JSON.stringify(target_file)], execution)) as {
+            ts: number
+            text: string
+        }
+
+        assert.equal(parsed.text, 'hello-s2b-lib')
+        assert.ok(parsed.ts > 0)
     } finally {
         rmSync(directory, { recursive: true, force: true })
     }

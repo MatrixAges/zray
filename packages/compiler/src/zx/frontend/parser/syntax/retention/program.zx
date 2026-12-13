@@ -99,6 +99,18 @@ export default function (in: Input): Output {
             rows([
                 syntax.private_parameters.length,
                 layout.private_parameters
+            ]) +
+            rows([
+                syntax.uses_effects.length,
+                layout.uses_effects
+            ]) +
+            rows([
+                syntax.private_uses.length,
+                layout.private_uses
+            ]) +
+            rows([
+                syntax.private_uses_spans.length,
+                layout.private_uses_spans
             ])
 
         return {
@@ -173,6 +185,13 @@ export default function (in: Input): Output {
             has_store: syntax.has_store,
             generator: syntax.generator,
             generator_return_type: syntax.generator_return_type,
+            uses_present: syntax.uses_present,
+            uses_effects: syntax.uses_effects.map(span => copySpan(span)).value,
+            private_uses: syntax.private_uses.map(item => ({
+                ...item
+            })).value,
+            private_uses_spans:
+                syntax.private_uses_spans.map(span => copySpan(span)).value,
             function_start: syntax.function_start,
             function_name,
             local_span,

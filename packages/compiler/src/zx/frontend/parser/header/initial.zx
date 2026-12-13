@@ -1,6 +1,7 @@
 import emptyTree from "../body/state/empty_tree"
 import { HeaderPhase } from "./model"
 
+import type { Span } from "../../lexer/token_model"
 import type { ExprState } from "../expressions/state/model"
 import type { Contract, State } from "./model"
 
@@ -10,6 +11,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const contracts: Contract[] = []
+    const uses_effects: Span[] = []
     const failed = in.control.lexical_diagnostic.isNotZero
 
     const token = {
@@ -28,6 +30,7 @@ export default function (in: Input): Output {
         expression: in,
         body: emptyTree(),
         contracts,
+        uses_effects,
         control: {
             phase: failed ? HeaderPhase.Done : HeaderPhase.Open,
             token: token,
@@ -35,6 +38,7 @@ export default function (in: Input): Output {
             generator: false,
             generator_return_type: null,
             output_seq_type: null,
+            uses_present: false,
             has_ensures: false,
             ensures: false,
             contract_start: 0,

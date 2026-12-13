@@ -104,6 +104,7 @@ export default function (in: Input): Output {
                 expression: in.expression,
                 body: in.body,
                 contracts: in.contracts,
+                uses_effects: in.uses_effects,
                 control: {
                     ...in.control,
                     has_store: true
@@ -163,7 +164,7 @@ export default function (in: Input): Output {
                             control.generator: true,
                             control.generator_return_type: in.control.output_seq_type
                         },
-                        phase: HeaderPhase.Contract
+                        phase: HeaderPhase.Uses
                     })
                 }
 
@@ -171,7 +172,7 @@ export default function (in: Input): Output {
                     state: in,
                     word: Keyword.UpperOutput,
                     symbol: Symbol.None,
-                    phase: HeaderPhase.Contract,
+                    phase: HeaderPhase.Uses,
                     message: "Output"
                 })
             }

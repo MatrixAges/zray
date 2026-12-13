@@ -1,0 +1,87 @@
+import strings from "std:string"
+
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    source: u8[],
+    declared: Span[],
+    inferred: string[],
+    fallback_span: Span
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const empty_names: string[] = []
+
+    const none_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const parsed = loop({
+        pos: 0,
+        names: empty_names,
+        diagnostic: none_diag
+    }, {
+        while: st => st.diagnostic.message.isEmpty && st.pos < in.declared.length,
+        next: st => {
+            const sp = in.declared[st.pos]
+            const name = text({
+                source: in.source,
+                span: sp
+            }).text
+
+            if (st.names.includes(name)) {
+                st.diagnostic = {
+                    code: "name",
+                    message: "duplicate effect in uses clause",
+                    start: sp.start,
+                    end: sp.end
+                }
+            } else {
+                st.names = st.names.push(name).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st
+    })
+
+    if (parsed.diagnostic.message.isNotEmpty) {
+        return parsed.diagnostic
+    }
+
+    const sp = in.declared.isNotEmpty ? in.declared[0] : in.fallback_span
+
+    return loop({
+        pos: 0,
+        diagnostic: none_diag
+    }, {
+        while: st => st.diagnostic.message.isEmpty && st.pos < in.inferred.length,
+        next: st => {
+            const eff = in.inferred[st.pos]
+            const exact = parsed.names.includes(eff)
+            const state_slice =
+                eff == "state" &&
+                parsed.names.some(item => strings.startsWith(item, "state."))
+
+            if (!exact && !state_slice) {
+                st.diagnostic = {
+                    code: "capability",
+                    message: `function uses undeclared effect '${eff}'`,
+                    start: sp.start,
+                    end: sp.end
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}

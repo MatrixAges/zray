@@ -3,6 +3,7 @@ import contracts from "./contracts"
 import { HeaderPhase } from "./model"
 import predicate from "./predicate"
 import signature from "./signature"
+import uses from "./uses"
 
 import type { State } from "./model"
 
@@ -25,6 +26,7 @@ export default function (in: Input): Output {
         expression: in.expression,
         body: in.body,
         contracts: in.contracts,
+        uses_effects: in.uses_effects,
         control: {
             ...in.control,
             token: at.token
@@ -32,6 +34,10 @@ export default function (in: Input): Output {
     }
 
     switch (state.control.phase) {
+        case HeaderPhase.Uses: return uses(state)
+        case HeaderPhase.UsesOpen: return uses(state)
+        case HeaderPhase.UsesName: return uses(state)
+        case HeaderPhase.UsesSeparator: return uses(state)
         case HeaderPhase.Contract: return contracts(state)
         case HeaderPhase.ContractOpen: return contracts(state)
         case HeaderPhase.ContractClose: return predicate(state)

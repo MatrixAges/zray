@@ -1,0 +1,59 @@
+import externalEffects from "./external_effects"
+import inputEffects from "./input_effects"
+import merge from "./merge"
+import scanBody from "./scan_body"
+
+import type { Complete } from "core/function_table/complete"
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    functions: Complete,
+    prefix?: string[][],
+    tables: Tables
+}
+
+export type Output = string[][]
+
+export default function (in: Input): Output {
+    const empty_prefix: string[][] = []
+    const prefix = in.prefix.isNull ? empty_prefix : in.prefix
+    const prefix_len = prefix.length
+    const count = in.functions.externals.length
+    const empty_rows: string[][] = []
+
+    return loop({
+        pos: 0,
+        rows: empty_rows
+    }, {
+        while: st => st.pos < count,
+        next: st => {
+            const ext = in.functions.externals[st.pos]
+
+            const eff = match {
+                ext.isNotNull => merge({
+                    left: externalEffects({
+                        external: in.functions.external,
+                        ext
+                    }),
+                    right: inputEffects({
+                        tables: in.tables,
+                        id: in.functions.input_types[st.pos]
+                    })
+                }),
+                _ => scanBody({
+                    expressions: in.functions.expressions[st.pos],
+                    stores: in.functions.stores[st.pos],
+                    tables: in.tables,
+                    input_type: in.functions.input_types[st.pos],
+                    prefix,
+                    suffix: copy(st.rows),
+                    self_function: prefix_len + st.pos
+                })
+            }
+
+            st.rows = st.rows.push(eff).value
+            st.pos += 1
+        },
+        return: st => st.rows
+    })
+}
