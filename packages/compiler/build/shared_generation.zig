@@ -46,48 +46,6 @@ const Counts = struct {
 
 const ModuleSource = @import("rx").ModuleSource;
 pub const PartitionedModules = @import("resident/modules.zig").Partitioned;
-
-fn auditOwnership(io: std.Io, program: zx.ir.Program, exports: anytype) !void {
-    const raw = if (std.c.getenv("ZXC_CHECK_OWNERSHIP")) |val| std.mem.span(val) else "";
-
-    if (std.mem.eql(u8, raw, "0")) return;
-
-    const print_summary = std.mem.eql(u8, raw, "1") or std.mem.eql(u8, raw, "audit");
-    var audit_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer audit_arena.deinit();
-
-    const alloc = audit_arena.allocator();
-    var exported: std.ArrayList(zx.ir.FunctionId) = .empty;
-
-    for (exports) |item| {
-        if (item.function) |id| try exported.append(alloc, id);
-        for (item.members) |member| if (member.id) |id| try exported.append(alloc, id);
-    }
-
-    const conflicts = try compiler.loop_copy.analyzeOwnershipConflictsConcurrent(alloc, std.heap.page_allocator, program, exported.items);
-
-    defer compiler.loop_copy.deinitWarnings(alloc, conflicts);
-
-    if (conflicts.len == 0 and !print_summary) return;
-
-    var counts: [5]usize = .{ 0, 0, 0, 0, 0 };
-    var buf: std.Io.Writer.Allocating = .init(alloc);
-
-    for (conflicts) |c| {
-        counts[@intFromEnum(c.reason)] += 1;
-
-        const path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
-        const text = if (path.len != 0 and path[0] != '<') std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(8 * 1024 * 1024)) catch "" else "";
-
-        try compiler.loop_copy.formatConflict(&buf.writer, path, text, c);
-    }
-
-    std.debug.print("{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d}\n", .{ buf.written(), conflicts.len, counts[0], counts[1], counts[2], counts[3], counts[4] });
-
-    if (conflicts.len > 0) return error.OwnershipConflict;
-}
-
 const CensusKind = enum { widen, shortcuts, pipeline, generators };
 
 fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable, out_path: []const u8, kind: CensusKind) !void {
@@ -271,8 +229,6 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         compiler.profile.markNote("03f_compact_done", compact_arena.queryCapacity() / (1024 * 1024));
     }
 
-    try auditOwnership(target.io, library.program, library.exports);
-
     const summary = try emit(target, &library, .{
         .entries = entries.len,
         .analyzed = analyzed_count,
@@ -310,7 +266,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const generated = cache.generated;
     const reused = cache.reused;
     const workspace = if (resident.request == null) std.heap.page_allocator else cache.allocator;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false });
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false, .ownership_audit_io = io });
 
     defer resident.discard(bundle.arena);
 

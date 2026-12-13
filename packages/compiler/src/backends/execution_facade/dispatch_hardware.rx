@@ -58,6 +58,39 @@
             />
         </Case>
 
+        <Case value={Requests.Request.HardwareBinaryTraits}>
+            <Call
+                fn="../hardware/binary/traits"
+                in={$in.HardwareBinaryTraits}
+            />
+
+            <Return
+                value={Model.Response.HardwareBinaryTraits($ctx.traits)}
+            />
+        </Case>
+
+        <Case value={Requests.Request.SolverSessionPrepare}>
+            <Call
+                fn="../../verification/solver/session/prepare_query"
+                in={$in.SolverSessionPrepare}
+            />
+
+            <Return
+                value={Model.Response.SolverSessionPrepare($ctx.prepare_query)}
+            />
+        </Case>
+
+        <Case value={Requests.Request.SolverSessionFormat}>
+            <Call
+                fn="../../verification/solver/session/format_values"
+                in={$in.SolverSessionFormat}
+            />
+
+            <Return
+                value={Model.Response.SolverSessionFormat($ctx.format_values)}
+            />
+        </Case>
+
         <Default>
             <Return value={Model.Response.ValidateHardwareGraph(false)} />
         </Default>

@@ -16,7 +16,7 @@ const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
-pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule };
+pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict };
 
 pub const IoRequirement = enum(u8) {
     unknown = 0,
@@ -40,6 +40,7 @@ pub const PublicModule = struct {
 pub const Options = struct {
     signatures: bool = false,
     type_names: bool = true,
+    ownership_audit_io: ?std.Io = null,
 };
 
 pub const Bundle = struct {
@@ -105,6 +106,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         errdefer analysis.deinit();
         prof.mark("05_genz_analysis_done");
+
+        if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, program, analysis.value);
 
         var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
 
@@ -266,6 +269,41 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         .native_modules = native_modules,
         .store_initializers = initializers.entries,
     };
+}
+
+fn auditOwnershipFromAnalysis(io: std.Io, program: zx.ir.Program, analyzed: @import("genz").zx.function_analysis) Error!void {
+    const raw = if (std.c.getenv("ZXC_CHECK_OWNERSHIP")) |val| std.mem.span(val) else "";
+
+    if (std.mem.eql(u8, raw, "0")) return;
+
+    const print_summary = std.mem.eql(u8, raw, "1") or std.mem.eql(u8, raw, "audit");
+    var audit_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer audit_arena.deinit();
+
+    const alloc = audit_arena.allocator();
+    const loop_copy = @import("genz").zx.loop_copy;
+    const conflicts = try loop_copy.analyzeOwnershipConflictsFromAnalysis(alloc, std.heap.page_allocator, program, analyzed);
+
+    defer loop_copy.deinitWarnings(alloc, conflicts);
+
+    if (conflicts.len == 0 and !print_summary) return;
+
+    var counts: [5]usize = .{ 0, 0, 0, 0, 0 };
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+
+    for (conflicts) |c| {
+        counts[@intFromEnum(c.reason)] += 1;
+
+        const path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
+        const text = if (path.len != 0 and path[0] != '<') std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(8 * 1024 * 1024)) catch "" else "";
+
+        loop_copy.formatConflict(&buf.writer, path, text, c) catch return error.OutOfMemory;
+    }
+
+    std.debug.print("{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d}\n", .{ buf.written(), conflicts.len, counts[0], counts[1], counts[2], counts[3], counts[4] });
+
+    if (conflicts.len > 0) return error.OwnershipConflict;
 }
 
 pub const PublicationPlan = struct {
@@ -534,7 +572,7 @@ pub const Gateway = struct {
 
     /// Gateway analysis and library linking both publish services in input order.
     pub fn bindRoutes(allocator: std.mem.Allocator, definition: anytype, exports: []const Export) RouteError![]const Route {
-        const route_rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "GatewayRoutePublish", "gateway_route_publish", .{ .wrap_out = true });
+        const route_rule = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "GatewayRoutePublish", "gateway_route_publish", .{ .wrap_out = true });
         const rows = definition.routes;
         const Method = @typeInfo(@FieldType(std.meta.Child(@TypeOf(rows)), "method")).optional.child;
 

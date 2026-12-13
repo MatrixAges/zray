@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { shallow_edge_bit } from "./const"
 import slotAbsorb from "./slot_absorb"
+import slotEvery from "./slot_every"
 import slotOverflow from "./slot_overflow"
 import slotShallow from "./slot_shallow"
 import slotWalk from "./slot_walk"
@@ -34,6 +35,7 @@ export default function (in: Input): Output {
         reached: in.reached,
         reached_log: in.reached_log,
         reached_count: 0,
+        has_deep_prev: false,
         index: prev_start
     }, {
         while: s => s.index < prev_end,
@@ -41,6 +43,10 @@ export default function (in: Input): Output {
             const entry = in.current.out_held[s.index]
             const slot_u32 = entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
             const idx: u64 = slot_u32
+
+            if (entry < shallow_edge_bit) {
+                s.has_deep_prev = true
+            }
 
             if (idx < in.in_count && !s.reached[idx]) {
                 s.reached[idx] = true
@@ -110,7 +116,32 @@ export default function (in: Input): Output {
     })
 
     if (every) {
-        return slotOverflow(in.slot)
+        return slotEvery({
+            slot: in.slot,
+            in_count: in.in_count,
+            out_count: in.out_count,
+            max_edges: in.max_edges,
+            offsets: in.offsets,
+            edges: in.edges,
+            union_held: in.union_held,
+            union_count: in.union_count,
+            reached,
+            reached_log,
+            reached_count,
+            roots,
+            pending: queue.pending,
+            visited: queue.visited,
+            visited_log: queue.visited_log,
+            visited_count: queue.visited_count,
+            expanded,
+            expanded_log,
+            expanded_count,
+            shallow_reached: in.shallow_reached,
+            shallow_log: in.shallow_log,
+            any_deep: in.any_deep,
+            slot_changed: in.slot_changed || changed || seeded.has_deep_prev,
+            overflow: false
+        })
     }
 
     const with_text = loop({

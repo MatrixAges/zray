@@ -5,9 +5,26 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Input, Bindings as Output } from "./model"
 
 export default function (in: Input): Output {
+    const empty_u32s: u32[] = []
+    const empty_bools: bool[] = []
+    const name_count = in.names.length
+
+    const initial = loop({
+        index: 0,
+        values: empty_u32s,
+        repeated: empty_bools
+    }, {
+        while: state => state.index < name_count,
+        next: state => {
+            state.values = state.values.push(max_u32).value
+            state.repeated = state.repeated.push(false).value
+            state.index += 1
+        },
+        return: state => state.pick("values", "repeated")
+    })
+
     const constants_initial = {
-        values: in.names.map(name => max_u32).value,
-        repeated: in.names.map(name => false).value,
+        ...initial,
         index: 0
     }
 

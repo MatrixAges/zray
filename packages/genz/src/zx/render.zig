@@ -20,13 +20,6 @@ pub const loop_copy = struct {
     pub fn analyzeOwnershipConflicts(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) Error![]Warning {
         return analyzeWithMode(allocator, workspace, program, exported, true);
     }
-    pub fn analyzeOwnershipConflictsConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) Error![]Warning {
-        var analysis = try function_analysis.createAuditConcurrent(workspace, program, exported);
-
-        defer analysis.deinit();
-
-        return analyzeFromAnalysis(allocator, workspace, program, analysis.value, true);
-    }
 
     pub fn analyzeOwnershipConflictsFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis) Error![]Warning {
         return analyzeFromAnalysis(allocator, workspace, program, analyzed, true);

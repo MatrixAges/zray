@@ -46,11 +46,6 @@ import type {
 import type {
     Output as VerificationRequirementsOutput
 } from "../../verification/requirements"
-import type {
-    FormatOutput as SolverSessionFormatOutput,
-    PrepareOutput as SolverSessionPrepareOutput
-} from "../../verification/solver/session/model"
-import type { Traits as HardwareBinaryTraitsOutput } from "../hardware/binary/model"
 import type { Output as GenerationCacheLookupOutput } from "../zig/cache/entries/lookup"
 import type {
     Plan as StoreGenerationCacheRecordOutput
@@ -75,7 +70,6 @@ import type {
 } from "../zig/fingerprint/unit/request/model"
 import type { Result as FunctionFilesRegisterOutput } from "../zig/function_files/model"
 import type { Output as FunctionUnitPlanOutput } from "../zig/function_units/plan"
-import type { Output as GatewayRoutePublishOutput } from "../zig/gateway/routes/publish"
 import type {
     Output as LibraryFunctionFileNamesOutput
 } from "../zig/library_publication/file_names"
@@ -109,10 +103,7 @@ import type { Output as FunctionUnitMetaOutput } from "./unit_meta/model"
 export { Operation } from "./operation"
 
 export type FlatResponse = {
-    hardware_binary_traits?: HardwareBinaryTraitsOutput,
     verification_requirements?: VerificationRequirementsOutput,
-    solver_session_prepare?: SolverSessionPrepareOutput,
-    solver_session_format?: SolverSessionFormatOutput,
     library_envelope_open?: {
         value?: LibraryEnvelopeOpenOutput
     },
@@ -154,9 +145,6 @@ export type FlatResponse = {
     native_catalog_write?: NativeCatalogWriteOutput,
     source_abi?: {
         value?: u8[][]
-    },
-    gateway_route_publish?: {
-        value: GatewayRoutePublishOutput
     },
     library_entry_view?: {
         value: LibraryEntryViewOutput

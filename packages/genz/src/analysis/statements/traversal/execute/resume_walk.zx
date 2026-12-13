@@ -1,3 +1,4 @@
+import cloneState from "./clone_state"
 import { SchedulePause, ScopeStep } from "./model"
 
 import type { ScheduleWalk, ScopeWalk } from "./model"
@@ -8,11 +9,14 @@ export type Output = ScheduleWalk
 export default function (in: Input): Output {
     const { walk, receipt } = in
 
+    const state = cloneState(walk.state)
+
     const pause = walk.pause
 
     if (pause.isNull) {
         return {
             ...walk,
+            state,
             waiting: false
         }
     }
@@ -25,6 +29,7 @@ export default function (in: Input): Output {
     if (rows.isNotNull) {
         return {
             ...walk,
+            state,
             waiting: false,
             pause: SchedulePause.Rows({
                 ...rows,
@@ -46,6 +51,7 @@ export default function (in: Input): Output {
 
     return {
         ...walk,
+        state,
         waiting: false,
         pause: next_pause,
         operand

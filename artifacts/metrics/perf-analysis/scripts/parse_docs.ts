@@ -1,7 +1,7 @@
 import type { MetricRow, PerfSnapshot, WaveRecord } from './model.ts'
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import loadBaselineWaves, { buildMetricRow } from './baseline_waves.ts'
@@ -231,6 +231,114 @@ function readWaveCommitTimes(repo_root: string): Map<number, string> {
     return result
 }
 
+function parseWaveMarkdown(id: number, content: string): WaveRecord | null {
+    const clean = stripMarkdown(content)
+    const header_title = matchFirst(clean, /^#\s+Wave\s+\d+\s*[:：]\s*(.+)$/m)
+    const headline = header_title ?? `Wave ${id}`
+    const parts_summary = headline
+        .split(/(?<!=)\s*\+\s*|\s*·\s*/)
+        .map(segment => segment.trim())
+        .filter(segment => segment.length > 0)
+    const title = parts_summary[0] ?? headline
+    const notes = parts_summary.slice(1, 3)
+
+    const bootstrap_bin = matchFirst(clean, /\bbin=([0-9.]+\s*MB)/i)
+    const calc_bin = matchFirst(clean, /\bcalc_bin=([0-9,]+\s*B)/i)
+    const smoke_wall = matchFirst(clean, /\bwall=([0-9.]+s)/i)
+    const smoke_rss = matchFirst(clean, /\bmax_rss=([0-9.]+\s*M[i]?B)/i)
+    const user_cold_pair = matchFirst(clean, /\bcold=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)
+    const user_b1_pair = matchFirst(clean, /\bb1=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)
+    const user_inc_pair = matchFirst(clean, /\bwarm=([0-9.]+s\s*\/\s*[0-9.]+\s*M[i]?B)/i)
+    const user_warm_pair = matchFirst(clean, /\bhot=([0-9.]+\s*(?:ms|s)\s*\/\s*[0-9.]+\s*M[i]?B)/i)
+    const boot_cold_pair = matchFirst(clean, /\bboot_cold=([0-9.]+s\s*\/\s*[0-9.]+\s*[GM]i?B)/i)
+
+    const smoke_pair = combineTimeRss(smoke_wall, smoke_rss)
+
+    if (!bootstrap_bin && !smoke_pair && !user_cold_pair && !boot_cold_pair) {
+        return null
+    }
+
+    const bins: Array<MetricRow> = [
+        buildMetricRow({
+            key: 'bootstrap',
+            series: 'bins:bootstrap',
+            dot: bootstrap_bin ? 'dot-bin' : 'dot-miss',
+            raw_text: bootstrap_bin ?? '未记',
+            missing: !bootstrap_bin
+        }),
+        buildMetricRow({
+            key: 'calc',
+            series: 'bins:calc',
+            dot: calc_bin ? 'dot-bin' : 'dot-miss',
+            raw_text: calc_bin ?? '未记',
+            missing: !calc_bin
+        })
+    ]
+
+    const to_zig: Array<MetricRow> = []
+
+    if (smoke_pair) {
+        to_zig.push(buildMetricRow({ key: 'smoke', series: 'to_zig:smoke', dot: 'dot-zig', raw_text: smoke_pair }))
+    }
+
+    const user_bin: Array<MetricRow> = [
+        buildMetricRow({
+            key: '全冷',
+            series: 'user_bin:cold',
+            dot: user_cold_pair ? 'dot-cold' : 'dot-miss',
+            raw_text: user_cold_pair ?? '未测',
+            missing: !user_cold_pair
+        }),
+        buildMetricRow({
+            key: 'B1',
+            series: 'user_bin:b1',
+            dot: user_b1_pair ? 'dot-b1' : 'dot-miss',
+            raw_text: user_b1_pair ?? '未测',
+            missing: !user_b1_pair
+        }),
+        ...(user_inc_pair
+            ? [buildMetricRow({ key: '暖增量', series: 'user_bin:inc', dot: 'dot-warm', raw_text: user_inc_pair })]
+            : []),
+        buildMetricRow({
+            key: '热无改',
+            series: 'user_bin:warm',
+            dot: user_warm_pair ? 'dot-warm' : 'dot-miss',
+            raw_text: user_warm_pair ?? '未记',
+            missing: !user_warm_pair
+        })
+    ]
+
+    const boot_bin: Array<MetricRow> = [
+        buildMetricRow({
+            key: '全冷',
+            series: 'boot_bin:cold',
+            dot: boot_cold_pair ? 'dot-cold' : 'dot-miss',
+            raw_text: boot_cold_pair ?? '未测',
+            missing: !boot_cold_pair
+        })
+    ]
+
+    const contract_count = matchFirst(clean, /test-ownership-contracts\s*([0-9]+\/[0-9]+)/)
+    const status = [
+        clean.includes('stage2 == stage3') || clean.includes('按位不动点') ? 'stage2==3' : 'Tier 1 PASS',
+        ...(contract_count ? [`合约 ${contract_count}`] : [])
+    ]
+
+    return {
+        id,
+        wave: `W${id}`,
+        phase: headline.includes('P0') ? 'p0' : 'opt',
+        phase_label: headline.includes('Step B') ? 'P0 Step B' : headline.includes('P0') ? 'P0 专项' : '常规',
+        title,
+        notes,
+        bins,
+        to_zig,
+        user_bin,
+        boot_bin,
+        status
+    }
+}
+
 export default function parseRepoSnapshot(repo_root: string): PerfSnapshot {
     const baseline = loadBaselineWaves()
     const known_ids = new Set(baseline.map(item => item.id))
@@ -252,6 +360,27 @@ export default function parseRepoSnapshot(repo_root: string): PerfSnapshot {
             const cells = matched[3].split('|').map(cell => cell.trim())
 
             waves.push(parseDynamicWaveRow({ id: wave_id, summary: matched[2].trim(), cells, repo_root }))
+            known_ids.add(wave_id)
+        }
+    }
+
+    const waves_dir = join(repo_root, 'docs', '自举执行计划', 'waves')
+
+    if (existsSync(waves_dir)) {
+        for (const name of readdirSync(waves_dir)) {
+            const matched = /^wave-(\d+)\.md$/.exec(name)
+
+            if (!matched) continue
+
+            const wave_id = Number(matched[1])
+
+            if (wave_id < 381 || known_ids.has(wave_id)) continue
+
+            const parsed = parseWaveMarkdown(wave_id, readFileSync(join(waves_dir, name), 'utf8'))
+
+            if (!parsed) continue
+
+            waves.push(parsed)
             known_ids.add(wave_id)
         }
     }

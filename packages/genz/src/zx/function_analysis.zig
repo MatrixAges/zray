@@ -90,38 +90,33 @@ pub fn create(backing: std.mem.Allocator, program: ir.Program) Uniqueness.Error!
 
 /// Facts that also reuse and extend the body analyses `memo` remembers from earlier programs.
 pub fn createRemembered(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) Uniqueness.Error!Owned {
-    return createWithConcurrency(backing, program, exported, memo, false, false);
+    return createWithConcurrency(backing, program, exported, memo, false);
 }
 
 /// `backing` and every allocator behind `memo` must be threadsafe; this call exclusively borrows `memo`.
 pub fn createRememberedConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) Uniqueness.Error!Owned {
-    return createWithConcurrency(backing, program, exported, memo, true, false);
+    return createWithConcurrency(backing, program, exported, memo, true);
 }
 
-/// `backing` must be threadsafe. Skips demand/growth-copy rounds for conflict-only audits.
-pub fn createAuditConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) Uniqueness.Error!Owned {
-    return createWithConcurrency(backing, program, exported, null, true, true);
-}
-
-fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) Uniqueness.Error!Owned {
+fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool) Uniqueness.Error!Owned {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     errdefer arena.deinit();
 
     const owned = arena.allocator();
     const basis = try owned.create(Uniqueness.Basis);
-    const value = try analyzeFrom(owned, backing, program, exported, .{ .build = basis }, memo, concurrent, skip_demand);
+    const value = try analyzeFrom(owned, backing, program, exported, .{ .build = basis }, memo, concurrent);
 
     return .{ .arena = arena, .value = value };
 }
 
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
-    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, false, false);
+    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, false);
 }
 
 /// All allocators must be threadsafe, including shared parents and those behind the exclusively borrowed `memo`.
 pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
-    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, true, false);
+    return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, true);
 }
 
 /// The basis uniqueness reads, or where to build it alongside function facts.
@@ -136,7 +131,7 @@ pub const Source = union(enum) {
     }
 };
 
-fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) Uniqueness.Error!Self {
+fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool) Uniqueness.Error!Self {
     var building = BasisBuild{ .allocator = allocator, .workspace = workspace, .program = &program, .source = source, .memo = memo };
     const plan = schedule(source, concurrent);
     const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
@@ -155,11 +150,9 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 
     value.basis = source.basis();
 
-    value.uniqueness = if (skip_demand)
-        try Uniqueness.analyzeConcurrentSkipDemand(allocator, workspace, program, exported, value.basis, value.return_allocations)
-
-    else if (plan.concurrent_ownership)
+    value.uniqueness = if (plan.concurrent_ownership)
         try Uniqueness.analyzeConcurrent(allocator, workspace, program, exported, value.basis, value.return_allocations, memo)
+
     else
         try Uniqueness.analyze(allocator, workspace, program, exported, value.basis, value.return_allocations, memo);
 

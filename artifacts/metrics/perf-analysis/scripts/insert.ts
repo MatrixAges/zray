@@ -15,10 +15,13 @@ import { fileURLToPath } from 'node:url'
 
 import attachWaveDeltas from './delta.ts'
 import parseRepoSnapshot from './parse_docs.ts'
+import { escapeHtml } from './render/html.ts'
+import renderPage from './render/index.ts'
 
 const MAX_HISTORY_DEFAULT = 10
 const DEFAULT_CYCLE_HOURS = 1
-const PAYLOAD_TOKEN_RE = /\/\*__PERF_PAYLOAD__\*\/\s*null/
+const TITLE_TOKEN_RE = /<!--__TITLE__-->/
+const BODY_TOKEN_RE = /<!--__BODY__-->/
 
 function formatTimestamp(date: Date): string {
     const pad = (value: number): string => String(value).padStart(2, '0')
@@ -190,10 +193,6 @@ function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertA
             ...gaps
         }
     }
-}
-
-function serializePayload(snapshot: PerfSnapshot): string {
-    return JSON.stringify(snapshot).replaceAll('</script>', '<\\/script>')
 }
 
 function parseWaveIdList(raw: string): Array<number> {
@@ -414,11 +413,14 @@ export default function insertArtifact(args: InsertArgs = {}): InsertResult {
 
     const template_html = readFileSync(template_path, 'utf8')
 
-    if (!PAYLOAD_TOKEN_RE.test(template_html)) {
-        throw new Error('Template is missing /*__PERF_PAYLOAD__*/ null placeholder')
+    if (!TITLE_TOKEN_RE.test(template_html) || !BODY_TOKEN_RE.test(template_html)) {
+        throw new Error('Template is missing <!--__TITLE__--> or <!--__BODY__--> placeholder')
     }
 
-    const rendered_html = template_html.replace(PAYLOAD_TOKEN_RE, () => serializePayload(final_snapshot))
+    const { title, body } = renderPage(final_snapshot)
+    const rendered_html = template_html
+        .replace(TITLE_TOKEN_RE, () => escapeHtml(title))
+        .replace(BODY_TOKEN_RE, () => body)
     const latest_wave = final_snapshot.waves.at(-1)?.wave ?? 'W0'
     const scope_suffix: CycleScope = scoped.cycle.scope
     const base_name = args.artifact_name

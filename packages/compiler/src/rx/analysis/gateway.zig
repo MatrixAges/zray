@@ -58,7 +58,7 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
 
     defer scratch.deinit();
 
-    const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxGatewayRoutes", "rx_gateway_routes");
+    const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RxGatewayRoutes", "rx_gateway_routes");
     const Input = entry.ValueInput;
     const LimitsField = @FieldType(Input, "limits");
     const LayoutField = @FieldType(Input, "layout");

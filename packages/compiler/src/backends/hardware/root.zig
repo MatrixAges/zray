@@ -159,7 +159,7 @@ pub const ir = struct {
         }
     };
 
-    pub const Operator = zx.facade.Operation(@import("generated_compiler_facade"), "HardwareBinaryTraits", "hardware_binary_traits").Input;
+    pub const Operator = zx.facade.Operation(@import("generated_execution_compiler_facade"), "HardwareBinaryTraits", "hardware_binary_traits").Input;
 
     pub const Node = struct {
         sort: Sort,

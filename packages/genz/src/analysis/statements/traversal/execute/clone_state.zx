@@ -1,0 +1,78 @@
+import type { StatementCases } from "lowering_host"
+import type { Write } from "../commit"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    return {
+        scope_writes: cloneWrites(in.scope_writes),
+        scope_firsts: copy(in.scope_firsts),
+        scope_counts: copy(in.scope_counts),
+        scope_conditions: copy(in.scope_conditions),
+        scope_yes_starts: copy(in.scope_yes_starts),
+        scope_yes_counts: copy(in.scope_yes_counts),
+        scope_routes: cloneByteSlices(in.scope_routes),
+        scope_checkpoints: copy(in.scope_checkpoints),
+        selection_payloads: copy(in.selection_payloads),
+        selection_subjects: copy(in.selection_subjects),
+        selection_counts: copy(in.selection_counts),
+        selection_comparisons: copy(in.selection_comparisons),
+        selection_selected: copy(in.selection_selected),
+        selection_fallbacks: copy(in.selection_fallbacks),
+        selection_names: cloneByteSlices(in.selection_names),
+        selection_values: copy(in.selection_values),
+        selection_references: copy(in.selection_references),
+        selection_cases: cloneCases(in.selection_cases)
+    }
+}
+
+function cloneWrites(items: Write[][]): Write[][] {
+    const empty: Write[][] = []
+
+    return loop({
+        out: empty,
+        index: 0
+    }, {
+        while: current => current.index < items.length,
+        next: current => {
+            current.out = current.out.push(copy(items[current.index])).value
+            current.index = current.index + 1
+        },
+        return: current => current.out
+    })
+}
+
+function cloneByteSlices(items: u8[][]): u8[][] {
+    const empty: u8[][] = []
+
+    return loop({
+        out: empty,
+        index: 0
+    }, {
+        while: current => current.index < items.length,
+        next: current => {
+            current.out = current.out.push(items[current.index]).value
+            current.index = current.index + 1
+        },
+        return: current => current.out
+    })
+}
+
+function cloneCases(items: StatementCases[]): StatementCases[] {
+    const empty: StatementCases[] = []
+
+    return loop({
+        out: empty,
+        index: 0
+    }, {
+        while: current => current.index < items.length,
+        next: current => {
+            current.out = current.out.push(items[current.index]).value
+            current.index = current.index + 1
+        },
+        return: current => current.out
+    })
+}

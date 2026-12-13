@@ -71,7 +71,7 @@ fn runOnce(io: std.Io, allocator: std.mem.Allocator, solver: []const u8, version
     }
 
     const p = &persistent.?;
-    const prep_op = zx.facade.Operation(@import("generated_compiler_facade"), "SolverSessionPrepare", "solver_session_prepare");
+    const prep_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "SolverSessionPrepare", "solver_session_prepare");
     const prep = try prep_op.executeCanonical(allocator, feasibility);
 
     if (!prep.valid) return error.InvalidQuery;
@@ -95,7 +95,7 @@ fn runOnce(io: std.Io, allocator: std.mem.Allocator, solver: []const u8, version
     if (!std.mem.eql(u8, status, "sat")) return .{ .verdict = .unknown, .version = version, .pre_status = pre, .status = status };
 
     if (prep.get_value_query) |cmd| if (p.query(io, allocator, cmd)) |reply| {
-        const format_op = zx.facade.Operation(@import("generated_compiler_facade"), "SolverSessionFormat", "solver_session_format");
+        const format_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "SolverSessionFormat", "solver_session_format");
 
         if ((try format_op.executeCanonical(allocator, .{ .header = header, .reply = reply })).text) |formatted| {
             return .{ .verdict = .counterexample, .version = version, .pre_status = pre, .status = status, .model = formatted };

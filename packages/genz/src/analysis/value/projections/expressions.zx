@@ -10,12 +10,42 @@ import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const pending: u32[] = []
+    const empty_bools: bool[] = []
+    const empty_u32s: u32[] = []
+    const name_count = in.names.length
+    const kind_count = in.expressions.kinds.length
+
+    const initial_names = loop({
+        index: 0,
+        projected: empty_bools,
+        bindings: empty_u32s
+    }, {
+        while: state => state.index < name_count,
+        next: state => {
+            state.projected = state.projected.push(true).value
+            state.bindings = state.bindings.push(max_u32).value
+            state.index += 1
+        },
+        return: state => state.pick("projected", "bindings")
+    })
+
+    const observed = loop({
+        index: 0,
+        values: empty_bools
+    }, {
+        while: state => state.index < kind_count,
+        next: state => {
+            state.values = state.values.push(false).value
+            state.index += 1
+        },
+        return: state => state.values
+    })
 
     const loop_initial = {
         state: {
-            projected: in.names.map(name => true).value,
-            observed: in.expressions.kinds.map(kind => false).value,
-            bindings: in.names.map(name => max_u32).value,
+            projected: initial_names.projected,
+            observed,
+            bindings: initial_names.bindings,
             pending
         },
         index: 0

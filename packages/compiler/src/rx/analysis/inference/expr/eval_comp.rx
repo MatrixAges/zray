@@ -775,27 +775,15 @@
             <Case value={M.FrameKind.ListElem}>
                 <Call
                     fn="comp/push_list_elem"
-                    in={[
-                        $in.loop.env.attr,
-                        $in.loop.env.span_offset,
-                        $in.loop.list_vals,
-                        $in.loop.list_spans,
-                        $in.loop.env.attr.tree,
-                        $in.frame.node,
-                        $in.loop.result
-                    ]}
+                    in={[$in.loop, $in.frame.node]}
                 />
 
                 <Call
                     fn="stack/finish_direct"
                     in={[
-                        {
-                            ...$in.loop.omit("list_vals", "list_spans"),
-                            list_vals: $ctx.push_list_elem.list_vals,
-                            list_spans: $ctx.push_list_elem.list_spans
-                        },
+                        $ctx.push_list_elem,
                         $in.rest,
-                        $in.loop.result
+                        $ctx.push_list_elem.result
                     ]}
                 />
 

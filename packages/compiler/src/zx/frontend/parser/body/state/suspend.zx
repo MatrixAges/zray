@@ -12,6 +12,7 @@ export type Output = State
 export default function (in: Input): Output {
     const depth = in.expression.control.depth
     const start = in.expression.control.token.span.start
+    const state_block = in.expression.frames[in.expression.frames.length - 1].flag
     const saved = snapshot(in.expression.control)
 
     const suspended = in.suspended.push({
@@ -46,7 +47,7 @@ export default function (in: Input): Output {
         control: {
             phase: Phase.BlockOpen,
             resume: Phase.Done,
-            state_block: in.expression.frames[in.expression.frames.length - 1].flag,
+            state_block,
             result: 0,
             expression_diagnostic: false,
             diagnostic: {

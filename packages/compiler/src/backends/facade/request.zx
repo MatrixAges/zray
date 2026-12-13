@@ -48,12 +48,8 @@ import type {
     Input as VerificationRequirementsInput
 } from "../../verification/requirements"
 import type {
-    FormatInput as SolverSessionFormatInput
-} from "../../verification/solver/session/model"
-import type {
     Program as StoreInitializerValidationInput
 } from "../../zx/ir/canonical/validation/model"
-import type { Input as HardwareBinaryTraitsInput } from "../hardware/binary/traits"
 import type { Input as GenerationCacheLookupInput } from "../zig/cache/entries/lookup"
 import type {
     Input as StoreGenerationCacheRecordInput
@@ -79,7 +75,6 @@ import type {
 } from "../zig/fingerprint/unit/request/model"
 import type { Assembly as FunctionFilesRegisterInput } from "../zig/function_files/model"
 import type { Input as FunctionUnitPlanInput } from "../zig/function_units/model"
-import type { Input as GatewayRoutePublishInput } from "../zig/gateway/routes/publish"
 import type {
     Input as LibraryFunctionFileNamesInput
 } from "../zig/library_publication/file_names"
@@ -110,10 +105,7 @@ import type { Input as FunctionUnitMetaInput } from "./unit_meta/model"
 
 export type FlatRequest = {
     op: Operation,
-    hardware_binary_traits?: HardwareBinaryTraitsInput,
     verification_requirements?: VerificationRequirementsInput,
-    solver_session_prepare?: string,
-    solver_session_format?: SolverSessionFormatInput,
     library_envelope_open?: {
         source: string,
         ir_version: u32
@@ -149,7 +141,6 @@ export type FlatRequest = {
     generation_key_function?: GenerationKeyFunctionInput,
     native_catalog_write?: NativeCatalogWriteInput,
     source_abi?: SourceAbiInput,
-    gateway_route_publish?: GatewayRoutePublishInput,
     library_entry_view?: LibraryEntryViewInput,
     library_function_file_names?: LibraryFunctionFileNamesInput,
     library_publication?: LibraryPublicationInput,

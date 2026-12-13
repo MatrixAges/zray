@@ -1,12 +1,23 @@
 import type {
+    Gateway as RawRxGatewayRoutesOutput
+} from "../../rx/analysis/gateway/routes/model"
+import type {
     VerifyOutput as RawVerifySymbolicProgramOutput
 } from "../../verification/execution/engine/model"
+import type {
+    FormatOutput as RawSolverSessionFormatOutput,
+    PrepareOutput as RawSolverSessionPrepareOutput
+} from "../../verification/solver/session/model"
+import type { Traits as RawHardwareBinaryTraitsOutput } from "../hardware/binary/model"
 import type {
     Result as RawBuildHardwareGraphOutput
 } from "../hardware/construction/workflow/model"
 import type {
     Output as RawPublishHardwareGraphOutput
 } from "../hardware/graph/publication/model"
+import type {
+    Output as RawGatewayRoutePublishOutput
+} from "../zig/gateway/routes/publish"
 import type { Output as RawGatewayBundleOutput } from "../zig/gateway/workflow/model"
 import type {
     Output as RawPublishGatewayFilesOutput
@@ -28,12 +39,29 @@ export type RenderVerilogResult = {
     value?: string
 }
 
+export type HardwareBinaryTraitsOutput = RawHardwareBinaryTraitsOutput
+
+export type SolverSessionPrepareOutput = RawSolverSessionPrepareOutput
+
+export type SolverSessionFormatOutput = RawSolverSessionFormatOutput
+
+export type GatewayRoutePublishResult = {
+    value: RawGatewayRoutePublishOutput
+}
+
+export type RxGatewayRoutesOutput = RawRxGatewayRoutesOutput
+
 export enum Response {
     GatewayBundle(GatewayBundleOutput),
     PublishGatewayFiles(PublishGatewayFilesOutput),
+    GatewayRoutePublish(GatewayRoutePublishResult),
+    RxGatewayRoutes(RxGatewayRoutesOutput),
     PublishHardwareGraph(PublishHardwareGraphOutput),
     VerifySymbolicProgram(VerifySymbolicProgramOutput),
     BuildHardwareGraph(BuildHardwareGraphOutput),
     ValidateHardwareGraph(ValidateHardwareGraphOutput),
-    RenderVerilog(RenderVerilogResult)
+    RenderVerilog(RenderVerilogResult),
+    HardwareBinaryTraits(HardwareBinaryTraitsOutput),
+    SolverSessionPrepare(SolverSessionPrepareOutput),
+    SolverSessionFormat(SolverSessionFormatOutput)
 }

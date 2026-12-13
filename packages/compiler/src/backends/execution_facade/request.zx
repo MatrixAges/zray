@@ -1,12 +1,20 @@
 import type {
+    Analysis as RawRxGatewayRoutesInput
+} from "../../rx/analysis/gateway/routes/model"
+import type {
     Program as RawVerifySymbolicProgramInput
 } from "../../verification/execution/engine/model"
+import type {
+    FormatInput as RawSolverSessionFormatInput
+} from "../../verification/solver/session/model"
+import type { Input as RawHardwareBinaryTraitsInput } from "../hardware/binary/traits"
 import type {
     Output as RawPublishHardwareGraphInput,
     Program as RawBuildHardwareGraphInput
 } from "../hardware/construction/workflow/model"
 import type { Scan as RawValidateHardwareGraphInput } from "../hardware/graph/model"
 import type { Input as RawRenderVerilogInput } from "../verilog/workflow/model"
+import type { Input as RawGatewayRoutePublishInput } from "../zig/gateway/routes/publish"
 import type { Input as RawGatewayBundleInput } from "../zig/gateway/workflow/model"
 import type {
     Input as RawPublishGatewayFilesInput
@@ -26,12 +34,27 @@ export type ValidateHardwareGraphInput = RawValidateHardwareGraphInput
 
 export type RenderVerilogInput = RawRenderVerilogInput
 
+export type HardwareBinaryTraitsInput = RawHardwareBinaryTraitsInput
+
+export type SolverSessionPrepareInput = string
+
+export type SolverSessionFormatInput = RawSolverSessionFormatInput
+
+export type GatewayRoutePublishInput = RawGatewayRoutePublishInput
+
+export type RxGatewayRoutesInput = RawRxGatewayRoutesInput
+
 export enum Request {
     GatewayBundle(GatewayBundleInput),
     PublishGatewayFiles(PublishGatewayFilesInput),
+    GatewayRoutePublish(GatewayRoutePublishInput),
+    RxGatewayRoutes(RxGatewayRoutesInput),
     PublishHardwareGraph(PublishHardwareGraphInput),
     VerifySymbolicProgram(VerifySymbolicProgramInput),
     BuildHardwareGraph(BuildHardwareGraphInput),
     ValidateHardwareGraph(ValidateHardwareGraphInput),
-    RenderVerilog(RenderVerilogInput)
+    RenderVerilog(RenderVerilogInput),
+    HardwareBinaryTraits(HardwareBinaryTraitsInput),
+    SolverSessionPrepare(SolverSessionPrepareInput),
+    SolverSessionFormat(SolverSessionFormatInput)
 }

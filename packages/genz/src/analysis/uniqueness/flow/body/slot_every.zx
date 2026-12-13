@@ -1,0 +1,79 @@
+import integers from "std:integer"
+
+import slotAbsorb from "./slot_absorb"
+import slotOverflow from "./slot_overflow"
+
+import type { SlotState } from "./model"
+
+export type Input = SlotState & {
+    in_count: u64,
+    out_count: u64,
+    max_edges: u64,
+    reached_count: u64
+}
+
+export type Output = SlotState
+
+/// Records shallow reachability across every input slot for a single `every` output slot.
+export default function (in: Input): Output {
+    if (in.edges.length + in.in_count > in.max_edges) {
+        return slotOverflow(in.slot)
+    }
+
+    const filled = loop({
+        reached: in.reached,
+        reached_log: in.reached_log,
+        reached_count: in.reached_count,
+        shallow_reached: in.shallow_reached,
+        slot_changed: in.slot_changed,
+        index: 0
+    }, {
+        while: s => s.index < in.in_count,
+        next: s => {
+            s.shallow_reached[s.index] = true
+
+            if (!s.reached[s.index]) {
+                const slot_u32 = integers.narrow(s.index)
+
+                s.reached[s.index] = true
+                s.reached_log = match {
+                    s.reached_count < s.reached_log.length => s.reached_log.with(
+                        s.reached_count,
+                        slot_u32
+                    ),
+                    _ => s.reached_log.push(slot_u32).value
+                }
+                s.reached_count += 1
+                s.slot_changed = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit("index")
+    })
+
+    return slotAbsorb({
+        slot: in.slot,
+        out_count: in.out_count,
+        offsets: in.offsets,
+        edges: in.edges,
+        union_held: in.union_held,
+        union_count: in.union_count,
+        reached: filled.reached,
+        reached_log: filled.reached_log,
+        reached_count: filled.reached_count,
+        roots: in.roots,
+        pending: in.pending,
+        visited: in.visited,
+        visited_log: in.visited_log,
+        visited_count: in.visited_count,
+        expanded: in.expanded,
+        expanded_log: in.expanded_log,
+        expanded_count: in.expanded_count,
+        shallow_reached: filled.shallow_reached,
+        shallow_log: in.shallow_log,
+        any_deep: in.any_deep,
+        slot_changed: filled.slot_changed,
+        overflow: false
+    })
+}

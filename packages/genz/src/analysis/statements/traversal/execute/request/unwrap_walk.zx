@@ -1,3 +1,4 @@
+import cloneState from "../clone_state"
 import { Request } from "../outcome_model"
 
 import type { ScheduleWalk } from "../model"
@@ -8,7 +9,10 @@ export type Output = ScheduleWalk?
 
 export default function (in: Input): Output {
     return match in {
-        Request.Walk(value) => value,
+        Request.Walk(value) => {
+            ...value,
+            state: cloneState(value.state)
+        },
         _ => null
     }
 }

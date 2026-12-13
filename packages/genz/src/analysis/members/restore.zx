@@ -14,5 +14,12 @@ export default function (in: Input): Output {
         return in.index
     }
 
-    return trim(in)
+    return trim({
+        index: {
+            count: in.index.count,
+            keys: copy(in.index.keys),
+            buckets: copy(in.index.buckets)
+        },
+        first: in.first
+    })
 }

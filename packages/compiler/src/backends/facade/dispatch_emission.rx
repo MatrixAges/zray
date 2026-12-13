@@ -5,18 +5,6 @@
     <Args in={Dispatch.EmissionRequest} out={Dispatch.EmissionResponse} />
 
     <Switch on={$in.op}>
-        <Case value={Model.Operation.HardwareBinaryTraits}>
-            <If on={$in.hardware_binary_traits.isNotNull}>
-                <Call fn="../hardware/binary/traits" in={$in.hardware_binary_traits} />
-
-                <Return
-                    value={{
-                        hardware_binary_traits: $ctx.traits
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Model.Operation.VerificationRequirements}>
             <If on={$in.verification_requirements.isNotNull}>
                 <Call
@@ -27,36 +15,6 @@
                 <Return
                     value={{
                         verification_requirements: $ctx.requirements
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.SolverSessionPrepare}>
-            <If on={$in.solver_session_prepare.isNotNull}>
-                <Call
-                    fn="../../verification/solver/session/prepare_query"
-                    in={$in.solver_session_prepare}
-                />
-
-                <Return
-                    value={{
-                        solver_session_prepare: $ctx.prepare_query
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.SolverSessionFormat}>
-            <If on={$in.solver_session_format.isNotNull}>
-                <Call
-                    fn="../../verification/solver/session/format_values"
-                    in={$in.solver_session_format}
-                />
-
-                <Return
-                    value={{
-                        solver_session_format: $ctx.format_values
                     }}
                 />
             </If>
@@ -127,20 +85,6 @@
                     value={{
                         source_abi: {
                             value: $ctx.select
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.GatewayRoutePublish}>
-            <If on={$in.gateway_route_publish.isNotNull}>
-                <Call fn="../zig/gateway/routes/publish" in={$in.gateway_route_publish} />
-
-                <Return
-                    value={{
-                        gateway_route_publish: {
-                            value: $ctx.publish
                         }
                     }}
                 />

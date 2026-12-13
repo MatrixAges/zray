@@ -96,6 +96,7 @@ pub fn build(b: *std.Build) void {
     });
 
     rx_analysis.addImport("rx_execution_abi", parser_modules.execution.import_table.get("zxc_abi").?);
+    rx_analysis.addImport("generated_execution_compiler_facade", parser_modules.get("execution_compiler_facade"));
     parser_modules.execution.addImport("rx_graph_host", rx_analysis);
     parser_modules.execution.addImport("rx_project_host", rx_analysis);
 

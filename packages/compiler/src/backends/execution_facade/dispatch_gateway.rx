@@ -25,6 +25,28 @@
             />
         </Case>
 
+        <Case value={Requests.Request.GatewayRoutePublish}>
+            <Call
+                fn="../zig/gateway/routes/publish"
+                in={$in.GatewayRoutePublish}
+            />
+
+            <Return
+                value={Model.Response.GatewayRoutePublish({
+                    value: $ctx.publish
+                })}
+            />
+        </Case>
+
+        <Case value={Requests.Request.RxGatewayRoutes}>
+            <Call
+                module="../../rx/analysis/gateway/routes/analyze.rx"
+                in={$in.RxGatewayRoutes}
+            />
+
+            <Return value={Model.Response.RxGatewayRoutes($ctx.analyze)} />
+        </Case>
+
         <Default>
             <Return value={Model.Response.ValidateHardwareGraph(false)} />
         </Default>
