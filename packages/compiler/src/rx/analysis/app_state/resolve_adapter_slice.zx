@@ -1,0 +1,177 @@
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import fields from "@/zx/analysis/semantic/resolving/operations/fields"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { PreparedSlice, ResolvedAdapter } from "./model"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type Input = {
+    source: u8[],
+    adapters: ResolvedAdapter[],
+    state: State,
+    s: ValidatedSlice
+}
+
+export type Output = {
+    state: State,
+    slice?: PreparedSlice
+}
+
+export default function (in: Input): Output {
+    const { source, adapters, state, s } = in
+
+    const target_adap = s.initial_adapter.orEmpty
+    const adapter = adapters.find(item => item.name == target_adap)
+    const no_tid: u32? = null
+    const no_span: Span? = null
+
+    if (adapter.isNull) {
+        return failSlice(state, {
+            code: "contract",
+            span: s.initial_span,
+            message: "unknown createAdapter referenced in initialState"
+        })
+    }
+
+    const extra_trimmed = match {
+        s.initial_extra_span.isNotNull =>
+            text({ source, span: s.initial_extra_span }).text.trimmed,
+        _ => ""
+    }
+
+    const syn_init = match {
+        extra_trimmed.isEmpty => "{ ids: [], entities: Map.empty() }",
+        _ => `{ ids: [], entities: Map.empty(), ${extra_trimmed} }`
+    }
+
+    if (s.state_type.isNotNull) {
+        const resolved = resolveNode(state, s.state_type)
+
+        if (resolved.diagnostic.message.isNotEmpty) {
+            return { state: resolved, slice: null }
+        }
+
+        const tid = resolved.result
+
+        const obj_fields = fields({
+            tables: { base: resolved.context.base, delta: resolved.delta },
+            id: tid
+        })
+
+        if (obj_fields.isNull) {
+            return failSlice(resolved, {
+                code: "contract",
+                span: s.span,
+                message: "createState initialState must have an object type"
+            })
+        }
+
+        const ids_idx = obj_fields.names.findIndex(n => n == "ids")
+        const ent_idx = obj_fields.names.findIndex(n => n == "entities")
+
+        const ids_ok = ids_idx.isNotNull &&
+            obj_fields.types[ids_idx] == adapter.ids_type
+
+        const ent_ok = ent_idx.isNotNull &&
+            obj_fields.types[ent_idx] == adapter.entities_map_type
+
+        if (!ids_ok || !ent_ok) {
+            return failSlice(resolved, {
+                code: "contract",
+                span: s.span,
+                message:
+                    "createState type argument is incompatible with createAdapter state"
+            })
+        }
+
+        return okSlice(resolved, s, {
+            state_type: tid,
+            syn_init,
+            extra_span: no_span,
+            adapter
+        })
+    }
+
+    if (extra_trimmed.isEmpty) {
+        return okSlice(state, s, {
+            state_type: adapter.state_type,
+            syn_init,
+            extra_span: no_span,
+            adapter
+        })
+    }
+
+    return okSlice(state, s, {
+        state_type: no_tid,
+        syn_init,
+        extra_span: s.initial_extra_span,
+        adapter
+    })
+}
+
+function okSlice(
+    state: State,
+    s: ValidatedSlice,
+    info: {
+        state_type?: u32,
+        syn_init?: string,
+        extra_span?: Span,
+        adapter: ResolvedAdapter
+    }
+): Output {
+    return {
+        state,
+        slice: {
+            name: s.name,
+            export_name: s.export_name,
+            identity: s.identity,
+            state_type: info.state_type,
+            initial_span: s.initial_span,
+            const_index: s.const_index,
+            synthetic_initial: info.syn_init,
+            extra_initial_span: info.extra_span,
+            adapter_key_type: info.adapter.key_type,
+            adapter_entity_type: info.adapter.entity_type,
+            adapter_ids_type: info.adapter.ids_type,
+            adapter_entities_type: info.adapter.entities_map_type,
+            first_reducer: s.first_reducer,
+            reducer_count: s.reducer_count,
+            span: s.span
+        }
+    }
+}
+
+function failSlice(
+    state: State,
+    info: { code: string, span: Span, message: string }
+): Output {
+    return {
+        state: {
+            ...state,
+            diagnostic: {
+                code: info.code,
+                start: info.span.start,
+                end: info.span.end,
+                message: info.message
+            }
+        },
+        slice: null
+    }
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}

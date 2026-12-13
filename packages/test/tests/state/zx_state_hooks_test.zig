@@ -632,23 +632,23 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\import { useState } from "std:state"
-                \\
-                \\import cart from "./cart.state"
-                \\
-                \\export type Input = bool
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input): Output {
-                \\    if (in) {
-                \\        const [snap] = useState(cart)
-                \\
-                \\        return snap.revision
-                \\    }
-                \\
-                \\    return 0
-                \\}
+            \\import { useState } from "std:state"
+            \\
+            \\import cart from "./cart.state"
+            \\
+            \\export type Input = bool
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    if (in) {
+            \\        const [snap] = useState(cart)
+            \\
+            \\        return snap.revision
+            \\    }
+            \\
+            \\    return 0
+            \\}
             ,
         },
     }, &.{}, "contract", null);
@@ -660,21 +660,21 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\import { useState } from "std:state"
-                \\
-                \\import cart from "./cart.state"
-                \\
-                \\export type Input = u64
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input): Output {
-                \\    const [snap, set_cart] = useState(cart)
-                \\
-                \\    const f = set_cart
-                \\
-                \\    return snap.revision + in
-                \\}
+            \\import { useState } from "std:state"
+            \\
+            \\import cart from "./cart.state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const [snap, set_cart] = useState(cart)
+            \\
+            \\    const f = set_cart
+            \\
+            \\    return snap.revision + in
+            \\}
             ,
         },
     }, &.{}, "contract", null);
@@ -686,27 +686,27 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\import { useState } from "std:state"
-                \\
-                \\import cart from "./cart.state"
-                \\
-                \\export type Input = u64
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input): Output {
-                \\    const [_, set_cart] = useState(cart)
-                \\
-                \\    const xs = [in].map(n => {
-                \\        set_cart(d => {
-                \\            d.revision += n
-                \\        })
-                \\
-                \\        return n
-                \\    })
-                \\
-                \\    return xs[0]
-                \\}
+            \\import { useState } from "std:state"
+            \\
+            \\import cart from "./cart.state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const [_, set_cart] = useState(cart)
+            \\
+            \\    const xs = [in].map(n => {
+            \\        set_cart(d => {
+            \\            d.revision += n
+            \\        })
+            \\
+            \\        return n
+            \\    })
+            \\
+            \\    return xs[0]
+            \\}
             ,
         },
     }, &.{}, "capability", null);
@@ -718,15 +718,15 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\import cart from "./cart.state"
-                \\
-                \\export type Input = u64
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input): Output {
-                \\    return cart.revision + in
-                \\}
+            \\import cart from "./cart.state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return cart.revision + in
+            \\}
             ,
         },
     }, &.{}, "contract", null);
@@ -738,12 +738,12 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\import cart from "./cart.state.zx"
-                \\export type Input = u64
-                \\export type Output = u64
-                \\export default function (in: Input): Output {
-                \\    return in
-                \\}
+            \\import cart from "./cart.state.zx"
+            \\export type Input = u64
+            \\export type Output = u64
+            \\export default function (in: Input): Output {
+            \\    return in
+            \\}
             ,
         },
     }, &.{}, "module", "extension");
@@ -755,15 +755,15 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{
             .path = "bad.zx",
             .source =
-                \\export { default as cart } from "./cart.state"
-                \\
-                \\export type Input = u64
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input): Output {
-                \\    return in
-                \\}
+            \\export { default as cart } from "./cart.state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in
+            \\}
             ,
         },
     }, &.{}, "module", null);
@@ -1097,6 +1097,409 @@ test "S1d generated Store emits per-slice version fields, StateConflict, and rod
 
     if (run.term != .exited or run.term.exited != 0) {
         std.debug.print("s1d_harness zig test failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.HarnessTestFailed;
+    }
+}
+
+test "S1e parameterized useSelector rejects missing or extra arguments" {
+    const allocator = std.testing.allocator;
+
+    const users_state =
+        \\import { createAdapter, createState } from "std:state"
+        \\
+        \\export type User = { id: string, score: u64 }
+        \\
+        \\const usersAdapter = createAdapter<User>()
+        \\
+        \\export const users = createState({
+        \\    name: "users",
+        \\    initialState: usersAdapter.getInitialState(),
+        \\    reducers: {
+        \\        add_one: usersAdapter.addOne
+        \\    }
+        \\})
+        \\
+        \\export const { selectAll: select_all, selectById: select_user_by_id } = usersAdapter.getSelectors(users)
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <State from="users" as="u" />
+        \\    <Call fn="run" in={$in} />
+        \\    <Return value={$ctx.run} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    const missing_arg =
+        \\import { useSelector } from "std:state"
+        \\
+        \\import { select_user_by_id } from "./users.state"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const u = useSelector(select_user_by_id)
+        \\
+        \\    return u.isNull ? 0 : u.score
+        \\}
+    ;
+
+    var res1 = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "users.state.zx", .source = users_state },
+            .{ .path = "run.zx", .source = missing_arg },
+        },
+    });
+
+    defer res1.deinit();
+
+    try std.testing.expect(res1.value == .diagnostic);
+    try std.testing.expect(std.mem.indexOf(u8, res1.value.diagnostic.message, "expects 2 arguments") != null);
+
+    const extra_arg =
+        \\import { useSelector } from "std:state"
+        \\
+        \\import { select_all } from "./users.state"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const list = useSelector(select_all, in)
+        \\
+        \\    return list.length
+        \\}
+    ;
+
+    var res2 = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "users.state.zx", .source = users_state },
+            .{ .path = "run.zx", .source = extra_arg },
+        },
+    });
+
+    defer res2.deinit();
+
+    try std.testing.expect(res2.value == .diagnostic);
+    try std.testing.expect(std.mem.indexOf(u8, res2.value.diagnostic.message, "expects one imported selector") != null);
+}
+
+test "S1e runtime adapter CRUD, selectors, rodata initialState, and leak-free cleanup" {
+    const allocator = std.testing.allocator;
+
+    const users_state =
+        \\import { createAdapter, createState } from "std:state"
+        \\
+        \\export type User = {
+        \\    id: string,
+        \\    name: string,
+        \\    score: u64
+        \\}
+        \\
+        \\const usersAdapter = createAdapter<User>()
+        \\
+        \\export const users = createState({
+        \\    name: "users",
+        \\    initialState: usersAdapter.getInitialState(),
+        \\    reducers: {
+        \\        add_one: usersAdapter.addOne,
+        \\        upsert_one: usersAdapter.upsertOne,
+        \\        add_many: usersAdapter.addMany,
+        \\        set_many: usersAdapter.setMany,
+        \\        set_all: usersAdapter.setAll,
+        \\        remove_one: usersAdapter.removeOne,
+        \\        remove_many: usersAdapter.removeMany,
+        \\        remove_all: usersAdapter.removeAll
+        \\    }
+        \\})
+        \\
+        \\export const {
+        \\    selectIds: select_ids,
+        \\    selectEntities: select_entities,
+        \\    selectTotal: select_total,
+        \\    selectAll: select_all,
+        \\    selectById: select_user_by_id
+        \\} = usersAdapter.getSelectors(users)
+        \\
+    ;
+
+    const mutate_zx =
+        \\import { useDispatch, useSelector } from "std:state"
+        \\
+        \\import {
+        \\    select_all,
+        \\    select_entities,
+        \\    select_ids,
+        \\    select_total,
+        \\    select_user_by_id,
+        \\    users
+        \\} from "./users.state"
+        \\
+        \\import type { User } from "./users.state"
+        \\
+        \\export type Input = {
+        \\    op: u64,
+        \\    target_id: string,
+        \\    single: User,
+        \\    many: User[],
+        \\    rm_ids: string[]
+        \\}
+        \\
+        \\export type Output = {
+        \\    total: u64,
+        \\    found_score: u64?,
+        \\    all_len: u64,
+        \\    ids_len: u64,
+        \\    map_len: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const {
+        \\        add_many,
+        \\        add_one,
+        \\        remove_all,
+        \\        remove_many,
+        \\        remove_one,
+        \\        set_all,
+        \\        set_many,
+        \\        upsert_one
+        \\    } = useDispatch(users)
+        \\
+        \\    const total = useSelector(select_total)
+        \\    const found = useSelector(select_user_by_id, in.target_id)
+        \\    const all = useSelector(select_all)
+        \\    const ids = useSelector(select_ids)
+        \\    const entities = useSelector(select_entities)
+        \\
+        \\    if (in.op == 1) {
+        \\        add_one(in.single)
+        \\    } else if (in.op == 2) {
+        \\        upsert_one(in.single)
+        \\    } else if (in.op == 3) {
+        \\        add_many(in.many)
+        \\    } else if (in.op == 4) {
+        \\        set_many(in.many)
+        \\    } else if (in.op == 5) {
+        \\        remove_one(in.target_id)
+        \\    } else if (in.op == 6) {
+        \\        remove_many(in.rm_ids)
+        \\    } else if (in.op == 7) {
+        \\        set_all(in.many)
+        \\    } else if (in.op == 8) {
+        \\        remove_all()
+        \\    }
+        \\
+        \\    const found_score: u64? = match {
+        \\        found.isNotNull => found.score,
+        \\        _ => null
+        \\    }
+        \\
+        \\    return {
+        \\        total,
+        \\        found_score,
+        \\        all_len: all.length,
+        \\        ids_len: ids.length,
+        \\        map_len: entities.size
+        \\    }
+        \\}
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <State from="users" as="u" />
+        \\    <Call fn="mutate" in={$in} />
+        \\    <Return value={$ctx.mutate} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "users.state.zx", .source = users_state },
+            .{ .path = "mutate.zx", .source = mutate_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("s1e infer diag ({s}): {s}\n", .{ result.value.diagnostic.code, result.value.diagnostic.message });
+    }
+
+    try std.testing.expect(result.value == .contract);
+
+    const contract = result.value.contract;
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
+
+    defer allocator.free(initializers);
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "application.zig", .data = bundle.entry.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+
+    for (bundle.modules) |mod| {
+        const fname = try std.fmt.allocPrint(allocator, "{s}.zig", .{mod.name});
+
+        defer allocator.free(fname);
+
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = fname, .data = mod.source });
+    }
+
+    const harness =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\const State = @import("zxc_state");
+        \\const User = @FieldType(app.Input, "single");
+        \\
+        \\test "S1e adapter CRUD and selectors execute cleanly with rodata initialState" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var state = State{ .arena = &arena };
+        \\    defer state.deinit();
+        \\    try state.initialize();
+        \\    try std.testing.expect(state.regions[0].state.used_list == null);
+        \\
+        \\    var req = state.request();
+        \\    defer req.deinit();
+        \\    const u_a = User{ .id = "a", .name = "Alice", .score = 10 };
+        \\    const u_a_dup = User{ .id = "a", .name = "AliceDup", .score = 99 };
+        \\    const u_b = User{ .id = "b", .name = "Bob", .score = 20 };
+        \\    const u_c = User{ .id = "c", .name = "Cara", .score = 30 };
+        \\
+        \\    const r0 = try req.execute(.{ .op = 1, .target_id = "a", .single = u_a, .many = &.{}, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 0), r0.total);
+        \\    try std.testing.expectEqual(@as(?u64, null), r0.found_score);
+        \\
+        \\    // addOne on existing id "a" preserves score 10
+        \\    _ = try req.execute(.{ .op = 1, .target_id = "a", .single = u_a_dup, .many = &.{}, .rm_ids = &.{} });
+        \\    const r1 = try req.execute(.{ .op = 2, .target_id = "a", .single = u_a_dup, .many = &.{}, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 1), r1.total);
+        \\    try std.testing.expectEqual(@as(?u64, 10), r1.found_score);
+        \\
+        \\    // upsertOne changed "a" score to 99; now addMany([b, a]) keeps a=99 and inserts b=20
+        \\    const r2 = try req.execute(.{ .op = 3, .target_id = "a", .single = u_a, .many = &.{ u_b, u_a }, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 1), r2.total);
+        \\    try std.testing.expectEqual(@as(?u64, 99), r2.found_score);
+        \\
+        \\    // setMany([b_new, c]) updates b and inserts c; removeOne("b")
+        \\    const u_b_new = User{ .id = "b", .name = "Bob2", .score = 25 };
+        \\    const r3 = try req.execute(.{ .op = 4, .target_id = "b", .single = u_a, .many = &.{ u_b_new, u_c }, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 2), r3.all_len);
+        \\    try std.testing.expectEqual(@as(?u64, 20), r3.found_score);
+        \\
+        \\    const r4 = try req.execute(.{ .op = 5, .target_id = "b", .single = u_a, .many = &.{}, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 3), r4.total);
+        \\    try std.testing.expectEqual(@as(?u64, 25), r4.found_score);
+        \\
+        \\    // After removeOne("b"), only "a" and "c" remain; setAll([b, c]) replaces to 2 entries
+        \\    const r5 = try req.execute(.{ .op = 7, .target_id = "b", .single = u_a, .many = &.{ u_b, u_c }, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 2), r5.ids_len);
+        \\    try std.testing.expectEqual(@as(u64, 2), r5.map_len);
+        \\    try std.testing.expectEqual(@as(?u64, null), r5.found_score);
+        \\
+        \\    // removeMany(["b"]) removes "b" and leaves "c"
+        \\    const r6 = try req.execute(.{ .op = 6, .target_id = "c", .single = u_a, .many = &.{}, .rm_ids = &.{"b"} });
+        \\    try std.testing.expectEqual(@as(u64, 2), r6.total);
+        \\    try std.testing.expectEqual(@as(?u64, 30), r6.found_score);
+        \\
+        \\    // removeAll resets back to 0
+        \\    const r7 = try req.execute(.{ .op = 8, .target_id = "c", .single = u_a, .many = &.{}, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 1), r7.total);
+        \\    try std.testing.expectEqual(@as(?u64, 30), r7.found_score);
+        \\
+        \\    const r8 = try req.execute(.{ .op = 0, .target_id = "c", .single = u_a, .many = &.{}, .rm_ids = &.{} });
+        \\    try std.testing.expectEqual(@as(u64, 0), r8.total);
+        \\    try std.testing.expectEqual(@as(u64, 0), r8.map_len);
+        \\}
+    ;
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "s1e_harness.zig", .data = harness });
+
+    var argv: std.ArrayList([]const u8) = .empty;
+
+    defer argv.deinit(allocator);
+
+    try argv.appendSlice(allocator, &.{ "zig", "test", "-OReleaseSmall", "--dep", "application", "--dep", "zxc_state", "--dep", "zxc_abi", "-Mroot=s1e_harness.zig" });
+
+    var mod_args: std.ArrayList([]const u8) = .empty;
+
+    defer {
+        for (mod_args.items) |s| allocator.free(s);
+
+        mod_args.deinit(allocator);
+    }
+
+    for (bundle.modules) |mod| {
+        try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+        for (mod.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+        const m_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}.zig", .{ mod.name, mod.name });
+
+        try mod_args.append(allocator, m_arg);
+        try argv.append(allocator, m_arg);
+    }
+
+    try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+    for (bundle.entry.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+    try argv.appendSlice(allocator, &.{ "-Mapplication=application.zig", "-Mzxc_abi=types.zig" });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(tmp_path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .cwd = .{ .path = tmp_path },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("s1e_harness zig test failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
 
         return error.HarnessTestFailed;
     }

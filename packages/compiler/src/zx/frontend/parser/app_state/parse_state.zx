@@ -8,6 +8,8 @@ import type { Declaration } from "@/zx/frontend/parser/declarations/model"
 import type { ImportStage } from "@/zx/frontend/parser/program/imports/model"
 import type {
     ActionDecl,
+    AdapterDecl,
+    AdapterSelectorDecl,
     Constant,
     ParseResult,
     Reducer,
@@ -41,6 +43,8 @@ export default function (in: Input): Output {
     const empty_reducers: Reducer[] = []
     const empty_selectors: Selector[] = []
     const empty_actions: ActionDecl[] = []
+    const empty_adapters: AdapterDecl[] = []
+    const empty_adapter_selectors: AdapterSelectorDecl[] = []
 
     if (prior_diag.message.isNotEmpty) {
         return {
@@ -56,6 +60,8 @@ export default function (in: Input): Output {
             reducers: empty_reducers,
             selectors: empty_selectors,
             actions: empty_actions,
+            adapters: empty_adapters,
+            adapter_selectors: empty_adapter_selectors,
             diagnostic: prior_diag
         }
     }
@@ -71,6 +77,8 @@ export default function (in: Input): Output {
         reducers: empty_reducers,
         selectors: empty_selectors,
         actions: empty_actions,
+        adapters: empty_adapters,
+        adapter_selectors: empty_adapter_selectors,
         has_default: false,
         has_named_slice: false,
         index: in.imports.control.index,
@@ -111,6 +119,8 @@ export default function (in: Input): Output {
         reducers: result.reducers,
         selectors: result.selectors,
         actions: result.actions,
+        adapters: result.adapters,
+        adapter_selectors: result.adapter_selectors,
         diagnostic: final_diag
     }
 }

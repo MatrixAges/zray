@@ -701,3 +701,268 @@ test "createState reducer body type and field errors are diagnosed cleanly" {
 test "createState analysis releases every failed allocation" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, analyzeCart, .{@as(u8, 0)});
 }
+
+test "createAdapter with Map entities, custom selectId, extra fields, and selectors analyzes and validates cleanly" {
+    const allocator = std.testing.allocator;
+
+    const full_src =
+        \\import { createAdapter, createState } from "std:state"
+        \\
+        \\export type User = {
+        \\    id: string,
+        \\    name: string,
+        \\    score: u64
+        \\}
+        \\
+        \\const usersAdapter = createAdapter<User>()
+        \\
+        \\export const users = createState({
+        \\    name: "users",
+        \\    initialState: usersAdapter.getInitialState(),
+        \\    reducers: {
+        \\        addedOne: usersAdapter.addOne,
+        \\        setOne: usersAdapter.setOne,
+        \\        upsertedOne: usersAdapter.upsertOne,
+        \\        addedMany: usersAdapter.addMany,
+        \\        setMany: usersAdapter.setMany,
+        \\        upsertedMany: usersAdapter.upsertMany,
+        \\        replacedAll: usersAdapter.setAll,
+        \\        removedOne: usersAdapter.removeOne,
+        \\        removedMany: usersAdapter.removeMany,
+        \\        clearedAll: usersAdapter.removeAll
+        \\    }
+        \\})
+        \\
+        \\export const {
+        \\    selectIds,
+        \\    selectEntities,
+        \\    selectTotal,
+        \\    selectAll,
+        \\    selectById: selectUserById
+        \\} = usersAdapter.getSelectors(users)
+        \\
+        \\export const directAll = usersAdapter.selectAll()
+        \\
+    ;
+
+    var res = try rx_analysis.app_state.analyze(allocator, .{
+        .owner = "users.state.zx",
+        .source = full_src,
+    });
+
+    defer res.deinit();
+
+    if (res.value == .diagnostic) {
+        std.debug.print("full adapter diag ({s}): {s}\n", .{ res.value.diagnostic.code, res.value.diagnostic.message });
+    }
+
+    try std.testing.expect(res.value == .analyzed);
+
+    const analyzed = res.value.analyzed;
+
+    try std.testing.expectEqual(@as(usize, 1), analyzed.slices.len);
+    try std.testing.expectEqual(@as(usize, 10), analyzed.slices[0].reducers.len);
+    try std.testing.expectEqual(@as(usize, 6), analyzed.selectors.len);
+    try std.testing.expect(analyzed.selectors[4].arg_type != null);
+
+    for (analyzed.slices[0].reducers) |red| {
+        try std.testing.expect(try compiler.validateIr(allocator, red.program) == null);
+
+        const red_zig = try compiler.zig.emit(allocator, red.program);
+
+        defer allocator.free(red_zig);
+
+        try std.testing.expect(red_zig.len > 0);
+    }
+
+    for (analyzed.selectors) |sel| {
+        try std.testing.expect(try compiler.validateIr(allocator, sel.program) == null);
+
+        const sel_zig = try compiler.zig.emit(allocator, sel.program);
+
+        defer allocator.free(sel_zig);
+
+        try std.testing.expect(sel_zig.len > 0);
+    }
+
+    const custom_src =
+        \\import { createAdapter, createState } from "std:state"
+        \\
+        \\export type Item = {
+        \\    sku: u64,
+        \\    title: string
+        \\}
+        \\
+        \\export type CatalogState = {
+        \\    ids: u64[],
+        \\    entities: Map<u64, Item>,
+        \\    label: string
+        \\}
+        \\
+        \\const itemsAdapter = createAdapter<Item>({
+        \\    selectId: item => item.sku
+        \\})
+        \\
+        \\export const inferredCatalog = createState({
+        \\    name: "inferredCatalog",
+        \\    initialState: itemsAdapter.getInitialState({ label: "default" }),
+        \\    reducers: {
+        \\        upsert: itemsAdapter.upsertOne
+        \\    }
+        \\})
+        \\
+        \\export const typedCatalog = createState<CatalogState>({
+        \\    name: "typedCatalog",
+        \\    initialState: itemsAdapter.getInitialState({ label: "typed" }),
+        \\    reducers: {
+        \\        upsert: itemsAdapter.upsertOne
+        \\    }
+        \\})
+        \\
+        \\export const { selectById } = itemsAdapter.getSelectors(inferredCatalog)
+        \\
+    ;
+
+    var custom_res = try rx_analysis.app_state.analyze(allocator, .{
+        .owner = "catalog.state.zx",
+        .source = custom_src,
+    });
+
+    defer custom_res.deinit();
+
+    if (custom_res.value == .diagnostic) {
+        std.debug.print("custom adapter diag ({s} at {d}:{d}): {s}\n", .{ custom_res.value.diagnostic.code, custom_res.value.diagnostic.location.line, custom_res.value.diagnostic.location.column, custom_res.value.diagnostic.message });
+    }
+
+    try std.testing.expect(custom_res.value == .analyzed);
+    try std.testing.expectEqual(@as(usize, 2), custom_res.value.analyzed.slices.len);
+    try std.testing.expectEqual(@as(usize, 1), custom_res.value.analyzed.selectors.len);
+}
+
+test "createAdapter negative cases reject invalid imports, types, fields, and methods" {
+    const allocator = std.testing.allocator;
+
+    const bad_cases = [_]struct { source: []const u8, code: []const u8, fragment: []const u8 }{
+        .{
+            .source =
+            \\import { createState } from "std:state"
+            \\export type User = { id: string }
+            \\const usersAdapter = createAdapter<User>()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: usersAdapter.getInitialState()
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "must be imported from \"std:state\"",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\const usersAdapter = createAdapter()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: { v: 0 }
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "entity type argument",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\const badAdapter = createAdapter<u64>()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: { v: 0 }
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "must be an object type",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\export type User = { name: string }
+            \\const badAdapter = createAdapter<User>()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: { v: 0 }
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "no matching id field",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\export type Sample = { id: f64 }
+            \\const badAdapter = createAdapter<Sample>()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: { v: 0 }
+            \\})
+            ,
+            .code = "type_mismatch",
+            .fragment = "valid Map key type",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\export type User = { id: string }
+            \\const badAdapter = createAdapter<User>({
+            \\    selectId: item => "fixed"
+            \\})
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: { v: 0 }
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "direct field selector",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\export type User = { id: string }
+            \\const usersAdapter = createAdapter<User>()
+            \\export default createState({
+            \\    name: "u",
+            \\    initialState: usersAdapter.getInitialState(),
+            \\    reducers: {
+            \\        bad: usersAdapter.nope
+            \\    }
+            \\})
+            ,
+            .code = "contract",
+            .fragment = "unknown createAdapter reducer method",
+        },
+        .{
+            .source =
+            \\import { createAdapter, createState } from "std:state"
+            \\export type User = { id: string }
+            \\const usersAdapter = createAdapter<User>()
+            \\export const users = createState({
+            \\    name: "users",
+            \\    initialState: usersAdapter.getInitialState()
+            \\})
+            \\export const { selectNope } = usersAdapter.getSelectors(users)
+            ,
+            .code = "contract",
+            .fragment = "unknown createAdapter selector method",
+        },
+    };
+
+    for (bad_cases) |case| {
+        var res = try rx_analysis.app_state.analyze(allocator, .{
+            .owner = "bad_adapter.state.zx",
+            .source = case.source,
+        });
+
+        defer res.deinit();
+
+        try std.testing.expect(res.value == .diagnostic);
+        try std.testing.expectEqualStrings(case.code, res.value.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, res.value.diagnostic.message, case.fragment) != null);
+    }
+}

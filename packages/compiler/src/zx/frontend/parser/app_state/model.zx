@@ -16,6 +16,8 @@ export type Cursor = {
     reducers: Reducer[],
     selectors: Selector[],
     actions: ActionDecl[],
+    adapters: AdapterDecl[],
+    adapter_selectors: AdapterSelectorDecl[],
     has_default: bool,
     has_named_slice: bool,
     index: u64,
@@ -38,7 +40,9 @@ export type Reducer = {
     state_param: Span,
     payload_param?: Span,
     payload_type?: u64,
-    body_span: Span
+    body_span: Span,
+    adapter_name?: Span,
+    adapter_method?: Span
 }
 
 export type Slice = {
@@ -51,6 +55,8 @@ export type Slice = {
     version_span?: Span,
     initial_span: Span,
     initial_ref?: Span,
+    initial_adapter?: Span,
+    initial_extra_span?: Span,
     first_reducer: u64,
     reducer_count: u64
 }
@@ -72,6 +78,23 @@ export type ActionDecl = {
     payload_type?: u64
 }
 
+export type AdapterDecl = {
+    span: Span,
+    name: Span,
+    exported: bool,
+    callee: Span,
+    entity_type: u64,
+    id_field?: Span
+}
+
+export type AdapterSelectorDecl = {
+    span: Span,
+    export_name: Span,
+    adapter_name: Span,
+    method_name: Span,
+    slice_ref?: Span
+}
+
 export type ParseResult = {
     types: TypeTree,
     imports: Import[],
@@ -85,6 +108,8 @@ export type ParseResult = {
     reducers: Reducer[],
     selectors: Selector[],
     actions: ActionDecl[],
+    adapters: AdapterDecl[],
+    adapter_selectors: AdapterSelectorDecl[],
     diagnostic: Diagnostic
 }
 
@@ -101,5 +126,7 @@ export type Output = {
     reducers: Reducer[],
     selectors: Selector[],
     actions: ActionDecl[],
+    adapters: AdapterDecl[],
+    adapter_selectors: AdapterSelectorDecl[],
     diagnostic?: Diagnostic
 }

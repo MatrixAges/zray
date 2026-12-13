@@ -1,0 +1,132 @@
+import type { ResolvedAdapter } from "./model"
+
+export type Input = {
+    adapter: ResolvedAdapter,
+    method: string
+}
+
+export type Output = {
+    ok: bool,
+    payload_param?: string,
+    payload_type?: u32,
+    body: string
+}
+
+export default function (in: Input): Output {
+    const { adapter, method } = in
+
+    const id_f = adapter.id_field
+
+    if (method == "addOne") {
+        return {
+            ok: true,
+            payload_param: "entity",
+            payload_type: adapter.entity_type,
+            body: buildOneBody(id_f, false)
+        }
+    }
+
+    if (method == "setOne" || method == "upsertOne") {
+        return {
+            ok: true,
+            payload_param: "entity",
+            payload_type: adapter.entity_type,
+            body: buildOneBody(id_f, true)
+        }
+    }
+
+    if (method == "addMany") {
+        return {
+            ok: true,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type,
+            body: buildManyBody(id_f, false, false)
+        }
+    }
+
+    if (method == "setMany" || method == "upsertMany") {
+        return {
+            ok: true,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type,
+            body: buildManyBody(id_f, false, true)
+        }
+    }
+
+    if (method == "setAll") {
+        return {
+            ok: true,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type,
+            body: buildManyBody(id_f, true, true)
+        }
+    }
+
+    if (method == "removeOne") {
+        return {
+            ok: true,
+            payload_param: "id",
+            payload_type: adapter.key_type,
+            body:
+                "{\n    if (state.entities.has(id)) {\n        const __next_entities = copy(state.entities).delete(id).value\n        state.ids = state.ids.filter(__k => __next_entities.has(__k)).value\n        state.entities = __next_entities\n    }\n}"
+        }
+    }
+
+    if (method == "removeMany") {
+        return {
+            ok: true,
+            payload_param: "ids",
+            payload_type: adapter.ids_type,
+            body:
+                "{\n    const __deleted = loop({\n        __pos: 0,\n        __entities: copy(state.entities)\n    }, {\n        while: __cur => __cur.__pos < ids.length,\n        next: __cur => {\n            const __id = ids[__cur.__pos]\n            if (__cur.__entities.has(__id)) {\n                __cur.__entities = __cur.__entities.delete(__id).value\n            }\n            __cur.__pos += 1\n        },\n        return: __cur => __cur.__entities\n    })\n    state.ids = state.ids.filter(__k => __deleted.has(__k)).value\n    state.entities = __deleted\n}"
+        }
+    }
+
+    if (method == "removeAll") {
+        return {
+            ok: true,
+            payload_param: null,
+            payload_type: null,
+            body:
+                "{\n    const __empty_ids: __zx_adapter_key[] = []\n    const __empty_map: Map<__zx_adapter_key, __zx_adapter_entity> = Map.empty()\n    state.ids = __empty_ids\n    state.entities = __empty_map\n}"
+        }
+    }
+
+    return {
+        ok: false,
+        payload_param: null,
+        payload_type: null,
+        body: ""
+    }
+}
+
+function buildOneBody(id_field: string, overwrite: bool): string {
+    const inner = match {
+        overwrite =>
+            `    if (!state.entities.has(__id)) {\n        state.ids = copy(state.ids).push(__id).value\n    }\n    state.entities = copy(state.entities).set(__id, entity).value`,
+        _ =>
+            `    if (!state.entities.has(__id)) {\n        state.ids = copy(state.ids).push(__id).value\n        state.entities = copy(state.entities).set(__id, entity).value\n    }`
+    }
+
+    return `{\n    const __id = entity.${id_field}\n${inner}\n}`
+}
+
+function buildManyBody(id_field: string, reset: bool, overwrite: bool): string {
+    const setup = match {
+        reset =>
+            "    const __empty_ids: __zx_adapter_key[] = []\n    const __empty_map: Map<__zx_adapter_key, __zx_adapter_entity> = Map.empty()\n",
+        _ => ""
+    }
+
+    const init_ids = reset ? "__empty_ids" : "copy(state.ids)"
+    const init_map = reset ? "__empty_map" : "copy(state.entities)"
+
+    const step_set = match {
+        overwrite =>
+            "            if (!__cur.__entities.has(__id)) {\n                __cur.__ids = __cur.__ids.push(__id).value\n            }\n            __cur.__entities = __cur.__entities.set(__id, __item).value",
+        _ =>
+            "            if (!__cur.__entities.has(__id)) {\n                __cur.__ids = __cur.__ids.push(__id).value\n                __cur.__entities = __cur.__entities.set(__id, __item).value\n            }"
+    }
+
+    return `{\n${setup}    const __res = loop({\n        __pos: 0,\n        __ids: ${init_ids},\n        __entities: ${init_map}\n    }, {\n        while: __cur => __cur.__pos < entities.length,\n        next: __cur => {\n            const __item = entities[__cur.__pos]\n            const __id = __item.${id_field}\n${step_set}\n            __cur.__pos += 1\n        },\n        return: __cur => ({\n            __ids: __cur.__ids,\n            __entities: __cur.__entities\n        })\n    })\n    state.ids = __res.__ids\n    state.entities = __res.__entities\n}`
+}

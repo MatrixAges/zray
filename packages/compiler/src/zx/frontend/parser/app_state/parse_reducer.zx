@@ -1,4 +1,4 @@
-import { Symbol } from "@/zx/frontend/lexer/token_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 import { Phase as BodyPhase } from "@/zx/frontend/parser/body/model"
 import emptyBody from "@/zx/frontend/parser/body/state/empty_tree"
 import bodyInitial from "@/zx/frontend/parser/body/state/initial"
@@ -32,6 +32,45 @@ export type Output = {
 
 export default function (in: Input): Output {
     const tokens = in.prepared.lexical.lexed.tokens
+    const tok0 = tokenAt(tokens, in.index)
+    const tok1 = tokenAt(tokens, in.index + 1)
+    const tok2 = tokenAt(tokens, in.index + 2)
+
+    const is_adapter_method = tok0.kind == Kind.Identifier &&
+        tok1.symbol == Symbol.Dot &&
+        tok2.kind == Kind.Identifier
+
+    if (is_adapter_method && tokenAt(tokens, in.index + 3).symbol != Symbol.Arrow) {
+        const empty_span: Span = {
+            start: 0,
+            end: 0
+        }
+
+        return {
+            reducer: {
+                name: in.name,
+                span: {
+                    start: in.name.start,
+                    end: tok2.span.end
+                },
+                is_extra: in.is_extra,
+                state_param: empty_span,
+                payload_param: null,
+                payload_type: null,
+                body_span: empty_span,
+                adapter_name: tok0.span,
+                adapter_method: tok2.span
+            },
+            types: in.types,
+            index: in.index + 3,
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
+    }
 
     const header = parseHeader({
         tokens,
@@ -126,7 +165,9 @@ export default function (in: Input): Output {
             body_span: {
                 start: brace.span.start,
                 end: control.last_end
-            }
+            },
+            adapter_name: null,
+            adapter_method: null
         },
         types: header.types,
         index: control.index,

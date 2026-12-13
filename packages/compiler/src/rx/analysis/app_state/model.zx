@@ -29,6 +29,9 @@ export type PreparedReducer = {
     payload_param?: string,
     payload_type?: u32,
     body_span: Span,
+    synthetic_body?: string,
+    adapter_key_type?: u32,
+    adapter_entity_type?: u32,
     span: Span
 }
 
@@ -39,6 +42,12 @@ export type PreparedSlice = {
     state_type?: u32,
     initial_span: Span,
     const_index?: u64,
+    synthetic_initial?: string,
+    extra_initial_span?: Span,
+    adapter_key_type?: u32,
+    adapter_entity_type?: u32,
+    adapter_ids_type?: u32,
+    adapter_entities_type?: u32,
     first_reducer: u64,
     reducer_count: u64,
     span: Span
@@ -49,6 +58,11 @@ export type PreparedSelector = {
     slice_index: u64,
     param: string,
     body_span: Span,
+    synthetic_body?: string,
+    arg_param?: string,
+    arg_type?: u32,
+    adapter_key_type?: u32,
+    adapter_entity_type?: u32,
     span: Span
 }
 
@@ -57,6 +71,17 @@ export type PreparedAction = {
     action_type: string,
     payload_type?: u32,
     span: Span
+}
+
+export type ResolvedAdapter = {
+    name: string,
+    id_field: string,
+    entity_type: u32,
+    key_type: u32,
+    ids_type: u32,
+    entities_list_type: u32,
+    entities_map_type: u32,
+    state_type: u32
 }
 
 export type Output = {

@@ -166,6 +166,7 @@ fn buildSelectorImports(alloc: std.mem.Allocator, flat_slices: []const *const Ap
             .local_name = imp.local_name,
             .slice_index = findSliceIndex(flat_slices, imp.slice),
             .selector_index = idx,
+            .has_arg = imp.selector.arg_type != null,
         };
     }
 

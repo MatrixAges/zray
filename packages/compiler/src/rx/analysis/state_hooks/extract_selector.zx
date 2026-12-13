@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const empty_helpers = copy(in.helpers)
     const no_hook: SelectorHook? = null
 
-    if (in.init_node.count != 1) {
+    if (in.init_node.count.isZero) {
         return {
             hook: no_hook,
             used: empty_used,
@@ -91,6 +91,49 @@ export default function (in: Input): Output {
         }
     }
 
+    if (sel_imp.has_arg && in.init_node.count != 2) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            helpers: empty_helpers,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message: "useSelector for parameterized selector expects 2 arguments"
+            }
+        }
+    }
+
+    if (!sel_imp.has_arg && in.init_node.count != 1) {
+        return {
+            hook: no_hook,
+            used: empty_used,
+            helpers: empty_helpers,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message: "useSelector expects one imported selector argument"
+            }
+        }
+    }
+
+    const no_str: string? = null
+    const no_node: u64? = null
+
+    const extra_idx: u64? = match {
+        sel_imp.has_arg => in.nodes.extra_data[in.init_node.head + 1],
+        _ => no_node
+    }
+
+    const arg_source: string? = match {
+        extra_idx.isNotNull => encoding.sliceBytes(
+            in.source,
+            in.nodes.nodes[extra_idx].span.start,
+            in.nodes.nodes[extra_idx].span.end
+        ),
+        _ => no_str
+    }
+
     const added = ensureUsedSlice(empty_used, in.all_slices, sel_imp.slice_index)
 
     const reg = registerHelper({
@@ -110,6 +153,8 @@ export default function (in: Input): Output {
             value_name,
             helper_alias: reg.alias,
             annotation,
+            arg_source,
+            arg_node: extra_idx,
             stmt_idx: in.stmt_idx
         },
         used: added.used,

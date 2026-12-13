@@ -31,6 +31,7 @@ export default function (in: Input): Output {
         states: empty_spans,
         selectors: empty_spans,
         actions: empty_spans,
+        adapters: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
@@ -56,6 +57,7 @@ export default function (in: Input): Output {
                         states: cur.states,
                         selectors: cur.selectors,
                         actions: cur.actions,
+                        adapters: cur.adapters,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -89,6 +91,9 @@ export default function (in: Input): Output {
                                     inner.selectors.push(local_span).value
                             } else if (src_name == "createAction") {
                                 inner.actions = inner.actions.push(local_span).value
+                            } else if (src_name == "createAdapter") {
+                                inner.adapters =
+                                    inner.adapters.push(local_span).value
                             }
 
                             inner.idx += 1
@@ -98,6 +103,7 @@ export default function (in: Input): Output {
                     cur.states = checked.states
                     cur.selectors = checked.selectors
                     cur.actions = checked.actions
+                    cur.adapters = checked.adapters
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -168,21 +174,49 @@ export default function (in: Input): Output {
         }
     }
 
+    const act_diag = loop({
+        pos: 0,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
+        next: cur => {
+            const callee = parsed.actions[cur.pos].callee
+
+            if (!isCalleeBound(source, scan.actions, callee)) {
+                cur.diagnostic = {
+                    code: "contract",
+                    start: callee.start,
+                    end: callee.end,
+                    message: "createAction must be imported from \"std:state\""
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.diagnostic
+    })
+
+    if (act_diag.isNotNull) {
+        return {
+            diagnostic: act_diag
+        }
+    }
+
     return {
         diagnostic: loop({
             pos: 0,
             diagnostic: no_diag
         }, {
-            while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
+            while: cur => cur.pos < parsed.adapters.length && cur.diagnostic.isNull,
             next: cur => {
-                const callee = parsed.actions[cur.pos].callee
+                const callee = parsed.adapters[cur.pos].callee
 
-                if (!isCalleeBound(source, scan.actions, callee)) {
+                if (!isCalleeBound(source, scan.adapters, callee)) {
                     cur.diagnostic = {
                         code: "contract",
                         start: callee.start,
                         end: callee.end,
-                        message: "createAction must be imported from \"std:state\""
+                        message: "createAdapter must be imported from \"std:state\""
                     }
                 }
 

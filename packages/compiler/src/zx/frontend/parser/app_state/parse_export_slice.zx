@@ -1,8 +1,10 @@
-import { Keyword } from "@/zx/frontend/lexer/keyword_model"
-import { Kind } from "@/zx/frontend/lexer/token_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
 import classifyNamedExport from "./classify_named_export"
 import parseAction from "./parse_action"
+import parseAdapter from "./parse_adapter"
+import parseAdapterSelectors from "./parse_adapter_selectors"
+import parseDefaultExport from "./parse_default_export"
 import parseSelector from "./parse_selector"
 import parseSlice from "./parse_slice"
 
@@ -25,7 +27,10 @@ export default function (in: Input): Output {
     const tok = tokenAt(tokens, cur.index)
 
     if (in.is_default) {
-        return parseDefaultExport(cur, tokens, tok)
+        return parseDefaultExport({
+            cursor: cur,
+            tok
+        })
     }
 
     const name_tok = tokenAt(tokens, cur.index + 2)
@@ -39,6 +44,16 @@ export default function (in: Input): Output {
         })
     }
 
+    if (
+        tokenAt(tokens, cur.index + 4).kind == Kind.Identifier &&
+            tokenAt(tokens, cur.index + 5).symbol == Symbol.Dot
+    ) {
+        return parseAdapterSelectors({
+            cursor: cur,
+            destructured: false
+        })
+    }
+
     const classified = classifyNamedExport({
         source,
         types: cur.types,
@@ -47,7 +62,9 @@ export default function (in: Input): Output {
         name_span: name_tok.span,
         slices: cur.slices,
         selectors: cur.selectors,
-        actions: cur.actions
+        actions: cur.actions,
+        adapters: cur.adapters,
+        adapter_selectors: cur.adapter_selectors
     })
 
     if (classified.duplicate) {
@@ -103,6 +120,30 @@ export default function (in: Input): Output {
         }
     }
 
+    if (classified.kind == 3) {
+        const parsed = parseAdapter({
+            prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            export_name: name_tok.span,
+            exported: true,
+            index: cur.index + 4
+        })
+
+        const adapters = match {
+            parsed.adapter.isNotNull => copy(cur.adapters).push(parsed.adapter).value,
+            _ => cur.adapters
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            adapters,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
     if (cur.has_default) {
         return fail(cur, {
             code: "contract",
@@ -134,66 +175,6 @@ export default function (in: Input): Output {
         slices,
         reducers: parsed.reducers,
         has_named_slice: cur.has_named_slice || parsed.slice.isNotNull,
-        index: parsed.index,
-        diagnostic: parsed.diagnostic
-    }
-}
-
-function parseDefaultExport(cur: Cursor, tokens: Token[], tok: Token): Output {
-    const next = tokenAt(tokens, cur.index + 2)
-
-    if (next.word == Keyword.Function) {
-        return fail(cur, {
-            code: "contract",
-            start: tok.span.start,
-            end: next.span.end,
-            message:
-                "*.state.zx files define state with createState, not a default function"
-        })
-    }
-
-    if (cur.has_default) {
-        return fail(cur, {
-            code: "contract",
-            start: tok.span.start,
-            end: next.span.end,
-            message: "duplicate default export in *.state.zx"
-        })
-    }
-
-    if (cur.has_named_slice) {
-        return fail(cur, {
-            code: "contract",
-            start: tok.span.start,
-            end: next.span.end,
-            message:
-                "cannot mix export default createState with named createState exports"
-        })
-    }
-
-    const no_name: Span? = null
-
-    const parsed = parseSlice({
-        prepared: cur.prepared,
-        types: cur.types,
-        reducers: cur.reducers,
-        opening: tok.span.start,
-        is_default: true,
-        export_name: no_name,
-        index: cur.index + 2
-    })
-
-    const slices = match {
-        parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
-        _ => cur.slices
-    }
-
-    return {
-        ...cur,
-        types: parsed.types,
-        slices,
-        reducers: parsed.reducers,
-        has_default: cur.has_default || parsed.slice.isNotNull,
         index: parsed.index,
         diagnostic: parsed.diagnostic
     }

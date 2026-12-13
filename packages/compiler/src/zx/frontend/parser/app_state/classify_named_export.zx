@@ -6,7 +6,13 @@ import parseType from "./parse_type"
 
 import type { Span, Token } from "@/zx/frontend/lexer/token_model"
 import type { TypeTree } from "@/zx/frontend/parser/types/model"
-import type { ActionDecl, Selector, Slice } from "./model"
+import type {
+    ActionDecl,
+    AdapterDecl,
+    AdapterSelectorDecl,
+    Selector,
+    Slice
+} from "./model"
 
 export type Input = {
     source: u8[],
@@ -16,7 +22,9 @@ export type Input = {
     name_span: Span,
     slices: Slice[],
     selectors: Selector[],
-    actions: ActionDecl[]
+    actions: ActionDecl[],
+    adapters: AdapterDecl[],
+    adapter_selectors: AdapterSelectorDecl[]
 }
 
 export type Output = {
@@ -25,13 +33,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const duplicate = hasDuplicate({
-        source: in.source,
-        slices: in.slices,
-        selectors: in.selectors,
-        actions: in.actions,
-        span: in.name_span
-    })
+    const duplicate = hasDuplicate(in) || hasAdapterDuplicate(in)
 
     if (duplicate) {
         return {
@@ -60,7 +62,14 @@ export default function (in: Input): Output {
 
     const arg0 = tokenAt(in.tokens, paren_idx + 1)
 
+    const is_select_id_opts =
+        isSelectIdKey(in.source, tokenAt(in.tokens, paren_idx + 2))
+
+    const is_adapter = arg0.symbol == Symbol.CloseParen ||
+        (arg0.symbol == Symbol.OpenBrace && is_select_id_opts)
+
     const kind: u8 = match {
+        is_adapter => 3,
         arg0.symbol == Symbol.OpenBrace => 0,
         arg0.kind == Kind.String => 1,
         maybe_angle.symbol == Symbol.Less => 1,
@@ -87,14 +96,15 @@ function tokenAt(tokens: Token[], index: u64): Token {
     return tokens[index < tokens.length ? index : tokens.length - 1]
 }
 
-function hasDuplicate(req: {
-    source: u8[],
-    slices: Slice[],
-    selectors: Selector[],
-    actions: ActionDecl[],
-    span: Span
-}): bool {
-    const { source, slices, selectors, actions, span } = req
+function isSelectIdKey(source: u8[], tok: Token): bool {
+    return tok.kind == Kind.Identifier &&
+        bytes.equals(source.slice(tok.span.start, tok.span.end), b"selectId")
+}
+
+function hasDuplicate(req: Input): bool {
+    const { source, slices, selectors, actions } = req
+
+    const span = req.name_span
 
     const target = source.slice(span.start, span.end)
 
@@ -118,6 +128,29 @@ function hasDuplicate(req: {
     }
 
     return actions.some(item =>
+        bytes.equals(
+            source.slice(item.export_name.start, item.export_name.end),
+            target
+        )
+    )
+}
+
+function hasAdapterDuplicate(req: Input): bool {
+    const { source, adapters, adapter_selectors } = req
+
+    const span = req.name_span
+    const target = source.slice(span.start, span.end)
+
+    const hit_adapter = adapters.some(item =>
+        item.exported &&
+        bytes.equals(source.slice(item.name.start, item.name.end), target)
+    )
+
+    if (hit_adapter) {
+        return true
+    }
+
+    return adapter_selectors.some(item =>
         bytes.equals(
             source.slice(item.export_name.start, item.export_name.end),
             target

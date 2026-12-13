@@ -1,6 +1,9 @@
+import { ExpressionsBuiltinName } from "@/printer/model/expressions"
+
 import assignment from "../../ast/context/assignment"
 import block from "../../ast/context/block"
 import boolean from "../../ast/context/boolean"
+import builtin from "../../ast/context/builtin"
 import call from "../../ast/context/call"
 import emptyObject from "../../ast/context/empty_object"
 import field from "../../ast/context/field"
@@ -50,8 +53,17 @@ export default function (in: Input): Output {
     if (in.entries.isEmpty) {
         const empty = emptyObject(start)
 
+        const typed = builtin({
+            state: empty.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [
+                in.map_type_expr,
+                empty.id
+            ]
+        })
+
         return {
-            ...empty.state.pick(
+            ...typed.state.pick(
                 "expressions",
                 "forms",
                 "statements",
@@ -59,7 +71,7 @@ export default function (in: Input): Output {
                 "serial",
                 "valid"
             ),
-            root: empty.id
+            root: typed.id
         }
     }
 

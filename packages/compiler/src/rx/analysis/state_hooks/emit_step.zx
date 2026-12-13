@@ -69,11 +69,16 @@ export default function (in: Input): Output {
         const sel = analyzed.selector_hooks.find(s => s.stmt_idx == stmt_idx)
 
         if (sel.isNotNull) {
+            const line = match {
+                sel.arg_source.isNotNull =>
+                    `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}, ${sel.arg_source}])\n`,
+                _ =>
+                    `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}])\n`
+            }
+
             return {
                 ...st,
-                chunks: copy(st.chunks).push(
-                    `    const ${sel.value_name}${sel.annotation} = ${sel.helper_alias}([__snap_${sel.used_idx}])\n`
-                ).value,
+                chunks: copy(st.chunks).push(line).value,
                 stack: copy(st.stack).push(next_task).value
             }
         }

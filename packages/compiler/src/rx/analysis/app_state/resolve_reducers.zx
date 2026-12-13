@@ -3,15 +3,17 @@ import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
+import synthesizeReducer from "./synthesize_reducer"
 import unquote from "./unquote"
 
 import type { State } from "@/zx/analysis/semantic/resolving/model"
 import type { Reducer } from "@/zx/frontend/parser/app_state/model"
-import type { PreparedReducer } from "./model"
+import type { PreparedReducer, ResolvedAdapter } from "./model"
 
 export type Input = {
     source: u8[],
     raw_reducers: Reducer[],
+    adapters: ResolvedAdapter[],
     state: State
 }
 
@@ -21,7 +23,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { source, raw_reducers } = in
+    const { source, raw_reducers, adapters } = in
 
     const empty_reducers: PreparedReducer[] = []
 
@@ -37,48 +39,91 @@ export default function (in: Input): Output {
             const no_id: u32? = null
             const no_str: string? = null
 
-            const resolved_state = match {
-                r.payload_type.isNotNull => resolveNode(cur.state, r.payload_type),
-                _ => cur.state
+            const red_name = match {
+                r.is_extra => unquote({ source, span: r.name }),
+                _ => text({ source, span: r.name }).text
             }
 
-            cur.state = resolved_state
+            if (r.adapter_name.isNotNull && r.adapter_method.isNotNull) {
+                const adap_name = text({ source, span: r.adapter_name }).text
+                const adapter = adapters.find(item => item.name == adap_name)
 
-            if (resolved_state.diagnostic.message.isEmpty) {
-                const payload_type: u32? =
-                    r.payload_type.isNotNull ? resolved_state.result : no_id
+                if (adapter.isNull) {
+                    cur.state = {
+                        ...cur.state,
+                        diagnostic: {
+                            code: "contract",
+                            start: r.adapter_name.start,
+                            end: r.adapter_name.end,
+                            message: "unknown createAdapter referenced in reducer"
+                        }
+                    }
+                } else {
+                    const method_name = text({ source, span: r.adapter_method }).text
 
-                const payload_param: string? = match {
-                    r.payload_param.isNotNull => text({
-                        source,
-                        span: r.payload_param
-                    }).text,
-                    _ => no_str
+                    const syn = synthesizeReducer({
+                        adapter,
+                        method: method_name
+                    })
+
+                    if (!syn.ok) {
+                        cur.state = {
+                            ...cur.state,
+                            diagnostic: {
+                                code: "contract",
+                                start: r.adapter_method.start,
+                                end: r.adapter_method.end,
+                                message: "unknown createAdapter reducer method"
+                            }
+                        }
+                    } else {
+                        cur.reducers = cur.reducers.push({
+                            name: red_name,
+                            is_extra: r.is_extra,
+                            state_param: "state",
+                            payload_param: syn.payload_param,
+                            payload_type: syn.payload_type,
+                            body_span: r.body_span,
+                            synthetic_body: syn.body,
+                            adapter_key_type: adapter.key_type,
+                            adapter_entity_type: adapter.entity_type,
+                            span: r.span
+                        }).value
+                    }
+                }
+            } else {
+                const resolved_state = match {
+                    r.payload_type.isNotNull => resolveNode(cur.state, r.payload_type),
+                    _ => cur.state
                 }
 
-                const red_name = match {
-                    r.is_extra => unquote({
-                        source,
-                        span: r.name
-                    }),
-                    _ => text({
-                        source,
-                        span: r.name
-                    }).text
-                }
+                cur.state = resolved_state
 
-                cur.reducers = cur.reducers.push({
-                    name: red_name,
-                    is_extra: r.is_extra,
-                    state_param: text({
-                        source,
-                        span: r.state_param
-                    }).text,
-                    payload_param,
-                    payload_type,
-                    body_span: r.body_span,
-                    span: r.span
-                }).value
+                if (resolved_state.diagnostic.message.isEmpty) {
+                    const payload_type: u32? =
+                        r.payload_type.isNotNull ? resolved_state.result : no_id
+
+                    const payload_param: string? = match {
+                        r.payload_param.isNotNull => text({
+                            source,
+                            span: r.payload_param
+                        }).text,
+                        _ => no_str
+                    }
+
+                    cur.reducers = cur.reducers.push({
+                        name: red_name,
+                        is_extra: r.is_extra,
+                        state_param: text({ source, span: r.state_param }).text,
+                        payload_param,
+                        payload_type,
+                        body_span: r.body_span,
+                        synthetic_body: no_str,
+                        adapter_key_type: no_id,
+                        adapter_entity_type: no_id,
+                        span: r.span
+                    }).value
+                }
             }
 
             cur.pos += 1
@@ -93,15 +138,8 @@ export default function (in: Input): Output {
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
     return run({

@@ -1,0 +1,107 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+
+export type Input = {
+    tokens: Token[],
+    start: u64
+}
+
+export type Output = {
+    adapter: Span,
+    method: Span,
+    slice_ref?: Span,
+    end: u64,
+    next_index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { tokens, start } = in
+
+    const adap = tokenAt(tokens, start)
+    const dot = tokenAt(tokens, start + 1)
+    const method = tokenAt(tokens, start + 2)
+    const open_p = tokenAt(tokens, start + 3)
+    const no_slice: Span? = null
+
+    if (adap.kind != Kind.Identifier || dot.symbol != Symbol.Dot) {
+        return badCall(adap.span, adap.span, "expected <adapter>.<method>(...)")
+    }
+
+    if (method.kind != Kind.Identifier) {
+        return badCall(method.span, adap.span, "expected <adapter>.<method>(...)")
+    }
+
+    if (open_p.symbol != Symbol.OpenParen) {
+        return badCall(open_p.span, adap.span, "expected (")
+    }
+
+    const arg0 = tokenAt(tokens, start + 4)
+    const has_arg = arg0.symbol != Symbol.CloseParen
+
+    if (has_arg && arg0.kind != Kind.Identifier) {
+        return badCall(
+            arg0.span,
+            adap.span,
+            "selector slice argument must be a slice identifier"
+        )
+    }
+
+    const close_idx = has_arg ? start + 5 : start + 4
+    const close_p = tokenAt(tokens, close_idx)
+
+    if (close_p.symbol != Symbol.CloseParen) {
+        return badCall(close_p.span, adap.span, "expected )")
+    }
+
+    const end_index = close_idx + 1
+    const next_tok = tokenAt(tokens, end_index)
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return badCall(next_tok.span, adap.span, "semicolons are not allowed in ZX")
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return badCall(
+            next_tok.span,
+            adap.span,
+            "expected a newline or end of source"
+        )
+    }
+
+    return {
+        adapter: adap.span,
+        method: method.span,
+        slice_ref: has_arg ? arg0.span : no_slice,
+        end: close_p.span.end,
+        next_index: end_index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function badCall(span: Span, adapter: Span, msg: string): Output {
+    return {
+        adapter,
+        method: adapter,
+        slice_ref: null,
+        end: span.end,
+        next_index: 0,
+        diagnostic: {
+            code: "syntax",
+            start: span.start,
+            end: span.end,
+            message: msg
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}

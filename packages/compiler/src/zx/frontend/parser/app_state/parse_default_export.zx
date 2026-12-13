@@ -1,0 +1,88 @@
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+
+import parseSlice from "./parse_slice"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { Cursor } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    tok: Token
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const cur = in.cursor
+    const tok = in.tok
+    const tokens = cur.prepared.lexical.lexed.tokens
+    const next = tokenAt(tokens, cur.index + 2)
+
+    if (next.word == Keyword.Function) {
+        return fail(cur, {
+            code: "contract",
+            start: tok.span.start,
+            end: next.span.end,
+            message:
+                "*.state.zx files define state with createState, not a default function"
+        })
+    }
+
+    if (cur.has_default) {
+        return fail(cur, {
+            code: "contract",
+            start: tok.span.start,
+            end: next.span.end,
+            message: "duplicate default export in *.state.zx"
+        })
+    }
+
+    if (cur.has_named_slice) {
+        return fail(cur, {
+            code: "contract",
+            start: tok.span.start,
+            end: next.span.end,
+            message:
+                "cannot mix export default createState with named createState exports"
+        })
+    }
+
+    const no_name: Span? = null
+
+    const parsed = parseSlice({
+        prepared: cur.prepared,
+        types: cur.types,
+        reducers: cur.reducers,
+        opening: tok.span.start,
+        is_default: true,
+        export_name: no_name,
+        index: cur.index + 2
+    })
+
+    const slices = match {
+        parsed.slice.isNotNull => copy(cur.slices).push(parsed.slice).value,
+        _ => cur.slices
+    }
+
+    return {
+        ...cur,
+        types: parsed.types,
+        slices,
+        reducers: parsed.reducers,
+        has_default: cur.has_default || parsed.slice.isNotNull,
+        index: parsed.index,
+        diagnostic: parsed.diagnostic
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(cur: Cursor, diag: Diagnostic): Output {
+    return {
+        ...cur,
+        diagnostic: diag
+    }
+}

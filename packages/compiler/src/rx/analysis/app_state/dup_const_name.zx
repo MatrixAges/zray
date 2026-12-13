@@ -1,0 +1,52 @@
+import bytes from "std:bytes"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Constant } from "@/zx/frontend/parser/app_state/model"
+
+export type Input = {
+    source: u8[],
+    constants: Constant[]
+}
+
+export type Output = Span?
+
+export default function (in: Input): Output {
+    const { source, constants } = in
+
+    const none: Span? = null
+
+    return loop({
+        outer: 0,
+        found: none
+    }, {
+        while: cur => cur.outer < constants.length && cur.found.isNull,
+        next: cur => {
+            const a = constants[cur.outer].name
+            const a_bytes = source.slice(a.start, a.end)
+
+            cur.found = loop({
+                inner: cur.outer + 1,
+                hit: none
+            }, {
+                while: j => j.inner < constants.length && j.hit.isNull,
+                next: j => {
+                    const b = constants[j.inner].name
+
+                    if (
+                        bytes.equals(
+                            source.slice(b.start, b.end),
+                            a_bytes
+                        )
+                    ) {
+                        j.hit = b
+                    }
+
+                    j.inner += 1
+                },
+                return: j => j.hit
+            })
+            cur.outer += 1
+        },
+        return: cur => cur.found
+    })
+}

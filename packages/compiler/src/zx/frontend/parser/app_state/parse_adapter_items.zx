@@ -1,0 +1,165 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { Cursor } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    start: u64
+}
+
+export type Output = {
+    exports: Span[],
+    methods: Span[],
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const cur = in.cursor
+    const tokens = cur.prepared.lexical.lexed.tokens
+    const source = cur.prepared.source
+    const empty_spans: Span[] = []
+
+    return loop({
+        pos: in.start,
+        exports: empty_spans,
+        methods: empty_spans,
+        done: false,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }, {
+        while: s => !s.done && s.diagnostic.message.isEmpty,
+        next: s => {
+            const tok = tokenAt(tokens, s.pos)
+
+            if (tok.symbol == Symbol.CloseBrace) {
+                s.pos += 1
+                s.done = true
+            } else if (tok.kind != Kind.Identifier) {
+                s.diagnostic =
+                    makeDiag("syntax", tok.span, "expected selector name")
+            } else {
+                const colon = tokenAt(tokens, s.pos + 1)
+                const has_alias = colon.symbol == Symbol.Colon
+                const alias_tok = tokenAt(tokens, s.pos + 2)
+
+                if (has_alias && alias_tok.kind != Kind.Identifier) {
+                    s.diagnostic = makeDiag(
+                        "syntax",
+                        alias_tok.span,
+                        "expected alias identifier"
+                    )
+                } else {
+                    const exp_span = has_alias ? alias_tok.span : tok.span
+                    const after_pos = has_alias ? s.pos + 3 : s.pos + 1
+                    const dup_local = hasSpan(source, s.exports, exp_span)
+
+                    if (dup_local || hasExportDup(cur, source, exp_span)) {
+                        s.diagnostic = makeDiag(
+                            "name",
+                            exp_span,
+                            "duplicate state module export name"
+                        )
+                    } else {
+                        s.exports = s.exports.push(exp_span).value
+                        s.methods = s.methods.push(tok.span).value
+                        const sep = tokenAt(tokens, after_pos)
+
+                        if (sep.symbol == Symbol.Comma) {
+                            s.pos = after_pos + 1
+                        } else if (sep.symbol == Symbol.CloseBrace) {
+                            s.pos = after_pos
+                        } else {
+                            s.diagnostic =
+                                makeDiag(
+                                    "syntax",
+                                    sep.span,
+                                    "expected , or }"
+                                )
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({
+            exports: s.exports,
+            methods: s.methods,
+            index: s.pos,
+            diagnostic: s.diagnostic
+        })
+    })
+}
+
+function hasExportDup(cur: Cursor, source: u8[], span: Span): bool {
+    const target = source.slice(span.start, span.end)
+
+    const in_slice = cur.slices.some(item => {
+        const exp = item.export_name
+
+        return exp.isNotNull &&
+            bytes.equals(source.slice(exp.start, exp.end), target)
+    })
+
+    if (in_slice) {
+        return true
+    }
+
+    const in_sel = cur.selectors.some(item =>
+        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
+    )
+
+    if (in_sel) {
+        return true
+    }
+
+    const in_act = cur.actions.some(item =>
+        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
+    )
+
+    if (in_act) {
+        return true
+    }
+
+    const in_adap = cur.adapters.some(item =>
+        item.exported &&
+        bytes.equals(source.slice(item.name.start, item.name.end), target)
+    )
+
+    if (in_adap) {
+        return true
+    }
+
+    return cur.adapter_selectors.some(item =>
+        bytes.equals(
+            source.slice(item.export_name.start, item.export_name.end),
+            target
+        )
+    )
+}
+
+function hasSpan(source: u8[], list: Span[], span: Span): bool {
+    const target = source.slice(span.start, span.end)
+
+    return list.some(s => bytes.equals(source.slice(s.start, s.end), target))
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function makeDiag(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

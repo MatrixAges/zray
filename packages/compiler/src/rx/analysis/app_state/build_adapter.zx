@@ -1,0 +1,160 @@
+import { Kind } from "core/type_table/model"
+
+import construct from "@/zx/analysis/semantic/resolving/construct"
+import fields from "@/zx/analysis/semantic/resolving/operations/fields"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+import hashableKey from "@/zx/analysis/semantic/types/validation/hashable_key"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { AdapterDecl } from "@/zx/frontend/parser/app_state/model"
+import type { ResolvedAdapter } from "./model"
+
+export type Input = {
+    source: u8[],
+    decl: AdapterDecl,
+    name: string,
+    state: State
+}
+
+export type Output = {
+    state: State,
+    adapter?: ResolvedAdapter,
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, decl, name, state } = in
+
+    const entity_type = state.result
+
+    const obj_fields = fields({
+        tables: { base: state.context.base, delta: state.delta },
+        id: entity_type
+    })
+
+    if (obj_fields.isNull) {
+        return err(state, {
+            code: "contract",
+            start: decl.span.start,
+            end: decl.span.end,
+            message: "createAdapter entity type must be an object type"
+        })
+    }
+
+    const id_field = match {
+        decl.id_field.isNull => "id",
+        _ => text({ source, span: decl.id_field }).text
+    }
+
+    const f_idx = obj_fields.names.findIndex(n => n == id_field)
+
+    if (f_idx.isNull) {
+        const span = decl.id_field ?? decl.span
+
+        return err(state, {
+            code: "contract",
+            start: span.start,
+            end: span.end,
+            message: "createAdapter entity type has no matching id field"
+        })
+    }
+
+    const key_type = obj_fields.types[f_idx]
+
+    const valid_key = hashableKey({
+        tables: { base: state.context.base, delta: state.delta },
+        id: key_type,
+        shells: state.shells.ids
+    })
+
+    if (!valid_key) {
+        return err(state, {
+            code: "type_mismatch",
+            start: decl.span.start,
+            end: decl.span.end,
+            message: "createAdapter id field type must be a valid Map key type"
+        })
+    }
+
+    const st_ids = internType(state, {
+        kind: Kind.List,
+        first: key_type,
+        second: 0,
+        names: [],
+        types: []
+    })
+
+    const ids_type = st_ids.result
+
+    const st_list = internType(st_ids, {
+        kind: Kind.List,
+        first: entity_type,
+        second: 0,
+        names: [],
+        types: []
+    })
+
+    const entities_list_type = st_list.result
+
+    const st_map = internType(st_list, {
+        kind: Kind.Map,
+        first: key_type,
+        second: entity_type,
+        names: [],
+        types: []
+    })
+
+    const entities_map_type = st_map.result
+
+    const st_obj = internType(st_map, {
+        kind: Kind.Object,
+        first: 0,
+        second: 0,
+        names: ["entities", "ids"],
+        types: [entities_map_type, ids_type]
+    })
+
+    return {
+        state: st_obj,
+        adapter: {
+            name,
+            id_field,
+            entity_type,
+            key_type,
+            ids_type,
+            entities_list_type,
+            entities_map_type,
+            state_type: st_obj.result
+        },
+        diagnostic: null
+    }
+}
+
+function internType(
+    state: State,
+    spec: {
+        kind: Kind,
+        first: u32,
+        second: u32,
+        names: string[],
+        types: u32[]
+    }
+): State {
+    return construct({
+        state,
+        candidate: {
+            kind: spec.kind,
+            first: spec.first,
+            second: spec.second,
+            label: "",
+            children: [],
+            fields: { names: spec.names, types: spec.types },
+            names: []
+        }
+    })
+}
+
+function err(state: State, diag: Diagnostic): Output {
+    return { state, adapter: null, diagnostic: diag }
+}

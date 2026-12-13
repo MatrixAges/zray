@@ -1,0 +1,118 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import synthesizeSelector from "./synthesize_selector"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AdapterSelectorDecl } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedSelector, PreparedSlice, ResolvedAdapter } from "./model"
+
+export type Input = {
+    source: u8[],
+    raw_selectors: PreparedSelector[],
+    adapter_selectors: AdapterSelectorDecl[],
+    adapters: ResolvedAdapter[],
+    slices: PreparedSlice[]
+}
+
+export type Output = {
+    selectors: PreparedSelector[],
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, raw_selectors, adapter_selectors, adapters, slices } = in
+
+    const no_diag: Diagnostic? = null
+
+    return loop({
+        pos: 0,
+        selectors: copy(raw_selectors),
+        diagnostic: no_diag
+    }, {
+        while: cur =>
+            cur.pos < adapter_selectors.length && cur.diagnostic.isNull,
+        next: cur => {
+            const decl = adapter_selectors[cur.pos]
+            const adap_name = text({ source, span: decl.adapter_name }).text
+            const adapter = adapters.find(item => item.name == adap_name)
+
+            if (adapter.isNull) {
+                cur.diagnostic = {
+                    code: "contract",
+                    start: decl.adapter_name.start,
+                    end: decl.adapter_name.end,
+                    message: "unknown createAdapter referenced by selector"
+                }
+            } else {
+                const slice_idx = resolveSlice(source, slices, decl.slice_ref)
+
+                if (slice_idx >= slices.length) {
+                    const msg = match {
+                        decl.slice_ref.isNull =>
+                            "adapter selector without a slice argument requires a single createState export",
+                        _ => "unknown state slice referenced by adapter selector"
+                    }
+
+                    cur.diagnostic = {
+                        code: "contract",
+                        start: decl.span.start,
+                        end: decl.span.end,
+                        message: msg
+                    }
+                } else {
+                    const method_name = text({ source, span: decl.method_name }).text
+
+                    const syn = synthesizeSelector({
+                        adapter,
+                        method: method_name
+                    })
+
+                    if (!syn.ok) {
+                        cur.diagnostic = {
+                            code: "contract",
+                            start: decl.method_name.start,
+                            end: decl.method_name.end,
+                            message: "unknown createAdapter selector method"
+                        }
+                    } else {
+                        cur.selectors = cur.selectors.push({
+                            name: text({ source, span: decl.export_name }).text,
+                            slice_index: slice_idx,
+                            param: syn.param,
+                            body_span: decl.span,
+                            synthetic_body: syn.body,
+                            arg_param: syn.arg_param,
+                            arg_type: syn.arg_type,
+                            adapter_key_type: adapter.key_type,
+                            adapter_entity_type: adapter.entity_type,
+                            span: decl.span
+                        }).value
+                    }
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            selectors: cur.selectors,
+            diagnostic: cur.diagnostic
+        })
+    })
+}
+
+function resolveSlice(
+    source: u8[],
+    slices: PreparedSlice[],
+    slice_ref: Span?
+): u64 {
+    if (slice_ref.isNull) {
+        return slices.isSingle ? 0 : slices.length
+    }
+
+    const ref_name = text({ source, span: slice_ref }).text
+
+    return slices.findIndex(
+        sl => (sl.export_name ?? sl.name) == ref_name || sl.name == ref_name
+    ) ?? slices.length
+}

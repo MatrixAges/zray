@@ -3,6 +3,7 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
 const Store = @import("store.zig");
+const extra_type = @import("app_state/extra_type.zig");
 const target = @import("call/target.zig");
 
 pub const Options = struct {
@@ -39,6 +40,8 @@ pub const SliceSelector = struct {
     name: []const u8,
     slice_index: usize,
     param: []const u8,
+    arg_param: ?[]const u8 = null,
+    arg_type: ?zx.ir.TypeId = null,
     body_source: []const u8,
     program: zx.ir.Program,
     location: rx.ast.Location,
@@ -172,7 +175,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
     for (prepared.slices, objects, slices) |item, *obj_slot, *slice_slot| {
         const span = if (item.const_index) |ci| prepared.constants[@intCast(ci)].value_span else item.initial_span;
-        const init_src = options.source[@intCast(span.start)..@intCast(span.end)];
+        const init_src = item.synthetic_initial orelse options.source[@intCast(span.start)..@intCast(span.end)];
         var parsed_expr = try frontend.parseExpression(backing, init_src, path);
 
         defer parsed_expr.deinit();
@@ -183,7 +186,10 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             return fail(allocator, path, locate(options.source, span.start + issue.span.start), @tagName(issue.code), issue.message);
         }
 
-        const expected: ?zx.ir.TypeId = if (item.state_type) |tid| @fromBackingInt(tid) else null;
+        const expected: ?zx.ir.TypeId = if (item.state_type) |tid| @fromBackingInt(tid) else if (item.extra_initial_span) |ex| switch (try extra_type.infer(allocator, temp, backing, .{ .path = path, .raw = options.source[@intCast(ex.start)..@intCast(ex.end)], .types = &types, .natives = natives, .aliases = all_aliases, .constants = options.constants, .ids_tid = item.adapter_ids_type.?, .ent_tid = item.adapter_entities_type.? })) {
+            .ok => |tid| tid,
+            .fail => |issue| return fail(allocator, path, locate(options.source, ex.start), issue.code, issue.message),
+        } else null;
 
         var compiled = try frontend.expressions.compile(allocator, parsed_expr.value.parsed, .{
             .types = types.view(),
@@ -231,7 +237,8 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
         for (reducers, 0..) |*red_slot, idx| {
             const r = prepared.reducers[@intCast(item.first_reducer + idx)];
-            const body_src = options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)];
+            const body_src = r.synthetic_body orelse options.source[@intCast(r.body_span.start)..@intCast(r.body_span.end)];
+            const red_aliases = try withAdapterAliases(temp, all_aliases, r.adapter_key_type, r.adapter_entity_type);
             const state_param = try allocator.dupe(u8, r.state_param);
             const payload_param = if (r.payload_param) |p| try allocator.dupe(u8, p) else null;
             const payload_type: ?zx.ir.TypeId = if (r.payload_type) |pt| @fromBackingInt(pt) else null;
@@ -258,7 +265,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
                 .type_storage = &types,
                 .type_allocator = allocator,
                 .native_modules = natives,
-                .aliases = all_aliases,
+                .aliases = red_aliases,
                 .constants = options.constants,
                 .bindings = bindings,
                 .draft_state = true,
@@ -304,7 +311,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
     const selectors = try allocator.alloc(SliceSelector, prepared.selectors.len);
 
     for (prepared.selectors, selectors) |sel, *sel_slot| {
-        const body_src = options.source[@intCast(sel.body_span.start)..@intCast(sel.body_span.end)];
+        const body_src = sel.synthetic_body orelse options.source[@intCast(sel.body_span.start)..@intCast(sel.body_span.end)];
         const trimmed = std.mem.trim(u8, body_src, " \t\r\n");
         const is_block = trimmed.len > 0 and trimmed[0] == '{';
 
@@ -321,10 +328,18 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
 
         const slice_idx: usize = @intCast(sel.slice_index);
         const param_name = try allocator.dupe(u8, sel.param);
+        const arg_param = if (sel.arg_param) |ap| try allocator.dupe(u8, ap) else null;
+        const arg_type: ?zx.ir.TypeId = if (sel.arg_type) |at| @fromBackingInt(at) else null;
+        var sel_binding_buf: [2]frontend.expressions.Binding = undefined;
+        sel_binding_buf[0] = .{ .name = param_name, .type_id = slices[slice_idx].state_type };
 
-        var sel_binding = [_]frontend.expressions.Binding{
-            .{ .name = param_name, .type_id = slices[slice_idx].state_type },
-        };
+        const sel_binding = if (arg_param != null and arg_type != null) blk: {
+            sel_binding_buf[1] = .{ .name = arg_param.?, .type_id = arg_type.? };
+
+            break :blk sel_binding_buf[0..2];
+        } else sel_binding_buf[0..1];
+
+        const sel_aliases = try withAdapterAliases(temp, all_aliases, sel.adapter_key_type, sel.adapter_entity_type);
 
         var compiled_sel = try frontend.expressions.compileInput(allocator, &parsed_sel, .{
             .types = types.view(),
@@ -332,9 +347,9 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .type_storage = &types,
             .type_allocator = allocator,
             .native_modules = natives,
-            .aliases = all_aliases,
+            .aliases = sel_aliases,
             .constants = options.constants,
-            .bindings = &sel_binding,
+            .bindings = sel_binding,
             .draft_state = false,
             .scratch_backing = backing,
         }, false);
@@ -362,6 +377,8 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .name = try allocator.dupe(u8, sel.name),
             .slice_index = slice_idx,
             .param = param_name,
+            .arg_param = arg_param,
+            .arg_type = arg_type,
             .body_source = try allocator.dupe(u8, body_src),
             .program = sel_program,
             .location = locate(options.source, sel.span.start),
@@ -403,4 +420,16 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         .selectors = selectors,
         .actions = actions,
     } };
+}
+
+fn withAdapterAliases(alloc: std.mem.Allocator, base: []const zx.ir.Export, key_t: ?u32, ent_t: ?u32) ![]const zx.ir.Export {
+    const k = key_t orelse return base;
+    const out = try alloc.alloc(zx.ir.Export, base.len + 2);
+
+    @memcpy(out[0..base.len], base);
+
+    out[base.len] = .{ .name = "__zx_adapter_key", .type_id = @fromBackingInt(k) };
+    out[base.len + 1] = .{ .name = "__zx_adapter_entity", .type_id = @fromBackingInt(ent_t.?) };
+
+    return out;
 }

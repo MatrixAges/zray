@@ -4,6 +4,8 @@ import declInitial from "@/zx/frontend/parser/declarations/initial"
 import { Phase as DeclPhase } from "@/zx/frontend/parser/declarations/model"
 import declStep from "@/zx/frontend/parser/declarations/step"
 
+import parseAdapter from "./parse_adapter"
+import parseAdapterSelectors from "./parse_adapter_selectors"
 import parseConstant from "./parse_constant"
 import parseExportSlice from "./parse_export_slice"
 
@@ -78,6 +80,47 @@ export default function (in: Input): Output {
     }
 
     if (tok.word == Keyword.Const) {
+        const after_name = tokenAt(tokens, in.index + 2)
+
+        if (after_name.symbol == Symbol.Assign) {
+            const name_tok = tokenAt(tokens, in.index + 1)
+
+            if (name_tok.kind != Kind.Identifier) {
+                return {
+                    ...in,
+                    diagnostic: {
+                        code: "syntax",
+                        start: name_tok.span.start,
+                        end: name_tok.span.end,
+                        message: "expected an identifier"
+                    }
+                }
+            }
+
+            const parsed_ad = parseAdapter({
+                prepared,
+                types: in.types,
+                opening: tok.span.start,
+                export_name: name_tok.span,
+                exported: false,
+                index: in.index + 3
+            })
+
+            const adapters = match {
+                parsed_ad.adapter.isNotNull =>
+                    copy(in.adapters).push(parsed_ad.adapter).value,
+                _ => in.adapters
+            }
+
+            return {
+                ...in,
+                types: parsed_ad.types,
+                adapters,
+                index: parsed_ad.index,
+                diagnostic: parsed_ad.diagnostic
+            }
+        }
+
         const parsed = parseConstant({
             prepared,
             types: in.types,
@@ -100,6 +143,13 @@ export default function (in: Input): Output {
     }
 
     if (is_export && next_word == Keyword.Const) {
+        if (tokenAt(tokens, in.index + 2).symbol == Symbol.OpenBrace) {
+            return parseAdapterSelectors({
+                cursor: in,
+                destructured: true
+            })
+        }
+
         const after_name = tokenAt(tokens, in.index + 3)
 
         if (after_name.symbol != Symbol.Assign) {

@@ -942,3 +942,188 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S1e runtime E2E: createAdapter manages normalized Map entities across Calls, Transaction, and parameterized selectById', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-state-s1e-'))
+
+    try {
+        const project = join(directory, 'app')
+        const addon_path = join(directory, 'state_s1e.node')
+
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'users.state.zx': `import { createAdapter, createState } from "std:state"
+
+export type User = {
+    id: string,
+    name: string,
+    score: u64
+}
+
+const usersAdapter = createAdapter<User>()
+
+export const users = createState({
+    name: "users",
+    initialState: usersAdapter.getInitialState({ label: "roster" }),
+    reducers: {
+        add_one: usersAdapter.addOne,
+        upsert_one: usersAdapter.upsertOne,
+        remove_one: usersAdapter.removeOne
+    }
+})
+
+export const {
+    selectIds: select_ids,
+    selectTotal: select_total,
+    selectById: select_user_by_id
+} = usersAdapter.getSelectors(users)
+`,
+            'add_user.zx': `import { useDispatch } from "std:state"
+
+import { users } from "./users.state"
+
+import type { User } from "./users.state"
+
+export type Input = User
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const { add_one } = useDispatch(users)
+
+    add_one(in)
+}
+`,
+            'upsert_user.zx': `import { useDispatch, useSelector } from "std:state"
+
+import { select_user_by_id, users } from "./users.state"
+
+import type { User } from "./users.state"
+
+export type Input = {
+    fail_after: bool,
+    user: User
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { upsert_one } = useDispatch(users)
+
+    const prev = useSelector(select_user_by_id, in.user.id)
+    const guard: u64[] = [0]
+
+    upsert_one(in.user)
+
+    if (in.fail_after) {
+        return guard[1]
+    }
+
+    return prev.isNotNull ? prev.score : 0
+}
+`,
+            'read_user.zx': `import { useSelector, useState } from "std:state"
+
+import { select_ids, select_total, select_user_by_id, users } from "./users.state"
+
+export type Input = string
+
+export type Output = {
+    label: string,
+    total: u64,
+    ids_count: u64,
+    found_score?: u64
+}
+
+export default function (in: Input): Output {
+    const [slice_snap, _] = useState(users)
+
+    const total = useSelector(select_total)
+    const ids = useSelector(select_ids)
+    const found = useSelector(select_user_by_id, in)
+
+    const found_score: u64? = match {
+        found.isNotNull => found.score,
+        _ => null
+    }
+
+    return {
+        label: slice_snap.label,
+        total,
+        ids_count: ids.length,
+        found_score
+    }
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{ fail_after: bool, target_id: string, added: { id: string, name: string, score: u64 }, upserted: { id: string, name: string, score: u64 } }}
+        out={{ label: string, total: u64, ids_count: u64, found_score?: u64 }}
+    />
+
+    <State from="users" as="u" />
+
+    <Transaction>
+        <Call fn="add_user" in={$in.added} />
+        <Call fn="upsert_user" in={{ fail_after: $in.fail_after, user: $in.upserted }} />
+    </Transaction>
+
+    <Call fn="read_user" in={$in.target_id} />
+
+    <Return value={$ctx.read_user} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: {
+                fail_after: boolean
+                target_id: string
+                added: { id: string; name: string; score: bigint }
+                upserted: { id: string; name: string; score: bigint }
+            }) => {
+                label: string
+                total: bigint
+                ids_count: bigint
+                found_score?: bigint
+            }
+        }
+
+        // First call succeeds: transaction inserts "u1" then upserts "u1" score to 50
+        assert.deepEqual(
+            loaded.execute({
+                fail_after: false,
+                target_id: 'u1',
+                added: { id: 'u1', name: 'Alice', score: 10n },
+                upserted: { id: 'u1', name: 'Alice', score: 50n }
+            }),
+            { label: 'roster', total: 1n, ids_count: 1n, found_score: 50n }
+        )
+
+        // Second call fails inside Transaction: rolls back both add_user("u2") and upsert_user
+        assert.throws(() =>
+            loaded.execute({
+                fail_after: true,
+                target_id: 'u2',
+                added: { id: 'u2', name: 'Bob', score: 20n },
+                upserted: { id: 'u1', name: 'Alice', score: 99n }
+            })
+        )
+
+        // Third call readsCommitted state: "u2" is absent, "u1" still 50n; upsert "u2" succeeds
+        assert.deepEqual(
+            loaded.execute({
+                fail_after: false,
+                target_id: 'u1',
+                added: { id: 'u2', name: 'Bob', score: 30n },
+                upserted: { id: 'u2', name: 'Bob', score: 40n }
+            }),
+            { label: 'roster', total: 2n, ids_count: 2n, found_score: 50n }
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

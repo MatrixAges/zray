@@ -1,0 +1,93 @@
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import buildAdapter from "./build_adapter"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { AdapterDecl } from "@/zx/frontend/parser/app_state/model"
+import type { ResolvedAdapter } from "./model"
+
+export type Input = {
+    source: u8[],
+    raw_adapters: AdapterDecl[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    adapters: ResolvedAdapter[],
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty: ResolvedAdapter[] = []
+    const no_diag: Diagnostic? = null
+
+    return loop({
+        pos: 0,
+        state: copy(in.state),
+        adapters: empty,
+        diagnostic: no_diag
+    }, {
+        while: cur =>
+            cur.pos < in.raw_adapters.length && cur.diagnostic.isNull,
+        next: cur => {
+            const decl = in.raw_adapters[cur.pos]
+            const name = text({ source: in.source, span: decl.name }).text
+
+            if (cur.adapters.some(item => item.name == name)) {
+                cur.diagnostic = {
+                    code: "name",
+                    start: decl.name.start,
+                    end: decl.name.end,
+                    message: "duplicate createAdapter name"
+                }
+            } else {
+                const resolved = resolveNode(cur.state, decl.entity_type)
+
+                cur.state = resolved
+
+                if (resolved.diagnostic.message.isNotEmpty) {
+                    cur.diagnostic = resolved.diagnostic
+                } else {
+                    const one = buildAdapter({
+                        source: in.source,
+                        decl,
+                        name,
+                        state: resolved
+                    })
+
+                    cur.state = one.state
+                    cur.diagnostic = one.diagnostic
+
+                    if (one.adapter.isNotNull) {
+                        cur.adapters = cur.adapters.push(one.adapter).value
+                    }
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            adapters: cur.adapters,
+            diagnostic: cur.diagnostic
+        })
+    })
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}

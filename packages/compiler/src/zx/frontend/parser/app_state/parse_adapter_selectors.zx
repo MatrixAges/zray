@@ -1,0 +1,236 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseItems from "./parse_adapter_items"
+import parseMethodCall from "./parse_adapter_method_call"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { AdapterSelectorDecl, Cursor } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    destructured: bool
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const cur = in.cursor
+    const tokens = cur.prepared.lexical.lexed.tokens
+    const source = cur.prepared.source
+
+    if (in.destructured) {
+        return parseDestructured(cur, tokens, source)
+    }
+
+    const name_tok = tokenAt(tokens, cur.index + 2)
+
+    if (name_tok.kind != Kind.Identifier) {
+        return failCur(
+            cur,
+            makeDiag("syntax", name_tok.span, "expected an identifier")
+        )
+    }
+
+    if (isDuplicateName(cur, source, name_tok.span)) {
+        return failCur(
+            cur,
+            makeDiag("name", name_tok.span, "duplicate state module export name")
+        )
+    }
+
+    const rhs = parseMethodCall({
+        tokens,
+        start: cur.index + 4
+    })
+
+    if (rhs.diagnostic.message.isNotEmpty) {
+        return {
+            ...cur,
+            diagnostic: rhs.diagnostic
+        }
+    }
+
+    const decl: AdapterSelectorDecl = {
+        span: {
+            start: tokenAt(tokens, cur.index).span.start,
+            end: rhs.end
+        },
+        export_name: name_tok.span,
+        adapter_name: rhs.adapter,
+        method_name: rhs.method,
+        slice_ref: rhs.slice_ref
+    }
+
+    return {
+        ...cur,
+        adapter_selectors: copy(cur.adapter_selectors).push(decl).value,
+        index: rhs.next_index,
+        diagnostic: emptyDiag(0)
+    }
+}
+
+function parseDestructured(cur: Cursor, tokens: Token[], source: u8[]): Output {
+    const opening = tokenAt(tokens, cur.index).span.start
+
+    const items_res = parseItems({
+        cursor: cur,
+        start: cur.index + 3
+    })
+
+    if (items_res.diagnostic.message.isNotEmpty) {
+        return {
+            ...cur,
+            diagnostic: items_res.diagnostic
+        }
+    }
+
+    if (items_res.exports.isEmpty) {
+        return failCur(
+            cur,
+            makeDiag(
+                "contract",
+                tokenAt(tokens, cur.index + 2).span,
+                "expected at least one selector in getSelectors destructuring"
+            )
+        )
+    }
+
+    const eq_tok = tokenAt(tokens, items_res.index)
+
+    if (eq_tok.symbol != Symbol.Assign) {
+        return failCur(cur, makeDiag("syntax", eq_tok.span, "expected ="))
+    }
+
+    const rhs = parseMethodCall({
+        tokens,
+        start: items_res.index + 1
+    })
+
+    if (rhs.diagnostic.message.isNotEmpty) {
+        return {
+            ...cur,
+            diagnostic: rhs.diagnostic
+        }
+    }
+
+    if (!bytes.equals(
+        source.slice(rhs.method.start, rhs.method.end),
+        b"getSelectors"
+    )) {
+        return failCur(
+            cur,
+            makeDiag(
+                "contract",
+                rhs.method,
+                "expected getSelectors(...) on adapter destructuring"
+            )
+        )
+    }
+
+    const added = loop({
+        pos: 0,
+        list: copy(cur.adapter_selectors)
+    }, {
+        while: s => s.pos < items_res.exports.length,
+        next: s => {
+            s.list = s.list.push({
+                span: {
+                    start: opening,
+                    end: rhs.end
+                },
+                export_name: items_res.exports[s.pos],
+                adapter_name: rhs.adapter,
+                method_name: items_res.methods[s.pos],
+                slice_ref: rhs.slice_ref
+            }).value
+            s.pos += 1
+        },
+        return: s => s.list
+    })
+
+    return {
+        ...cur,
+        adapter_selectors: added,
+        index: rhs.next_index,
+        diagnostic: emptyDiag(0)
+    }
+}
+
+function isDuplicateName(cur: Cursor, source: u8[], span: Span): bool {
+    const target = source.slice(span.start, span.end)
+
+    const in_slice = cur.slices.some(item => {
+        const exp = item.export_name
+
+        return exp.isNotNull &&
+            bytes.equals(source.slice(exp.start, exp.end), target)
+    })
+
+    if (in_slice) {
+        return true
+    }
+
+    const in_sel = cur.selectors.some(item =>
+        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
+    )
+
+    if (in_sel) {
+        return true
+    }
+
+    const in_act = cur.actions.some(item =>
+        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
+    )
+
+    if (in_act) {
+        return true
+    }
+
+    const in_adap = cur.adapters.some(item =>
+        item.exported &&
+        bytes.equals(source.slice(item.name.start, item.name.end), target)
+    )
+
+    if (in_adap) {
+        return true
+    }
+
+    return cur.adapter_selectors.some(item =>
+        bytes.equals(
+            source.slice(item.export_name.start, item.export_name.end),
+            target
+        )
+    )
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function emptyDiag(start: u64): Diagnostic {
+    return {
+        code: "",
+        start,
+        end: start,
+        message: ""
+    }
+}
+
+function makeDiag(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}
+
+function failCur(cur: Cursor, diag: Diagnostic): Output {
+    return {
+        ...cur,
+        diagnostic: diag
+    }
+}

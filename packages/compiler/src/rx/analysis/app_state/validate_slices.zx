@@ -5,6 +5,7 @@ import slotName from "@/rx/analysis/store/slot_name"
 import validIdentifier from "@/rx/schema/identifier"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
+import dupConstName from "./dup_const_name"
 import parseVersion from "./parse_version"
 import stemName from "./stem_name"
 import unquote from "./unquote"
@@ -24,6 +25,8 @@ export type ValidatedSlice = {
     state_type?: u64,
     initial_span: Span,
     const_index?: u64,
+    initial_adapter?: string,
+    initial_extra_span?: Span,
     first_reducer: u64,
     reducer_count: u64,
     span: Span
@@ -46,7 +49,11 @@ export default function (in: Input): Output {
     const { owner, source, parsed } = in
 
     const empty_slices: ValidatedSlice[] = []
-    const dup_const = duplicateConstName(source, parsed.constants)
+
+    const dup_const = dupConstName({
+        source,
+        constants: parsed.constants
+    })
 
     if (dup_const.isNotNull) {
         return {
@@ -124,6 +131,14 @@ export default function (in: Input): Output {
                     }).text
                 }
 
+                const initial_adapter: string? = match {
+                    slice.initial_adapter.isNull => null,
+                    _ => text({
+                        source,
+                        span: slice.initial_adapter
+                    }).text
+                }
+
                 cur.slices = cur.slices.push({
                     name,
                     export_name,
@@ -136,6 +151,8 @@ export default function (in: Input): Output {
                     initial_span: slice.initial_span,
                     const_index:
                         findConstant(source, parsed.constants, slice.initial_ref),
+                    initial_adapter,
+                    initial_extra_span: slice.initial_extra_span,
                     first_reducer: slice.first_reducer,
                     reducer_count: slice.reducer_count,
                     span: slice.span
@@ -191,43 +208,6 @@ function findConstant(source: u8[], constants: Constant[], ref: Span?): u64? {
             }
 
             cur.pos += 1
-        },
-        return: cur => cur.found
-    })
-}
-
-function duplicateConstName(source: u8[], constants: Constant[]): Span? {
-    const none: Span? = null
-
-    return loop({
-        outer: 0,
-        found: none
-    }, {
-        while: cur => cur.outer < constants.length && cur.found.isNull,
-        next: cur => {
-            const a = constants[cur.outer].name
-            const a_bytes = source.slice(a.start, a.end)
-
-            cur.found = loop({
-                inner: cur.outer + 1,
-                hit: none
-            }, {
-                while: j => j.inner < constants.length && j.hit.isNull,
-                next: j => {
-                    const b = constants[j.inner].name
-
-                    if (bytes.equals(
-                        source.slice(b.start, b.end),
-                        a_bytes
-                    )) {
-                        j.hit = b
-                    }
-
-                    j.inner += 1
-                },
-                return: j => j.hit
-            })
-            cur.outer += 1
         },
         return: cur => cur.found
     })

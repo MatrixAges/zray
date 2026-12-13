@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
 
-import parseExprSpan from "./parse_expr_span"
+import parseInitialAdapter from "./parse_initial_adapter"
 import parseReducers from "./parse_reducers"
 
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
@@ -27,6 +27,8 @@ export type Output = {
     has_initial: bool,
     initial_span: Span,
     initial_ref?: Span,
+    initial_adapter?: Span,
+    initial_extra_span?: Span,
     index: u64,
     diagnostic: Diagnostic
 }
@@ -60,6 +62,8 @@ export default function (in: Input): Output {
         has_initial: false,
         initial_span: empty_span,
         initial_ref: no_span,
+        initial_adapter: no_span,
+        initial_extra_span: no_span,
         has_reducers: false,
         has_extra: false,
         done: false,
@@ -129,22 +133,20 @@ export default function (in: Input): Output {
                                 "duplicate createState property"
                             )
                         } else {
-                            const expr = parseExprSpan({
+                            const parsed_init = parseInitialAdapter({
                                 prepared: in.prepared,
-                                start: val_idx
+                                val_idx
                             })
 
-                            if (expr.diagnostic.message.isNotEmpty) {
-                                cur.diagnostic = expr.diagnostic
+                            if (parsed_init.diagnostic.message.isNotEmpty) {
+                                cur.diagnostic = parsed_init.diagnostic
                             } else {
                                 cur.has_initial = true
-                                cur.initial_span = expr.span
-                                cur.initial_ref = match {
-                                    expr.index == val_idx + 1 &&
-                                        val_tok.kind == Kind.Identifier => val_tok.span,
-                                    _ => null
-                                }
-                                cur.index = expr.index
+                                cur.initial_span = parsed_init.initial_span
+                                cur.initial_ref = parsed_init.initial_ref
+                                cur.initial_adapter = parsed_init.adapter
+                                cur.initial_extra_span = parsed_init.extra_span
+                                cur.index = parsed_init.index
                             }
                         }
                     } else if (
@@ -214,6 +216,8 @@ export default function (in: Input): Output {
             has_initial: cur.has_initial,
             initial_span: cur.initial_span,
             initial_ref: cur.initial_ref,
+            initial_adapter: cur.initial_adapter,
+            initial_extra_span: cur.initial_extra_span,
             index: cur.index,
             diagnostic: cur.diagnostic
         })

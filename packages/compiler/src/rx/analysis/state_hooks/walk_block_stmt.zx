@@ -41,8 +41,19 @@ export default function (in: Input): Output {
         const sel_hook = extracted.selector_hooks.find(sh => sh.stmt_idx == item.index)
 
         if (sel_hook.isNotNull) {
+            const next_work = match {
+                sel_hook.arg_node.isNotNull => pushExpr({
+                    work: state.work,
+                    index: sel_hook.arg_node,
+                    in_lambda: false,
+                    valid: true
+                }),
+                _ => state.work
+            }
+
             return {
                 ...state,
+                work: next_work,
                 shadows: copy(state.shadows).push(sel_hook.value_name).value
             }
         }

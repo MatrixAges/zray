@@ -1,0 +1,161 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseExprSpan from "./parse_expr_span"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    val_idx: u64
+}
+
+export type Output = {
+    initial_span: Span,
+    initial_ref?: Span,
+    adapter?: Span,
+    extra_span?: Span,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const source = in.prepared.source
+    const val_idx = in.val_idx
+    const val_tok = tokenAt(tokens, val_idx)
+    const no_span: Span? = null
+
+    const expr = parseExprSpan({
+        prepared: in.prepared,
+        start: val_idx
+    })
+
+    if (expr.diagnostic.message.isNotEmpty) {
+        return {
+            initial_span: expr.span,
+            initial_ref: no_span,
+            adapter: no_span,
+            extra_span: no_span,
+            index: expr.index,
+            diagnostic: expr.diagnostic
+        }
+    }
+
+    const end_idx = expr.index
+
+    const ref_span: Span? = match {
+        end_idx == val_idx + 1 && val_tok.kind == Kind.Identifier => val_tok.span,
+        _ => no_span
+    }
+
+    if (end_idx < val_idx + 5) {
+        return ok(
+            expr.span,
+            ref_span,
+            { adapter: no_span, extra: no_span, index: end_idx }
+        )
+    }
+
+    const adap = tokenAt(tokens, val_idx)
+    const dot = tokenAt(tokens, val_idx + 1)
+    const fn_tok = tokenAt(tokens, val_idx + 2)
+    const open_p = tokenAt(tokens, val_idx + 3)
+    const close_p = tokenAt(tokens, end_idx - 1)
+
+    const is_ident_call = adap.kind == Kind.Identifier &&
+        dot.symbol == Symbol.Dot &&
+        fn_tok.kind == Kind.Identifier
+
+    if (!is_ident_call) {
+        return ok(
+            expr.span,
+            ref_span,
+            { adapter: no_span, extra: no_span, index: end_idx }
+        )
+    }
+
+    const is_get_init = bytes.equals(
+        source.slice(fn_tok.span.start, fn_tok.span.end),
+        b"getInitialState"
+    )
+
+    const has_parens = open_p.symbol == Symbol.OpenParen &&
+        close_p.symbol == Symbol.CloseParen
+
+    if (!is_get_init || !has_parens) {
+        return ok(
+            expr.span,
+            ref_span,
+            { adapter: no_span, extra: no_span, index: end_idx }
+        )
+    }
+
+    if (end_idx == val_idx + 5) {
+        return ok(
+            expr.span,
+            no_span,
+            { adapter: adap.span, extra: no_span, index: end_idx }
+        )
+    }
+
+    const inner_open = tokenAt(tokens, val_idx + 4)
+    const inner_close = tokenAt(tokens, end_idx - 2)
+
+    if (
+        inner_open.symbol == Symbol.OpenBrace &&
+            inner_close.symbol == Symbol.CloseBrace
+    ) {
+        const extra: Span = {
+            start: inner_open.span.end,
+            end: inner_close.span.start
+        }
+
+        return ok(expr.span, no_span, { adapter: adap.span, extra, index: end_idx })
+    }
+
+    return {
+        initial_span: expr.span,
+        initial_ref: no_span,
+        adapter: no_span,
+        extra_span: no_span,
+        index: end_idx,
+        diagnostic: {
+            code: "contract",
+            start: expr.span.start,
+            end: expr.span.end,
+            message: "getInitialState accepts at most one object literal argument"
+        }
+    }
+}
+
+function ok(
+    initial_span: Span,
+    initial_ref: Span?,
+    info: {
+        adapter?: Span,
+        extra?: Span,
+        index: u64
+    }
+): Output {
+    return {
+        initial_span,
+        initial_ref,
+        adapter: info.adapter,
+        extra_span: info.extra,
+        index: info.index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
