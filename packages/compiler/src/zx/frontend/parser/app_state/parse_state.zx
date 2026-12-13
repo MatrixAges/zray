@@ -6,7 +6,14 @@ import type { Diagnostic } from "@/zx/frontend/lexer/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Declaration } from "@/zx/frontend/parser/declarations/model"
 import type { ImportStage } from "@/zx/frontend/parser/program/imports/model"
-import type { Constant, ParseResult, Reducer, Slice } from "./model"
+import type {
+    ActionDecl,
+    Constant,
+    ParseResult,
+    Reducer,
+    Selector,
+    Slice
+} from "./model"
 
 export type Input = ImportStage
 
@@ -32,6 +39,8 @@ export default function (in: Input): Output {
     const empty_consts: Constant[] = []
     const empty_slices: Slice[] = []
     const empty_reducers: Reducer[] = []
+    const empty_selectors: Selector[] = []
+    const empty_actions: ActionDecl[] = []
 
     if (prior_diag.message.isNotEmpty) {
         return {
@@ -45,6 +54,8 @@ export default function (in: Input): Output {
             constants: empty_consts,
             slices: empty_slices,
             reducers: empty_reducers,
+            selectors: empty_selectors,
+            actions: empty_actions,
             diagnostic: prior_diag
         }
     }
@@ -58,6 +69,8 @@ export default function (in: Input): Output {
         constants: empty_consts,
         slices: empty_slices,
         reducers: empty_reducers,
+        selectors: empty_selectors,
+        actions: empty_actions,
         has_default: false,
         has_named_slice: false,
         index: in.imports.control.index,
@@ -75,11 +88,12 @@ export default function (in: Input): Output {
 
     const final_diag: Diagnostic = match {
         result.diagnostic.message.isNotEmpty => result.diagnostic,
-        result.slices.isEmpty => {
+        result.slices.isEmpty && result.actions.isEmpty => {
             code: "contract",
             start: eof_tok.span.start,
             end: eof_tok.span.end,
-            message: "*.state.zx must export at least one createState definition"
+            message:
+                "*.state.zx must export at least one createState or createAction definition"
         },
         _ => result.diagnostic
     }
@@ -95,6 +109,8 @@ export default function (in: Input): Output {
         constants: result.constants,
         slices: result.slices,
         reducers: result.reducers,
+        selectors: result.selectors,
+        actions: result.actions,
         diagnostic: final_diag
     }
 }

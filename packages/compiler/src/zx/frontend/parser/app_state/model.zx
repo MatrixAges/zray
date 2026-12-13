@@ -14,6 +14,8 @@ export type Cursor = {
     constants: Constant[],
     slices: Slice[],
     reducers: Reducer[],
+    selectors: Selector[],
+    actions: ActionDecl[],
     has_default: bool,
     has_named_slice: bool,
     index: u64,
@@ -53,6 +55,23 @@ export type Slice = {
     reducer_count: u64
 }
 
+export type Selector = {
+    span: Span,
+    export_name: Span,
+    callee: Span,
+    slice_ref?: Span,
+    param: Span,
+    body_span: Span
+}
+
+export type ActionDecl = {
+    span: Span,
+    export_name: Span,
+    callee: Span,
+    action_type: Span,
+    payload_type?: u64
+}
+
 export type ParseResult = {
     types: TypeTree,
     imports: Import[],
@@ -64,6 +83,8 @@ export type ParseResult = {
     constants: Constant[],
     slices: Slice[],
     reducers: Reducer[],
+    selectors: Selector[],
+    actions: ActionDecl[],
     diagnostic: Diagnostic
 }
 
@@ -78,5 +99,7 @@ export type Output = {
     constants: Constant[],
     slices: Slice[],
     reducers: Reducer[],
+    selectors: Selector[],
+    actions: ActionDecl[],
     diagnostic?: Diagnostic
 }

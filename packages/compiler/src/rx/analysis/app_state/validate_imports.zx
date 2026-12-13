@@ -23,12 +23,14 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, parsed } = in
 
-    const empty_bindings: Span[] = []
+    const empty_spans: Span[] = []
     const no_diag: Diagnostic? = null
 
     const scan = loop({
         pos: 0,
-        bindings: empty_bindings,
+        states: empty_spans,
+        selectors: empty_spans,
+        actions: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
@@ -51,7 +53,9 @@ export default function (in: Input): Output {
                 } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
                     const checked = loop({
                         idx: 0,
-                        bindings: cur.bindings,
+                        states: cur.states,
+                        selectors: cur.selectors,
+                        actions: cur.actions,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -79,15 +83,21 @@ export default function (in: Input): Output {
                                     message: "unknown std:state intrinsic import"
                                 }
                             } else if (src_name == "createState") {
-                                inner.bindings =
-                                    inner.bindings.push(local_span).value
+                                inner.states = inner.states.push(local_span).value
+                            } else if (src_name == "createSelector") {
+                                inner.selectors =
+                                    inner.selectors.push(local_span).value
+                            } else if (src_name == "createAction") {
+                                inner.actions = inner.actions.push(local_span).value
                             }
 
                             inner.idx += 1
                         }
                     })
 
-                    cur.bindings = checked.bindings
+                    cur.states = checked.states
+                    cur.selectors = checked.selectors
+                    cur.actions = checked.actions
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -109,13 +119,8 @@ export default function (in: Input): Output {
         while: cur => cur.pos < parsed.slices.length && cur.diagnostic.isNull,
         next: cur => {
             const callee = parsed.slices[cur.pos].callee
-            const callee_bytes = source.slice(callee.start, callee.end)
 
-            const bound = scan.bindings.some(item =>
-                bytes.equals(source.slice(item.start, item.end), callee_bytes)
-            )
-
-            if (!bound) {
+            if (!isCalleeBound(source, scan.states, callee)) {
                 cur.diagnostic = {
                     code: "contract",
                     start: callee.start,
@@ -129,7 +134,69 @@ export default function (in: Input): Output {
         return: cur => cur.diagnostic
     })
 
-    return {
-        diagnostic: slice_diag
+    if (slice_diag.isNotNull) {
+        return {
+            diagnostic: slice_diag
+        }
     }
+
+    const sel_diag = loop({
+        pos: 0,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.isNull,
+        next: cur => {
+            const callee = parsed.selectors[cur.pos].callee
+
+            if (!isCalleeBound(source, scan.selectors, callee)) {
+                cur.diagnostic = {
+                    code: "contract",
+                    start: callee.start,
+                    end: callee.end,
+                    message: "createSelector must be imported from \"std:state\""
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.diagnostic
+    })
+
+    if (sel_diag.isNotNull) {
+        return {
+            diagnostic: sel_diag
+        }
+    }
+
+    return {
+        diagnostic: loop({
+            pos: 0,
+            diagnostic: no_diag
+        }, {
+            while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
+            next: cur => {
+                const callee = parsed.actions[cur.pos].callee
+
+                if (!isCalleeBound(source, scan.actions, callee)) {
+                    cur.diagnostic = {
+                        code: "contract",
+                        start: callee.start,
+                        end: callee.end,
+                        message: "createAction must be imported from \"std:state\""
+                    }
+                }
+
+                cur.pos += 1
+            },
+            return: cur => cur.diagnostic
+        })
+    }
+}
+
+function isCalleeBound(source: u8[], bindings: Span[], callee: Span): bool {
+    const callee_bytes = source.slice(callee.start, callee.end)
+
+    return bindings.some(item =>
+        bytes.equals(source.slice(item.start, item.end), callee_bytes)
+    )
 }

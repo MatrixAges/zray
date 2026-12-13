@@ -44,6 +44,21 @@ export type PreparedSlice = {
     span: Span
 }
 
+export type PreparedSelector = {
+    name: string,
+    slice_index: u64,
+    param: string,
+    body_span: Span,
+    span: Span
+}
+
+export type PreparedAction = {
+    name: string,
+    action_type: string,
+    payload_type?: u32,
+    span: Span
+}
+
 export type Output = {
     definition_name: string,
     version: u32,
@@ -51,6 +66,8 @@ export type Output = {
     constants: PreparedConstant[],
     slices: PreparedSlice[],
     reducers: PreparedReducer[],
+    selectors: PreparedSelector[],
+    actions: PreparedAction[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

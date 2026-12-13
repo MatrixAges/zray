@@ -155,10 +155,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = parsed.slices[0]
+    const single_default = parsed.slices.isSingle && parsed.slices[0].is_default
 
     const definition_name = match {
-        parsed.slices.isSingle && first.is_default => checked.slices[0].name,
+        single_default => checked.slices[0].name,
         _ => stemName(owner)
     }
 

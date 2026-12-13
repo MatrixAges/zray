@@ -131,7 +131,7 @@ const Work = struct {
 
                     defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
-                    if (item.prepared.bindings.state_imports.len != 0 or item.prepared.bindings.use_state_names.len != 0) {
+                    if (Zx.Imports.hasStateHooks(item.prepared.bindings)) {
                         item.outcome = null;
                     } else {
                         item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;

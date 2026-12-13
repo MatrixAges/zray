@@ -1,0 +1,81 @@
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { PreparedAction } from "./model"
+import type { RawAction } from "./validate_extras"
+
+export type Input = {
+    raw_actions: RawAction[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    actions: PreparedAction[]
+}
+
+export default function (in: Input): Output {
+    const { raw_actions } = in
+
+    const empty_actions: PreparedAction[] = []
+
+    return loop({
+        state: copy(in.state),
+        pos: 0,
+        actions: empty_actions
+    }, {
+        while: cur =>
+            cur.pos < raw_actions.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const a = raw_actions[cur.pos]
+            const no_id: u32? = null
+
+            const resolved = match {
+                a.payload_type.isNotNull => resolveNode(cur.state, a.payload_type),
+                _ => cur.state
+            }
+
+            cur.state = resolved
+
+            if (resolved.diagnostic.message.isEmpty) {
+                const payload_type: u32? =
+                    a.payload_type.isNotNull ? resolved.result : no_id
+
+                cur.actions = cur.actions.push({
+                    name: a.name,
+                    action_type: a.action_type,
+                    payload_type,
+                    span: a.span
+                }).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            actions: cur.actions
+        })
+    })
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: {
+            enumeration: false,
+            index: node_index
+        }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}

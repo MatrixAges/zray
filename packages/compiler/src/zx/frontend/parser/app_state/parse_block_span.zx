@@ -1,0 +1,73 @@
+import { Phase as BodyPhase } from "@/zx/frontend/parser/body/model"
+import emptyBody from "@/zx/frontend/parser/body/state/empty_tree"
+import bodyInitial from "@/zx/frontend/parser/body/state/initial"
+import bodyStep from "@/zx/frontend/parser/body/step"
+import emptyTree from "@/zx/frontend/parser/expressions/state/empty_tree"
+import exprStart from "@/zx/frontend/parser/expressions/state/start"
+import typeInitial from "@/zx/frontend/parser/types/initial"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    brace_idx: u64
+}
+
+export type Output = {
+    span: Span,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { prepared, brace_idx } = in
+
+    const tokens = prepared.lexical.lexed.tokens
+    const brace = tokens[brace_idx < tokens.length ? brace_idx : tokens.length - 1]
+
+    const parsed = loop(bodyInitial({
+        expression: exprStart({
+            prepared,
+            tree: emptyTree(),
+            types: typeInitial({
+                start: brace_idx,
+                depth: 0
+            }),
+            start: brace_idx,
+            depth: 0,
+            minimum: 0,
+            allow_lambda: true
+        }),
+        tree: emptyBody(),
+        state_block: false,
+        expression_only: false
+    }), {
+        while: current => current.control.phase != BodyPhase.Done,
+        next: current => {
+            current = bodyStep(current)
+        }
+    })
+
+    const control = parsed.expression.control
+    const lexical = control.lexical_diagnostic
+
+    const diagnostic = match {
+        parsed.control.diagnostic.message.isNotEmpty => parsed.control.diagnostic,
+        lexical == 1 => prepared.lexical.lexed.diagnostic,
+        lexical.isNotZero =>
+            prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
+        control.type_diagnostic => parsed.expression.types.control.diagnostic,
+        _ => control.diagnostic
+    }
+
+    return {
+        span: {
+            start: brace.span.start,
+            end: control.last_end
+        },
+        index: control.index,
+        diagnostic
+    }
+}

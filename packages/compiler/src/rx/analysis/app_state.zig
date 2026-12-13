@@ -35,10 +35,28 @@ pub const Slice = struct {
     reducers: []SliceReducer,
 };
 
+pub const SliceSelector = struct {
+    name: []const u8,
+    slice_index: usize,
+    param: []const u8,
+    body_source: []const u8,
+    program: zx.ir.Program,
+    location: rx.ast.Location,
+};
+
+pub const SliceAction = struct {
+    name: []const u8,
+    action_type: []const u8,
+    payload_type: ?zx.ir.TypeId,
+    location: rx.ast.Location,
+};
+
 pub const Analyzed = struct {
     definition: Store.Definition,
     exports: []zx.ir.Export,
     slices: []Slice,
+    selectors: []SliceSelector,
+    actions: []SliceAction,
 };
 
 pub const Value = union(enum) {
@@ -283,6 +301,84 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         slice_slot.* = .{ .name = name, .export_name = export_name, .identity = identity, .state_type = program.output_type, .reducers = reducers };
     }
 
+    const selectors = try allocator.alloc(SliceSelector, prepared.selectors.len);
+
+    for (prepared.selectors, selectors) |sel, *sel_slot| {
+        const body_src = options.source[@intCast(sel.body_span.start)..@intCast(sel.body_span.end)];
+        const trimmed = std.mem.trim(u8, body_src, " \t\r\n");
+        const is_block = trimmed.len > 0 and trimmed[0] == '{';
+
+        var parsed_sel = if (is_block)
+            try frontend.parseStateBlockInput(backing, body_src, path)
+        else
+            try frontend.parseExpressionInput(backing, body_src, path);
+
+        defer parsed_sel.deinit();
+
+        if (parsed_sel.diagnostic()) |issue| {
+            return fail(allocator, path, locate(options.source, sel.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+        }
+
+        const slice_idx: usize = @intCast(sel.slice_index);
+        const param_name = try allocator.dupe(u8, sel.param);
+
+        var sel_binding = [_]frontend.expressions.Binding{
+            .{ .name = param_name, .type_id = slices[slice_idx].state_type },
+        };
+
+        var compiled_sel = try frontend.expressions.compileInput(allocator, &parsed_sel, .{
+            .types = types.view(),
+            .borrow_types = true,
+            .type_storage = &types,
+            .type_allocator = allocator,
+            .native_modules = natives,
+            .aliases = all_aliases,
+            .constants = options.constants,
+            .bindings = &sel_binding,
+            .draft_state = false,
+            .scratch_backing = backing,
+        }, false);
+
+        if (compiled_sel.value == .diagnostic) {
+            const issue = compiled_sel.value.diagnostic;
+            const out = try fail(allocator, path, locate(options.source, sel.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+            compiled_sel.deinit();
+
+            return out;
+        }
+
+        const sel_program = compiled_sel.value.ir;
+
+        if (try frontend.validateIr(allocator, sel_program)) |issue| {
+            const out = try fail(allocator, path, locate(options.source, sel.body_span.start + issue.span.start), @tagName(issue.code), issue.message);
+
+            compiled_sel.deinit();
+
+            return out;
+        }
+
+        sel_slot.* = .{
+            .name = try allocator.dupe(u8, sel.name),
+            .slice_index = slice_idx,
+            .param = param_name,
+            .body_source = try allocator.dupe(u8, body_src),
+            .program = sel_program,
+            .location = locate(options.source, sel.span.start),
+        };
+    }
+
+    const actions = try allocator.alloc(SliceAction, prepared.actions.len);
+
+    for (prepared.actions, actions) |act, *act_slot| {
+        act_slot.* = .{
+            .name = try allocator.dupe(u8, act.name),
+            .action_type = try allocator.dupe(u8, act.action_type),
+            .payload_type = if (act.payload_type) |pt| @fromBackingInt(pt) else null,
+            .location = locate(options.source, act.span.start),
+        };
+    }
+
     const complete = types.view();
 
     for (objects) |*obj| obj.initial.types = complete;
@@ -290,6 +386,8 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
     for (slices) |*s| {
         for (s.reducers) |*r| r.program.types = complete;
     }
+
+    for (selectors) |*s| s.program.types = complete;
 
     return .{ .analyzed = .{
         .definition = .{
@@ -302,5 +400,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         },
         .exports = exports,
         .slices = slices,
+        .selectors = selectors,
+        .actions = actions,
     } };
 }

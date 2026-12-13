@@ -5,6 +5,7 @@ import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
+import resolveActions from "./resolve_actions"
 import resolveReducers from "./resolve_reducers"
 
 import type { Table } from "core/type_table/model"
@@ -13,13 +14,20 @@ import type { Diagnostic } from "@/zx/frontend/lexer/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
 import type { Export } from "@/zx/modules/native/interface/exports"
-import type { PreparedConstant, PreparedReducer, PreparedSlice } from "./model"
+import type {
+    PreparedAction,
+    PreparedConstant,
+    PreparedReducer,
+    PreparedSlice
+} from "./model"
+import type { RawAction } from "./validate_extras"
 import type { ValidatedSlice } from "./validate_slices"
 
 export type Input = {
     source: u8[],
     parsed: Parsed,
     slices: ValidatedSlice[],
+    raw_actions: RawAction[],
     resolution: State,
     exports: Export[]
 }
@@ -30,6 +38,7 @@ export type Output = {
     constants: PreparedConstant[],
     slices: PreparedSlice[],
     reducers: PreparedReducer[],
+    actions: PreparedAction[],
     diagnostic?: Diagnostic
 }
 
@@ -39,6 +48,7 @@ export default function (in: Input): Output {
     const empty_consts: PreparedConstant[] = []
     const empty_slices: PreparedSlice[] = []
     const empty_reducers: PreparedReducer[] = []
+    const empty_actions: PreparedAction[] = []
 
     const const_res = loop({
         state: copy(in.resolution),
@@ -76,6 +86,7 @@ export default function (in: Input): Output {
             constants: empty_consts,
             slices: empty_slices,
             reducers: empty_reducers,
+            actions: empty_actions,
             diagnostic: const_res.state.diagnostic
         }
     }
@@ -163,6 +174,7 @@ export default function (in: Input): Output {
             constants: const_res.constants,
             slices: empty_slices,
             reducers: empty_reducers,
+            actions: empty_actions,
             diagnostic: slice_res.state.diagnostic
         }
     }
@@ -173,17 +185,33 @@ export default function (in: Input): Output {
         state: slice_res.state
     })
 
-    const final_diag: Diagnostic? = match {
-        red_res.state.diagnostic.message.isNotEmpty => red_res.state.diagnostic,
-        _ => null
+    if (red_res.state.diagnostic.message.isNotEmpty) {
+        return {
+            delta: red_res.state.delta,
+            exports: in.exports,
+            constants: const_res.constants,
+            slices: slice_res.slices,
+            reducers: empty_reducers,
+            actions: empty_actions,
+            diagnostic: red_res.state.diagnostic
+        }
     }
 
+    const act_res = resolveActions({
+        raw_actions: in.raw_actions,
+        state: red_res.state
+    })
+
+    const final_diag: Diagnostic? =
+        act_res.state.diagnostic.message.isNotEmpty ? act_res.state.diagnostic : null
+
     return {
-        delta: red_res.state.delta,
+        delta: act_res.state.delta,
         exports: in.exports,
         constants: const_res.constants,
         slices: slice_res.slices,
         reducers: red_res.reducers,
+        actions: act_res.actions,
         diagnostic: final_diag
     }
 }
@@ -191,15 +219,8 @@ export default function (in: Input): Output {
 function resolveNode(state: State, node_index: u64): State {
     const entry = frame({
         operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: {
-            enumeration: false,
-            index: node_index
-        }
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
     })
 
     return run({

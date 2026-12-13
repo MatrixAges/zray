@@ -1,0 +1,168 @@
+import bytes from "std:bytes"
+
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import unquote from "./unquote"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedSelector } from "./model"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type RawAction = {
+    name: string,
+    action_type: string,
+    payload_type?: u64,
+    span: Span
+}
+
+export type Input = {
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[]
+}
+
+export type Output = {
+    selectors: PreparedSelector[],
+    actions: RawAction[],
+    diagnostic?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { source, parsed, slices } = in
+
+    const empty_sels: PreparedSelector[] = []
+    const empty_acts: RawAction[] = []
+    const no_diag: Diagnostic? = null
+
+    const sel_run = loop({
+        pos: 0,
+        selectors: empty_sels,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.selectors.length && cur.diagnostic.isNull,
+        next: cur => {
+            const s = parsed.selectors[cur.pos]
+            const sel_name = text({
+                source,
+                span: s.export_name
+            }).text
+
+            const fallback = slices.isSingle ? 0 : slices.length
+
+            const match_idx = match {
+                s.slice_ref.isNull => fallback,
+                _ => findSliceIndex(source, slices, s.slice_ref)
+            }
+
+            if (match_idx >= slices.length) {
+                const msg = match {
+                    s.slice_ref.isNull =>
+                        "createSelector without a slice argument requires a single createState export",
+                    _ => "unknown state slice referenced by createSelector"
+                }
+
+                cur.diagnostic = {
+                    code: "contract",
+                    start: s.span.start,
+                    end: s.span.end,
+                    message: msg
+                }
+            } else {
+                cur.selectors = cur.selectors.push({
+                    name: sel_name,
+                    slice_index: match_idx,
+                    param: text({
+                        source,
+                        span: s.param
+                    }).text,
+                    body_span: s.body_span,
+                    span: s.span
+                }).value
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (sel_run.diagnostic.isNotNull) {
+        return {
+            selectors: empty_sels,
+            actions: empty_acts,
+            diagnostic: sel_run.diagnostic
+        }
+    }
+
+    const act_run = loop({
+        pos: 0,
+        actions: empty_acts,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.pos < parsed.actions.length && cur.diagnostic.isNull,
+        next: cur => {
+            const a = parsed.actions[cur.pos]
+            const act_type = unquote({
+                source,
+                span: a.action_type
+            })
+
+            if (act_type.isEmpty) {
+                cur.diagnostic = {
+                    code: "contract",
+                    start: a.action_type.start,
+                    end: a.action_type.end,
+                    message: "createAction type string cannot be empty"
+                }
+            } else if (
+                cur.actions.some(
+                    prev => bytes.equals(prev.action_type.bytes, act_type.bytes)
+                )
+            ) {
+                cur.diagnostic = {
+                    code: "name",
+                    start: a.action_type.start,
+                    end: a.action_type.end,
+                    message: "duplicate createAction type string"
+                }
+            } else {
+                cur.actions = cur.actions.push({
+                    name: text({
+                        source,
+                        span: a.export_name
+                    }).text,
+                    action_type: act_type,
+                    payload_type: a.payload_type,
+                    span: a.span
+                }).value
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    if (act_run.diagnostic.isNotNull) {
+        return {
+            selectors: sel_run.selectors,
+            actions: empty_acts,
+            diagnostic: act_run.diagnostic
+        }
+    }
+
+    return {
+        selectors: sel_run.selectors,
+        actions: act_run.actions,
+        diagnostic: null
+    }
+}
+
+function findSliceIndex(source: u8[], slices: ValidatedSlice[], slice_ref: Span): u64 {
+    const ref_name = text({
+        source,
+        span: slice_ref
+    }).text
+
+    return slices.findIndex(
+        sl => (sl.export_name ?? sl.name) == ref_name || sl.name == ref_name
+    ) ?? slices.length
+}

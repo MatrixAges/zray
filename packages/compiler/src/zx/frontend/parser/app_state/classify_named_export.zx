@@ -1,0 +1,126 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseType from "./parse_type"
+
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { ActionDecl, Selector, Slice } from "./model"
+
+export type Input = {
+    source: u8[],
+    types: TypeTree,
+    tokens: Token[],
+    callee_idx: u64,
+    name_span: Span,
+    slices: Slice[],
+    selectors: Selector[],
+    actions: ActionDecl[]
+}
+
+export type Output = {
+    duplicate: bool,
+    kind: u8
+}
+
+export default function (in: Input): Output {
+    const duplicate = hasDuplicate({
+        source: in.source,
+        slices: in.slices,
+        selectors: in.selectors,
+        actions: in.actions,
+        span: in.name_span
+    })
+
+    if (duplicate) {
+        return {
+            duplicate: true,
+            kind: 0
+        }
+    }
+
+    const after_callee = in.callee_idx + 1
+    const maybe_angle = tokenAt(in.tokens, after_callee)
+
+    const paren_idx = match {
+        maybe_angle.symbol == Symbol.Less =>
+            findParenIndex(in.tokens, in.types, after_callee),
+        _ => after_callee
+    }
+
+    const open = tokenAt(in.tokens, paren_idx)
+
+    if (open.symbol != Symbol.OpenParen) {
+        return {
+            duplicate: false,
+            kind: 0
+        }
+    }
+
+    const arg0 = tokenAt(in.tokens, paren_idx + 1)
+
+    const kind: u8 = match {
+        arg0.symbol == Symbol.OpenBrace => 0,
+        arg0.kind == Kind.String => 1,
+        maybe_angle.symbol == Symbol.Less => 1,
+        _ => 2
+    }
+
+    return {
+        duplicate: false,
+        kind
+    }
+}
+
+function findParenIndex(tokens: Token[], types: TypeTree, after_callee: u64): u64 {
+    const parsed = parseType({
+        tokens,
+        types,
+        index: after_callee + 1
+    })
+
+    return parsed.diagnostic.message.isNotEmpty ? after_callee : parsed.index + 1
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function hasDuplicate(req: {
+    source: u8[],
+    slices: Slice[],
+    selectors: Selector[],
+    actions: ActionDecl[],
+    span: Span
+}): bool {
+    const { source, slices, selectors, actions, span } = req
+
+    const target = source.slice(span.start, span.end)
+
+    const hit_slice = slices.some(item => {
+        const existing = item.export_name
+
+        return existing.isNotNull &&
+            bytes.equals(source.slice(existing.start, existing.end), target)
+    })
+
+    if (hit_slice) {
+        return true
+    }
+
+    const hit_sel = selectors.some(item =>
+        bytes.equals(source.slice(item.export_name.start, item.export_name.end), target)
+    )
+
+    if (hit_sel) {
+        return true
+    }
+
+    return actions.some(item =>
+        bytes.equals(
+            source.slice(item.export_name.start, item.export_name.end),
+            target
+        )
+    )
+}

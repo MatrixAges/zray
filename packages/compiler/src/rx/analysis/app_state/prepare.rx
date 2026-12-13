@@ -14,6 +14,8 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.parse.diagnostic
             }}
         />
@@ -36,6 +38,8 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.validate_imports.diagnostic
             }}
         />
@@ -59,7 +63,34 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.validate_slices.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="validate_extras"
+        in={{
+            source: $in.source,
+            parsed: $ctx.parse,
+            slices: $ctx.validate_slices.slices
+        }}
+    />
+
+    <If on={$ctx.validate_extras.diagnostic.isNotNull}>
+        <Return
+            value={{
+                definition_name: "",
+                version: 1,
+                exports: [],
+                constants: [],
+                slices: [],
+                reducers: [],
+                selectors: [],
+                actions: [],
+                diagnostic: $ctx.validate_extras.diagnostic
             }}
         />
     </If>
@@ -91,6 +122,8 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.prepare.resolution.diagnostic
             }}
         />
@@ -119,6 +152,8 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.exports.diagnostic
             }}
         />
@@ -130,6 +165,7 @@
             source: $in.source,
             parsed: $ctx.parse,
             slices: $ctx.validate_slices.slices,
+            raw_actions: $ctx.validate_extras.actions,
             resolution: $ctx.prepare.resolution,
             exports: $ctx.exports.exports
         }}
@@ -144,6 +180,8 @@
                 constants: [],
                 slices: [],
                 reducers: [],
+                selectors: [],
+                actions: [],
                 diagnostic: $ctx.resolve_types.diagnostic
             }}
         />
@@ -157,7 +195,9 @@
                 exports: $ctx.resolve_types.exports,
                 constants: $ctx.resolve_types.constants,
                 slices: $ctx.resolve_types.slices,
-                reducers: $ctx.resolve_types.reducers
+                reducers: $ctx.resolve_types.reducers,
+                selectors: $ctx.validate_extras.selectors,
+                actions: $ctx.resolve_types.actions
             }}
         />
     </If>
@@ -180,6 +220,8 @@
             constants: $ctx.resolve_types.constants,
             slices: $ctx.resolve_types.slices,
             reducers: $ctx.resolve_types.reducers,
+            selectors: $ctx.validate_extras.selectors,
+            actions: $ctx.resolve_types.actions,
             publication: $ctx.append
         }}
     />

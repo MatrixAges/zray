@@ -1,0 +1,206 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseBlockSpan from "./parse_block_span"
+import parseExprSpan from "./parse_expr_span"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { Selector } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    opening: u64,
+    export_name: Span,
+    index: u64
+}
+
+export type Output = {
+    selector?: Selector,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail(in.index, callee_tok.span, "expected createSelector(...) call")
+    }
+
+    const open_paren = tokenAt(tokens, in.index + 1)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail(in.index + 1, open_paren.span, "expected (")
+    }
+
+    const arg_start = in.index + 2
+    const tok0 = tokenAt(tokens, arg_start)
+    const tok1 = tokenAt(tokens, arg_start + 1)
+    const has_slice_ref = tok0.kind == Kind.Identifier && tok1.symbol == Symbol.Comma
+    const slice_ref: Span? = has_slice_ref ? tok0.span : null
+    const lambda_start = has_slice_ref ? arg_start + 2 : arg_start
+
+    const first = tokenAt(tokens, lambda_start)
+
+    const header = parseParamHeader(tokens, lambda_start, first)
+
+    if (header.diagnostic.message.isNotEmpty) {
+        return {
+            selector: null,
+            index: header.index,
+            diagnostic: header.diagnostic
+        }
+    }
+
+    const arrow = tokenAt(tokens, header.index)
+
+    if (arrow.symbol != Symbol.Arrow) {
+        return fail(header.index, arrow.span, "expected =>")
+    }
+
+    const body_start = header.index + 1
+    const body_tok = tokenAt(tokens, body_start)
+
+    const body = match {
+        body_tok.symbol == Symbol.OpenBrace => parseBlockSpan({
+            prepared: in.prepared,
+            brace_idx: body_start
+        }),
+        _ => parseExprSpan({
+            prepared: in.prepared,
+            start: body_start
+        })
+    }
+
+    if (body.diagnostic.message.isNotEmpty) {
+        return {
+            selector: null,
+            index: body.index,
+            diagnostic: body.diagnostic
+        }
+    }
+
+    const close_paren = tokenAt(tokens, body.index)
+
+    if (close_paren.symbol != Symbol.CloseParen) {
+        return fail(body.index, close_paren.span, "expected )")
+    }
+
+    const end_index = body.index + 1
+    const next_tok = tokenAt(tokens, end_index)
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return fail(end_index, next_tok.span, "semicolons are not allowed in ZX")
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return fail(end_index, next_tok.span, "expected a newline or end of source")
+    }
+
+    return {
+        selector: {
+            span: {
+                start: in.opening,
+                end: close_paren.span.end
+            },
+            export_name: in.export_name,
+            callee: callee_tok.span,
+            slice_ref,
+            param: header.param,
+            body_span: body.span
+        },
+        index: end_index,
+        diagnostic: emptyDiag(0)
+    }
+}
+
+function parseParamHeader(tokens: Token[], start: u64, first: Token): {
+    param: Span,
+    index: u64,
+    diagnostic: Diagnostic
+} {
+    if (first.kind == Kind.Identifier) {
+        return {
+            param: first.span,
+            index: start + 1,
+            diagnostic: emptyDiag(0)
+        }
+    }
+
+    if (first.symbol != Symbol.OpenParen) {
+        return {
+            param: first.span,
+            index: start,
+            diagnostic: {
+                code: "syntax",
+                start: first.span.start,
+                end: first.span.end,
+                message: "expected selector lambda (state) => ..."
+            }
+        }
+    }
+
+    const param_tok = tokenAt(tokens, start + 1)
+
+    if (param_tok.kind != Kind.Identifier) {
+        return {
+            param: param_tok.span,
+            index: start + 1,
+            diagnostic: {
+                code: "syntax",
+                start: param_tok.span.start,
+                end: param_tok.span.end,
+                message: "expected selector parameter identifier"
+            }
+        }
+    }
+
+    const close_tok = tokenAt(tokens, start + 2)
+
+    if (close_tok.symbol != Symbol.CloseParen) {
+        return {
+            param: param_tok.span,
+            index: start + 2,
+            diagnostic: {
+                code: "syntax",
+                start: close_tok.span.start,
+                end: close_tok.span.end,
+                message: "expected )"
+            }
+        }
+    }
+
+    return {
+        param: param_tok.span,
+        index: start + 3,
+        diagnostic: emptyDiag(0)
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function emptyDiag(unused: u8): Diagnostic {
+    return {
+        code: "",
+        start: 0,
+        end: unused,
+        message: ""
+    }
+}
+
+function fail(index: u64, span: Span, message: string): Output {
+    return {
+        selector: null,
+        index,
+        diagnostic: {
+            code: "syntax",
+            start: span.start,
+            end: span.end,
+            message
+        }
+    }
+}

@@ -47,9 +47,9 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     const prepared = try prepare(state, temporary, cache, sources, index, true);
 
-    if (prepared.bindings.state_imports.len != 0 or prepared.bindings.use_state_names.len != 0) {
+    if (Imports.hasStateHooks(prepared.bindings)) {
         if (setter != null) {
-            return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", "useState cannot be combined with legacy Store setter");
+            return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", "State hooks cannot be combined with legacy Store setter");
         }
 
         return @import("state_hooks.zig").compile(state, cache, index, prepared, destination);
@@ -250,12 +250,33 @@ pub const StateImport = struct {
     location: rx.ast.Location,
 };
 
-const Imports = struct {
+pub const SelectorImport = struct {
+    local_name: []const u8,
+    selector: *const @import("../../app_state.zig").SliceSelector,
+    slice: *const @import("../../app_state.zig").Slice,
+    location: rx.ast.Location,
+};
+
+pub const ActionImport = struct {
+    local_name: []const u8,
+    action: *const @import("../../app_state.zig").SliceAction,
+    location: rx.ast.Location,
+};
+
+pub const Imports = struct {
     functions: []const Binding,
     published: []const Binding,
     generator_imports: []const frontend.project.GeneratorImport = &.{},
     state_imports: []const StateImport = &.{},
+    selector_imports: []const SelectorImport = &.{},
+    action_imports: []const ActionImport = &.{},
     use_state_names: []const []const u8 = &.{},
+    use_selector_names: []const []const u8 = &.{},
+    use_dispatch_names: []const []const u8 = &.{},
+    pub fn hasStateHooks(self: @This()) bool {
+        return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
+            self.use_state_names.len != 0 or self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0;
+    }
 };
 
 fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
@@ -283,11 +304,19 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var entries: std.ArrayList(EntryPtr) = .empty;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
     var state_imports: std.ArrayList(StateImport) = .empty;
+    var selector_imports: std.ArrayList(SelectorImport) = .empty;
+    var action_imports: std.ArrayList(ActionImport) = .empty;
     var use_state_names: std.ArrayList([]const u8) = .empty;
+    var use_selector_names: std.ArrayList([]const u8) = .empty;
+    var use_dispatch_names: std.ArrayList([]const u8) = .empty;
 
     for (sig.function_imports) |imp| {
         if (imp.intrinsic == .useState) {
             try use_state_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useSelector) {
+            try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useDispatch) {
+            try use_dispatch_names.append(allocator, try allocator.dupe(u8, imp.name));
         }
     }
 
@@ -308,7 +337,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 const def_idx = edge.target.source - state.graph.sources.rx_end;
 
-                if (def_idx >= state.definitions.len or state.definitions[def_idx].slices.len == 0) {
+                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0)) {
                     return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
                 }
 
@@ -341,6 +370,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                         const orig_tok = originals_slice[first + k];
                         const name_tok = names_slice[first + k];
                         const orig_name = source[orig_tok.start..orig_tok.end];
+                        const local_name = source[name_tok.start..name_tok.end];
 
                         const matched_slice = for (def.slices) |*s| {
                             if (s.export_name) |en| {
@@ -348,15 +378,46 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                             }
                         } else null;
 
-                        if (matched_slice == null) {
-                            return state.fail(edge.locate(source_text), "unknown exported state slice");
+                        if (matched_slice) |sl| {
+                            try state_imports.append(allocator, .{
+                                .local_name = try allocator.dupe(u8, local_name),
+                                .slice = sl,
+                                .location = edge.locate(source_text),
+                            });
+
+                            continue;
                         }
 
-                        try state_imports.append(allocator, .{
-                            .local_name = try allocator.dupe(u8, source[name_tok.start..name_tok.end]),
-                            .slice = matched_slice.?,
-                            .location = edge.locate(source_text),
-                        });
+                        const matched_sel = for (def.selectors) |*sel| {
+                            if (std.mem.eql(u8, sel.name, orig_name)) break sel;
+                        } else null;
+
+                        if (matched_sel) |sel| {
+                            try selector_imports.append(allocator, .{
+                                .local_name = try allocator.dupe(u8, local_name),
+                                .selector = sel,
+                                .slice = &def.slices[sel.slice_index],
+                                .location = edge.locate(source_text),
+                            });
+
+                            continue;
+                        }
+
+                        const matched_act = for (def.actions) |*act| {
+                            if (std.mem.eql(u8, act.name, orig_name)) break act;
+                        } else null;
+
+                        if (matched_act) |act| {
+                            try action_imports.append(allocator, .{
+                                .local_name = try allocator.dupe(u8, local_name),
+                                .action = act,
+                                .location = edge.locate(source_text),
+                            });
+
+                            continue;
+                        }
+
+                        return state.fail(edge.locate(source_text), "unknown exported state member");
                     }
                 }
 
@@ -453,7 +514,11 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
         .generator_imports = try gen_imports.toOwnedSlice(allocator),
         .state_imports = try state_imports.toOwnedSlice(allocator),
+        .selector_imports = try selector_imports.toOwnedSlice(allocator),
+        .action_imports = try action_imports.toOwnedSlice(allocator),
         .use_state_names = try use_state_names.toOwnedSlice(allocator),
+        .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
+        .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
     };
 }
 

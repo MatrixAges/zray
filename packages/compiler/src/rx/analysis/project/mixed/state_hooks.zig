@@ -27,10 +27,46 @@ const Hook = struct {
     span: zx.Span,
 };
 
-const SetterCall = struct {
-    hook_idx: usize,
-    arg_node: usize,
+const SynthImport = struct {
+    key: usize,
+    alias: []const u8,
+    id: zx.ir.FunctionId,
+    input_type: zx.ir.TypeId,
+    output_type: zx.ir.TypeId,
+};
+
+const SelectorHook = struct {
+    used_idx: usize,
+    value_name: []const u8,
+    helper_alias: []const u8,
+    annotation_slice: []const u8,
+    stmt_idx: usize,
     span: zx.Span,
+};
+
+const BoundDispatcher = struct {
+    local_name: []const u8,
+    used_idx: usize,
+    reducer: *const AppState.SliceReducer,
+    stmt_idx: usize,
+};
+
+const DispatchVar = struct {
+    local_name: []const u8,
+    stmt_idx: usize,
+};
+
+const WriteCall = union(enum) {
+    setter: struct {
+        hook_idx: usize,
+        arg_node: usize,
+        span: zx.Span,
+    },
+    dispatch: struct {
+        helper_alias: []const u8,
+        arg_node: ?usize,
+        span: zx.Span,
+    },
 };
 
 pub fn compile(
@@ -100,7 +136,7 @@ pub fn compile(
     filtered_prepared.source = lowered_src;
     filtered_prepared.parsed = &lowered_parsed;
     filtered_prepared.checked = true;
-    filtered_prepared.bindings.functions = try filterUseStateBindings(temp, prepared.bindings.functions);
+    filtered_prepared.bindings.functions = try filterAndAppendHookBindings(temp, prepared.bindings.functions, analyzer.synth_imports.items);
 
     const outcome = try Zx.analyze(state, temp, temp, &scratch, true, filtered_prepared, store_bindings);
 
@@ -113,26 +149,49 @@ pub fn compile(
     Zx.releaseSyntax(state, cache, index);
 }
 
-fn filterUseStateBindings(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport) ![]const frontend.project.FunctionImport {
+fn filterAndAppendHookBindings(
+    alloc: std.mem.Allocator,
+    bindings: []const frontend.project.FunctionImport,
+    synths: []const SynthImport,
+) ![]const frontend.project.FunctionImport {
     var keep: usize = 0;
 
     for (bindings) |b| {
-        if (b.intrinsic != .useState) keep += 1;
+        if (!isDroppedStateHookIntrinsic(b.intrinsic)) keep += 1;
     }
 
-    if (keep == bindings.len) return bindings;
+    if (keep == bindings.len and synths.len == 0) return bindings;
 
-    const out = try alloc.alloc(frontend.project.FunctionImport, keep);
+    const out = try alloc.alloc(frontend.project.FunctionImport, keep + synths.len);
     var pos: usize = 0;
 
     for (bindings) |b| {
-        if (b.intrinsic != .useState) {
+        if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
             out[pos] = b;
             pos += 1;
         }
     }
 
+    for (synths) |s| {
+        out[pos] = .{
+            .name = s.alias,
+            .namespace = null,
+            .id = s.id,
+            .input_type = s.input_type,
+            .output_type = s.output_type,
+            .intrinsic = null,
+        };
+
+        pos += 1;
+    }
+
     return out;
+}
+
+fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
+    const tag = intrinsic orelse return false;
+
+    return tag == .useState or tag == .useSelector or tag == .useDispatch;
 }
 
 fn appendFmt(out: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime fmt: []const u8, args: anytype) !void {
@@ -148,7 +207,12 @@ const Analyzer = struct {
     prepared: *const Zx.Prepared,
     used: std.ArrayList(UsedSlice) = .empty,
     hooks: std.ArrayList(Hook) = .empty,
-    setter_stmts: std.AutoHashMapUnmanaged(usize, SetterCall) = .{},
+    synth_imports: std.ArrayList(SynthImport) = .empty,
+    selector_hooks: std.ArrayList(SelectorHook) = .empty,
+    bound_dispatchers: std.ArrayList(BoundDispatcher) = .empty,
+    dispatch_vars: std.ArrayList(DispatchVar) = .empty,
+    omitted_stmts: std.AutoHashMapUnmanaged(usize, void) = .{},
+    setter_stmts: std.AutoHashMapUnmanaged(usize, WriteCall) = .{},
     write_used_idx: ?usize = null,
     shadows: std.ArrayList([]const u8) = .empty,
     fn sliceSpan(self: *const Analyzer, sp: anytype) []const u8 {
@@ -170,9 +234,16 @@ const Analyzer = struct {
         return false;
     }
     fn isUseState(self: *const Analyzer, name: []const u8) bool {
-        if (self.isShadowed(name)) return false;
-
-        for (self.prepared.bindings.use_state_names) |alias| {
+        return !self.isShadowed(name) and containsName(self.prepared.bindings.use_state_names, name);
+    }
+    fn isUseSelector(self: *const Analyzer, name: []const u8) bool {
+        return !self.isShadowed(name) and containsName(self.prepared.bindings.use_selector_names, name);
+    }
+    fn isUseDispatch(self: *const Analyzer, name: []const u8) bool {
+        return !self.isShadowed(name) and containsName(self.prepared.bindings.use_dispatch_names, name);
+    }
+    fn containsName(items: []const []const u8, name: []const u8) bool {
+        for (items) |alias| {
             if (std.mem.eql(u8, alias, name)) return true;
         }
 
@@ -183,6 +254,42 @@ const Analyzer = struct {
 
         for (self.prepared.bindings.state_imports, 0..) |imp, idx| {
             if (std.mem.eql(u8, imp.local_name, name)) return idx;
+        }
+
+        return null;
+    }
+    fn findSelectorImport(self: *const Analyzer, name: []const u8) ?usize {
+        if (self.isShadowed(name)) return null;
+
+        for (self.prepared.bindings.selector_imports, 0..) |imp, idx| {
+            if (std.mem.eql(u8, imp.local_name, name)) return idx;
+        }
+
+        return null;
+    }
+    fn findActionImport(self: *const Analyzer, name: []const u8) ?usize {
+        if (self.isShadowed(name)) return null;
+
+        for (self.prepared.bindings.action_imports, 0..) |imp, idx| {
+            if (std.mem.eql(u8, imp.local_name, name)) return idx;
+        }
+
+        return null;
+    }
+    fn findBoundDispatcher(self: *const Analyzer, name: []const u8) ?*const BoundDispatcher {
+        if (self.isShadowed(name)) return null;
+
+        for (self.bound_dispatchers.items) |*item| {
+            if (std.mem.eql(u8, item.local_name, name)) return item;
+        }
+
+        return null;
+    }
+    fn findDispatchVar(self: *const Analyzer, name: []const u8) ?*const DispatchVar {
+        if (self.isShadowed(name)) return null;
+
+        for (self.dispatch_vars.items) |*item| {
+            if (std.mem.eql(u8, item.local_name, name)) return item;
         }
 
         return null;
@@ -205,9 +312,17 @@ const Analyzer = struct {
 
         return false;
     }
-    fn getOrAddUsedSlice(self: *Analyzer, import_idx: usize) !usize {
-        const sl = self.prepared.bindings.state_imports[import_idx].slice;
+    fn selectorHookAtStmt(self: *const Analyzer, stmt_idx: usize) ?SelectorHook {
+        for (self.selector_hooks.items) |sh| {
+            if (sh.stmt_idx == stmt_idx) return sh;
+        }
 
+        return null;
+    }
+    fn getOrAddUsedSlice(self: *Analyzer, import_idx: usize) !usize {
+        return self.getOrAddUsedSlicePtr(self.prepared.bindings.state_imports[import_idx].slice);
+    }
+    fn getOrAddUsedSlicePtr(self: *Analyzer, sl: *const AppState.Slice) !usize {
         for (self.used.items, 0..) |u, u_idx| {
             if (std.mem.eql(u8, u.slice.identity, sl.identity)) return u_idx;
         }
@@ -217,6 +332,67 @@ const Analyzer = struct {
         try self.used.append(self.temp, .{ .slice = sl });
 
         return new_idx;
+    }
+    fn registerHelperProgram(self: *Analyzer, key: usize, name_prefix: []const u8, prog: zx.ir.Program) ![]const u8 {
+        for (self.synth_imports.items) |s| {
+            if (s.key == key) return s.alias;
+        }
+
+        const idx = self.synth_imports.items.len;
+        const alias = try std.fmt.allocPrint(self.temp, "__zx_sh_{d}", .{idx});
+        const fn_slot = self.state.functions.count();
+        var func = frontend.functionFromProgram(prog);
+        func.file_name = try std.fmt.allocPrint(self.state.allocator, "{s}::{d}", .{ name_prefix, fn_slot });
+
+        try self.state.functions.append(self.state.allocator, func);
+
+        const fn_id: zx.ir.FunctionId = @fromBackingInt(@as(u32, @intCast(fn_slot)));
+
+        try self.synth_imports.append(self.temp, .{
+            .key = key,
+            .alias = alias,
+            .id = fn_id,
+            .input_type = prog.input_type,
+            .output_type = prog.output_type,
+        });
+
+        return alias;
+    }
+    fn findSliceReducer(slice: *const AppState.Slice, name: []const u8) ?*const AppState.SliceReducer {
+        for (slice.reducers) |*r| {
+            if (!r.is_extra and std.mem.eql(u8, r.name, name)) return r;
+        }
+
+        return null;
+    }
+
+    const ExtraActionTarget = struct { slice: *const AppState.Slice, reducer: *const AppState.SliceReducer };
+
+    fn resolveExtraActionTarget(self: *const Analyzer, action: *const AppState.SliceAction, sp: anytype) State.Error!ExtraActionTarget {
+        var matched: ?ExtraActionTarget = null;
+        var count: usize = 0;
+
+        for (self.state.definitions) |def| {
+            for (def.slices) |*sl| {
+                for (sl.reducers) |*r| {
+                    if (r.is_extra and std.mem.eql(u8, r.name, action.action_type)) {
+                        count += 1;
+
+                        if (count == 1) matched = .{ .slice = sl, .reducer = r };
+                    }
+                }
+            }
+        }
+
+        if (count == 0) {
+            return self.fail(sp, "contract", "no slice extraReducer handles this action");
+        }
+
+        if (count >= 2) {
+            return self.fail(sp, "contract", "multi-slice atomic writes will be supported in S1");
+        }
+
+        return matched.?;
     }
     fn run(self: *Analyzer) State.Error!void {
         if (self.out.body) |body_idx| {
@@ -276,6 +452,48 @@ const Analyzer = struct {
             const stmt = self.out.blocks.statements[stmt_idx];
 
             if (stmt.kind == .Constant) {
+                const init_idx: usize = @intCast(stmt.first);
+
+                if (init_idx < self.out.expressions.nodes.len) {
+                    const init_node = self.out.expressions.nodes[init_idx];
+
+                    if (init_node.kind == .Call) {
+                        const callee = self.out.expressions.nodes[@intCast(init_node.first)];
+
+                        if (callee.kind == .Identifier) {
+                            const cname = self.sliceSpan(callee.span);
+
+                            if (self.isUseState(cname)) {
+                                return self.fail(init_node.span, "contract", "useState result must be destructured as const [value, setValue] = useState(slice)");
+                            }
+
+                            if (self.isUseSelector(cname)) {
+                                try self.extractUseSelector(stmt_idx, stmt, init_node);
+
+                                continue;
+                            }
+
+                            if (self.isUseDispatch(cname)) {
+                                if (init_node.count != 0) {
+                                    return self.fail(init_node.span, "contract", "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)");
+                                }
+
+                                if (stmt.annotation != 0) {
+                                    return self.fail(stmt.span, "contract", "useDispatch binding cannot have a type annotation");
+                                }
+
+                                const dname = self.sliceSpan(stmt.name);
+
+                                try self.dispatch_vars.append(self.temp, .{ .local_name = dname, .stmt_idx = stmt_idx });
+                                try self.omitted_stmts.put(self.temp, stmt_idx, {});
+                                try self.shadows.append(self.temp, dname);
+
+                                continue;
+                            }
+                        }
+                    }
+                }
+
                 try self.shadows.append(self.temp, self.sliceSpan(stmt.name));
 
                 continue;
@@ -294,7 +512,25 @@ const Analyzer = struct {
 
             const callee = self.out.expressions.nodes[@intCast(init_node.first)];
 
-            if (callee.kind != .Identifier or !self.isUseState(self.sliceSpan(callee.span))) {
+            if (callee.kind != .Identifier) {
+                try self.pushDestructureShadows(stmt);
+
+                continue;
+            }
+
+            const cname = self.sliceSpan(callee.span);
+
+            if (self.isUseSelector(cname)) {
+                return self.fail(init_node.span, "contract", "useSelector result must be bound to a const identifier");
+            }
+
+            if (self.isUseDispatch(cname)) {
+                try self.extractUseDispatchDestructure(stmt_idx, stmt, init_node);
+
+                continue;
+            }
+
+            if (!self.isUseState(cname)) {
                 try self.pushDestructureShadows(stmt);
 
                 continue;
@@ -322,6 +558,121 @@ const Analyzer = struct {
                 .span = toSpan(stmt.span),
             });
         }
+    }
+    fn extractAnnotationSlice(self: *const Analyzer, stmt: anytype, init_node: anytype) []const u8 {
+        if (stmt.annotation == 0) return "";
+
+        const start: usize = @intCast(stmt.name.end);
+        const end: usize = @intCast(init_node.span.start);
+
+        if (end <= start or end > self.src.len) return "";
+
+        const between = self.src[start..end];
+        const eq = std.mem.indexOfScalar(u8, between, '=') orelse return "";
+
+        return std.mem.trimEnd(u8, between[0..eq], " \t\r\n");
+    }
+    fn extractUseSelector(self: *Analyzer, stmt_idx: usize, stmt: anytype, init_node: anytype) State.Error!void {
+        if (init_node.count != 1) {
+            return self.fail(init_node.span, "contract", "useSelector expects one imported selector argument");
+        }
+
+        const arg_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(init_node.head)]);
+        const arg_node = self.out.expressions.nodes[arg_idx];
+
+        if (arg_node.kind != .Identifier) {
+            return self.fail(arg_node.span, "contract", "useSelector target must be an imported createSelector");
+        }
+
+        const sel_idx = self.findSelectorImport(self.sliceSpan(arg_node.span)) orelse {
+            return self.fail(arg_node.span, "contract", "useSelector target must be an imported createSelector");
+        };
+
+        const sel_imp = self.prepared.bindings.selector_imports[sel_idx];
+        const u_idx = try self.getOrAddUsedSlicePtr(sel_imp.slice);
+        self.used.items[u_idx].has_read = true;
+
+        const alias = try self.registerHelperProgram(@intFromPtr(sel_imp.selector), sel_imp.selector.name, sel_imp.selector.program);
+        const vname = self.sliceSpan(stmt.name);
+
+        try self.shadows.append(self.temp, vname);
+
+        try self.selector_hooks.append(self.temp, .{
+            .used_idx = u_idx,
+            .value_name = vname,
+            .helper_alias = alias,
+            .annotation_slice = self.extractAnnotationSlice(stmt, init_node),
+            .stmt_idx = stmt_idx,
+            .span = toSpan(stmt.span),
+        });
+    }
+    fn extractUseDispatchDestructure(self: *Analyzer, stmt_idx: usize, stmt: anytype, init_node: anytype) State.Error!void {
+        if (init_node.count != 1) {
+            return self.fail(init_node.span, "contract", "useDispatch destructuring expects one imported state slice argument");
+        }
+
+        const arg_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(init_node.head)]);
+        const arg_node = self.out.expressions.nodes[arg_idx];
+
+        if (arg_node.kind != .Identifier) {
+            return self.fail(arg_node.span, "contract", "useDispatch target must be an imported state slice");
+        }
+
+        const imp_idx = self.findStateImport(self.sliceSpan(arg_node.span)) orelse {
+            return self.fail(arg_node.span, "contract", "useDispatch target must be an imported state slice");
+        };
+
+        if (stmt.second == 0) {
+            return self.fail(stmt.span, "contract", "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)");
+        }
+
+        const pat = self.out.blocks.names[@intCast(stmt.second - 1)];
+
+        if (pat.kind != .Object or pat.count == 0) {
+            return self.fail(stmt.span, "contract", "useDispatch(slice) must be destructured as const { action } = useDispatch(slice)");
+        }
+
+        const slice = self.prepared.bindings.state_imports[imp_idx].slice;
+        const u_idx = try self.getOrAddUsedSlice(imp_idx);
+        const count: usize = @intCast(pat.count);
+        const added_start = self.bound_dispatchers.items.len;
+
+        for (0..count) |i| {
+            const child = self.out.blocks.names[@intCast(self.out.blocks.extra_data[@intCast(pat.head + i)])];
+
+            if (child.kind != .Name) {
+                return self.fail(child.span, "contract", "useDispatch destructuring bindings must be simple identifiers");
+            }
+
+            const local_name = self.sliceSpan(child.span);
+
+            if (std.mem.eql(u8, local_name, "_")) {
+                return self.fail(child.span, "contract", "useDispatch destructuring bindings must be simple identifiers");
+            }
+
+            for (self.bound_dispatchers.items[added_start..]) |prev| {
+                if (std.mem.eql(u8, prev.local_name, local_name)) {
+                    return self.fail(child.span, "name", "duplicate binding in useDispatch destructuring");
+                }
+            }
+
+            const red_name = self.sliceSpan(child.key);
+
+            const red = findSliceReducer(slice, red_name) orelse {
+                return self.fail(child.key, "contract", "unknown reducer on state slice");
+            };
+
+            try self.bound_dispatchers.append(self.temp, .{
+                .local_name = local_name,
+                .used_idx = u_idx,
+                .reducer = red,
+                .stmt_idx = stmt_idx,
+            });
+
+            try self.shadows.append(self.temp, local_name);
+        }
+
+        try self.omitted_stmts.put(self.temp, stmt_idx, {});
     }
 
     const DestructureSlots = struct { val_name: ?[]const u8, setter_name: ?[]const u8 };
@@ -462,12 +813,24 @@ const Analyzer = struct {
                 continue;
             }
 
+            if (is_default_top) {
+                if (self.selectorHookAtStmt(stmt_idx)) |sh| {
+                    try self.shadows.append(self.temp, sh.value_name);
+
+                    continue;
+                }
+
+                if (self.omitted_stmts.contains(stmt_idx)) continue;
+            }
+
             const stmt_kind = stmt.kind;
 
             switch (stmt_kind) {
                 .Constant => {
-                    if (stmt.first != 0 or stmt.annotation != 0) {
-                        try self.walkExpr(@intCast(stmt.first), in_lambda);
+                    const init_idx: usize = @intCast(stmt.first);
+
+                    if (init_idx < self.out.expressions.nodes.len) {
+                        try self.walkExpr(init_idx, in_lambda);
                     }
 
                     try self.shadows.append(self.temp, self.sliceSpan(stmt.name));
@@ -503,6 +866,59 @@ const Analyzer = struct {
                                 return self.fail(node.span, "contract", "useState result must be destructured as const [value, setValue] = useState(slice)");
                             }
 
+                            if (self.isUseSelector(cname)) {
+                                return self.fail(node.span, "contract", "useSelector result must be bound to a const identifier");
+                            }
+
+                            if (self.isUseDispatch(cname)) {
+                                return self.fail(node.span, "contract", "useDispatch result must be bound to a const or destructured");
+                            }
+
+                            if (self.findBoundDispatcher(cname)) |bd| {
+                                if (in_lambda) {
+                                    return self.fail(node.span, "capability", "State dispatchers cannot be called inside a lambda");
+                                }
+
+                                const has_payload = bd.reducer.payload_type != null;
+
+                                if ((has_payload and node.count != 1) or (!has_payload and node.count != 0)) {
+                                    return self.fail(node.span, "contract", "State reducer payload argument count mismatch");
+                                }
+
+                                var arg_opt: ?usize = null;
+
+                                if (node.count == 1) {
+                                    const arg_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(node.head)]);
+
+                                    try self.walkExpr(arg_idx, in_lambda);
+
+                                    arg_opt = arg_idx;
+                                }
+
+                                const u = &self.used.items[bd.used_idx];
+
+                                u.has_read = true;
+                                u.has_write = true;
+
+                                if (u.first_write_span == null) u.first_write_span = toSpan(node.span);
+
+                                const alias = try self.registerHelperProgram(@intFromPtr(bd.reducer), bd.reducer.name, bd.reducer.program);
+
+                                try self.setter_stmts.put(self.temp, stmt_idx, .{ .dispatch = .{
+                                    .helper_alias = alias,
+                                    .arg_node = arg_opt,
+                                    .span = toSpan(node.span),
+                                } });
+
+                                continue;
+                            }
+
+                            if (self.findDispatchVar(cname) != null) {
+                                try self.handleGenericDispatch(stmt_idx, node, in_lambda);
+
+                                continue;
+                            }
+
                             if (self.findHookBySetter(cname)) |hook_idx| {
                                 if (in_lambda) {
                                     return self.fail(node.span, "capability", "State setters cannot be called inside a lambda");
@@ -527,11 +943,11 @@ const Analyzer = struct {
                                     u.has_read = true;
                                 }
 
-                                try self.setter_stmts.put(self.temp, stmt_idx, .{
+                                try self.setter_stmts.put(self.temp, stmt_idx, .{ .setter = .{
                                     .hook_idx = hook_idx,
                                     .arg_node = arg_idx,
                                     .span = toSpan(node.span),
-                                });
+                                } });
 
                                 continue;
                             }
@@ -562,6 +978,138 @@ const Analyzer = struct {
             }
         }
     }
+    fn handleGenericDispatch(self: *Analyzer, stmt_idx: usize, node: anytype, in_lambda: bool) State.Error!void {
+        if (in_lambda) {
+            return self.fail(node.span, "capability", "State dispatchers cannot be called inside a lambda");
+        }
+
+        if (node.count != 1) {
+            return self.fail(node.span, "contract", "dispatch requires one action call argument");
+        }
+
+        const act_call_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(node.head)]);
+        const act_call = self.out.expressions.nodes[act_call_idx];
+
+        if (act_call.kind != .Call) {
+            return self.fail(act_call.span, "contract", "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call");
+        }
+
+        const act_callee = self.out.expressions.nodes[@intCast(act_call.first)];
+
+        if (act_callee.kind == .Field) {
+            const mid = self.out.expressions.nodes[@intCast(act_callee.first)];
+
+            if (mid.kind != .Field or !std.mem.eql(u8, self.sliceSpan(mid.name), "actions")) {
+                return self.fail(act_call.span, "contract", "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call");
+            }
+
+            const base = self.out.expressions.nodes[@intCast(mid.first)];
+
+            if (base.kind != .Identifier) {
+                return self.fail(act_call.span, "contract", "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call");
+            }
+
+            const imp_idx = self.findStateImport(self.sliceSpan(base.span)) orelse {
+                return self.fail(base.span, "contract", "unknown state slice in dispatch call");
+            };
+
+            const slice = self.prepared.bindings.state_imports[imp_idx].slice;
+
+            const red = findSliceReducer(slice, self.sliceSpan(act_callee.name)) orelse {
+                return self.fail(act_callee.name, "contract", "unknown reducer on state slice");
+            };
+
+            const has_payload = red.payload_type != null;
+
+            if ((has_payload and act_call.count != 1) or (!has_payload and act_call.count != 0)) {
+                return self.fail(act_call.span, "contract", "State reducer payload argument count mismatch");
+            }
+
+            var arg_opt: ?usize = null;
+
+            if (act_call.count == 1) {
+                const payload_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(act_call.head)]);
+
+                try self.walkExpr(payload_idx, in_lambda);
+
+                arg_opt = payload_idx;
+            }
+
+            const u_idx = try self.getOrAddUsedSlice(imp_idx);
+            const u = &self.used.items[u_idx];
+
+            u.has_read = true;
+            u.has_write = true;
+
+            if (u.first_write_span == null) u.first_write_span = toSpan(node.span);
+
+            const alias = try self.registerHelperProgram(@intFromPtr(red), red.name, red.program);
+
+            try self.setter_stmts.put(self.temp, stmt_idx, .{ .dispatch = .{
+                .helper_alias = alias,
+                .arg_node = arg_opt,
+                .span = toSpan(node.span),
+            } });
+
+            return;
+        }
+
+        if (act_callee.kind == .Identifier) {
+            const act_idx = self.findActionImport(self.sliceSpan(act_callee.span)) orelse {
+                return self.fail(act_call.span, "contract", "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call");
+            };
+
+            const action = self.prepared.bindings.action_imports[act_idx].action;
+            const action_has_payload = action.payload_type != null;
+
+            if ((action_has_payload and act_call.count != 1) or (!action_has_payload and act_call.count != 0)) {
+                return self.fail(act_call.span, "contract", "State action payload argument count mismatch");
+            }
+
+            var payload_opt: ?usize = null;
+
+            if (act_call.count == 1) {
+                const payload_idx: usize = @intCast(self.out.expressions.extra_data[@intCast(act_call.head)]);
+
+                try self.walkExpr(payload_idx, in_lambda);
+
+                payload_opt = payload_idx;
+            }
+
+            const target = try self.resolveExtraActionTarget(action, act_call.span);
+
+            if (target.reducer.payload_type) |rpt| {
+                if (action.payload_type) |apt| {
+                    if (@backingInt(rpt) != @backingInt(apt)) {
+                        return self.fail(act_call.span, "contract", "action payload type does not match extraReducer payload type");
+                    }
+                } else {
+                    return self.fail(act_call.span, "contract", "action payload mismatch with extraReducer");
+                }
+            }
+
+            const u_idx = try self.getOrAddUsedSlicePtr(target.slice);
+            const u = &self.used.items[u_idx];
+
+            u.has_read = true;
+            u.has_write = true;
+
+            if (u.first_write_span == null) u.first_write_span = toSpan(node.span);
+
+            const alias = try self.registerHelperProgram(@intFromPtr(target.reducer), target.reducer.name, target.reducer.program);
+            const pass_arg = if (target.reducer.payload_type != null) payload_opt else null;
+
+            try self.setter_stmts.put(self.temp, stmt_idx, .{ .dispatch = .{
+                .helper_alias = alias,
+                .arg_node = pass_arg,
+                .span = toSpan(node.span),
+            } });
+
+            return;
+        }
+
+        return self.fail(act_call.span, "contract", "dispatch argument must be a slice.actions.<reducer>(...) or createAction(...) call");
+    }
     fn walkExpr(self: *Analyzer, expr_idx: usize, in_lambda: bool) State.Error!void {
         const node = self.out.expressions.nodes[expr_idx];
         const node_kind = node.kind;
@@ -575,12 +1123,32 @@ const Analyzer = struct {
                     return self.fail(node.span, "contract", "useState must be called directly at the top level of the function");
                 }
 
+                if (self.isUseSelector(name)) {
+                    return self.fail(node.span, "contract", "useSelector must be called directly at the top level of the function");
+                }
+
+                if (self.isUseDispatch(name)) {
+                    return self.fail(node.span, "contract", "useDispatch must be called directly at the top level of the function");
+                }
+
                 if (self.findHookBySetter(name) != null) {
                     return self.fail(node.span, "contract", "State setter cannot be used as a value or escaped");
                 }
 
+                if (self.findBoundDispatcher(name) != null or self.findDispatchVar(name) != null) {
+                    return self.fail(node.span, "contract", "State dispatcher cannot be used as a value or escaped");
+                }
+
                 if (self.findStateImport(name) != null) {
                     return self.fail(node.span, "contract", "State slice cannot be used directly as a value; read or update it via useState");
+                }
+
+                if (self.findSelectorImport(name) != null) {
+                    return self.fail(node.span, "contract", "State selector cannot be used directly as a value; read it via useSelector");
+                }
+
+                if (self.findActionImport(name) != null) {
+                    return self.fail(node.span, "contract", "State action cannot be used directly as a value; dispatch it via useDispatch");
                 }
             },
             .Field, .Unary, .Capture, .Propagate, .Async, .Await, .Cancel => {
@@ -662,12 +1230,36 @@ const Analyzer = struct {
                         return self.fail(node.span, "contract", "useState must be called at the top level of the function");
                     }
 
+                    if (self.isUseSelector(cname)) {
+                        return self.fail(node.span, "contract", "useSelector must be called at the top level of the function");
+                    }
+
+                    if (self.isUseDispatch(cname)) {
+                        return self.fail(node.span, "contract", "useDispatch must be called at the top level of the function");
+                    }
+
                     if (self.findHookBySetter(cname) != null) {
                         if (in_lambda) {
                             return self.fail(node.span, "capability", "State setters cannot be called inside a lambda");
                         }
 
                         return self.fail(node.span, "contract", "State setter cannot be used as a value or escaped");
+                    }
+
+                    if (self.findBoundDispatcher(cname) != null or self.findDispatchVar(cname) != null) {
+                        if (in_lambda) {
+                            return self.fail(node.span, "capability", "State dispatchers cannot be called inside a lambda");
+                        }
+
+                        return self.fail(node.span, "contract", "State dispatcher call returns void and must be a statement");
+                    }
+
+                    if (self.findSelectorImport(cname) != null) {
+                        return self.fail(node.span, "contract", "State selector cannot be called directly; pass it to useSelector");
+                    }
+
+                    if (self.findActionImport(cname) != null) {
+                        return self.fail(node.span, "contract", "State action cannot be called directly; dispatch it via useDispatch");
                     }
                 } else {
                     try self.walkExpr(@intCast(node.first), in_lambda);
@@ -709,6 +1301,10 @@ const Analyzer = struct {
         const body_idx_opt = self.out.body;
         const prefix_end: usize = if (body_idx_opt) |bi| @intCast(self.out.blocks.blocks[@intCast(bi)].span.start + 1) else self.src.len;
         var cursor: usize = 0;
+
+        for (self.synth_imports.items, 0..) |syn, s_idx| {
+            try appendFmt(&out, self.temp, "import {s} from \"__zx_state_helper_{d}\"\n", .{ syn.alias, s_idx });
+        }
 
         for (0..self.out.imports.len) |i| {
             if (!self.shouldOmitImport(i)) continue;
@@ -950,73 +1546,117 @@ const Analyzer = struct {
 
                     continue;
                 }
-            }
 
-            if (self.setter_stmts.get(stmt_idx)) |call| {
-                const hook = self.hooks.items[call.hook_idx];
-                const arg_node = self.out.expressions.nodes[call.arg_node];
-                const arg_src = self.sliceSpan(arg_node.span);
-                const is_lambda = arg_node.kind == .Lambda;
-
-                if (draft_param) |dp| {
-                    try out.appendSlice(self.temp, "    ");
-                    try out.appendSlice(self.temp, dp);
-                    try emitDottedField(out, self.temp, hook.field_path);
-                    try out.appendSlice(self.temp, " = ");
-
-                    if (is_lambda) {
-                        try out.appendSlice(self.temp, "__zx_draft(");
-                        try out.appendSlice(self.temp, dp);
-                        try emitDottedField(out, self.temp, hook.field_path);
-                        try out.appendSlice(self.temp, ", ");
-                        try out.appendSlice(self.temp, arg_src);
-                        try out.appendSlice(self.temp, ")\n");
-                    } else {
-                        try out.appendSlice(self.temp, "(");
-                        try out.appendSlice(self.temp, arg_src);
-                        try out.appendSlice(self.temp, ")\n");
-                    }
+                if (self.selectorHookAtStmt(stmt_idx)) |sh| {
+                    try appendFmt(out, self.temp, "    const {s}{s} = {s}([__snap_{d}])\n", .{ sh.value_name, sh.annotation_slice, sh.helper_alias, sh.used_idx });
 
                     continue;
                 }
 
-                const v = ver.*;
-                ver.* += 1;
-                const write_u = self.write_used_idx.?;
+                if (self.omitted_stmts.contains(stmt_idx)) continue;
+            }
 
-                try appendFmt(out, self.temp, "    const __cur_{d} = ", .{v});
+            if (self.setter_stmts.get(stmt_idx)) |write_call| {
+                switch (write_call) {
+                    .setter => |call| {
+                        const hook = self.hooks.items[call.hook_idx];
+                        const arg_node = self.out.expressions.nodes[call.arg_node];
+                        const arg_src = self.sliceSpan(arg_node.span);
+                        const is_lambda = arg_node.kind == .Lambda;
 
-                if (hook.field_path.len == 0) {
-                    if (is_lambda) {
+                        if (draft_param) |dp| {
+                            try out.appendSlice(self.temp, "    ");
+                            try out.appendSlice(self.temp, dp);
+                            try emitDottedField(out, self.temp, hook.field_path);
+                            try out.appendSlice(self.temp, " = ");
+
+                            if (is_lambda) {
+                                try out.appendSlice(self.temp, "__zx_draft(");
+                                try out.appendSlice(self.temp, dp);
+                                try emitDottedField(out, self.temp, hook.field_path);
+                                try out.appendSlice(self.temp, ", ");
+                                try out.appendSlice(self.temp, arg_src);
+                                try out.appendSlice(self.temp, ")\n");
+                            } else {
+                                try out.appendSlice(self.temp, "(");
+                                try out.appendSlice(self.temp, arg_src);
+                                try out.appendSlice(self.temp, ")\n");
+                            }
+
+                            continue;
+                        }
+
+                        const v = ver.*;
+                        ver.* += 1;
+                        const write_u = self.write_used_idx.?;
+
+                        try appendFmt(out, self.temp, "    const __cur_{d} = ", .{v});
+
+                        if (hook.field_path.len == 0) {
+                            if (is_lambda) {
+                                const base = cur_expr.*.?;
+
+                                try appendFmt(out, self.temp, "__zx_draft({s}, {s})\n", .{ base, arg_src });
+                            } else {
+                                try appendFmt(out, self.temp, "({s})\n", .{arg_src});
+                            }
+                        } else {
+                            const base = cur_expr.*.?;
+                            const lv = ver.*;
+                            ver.* += 1;
+
+                            try appendFmt(out, self.temp, "__zx_draft({s}, __ld_{d} => {{ __ld_{d}", .{ base, lv, lv });
+                            try emitDottedField(out, self.temp, hook.field_path);
+
+                            if (is_lambda) {
+                                try appendFmt(out, self.temp, " = __zx_draft(__ld_{d}", .{lv});
+                                try emitDottedField(out, self.temp, hook.field_path);
+                                try appendFmt(out, self.temp, ", {s}) }})\n", .{arg_src});
+                            } else {
+                                try appendFmt(out, self.temp, " = ({s}) }})\n", .{arg_src});
+                            }
+                        }
+
+                        const cur_name = try std.fmt.allocPrint(self.temp, "__cur_{d}", .{v});
+                        cur_expr.* = cur_name;
+
+                        if (!self.nextIsUnconditionalSetter(blk_idx, pos)) {
+                            try appendFmt(out, self.temp, "    $__state_{d}.value = copy({s})\n", .{ write_u, cur_name });
+                        }
+                    },
+                    .dispatch => |call| {
+                        if (draft_param) |dp| {
+                            if (call.arg_node) |an| {
+                                const arg_src = self.sliceSpan(self.out.expressions.nodes[an].span);
+
+                                try appendFmt(out, self.temp, "    {s} = {s}([{s}, ({s})])\n", .{ dp, call.helper_alias, dp, arg_src });
+                            } else {
+                                try appendFmt(out, self.temp, "    {s} = {s}([{s}])\n", .{ dp, call.helper_alias, dp });
+                            }
+
+                            continue;
+                        }
+
+                        const v = ver.*;
+                        ver.* += 1;
+                        const write_u = self.write_used_idx.?;
                         const base = cur_expr.*.?;
 
-                        try appendFmt(out, self.temp, "__zx_draft({s}, {s})\n", .{ base, arg_src });
-                    } else {
-                        try appendFmt(out, self.temp, "({s})\n", .{arg_src});
-                    }
-                } else {
-                    const base = cur_expr.*.?;
-                    const lv = ver.*;
-                    ver.* += 1;
+                        if (call.arg_node) |an| {
+                            const arg_src = self.sliceSpan(self.out.expressions.nodes[an].span);
 
-                    try appendFmt(out, self.temp, "__zx_draft({s}, __ld_{d} => {{ __ld_{d}", .{ base, lv, lv });
-                    try emitDottedField(out, self.temp, hook.field_path);
+                            try appendFmt(out, self.temp, "    const __cur_{d} = {s}([{s}, ({s})])\n", .{ v, call.helper_alias, base, arg_src });
+                        } else {
+                            try appendFmt(out, self.temp, "    const __cur_{d} = {s}([{s}])\n", .{ v, call.helper_alias, base });
+                        }
 
-                    if (is_lambda) {
-                        try appendFmt(out, self.temp, " = __zx_draft(__ld_{d}", .{lv});
-                        try emitDottedField(out, self.temp, hook.field_path);
-                        try appendFmt(out, self.temp, ", {s}) }})\n", .{arg_src});
-                    } else {
-                        try appendFmt(out, self.temp, " = ({s}) }})\n", .{arg_src});
-                    }
-                }
+                        const cur_name = try std.fmt.allocPrint(self.temp, "__cur_{d}", .{v});
+                        cur_expr.* = cur_name;
 
-                const cur_name = try std.fmt.allocPrint(self.temp, "__cur_{d}", .{v});
-
-                cur_expr.* = cur_name;
-
-                if (!self.nextIsUnconditionalSetter(blk_idx, pos)) {
-                    try appendFmt(out, self.temp, "    $__state_{d}.value = copy({s})\n", .{ write_u, cur_name });
+                        if (!self.nextIsUnconditionalSetter(blk_idx, pos)) {
+                            try appendFmt(out, self.temp, "    $__state_{d}.value = copy({s})\n", .{ write_u, cur_name });
+                        }
+                    },
                 }
 
                 continue;

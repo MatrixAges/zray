@@ -1,5 +1,7 @@
 import empty from "core/function_table/empty"
 
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
 import type { FunctionImports } from "../../analyzer/context"
 import type { Request } from "../../analyzer/expressions/request"
 import type { Functions } from "../../analyzer/functions"
@@ -26,11 +28,15 @@ export default function (in: Input): Output {
         _ => no_sym
     }
 
+    const root_kind = in.input.syntax.expressions.nodes[in.input.syntax.result].kind
+    const is_value_block = !in.input.draft_state && root_kind == ExprKind.StateBlock
+
     return {
         request: {
             state: {
                 ...in.analysis.state,
-                local.draft_symbol: draft_symbol
+                local.draft_symbol: draft_symbol,
+                local.lambda_depth: is_value_block ? 1 : 0
             },
             source: {
                 bytes: in.input.bytes,
