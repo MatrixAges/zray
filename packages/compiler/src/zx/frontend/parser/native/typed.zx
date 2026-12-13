@@ -30,7 +30,6 @@ export default function (in: Input): Output {
         hooks: in.hooks,
         parameters: in.parameters,
         errors: in.errors,
-        uses: in.uses,
         declarations: {
             ...in.declarations,
             types
@@ -40,7 +39,6 @@ export default function (in: Input): Output {
             injected: in.control.injected,
             parameter: in.control.parameter,
             in_capability: in.control.in_capability,
-            in_hook: in.control.in_hook,
             capability: in.control.capability,
             capability_kw: in.control.capability_kw,
             current: in.control.current,
@@ -59,13 +57,11 @@ export default function (in: Input): Output {
             hooks: state.hooks,
             parameters: state.parameters,
             errors: state.errors,
-            uses: state.uses,
             control: {
                 index: state.control.index,
                 injected: state.control.injected,
                 parameter: state.control.parameter,
                 in_capability: state.control.in_capability,
-                in_hook: state.control.in_hook,
                 capability: state.control.capability,
                 capability_kw: state.control.capability_kw,
                 current: state.control.current,
@@ -98,14 +94,12 @@ export default function (in: Input): Output {
             intrinsics: state.intrinsics,
             hooks: state.hooks,
             errors: state.errors,
-            uses: state.uses,
             parameters: parameters,
             control: {
                 index: state.control.index,
                 injected: state.control.injected,
                 parameter: state.control.parameter,
                 in_capability: state.control.in_capability,
-                in_hook: state.control.in_hook,
                 capability: state.control.capability,
                 capability_kw: state.control.capability_kw,
                 current: state.control.current,
@@ -116,7 +110,7 @@ export default function (in: Input): Output {
     }
 
     const next_phase = match {
-        state.control.phase == Phase.HookOutputType => Phase.Uses,
+        state.control.phase == Phase.HookOutputType => Phase.HookEnd,
         _ => Phase.Throws
     }
 
@@ -129,13 +123,11 @@ export default function (in: Input): Output {
         hooks: state.hooks,
         parameters: state.parameters,
         errors: state.errors,
-        uses: state.uses,
         control: {
             index: state.control.index,
             injected: state.control.injected,
             parameter: state.control.parameter,
             in_capability: state.control.in_capability,
-            in_hook: state.control.in_hook,
             capability: state.control.capability,
             capability_kw: state.control.capability_kw,
             diagnostic: state.control.diagnostic,
@@ -152,9 +144,6 @@ export default function (in: Input): Output {
                 errors_present: state.control.current.errors_present,
                 first_error: state.control.current.first_error,
                 error_count: state.control.current.error_count,
-                uses_present: state.control.current.uses_present,
-                first_use: state.control.current.first_use,
-                uses_count: state.control.current.uses_count,
                 concurrent: state.control.current.concurrent,
                 output: result
             }

@@ -32,10 +32,6 @@ export enum Phase {
     ErrorOpen,
     ErrorName,
     ErrorSeparator,
-    Uses,
-    UsesOpen,
-    UsesName,
-    UsesSeparator,
     Concurrent,
     End,
     Done
@@ -54,18 +50,12 @@ export type Function = {
     errors_present: bool,
     first_error: u64,
     error_count: u64,
-    uses_present: bool,
-    first_use: u64,
-    uses_count: u64,
     concurrent: bool
 }
 
 export type Hook = {
     name: Span,
-    output: u64,
-    uses_present: bool,
-    first_use: u64,
-    uses_count: u64
+    output: u64
 }
 
 export type Parameter = {
@@ -79,7 +69,6 @@ export type Control = {
     injected: u64,
     parameter: Span,
     in_capability: bool,
-    in_hook: bool,
     capability: Span,
     capability_kw: Span,
     current: Function,
@@ -100,7 +89,6 @@ export type NativeState = {
     hooks: Hook[],
     parameters: Parameter[],
     errors: Span[],
-    uses: Span[],
     control: Control
 }
 
@@ -114,6 +102,5 @@ export type NativeOutput = {
     hooks: Hook[],
     parameters: Parameter[],
     errors: Span[],
-    uses: Span[],
     diagnostic: Diagnostic
 }

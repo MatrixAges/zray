@@ -5,11 +5,10 @@ import parseOne from "./parse_one"
 import tokenAt from "./token"
 
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
-import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { BlockTree } from "../../body/model"
 import type { PreparedInput } from "../../expressions/prepare/model"
 import type { ExprTree, TypeState } from "../../expressions/state/model"
-import type { PrivateFunction, PrivateParameter, PrivateUses } from "../../syntax/model"
+import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
 import type { State } from "./model"
 
 export type Input = {
@@ -19,8 +18,6 @@ export type Input = {
     blocks: BlockTree,
     private_functions: PrivateFunction[],
     private_parameters: PrivateParameter[],
-    private_uses: PrivateUses[],
-    private_uses_spans: Span[],
     index: u64,
     before_default: bool,
     enabled: bool
@@ -42,8 +39,6 @@ export default function (in: Input): Output {
         blocks: in.blocks,
         private_functions: in.private_functions,
         private_parameters: in.private_parameters,
-        private_uses: in.private_uses,
-        private_uses_spans: in.private_uses_spans,
         index: in.index,
         diagnostic: empty
     }

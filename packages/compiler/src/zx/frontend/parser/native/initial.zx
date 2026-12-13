@@ -14,7 +14,6 @@ export default function (in: Input): Output {
     const hooks: Hook[] = []
     const parameters: Parameter[] = []
     const errors: Span[] = []
-    const uses: Span[] = []
 
     const failed = in.lexed.diagnostic.message.isNotEmpty
 
@@ -30,7 +29,6 @@ export default function (in: Input): Output {
         hooks,
         parameters,
         errors,
-        uses,
         control: {
             phase: failed ? Phase.Done : Phase.Declarations,
             index: 0,
@@ -40,7 +38,6 @@ export default function (in: Input): Output {
                 end: 0
             },
             in_capability: false,
-            in_hook: false,
             capability: {
                 start: 0,
                 end: 0
@@ -74,9 +71,6 @@ export default function (in: Input): Output {
                 errors_present: false,
                 first_error: 0,
                 error_count: 0,
-                uses_present: false,
-                first_use: 0,
-                uses_count: 0,
                 concurrent: false
             }
         }

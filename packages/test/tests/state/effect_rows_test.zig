@@ -1,11 +1,71 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const rx = @import("rx");
+const rx_analysis = @import("rx_analysis");
 const Code = @FieldType(compiler.Diagnostic, "code");
+const ProjectSource = std.meta.Elem(@FieldType(rx_analysis.project.Options, "sources"));
 
-fn expectZxOk(
+fn expectEffectSet(
+    expected: []const []const u8,
+    actual: []const []const u8,
+) !void {
+    if (expected.len != actual.len) {
+        std.debug.print("effect count mismatch: expected {d}, got {d}\n", .{ expected.len, actual.len });
+        std.debug.print("  expected:", .{});
+
+        for (expected) |item| std.debug.print(" {s}", .{item});
+
+        std.debug.print("\n  actual:", .{});
+
+        for (actual) |item| std.debug.print(" {s}", .{item});
+
+        std.debug.print("\n", .{});
+    }
+
+    try std.testing.expectEqual(expected.len, actual.len);
+
+    for (actual, 0..) |item, i| {
+        for (actual[i + 1 ..]) |other| {
+            try std.testing.expect(!std.mem.eql(u8, item, other));
+        }
+    }
+
+    for (expected) |want| {
+        var found = false;
+
+        for (actual) |got| {
+            if (std.mem.eql(u8, want, got)) {
+                found = true;
+
+                break;
+            }
+        }
+
+        if (!found) {
+            std.debug.print("missing expected effect '{s}'\n", .{want});
+        }
+
+        try std.testing.expect(found);
+    }
+}
+
+fn expectInferredEffectsProgram(
+    allocator: std.mem.Allocator,
+    program: compiler.ir.Program,
+    expected_entry_effects: []const []const u8,
+) !void {
+    var effects = try compiler.inferEffects(allocator, program);
+
+    defer effects.deinit();
+
+    try expectEffectSet(expected_entry_effects, effects.entry);
+}
+
+fn expectInferredEffects(
     allocator: std.mem.Allocator,
     sources: []const compiler.project.Source,
     native_interfaces: []const compiler.project.NativeInterface,
+    expected_entry_effects: []const []const u8,
 ) !void {
     var result = compiler.project.analyze(allocator, sources, .{
         .entry = "main.zx",
@@ -33,6 +93,8 @@ fn expectZxOk(
 
         return error.TestUnexpectedIrError;
     }
+
+    try expectInferredEffectsProgram(allocator, result.value.ir, expected_entry_effects);
 
     const bundle = compiler.zig.emitBundle(allocator, result.value.ir) catch |err| {
         std.debug.print("emitBundle error: {s}\n", .{@errorName(err)});
@@ -91,11 +153,12 @@ fn expectZxErr(
     }
 }
 
-fn expectCompiledOk(
+fn expectCompiledEffects(
     allocator: std.mem.Allocator,
     source: []const u8,
     packages: []const compiler.project.Package,
     libraries: []const compiler.project.compiled.Library,
+    expected_entry_effects: []const []const u8,
 ) !void {
     var result = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{
         .entry = "main.zx",
@@ -120,159 +183,92 @@ fn expectCompiledOk(
 
         return error.TestUnexpectedIrError;
     }
+
+    try expectInferredEffectsProgram(allocator, result.value.ir, expected_entry_effects);
 }
 
-fn expectCompiledErr(
+fn expectRxInferredEffects(
     allocator: std.mem.Allocator,
-    source: []const u8,
-    packages: []const compiler.project.Package,
-    libraries: []const compiler.project.compiled.Library,
-    expected_code: Code,
-    expected_substr: []const u8,
+    main_rx: []const u8,
+    sources: []const ProjectSource,
+    expected_entry_effects: []const []const u8,
 ) !void {
-    var result = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{
-        .entry = "main.zx",
-        .root_dir = "/consumer",
-        .packages = packages,
-        .compiled_libraries = libraries,
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = sources,
     });
 
     defer result.deinit();
 
-    if (result.value != .diagnostic) {
-        std.debug.print("expected compiled diagnostic '{s}', but succeeded\n", .{@tagName(expected_code)});
-
-        return error.TestExpectedDiagnostic;
-    }
-
-    if (result.value.diagnostic.code != expected_code) {
+    if (result.value == .diagnostic) {
         std.debug.print(
-            "expected code '{s}', got '{s}': {s}\n",
-            .{ @tagName(expected_code), @tagName(result.value.diagnostic.code), result.value.diagnostic.message },
+            "unexpected rx diagnostic ({s}): {s}\n",
+            .{ result.value.diagnostic.code, result.value.diagnostic.message },
         );
     }
 
-    try std.testing.expectEqual(expected_code, result.value.diagnostic.code);
-    try std.testing.expect(std.mem.indexOf(u8, result.value.diagnostic.message, expected_substr) != null);
+    try std.testing.expect(result.value == .contract);
+    try std.testing.expect(try compiler.validateIr(allocator, result.value.contract.program) == null);
+    try expectInferredEffectsProgram(allocator, result.value.contract.program, expected_entry_effects);
+
+    const bundle = try compiler.zig.emitBundle(allocator, result.value.contract.program);
+
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(bundle.source.len > 0);
 }
 
-test "S2b .d.zx uses declarations: valid, duplicate, and io/process contradictions" {
+test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused binding, multi-capability, and contracts" {
     const allocator = std.testing.allocator;
 
-    try expectZxOk(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { pureAdd, readLen, useDb } from "zig:ext"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses { io, db } {
-        \\    const db = useDb()
-        \\    const a = pureAdd(1)
-        \\    const b = readLen(in)
-        \\
-        \\    return a + b + db.ping()
-        \\}
-        ,
-    }}, &.{.{
-        .specifier = "zig:ext",
-        .path = "ext.d.zx",
-        .module = "ext",
-        .source =
-        \\export declare capability Db {
-        \\    ping(io): u64 uses { io }
-        \\}
-        \\
-        \\export declare hook useDb(): Db uses { clock }
-        \\
-        \\export declare function pureAdd(x: u64): u64 uses {}
-        \\
-        \\export declare function readLen(io, path: string): u64 uses { io }
-        ,
-    }});
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import native from "zig:ext"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output {
-        \\    return native.readLen(in)
-        \\}
-        ,
-    }}, &.{.{
-        .specifier = "zig:ext",
-        .path = "ext.d.zx",
-        .module = "ext",
-        .source = "export declare function readLen(io, path: string): u64 uses { io, io }\n",
-    }}, .name, "duplicate effect");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import native from "zig:ext"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output {
-        \\    return native.readLen(in)
-        \\}
-        ,
-    }}, &.{.{
-        .specifier = "zig:ext",
-        .path = "ext.d.zx",
-        .module = "ext",
-        .source = "export declare function readLen(io, path: string): u64 uses {}\n",
-    }}, .capability, "io");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import native from "zig:ext"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string?
-        \\
-        \\export default function (in: Input): Output {
-        \\    return native.readEnv(in)
-        \\}
-        ,
-    }}, &.{.{
-        .specifier = "zig:ext",
-        .path = "ext.d.zx",
-        .module = "ext",
-        .source = "export declare function readEnv(process, key: string): string? uses { io }\n",
-    }}, .capability, "process");
-}
-
-test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability, contracts, and duplicates" {
-    const allocator = std.testing.allocator;
-
-    // Pure function with uses {}
-    try expectZxOk(allocator, &.{.{
+    // Pure function -> []
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\export type Input = u64
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses {} {
+        \\export default function (in: Input): Output {
         \\    return in + 1
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{});
 
-    // useClock() pass with uses { clock }, plus uses + requires/ensures check, fail with uses {} and uses { fs }
-    try expectZxOk(allocator, &.{.{
+    // Regular non-capability EnumValue -> []
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export enum Color {
+        \\    Red,
+        \\    Blue
+        \\}
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const color = Color.Red
+        \\
+        \\    if (color == Color.Red) {
+        \\        return in + 1
+        \\    }
+        \\
+        \\    return in
+        \\}
+        ,
+    }}, &.{}, &.{});
+
+    // useClock() -> ["clock"]
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useClock } from "std:time"
@@ -281,14 +277,15 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    const clock = useClock()
         \\
         \\    return in + clock.monotonicNs()
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"clock"});
 
+    // useClock() with requires/ensures contracts -> ["clock"]
     {
         var contracted = try compiler.project.analyze(allocator, &.{.{
             .path = "main.zx",
@@ -299,7 +296,7 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { clock } requires(in > 0) ensures(out >= in) {
+            \\export default function (in: Input): Output requires(in > 0) ensures(out >= in) {
             \\    const clock = useClock()
             \\
             \\    return in + clock.monotonicNs()
@@ -314,55 +311,11 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
 
         try std.testing.expect(contracted.value == .ir);
         try std.testing.expect(try compiler.validateIr(allocator, contracted.value.ir) == null);
+        try expectInferredEffectsProgram(allocator, contracted.value.ir, &.{"clock"});
     }
 
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useClock } from "std:time"
-        \\
-        \\export type Input = u64
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses {} requires(in > 0) {
-        \\    return in + useClock().monotonicNs()
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'clock'");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useClock } from "std:time"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return useClock().monotonicNs()
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'clock'");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useClock } from "std:time"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses { fs } {
-        \\    return useClock().monotonicNs()
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'clock'");
-
-    // useFs() pass and fail, including unused binding under uses {}
-    try expectZxOk(allocator, &.{.{
+    // useFs() -> ["fs"], including unused capability binding
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useFs } from "std:fs"
@@ -371,32 +324,15 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    const fs = useFs()
         \\
         \\    return fs.readText({ path: in, max_bytes: 256 })
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"fs"});
 
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useFs } from "std:fs"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    const fs = useFs()
-        \\
-        \\    return fs.readText({ path: in, max_bytes: 256 })
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'fs'");
-
-    try expectZxErr(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useFs } from "std:fs"
@@ -405,16 +341,16 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses {} {
+        \\export default function (in: Input): Output {
         \\    const fs = useFs()
         \\
         \\    return in + 1
         \\}
         ,
-    }}, &.{}, .capability, "undeclared effect 'fs'");
+    }}, &.{}, &.{"fs"});
 
-    // Multi-capability uses { fs, clock }
-    try expectZxOk(allocator, &.{.{
+    // Multi-capability -> ["fs", "clock"]
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useFs } from "std:fs"
@@ -424,7 +360,7 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { fs, clock } {
+        \\export default function (in: Input): Output {
         \\    const fs = useFs()
         \\    const clock = useClock()
         \\    const txt = fs.readText({ path: in, max_bytes: 64 })
@@ -432,55 +368,26 @@ test "S2b ZX uses clauses: pure, useClock, useFs, unused hook, multi-capability,
         \\    return txt.length + clock.monotonicNs()
         \\}
         ,
-    }}, &.{});
-
-    // Duplicate effect in uses clause
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useFs } from "std:fs"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string
-        \\
-        \\export default function (in: Input): Output uses { fs, fs } {
-        \\    return useFs().readText({ path: in, max_bytes: 64 })
-        \\}
-        ,
-    }}, &.{}, .name, "duplicate effect");
+    }}, &.{}, &.{ "fs", "clock" });
 }
 
-test "S2b ZX transitive { fs: Fs } helpers, private functions, and bare std:fs / std:process" {
+test "S2b automatic effect inference: capability Input records, transitive privates, cross-module, bare std, and .d.zx" {
     const allocator = std.testing.allocator;
 
-    const helper_ok =
+    const helper_zx =
         \\import type { Fs } from "std:fs"
         \\
         \\export type Input = { fs: Fs, path: string }
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    return in.fs.readText({ path: in.path, max_bytes: 128 })
         \\}
         \\
     ;
 
-    const helper_bad =
-        \\import type { Fs } from "std:fs"
-        \\
-        \\export type Input = { fs: Fs, path: string }
-        \\
-        \\export type Output = string
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return in.fs.readText({ path: in.path, max_bytes: 128 })
-        \\}
-        \\
-    ;
-
-    const caller_ok =
+    const caller_zx =
         \\import { useFs } from "std:fs"
         \\
         \\import readHelper from "./helper"
@@ -489,7 +396,7 @@ test "S2b ZX transitive { fs: Fs } helpers, private functions, and bare std:fs /
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    const fs = useFs()
         \\
         \\    return readHelper({ fs, path: in })
@@ -497,142 +404,226 @@ test "S2b ZX transitive { fs: Fs } helpers, private functions, and bare std:fs /
         \\
     ;
 
-    const caller_bad =
+    // Cross-module { fs: Fs } helper -> ["fs"]
+    try expectInferredEffects(allocator, &.{
+        .{ .path = "helper.zx", .source = helper_zx },
+        .{ .path = "main.zx", .source = caller_zx },
+    }, &.{}, &.{"fs"});
+
+    // Unused capability Input record -> ["fs"]
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
         \\import type { Fs } from "std:fs"
-        \\
-        \\import readHelper from "./helper"
         \\
         \\export type Input = { fs: Fs, path: string }
         \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.path.length
+        \\}
+        ,
+    }}, &.{}, &.{"fs"});
+
+    // Transitive private function -> ["clock"]
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import { useClock } from "std:time"
+        \\
+        \\import type { Clock } from "std:time"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return useLocalClock(1).monotonicNs()
+        \\}
+        \\
+        \\function useLocalClock(seed: u64): Clock {
+        \\    return useClock()
+        \\}
+        ,
+    }}, &.{}, &.{"clock"});
+
+    // Bare std:fs -> ["io"], std:process -> ["process"]
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import fs from "std:fs"
+        \\
+        \\export type Input = string
+        \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return readHelper(in)
+        \\export default function (in: Input): Output {
+        \\    return fs.readText({ path: in, max_bytes: 64 })
+        \\}
+        ,
+    }}, &.{}, &.{"io"});
+
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import process from "std:process"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = string?
+        \\
+        \\export default function (in: Input): Output {
+        \\    return process.getEnv(in)
+        \\}
+        ,
+    }}, &.{}, &.{"process"});
+
+    // .d.zx capability + bare io + pure function -> ["io", "db"]
+    try expectInferredEffects(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import { pureAdd, readLen, useDb } from "zig:ext"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const db = useDb()
+        \\    const a = pureAdd(1)
+        \\    const b = readLen(in)
+        \\
+        \\    return a + b + db.ping()
+        \\}
+        ,
+    }}, &.{.{
+        .specifier = "zig:ext",
+        .path = "ext.d.zx",
+        .module = "ext",
+        .source =
+        \\export declare capability Db {
+        \\    ping(io): u64
+        \\}
+        \\
+        \\export declare hook useDb(): Db
+        \\
+        \\export declare function pureAdd(x: u64): u64
+        \\
+        \\export declare function readLen(io, path: string): u64
+        ,
+    }}, &.{ "io", "db" });
+}
+
+test "S2b automatic effect inference: RX State and useState infer state effect" {
+    const allocator = std.testing.allocator;
+
+    const log_state_zx =
+        \\import { createState } from "std:state"
+        \\
+        \\export type LogState = { count: u64, last_ts: u64 }
+        \\
+        \\export const log = createState<LogState>({
+        \\    name: "log",
+        \\    initialState: { count: 0, last_ts: 0 }
+        \\})
+        \\
+    ;
+
+    const state_only_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import { log } from "./log.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [st, set_st] = useState(log)
+        \\
+        \\    set_st(d => {
+        \\        d.count += 1
+        \\        d.last_ts = in
+        \\    })
+        \\
+        \\    return st.count + 1
         \\}
         \\
     ;
 
-    try expectZxOk(allocator, &.{
-        .{ .path = "helper.zx", .source = helper_ok },
-        .{ .path = "main.zx", .source = caller_ok },
-    }, &.{});
+    try expectRxInferredEffects(
+        allocator,
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <State from="log" as="l" />
+        \\
+        \\    <Call fn="reader" in={$in} />
+        \\
+        \\    <Return value={$ctx.reader} />
+        \\</Module>
+        \\
+        ,
+        &.{
+            .{ .path = "log.state.zx", .source = log_state_zx },
+            .{ .path = "reader.zx", .source = state_only_zx },
+        },
+        &.{"state"},
+    );
 
-    try expectZxErr(allocator, &.{
-        .{ .path = "helper.zx", .source = helper_bad },
-        .{ .path = "main.zx", .source = caller_ok },
-    }, &.{}, .capability, "undeclared effect 'fs'");
-
-    try expectZxErr(allocator, &.{
-        .{ .path = "helper.zx", .source = helper_ok },
-        .{ .path = "main.zx", .source = caller_bad },
-    }, &.{}, .capability, "undeclared effect 'fs'");
-
-    // Private function uses { clock } pass and uses {} fail
-    try expectZxOk(allocator, &.{.{
-        .path = "main.zx",
-        .source =
+    const mixed_zx =
+        \\import { useFs } from "std:fs"
+        \\import { useState } from "std:state"
         \\import { useClock } from "std:time"
         \\
-        \\import type { Clock } from "std:time"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses { clock } {
-        \\    return useLocalClock(1).monotonicNs()
-        \\}
-        \\
-        \\function useLocalClock(seed: u64): Clock uses { clock } {
-        \\    return useClock()
-        \\}
-        ,
-    }}, &.{});
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useClock } from "std:time"
-        \\
-        \\import type { Clock } from "std:time"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses { clock } {
-        \\    return useLocalClock(1).monotonicNs()
-        \\}
-        \\
-        \\function useLocalClock(seed: u64): Clock uses {} {
-        \\    return useClock()
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'clock'");
-
-    // Bare std:fs -> io, std:process -> process
-    try expectZxOk(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import fs from "std:fs"
+        \\import { log } from "./log.state"
         \\
         \\export type Input = string
         \\
-        \\export type Output = string
+        \\export type Output = { count: u64, ts: u64, content: string }
         \\
-        \\export default function (in: Input): Output uses { io } {
-        \\    return fs.readText({ path: in, max_bytes: 64 })
+        \\export default function (in: Input): Output {
+        \\    const clock = useClock()
+        \\    const fs = useFs()
+        \\
+        \\    const [st, set_st] = useState(log)
+        \\
+        \\    const ts = clock.monotonicNs()
+        \\    const content = fs.readText({ path: in, max_bytes: 256 })
+        \\
+        \\    set_st(d => {
+        \\        d.count += 1
+        \\        d.last_ts = ts
+        \\    })
+        \\
+        \\    return { count: st.count + 1, ts, content }
         \\}
-        ,
-    }}, &.{});
+        \\
+    ;
 
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import fs from "std:fs"
+    try expectRxInferredEffects(
+        allocator,
+        \\<Module>
+        \\    <Args in={string} out={{ count: u64, ts: u64, content: string }} />
         \\
-        \\export type Input = string
+        \\    <State from="log" as="l" />
         \\
-        \\export type Output = string
+        \\    <Call fn="mixed" in={$in} />
         \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return fs.readText({ path: in, max_bytes: 64 })
-        \\}
+        \\    <Return value={$ctx.mixed} />
+        \\</Module>
+        \\
         ,
-    }}, &.{}, .capability, "undeclared effect 'io'");
-
-    try expectZxOk(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import process from "std:process"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string?
-        \\
-        \\export default function (in: Input): Output uses { process } {
-        \\    return process.getEnv(in)
-        \\}
-        ,
-    }}, &.{});
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import process from "std:process"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string?
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return process.getEnv(in)
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'process'");
+        &.{
+            .{ .path = "log.state.zx", .source = log_state_zx },
+            .{ .path = "mixed.zx", .source = mixed_zx },
+        },
+        &.{ "state", "clock", "fs" },
+    );
 }
 
-test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect rows" {
+test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } effect rows" {
     const allocator = std.testing.allocator;
 
     const clock_lib_zx =
@@ -642,7 +633,7 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useClock().monotonicNs()
         \\}
         \\
@@ -655,7 +646,7 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    return in.fs.readText({ path: in.path, max_bytes: 256 })
         \\}
         \\
@@ -699,33 +690,20 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         .{ .specifier = "caplib/fs", .compiled = .{ .instance = "caplib@1", .artifact = "caplib.zxcir", .name = "fs_reader" } },
     };
 
-    const clock_ok_src =
+    const clock_consumer_src =
         \\import readClock from "caplib/clock"
         \\
         \\export type Input = void
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return readClock()
         \\}
         \\
     ;
 
-    const clock_bad_src =
-        \\import readClock from "caplib/clock"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return readClock()
-        \\}
-        \\
-    ;
-
-    const fs_ok_src =
+    const fs_consumer_src =
         \\import { useFs } from "std:fs"
         \\
         \\import readFile from "caplib/fs"
@@ -734,7 +712,7 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    const fs = useFs()
         \\
         \\    return readFile({ fs, path: in })
@@ -742,7 +720,7 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         \\
     ;
 
-    const fs_pass_bad_src =
+    const fs_pass_src =
         \\import type { Fs } from "std:fs"
         \\
         \\import readFile from "caplib/fs"
@@ -751,14 +729,168 @@ test "S2b compiled library (.zxcir) propagates useClock and { fs: Fs } effect ro
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses {} {
+        \\export default function (in: Input): Output {
         \\    return readFile(in)
         \\}
         \\
     ;
 
-    try expectCompiledOk(allocator, clock_ok_src, &packages, &.{dep});
-    try expectCompiledErr(allocator, clock_bad_src, &packages, &.{dep}, .capability, "undeclared effect 'clock'");
-    try expectCompiledOk(allocator, fs_ok_src, &packages, &.{dep});
-    try expectCompiledErr(allocator, fs_pass_bad_src, &packages, &.{dep}, .capability, "undeclared effect 'fs'");
+    const combined_src =
+        \\import { useFs } from "std:fs"
+        \\
+        \\import readClock from "caplib/clock"
+        \\import readFile from "caplib/fs"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = { ts: u64, text: string }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const fs = useFs()
+        \\
+        \\    return {
+        \\        ts: readClock(),
+        \\        text: readFile({ fs, path: in })
+        \\    }
+        \\}
+        \\
+    ;
+
+    try expectCompiledEffects(allocator, clock_consumer_src, &packages, &.{dep}, &.{"clock"});
+    try expectCompiledEffects(allocator, fs_consumer_src, &packages, &.{dep}, &.{"fs"});
+    try expectCompiledEffects(allocator, fs_pass_src, &packages, &.{dep}, &.{"fs"});
+    try expectCompiledEffects(allocator, combined_src, &packages, &.{dep}, &.{ "clock", "fs" });
+}
+
+test "S2b uses { ... } syntax is rejected in ZX default/private functions and .d.zx declarations" {
+    const allocator = std.testing.allocator;
+
+    // 1. ZX default export function
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import { useClock } from "std:time"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output uses { clock } {
+        \\    return useClock().monotonicNs()
+        \\}
+        ,
+    }}, &.{}, .syntax, null);
+
+    // 2. ZX private function
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper(in)
+        \\}
+        \\
+        \\function helper(seed: u64): u64 uses {} {
+        \\    return seed + 1
+        \\}
+        ,
+    }}, &.{}, .syntax, null);
+
+    // 3. .d.zx bare functions
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import native from "zig:ext"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return native.readLen(in)
+        \\}
+        ,
+    }}, &.{.{
+        .specifier = "zig:ext",
+        .path = "ext.d.zx",
+        .module = "ext",
+        .source = "export declare function readLen(io, path: string): u64 uses { io }\n",
+    }}, .syntax, null);
+
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import native from "zig:ext"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return native.pureAdd(in)
+        \\}
+        ,
+    }}, &.{.{
+        .specifier = "zig:ext",
+        .path = "ext.d.zx",
+        .module = "ext",
+        .source = "export declare function pureAdd(x: u64): u64 uses {}\n",
+    }}, .syntax, null);
+
+    // 4. .d.zx capability methods
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import { useFoo } from "zig:ext"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return useFoo().bar()
+        \\}
+        ,
+    }}, &.{.{
+        .specifier = "zig:ext",
+        .path = "ext.d.zx",
+        .module = "ext",
+        .source =
+        \\export declare capability Foo {
+        \\    bar(io): u64 uses { io }
+        \\}
+        \\
+        \\export declare hook useFoo(): Foo
+        ,
+    }}, .syntax, null);
+
+    // 5. .d.zx hooks
+    try expectZxErr(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\import { useFoo } from "zig:ext"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return useFoo().bar()
+        \\}
+        ,
+    }}, &.{.{
+        .specifier = "zig:ext",
+        .path = "ext.d.zx",
+        .module = "ext",
+        .source =
+        \\export declare capability Foo {
+        \\    bar(io): u64
+        \\}
+        \\
+        \\export declare hook useFoo(): Foo uses { foo }
+        ,
+    }}, .syntax, null);
 }

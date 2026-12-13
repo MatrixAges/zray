@@ -5,7 +5,6 @@ import { NameKind } from "lint/naming/model"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
 import slot from "./slot"
-import uses from "./uses"
 
 import type { Native, Output } from "./model"
 
@@ -27,8 +26,7 @@ export default function (in: Input): Output {
         while: current =>
             current.message.isEmpty && current.index < current.input.hooks.length,
         next: current => {
-            const hook = current.input.hooks[current.index]
-            const span = hook.name
+            const span = current.input.hooks[current.index].name
             const name = text({
                 source: current.input.source,
                 span
@@ -60,22 +58,6 @@ export default function (in: Input): Output {
                     current.end = name.end
                 } else {
                     current.slots[selected.index] = name.text
-
-                    const diagnostic = uses({
-                        source: current.input.source,
-                        uses: current.input.uses,
-                        uses_present: hook.uses_present,
-                        first_use: hook.first_use,
-                        uses_count: hook.uses_count,
-                        io_argument: false,
-                        process_argument: false,
-                        fallback: hook.name
-                    })
-
-                    current.code = diagnostic.code
-                    current.message = diagnostic.message
-                    current.start = diagnostic.start
-                    current.end = diagnostic.end
                 }
             }
 

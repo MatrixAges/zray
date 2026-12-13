@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     if (token.symbol == Symbol.CloseBrace) {
         return advance({
             state: in,
-            phase: Phase.Uses,
+            phase: Phase.Concurrent,
             count: 1
         })
     }
@@ -62,7 +62,6 @@ export default function (in: Input): Output {
             hooks: in.hooks,
             parameters: in.parameters,
             errors: errors,
-            uses: in.uses,
             control: in.control
         },
         phase: Phase.ErrorSeparator,

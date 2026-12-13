@@ -2,10 +2,55 @@ const std = @import("std");
 const compiler = @import("compiler");
 const Code = @FieldType(compiler.Diagnostic, "code");
 
-fn expectZxOk(
+fn expectEffectSet(
+    expected: []const []const u8,
+    actual: []const []const u8,
+) !void {
+    if (expected.len != actual.len) {
+        std.debug.print("effect count mismatch: expected {d}, got {d}\n", .{ expected.len, actual.len });
+        std.debug.print("  expected:", .{});
+
+        for (expected) |item| std.debug.print(" {s}", .{item});
+
+        std.debug.print("\n  actual:", .{});
+
+        for (actual) |item| std.debug.print(" {s}", .{item});
+
+        std.debug.print("\n", .{});
+    }
+
+    try std.testing.expectEqual(expected.len, actual.len);
+
+    for (actual, 0..) |item, i| {
+        for (actual[i + 1 ..]) |other| {
+            try std.testing.expect(!std.mem.eql(u8, item, other));
+        }
+    }
+
+    for (expected) |want| {
+        var found = false;
+
+        for (actual) |got| {
+            if (std.mem.eql(u8, want, got)) {
+                found = true;
+
+                break;
+            }
+        }
+
+        if (!found) {
+            std.debug.print("missing expected effect '{s}'\n", .{want});
+        }
+
+        try std.testing.expect(found);
+    }
+}
+
+fn expectInferredEffects(
     allocator: std.mem.Allocator,
     sources: []const compiler.project.Source,
     native_interfaces: []const compiler.project.NativeInterface,
+    expected_entry_effects: []const []const u8,
 ) !void {
     var result = compiler.project.analyze(allocator, sources, .{
         .entry = "main.zx",
@@ -33,6 +78,12 @@ fn expectZxOk(
 
         return error.TestUnexpectedIrError;
     }
+
+    var effects = try compiler.inferEffects(allocator, result.value.ir);
+
+    defer effects.deinit();
+
+    try expectEffectSet(expected_entry_effects, effects.entry);
 
     const bundle = compiler.zig.emitBundle(allocator, result.value.ir) catch |err| {
         std.debug.print("emitBundle error: {s}\n", .{@errorName(err)});
@@ -91,10 +142,10 @@ fn expectZxErr(
     }
 }
 
-test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random, Logger, and negative uses {}" {
+test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random, Logger inferred effects" {
     const allocator = std.testing.allocator;
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { Method, useHttp } from "std:http"
@@ -103,7 +154,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = u16
         \\
-        \\export default function (in: Input): Output uses { http } {
+        \\export default function (in: Input): Output {
         \\    const http = useHttp()
         \\    const resp = http.request({
         \\        url: in,
@@ -119,9 +170,9 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    return resp.status
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"http"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useProcess } from "std:process"
@@ -130,7 +181,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { process } {
+        \\export default function (in: Input): Output {
         \\    const proc = useProcess()
         \\    const dir = proc.cwd()
         \\
@@ -139,9 +190,9 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    return dir
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"process"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useEnv } from "std:process"
@@ -150,15 +201,15 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = string?
         \\
-        \\export default function (in: Input): Output uses { env } {
+        \\export default function (in: Input): Output {
         \\    const env = useEnv()
         \\
         \\    return env.getEnv(in)
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"env"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useChildProcess } from "std:child_process"
@@ -167,7 +218,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = u32
         \\
-        \\export default function (in: Input): Output uses { child_process } {
+        \\export default function (in: Input): Output {
         \\    const cp = useChildProcess()
         \\    const res = cp.spawnSync({
         \\        command: in,
@@ -182,9 +233,9 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    return res.code
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"child_process"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { blake3FinalHex, blake3Init, useBlake3 } from "std:crypto/blake3"
@@ -193,7 +244,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = u8[]
         \\
-        \\export default function (in: Input): Output uses { blake3 } {
+        \\export default function (in: Input): Output {
         \\    const blake = useBlake3()
         \\    const st = blake3Init("".bytes)
         \\    const next = blake.blake3UpdateFile({
@@ -206,9 +257,9 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    return blake3FinalHex(next)
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"blake3"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useRandom } from "std:random"
@@ -217,7 +268,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = { id: string, bytes: u8[] }
         \\
-        \\export default function (in: Input): Output uses { random } {
+        \\export default function (in: Input): Output {
         \\    const rng = useRandom()
         \\
         \\    return {
@@ -226,9 +277,9 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    }
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"random"});
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useLogger } from "std:log"
@@ -237,7 +288,7 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\
         \\export type Output = void
         \\
-        \\export default function (in: Input): Output uses { log } {
+        \\export default function (in: Input): Output {
         \\    const log = useLogger()
         \\
         \\    log.debug(in)
@@ -246,58 +297,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
         \\    log.error(in)
         \\}
         ,
-    }}, &.{});
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useLogger } from "std:log"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = void
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    useLogger().info(in)
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'log'");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useRandom } from "std:random"
-        \\
-        \\export type Input = void
-        \\
-        \\export type Output = string
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return useRandom().randomUuidV4()
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'random'");
-
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useEnv } from "std:process"
-        \\
-        \\export type Input = string
-        \\
-        \\export type Output = string?
-        \\
-        \\export default function (in: Input): Output uses {} {
-        \\    return useEnv().getEnv(in)
-        \\}
-        ,
-    }}, &.{}, .capability, "undeclared effect 'env'");
+    }}, &.{}, &.{"log"});
 }
 
 test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
     const allocator = std.testing.allocator;
 
-    try expectZxOk(allocator, &.{.{
+    try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
         \\import { useFs as useFileSystem } from "std:fs"
@@ -306,11 +312,11 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    return useFileSystem().readText({ path: in, max_bytes: 256 })
         \\}
         ,
-    }}, &.{});
+    }}, &.{}, &.{"fs"});
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
@@ -321,7 +327,7 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    return badFs().readText({ path: in, max_bytes: 256 })
         \\}
         ,
@@ -336,7 +342,7 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\
         \\export type Output = string
         \\
-        \\export default function (in: Input): Output uses { fs } {
+        \\export default function (in: Input): Output {
         \\    return userFs().readText({ path: in, max_bytes: 256 })
         \\}
         ,
@@ -355,7 +361,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = Clock
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useClock()
         \\}
         \\
@@ -372,7 +378,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = { fs: Fs, clock: Clock }
         \\
-        \\export default function (in: Input): Output uses { fs, clock } {
+        \\export default function (in: Input): Output {
         \\    return {
         \\        fs: useFs(),
         \\        clock: useClock()
@@ -382,7 +388,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
     ;
 
     // 1. Custom use* module returning Clock consumed without std:time import
-    try expectZxOk(allocator, &.{
+    try expectInferredEffects(allocator, &.{
         .{ .path = "use_my_clock.zx", .source = use_my_clock_zx },
         .{
             .path = "main.zx",
@@ -393,15 +399,15 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { clock } {
+            \\export default function (in: Input): Output {
             \\    return useMyClock().monotonicNs()
             \\}
             ,
         },
-    }, &.{});
+    }, &.{}, &.{"clock"});
 
     // 2. Custom use* module returning { fs: Fs, clock: Clock } via destructuring and field access
-    try expectZxOk(allocator, &.{
+    try expectInferredEffects(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
         .{
             .path = "main.zx",
@@ -412,7 +418,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = { text: string, ts: u64 }
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    const { fs, clock } = useFsClock()
             \\
             \\    return {
@@ -422,9 +428,9 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{});
+    }, &.{}, &.{ "fs", "clock" });
 
-    try expectZxOk(allocator, &.{
+    try expectInferredEffects(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
         .{
             .path = "main.zx",
@@ -435,7 +441,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = { text: string, ts: u64 }
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    const caps = useFsClock()
             \\
             \\    return {
@@ -445,33 +451,10 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{});
-
-    try expectZxErr(allocator, &.{
-        .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
-        .{
-            .path = "main.zx",
-            .source =
-            \\import useFsClock from "./use_fs_clock"
-            \\
-            \\export type Input = string
-            \\
-            \\export type Output = { text: string, ts: u64 }
-            \\
-            \\export default function (in: Input): Output uses { fs } {
-            \\    const caps = useFsClock()
-            \\
-            \\    return {
-            \\        text: caps.fs.readText({ path: in, max_bytes: 256 }),
-            \\        ts: caps.clock.monotonicNs()
-            \\    }
-            \\}
-            ,
-        },
-    }, &.{}, .capability, "undeclared effect 'clock'");
+    }, &.{}, &.{ "fs", "clock" });
 
     // 3. Named default export custom hook in non-use* file succeeds
-    try expectZxOk(allocator, &.{
+    try expectInferredEffects(allocator, &.{
         .{
             .path = "helper.zx",
             .source =
@@ -483,7 +466,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = Clock
             \\
-            \\export default function useNamedClock(in: Input): Output uses { clock } {
+            \\export default function useNamedClock(in: Input): Output {
             \\    return useClock()
             \\}
             ,
@@ -497,12 +480,12 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { clock } {
+            \\export default function (in: Input): Output {
             \\    return useNamedClock().monotonicNs()
             \\}
             ,
         },
-    }, &.{});
+    }, &.{}, &.{"clock"});
 
     // Non-use* module returning Clock fails
     try expectZxErr(allocator, &.{.{
@@ -516,7 +499,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = Clock
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useClock()
         \\}
         ,
@@ -534,7 +517,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = Clock?
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useClock()
         \\}
         ,
@@ -547,7 +530,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = bool
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useOptClock().isNotNull
         \\}
         ,
@@ -564,7 +547,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = Clock[]
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return [useClock()]
         \\}
         ,
@@ -577,7 +560,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useListClock().length
         \\}
         ,
@@ -595,7 +578,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    return badHook().clock.monotonicNs()
             \\}
             ,
@@ -613,7 +596,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    if (in) {
             \\        return useFsClock().clock.monotonicNs()
             \\    }
@@ -635,7 +618,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    return loop({ i: 0, acc: in }, {
             \\        while: cur => cur.i < 1,
             \\        next: cur => {
@@ -660,11 +643,11 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { fs, clock } {
+            \\export default function (in: Input): Output {
             \\    return readHelper(0)
             \\}
             \\
-            \\function readHelper(seed: u64): u64 uses { fs, clock } {
+            \\function readHelper(seed: u64): u64 {
             \\    return useFsClock().clock.monotonicNs()
             \\}
             ,
@@ -678,7 +661,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output uses { clock } {
+        \\export default function (in: Input): Output {
         \\    return useClock().monotonicNs()
         \\}
         \\
@@ -695,7 +678,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { clock } {
+            \\export default function (in: Input): Output {
             \\    if (in) {
             \\        return useTimestamp()
             \\    }
@@ -707,7 +690,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
     }, &.{}, .contract, "top level");
 
     // Non-use* pure-value helper module can still be called conditionally
-    try expectZxOk(allocator, &.{
+    try expectInferredEffects(allocator, &.{
         .{ .path = "clock_lib.zx", .source = use_timestamp_zx },
         .{
             .path = "main.zx",
@@ -718,7 +701,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\
             \\export type Output = u64
             \\
-            \\export default function (in: Input): Output uses { clock } {
+            \\export default function (in: Input): Output {
             \\    if (in) {
             \\        return readClock()
             \\    }
@@ -727,5 +710,5 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{});
+    }, &.{}, &.{"clock"});
 }

@@ -4,6 +4,20 @@
 
     <Args in={IR.Verification} out={Prefix.VerificationResult} />
 
+    <If on={$in.effects.isNotNull}>
+        <Call
+            fn="@/zx/analysis/analyzer/module/effects/infer_program"
+            in={$in.effects}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                effects: $ctx.infer_program
+            }}
+        />
+    </If>
+
     <If on={$in.purity.isNotNull}>
         <Call module="../program_pure_check" in={$in.purity} />
 

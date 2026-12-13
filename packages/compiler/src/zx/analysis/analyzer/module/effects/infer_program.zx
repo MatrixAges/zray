@@ -1,0 +1,39 @@
+import emptyTypeTable from "core/type_table/empty"
+
+import inferTable from "./infer_table"
+import scanBody from "./scan_body"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    functions: Complete,
+    expressions: Expressions,
+    stores: Stores,
+    table: Table,
+    input_type: u32
+}
+
+export type Output = {
+    entry: string[],
+    functions: string[][]
+}
+
+export default function (in: Input): Output {
+    const tables = { base: in.table, delta: emptyTypeTable({}) }
+    const base_effects = inferTable({ functions: in.functions, prefix: null, tables })
+
+    const entry = scanBody({
+        expressions: in.expressions,
+        stores: in.stores,
+        tables,
+        input_type: in.input_type,
+        prefix: base_effects,
+        suffix: null,
+        self_function: base_effects.length
+    })
+
+    return { entry, functions: base_effects }
+}

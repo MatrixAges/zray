@@ -1606,7 +1606,7 @@ export default function (in: Input): Output {
     }
 })
 
-test('S2b runtime E2E: compiled --mode lib package propagates effect rows across .zxcir without library sources', () => {
+test('S2b runtime E2E: compiled --mode lib package propagates effect rows across .zxcir without library sources and rejects uses syntax', () => {
     const directory = mkdtempSync(join(tmpdir(), 'zxc-s2b-lib-'))
     const lib_src = join(directory, 'lib-src')
     const published = join(directory, 'published')
@@ -1633,7 +1633,7 @@ export type Input = void
 
 export type Output = u64
 
-export default function (in: Input): Output uses { clock } {
+export default function (in: Input): Output {
     return useClock().monotonicNs()
 }
 `,
@@ -1646,7 +1646,7 @@ export type Input = {
 
 export type Output = string
 
-export default function (in: Input): Output uses { fs } {
+export default function (in: Input): Output {
     return in.fs.readText({ path: in.path, max_bytes: 4096 })
 }
 `
@@ -1669,7 +1669,7 @@ workspace:
 dependencies:
   cap-lib: workspace:*
 `,
-            'bad_main.zx': `import { useFs } from "std:fs"
+            'bad_uses.zx': `import { useFs } from "std:fs"
 import readClock from "cap-lib/clock_lib"
 import readFromLib from "cap-lib/fs_reader"
 
@@ -1680,7 +1680,7 @@ export type Output = {
     text: string
 }
 
-export default function (in: Input): Output uses {} {
+export default function (in: Input): Output uses { fs, clock } {
     const fs = useFs()
 
     return {
@@ -1700,7 +1700,7 @@ export type Output = {
     text: string
 }
 
-export default function (in: Input): Output uses { fs, clock } {
+export default function (in: Input): Output {
     const fs = useFs()
 
     return {
@@ -1711,16 +1711,20 @@ export default function (in: Input): Output uses { fs, clock } {
 `
         })
 
-        const bad_check = spawnSync(compiler, ['check', 'bad_main.zx', '--project', 'pkg.yaml'], {
-            cwd: consumer,
-            encoding: 'utf8',
-            timeout: 180_000
-        })
+        const bad_uses = spawnSync(
+            compiler,
+            ['build', 'bad_uses.zx', '--mode', 'app', '--out', join(directory, 'bad-app')],
+            {
+                cwd: consumer,
+                encoding: 'utf8',
+                timeout: 180_000
+            }
+        )
 
-        assert.ifError(bad_check.error)
-        assert.equal(bad_check.signal, null)
-        assert.notEqual(bad_check.status, 0)
-        assert.match(bad_check.stderr + bad_check.stdout, /undeclared effect/)
+        assert.ifError(bad_uses.error)
+        assert.equal(bad_uses.signal, null)
+        assert.notEqual(bad_uses.status, 0)
+        assert.match(bad_uses.stderr + bad_uses.stdout, /syntax|\{/i)
 
         runCommand(
             compiler,
@@ -1767,7 +1771,7 @@ export type Output = {
     clock: Clock
 }
 
-export default function (in: Input): Output uses { fs, clock } {
+export default function (in: Input): Output {
     return {
         fs: useFs(),
         clock: useClock()
@@ -1794,15 +1798,7 @@ export type Output = {
     digest: string
 }
 
-export default function (in: Input): Output uses {
-    blake3,
-    clock,
-    env,
-    fs,
-    log,
-    process,
-    random
-} {
+export default function (in: Input): Output {
     const log = useLogger()
     const rng = useRandom()
     const env = useEnv()

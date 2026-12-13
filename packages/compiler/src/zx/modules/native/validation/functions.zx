@@ -7,7 +7,6 @@ import hooks from "./hooks"
 import members from "./members"
 import slot from "./slot"
 import slots from "./slots"
-import uses from "./uses"
 
 import type { Input, Output } from "./model"
 
@@ -70,7 +69,7 @@ export default function (in: Input): Output {
                         parameter: true
                     })
 
-                    const errors = match {
+                    const diagnostic = match {
                         parameters.message.isEmpty => members({
                             native: current.input,
                             first: declaration.first_error,
@@ -78,20 +77,6 @@ export default function (in: Input): Output {
                             parameter: false
                         }),
                         _ => parameters
-                    }
-
-                    const diagnostic = match {
-                        errors.message.isEmpty => uses({
-                            source: current.input.source,
-                            uses: current.input.uses,
-                            uses_present: declaration.uses_present,
-                            first_use: declaration.first_use,
-                            uses_count: declaration.uses_count,
-                            io_argument: declaration.io_argument,
-                            process_argument: declaration.process_argument,
-                            fallback: declaration.name
-                        }),
-                        _ => errors
                     }
 
                     current.code = diagnostic.code

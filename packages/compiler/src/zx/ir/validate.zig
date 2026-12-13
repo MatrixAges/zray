@@ -119,6 +119,51 @@ pub fn validateTypes(types: ir.TypeTable) bool {
     return result.valid;
 }
 
+pub const ProgramEffects = struct {
+    arena: std.heap.ArenaAllocator,
+    entry: []const []const u8,
+    functions: []const []const []const u8,
+    pub fn deinit(self: *ProgramEffects) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
+
+pub fn inferEffects(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!ProgramEffects {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const owned = arena.allocator();
+    const EffectsIn = @typeInfo(@FieldType(Request, "effects")).optional.child;
+    const Functions = @FieldType(EffectsIn, "functions");
+    const ExternalFunctions = @FieldType(Functions, "external");
+    var funcs: Functions = undefined;
+    var ext_funcs: ExternalFunctions = undefined;
+
+    ir.FunctionTable.bind(Functions, &funcs, &ext_funcs, &program.functions);
+
+    const eff_in: EffectsIn = .{
+        .functions = funcs,
+        .expressions = zx.columns.pointer(@FieldType(EffectsIn, "expressions"), &program.expressions),
+        .stores = zx.columns.pointer(@FieldType(EffectsIn, "stores"), &program.stores),
+        .table = ir.TypeTable.borrow(@FieldType(EffectsIn, "table"), program.types),
+        .input_type = @backingInt(program.input_type),
+    };
+
+    const v_in = std.mem.zeroInit(generated.Input, .{ .effects = eff_in });
+
+    const result = generated.executeCanonical(owned, v_in) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const eff = result.effects.?;
+
+    return .{ .arena = arena, .entry = eff.entry, .functions = eff.functions };
+}
+
 pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
     return checkPurity(allocator, program, false);
 }

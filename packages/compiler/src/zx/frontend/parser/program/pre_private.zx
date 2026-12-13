@@ -5,8 +5,7 @@ import parse from "./private/parse"
 import tokenAt from "./private/token"
 
 import type { Diagnostic } from "../../lexer/model"
-import type { Span } from "../../lexer/token_model"
-import type { PrivateFunction, PrivateParameter, PrivateUses } from "../syntax/model"
+import type { PrivateFunction, PrivateParameter } from "../syntax/model"
 import type { DeclarationStage } from "./declarations/model"
 import type { State as PrivateState } from "./private/model"
 
@@ -56,8 +55,6 @@ export default function (in: Input): Output {
     if (!enabled || !starts_private) {
         const empty_fns: PrivateFunction[] = []
         const empty_params: PrivateParameter[] = []
-        const empty_uses: PrivateUses[] = []
-        const empty_spans: Span[] = []
 
         const empty_diag: Diagnostic = {
             code: "",
@@ -74,8 +71,6 @@ export default function (in: Input): Output {
                 blocks: emptyBlockTree(),
                 private_functions: empty_fns,
                 private_parameters: empty_params,
-                private_uses: empty_uses,
-                private_uses_spans: empty_spans,
                 index: idx,
                 diagnostic: empty_diag
             }
@@ -89,8 +84,6 @@ export default function (in: Input): Output {
         blocks: emptyBlockTree(),
         private_functions: [],
         private_parameters: [],
-        private_uses: [],
-        private_uses_spans: [],
         index: idx,
         before_default: true,
         enabled
