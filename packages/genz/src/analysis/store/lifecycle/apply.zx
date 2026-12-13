@@ -1,9 +1,31 @@
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
 import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsKind } from "@/printer/model/expressions"
 
+import {
+    published_root_field_name,
+    published_root_type_name
+} from "../storage/const"
 import item from "./apply_item"
-import { Method } from "./const"
+import {
+    arena_name,
+    Method,
+    store_prefix,
+    value_name,
+    value_prefix
+} from "./const"
 import finish from "./finish"
 import { Policy } from "./model"
+import name from "./name"
 
 import type { State as Input, State as Output, Work } from "./model"
 
@@ -34,13 +56,102 @@ export default function (in: Input): Output {
         })
     }
 
+    const mono = text({
+        state: in.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: b"monotonic"
+    })
+
+    const rel = text({
+        state: mono.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: b"release"
+    })
+
+    const self_arena = field({
+        state: rel.state,
+        target: self,
+        name: arena_name.bytes
+    })
+
+    const alloc = invoke({
+        state: self_arena.state,
+        target: self_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const root_t = identifier({
+        state: alloc.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_field = field({
+        state: root_t.state,
+        target: self,
+        name: published_root_field_name.bytes
+    })
+
+    const prev_root_load = invoke({
+        state: root_field.state,
+        target: root_field.id,
+        path: ["load"],
+        arguments: [mono.id]
+    })
+
+    const prev_root_deref = dereference({
+        state: prev_root_load.state,
+        value: prev_root_load.id
+    })
+
+    const next_root_create = checked(invoke({
+        state: prev_root_deref.state,
+        target: alloc.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const next_root_id = identifier({
+        state: next_root_create.state,
+        name: b"zx_next_root"
+    })
+
+    const next_root_deref = dereference({
+        state: next_root_id.state,
+        value: next_root_id.id
+    })
+
+    const pub_store = invoke({
+        state: next_root_deref.state,
+        target: root_field.id,
+        path: ["store"],
+        arguments: [
+            next_root_id.id,
+            rel.id
+        ]
+    })
+
+    const bound_next = binding({
+        state: in.statements,
+        name: b"zx_next_root",
+        type_expr: null,
+        value: next_root_create.id,
+        mutable: false
+    })
+
+    const copied_next = assignment({
+        state: bound_next,
+        target: next_root_deref.id,
+        value: prev_root_deref.id
+    })
+
     const work: Work = {
-        context: in.context,
-        statements: in.statements,
+        context: pub_store.state,
+        statements: copied_next,
         index: 0
     }
 
-    const result = loop(work, {
+    const phase1 = loop(work, {
         while: current =>
             current.index < objects.count && current.context.valid &&
             current.statements.valid,
@@ -57,11 +168,68 @@ export default function (in: Input): Output {
         }
     })
 
+    const pub_eval = evaluate({
+        state: phase1.statements,
+        value: pub_store.id,
+        discard: false
+    })
+
+    const phase2 = loop({
+        context: phase1.context,
+        statements: pub_eval,
+        index: 0
+    }, {
+        while: current =>
+            current.index < objects.count && current.context.valid &&
+            current.statements.valid,
+        next: current => {
+            if (objects.writable[current.index]) {
+                const source = field({
+                    state: current.context,
+                    target: changes,
+                    name: name({
+                        prefix: store_prefix.bytes,
+                        index: current.index
+                    })
+                })
+                const target = field({
+                    state: source.state,
+                    target: self,
+                    name: name({
+                        prefix: value_prefix.bytes,
+                        index: current.index
+                    })
+                })
+                const val = identifier({
+                    state: target.state,
+                    name: value_name.bytes
+                })
+                const sc = open(current.statements)
+
+                current.context = val.state
+                current.statements = branch({
+                    scope: {
+                        ...sc,
+                        state: assignment({
+                            state: sc.state,
+                            target: target.id,
+                            value: val.id
+                        })
+                    },
+                    condition: source.id,
+                    capture: value_name.bytes
+                })
+            }
+
+            current.index += 1
+        }
+    })
+
     return finish({
         state: {
             ...in,
-            context: result.context,
-            statements: result.statements
+            context: phase2.context,
+            statements: phase2.statements
         },
         method: Method.Apply
     })

@@ -47,7 +47,14 @@ fn run(allocator: std.mem.Allocator, together: bool) !void {
 
     try std.testing.expectEqual(active_bytes, tracked.allocated_bytes - tracked.freed_bytes);
     try state.commit(.{ .store_0 = null, .store_1 = null });
-    try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = state.value_0, .store_1 = state.value_1 }));
+
+    try state.commit(.{
+        .store_0 = .{ .value = 15, .history = state.value_0.history },
+        .store_1 = .{ .value = 25, .history = state.value_1.history },
+    });
+
+    try std.testing.expectEqual(@as(u64, 15), state.value_0.value);
+    try std.testing.expectEqual(@as(u64, 25), state.value_1.value);
 
     {
         var request = state.request();

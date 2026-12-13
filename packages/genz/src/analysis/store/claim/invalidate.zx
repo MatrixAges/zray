@@ -1,12 +1,11 @@
-import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
-import index from "@/ast/context/subscript"
 import branch from "@/ast/statements/builder/branch"
 import evaluate from "@/ast/statements/builder/evaluate"
 import open from "@/ast/statements/builder/open"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { invalidate_claim_name } from "../storage/const"
 
 import type { State as Context } from "@/ast/context/model"
 import type { State as Statements } from "@/ast/statements/builder/model"
@@ -21,23 +20,23 @@ export type Input = {
 export type Output = Input
 
 export default function (in: Input): Output {
-    const name = b"zx_claim"
-
-    const captured = identifier({
-        state: in.context,
-        name
-    })
-
-    const clear = invoke({
-        state: captured.state,
-        target: captured.id,
-        path: ["clearRetainingCapacity"],
-        arguments: []
-    })
-
-    const outer = open(in.statements)
-
     if (in.address.isNull) {
+        const name = b"zx_claim"
+
+        const captured = identifier({
+            state: in.context,
+            name
+        })
+
+        const clear = invoke({
+            state: captured.state,
+            target: captured.id,
+            path: ["clearRetainingCapacity"],
+            arguments: []
+        })
+
+        const outer = open(in.statements)
+
         return {
             ...in,
             context: clear.state,
@@ -56,83 +55,28 @@ export default function (in: Input): Output {
         }
     }
 
-    const count = invoke({
-        state: clear.state,
-        target: captured.id,
-        path: ["count"],
-        arguments: []
+    const helper = identifier({
+        state: in.context,
+        name: invalidate_claim_name.bytes
     })
 
-    const zero = integer({
-        state: count.state,
-        value: 0
-    })
-
-    const nonempty = binary({
-        state: zero.state,
-        operator: Op.NotEqual,
-        left: count.id,
-        right: zero.id
-    })
-
-    // A prepared commit publishes one object, so every key has the same slot.
-    const keys = invoke({
-        state: nonempty.state,
-        target: captured.id,
-        path: ["keys"],
-        arguments: []
-    })
-
-    const first = index({
-        state: keys.state,
-        target: keys.id,
-        index: zero.id
-    })
-
-    const slot = index({
-        state: first.state,
-        target: first.id,
-        index: zero.id
-    })
-
-    const same = binary({
-        state: slot.state,
-        operator: Op.Equal,
-        left: slot.id,
-        right: in.address
-    })
-
-    const observed = binary({
-        state: same.state,
-        operator: Op.LogicalAnd,
-        left: nonempty.id,
-        right: same.id
-    })
-
-    const inner = open(outer.state)
-
-    const invalidated = branch({
-        scope: {
-            ...inner,
-            state: evaluate({
-                state: inner.state,
-                value: clear.id,
-                discard: false
-            })
-        },
-        condition: observed.id
+    const invalidated = call({
+        state: helper.state,
+        callee: helper.id,
+        arguments: [
+            in.claim,
+            in.address
+        ],
+        fallible: false
     })
 
     return {
         ...in,
-        context: observed.state,
-        statements: branch({
-            scope: {
-                ...outer,
-                state: invalidated
-            },
-            condition: in.claim,
-            capture: name
+        context: invalidated.state,
+        statements: evaluate({
+            state: in.statements,
+            value: invalidated.id,
+            discard: false
         })
     }
 }

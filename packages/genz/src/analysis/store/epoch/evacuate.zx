@@ -23,7 +23,13 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model/expressions"
 
-import { arena_name, initial_prefix, self_name, value_prefix } from "../lifecycle/const"
+import {
+    arena_name,
+    initial_prefix,
+    self_name,
+    store_prefix,
+    value_prefix
+} from "../lifecycle/const"
 import name from "../lifecycle/name"
 import { child_allocator_name, deinit_name } from "../regions/const"
 import {
@@ -35,7 +41,8 @@ import {
     pending_reset_epoch_name,
     promote_stats_name,
     ptr_forward_map_name,
-    published_prefix,
+    published_root_field_name,
+    published_root_type_name,
     regions_name
 } from "../storage/const"
 import addFunction from "./ast/add_function"
@@ -311,12 +318,63 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    // Phase 1: promote and box all store slots 0..N-1 (fallible, before any state mutation)
+    // Phase 1: promote and box all store slots 0..N-1 into next_root (fallible, before any state mutation)
     const count = in.source.objects.count
 
+    const root_t = identifier({
+        state: st_md.context,
+        name: published_root_type_name.bytes
+    })
+
+    const root_field = field({
+        state: root_t.state,
+        target: in.self,
+        name: published_root_field_name.bytes
+    })
+
+    const cur_root_load = invoke({
+        state: root_field.state,
+        target: root_field.id,
+        path: ["load"],
+        arguments: [mono.id]
+    })
+
+    const cur_root_id = identifier({
+        state: cur_root_load.state,
+        name: b"cur_root"
+    })
+
+    const next_root_create = checked(invoke({
+        state: cur_root_id.state,
+        target: dst_id.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const next_root_id = identifier({
+        state: next_root_create.state,
+        name: b"next_root"
+    })
+
+    const b_cur_root = binding({
+        state: s6,
+        name: b"cur_root",
+        type_expr: null,
+        value: cur_root_load.id,
+        mutable: false
+    })
+
+    const b_next_root = binding({
+        state: b_cur_root,
+        name: b"next_root",
+        type_expr: null,
+        value: next_root_create.id,
+        mutable: false
+    })
+
     const phase1 = loop({
-        context: st_md.context,
-        statements: s6,
+        context: next_root_id.state,
+        statements: b_next_root,
         index: 0
     }, {
         while: cur => cur.index < count,
@@ -333,23 +391,18 @@ export default function (in: Input): Output {
                 target: init_mod.id,
                 name: output_name.bytes
             })
-            const pub_field = field({
-                state: out_t.state,
-                target: in.self,
-                name: name({
-                    prefix: published_prefix.bytes,
-                    index: cur.index
-                })
+            const slot_name = name({
+                prefix: store_prefix.bytes,
+                index: cur.index
             })
-            const pub_load = invoke({
-                state: pub_field.state,
-                target: pub_field.id,
-                path: ["load"],
-                arguments: [mono.id]
+            const cur_ptr = field({
+                state: out_t.state,
+                target: cur_root_id.id,
+                name: slot_name
             })
             const cur_val = dereference({
-                state: pub_load.state,
-                value: pub_load.id
+                state: cur_ptr.state,
+                value: cur_ptr.id
             })
             const prom_call = checked(call({
                 state: cur_val.state,
@@ -392,6 +445,11 @@ export default function (in: Input): Output {
                 state: box_id.state,
                 value: box_id.id
             })
+            const next_ptr = field({
+                state: box_deref.state,
+                target: next_root_id.id,
+                name: slot_name
+            })
 
             const b_next = binding({
                 state: cur.statements,
@@ -412,17 +470,38 @@ export default function (in: Input): Output {
                 target: box_deref.id,
                 value: next_id.id
             })
+            const b_root_set = assignment({
+                state: b_set,
+                target: next_ptr.id,
+                value: box_id.id
+            })
 
-            cur.context = box_deref.state
-            cur.statements = b_set
+            cur.context = next_ptr.state
+            cur.statements = b_root_set
             cur.index += 1
         }
     })
 
-    // Phase 2: commit all slots infallibly
+    // Phase 2: publish root atomically, then sync cached self.value_i copies infallibly
+    const pub_store = invoke({
+        state: phase1.context,
+        target: root_field.id,
+        path: ["store"],
+        arguments: [
+            next_root_id.id,
+            rel.id
+        ]
+    })
+
+    const pub_eval = evaluate({
+        state: phase1.statements,
+        value: pub_store.id,
+        discard: false
+    })
+
     const phase2 = loop({
-        context: phase1.context,
-        statements: phase1.statements,
+        context: pub_store.state,
+        statements: pub_eval,
         index: 0
     }, {
         while: cur => cur.index < count,
@@ -442,43 +521,13 @@ export default function (in: Input): Output {
                     index: cur.index
                 })
             })
-            const box_id = identifier({
-                state: next_id.state,
-                name: name({
-                    prefix: b"box_",
-                    index: cur.index
-                })
-            })
-            const pub_field = field({
-                state: box_id.state,
-                target: in.self,
-                name: name({
-                    prefix: published_prefix.bytes,
-                    index: cur.index
-                })
-            })
-            const pub_store = invoke({
-                state: pub_field.state,
-                target: pub_field.id,
-                path: ["store"],
-                arguments: [
-                    box_id.id,
-                    rel.id
-                ]
-            })
-            const a1 = assignment({
+
+            cur.context = next_id.state
+            cur.statements = assignment({
                 state: cur.statements,
                 target: val_field.id,
                 value: next_id.id
             })
-            const a2 = evaluate({
-                state: a1,
-                value: pub_store.id,
-                discard: false
-            })
-
-            cur.context = pub_store.state
-            cur.statements = a2
             cur.index += 1
         }
     })

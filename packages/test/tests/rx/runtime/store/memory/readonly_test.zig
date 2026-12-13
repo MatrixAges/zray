@@ -25,7 +25,7 @@ fn check(allocator: std.mem.Allocator, scenario: Scenario) !void {
 
             right.value = 77;
 
-            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = candidate, .store_1 = right }));
+            try std.testing.expectError(error.StoreNotWritable, state.commit(.{ .store_0 = candidate, .store_1 = right }));
         },
         .execution => {
             const result = try application.execute(&arena, 7, &state);
@@ -47,7 +47,7 @@ test "generated State rejects read only Object publication" {
     try check(std.testing.allocator, .readonly);
 }
 
-test "generated State multiple Object guard preserves read only and writable values" {
+test "generated State read-only guard rejects multi-Object commit atomically" {
     try check(std.testing.allocator, .multiple);
 }
 

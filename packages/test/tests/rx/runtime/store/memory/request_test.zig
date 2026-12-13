@@ -108,39 +108,51 @@ test "generated Request empty commit releases its independent arena" {
     try std.testing.expectEqual(original, state.value_0);
 }
 
-test "generated Request rejected multi Object commit releases candidate storage" {
+test "generated Request commits multiple Objects atomically without leaks" {
     var debug: std.heap.DebugAllocator(.{ .enable_memory_limit = true }) = .init;
 
     defer std.testing.expectEqual(.ok, debug.deinit()) catch @panic("leak");
 
-    var arena = std.heap.ArenaAllocator.init(debug.allocator());
-
-    defer arena.deinit();
-
-    var state = State{ .arena = &arena };
-
-    defer state.deinit();
-
-    try state.initialize();
-
-    const baseline = debug.total_requested_bytes;
-    const left = state.value_0;
-    const right = state.value_1;
-
     {
-        var request = state.request();
+        var arena = std.heap.ArenaAllocator.init(debug.allocator());
 
-        defer request.deinit();
+        defer arena.deinit();
 
-        var candidate = left;
-        candidate.history = try request.arena.allocator().dupe(u64, left.history);
+        var state = State{ .arena = &arena };
 
-        try std.testing.expectError(error.MultipleStoreObjects, request.commit(.{ .store_0 = candidate, .store_1 = right }));
+        defer state.deinit();
+
+        try state.initialize();
+
+        const left = state.value_0;
+        const right = state.value_1;
+
+        {
+            var request = state.request();
+
+            defer request.deinit();
+
+            var candidate_left = left;
+            candidate_left.value = 77;
+            candidate_left.history = try request.arena.allocator().dupe(u64, &.{770});
+            var candidate_right = right;
+            candidate_right.value = 88;
+            candidate_right.history = try request.arena.allocator().dupe(u64, &.{880});
+
+            try request.commit(.{ .store_0 = candidate_left, .store_1 = candidate_right });
+            try std.testing.expectEqual(@as(u64, 77), request.store_0.value);
+            try std.testing.expectEqual(@as(u64, 88), request.store_1.value);
+        }
+
+        try std.testing.expectEqual(@as(u64, 3), left.value);
+        try std.testing.expectEqual(@as(u64, 100), right.value);
+        try std.testing.expectEqual(@as(u64, 77), state.value_0.value);
+        try std.testing.expectEqual(@as(u64, 88), state.value_1.value);
+        try std.testing.expectEqualSlices(u64, &.{770}, state.value_0.history);
+        try std.testing.expectEqualSlices(u64, &.{880}, state.value_1.history);
     }
 
-    try std.testing.expectEqual(baseline, debug.total_requested_bytes);
-    try std.testing.expectEqual(left, state.value_0);
-    try std.testing.expectEqual(right, state.value_1);
+    try std.testing.expectEqual(@as(usize, 0), debug.total_requested_bytes);
 }
 
 test "generated State destruction releases committed request arenas" {
@@ -244,4 +256,77 @@ test "generated Request finite write sequence retains earliest snapshot" {
     try std.testing.expectEqual(@as(u64, 3), original.value);
     try std.testing.expectEqualSlices(u64, &.{8}, original.history);
     try std.testing.expectEqual(@as(u64, 35), state.value_0.value);
+}
+
+test "generated concurrent Request snapshots observe atomic multi-slice PublishedRoot commits" {
+    var debug: std.heap.DebugAllocator(.{ .enable_memory_limit = true }) = .init;
+
+    defer std.testing.expectEqual(.ok, debug.deinit()) catch @panic("leak");
+
+    {
+        var arena = std.heap.ArenaAllocator.init(debug.allocator());
+
+        defer arena.deinit();
+
+        var state = State{ .arena = &arena };
+
+        defer state.deinit();
+
+        try state.initialize();
+
+        var done: std.atomic.Value(bool) = .init(false);
+
+        const Reader = struct {
+            fn entry(s: *State, stop: *std.atomic.Value(bool)) void {
+                while (!stop.load(.acquire)) {
+                    var req = s.request();
+
+                    defer req.deinit();
+
+                    const left = req.store_0.*;
+                    const right = req.store_1.*;
+
+                    if (left.value == 3 and right.value == 100) continue;
+                    if (right.value != left.value * 10) @panic("torn multi-slice root snapshot");
+                    if (left.history.len != 1 or left.history[0] != left.value) @panic("corrupted left slice snapshot");
+                    if (right.history.len != 1 or right.history[0] != right.value) @panic("corrupted right slice snapshot");
+                }
+            }
+        };
+
+        const Writer = struct {
+            fn entry(s: *State) void {
+                var k: u64 = 10;
+
+                while (k < 2010) : (k += 1) {
+                    var req = s.request();
+
+                    defer req.deinit();
+
+                    const h0 = req.arena.allocator().dupe(u64, &.{k}) catch @panic("oom h0");
+                    const h1 = req.arena.allocator().dupe(u64, &.{k * 10}) catch @panic("oom h1");
+
+                    req.commit(.{
+                        .store_0 = .{ .value = k, .history = h0 },
+                        .store_1 = .{ .value = k * 10, .history = h1 },
+                    }) catch @panic("writer multi-slice commit failed");
+                }
+            }
+        };
+
+        var reader = try std.Thread.spawn(.{}, Reader.entry, .{ &state, &done });
+        var writer = try std.Thread.spawn(.{}, Writer.entry, .{&state});
+
+        writer.join();
+        done.store(true, .release);
+        reader.join();
+        state.releaseRetired();
+
+        try std.testing.expectEqual(@as(u64, 2009), state.value_0.value);
+        try std.testing.expectEqual(@as(u64, 20090), state.value_1.value);
+        try std.testing.expectEqualSlices(u64, &.{2009}, state.value_0.history);
+        try std.testing.expectEqualSlices(u64, &.{20090}, state.value_1.history);
+    }
+
+    try std.testing.expectEqual(@as(usize, 0), debug.total_requested_bytes);
 }

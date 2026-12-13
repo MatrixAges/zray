@@ -1,14 +1,12 @@
-import address from "@/ast/context/address"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import assignment from "@/ast/statements/builder/assignment"
 import branch from "@/ast/statements/builder/branch"
-import evaluate from "@/ast/statements/builder/evaluate"
 import open from "@/ast/statements/builder/open"
 
-import { output_name, published_prefix } from "../storage/const"
-import { initial_prefix, value_prefix, store_prefix, value_name } from "./const"
+import { box_value_name, output_name } from "../storage/const"
+import { initial_prefix, store_prefix, value_name } from "./const"
 import name from "./name"
 
 import type { Work } from "./model"
@@ -24,26 +22,19 @@ export type Output = Work
 export default function (in: Input): Output {
     const index = in.work.index
 
+    const slot_name = name({
+        prefix: store_prefix.bytes,
+        index
+    })
+
     const source = field({
         state: in.work.context,
         target: in.changes,
-        name: name({
-            prefix: store_prefix.bytes,
-            index
-        })
-    })
-
-    const target = field({
-        state: source.state,
-        target: in.self,
-        name: name({
-            prefix: value_prefix.bytes,
-            index
-        })
+        name: slot_name
     })
 
     const value = identifier({
-        state: target.state,
+        state: source.state,
         name: value_name.bytes
     })
 
@@ -61,62 +52,50 @@ export default function (in: Input): Output {
         name: output_name.bytes
     })
 
-    const pub_slot = field({
+    const box_fn = identifier({
         state: out_type.state,
-        target: in.self,
-        name: name({
-            prefix: published_prefix.bytes,
-            index
-        })
+        name: box_value_name.bytes
     })
 
-    const pub_slot_addr = address({
-        state: pub_slot.state,
-        value: pub_slot.id
-    })
-
-    const pub_fn = identifier({
-        state: pub_slot_addr.state,
-        name: b"publishSlot"
-    })
-
-    const pub_call = call({
-        state: pub_fn.state,
-        callee: pub_fn.id,
+    const box_call = call({
+        state: box_fn.state,
+        callee: box_fn.id,
         arguments: [
             out_type.id,
             in.self,
-            pub_slot_addr.id,
             value.id
         ],
         fallible: true
     })
 
+    const next_root = identifier({
+        state: box_call.state,
+        name: b"zx_next_root"
+    })
+
+    const next_slot = field({
+        state: next_root.state,
+        target: next_root.id,
+        name: slot_name
+    })
+
     const scope = open(in.work.statements)
-
-    const published = evaluate({
-        state: scope.state,
-        value: pub_call.id,
-        discard: false
-    })
-
-    const assigned = assignment({
-        state: published,
-        target: target.id,
-        value: value.id
-    })
 
     const appended = branch({
         scope: {
             ...scope,
-            state: assigned
+            state: assignment({
+                state: scope.state,
+                target: next_slot.id,
+                value: box_call.id
+            })
         },
         condition: source.id,
-        capture: value_name.bytes,
+        capture: value_name.bytes
     })
 
     return {
-        context: pub_call.state,
+        context: next_slot.state,
         statements: appended,
         index: index + 1
     }

@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
 import fixedArray from "@/ast/context/fixed_array"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
@@ -25,15 +26,22 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model/expressions"
 
-import { self_name } from "../lifecycle/const"
+import {
+    initial_prefix,
+    self_name,
+    store_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
 import {
     atomic_name,
     atomic_value_name,
     commit_lock_name,
     init_name,
+    output_name,
     promote_stats_name,
     ptr_forward_key_name,
     ptr_forward_map_name,
+    published_root_type_name,
     reader_slot_name,
     unpinned_name
 } from "../storage/const"
@@ -484,8 +492,13 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        ...after_unlock,
+    // 6. const PublishedRoot = struct { store_0: *initial_0.Output, ... };
+    const pr_fields_start =
+        in.source.bases.field_base + integers.narrow(lock_fields.name.length)
+
+    const count = in.source.objects.count
+
+    const pr_loop = loop({
         context: {
             ...atomic_u32_init.state,
             expressions: {
@@ -495,12 +508,81 @@ export default function (in: Input): Output {
             valid: atomic_u32_init.state.valid && lock_container.valid
         },
         fields: lock_fields,
-        declarations: lock_decl.state,
-        roots: after_unlock.roots.push(lock_decl_id).value,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const init_mod = identifier({
+                state: cur.context,
+                name: name({
+                    prefix: initial_prefix.bytes,
+                    index: cur.index
+                })
+            })
+            const out_t = field({
+                state: init_mod.state,
+                target: init_mod.id,
+                name: output_name.bytes
+            })
+            const out_ptr = pointer({
+                state: out_t.state,
+                value: out_t.id
+            })
+
+            cur.context = out_ptr.state
+            cur.fields = appendField({
+                table: cur.fields,
+                name: name({
+                    prefix: store_prefix.bytes,
+                    index: cur.index
+                }),
+                value: out_ptr.id,
+                default_value: null,
+                comptime_parameter: false
+            })
+            cur.index += 1
+        }
+    })
+
+    const pr_hdr = header({
+        ...pr_loop.context.expressions.pick("tags", "offsets"),
+        base: in.source.bases.expression_base,
+        kind: K.StructType,
+        offset: in.extra.struct_type_start.length + 3
+    })
+
+    const pr_decl_id =
+        in.source.declaration_base + integers.narrow(lock_decl.state.tags.length)
+
+    const pr_decl = constant({
+        state: lock_decl.state,
+        value: {
+            name: published_root_type_name.bytes,
+            value: pr_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...after_unlock,
+        context: pr_loop.context,
+        context.expressions.tags: pr_hdr.tags,
+        context.expressions.offsets: pr_hdr.offsets,
+        context.valid: pr_loop.context.valid && pr_hdr.valid,
+        fields: pr_loop.fields,
+        declarations: pr_decl.state,
+        roots: after_unlock.roots
+            .push(lock_decl_id).value
+            .push(pr_decl_id).value,
         extra: {
             ...after_unlock.extra,
-            ...lock_container.table.omit("tags", "offsets")
+            ...lock_container.table.omit("tags", "offsets"),
+            struct_type_start:
+                after_unlock.extra.struct_type_start.push(pr_fields_start).value,
+            struct_type_len:
+                after_unlock.extra.struct_type_len.push(integers.narrow(count)).value
         },
-        valid: after_unlock.valid && lock_decl.valid
+        valid: after_unlock.valid && lock_decl.valid && pr_decl.valid
     }
 }

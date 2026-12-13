@@ -17,7 +17,7 @@ import { arena_name, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
 import { child_allocator_name, deinit_name } from "../../regions/const"
-import { published_prefix } from "../../storage/const"
+import { published_root_field_name } from "../../storage/const"
 
 import type { State as Output } from "../model"
 
@@ -95,41 +95,59 @@ export default function (in: Input): Output {
         name: parent_name.bytes
     })
 
+    const pub_root = field({
+        state: parent.state,
+        target: parent.id,
+        name: published_root_field_name.bytes
+    })
+
+    const loaded_root = invoke({
+        state: pub_root.state,
+        target: pub_root.id,
+        path: ["load"],
+        arguments: [acq.id]
+    })
+
+    const root_id = identifier({
+        state: loaded_root.state,
+        name: b"zx_root"
+    })
+
+    const bound_root = binding({
+        state: scoped,
+        name: b"zx_root",
+        type_expr: null,
+        value: loaded_root.id,
+        mutable: false
+    })
+
     const refreshed = loop({
-        context: parent.state,
-        statements: scoped,
+        context: root_id.state,
+        statements: bound_root,
         index: 0
     }, {
         while: cur => cur.index < state.source.objects.count,
         next: cur => {
-            const pub_field = field({
-                state: cur.context,
-                target: parent.id,
-                name: name({
-                    prefix: published_prefix.bytes,
-                    index: cur.index
-                })
+            const slot_name = name({
+                prefix: store_prefix.bytes,
+                index: cur.index
             })
-            const loaded = invoke({
-                state: pub_field.state,
-                target: pub_field.id,
-                path: ["load"],
-                arguments: [acq.id]
+            const root_slot = field({
+                state: cur.context,
+                target: root_id.id,
+                name: slot_name
             })
             const req_slot = field({
-                state: loaded.state,
+                state: root_slot.state,
                 target: state.self,
-                name: name({
-                    prefix: store_prefix.bytes,
-                    index: cur.index
-                })
+                name: slot_name
             })
 
             cur.context = req_slot.state
             cur.statements = assignment({
                 state: cur.statements,
                 target: req_slot.id,
-                value: loaded.id
+                value: root_slot.id
             })
             cur.index += 1
         }

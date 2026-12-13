@@ -1,12 +1,21 @@
+import field from "@/ast/context/field"
+import invoke from "@/ast/context/method"
+import text from "@/ast/context/text"
+import binding from "@/ast/statements/builder/binding"
+import { ExpressionsKind } from "@/printer/model/expressions"
+
+import { Policy } from "../../lifecycle/model"
+import { published_root_field_name } from "../../storage/const"
 import slot from "./slot"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
     const objects = in.source.objects
+    const base_state = bindRootSnapshot(in)
 
     return loop({
-        state: in,
+        state: base_state,
         index: 0
     }, {
         while: current => current.index < objects.count && current.state.context.valid,
@@ -19,4 +28,41 @@ export default function (in: Input): Output {
         },
         return: current => current.state
     })
+}
+
+function bindRootSnapshot(input: Input): Output {
+    if (input.policy == Policy.ReadOnly) {
+        return input
+    }
+
+    const acq = text({
+        state: input.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: b"acquire"
+    })
+
+    const pub_root = field({
+        state: acq.state,
+        target: input.self,
+        name: published_root_field_name.bytes
+    })
+
+    const loaded = invoke({
+        state: pub_root.state,
+        target: pub_root.id,
+        path: ["load"],
+        arguments: [acq.id]
+    })
+
+    return {
+        ...input,
+        context: loaded.state,
+        statements: binding({
+            state: input.statements,
+            name: b"zx_root",
+            type_expr: null,
+            value: loaded.id,
+            mutable: false
+        })
+    }
 }

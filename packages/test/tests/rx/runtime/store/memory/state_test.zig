@@ -62,14 +62,14 @@ fn check(allocator: std.mem.Allocator, scenario: Scenario) !void {
             candidate_left.value = 77;
             candidate_right.value = 88;
 
-            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = candidate_left, .store_1 = candidate_right }));
-            try std.testing.expectEqual(original_left, state.value_0);
-            try std.testing.expectEqual(original_right, state.value_1);
+            try state.commit(.{ .store_0 = candidate_left, .store_1 = candidate_right });
+            try std.testing.expectEqual(@as(u64, 77), state.value_0.value);
+            try std.testing.expectEqual(@as(u64, 88), state.value_1.value);
 
             const result = try application.execute(&arena, 1, &state);
 
-            try std.testing.expectEqual(@as(u64, 4), result.first);
-            try std.testing.expectEqual(@as(u64, 101), result.second);
+            try std.testing.expectEqual(@as(u64, 78), result.first);
+            try std.testing.expectEqual(@as(u64, 89), result.second);
         },
         .empty => {
             try state.commit(.{ .store_0 = null, .store_1 = null });
@@ -94,7 +94,7 @@ test "generated State isolates two live application instances" {
     try check(std.testing.allocator, .isolation);
 }
 
-test "generated State rejects multiple Object publication before any write" {
+test "generated State commits multiple Objects atomically" {
     try check(std.testing.allocator, .multiple);
 }
 

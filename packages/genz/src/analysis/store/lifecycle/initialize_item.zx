@@ -5,13 +5,13 @@ import identifier from "@/ast/context/identifier"
 import unit from "@/ast/context/unit"
 import assignment from "@/ast/statements/builder/assignment"
 
-import { output_name, published_prefix } from "../storage/const"
+import { box_value_name, output_name } from "../storage/const"
 import {
-    value_prefix,
-    store_prefix,
-    initial_prefix,
     arena_name,
-    execute_name
+    execute_name,
+    initial_prefix,
+    store_prefix,
+    value_prefix
 } from "./const"
 import name from "./name"
 
@@ -75,13 +75,15 @@ export default function (in: Input): Output {
         value: value.id
     })
 
+    const slot_name = name({
+        prefix: store_prefix.bytes,
+        index
+    })
+
     const slot = field({
         state: value.state,
         target: in.self,
-        name: name({
-            prefix: store_prefix.bytes,
-            index
-        })
+        name: slot_name
     })
 
     const pointer = address({
@@ -109,14 +111,14 @@ export default function (in: Input): Output {
         name: output_name.bytes
     })
 
-    const init_slot_fn = identifier({
+    const box_fn = identifier({
         state: out_type.state,
-        name: b"initSlot"
+        name: box_value_name.bytes
     })
 
-    const init_slot_call = call({
-        state: init_slot_fn.state,
-        callee: init_slot_fn.id,
+    const box_call = call({
+        state: box_fn.state,
+        callee: box_fn.id,
         arguments: [
             out_type.id,
             in.self,
@@ -125,24 +127,26 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const pub_slot = field({
-        state: init_slot_call.state,
-        target: in.self,
-        name: name({
-            prefix: published_prefix.bytes,
-            index
-        })
+    const root_id = identifier({
+        state: box_call.state,
+        name: b"zx_root"
     })
 
-    const published = assignment({
+    const root_slot = field({
+        state: root_id.state,
+        target: root_id.id,
+        name: slot_name
+    })
+
+    const assigned = assignment({
         state: linked,
-        target: pub_slot.id,
-        value: init_slot_call.id
+        target: root_slot.id,
+        value: box_call.id
     })
 
     return {
-        context: pub_slot.state,
-        statements: published,
+        context: root_slot.state,
+        statements: assigned,
         index: index + 1
     }
 }

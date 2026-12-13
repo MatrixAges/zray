@@ -42,6 +42,7 @@ import {
     arena_allocator_name,
     atomic_name,
     atomic_value_name,
+    box_value_name,
     global_epoch_name,
     heap_name,
     init_name,
@@ -785,7 +786,7 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 7. initSlot(comptime T: type, self: *Self, value: T) !std.atomic.Value(*T)
+    // 7. boxValue(comptime T: type, self: *Self, value: T) !*T
     const type_t = primitive({
         state: state6.context,
         value: P.Type
@@ -801,26 +802,16 @@ export default function (in: Input): Output {
         value: t_id.id
     })
 
-    const atomic_t_ptr = standard({
-        state: t_ptr.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
-        arguments: [t_ptr.id],
-        fallible: false
-    })
-
-    const s_init_slot_ret = fallibleType({
+    const s_box_ret = fallibleType({
         state: {
             ...state6,
-            context: atomic_t_ptr.state
+            context: t_ptr.state
         },
-        payload: atomic_t_ptr.id
+        payload: t_ptr.id
     })
 
     const val_param = identifier({
-        state: s_init_slot_ret.state.context,
+        state: s_box_ret.state.context,
         name: b"value"
     })
 
@@ -848,15 +839,8 @@ export default function (in: Input): Output {
         value: box_id.id
     })
 
-    const atomic_init = invoke({
-        state: box_deref.state,
-        target: atomic_t_ptr.id,
-        path: [init_name],
-        arguments: [box_id.id]
-    })
-
     const is_s0 = binding({
-        state: s_init_slot_ret.state.statements,
+        state: s_box_ret.state.statements,
         name: b"box",
         type_expr: null,
         value: box_create.id,
@@ -871,120 +855,32 @@ export default function (in: Input): Output {
 
     const is_s2 = result({
         state: is_s1,
-        value: atomic_init.id
-    })
-
-    const state7 = addFunction({
-        state: {
-            ...s_init_slot_ret.state,
-            context: atomic_init.state,
-            statements: is_s2
-        },
-        name: b"initSlot",
-        names: [
-            b"T",
-            self_name.bytes,
-            b"value"
-        ],
-        types: [
-            type_t.id,
-            in.self_type,
-            t_id.id
-        ],
-        comptime_flags: [
-            true,
-            false,
-            false
-        ],
-        return_type: s_init_slot_ret.id,
-        exported: false,
-        root: true
-    })
-
-    // 8. publishSlot(comptime T: type, self: *Self, slot: *std.atomic.Value(*T), value: T) !void
-    const slot_ptr_t = pointer({
-        state: state7.context,
-        value: atomic_t_ptr.id
-    })
-
-    const s_pub_ret = fallibleType({
-        state: {
-            ...state7,
-            context: slot_ptr_t.state
-        },
-        payload: in.unit
-    })
-
-    const pub_alloc = invoke({
-        state: s_pub_ret.state.context,
-        target: self_arena.id,
-        path: ["allocator"],
-        arguments: []
-    })
-
-    const box_create2 = checked(invoke({
-        state: pub_alloc.state,
-        target: pub_alloc.id,
-        path: ["create"],
-        arguments: [t_id.id]
-    }))
-
-    const slot_store = invoke({
-        state: box_create2.state,
-        target: slot_param.id,
-        path: ["store"],
-        arguments: [
-            box_id.id,
-            rel.id
-        ]
-    })
-
-    const ps_s0 = binding({
-        state: s_pub_ret.state.statements,
-        name: b"box",
-        type_expr: null,
-        value: box_create2.id,
-        mutable: false
-    })
-
-    const ps_s1 = assignment({
-        state: ps_s0,
-        target: box_deref.id,
-        value: val_param.id
-    })
-
-    const ps_s2 = evaluate({
-        state: ps_s1,
-        value: slot_store.id,
-        discard: false
+        value: box_id.id
     })
 
     return addFunction({
         state: {
-            ...s_pub_ret.state,
-            context: slot_store.state,
-            statements: ps_s2
+            ...s_box_ret.state,
+            context: box_deref.state,
+            statements: is_s2
         },
-        name: b"publishSlot",
+        name: box_value_name.bytes,
         names: [
             b"T",
             self_name.bytes,
-            b"slot",
             b"value"
         ],
         types: [
             type_t.id,
             in.self_type,
-            slot_ptr_t.id,
             t_id.id
         ],
         comptime_flags: [
             true,
             false,
-            false,
             false
         ],
-        return_type: s_pub_ret.id,
+        return_type: s_box_ret.id,
         exported: false,
         root: true
     })

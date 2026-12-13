@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
@@ -15,7 +13,6 @@ import invoke from "@/ast/context/method"
 import nullValue from "@/ast/context/null_value"
 import pointer from "@/ast/context/pointer"
 import primitive from "@/ast/context/primitive"
-import standard from "@/ast/context/standard"
 import standardField from "@/ast/context/standard_field"
 import subscript from "@/ast/context/subscript"
 import text from "@/ast/context/text"
@@ -33,55 +30,45 @@ import {
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model/expressions"
 
-import { release_disabled_name, self_name } from "../lifecycle/const"
+import {
+    initial_prefix,
+    release_disabled_name,
+    self_name,
+    store_prefix,
+    value_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
 import {
     active_name,
     arena_allocator_name,
-    atomic_name,
-    atomic_value_name,
     commit_lock_field_name,
+    commit_root_name,
     dead_bytes_name,
     heap_name,
     live_bytes_name,
+    output_name,
     pending_reset_epoch_name,
     promote_stats_name,
     ptr_forward_map_name,
+    published_root_field_name,
+    published_root_type_name,
     regions_name
 } from "../storage/const"
 import addFunction from "./ast/add_function"
 import deferExpression from "./ast/defer_expr"
 import fallibleType from "./ast/fallible_type"
+import optionalType from "./ast/optional_type"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
-
     const any_t = primitive({
-        state: type_t.state,
+        state: in.context,
         value: P.Anytype
     })
 
-    const t_id = identifier({
-        state: any_t.state,
-        name: b"T"
-    })
-
-    const t_ptr = pointer({
-        state: t_id.state,
-        value: t_id.id
-    })
-
-    const t_ptr_ptr = pointer({
-        state: t_ptr.state,
-        value: t_ptr.id
-    })
-
     const arena_t = standardField({
-        state: t_ptr_ptr.state,
+        state: any_t.state,
         path: [
             heap_name,
             arena_allocator_name
@@ -93,25 +80,10 @@ export default function (in: Input): Output {
         value: arena_t.id
     })
 
-    const atomic_t_ptr = standard({
-        state: arena_ptr.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
-        arguments: [t_ptr.id],
-        fallible: false
-    })
-
-    const atomic_slot_ptr = pointer({
-        state: atomic_t_ptr.state,
-        value: atomic_t_ptr.id
-    })
-
     const s_ret = fallibleType({
         state: {
             ...in,
-            context: atomic_slot_ptr.state
+            context: arena_ptr.state
         },
         payload: in.unit
     })
@@ -121,28 +93,18 @@ export default function (in: Input): Output {
         name: b"scratch"
     })
 
-    const slot_id = identifier({
+    const req_id = identifier({
         state: scratch_id.state,
-        name: b"slot"
+        name: b"zx_request"
     })
 
-    const vf_id = identifier({
-        state: slot_id.state,
-        name: b"value_field"
-    })
-
-    const rs_id = identifier({
-        state: vf_id.state,
-        name: b"request_slot"
-    })
-
-    const cand_id = identifier({
-        state: rs_id.state,
-        name: b"candidate"
+    const changes_id = identifier({
+        state: req_id.state,
+        name: b"changes"
     })
 
     const claim_id = identifier({
-        state: cand_id.state,
+        state: changes_id.state,
         name: b"claim"
     })
 
@@ -279,8 +241,53 @@ export default function (in: Input): Output {
         name: b"dst"
     })
 
-    const scratch_alloc = invoke({
+    const root_t = identifier({
         state: dst_id.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_field = field({
+        state: root_t.state,
+        target: in.self,
+        name: published_root_field_name.bytes
+    })
+
+    const prev_root_load = invoke({
+        state: root_field.state,
+        target: root_field.id,
+        path: ["load"],
+        arguments: [mono.id]
+    })
+
+    const prev_root_id = identifier({
+        state: prev_root_load.state,
+        name: b"prev_root"
+    })
+
+    const prev_root_deref = dereference({
+        state: prev_root_id.state,
+        value: prev_root_id.id
+    })
+
+    const next_root_create = checked(invoke({
+        state: prev_root_deref.state,
+        target: dst_id.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const next_root_id = identifier({
+        state: next_root_create.state,
+        name: b"next_root"
+    })
+
+    const next_root_deref = dereference({
+        state: next_root_id.state,
+        value: next_root_id.id
+    })
+
+    const scratch_alloc = invoke({
+        state: next_root_deref.state,
         target: scratch_id.id,
         path: ["allocator"],
         arguments: []
@@ -291,141 +298,389 @@ export default function (in: Input): Output {
         name: b"promote"
     })
 
-    const prom_call = checked(call({
-        state: promote_fn.state,
-        callee: promote_fn.id,
-        arguments: [
-            t_id.id,
-            dst_id.id,
-            scratch_id.id,
-            map_addr.id,
-            scratch_alloc.id,
-            cand_id.id,
-            stats_addr.id,
-            claim_id.id
-        ],
-        fallible: false
-    }))
-
-    const prom_id = identifier({
-        state: prom_call.state,
-        name: b"promoted"
-    })
-
-    const box_call = checked(invoke({
-        state: prom_id.state,
-        target: dst_id.id,
-        path: ["create"],
-        arguments: [t_id.id]
-    }))
-
-    const box_id = identifier({
-        state: box_call.state,
-        name: b"box"
-    })
-
-    const box_deref = dereference({
-        state: box_id.state,
-        value: box_id.id
-    })
-
-    const vf_deref = dereference({
-        state: box_deref.state,
-        value: vf_id.id
-    })
-
-    const rs_deref = dereference({
-        state: vf_deref.state,
-        value: rs_id.id
-    })
-
-    const prev_slot_expr = builtin({
-        state: rs_deref.state,
-        name: Builtin.IntFromPtr,
-        arguments: [rs_deref.id]
-    })
-
-    const prev_slot_id = identifier({
-        state: prev_slot_expr.state,
-        name: b"prev_slot"
-    })
-
-    const next_slot_expr = builtin({
-        state: prev_slot_id.state,
-        name: Builtin.IntFromPtr,
-        arguments: [box_id.id]
-    })
-
-    const loaded_slot_expr = builtin({
-        state: next_slot_expr.state,
-        name: Builtin.IntFromPtr,
-        arguments: [rs_deref.id]
-    })
-
-    const evac_moved = binary({
-        state: loaded_slot_expr.state,
-        operator: Op.NotEqual,
-        left: loaded_slot_expr.id,
-        right: next_slot_expr.id
-    })
-
     const rekey_fn = identifier({
-        state: evac_moved.state,
+        state: promote_fn.state,
         name: b"updateClaimSlot"
     })
 
-    const rekey_call = call({
-        state: rekey_fn.state,
-        callee: rekey_fn.id,
-        arguments: [
-            claim_id.id,
-            prev_slot_id.id,
-            next_slot_expr.id,
-            no.id
-        ],
-        fallible: false
+    const s0 = evaluate({
+        state: s_ret.state.statements,
+        value: lock_call.id,
+        discard: false
     })
 
-    const clear_claim_call = call({
-        state: rekey_call.state,
-        callee: rekey_fn.id,
-        arguments: [
-            claim_id.id,
-            zero.id,
-            zero.id,
-            yes.id
-        ],
-        fallible: false
+    const st_def = deferExpression({
+        state: {
+            ...s_ret.state,
+            context: rekey_fn.state,
+            statements: s0
+        },
+        value: unlock_call.id
     })
 
-    const slot_store = invoke({
-        state: clear_claim_call.state,
-        target: slot_id.id,
+    const s1 = evaluate({
+        state: st_def.statements,
+        value: drain_call.id,
+        discard: false
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: b"map",
+        type_expr: map_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: b"stats",
+        type_expr: stats_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const s4 = binding({
+        state: s3,
+        name: b"dst",
+        type_expr: null,
+        value: dst_expr.id,
+        mutable: false
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: b"prev_root",
+        type_expr: null,
+        value: prev_root_load.id,
+        mutable: false
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: b"next_root",
+        type_expr: null,
+        value: next_root_create.id,
+        mutable: false
+    })
+
+    const s7 = assignment({
+        state: s6,
+        target: next_root_deref.id,
+        value: prev_root_deref.id
+    })
+
+    const objects = in.source.objects
+    const count = objects.count
+
+    const phase1 = loop({
+        state: {
+            ...st_def,
+            statements: s7
+        },
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            if (objects.writable[cur.index]) {
+                const init_mod = identifier({
+                    state: cur.state.context,
+                    name: name({
+                        prefix: initial_prefix.bytes,
+                        index: cur.index
+                    })
+                })
+                const out_t = field({
+                    state: init_mod.state,
+                    target: init_mod.id,
+                    name: output_name.bytes
+                })
+                const out_ptr = pointer({
+                    state: out_t.state,
+                    value: out_t.id
+                })
+                const s_opt = optionalType({
+                    state: {
+                        ...cur.state,
+                        context: out_ptr.state
+                    },
+                    value: out_ptr.id
+                })
+                const nil_local = nullValue(s_opt.state.context)
+                const box_name = name({
+                    prefix: b"box_",
+                    index: cur.index
+                })
+                const slot_name = name({
+                    prefix: store_prefix.bytes,
+                    index: cur.index
+                })
+                const cand_name = name({
+                    prefix: b"cand_",
+                    index: cur.index
+                })
+                const ch_field = field({
+                    state: nil_local.state,
+                    target: changes_id.id,
+                    name: slot_name
+                })
+                const cand_id = identifier({
+                    state: ch_field.state,
+                    name: cand_name
+                })
+                const prom_call = checked(call({
+                    state: cand_id.state,
+                    callee: promote_fn.id,
+                    arguments: [
+                        out_t.id,
+                        dst_id.id,
+                        scratch_id.id,
+                        map_addr.id,
+                        scratch_alloc.id,
+                        cand_id.id,
+                        stats_addr.id,
+                        claim_id.id
+                    ],
+                    fallible: false
+                }))
+                const prom_id = identifier({
+                    state: prom_call.state,
+                    name: b"promoted"
+                })
+                const box_create = checked(invoke({
+                    state: prom_id.state,
+                    target: dst_id.id,
+                    path: ["create"],
+                    arguments: [out_t.id]
+                }))
+                const local_box_id = identifier({
+                    state: box_create.state,
+                    name: b"created"
+                })
+                const local_box_deref = dereference({
+                    state: local_box_id.state,
+                    value: local_box_id.id
+                })
+                const next_slot_ptr = field({
+                    state: local_box_deref.state,
+                    target: next_root_id.id,
+                    name: slot_name
+                })
+                const outer_box_id = identifier({
+                    state: next_slot_ptr.state,
+                    name: box_name
+                })
+                const type_sz = builtin({
+                    state: outer_box_id.state,
+                    name: Builtin.SizeOf,
+                    arguments: [out_t.id]
+                })
+                const next_bytes = binary({
+                    state: type_sz.state,
+                    operator: Op.Add,
+                    left: stats_bytes.id,
+                    right: type_sz.id
+                })
+
+                const b_outer = binding({
+                    state: s_opt.state.statements,
+                    name: box_name,
+                    type_expr: s_opt.id,
+                    value: nil_local.id,
+                    mutable: true
+                })
+                const sc = open(b_outer)
+                const b_prom = binding({
+                    state: sc.state,
+                    name: b"promoted",
+                    type_expr: null,
+                    value: prom_call.id,
+                    mutable: false
+                })
+                const b_loc = binding({
+                    state: b_prom,
+                    name: b"created",
+                    type_expr: null,
+                    value: box_create.id,
+                    mutable: false
+                })
+                const b_assign = assignment({
+                    state: b_loc,
+                    target: local_box_deref.id,
+                    value: prom_id.id
+                })
+                const b_root = assignment({
+                    state: b_assign,
+                    target: next_slot_ptr.id,
+                    value: local_box_id.id
+                })
+                const b_save = assignment({
+                    state: b_root,
+                    target: outer_box_id.id,
+                    value: local_box_id.id
+                })
+                const b_stats = assignment({
+                    state: b_save,
+                    target: stats_bytes.id,
+                    value: next_bytes.id
+                })
+
+                cur.state = {
+                    ...s_opt.state,
+                    context: next_bytes.state,
+                    statements: branch({
+                        scope: {
+                            ...sc,
+                            state: b_stats
+                        },
+                        condition: ch_field.id,
+                        capture: cand_name
+                    })
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    // Phase 2: publish root atomically, then sync State cached copies & request slots infallibly
+    const pub_store = invoke({
+        state: phase1.state.context,
+        target: root_field.id,
         path: ["store"],
         arguments: [
-            box_id.id,
+            next_root_id.id,
             rel.id
         ]
     })
 
-    const slot_load = invoke({
-        state: slot_store.state,
-        target: slot_id.id,
-        path: ["load"],
-        arguments: [mono.id]
+    const pub_eval = evaluate({
+        state: phase1.state.statements,
+        value: pub_store.id,
+        discard: false
     })
 
-    const t_size = builtin({
-        state: slot_load.state,
+    const phase2 = loop({
+        context: pub_store.state,
+        statements: pub_eval,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            if (objects.writable[cur.index]) {
+                const slot_name = name({
+                    prefix: store_prefix.bytes,
+                    index: cur.index
+                })
+                const box_id = identifier({
+                    state: cur.context,
+                    name: name({
+                        prefix: b"box_",
+                        index: cur.index
+                    })
+                })
+                const cap_name = name({
+                    prefix: b"pub_",
+                    index: cur.index
+                })
+                const cap_id = identifier({
+                    state: box_id.state,
+                    name: cap_name
+                })
+                const cap_deref = dereference({
+                    state: cap_id.state,
+                    value: cap_id.id
+                })
+                const val_field = field({
+                    state: cap_deref.state,
+                    target: in.self,
+                    name: name({
+                        prefix: value_prefix.bytes,
+                        index: cur.index
+                    })
+                })
+                const req_slot = field({
+                    state: val_field.state,
+                    target: req_id.id,
+                    name: slot_name
+                })
+                const prev_slot_expr = builtin({
+                    state: req_slot.state,
+                    name: Builtin.IntFromPtr,
+                    arguments: [req_slot.id]
+                })
+                const prev_id = identifier({
+                    state: prev_slot_expr.state,
+                    name: b"prev_slot"
+                })
+                const next_slot_expr = builtin({
+                    state: prev_id.state,
+                    name: Builtin.IntFromPtr,
+                    arguments: [cap_id.id]
+                })
+                const rekey_call = call({
+                    state: next_slot_expr.state,
+                    callee: rekey_fn.id,
+                    arguments: [
+                        claim_id.id,
+                        prev_id.id,
+                        next_slot_expr.id,
+                        no.id
+                    ],
+                    fallible: false
+                })
+
+                const sc = open(cur.statements)
+                const b_prev = binding({
+                    state: sc.state,
+                    name: b"prev_slot",
+                    type_expr: null,
+                    value: prev_slot_expr.id,
+                    mutable: false
+                })
+                const b_val = assignment({
+                    state: b_prev,
+                    target: val_field.id,
+                    value: cap_deref.id
+                })
+                const b_req = assignment({
+                    state: b_val,
+                    target: req_slot.id,
+                    value: cap_id.id
+                })
+                const b_rek = evaluate({
+                    state: b_req,
+                    value: rekey_call.id,
+                    discard: false
+                })
+
+                cur.context = rekey_call.state
+                cur.statements = branch({
+                    scope: {
+                        ...sc,
+                        state: b_rek
+                    },
+                    condition: box_id.id,
+                    capture: cap_name
+                })
+            }
+
+            cur.index += 1
+        }
+    })
+
+    // Phase 3: byte accounting and optional epoch evacuation
+    const root_size = builtin({
+        state: phase2.context,
         name: Builtin.SizeOf,
-        arguments: [t_id.id]
+        arguments: [root_t.id]
     })
 
     const added_expr = binary({
-        state: t_size.state,
+        state: root_size.state,
         operator: Op.Add,
         left: stats_bytes.id,
-        right: t_size.id
+        right: root_size.id
     })
 
     const added_id = identifier({
@@ -533,116 +788,60 @@ export default function (in: Input): Output {
         arguments: [no.id]
     })
 
-    const s0 = evaluate({
-        state: s_ret.state.statements,
-        value: lock_call.id,
-        discard: false
+    const post_root_load = invoke({
+        state: try_evac.state,
+        target: root_field.id,
+        path: ["load"],
+        arguments: [mono.id]
     })
 
-    const st_def = deferExpression({
-        state: {
-            ...s_ret.state,
-            context: try_evac.state,
-            statements: s0
-        },
-        value: unlock_call.id
+    const post_root_id = identifier({
+        state: post_root_load.state,
+        name: b"post_root"
     })
 
-    const s1 = evaluate({
-        state: st_def.statements,
-        value: drain_call.id,
-        discard: false
+    const post_ptr = builtin({
+        state: post_root_id.state,
+        name: Builtin.IntFromPtr,
+        arguments: [post_root_id.id]
     })
 
-    const s2 = binding({
-        state: s1,
-        name: b"prev_slot",
-        type_expr: null,
-        value: prev_slot_expr.id,
-        mutable: false
+    const next_ptr_int = builtin({
+        state: post_ptr.state,
+        name: Builtin.IntFromPtr,
+        arguments: [next_root_id.id]
     })
 
-    const s2b = binding({
-        state: s2,
-        name: b"map",
-        type_expr: map_t.id,
-        value: empty_obj.id,
-        mutable: true
+    const evac_moved = binary({
+        state: next_ptr_int.state,
+        operator: Op.NotEqual,
+        left: post_ptr.id,
+        right: next_ptr_int.id
     })
 
-    const s3 = binding({
-        state: s2b,
-        name: b"stats",
-        type_expr: stats_t.id,
-        value: empty_obj.id,
-        mutable: true
+    const clear_claim_call = call({
+        state: evac_moved.state,
+        callee: rekey_fn.id,
+        arguments: [
+            claim_id.id,
+            zero.id,
+            zero.id,
+            yes.id
+        ],
+        fallible: false
     })
 
-    const s4 = binding({
-        state: s3,
-        name: b"dst",
-        type_expr: null,
-        value: dst_expr.id,
-        mutable: false
-    })
-
-    const s5 = binding({
-        state: s4,
-        name: b"promoted",
-        type_expr: null,
-        value: prom_call.id,
-        mutable: false
-    })
-
-    const s6 = binding({
-        state: s5,
-        name: b"box",
-        type_expr: null,
-        value: box_call.id,
-        mutable: false
-    })
-
-    const s7 = assignment({
-        state: s6,
-        target: box_deref.id,
-        value: prom_id.id
-    })
-
-    const s8 = assignment({
-        state: s7,
-        target: vf_deref.id,
-        value: prom_id.id
-    })
-
-    const s9 = evaluate({
-        state: s8,
-        value: slot_store.id,
-        discard: false
-    })
-
-    const s10 = assignment({
-        state: s9,
-        target: rs_deref.id,
-        value: box_id.id
-    })
-
-    const s10b = evaluate({
-        state: s10,
-        value: rekey_call.id,
-        discard: false
-    })
-
-    const s11 = binding({
-        state: s10b,
+    const b_added = binding({
+        state: phase2.statements,
         name: b"added",
         type_expr: null,
         value: added_expr.id,
         mutable: false
     })
 
-    const live_scope = open(s11)
+    const live_scope = open(b_added)
 
-    const s12 = branch({
+    const s_live = branch({
         scope: {
             ...live_scope,
             state: assignment({
@@ -654,29 +853,63 @@ export default function (in: Input): Output {
         condition: live_zero.id
     })
 
-    const s13 = assignment({
-        state: s12,
+    const s_dead = assignment({
+        state: s_live,
         target: dead_field.id,
         value: new_dead.id
     })
 
-    const evac_scope = open(s13)
+    const evac_scope = open(s_dead)
 
-    const ev1 = evaluate({
+    const ev_try = evaluate({
         state: evac_scope.state,
         value: try_evac.id,
         discard: false
     })
 
-    const ev2 = assignment({
-        state: ev1,
-        target: rs_deref.id,
-        value: slot_load.id
+    const ev_post = binding({
+        state: ev_try,
+        name: b"post_root",
+        type_expr: null,
+        value: post_root_load.id,
+        mutable: false
     })
 
-    const ev_clr_scope = open(ev2)
+    const refresh = loop({
+        context: clear_claim_call.state,
+        statements: ev_post,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const slot_name = name({
+                prefix: store_prefix.bytes,
+                index: cur.index
+            })
+            const req_slot = field({
+                state: cur.context,
+                target: req_id.id,
+                name: slot_name
+            })
+            const post_slot = field({
+                state: req_slot.state,
+                target: post_root_id.id,
+                name: slot_name
+            })
 
-    const ev3 = branch({
+            cur.context = post_slot.state
+            cur.statements = assignment({
+                state: cur.statements,
+                target: req_slot.id,
+                value: post_slot.id
+            })
+            cur.index += 1
+        }
+    })
+
+    const ev_clr_scope = open(refresh.statements)
+
+    const ev_cleared = branch({
         scope: {
             ...ev_clr_scope,
             state: evaluate({
@@ -688,49 +921,34 @@ export default function (in: Input): Output {
         condition: evac_moved.id
     })
 
-    const s14 = branch({
+    const s_final = branch({
         scope: {
             ...evac_scope,
-            state: ev3
+            state: ev_cleared
         },
         condition: evac_cond.id
     })
 
     return addFunction({
         state: {
-            ...st_def,
-            statements: s14
+            ...phase1.state,
+            context: refresh.context,
+            statements: s_final
         },
-        name: b"commitPromoted",
+        name: commit_root_name.bytes,
         names: [
             self_name.bytes,
-            b"T",
             b"scratch",
-            b"slot",
-            b"value_field",
-            b"request_slot",
-            b"candidate",
+            b"zx_request",
+            b"changes",
             b"claim"
         ],
         types: [
             in.self_type,
-            type_t.id,
             arena_ptr.id,
-            atomic_slot_ptr.id,
-            t_ptr.id,
-            t_ptr_ptr.id,
-            t_id.id,
+            any_t.id,
+            any_t.id,
             any_t.id
-        ],
-        comptime_flags: [
-            false,
-            true,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false
         ],
         return_type: s_ret.id,
         exported: false,

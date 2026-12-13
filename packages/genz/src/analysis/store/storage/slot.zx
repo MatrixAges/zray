@@ -1,19 +1,12 @@
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import pointer from "@/ast/context/pointer"
-import standard from "@/ast/context/standard"
 import undefinedValue from "@/ast/context/undefined"
 import declaration from "@/ast/declarations/builder/field"
 
 import { initial_prefix, store_prefix, value_prefix } from "../lifecycle/const"
-import { Policy } from "../lifecycle/model"
 import name from "../lifecycle/name"
-import {
-    atomic_name,
-    atomic_value_name,
-    output_name,
-    published_prefix
-} from "./const"
+import { output_name } from "./const"
 
 import type { State } from "./model"
 
@@ -68,36 +61,9 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    if (in.state.policy == Policy.ReadOnly) {
-        return {
-            ...in.state,
-            context: address.state,
-            declarations: store_decl
-        }
-    }
-
-    const atomic_ptr = standard({
-        state: address.state,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
-        arguments: [address.id],
-        fallible: false
-    })
-
     return {
         ...in.state,
-        context: atomic_ptr.state,
-        declarations: declaration({
-            state: store_decl,
-            name: name({
-                prefix: published_prefix.bytes,
-                index: in.index
-            }),
-            value: atomic_ptr.id,
-            default_value: undefined_value.id,
-            comptime_parameter: false
-        })
+        context: address.state,
+        declarations: store_decl
     }
 }

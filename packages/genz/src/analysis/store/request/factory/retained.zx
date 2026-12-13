@@ -1,8 +1,10 @@
+import identifier from "@/ast/context/identifier"
 import invoke from "@/ast/context/method"
 import nullValue from "@/ast/context/null_value"
 import primitive from "@/ast/context/primitive"
 import optionalType from "@/ast/expressions/optional_type"
 import field from "@/ast/fields/append"
+import binding from "@/ast/statements/builder/binding"
 import { ExpressionsPrimitive } from "@/printer/model/expressions"
 
 import { Policy } from "../../lifecycle/model"
@@ -45,16 +47,30 @@ export default function (in: Input): Output {
         arguments: []
     })
 
+    const pinned_name = b"zx_epoch_slot"
+
+    const pinned_id = identifier({
+        state: pinned.state,
+        name: pinned_name
+    })
+
     const slot_name = epoch_slot_name.bytes
 
     return {
         ...in,
-        context: pinned.state,
+        context: pinned_id.state,
+        statements: binding({
+            state: in.statements,
+            name: pinned_name,
+            type_expr: null,
+            value: pinned.id,
+            mutable: false
+        }),
         extra.optional_type: optional.table.optional_type,
         initial: field({
             table: in.initial,
             name: slot_name,
-            value: pinned.id,
+            value: pinned_id.id,
             default_value: null,
             comptime_parameter: false
         }),

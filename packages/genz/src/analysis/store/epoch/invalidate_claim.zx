@@ -1,0 +1,219 @@
+import binary from "@/ast/context/binary"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import index from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { invalidate_claim_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({
+        state: in.context,
+        value: P.Anytype
+    })
+
+    const usize_t = primitive({
+        state: any_t.state,
+        value: P.Usize
+    })
+
+    const zero = integer({
+        state: usize_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const claim_id = identifier({
+        state: one.state,
+        name: b"claim"
+    })
+
+    const slot_id = identifier({
+        state: claim_id.state,
+        name: b"slot"
+    })
+
+    const zx_claim_id = identifier({
+        state: slot_id.state,
+        name: b"zx_claim"
+    })
+
+    const count_id = identifier({
+        state: zx_claim_id.state,
+        name: b"count"
+    })
+
+    const keys_id = identifier({
+        state: count_id.state,
+        name: b"keys"
+    })
+
+    const ci_id = identifier({
+        state: keys_id.state,
+        name: b"ci"
+    })
+
+    const count_call = invoke({
+        state: ci_id.state,
+        target: zx_claim_id.id,
+        path: ["count"],
+        arguments: []
+    })
+
+    const keys_call = invoke({
+        state: count_call.state,
+        target: zx_claim_id.id,
+        path: ["keys"],
+        arguments: []
+    })
+
+    const clear_call = invoke({
+        state: keys_call.state,
+        target: zx_claim_id.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    const ci_lt = binary({
+        state: clear_call.state,
+        operator: Op.Less,
+        left: ci_id.id,
+        right: count_id.id
+    })
+
+    const k_at = index({
+        state: ci_lt.state,
+        target: keys_id.id,
+        index: ci_id.id
+    })
+
+    const k0 = index({
+        state: k_at.state,
+        target: k_at.id,
+        index: zero.id
+    })
+
+    const hit = binary({
+        state: k0.state,
+        operator: Op.Equal,
+        left: k0.id,
+        right: slot_id.id
+    })
+
+    const ci_next = binary({
+        state: hit.state,
+        operator: Op.Add,
+        left: ci_id.id,
+        right: one.id
+    })
+
+    const outer = open(in.statements)
+
+    const b_cnt = binding({
+        state: outer.state,
+        name: b"count",
+        type_expr: null,
+        value: count_call.id,
+        mutable: false
+    })
+
+    const b_keys = binding({
+        state: b_cnt,
+        name: b"keys",
+        type_expr: null,
+        value: keys_call.id,
+        mutable: false
+    })
+
+    const b_ci = binding({
+        state: b_keys,
+        name: b"ci",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const w = open(b_ci)
+
+    const if_hit = open(w.state)
+
+    const cleared = result({
+        state: evaluate({
+            state: if_hit.state,
+            value: clear_call.id,
+            discard: false
+        })
+    })
+
+    const after_hit = branch({
+        scope: {
+            ...if_hit,
+            state: cleared
+        },
+        condition: hit.id
+    })
+
+    const w_inc = assignment({
+        state: after_hit,
+        target: ci_id.id,
+        value: ci_next.id
+    })
+
+    const loop_done = whileLoop({
+        scope: {
+            ...w,
+            state: w_inc
+        },
+        columns: in.loops,
+        condition: ci_lt.id
+    })
+
+    const after_opt = branch({
+        scope: {
+            ...outer,
+            state: loop_done.state
+        },
+        condition: claim_id.id,
+        capture: b"zx_claim"
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: ci_next.state,
+            statements: after_opt,
+            loops: loop_done.columns
+        },
+        name: invalidate_claim_name.bytes,
+        names: [
+            b"claim",
+            b"slot"
+        ],
+        types: [
+            any_t.id,
+            usize_t.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

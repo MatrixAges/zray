@@ -28,18 +28,24 @@ fn run(allocator: std.mem.Allocator, committed: bool) !void {
         if (committed) try Fixture.right(&request, 9, published.history[1..]);
 
         const right = state.value_1;
+        var next_left = published;
+        next_left.value = 17;
+        var next_right = right;
+        next_right.value = 19;
 
-        try std.testing.expectError(error.MultipleStoreObjects, request.commit(.{ .store_0 = published, .store_1 = right }));
+        try request.commit(.{ .store_0 = next_left, .store_1 = next_right });
         try request.commit(.{ .store_0 = null, .store_1 = null });
-        try std.testing.expectEqual(published, state.value_0);
-        try std.testing.expectEqual(right, state.value_1);
+        try std.testing.expectEqual(@as(u64, 7), published.value);
+        try std.testing.expectEqual(@as(u64, 17), state.value_0.value);
+        try std.testing.expectEqual(@as(u64, 19), state.value_1.value);
+        try std.testing.expectEqualSlices(u64, published.history, state.value_0.history);
     }
 
     try std.testing.expectEqualSlices(u64, &.{ 300, 301, 302, 303, 304 }, published.history);
 
     if (committed) {
         try std.testing.expectEqualSlices(u64, &.{ 301, 302, 303, 304 }, state.value_1.history);
-    } else try std.testing.expectEqual(original_right, state.value_1);
+    } else try std.testing.expectEqualSlices(u64, original_right.history, state.value_1.history);
 
     {
         var request = state.request();

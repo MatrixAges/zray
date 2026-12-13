@@ -34,6 +34,8 @@ import {
     max_reader_slots_name,
     max_reader_slots_value,
     pending_reset_epoch_name,
+    published_root_field_name,
+    published_root_type_name,
     reader_slot_name,
     reader_slots_name,
     reclaimable_name,
@@ -307,10 +309,38 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
+    const root_type_ref = identifier({
+        state: reader_slots_type.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({
+        state: root_type_ref.state,
+        value: root_type_ref.id
+    })
+
+    const atomic_root_ptr = standard({
+        state: root_ptr.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [root_ptr.id],
+        fallible: false
+    })
+
+    const d13 = field({
+        state: d12,
+        name: published_root_field_name.bytes,
+        value: atomic_root_ptr.id,
+        default_value: undef.id,
+        comptime_parameter: false
+    })
+
     return {
         ...in,
-        context: reader_slots_type.state,
+        context: atomic_root_ptr.state,
         extra: optional_u64.table.omit("tags", "offsets"),
-        declarations: d12
+        declarations: d13
     }
 }

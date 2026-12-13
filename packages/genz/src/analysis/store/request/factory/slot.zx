@@ -1,16 +1,14 @@
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
-import invoke from "@/ast/context/method"
 import pointer from "@/ast/context/pointer"
-import text from "@/ast/context/text"
 import append from "@/ast/fields/append"
-import { ExpressionsKind } from "@/printer/model/expressions"
 
 import { initial_prefix, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
-import { output_name, published_prefix } from "../../storage/const"
+import { output_name } from "../../storage/const"
 
+import type { Node } from "@/ast/context/model"
 import type { State } from "../model"
 
 export type Input = {
@@ -26,42 +24,10 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    const ro_val = match {
-        in.state.policy == Policy.ReadOnly => field({
-            state: in.state.context,
-            target: in.state.self,
-            name: slot_name
-        }),
-        _ => field({
-            state: in.state.context,
-            target: in.state.self,
-            name: name({
-                prefix: published_prefix.bytes,
-                index: in.index
-            })
-        })
-    }
-
-    const ro_id = ro_val.id
-
-    const acq = match {
-        in.state.policy == Policy.ReadOnly => ro_val,
-        _ => text({
-            state: ro_val.state,
-            kind: ExpressionsKind.EnumLiteral,
-            value: b"acquire"
-        })
-    }
-
-    const init_val = match {
-        in.state.policy == Policy.ReadOnly => acq,
-        _ => invoke({
-            state: acq.state,
-            target: ro_id,
-            path: ["load"],
-            arguments: [acq.id]
-        })
-    }
+    const init_val = readSlotExpr({
+        state: in.state,
+        slot_name
+    })
 
     const init_val_id = init_val.id
 
@@ -102,4 +68,28 @@ export default function (in: Input): Output {
             comptime_parameter: false
         })
     }
+}
+
+function readSlotExpr(input: {
+    state: State,
+    slot_name: u8[]
+}): Node {
+    if (input.state.policy == Policy.ReadOnly) {
+        return field({
+            state: input.state.context,
+            target: input.state.self,
+            name: input.slot_name
+        })
+    }
+
+    const root_id = identifier({
+        state: input.state.context,
+        name: b"zx_root"
+    })
+
+    return field({
+        state: root_id.state,
+        target: root_id.id,
+        name: input.slot_name
+    })
 }

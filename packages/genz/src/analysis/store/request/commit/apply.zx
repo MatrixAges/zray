@@ -1,23 +1,13 @@
 import address from "@/ast/context/address"
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
 import invoke from "@/ast/context/method"
 import nullValue from "@/ast/context/null_value"
-import branch from "@/ast/statements/builder/branch"
 import evaluate from "@/ast/statements/builder/evaluate"
-import open from "@/ast/statements/builder/open"
 
 import { claim_field } from "../../claim/const"
-import {
-    arena_name,
-    initial_prefix,
-    store_prefix,
-    value_name,
-    value_prefix
-} from "../../lifecycle/const"
-import name from "../../lifecycle/name"
-import { output_name, published_prefix } from "../../storage/const"
+import { arena_name } from "../../lifecycle/const"
+import { commit_root_name } from "../../storage/const"
 
 import type { Commit as Output } from "../model"
 
@@ -29,7 +19,6 @@ export type Input = {
 export default function (in: Input): Output {
     const commit = in.commit
     const state = commit.state
-    const objects = state.source.objects
 
     const self_arena = field({
         state: state.context,
@@ -51,119 +40,28 @@ export default function (in: Input): Output {
         _ => nullValue(arena_addr.state)
     }
 
-    const val_id = identifier({
+    const commit_call = checked(invoke({
         state: claim_arg.state,
-        name: value_name.bytes
-    })
-
-    const done = loop({
-        context: val_id.state,
-        statements: state.statements,
-        index: 0
-    }, {
-        while: cur =>
-            cur.index < objects.count && cur.context.valid && cur.statements.valid,
-        next: cur => {
-            if (objects.writable[cur.index]) {
-                const slot_name = name({
-                    prefix: store_prefix.bytes,
-                    index: cur.index
-                })
-                const source = field({
-                    state: cur.context,
-                    target: commit.changes,
-                    name: slot_name
-                })
-                const init_mod = identifier({
-                    state: source.state,
-                    name: name({
-                        prefix: initial_prefix.bytes,
-                        index: cur.index
-                    })
-                })
-                const out_type = field({
-                    state: init_mod.state,
-                    target: init_mod.id,
-                    name: output_name.bytes
-                })
-                const pub_field = field({
-                    state: out_type.state,
-                    target: commit.parent,
-                    name: name({
-                        prefix: published_prefix.bytes,
-                        index: cur.index
-                    })
-                })
-                const pub_addr = address({
-                    state: pub_field.state,
-                    value: pub_field.id
-                })
-                const val_field = field({
-                    state: pub_addr.state,
-                    target: commit.parent,
-                    name: name({
-                        prefix: value_prefix.bytes,
-                        index: cur.index
-                    })
-                })
-                const val_addr = address({
-                    state: val_field.state,
-                    value: val_field.id
-                })
-                const req_slot = field({
-                    state: val_addr.state,
-                    target: state.self,
-                    name: slot_name
-                })
-                const req_slot_addr = address({
-                    state: req_slot.state,
-                    value: req_slot.id
-                })
-
-                const commit_call = checked(invoke({
-                    state: req_slot_addr.state,
-                    target: commit.parent,
-                    path: ["commitPromoted"],
-                    arguments: [
-                        out_type.id,
-                        arena_addr.id,
-                        pub_addr.id,
-                        val_addr.id,
-                        req_slot_addr.id,
-                        val_id.id,
-                        claim_arg.id
-                    ]
-                }))
-
-                const scope = open(cur.statements)
-                const body = evaluate({
-                    state: scope.state,
-                    value: commit_call.id,
-                    discard: false
-                })
-                const branched = branch({
-                    scope: {
-                        ...scope,
-                        state: body
-                    },
-                    condition: source.id,
-                    capture: value_name.bytes
-                })
-
-                cur.context = commit_call.state
-                cur.statements = branched
-            }
-
-            cur.index += 1
-        }
-    })
+        target: commit.parent,
+        path: [commit_root_name],
+        arguments: [
+            arena_addr.id,
+            state.self,
+            commit.changes,
+            claim_arg.id
+        ]
+    }))
 
     return {
         ...commit,
         state: {
             ...state,
-            context: done.context,
-            statements: done.statements
+            context: commit_call.state,
+            statements: evaluate({
+                state: state.statements,
+                value: commit_call.id,
+                discard: false
+            })
         }
     }
 }
