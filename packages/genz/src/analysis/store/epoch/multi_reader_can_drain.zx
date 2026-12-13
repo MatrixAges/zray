@@ -1,0 +1,195 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    max_reader_slots_name,
+    reader_slots_name,
+    regions_name,
+    root_cells_field_name,
+    unpinned_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `canDrainEpochRoot` and `resetRegionFreeRoot` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const yes = boolean({ state: one.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
+    const acq = text({ state: no.state, kind: K.EnumLiteral, value: b"acquire" })
+
+    const free_all = text(
+        { state: acq.state, kind: K.EnumLiteral, value: b"free_all" }
+    )
+
+    const max_slots = identifier(
+        { state: free_all.state, name: max_reader_slots_name.bytes }
+    )
+
+    const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
+
+    const r_id = identifier({ state: unpinned.state, name: b"r" })
+    const target_id = identifier({ state: r_id.state, name: b"target_epoch" })
+    const idx_id = identifier({ state: target_id.state, name: b"index" })
+    const i_id = identifier({ state: idx_id.state, name: b"i" })
+
+    const cells = field(
+        {
+            state: i_id.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const rslots = field(
+        {
+            state: cell_r.state,
+            target: cell_r.id,
+            name: reader_slots_name.bytes
+        }
+    )
+
+    const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
+
+    const ld_ep = invoke({
+        state: rs_i.state,
+        target: rs_i.id,
+        path: ["epoch", "load"],
+        arguments: [acq.id]
+    })
+
+    const not_unp = binary({
+        state: ld_ep.state,
+        operator: Op.NotEqual,
+        left: ld_ep.id,
+        right: unpinned.id
+    })
+
+    const le_t = binary({
+        state: not_unp.state,
+        operator: Op.LessEqual,
+        left: ld_ep.id,
+        right: target_id.id
+    })
+
+    const active_pin = binary({
+        state: le_t.state,
+        operator: Op.LogicalAnd,
+        left: not_unp.id,
+        right: le_t.id
+    })
+
+    const i_lt = binary({
+        state: active_pin.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: max_slots.id
+    })
+
+    const i_next = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: one.id
+    })
+
+    const c0 = binding({
+        state: in.statements,
+        name: b"i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(c0)
+    const sc1_b = open(sc1.state)
+
+    const br1 = branch(
+        {
+            scope: { ...sc1_b, state: result({ state: sc1_b.state, value: no.id }) },
+            condition: active_pin.id
+        }
+    )
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({ state: br1, target: i_id.id, value: i_next.id })
+        },
+        columns: in.loops,
+        condition: i_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...in,
+            context: i_next.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: yes.id })
+        },
+        name: b"canDrainEpochRoot",
+        names: [b"self", b"r", b"target_epoch"],
+        types: [in.self_type, usize_t.id, usize_t.id],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+
+    const regs = field(
+        { state: st1.context, target: cell_r.id, name: regions_name.bytes }
+    )
+
+    const reg_idx = subscript({ state: regs.state, target: regs.id, index: idx_id.id })
+
+    const rst = invoke({
+        state: reg_idx.state,
+        target: reg_idx.id,
+        path: ["reset"],
+        arguments: [free_all.id]
+    })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: rst.state,
+            statements: evaluate(
+                {
+                    state: st1.statements,
+                    value: rst.id,
+                    discard: true
+                }
+            )
+        },
+        name: b"resetRegionFreeRoot",
+        names: [b"self", b"r", b"index"],
+        types: [in.self_type, usize_t.id, usize_t.id],
+        return_type: st1.unit,
+        exported: false,
+        root: true
+    })
+}

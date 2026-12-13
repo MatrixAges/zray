@@ -1,0 +1,114 @@
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import binding from "@/ast/statements/builder/binding"
+
+import { published_root_field_name } from "../storage/const"
+import syncSlotAndVersion from "./sync_field"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
+
+export type Input = {
+    objects: Objects,
+    context: Context,
+    statements: Statements,
+    parent: u32,
+    self: u32,
+    acq: u32
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements
+}
+
+/// Loads `PublishedRoot` (single or per-root `snapshotRoots`) and syncs all request slots/versions.
+export default function (in: Input): Output {
+    if (in.objects.root_count > 1) {
+        const snap = invoke({
+            state: in.context,
+            target: in.parent,
+            path: ["snapshotRoots"],
+            arguments: []
+        })
+
+        const roots_id = identifier({ state: snap.state, name: b"zx_roots" })
+
+        const bound = binding({
+            state: in.statements,
+            name: b"zx_roots",
+            type_expr: null,
+            value: snap.id,
+            mutable: false
+        })
+
+        return loop({ ctx: roots_id.state, stmts: bound, i: 0 }, {
+            while: c => c.i < in.objects.count,
+            next: c => {
+                const rl = integer({ state: c.ctx, value: in.objects.roots[c.i] })
+                const sub = subscript(
+                    {
+                        state: rl.state,
+                        target: roots_id.id,
+                        index: rl.id
+                    }
+                )
+                const synced = syncSlotAndVersion({
+                    context: sub.state,
+                    statements: c.stmts,
+                    root_id: sub.id,
+                    self: in.self,
+                    index: c.i
+                })
+                c.ctx = synced.context
+                c.stmts = synced.statements
+                c.i += 1
+            },
+            return: c => ({ context: c.ctx, statements: c.stmts })
+        })
+    }
+
+    const pub_root = field({
+        state: in.context,
+        target: in.parent,
+        name: published_root_field_name.bytes
+    })
+
+    const loaded = invoke({
+        state: pub_root.state,
+        target: pub_root.id,
+        path: ["load"],
+        arguments: [in.acq]
+    })
+
+    const root_id = identifier({ state: loaded.state, name: b"zx_root" })
+
+    const bound = binding({
+        state: in.statements,
+        name: b"zx_root",
+        type_expr: null,
+        value: loaded.id,
+        mutable: false
+    })
+
+    return loop({ ctx: root_id.state, stmts: bound, i: 0 }, {
+        while: c => c.i < in.objects.count,
+        next: c => {
+            const synced = syncSlotAndVersion({
+                context: c.ctx,
+                statements: c.stmts,
+                root_id: root_id.id,
+                self: in.self,
+                index: c.i
+            })
+            c.ctx = synced.context
+            c.stmts = synced.statements
+            c.i += 1
+        },
+        return: c => ({ context: c.ctx, statements: c.stmts })
+    })
+}

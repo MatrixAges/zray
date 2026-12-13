@@ -1,0 +1,209 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import emptyObject from "@/ast/context/empty_object"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import standardField from "@/ast/context/standard_field"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { arena_name } from "../lifecycle/const"
+import { child_allocator_name } from "../regions/const"
+import {
+    active_name,
+    arena_allocator_name,
+    atomic_name,
+    atomic_value_name,
+    commit_lock_field_name,
+    dead_bytes_name,
+    global_epoch_name,
+    heap_name,
+    init_name,
+    live_bytes_name,
+    max_reader_slots_name,
+    pending_reset_epoch_name,
+    reader_slots_name,
+    regions_initialized_name,
+    regions_name,
+    root_cells_field_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `initCell(self: *Self, r: usize) void` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const yes = boolean({ state: one.state, value: true })
+    const nil = nullValue(yes.state)
+    const empty = emptyObject(nil.state)
+
+    const max_slots = identifier(
+        { state: empty.state, name: max_reader_slots_name.bytes }
+    )
+
+    const r_id = identifier({ state: max_slots.state, name: b"r" })
+    const i_id = identifier({ state: r_id.state, name: b"i" })
+
+    const arena_f = field(
+        { state: i_id.state, target: in.self, name: arena_name.bytes }
+    )
+
+    const child_a = field(
+        {
+            state: arena_f.state,
+            target: arena_f.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const arena_t = standardField(
+        {
+            state: child_a.state,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const init_arena = invoke({
+        state: arena_t.state,
+        target: arena_t.id,
+        path: [init_name],
+        arguments: [child_a.id]
+    })
+
+    const atomic_u = standard({
+        state: init_arena.state,
+        path: [atomic_name, atomic_value_name],
+        arguments: [usize_t.id],
+        fallible: false
+    })
+
+    const init_ep = invoke({
+        state: atomic_u.state,
+        target: atomic_u.id,
+        path: [init_name],
+        arguments: [one.id]
+    })
+
+    const cells = field(
+        {
+            state: init_ep.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const regs = field(
+        { state: cell_r.state, target: cell_r.id, name: regions_name.bytes }
+    )
+
+    const rslots = field(
+        { state: regs.state, target: cell_r.id, name: reader_slots_name.bytes }
+    )
+
+    const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
+
+    const i_lt = binary({
+        state: rs_i.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: max_slots.id
+    })
+
+    const i_next = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: one.id
+    })
+
+    const reg0 = subscript({ state: i_next.state, target: regs.id, index: zero.id })
+    const reg1 = subscript({ state: reg0.state, target: regs.id, index: one.id })
+
+    const w0 = assignment(
+        { state: in.statements, target: reg0.id, value: init_arena.id }
+    )
+
+    const w1 = assignment({ state: w0, target: reg1.id, value: init_arena.id })
+
+    const w2 = binding({
+        state: w1,
+        name: b"i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc_i = open(w2)
+    const wi = assignment({ state: sc_i.state, target: rs_i.id, value: empty.id })
+
+    const lp_i = whileLoop({
+        scope: {
+            ...sc_i,
+            state: assignment({ state: wi, target: i_id.id, value: i_next.id })
+        },
+        columns: in.loops,
+        condition: i_lt.id
+    })
+
+    const c_names = [
+        active_name.bytes,
+        live_bytes_name.bytes,
+        dead_bytes_name.bytes,
+        pending_reset_epoch_name.bytes,
+        global_epoch_name.bytes,
+        commit_lock_field_name.bytes,
+        regions_initialized_name.bytes
+    ]
+
+    const c_vals = [
+        zero.id,
+        zero.id,
+        zero.id,
+        nil.id,
+        init_ep.id,
+        empty.id,
+        yes.id
+    ]
+
+    const fin = loop({ ctx: reg1.state, stmts: lp_i.state, i: 0 }, {
+        while: c => c.i < c_names.length,
+        next: c => {
+            const f = field({ state: c.ctx, target: cell_r.id, name: c_names[c.i] })
+            c.ctx = f.state
+            c.stmts = assignment({ state: c.stmts, target: f.id, value: c_vals[c.i] })
+            c.i += 1
+        }
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: fin.ctx,
+            loops: lp_i.columns,
+            statements: fin.stmts
+        },
+        name: b"initCell",
+        names: [b"self", b"r"],
+        types: [in.self_type, usize_t.id],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

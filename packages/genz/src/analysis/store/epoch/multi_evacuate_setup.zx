@@ -1,0 +1,190 @@
+import address from "@/ast/context/address"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+
+import {
+    dead_bytes_name,
+    global_epoch_name,
+    live_bytes_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_field_name,
+    published_root_type_name,
+    seal_published_root_name
+} from "../storage/const"
+import buildIds from "./multi_evacuate_ids"
+
+import type { State } from "./model"
+
+export type Setup = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    zero: u32,
+    r_id: u32,
+    old_id: u32,
+    new_id: u32,
+    prev_ep_id: u32,
+    not_init: u32,
+    drain_c: u32,
+    has_pend: u32,
+    act_f: u32,
+    new_expr: u32,
+    rst_c: u32,
+    bak_init: u32,
+    bak_deinit: u32,
+    map_t: u32,
+    empty: u32,
+    map_deinit: u32,
+    stats_t: u32,
+    dst_expr: u32,
+    src_expr: u32,
+    cur_load: u32,
+    next_create: u32,
+    nr_d: u32,
+    cr_d: u32,
+    ep_try: u32,
+    seal_c: u32,
+    pub_store: u32,
+    ep_load: u32,
+    ep_add: u32,
+    live_f: u32,
+    stats_b: u32,
+    dead_f: u32,
+    pend_f: u32
+}
+
+export type Input = State
+
+export type Output = Setup
+
+/// Builds call and publish expressions for `evacuateRoot`.
+export default function (in: Input): Output {
+    const p = buildIds(in)
+
+    const cur_load = invoke({
+        state: p.state.context,
+        target: p.cell_r,
+        path: [published_root_field_name, "load"],
+        arguments: [p.mono]
+    })
+
+    const root_t = identifier(
+        { state: cur_load.state, name: published_root_type_name.bytes }
+    )
+
+    const next_create = checked(invoke({
+        state: root_t.state,
+        target: p.dst_id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const nr_d = dereference({ state: next_create.state, value: p.next_id })
+    const cr_d = dereference({ state: nr_d.state, value: p.cur_id })
+    const map_addr = address({ state: cr_d.state, value: p.map_id })
+    const stats_addr = address({ state: map_addr.state, value: p.stats_id })
+    const ep_fn = identifier({ state: stats_addr.state, name: b"evacuatePromoteSlots" })
+
+    const ep_try = checked(call({
+        state: ep_fn.state,
+        callee: ep_fn.id,
+        arguments: [
+            p.r_id,
+            p.dst_id,
+            p.src_id,
+            map_addr.id,
+            p.bak_alloc,
+            stats_addr.id,
+            p.next_id,
+            p.cur_id
+        ],
+        fallible: false
+    }))
+
+    const seal_fn = identifier(
+        { state: ep_try.state, name: seal_published_root_name.bytes }
+    )
+
+    const seal_c = call({
+        state: seal_fn.state,
+        callee: seal_fn.id,
+        arguments: [p.r_id, p.next_id],
+        fallible: false
+    })
+
+    const pub_store = invoke({
+        state: seal_c.state,
+        target: p.cell_r,
+        path: [published_root_field_name, "store"],
+        arguments: [p.next_id, p.rel]
+    })
+
+    const ep_load = invoke({
+        state: pub_store.state,
+        target: p.cell_r,
+        path: [global_epoch_name, "load"],
+        arguments: [p.mono]
+    })
+
+    const ep_add = invoke({
+        state: ep_load.state,
+        target: p.cell_r,
+        path: [global_epoch_name, "fetchAdd"],
+        arguments: [p.one, p.acq_rel]
+    })
+
+    const live_f = field(
+        { state: ep_add.state, target: p.cell_r, name: live_bytes_name.bytes }
+    )
+
+    const dead_f = field(
+        { state: live_f.state, target: p.cell_r, name: dead_bytes_name.bytes }
+    )
+
+    const stats_b = field({ state: dead_f.state, target: p.stats_id, name: b"bytes" })
+    const map_t = identifier({ state: stats_b.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+
+    return {
+        state: { ...p.state, context: stats_t.state },
+        ret_t: p.ret_t,
+        usize_t: p.usize_t,
+        zero: p.zero,
+        r_id: p.r_id,
+        old_id: p.old_id,
+        new_id: p.new_id,
+        prev_ep_id: p.prev_ep_id,
+        not_init: p.not_init,
+        drain_c: p.drain_c,
+        has_pend: p.has_pend,
+        act_f: p.act_f,
+        new_expr: p.new_expr,
+        rst_c: p.rst_c,
+        bak_init: p.bak_init,
+        bak_deinit: p.bak_deinit,
+        map_t: map_t.id,
+        empty: p.empty,
+        map_deinit: p.map_deinit,
+        stats_t: stats_t.id,
+        dst_expr: p.dst_expr,
+        src_expr: p.src_expr,
+        cur_load: cur_load.id,
+        next_create: next_create.id,
+        nr_d: nr_d.id,
+        cr_d: cr_d.id,
+        ep_try: ep_try.id,
+        seal_c: seal_c.id,
+        pub_store: pub_store.id,
+        ep_load: ep_load.id,
+        ep_add: ep_add.id,
+        live_f: live_f.id,
+        stats_b: stats_b.id,
+        dead_f: dead_f.id,
+        pend_f: p.pend_f
+    }
+}

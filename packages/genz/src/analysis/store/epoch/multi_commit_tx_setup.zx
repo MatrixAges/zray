@@ -1,0 +1,221 @@
+import address from "@/ast/context/address"
+import array from "@/ast/context/array"
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import constSlice from "@/ast/context/const_slice"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import unary from "@/ast/context/unary"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import { deinit_name } from "../regions/const"
+import { tx_op_name, version_snapshot_name } from "../storage/const"
+import stageIds from "./multi_commit_stage_ids"
+
+import type { State } from "./model"
+
+export type TxCtx = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    ops_slice: u32,
+    bool_arr_t: u32,
+    root_t: u32,
+    vs_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    zero: u32,
+    empty: u32,
+    req_id: u32,
+    pm_id: u32,
+    i_id: u32,
+    t_lit: u32,
+    dirty_lit: u32,
+    not_col: u32,
+    lock_c: u32,
+    unlk_c: u32,
+    ld_pr: u32,
+    asm_c: u32,
+    sa_init: u32,
+    sa_deinit: u32,
+    sa_alloc: u32,
+    map_deinit: u32,
+    rep_c: u32,
+    i_lt: u32,
+    i_next: u32,
+    pub_c: u32
+}
+
+export type Input = State
+
+export type Output = TxCtx
+
+/// Builds transaction replay and batch publish expressions for `commitTxLog`.
+export default function (in: Input): Output {
+    const rc = in.source.objects.root_count
+    const count = in.source.objects.count
+    const p = stageIds({ state: in, inferred: false })
+    const st = p.state
+
+    const vs_t = identifier({ state: st.context, name: version_snapshot_name.bytes })
+    const tx_op_t = identifier({ state: vs_t.state, name: tx_op_name.bytes })
+    const ops_slice = constSlice({ state: tx_op_t.state, value: tx_op_t.id })
+    const ops_id = identifier({ state: ops_slice.state, name: b"ops" })
+    const rv_id = identifier({ state: ops_id.state, name: b"req_versions" })
+    const i_id = identifier({ state: rv_id.state, name: b"i" })
+
+    const empty_u: u32[] = []
+
+    const t_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < rc,
+        next: c => {
+            c.arr = c.arr.push(p.no).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const d_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(p.no).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const t_lit = array({ state: i_id.state, element: p.bool_t, values: t_zeros })
+    const dirty_lit = array({ state: t_lit.state, element: p.bool_t, values: d_zeros })
+    const t_addr = address({ state: dirty_lit.state, value: p.t_id })
+    const col_fn = identifier({ state: t_addr.state, name: b"collectTxTouched" })
+
+    const col_c = call({
+        state: col_fn.state,
+        callee: col_fn.id,
+        arguments: [ops_id.id, t_addr.id],
+        fallible: false
+    })
+
+    const not_col = unary({ state: col_c.state, operator: UOp.Not, operand: col_c.id })
+
+    const scr_alloc = invoke({
+        state: not_col.state,
+        target: p.scr_id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const map_deinit = invoke({
+        state: scr_alloc.state,
+        target: p.pmap_id,
+        path: [deinit_name],
+        arguments: [scr_alloc.id]
+    })
+
+    const op_at = subscript(
+        { state: map_deinit.state, target: ops_id.id, index: i_id.id }
+    )
+
+    const op_rep = field({ state: op_at.state, target: op_at.id, name: b"replay" })
+    const op_pay = field({ state: op_rep.state, target: op_at.id, name: b"payload" })
+    const pmap_addr = address({ state: op_pay.state, value: p.pmap_id })
+    const stats_addr = address({ state: pmap_addr.state, value: p.stats_id })
+    const stg_addr = address({ state: stats_addr.state, value: p.stg_id })
+    const pm_addr = address({ state: stg_addr.state, value: p.pm_id })
+    const rv_addr = address({ state: pm_addr.state, value: rv_id.id })
+    const dirty_addr = address({ state: rv_addr.state, value: p.dirty_id })
+
+    const rep_c = checked(call({
+        state: dirty_addr.state,
+        callee: op_rep.id,
+        arguments: [
+            p.salloc_id,
+            p.scr_id,
+            pmap_addr.id,
+            stats_addr.id,
+            stg_addr.id,
+            pm_addr.id,
+            rv_addr.id,
+            dirty_addr.id,
+            op_pay.id
+        ],
+        fallible: false
+    }))
+
+    const ops_len = field({ state: rep_c.state, target: ops_id.id, name: b"len" })
+
+    const i_lt = binary({
+        state: ops_len.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: ops_len.id
+    })
+
+    const i_next = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: p.one
+    })
+
+    const sa_addr = address({ state: i_next.state, value: p.sa_id })
+
+    const pub_c = checked(invoke({
+        state: sa_addr.state,
+        target: st.self,
+        path: ["publishStagedBatch"],
+        arguments: [
+            p.t_id,
+            p.req_id,
+            p.salloc_id,
+            sa_addr.id,
+            p.pr_id,
+            stg_addr.id,
+            dirty_addr.id
+        ]
+    }))
+
+    return {
+        ...p.pick(
+            "ret_t",
+            "usize_t",
+            "any_t",
+            "arena_ptr",
+            "bool_arr_t",
+            "root_t",
+            "map_t",
+            "stats_t",
+            "zero",
+            "empty",
+            "req_id",
+            "pm_id",
+            "lock_c",
+            "unlk_c",
+            "ld_pr",
+            "asm_c",
+            "sa_init",
+            "sa_deinit",
+            "sa_alloc"
+        ),
+        state: { ...st, context: pub_c.state },
+        ops_slice: ops_slice.id,
+        vs_t: vs_t.id,
+        i_id: i_id.id,
+        t_lit: t_lit.id,
+        dirty_lit: dirty_lit.id,
+        not_col: not_col.id,
+        map_deinit: map_deinit.id,
+        rep_c: rep_c.id,
+        i_lt: i_lt.id,
+        i_next: i_next.id,
+        pub_c: pub_c.id
+    }
+}

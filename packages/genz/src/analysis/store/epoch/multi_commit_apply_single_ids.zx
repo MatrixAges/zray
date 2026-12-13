@@ -1,0 +1,155 @@
+import boolean from "@/ast/context/boolean"
+import emptyObject from "@/ast/context/empty_object"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import text from "@/ast/context/text"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    arena_allocator_name,
+    counting_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name
+} from "../storage/const"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type BaseIds = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    arena_t: u32,
+    root_t: u32,
+    ca_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    zero: u32,
+    one: u32,
+    no: u32,
+    nil: u32,
+    empty: u32,
+    acq: u32,
+    r_id: u32,
+    scr_id: u32,
+    req_id: u32,
+    la_id: u32,
+    map_arg: u32,
+    txn_id: u32,
+    conf_id: u32,
+    prev_id: u32,
+    next_id: u32,
+    ca_id: u32,
+    dst_id: u32,
+    ma_id: u32,
+    ma_alloc_id: u32,
+    pmap_id: u32,
+    stats_id: u32,
+    prom_id: u32,
+    dirty_id: u32
+}
+
+export type Input = State
+
+export type Output = BaseIds
+
+/// Builds types, literals, and local identifiers for `commitApplySingleRoot`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const nil = nullValue(no.state)
+    const empty = emptyObject(nil.state)
+    const acq = text({ state: empty.state, kind: K.EnumLiteral, value: b"acquire" })
+
+    const arena_t = standardField(
+        { state: acq.state, path: [heap_name, arena_allocator_name] }
+    )
+
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
+
+    const root_t = identifier(
+        { state: arena_ptr.state, name: published_root_type_name.bytes }
+    )
+
+    const ca_t = identifier(
+        { state: root_t.state, name: counting_allocator_name.bytes }
+    )
+
+    const map_t = identifier({ state: ca_t.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+
+    const s_ret = fallibleType(
+        { state: { ...in, context: stats_t.state }, payload: in.unit }
+    )
+
+    const r_id = identifier({ state: s_ret.state.context, name: b"r" })
+    const scr_id = identifier({ state: r_id.state, name: b"scratch" })
+    const req_id = identifier({ state: scr_id.state, name: b"zx_request" })
+    const la_id = identifier({ state: req_id.state, name: b"local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: b"mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: b"txn" })
+    const conf_id = identifier({ state: txn_id.state, name: b"local_conflicts" })
+    const prev_id = identifier({ state: conf_id.state, name: b"prev_root" })
+    const next_id = identifier({ state: prev_id.state, name: b"next_root" })
+    const ca_id = identifier({ state: next_id.state, name: b"ca" })
+    const dst_id = identifier({ state: ca_id.state, name: b"dst" })
+    const ma_id = identifier({ state: dst_id.state, name: b"map_arena" })
+    const ma_alloc_id = identifier({ state: ma_id.state, name: b"map_alloc" })
+    const pmap_id = identifier({ state: ma_alloc_id.state, name: b"map" })
+    const stats_id = identifier({ state: pmap_id.state, name: b"stats" })
+    const prom_id = identifier({ state: stats_id.state, name: b"promoted_txn" })
+    const dirty_id = identifier({ state: prom_id.state, name: b"dirty" })
+
+    return {
+        state: { ...s_ret.state, context: dirty_id.state },
+        ret_t: s_ret.id,
+        usize_t: usize_t.id,
+        bool_t: bool_t.id,
+        any_t: any_t.id,
+        arena_ptr: arena_ptr.id,
+        arena_t: arena_t.id,
+        root_t: root_t.id,
+        ca_t: ca_t.id,
+        map_t: map_t.id,
+        stats_t: stats_t.id,
+        zero: zero.id,
+        one: one.id,
+        no: no.id,
+        nil: nil.id,
+        empty: empty.id,
+        acq: acq.id,
+        r_id: r_id.id,
+        scr_id: scr_id.id,
+        req_id: req_id.id,
+        la_id: la_id.id,
+        map_arg: map_arg.id,
+        txn_id: txn_id.id,
+        conf_id: conf_id.id,
+        prev_id: prev_id.id,
+        next_id: next_id.id,
+        ca_id: ca_id.id,
+        dst_id: dst_id.id,
+        ma_id: ma_id.id,
+        ma_alloc_id: ma_alloc_id.id,
+        pmap_id: pmap_id.id,
+        stats_id: stats_id.id,
+        prom_id: prom_id.id,
+        dirty_id: dirty_id.id
+    }
+}

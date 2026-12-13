@@ -1,0 +1,214 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import undefinedValue from "@/ast/context/undefined"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    published_root_field_name,
+    published_root_type_name,
+    root_cells_field_name,
+    root_count_const_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import optionalType from "./ast/optional_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `snapshotRoots` and `singleTouchedRoot` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const acq = text({ state: one.state, kind: K.EnumLiteral, value: b"acquire" })
+    const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
+
+    const rt_id = identifier(
+        { state: rc_id.state, name: published_root_type_name.bytes }
+    )
+
+    const rt_cptr = constPointer({
+        state: { ...in, context: rt_id.state },
+        value: rt_id.id
+    })
+
+    const snap_ret = fixedArray({
+        state: rt_cptr.state.context,
+        length: rc_id.id,
+        element: rt_cptr.id
+    })
+
+    const bool_arr_t = fixedArray({
+        state: snap_ret.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
+
+    const undef = undefinedValue(bool_arr_t.state)
+    const nil = nullValue(undef.state)
+
+    const opt_u = optionalType({
+        state: { ...rt_cptr.state, context: nil.state },
+        value: usize_t.id
+    })
+
+    const r_id = identifier({ state: opt_u.state.context, name: b"r" })
+    const out_id = identifier({ state: r_id.state, name: b"out" })
+
+    const cells = field({
+        state: out_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const ld_r = invoke({
+        state: cell_r.state,
+        target: cell_r.id,
+        path: [published_root_field_name, "load"],
+        arguments: [acq.id]
+    })
+
+    const out_r = subscript({ state: ld_r.state, target: out_id.id, index: r_id.id })
+
+    const r_next = binary({
+        state: out_r.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const r_lt = binary({
+        state: r_next.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const s_out = binding({
+        state: opt_u.state.statements,
+        name: b"out",
+        type_expr: snap_ret.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const s_r0 = binding({
+        state: s_out,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(s_r0)
+    const a_out = assignment({ state: sc1.state, target: out_r.id, value: ld_r.id })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({ state: a_out, target: r_id.id, value: r_next.id })
+        },
+        columns: opt_u.state.loops,
+        condition: r_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...opt_u.state,
+            context: r_lt.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: out_id.id })
+        },
+        name: b"snapshotRoots",
+        names: [b"self"],
+        types: [in.const_self_type],
+        return_type: snap_ret.id,
+        exported: true,
+        root: true
+    })
+
+    // 2. singleTouchedRoot(touched: [ROOT_COUNT]bool) ?usize
+    const t_id = identifier({ state: st1.context, name: b"touched" })
+    const f_id = identifier({ state: t_id.state, name: b"found" })
+    const t_at = subscript({ state: f_id.state, target: t_id.id, index: r_id.id })
+
+    const f_nn = binary({
+        state: t_at.state,
+        operator: Op.NotEqual,
+        left: f_id.id,
+        right: nil.id
+    })
+
+    const u0 = binding({
+        state: st1.statements,
+        name: b"found",
+        type_expr: opt_u.id,
+        value: nil.id,
+        mutable: true
+    })
+
+    const u1 = binding({
+        state: u0,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc2 = open(u1)
+    const sc2_t = open(sc2.state)
+    const sc2_n = open(sc2_t.state)
+
+    const br_y = branch({
+        scope: { ...sc2_n, state: result({ state: sc2_n.state, value: nil.id }) },
+        condition: f_nn.id
+    })
+
+    const br_nn = assignment({ state: br_y, target: f_id.id, value: r_id.id })
+    const br_t = branch({ scope: { ...sc2_t, state: br_nn }, condition: t_at.id })
+
+    const lp2 = whileLoop({
+        scope: {
+            ...sc2,
+            state: assignment({ state: br_t, target: r_id.id, value: r_next.id })
+        },
+        columns: st1.loops,
+        condition: r_lt.id
+    })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: f_nn.state,
+            loops: lp2.columns,
+            statements: result({ state: lp2.state, value: f_id.id })
+        },
+        name: b"singleTouchedRoot",
+        names: [b"touched"],
+        types: [bool_arr_t.id],
+        return_type: opt_u.id,
+        exported: false,
+        root: true
+    })
+}

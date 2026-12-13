@@ -1,0 +1,224 @@
+import integers from "std:integer"
+
+import address from "@/ast/context/address"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import subscript from "@/ast/context/subscript"
+import appendFields from "@/ast/fields/append_values"
+
+import { arena_name } from "../lifecycle/const"
+import { child_allocator_name } from "../regions/const"
+import {
+    active_name,
+    commit_lock_field_name,
+    counting_alloc_fn_name,
+    init_name,
+    published_root_field_name,
+    regions_name,
+    root_cells_field_name
+} from "../storage/const"
+import buildIds from "./multi_commit_apply_single_ids"
+
+import type { State } from "./model"
+
+export type SinglePrep = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    arena_t: u32,
+    root_t: u32,
+    ca_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    one: u32,
+    no: u32,
+    nil: u32,
+    empty: u32,
+    r_id: u32,
+    scr_id: u32,
+    req_id: u32,
+    la_id: u32,
+    map_arg: u32,
+    txn_id: u32,
+    prev_id: u32,
+    next_id: u32,
+    dst_id: u32,
+    ma_id: u32,
+    ma_alloc_id: u32,
+    pmap_id: u32,
+    stats_id: u32,
+    prom_id: u32,
+    dirty_id: u32,
+    lock_c: u32,
+    unlock_c: u32,
+    drain_c: u32,
+    prev_ld: u32,
+    cmc_c: u32,
+    ca_obj: u32,
+    ca_fn_c: u32,
+    ca_bytes: u32,
+    rb_c: u32,
+    ma_init: u32
+}
+
+export type Input = State
+
+export type Output = SinglePrep
+
+/// Builds lock, drain, conflict check, and `CountingAllocator` expressions for `commitApplySingleRoot`.
+export default function (in: Input): Output {
+    const p = buildIds(in)
+    const st = p.state
+
+    const cells = field(
+        {
+            state: st.context,
+            target: st.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: p.r_id })
+
+    const lock_c = invoke({
+        state: cell_r.state,
+        target: cell_r.id,
+        path: [commit_lock_field_name, "lock"],
+        arguments: []
+    })
+
+    const unlock_c = invoke({
+        state: lock_c.state,
+        target: cell_r.id,
+        path: [commit_lock_field_name, "unlock"],
+        arguments: []
+    })
+
+    const drain_c = invoke({
+        state: unlock_c.state,
+        target: st.self,
+        path: ["drainPendingRoot"],
+        arguments: [p.r_id, p.no]
+    })
+
+    const prev_ld = invoke({
+        state: drain_c.state,
+        target: cell_r.id,
+        path: [published_root_field_name, "load"],
+        arguments: [p.acq]
+    })
+
+    const cmc_fn = identifier({ state: prev_ld.state, name: b"checkMappedConflicts" })
+
+    const cmc_c = checked(call({
+        state: cmc_fn.state,
+        callee: cmc_fn.id,
+        arguments: [
+            p.map_arg,
+            p.zero,
+            p.conf_id,
+            p.prev_id,
+            p.req_id
+        ],
+        fallible: false
+    }))
+
+    const regs = field(
+        { state: cmc_c.state, target: cell_r.id, name: regions_name.bytes }
+    )
+
+    const act = field(
+        { state: regs.state, target: cell_r.id, name: active_name.bytes }
+    )
+
+    const reg_at = subscript({ state: act.state, target: regs.id, index: act.id })
+
+    const reg_alloc = invoke({
+        state: reg_at.state,
+        target: reg_at.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const f_start = st.source.bases.field_base + integers.narrow(st.fields.name.length)
+
+    const ca_fields = appendFields(
+        { table: st.fields, names: [b"child"], values: [reg_alloc.id] }
+    )
+
+    const ca_obj = object({
+        state: reg_alloc.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const ca_addr = address({ state: ca_obj.state, value: p.ca_id })
+
+    const ca_fn = identifier(
+        { state: ca_addr.state, name: counting_alloc_fn_name.bytes }
+    )
+
+    const ca_fn_c = call({
+        state: ca_fn.state,
+        callee: ca_fn.id,
+        arguments: [ca_addr.id],
+        fallible: false
+    })
+
+    const ca_bytes = field({ state: ca_fn_c.state, target: p.ca_id, name: b"bytes" })
+    const ca_b_addr = address({ state: ca_bytes.state, value: ca_bytes.id })
+
+    const rb_c = invoke({
+        state: ca_b_addr.state,
+        target: st.self,
+        path: ["rollbackCountingsRoot"],
+        arguments: [p.r_id, ca_b_addr.id]
+    })
+
+    const arena_f = field(
+        { state: rb_c.state, target: st.self, name: arena_name.bytes }
+    )
+
+    const child_a = field({
+        state: arena_f.state,
+        target: arena_f.id,
+        name: child_allocator_name.bytes
+    })
+
+    const ma_init = invoke({
+        state: child_a.state,
+        target: p.arena_t,
+        path: [init_name],
+        arguments: [child_a.id]
+    })
+
+    return {
+        ...p.omit(
+            "bool_t",
+            "acq",
+            "zero",
+            "conf_id",
+            "ca_id"
+        ),
+        bool_t: p.bool_t,
+        state: { ...st, context: ma_init.state, fields: ca_fields },
+        lock_c: lock_c.id,
+        unlock_c: unlock_c.id,
+        drain_c: drain_c.id,
+        prev_ld: prev_ld.id,
+        cmc_c: cmc_c.id,
+        ca_obj: ca_obj.id,
+        ca_fn_c: ca_fn_c.id,
+        ca_bytes: ca_bytes.id,
+        rb_c: rb_c.id,
+        ma_init: ma_init.id
+    }
+}

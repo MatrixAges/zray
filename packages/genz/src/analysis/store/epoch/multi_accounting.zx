@@ -1,0 +1,214 @@
+import binary from "@/ast/context/binary"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    dead_bytes_name,
+    root_cells_field_name,
+    root_count_const_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `accountDeadBytesRoot`, `rollbackCountingsRoot`, and `rollbackAllCountings`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
+
+    const bool_arr_t = fixedArray({
+        state: rc_id.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
+
+    const usize_arr_t = fixedArray({
+        state: bool_arr_t.state,
+        length: rc_id.id,
+        element: usize_t.id
+    })
+
+    const usize_cptr = constPointer({
+        state: { ...in, context: usize_arr_t.state },
+        value: usize_t.id
+    })
+
+    const cnts_cptr = constPointer({
+        state: usize_cptr.state,
+        value: usize_arr_t.id
+    })
+
+    const ctx0 = cnts_cptr.state.context
+    const r_id = identifier({ state: ctx0, name: b"r" })
+    const bytes_id = identifier({ state: r_id.state, name: b"bytes" })
+    const cnt_id = identifier({ state: bytes_id.state, name: b"cnt" })
+    const touched_id = identifier({ state: cnt_id.state, name: b"touched" })
+    const cnts_id = identifier({ state: touched_id.state, name: b"cnts" })
+
+    const cells = field({
+        state: cnts_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const db = field(
+        { state: cell_r.state, target: cell_r.id, name: dead_bytes_name.bytes }
+    )
+
+    const db_add = binary({
+        state: db.state,
+        operator: Op.Add,
+        left: db.id,
+        right: bytes_id.id
+    })
+
+    // 1. accountDeadBytesRoot(self: *Self, r: usize, bytes: usize) void
+    const st1 = addFunction({
+        state: {
+            ...cnts_cptr.state,
+            context: db_add.state,
+            statements: assignment({
+                state: cnts_cptr.state.statements,
+                target: db.id,
+                value: db_add.id
+            })
+        },
+        name: b"accountDeadBytesRoot",
+        names: [b"self", b"r", b"bytes"],
+        types: [in.self_type, usize_t.id, usize_t.id],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 2. rollbackCountingsRoot(self: *Self, r: usize, cnt: *const usize) void
+    const cnt_d = dereference({ state: st1.context, value: cnt_id.id })
+
+    const adb_c = invoke({
+        state: cnt_d.state,
+        target: in.self,
+        path: ["accountDeadBytesRoot"],
+        arguments: [r_id.id, cnt_d.id]
+    })
+
+    const st2 = addFunction({
+        state: {
+            ...st1,
+            context: adb_c.state,
+            statements: evaluate(
+                {
+                    state: st1.statements,
+                    value: adb_c.id,
+                    discard: false
+                }
+            )
+        },
+        name: b"rollbackCountingsRoot",
+        names: [b"self", b"r", b"cnt"],
+        types: [in.self_type, usize_t.id, usize_cptr.id],
+        return_type: st1.unit,
+        exported: false,
+        root: true
+    })
+
+    // 3. rollbackAllCountings(self: *Self, touched: [ROOT_COUNT]bool, cnts: *const [ROOT_COUNT]usize) void
+    const t_at = subscript(
+        { state: st2.context, target: touched_id.id, index: r_id.id }
+    )
+
+    const cnts_d = dereference({ state: t_at.state, value: cnts_id.id })
+
+    const cnts_at = subscript(
+        { state: cnts_d.state, target: cnts_d.id, index: r_id.id }
+    )
+
+    const add_r = invoke({
+        state: cnts_at.state,
+        target: in.self,
+        path: ["accountDeadBytesRoot"],
+        arguments: [r_id.id, cnts_at.id]
+    })
+
+    const r_lt = binary({
+        state: add_r.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const b0 = binding({
+        state: st2.statements,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc3 = open(b0)
+    const sc3_b = open(sc3.state)
+
+    const br3 = branch({
+        scope: {
+            ...sc3_b,
+            state: evaluate({
+                state: sc3_b.state,
+                value: add_r.id,
+                discard: false
+            })
+        },
+        condition: t_at.id
+    })
+
+    const lp3 = whileLoop({
+        scope: {
+            ...sc3,
+            state: assignment({ state: br3, target: r_id.id, value: r_next.id })
+        },
+        columns: st2.loops,
+        condition: r_lt.id
+    })
+
+    return addFunction({
+        state: {
+            ...st2,
+            context: r_next.state,
+            loops: lp3.columns,
+            statements: lp3.state
+        },
+        name: b"rollbackAllCountings",
+        names: [b"self", b"touched", b"cnts"],
+        types: [in.self_type, bool_arr_t.id, cnts_cptr.id],
+        return_type: st2.unit,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,207 @@
+import array from "@/ast/context/array"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import {
+    arena_allocator_name,
+    counting_allocator_name,
+    heap_name,
+    published_root_type_name,
+    root_count_const_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+import optionalType from "./ast/optional_type"
+
+import type { State } from "./model"
+
+export type BatchIds = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    any_t: u32,
+    bool_arr_t: u32,
+    alloc_t: u32,
+    s_arena: u32,
+    roots_arr_t: u32,
+    s_croot: u32,
+    s_dirty: u32,
+    usize_arr_t: u32,
+    opt_arr_t: u32,
+    opt_rptr: u32,
+    ca_t: u32,
+    rc_id: u32,
+    zero: u32,
+    one: u32,
+    cnts_lit: u32,
+    nr_lit: u32,
+    t_id: u32,
+    req_id: u32,
+    ma_id: u32,
+    sa_id: u32,
+    pr_id: u32,
+    stg_id: u32,
+    dirty_id: u32,
+    cnts_id: u32,
+    nr_id: u32,
+    r_id: u32,
+    ca_id: u32
+}
+
+export type Input = State
+
+export type Output = BatchIds
+
+/// Builds types and identifiers for `publishStagedBatch`.
+export default function (in: Input): Output {
+    const rc = in.source.objects.root_count
+    const count = in.source.objects.count
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const count_l = integer({ state: one.state, value: count })
+    const nil = nullValue(count_l.state)
+    const alloc_t = standardField({ state: nil.state, path: ["mem", "Allocator"] })
+
+    const arena_t = standardField(
+        {
+            state: alloc_t.state,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const rc_id = identifier(
+        { state: arena_t.state, name: root_count_const_name.bytes }
+    )
+
+    const root_t = identifier(
+        { state: rc_id.state, name: published_root_type_name.bytes }
+    )
+
+    const ca_t = identifier(
+        { state: root_t.state, name: counting_allocator_name.bytes }
+    )
+
+    const root_ptr = pointer({ state: ca_t.state, value: root_t.id })
+
+    const dirty_t = fixedArray(
+        { state: root_ptr.state, length: count_l.id, element: bool_t.id }
+    )
+
+    const bool_arr_t = fixedArray(
+        { state: dirty_t.state, length: rc_id.id, element: bool_t.id }
+    )
+
+    const usize_arr_t = fixedArray(
+        { state: bool_arr_t.state, length: rc_id.id, element: usize_t.id }
+    )
+
+    const s_arena = constPointer(
+        {
+            state: { ...in, context: usize_arr_t.state },
+            value: arena_t.id
+        }
+    )
+
+    const s_croot = constPointer({ state: s_arena.state, value: root_t.id })
+    const s_dirty = constPointer({ state: s_croot.state, value: dirty_t.id })
+    const opt_rptr = optionalType({ state: s_dirty.state, value: root_ptr.id })
+
+    const opt_arr_t = fixedArray(
+        {
+            state: opt_rptr.state.context,
+            length: rc_id.id,
+            element: opt_rptr.id
+        }
+    )
+
+    const roots_arr_t = fixedArray(
+        { state: opt_arr_t.state, length: rc_id.id, element: s_croot.id }
+    )
+
+    const s_ret = fallibleType(
+        {
+            state: { ...opt_rptr.state, context: roots_arr_t.state },
+            payload: in.unit
+        }
+    )
+
+    const t_id = identifier({ state: s_ret.state.context, name: b"touched" })
+    const req_id = identifier({ state: t_id.state, name: b"zx_request" })
+    const ma_id = identifier({ state: req_id.state, name: b"stage_alloc" })
+    const sa_id = identifier({ state: ma_id.state, name: b"stage_arena" })
+    const pr_id = identifier({ state: sa_id.state, name: b"prev_roots" })
+    const stg_id = identifier({ state: pr_id.state, name: b"staging" })
+    const dirty_id = identifier({ state: stg_id.state, name: b"dirty" })
+    const cnts_id = identifier({ state: dirty_id.state, name: b"cnts" })
+    const nr_id = identifier({ state: cnts_id.state, name: b"next_roots" })
+    const r_id = identifier({ state: nr_id.state, name: b"r" })
+    const ca_id = identifier({ state: r_id.state, name: b"ca" })
+
+    const empty_u: u32[] = []
+
+    const z_list = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < rc,
+        next: c => {
+            c.arr = c.arr.push(zero.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const nil_list = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < rc,
+        next: c => {
+            c.arr = c.arr.push(nil.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const cnts_lit = array({ state: ca_id.state, element: usize_t.id, values: z_list })
+
+    const nr_lit = array(
+        { state: cnts_lit.state, element: opt_rptr.id, values: nil_list }
+    )
+
+    return {
+        state: { ...s_ret.state, context: nr_lit.state },
+        ret_t: s_ret.id,
+        usize_t: usize_t.id,
+        any_t: any_t.id,
+        bool_arr_t: bool_arr_t.id,
+        alloc_t: alloc_t.id,
+        s_arena: s_arena.id,
+        roots_arr_t: roots_arr_t.id,
+        s_croot: s_croot.id,
+        s_dirty: s_dirty.id,
+        usize_arr_t: usize_arr_t.id,
+        opt_arr_t: opt_arr_t.id,
+        opt_rptr: opt_rptr.id,
+        ca_t: ca_t.id,
+        rc_id: rc_id.id,
+        zero: zero.id,
+        one: one.id,
+        cnts_lit: cnts_lit.id,
+        nr_lit: nr_lit.id,
+        t_id: t_id.id,
+        req_id: req_id.id,
+        ma_id: ma_id.id,
+        sa_id: sa_id.id,
+        pr_id: pr_id.id,
+        stg_id: stg_id.id,
+        dirty_id: dirty_id.id,
+        cnts_id: cnts_id.id,
+        nr_id: nr_id.id,
+        r_id: r_id.id,
+        ca_id: ca_id.id
+    }
+}

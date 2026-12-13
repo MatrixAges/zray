@@ -1,0 +1,98 @@
+import boolean from "@/ast/context/boolean"
+import emptyObject from "@/ast/context/empty_object"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import text from "@/ast/context/text"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type BaseIds = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    zero: u32,
+    one: u32,
+    no: u32,
+    nil: u32,
+    empty: u32,
+    mono: u32,
+    rel: u32,
+    acq_rel: u32,
+    r_id: u32,
+    old_id: u32,
+    new_id: u32,
+    bak_id: u32,
+    map_id: u32,
+    stats_id: u32,
+    dst_id: u32,
+    src_id: u32,
+    cur_id: u32,
+    next_id: u32,
+    prev_ep_id: u32
+}
+
+export type Input = State
+
+export type Output = BaseIds
+
+/// Builds base types, literals, and identifiers for `evacuateRoot`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const nil = nullValue(no.state)
+    const empty = emptyObject(nil.state)
+    const mono = text({ state: empty.state, kind: K.EnumLiteral, value: b"monotonic" })
+    const rel = text({ state: mono.state, kind: K.EnumLiteral, value: b"release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: b"acq_rel" })
+
+    const s_ret = fallibleType(
+        { state: { ...in, context: acq_rel.state }, payload: in.unit }
+    )
+
+    const r_id = identifier({ state: s_ret.state.context, name: b"r" })
+    const old_id = identifier({ state: r_id.state, name: b"old_idx" })
+    const new_id = identifier({ state: old_id.state, name: b"new_idx" })
+    const bak_id = identifier({ state: new_id.state, name: b"backing" })
+    const map_id = identifier({ state: bak_id.state, name: b"map" })
+    const stats_id = identifier({ state: map_id.state, name: b"stats" })
+    const dst_id = identifier({ state: stats_id.state, name: b"dst" })
+    const src_id = identifier({ state: dst_id.state, name: b"src" })
+    const cur_id = identifier({ state: src_id.state, name: b"cur_root" })
+    const next_id = identifier({ state: cur_id.state, name: b"next_root" })
+    const prev_ep_id = identifier({ state: next_id.state, name: b"prev_ep" })
+
+    return {
+        state: { ...s_ret.state, context: prev_ep_id.state },
+        ret_t: s_ret.id,
+        usize_t: usize_t.id,
+        zero: zero.id,
+        one: one.id,
+        no: no.id,
+        nil: nil.id,
+        empty: empty.id,
+        mono: mono.id,
+        rel: rel.id,
+        acq_rel: acq_rel.id,
+        r_id: r_id.id,
+        old_id: old_id.id,
+        new_id: new_id.id,
+        bak_id: bak_id.id,
+        map_id: map_id.id,
+        stats_id: stats_id.id,
+        dst_id: dst_id.id,
+        src_id: src_id.id,
+        cur_id: cur_id.id,
+        next_id: next_id.id,
+        prev_ep_id: prev_ep_id.id
+    }
+}

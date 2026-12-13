@@ -1,0 +1,194 @@
+import integers from "std:integer"
+
+import boolean from "@/ast/context/boolean"
+import emptyObject from "@/ast/context/empty_object"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import method from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendField from "@/ast/fields/append"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    active_name,
+    arena_allocator_name,
+    atomic_name,
+    atomic_value_name,
+    commit_lock_field_name,
+    commit_lock_name,
+    dead_bytes_name,
+    global_epoch_name,
+    heap_name,
+    init_name,
+    live_bytes_name,
+    max_reader_slots_name,
+    pending_reset_epoch_name,
+    published_root_field_name,
+    published_root_type_name,
+    reader_slot_name,
+    reader_slots_name,
+    regions_initialized_name,
+    regions_name,
+    root_cell_type_name
+} from "../storage/const"
+import optionalType from "./ast/optional_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `RootCell` struct holding isolated per-root epoch state and lock.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const false_lit = boolean({ state: bool_t.state, value: false })
+    const zero_lit = integer({ state: false_lit.state, value: 0 })
+    const one_lit = integer({ state: zero_lit.state, value: 1 })
+    const two_lit = integer({ state: one_lit.state, value: 2 })
+
+    const arena_t = standardField({
+        state: two_lit.state,
+        path: [heap_name, arena_allocator_name]
+    })
+
+    const regs_t = fixedArray({
+        state: arena_t.state,
+        length: two_lit.id,
+        element: arena_t.id
+    })
+
+    const undef = undefinedValue(regs_t.state)
+
+    const opt_usize = optionalType({
+        state: { ...in, context: undef.state },
+        value: usize_t.id
+    })
+
+    const nil = nullValue(opt_usize.state.context)
+
+    const atomic_u = standard({
+        state: nil.state,
+        path: [atomic_name, atomic_value_name],
+        arguments: [usize_t.id],
+        fallible: false
+    })
+
+    const init_ep = method({
+        state: atomic_u.state,
+        target: atomic_u.id,
+        path: [init_name],
+        arguments: [one_lit.id]
+    })
+
+    const lock_t = identifier({ state: init_ep.state, name: commit_lock_name.bytes })
+    const lock_def = emptyObject(lock_t.state)
+
+    const max_slots = identifier({
+        state: lock_def.state,
+        name: max_reader_slots_name.bytes
+    })
+
+    const rslot_t = identifier({ state: max_slots.state, name: reader_slot_name.bytes })
+
+    const rslots_t = fixedArray({
+        state: rslot_t.state,
+        length: max_slots.id,
+        element: rslot_t.id
+    })
+
+    const root_t = identifier({
+        state: rslots_t.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
+
+    const atomic_root = standard({
+        state: root_ptr.state,
+        path: [atomic_name, atomic_value_name],
+        arguments: [root_ptr.id],
+        fallible: false
+    })
+
+    const st = opt_usize.state
+    const f_start = st.source.bases.field_base + integers.narrow(st.fields.name.length)
+
+    const f_specs = [
+        { name: regions_name.bytes, value: regs_t.id, def: undef.id },
+        { name: regions_initialized_name.bytes, value: bool_t.id, def: false_lit.id },
+        { name: active_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: live_bytes_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: dead_bytes_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: pending_reset_epoch_name.bytes, value: opt_usize.id, def: nil.id },
+        { name: global_epoch_name.bytes, value: atomic_u.id, def: init_ep.id },
+        { name: commit_lock_field_name.bytes, value: lock_t.id, def: lock_def.id },
+        { name: reader_slots_name.bytes, value: rslots_t.id, def: undef.id },
+        {
+            name: published_root_field_name.bytes,
+            value: atomic_root.id,
+            def: undef.id
+        }
+    ]
+
+    const fields_out = loop({ tbl: st.fields, i: 0 }, {
+        while: c => c.i < f_specs.length,
+        next: c => {
+            const spec = f_specs[c.i]
+            c.tbl = appendField({
+                table: c.tbl,
+                name: spec.name,
+                value: spec.value,
+                default_value: spec.def,
+                comptime_parameter: false
+            })
+            c.i += 1
+        },
+        return: c => c.tbl
+    })
+
+    const hdr = header({
+        ...atomic_root.state.expressions.pick("tags", "offsets"),
+        base: st.source.bases.expression_base,
+        kind: K.StructType,
+        offset: st.extra.struct_type_start.length
+    })
+
+    const decl_id =
+        st.source.declaration_base + integers.narrow(st.declarations.tags.length)
+
+    const decl = constant({
+        state: st.declarations,
+        value: {
+            name: root_cell_type_name.bytes,
+            value: hdr.id,
+            type_expr: null,
+            exported: true
+        }
+    })
+
+    return {
+        ...st,
+        context: {
+            ...atomic_root.state,
+            expressions.tags: hdr.tags,
+            expressions.offsets: hdr.offsets,
+            valid: atomic_root.state.valid && hdr.valid
+        },
+        fields: fields_out,
+        declarations: decl.state,
+        roots: st.roots.push(decl_id).value,
+        extra.struct_type_start:
+            st.extra.struct_type_start.push(integers.narrow(f_start)).value,
+        extra.struct_type_len: st.extra.struct_type_len.push(10).value,
+        valid: st.valid && decl.valid
+    }
+}

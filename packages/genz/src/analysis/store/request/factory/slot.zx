@@ -1,7 +1,9 @@
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
 import pointer from "@/ast/context/pointer"
 import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
 import append from "@/ast/fields/append"
 import { ExpressionsPrimitive } from "@/printer/model/expressions"
 
@@ -28,6 +30,7 @@ export default function (in: Input): Output {
 
     const init_val = readSlotExpr({
         state: in.state,
+        index: in.index,
         slot_name
     })
 
@@ -82,6 +85,7 @@ export default function (in: Input): Output {
 
     const init_ver = readSlotExpr({
         state: base_out,
+        index: in.index,
         slot_name: ver_name
     })
 
@@ -112,12 +116,37 @@ export default function (in: Input): Output {
 
 function readSlotExpr(input: {
     state: State,
+    index: u64,
     slot_name: u8[]
 }): Node {
     if (input.state.policy == Policy.ReadOnly) {
         return field({
             state: input.state.context,
             target: input.state.self,
+            name: input.slot_name
+        })
+    }
+
+    if (input.state.source.objects.root_count > 1) {
+        const roots_id = identifier({
+            state: input.state.context,
+            name: b"zx_roots"
+        })
+
+        const rl = integer({
+            state: roots_id.state,
+            value: input.state.source.objects.roots[input.index]
+        })
+
+        const slot_root = subscript({
+            state: rl.state,
+            target: roots_id.id,
+            index: rl.id
+        })
+
+        return field({
+            state: slot_root.state,
+            target: slot_root.id,
             name: input.slot_name
         })
     }

@@ -1,0 +1,160 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import constSlice from "@/ast/context/const_slice"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { root_count_const_name, tx_op_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `collectTxTouched(ops: []const TxOp, out: *[ROOT_COUNT]bool) bool`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const yes = boolean({ state: no.state, value: true })
+    const rc_id = identifier({ state: yes.state, name: root_count_const_name.bytes })
+    const tx_op_t = identifier({ state: rc_id.state, name: tx_op_name.bytes })
+    const ops_slice = constSlice({ state: tx_op_t.state, value: tx_op_t.id })
+
+    const bool_arr_t = fixedArray(
+        { state: ops_slice.state, length: rc_id.id, element: bool_t.id }
+    )
+
+    const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
+
+    const ops_id = identifier({ state: bool_arr_ptr.state, name: b"ops" })
+    const out_id = identifier({ state: ops_id.state, name: b"out" })
+    const any_id = identifier({ state: out_id.state, name: b"any_touched" })
+    const oi_id = identifier({ state: any_id.state, name: b"op_i" })
+    const ri_id = identifier({ state: oi_id.state, name: b"r_i" })
+    const ops_len = field({ state: ri_id.state, target: ops_id.id, name: b"len" })
+
+    const oi_lt = binary({
+        state: ops_len.state,
+        operator: Op.Less,
+        left: oi_id.id,
+        right: ops_len.id
+    })
+
+    const oi_next = binary({
+        state: oi_lt.state,
+        operator: Op.Add,
+        left: oi_id.id,
+        right: one.id
+    })
+
+    const ri_lt = binary({
+        state: oi_next.state,
+        operator: Op.Less,
+        left: ri_id.id,
+        right: rc_id.id
+    })
+
+    const ri_next = binary({
+        state: ri_lt.state,
+        operator: Op.Add,
+        left: ri_id.id,
+        right: one.id
+    })
+
+    const op_at = subscript(
+        { state: ri_next.state, target: ops_id.id, index: oi_id.id }
+    )
+
+    const op_t = field({ state: op_at.state, target: op_at.id, name: b"touched" })
+    const op_tr = subscript({ state: op_t.state, target: op_t.id, index: ri_id.id })
+    const out_d = dereference({ state: op_tr.state, value: out_id.id })
+    const out_r = subscript({ state: out_d.state, target: out_d.id, index: ri_id.id })
+
+    const s0 = binding({
+        state: in.statements,
+        name: b"any_touched",
+        type_expr: bool_t.id,
+        value: no.id,
+        mutable: true
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: b"op_i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(s1)
+
+    const s2 = binding({
+        state: sc1.state,
+        name: b"r_i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc2 = open(s2)
+    const sc2_b = open(sc2.state)
+    const sb0 = assignment({ state: sc2_b.state, target: out_r.id, value: yes.id })
+    const sb1 = assignment({ state: sb0, target: any_id.id, value: yes.id })
+    const br = branch({ scope: { ...sc2_b, state: sb1 }, condition: op_tr.id })
+
+    const lp2 = whileLoop({
+        scope: {
+            ...sc2,
+            state: assignment({ state: br, target: ri_id.id, value: ri_next.id })
+        },
+        columns: in.loops,
+        condition: ri_lt.id
+    })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment(
+                {
+                    state: lp2.state,
+                    target: oi_id.id,
+                    value: oi_next.id
+                }
+            )
+        },
+        columns: lp2.columns,
+        condition: oi_lt.id
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: out_r.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: any_id.id })
+        },
+        name: b"collectTxTouched",
+        names: [b"ops", b"out"],
+        types: [ops_slice.id, bool_arr_ptr.id],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+}

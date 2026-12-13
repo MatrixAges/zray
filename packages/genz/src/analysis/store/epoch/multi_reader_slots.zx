@@ -1,0 +1,160 @@
+import binary from "@/ast/context/binary"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import undefinedValue from "@/ast/context/undefined"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { root_count_const_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import optionalType from "./ast/optional_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `pinReader` and `unpinReader` wrapping `[ROOT_COUNT]?usize` slots.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
+
+    const opt_u = optionalType(
+        { state: { ...in, context: rc_id.state }, value: usize_t.id }
+    )
+
+    const slots_arr_t = fixedArray({
+        state: opt_u.state.context,
+        length: rc_id.id,
+        element: opt_u.id
+    })
+
+    const undef = undefinedValue(slots_arr_t.state)
+
+    const r_id = identifier({ state: undef.state, name: b"r" })
+    const slots_id = identifier({ state: r_id.state, name: b"slots" })
+    const out_id = identifier({ state: slots_id.state, name: b"out" })
+
+    const pin_r = invoke({
+        state: out_id.state,
+        target: in.self,
+        path: ["pinReaderRoot"],
+        arguments: [r_id.id]
+    })
+
+    const out_r = subscript({ state: pin_r.state, target: out_id.id, index: r_id.id })
+
+    const r_lt = binary({
+        state: out_r.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const q0 = binding({
+        state: opt_u.state.statements,
+        name: b"out",
+        type_expr: slots_arr_t.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const q1 = binding({
+        state: q0,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const q_sc = open(q1)
+    const a_out = assignment({ state: q_sc.state, target: out_r.id, value: pin_r.id })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...q_sc,
+            state: assignment({ state: a_out, target: r_id.id, value: r_next.id })
+        },
+        columns: opt_u.state.loops,
+        condition: r_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...opt_u.state,
+            context: r_next.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: out_id.id })
+        },
+        name: b"pinReader",
+        names: [b"self"],
+        types: [in.self_type],
+        return_type: slots_arr_t.id,
+        exported: true,
+        root: true
+    })
+
+    const slots_r = subscript(
+        { state: st1.context, target: slots_id.id, index: r_id.id }
+    )
+
+    const unpin_c = invoke({
+        state: slots_r.state,
+        target: in.self,
+        path: ["unpinReaderRoot"],
+        arguments: [r_id.id, slots_r.id]
+    })
+
+    const v0 = binding({
+        state: st1.statements,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const v_sc = open(v0)
+    const v1 = evaluate({ state: v_sc.state, value: unpin_c.id, discard: false })
+
+    const lp2 = whileLoop({
+        scope: {
+            ...v_sc,
+            state: assignment({ state: v1, target: r_id.id, value: r_next.id })
+        },
+        columns: st1.loops,
+        condition: r_lt.id
+    })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: unpin_c.state,
+            loops: lp2.columns,
+            statements: lp2.state
+        },
+        name: b"unpinReader",
+        names: [b"self", b"slots"],
+        types: [in.self_type, slots_arr_t.id],
+        return_type: st1.unit,
+        exported: true,
+        root: true
+    })
+}

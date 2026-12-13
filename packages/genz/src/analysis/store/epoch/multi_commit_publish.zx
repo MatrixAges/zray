@@ -1,0 +1,240 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { store_prefix, value_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    dead_bytes_name,
+    finalize_root_name,
+    live_bytes_name,
+    published_root_field_name,
+    published_root_type_name,
+    root_cells_field_name,
+    version_prefix
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `finalizeRootPublish(self, r, zx_request, next_root, dirty, count_bytes) void`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const no = boolean({ state: zero.state, value: false })
+    const count_lit = integer({ state: no.state, value: objects.count })
+
+    const rel = text(
+        { state: count_lit.state, kind: K.EnumLiteral, value: b"release" }
+    )
+
+    const root_t = identifier(
+        { state: rel.state, name: published_root_type_name.bytes }
+    )
+
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
+
+    const dirty_arr_t = fixedArray(
+        {
+            state: root_ptr.state,
+            length: count_lit.id,
+            element: bool_t.id
+        }
+    )
+
+    const s_dirty = constPointer(
+        {
+            state: { ...in, context: dirty_arr_t.state },
+            value: dirty_arr_t.id
+        }
+    )
+
+    const r_id = identifier({ state: s_dirty.state.context, name: b"r" })
+    const req_id = identifier({ state: r_id.state, name: b"zx_request" })
+    const next_id = identifier({ state: req_id.state, name: b"next_root" })
+    const dirty_id = identifier({ state: next_id.state, name: b"dirty" })
+    const cnt_id = identifier({ state: dirty_id.state, name: b"count_bytes" })
+
+    const cells = field(
+        {
+            state: cnt_id.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const pub_store = invoke({
+        state: cell_r.state,
+        target: cell_r.id,
+        path: [published_root_field_name, "store"],
+        arguments: [next_id.id, rel.id]
+    })
+
+    const s_pub = evaluate(
+        {
+            state: s_dirty.state.statements,
+            value: pub_store.id,
+            discard: false
+        }
+    )
+
+    const mirror = loop({ ctx: pub_store.state, stmts: s_pub, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const root_l = integer(
+                    { state: idx_l.state, value: objects.roots[c.i] }
+                )
+                const d_deref = dereference({ state: root_l.state, value: dirty_id.id })
+                const is_d = subscript(
+                    {
+                        state: d_deref.state,
+                        target: d_deref.id,
+                        index: idx_l.id
+                    }
+                )
+                const is_r = binary({
+                    state: is_d.state,
+                    operator: Op.Equal,
+                    left: r_id.id,
+                    right: root_l.id
+                })
+                const cond = binary({
+                    state: is_r.state,
+                    operator: Op.LogicalAnd,
+                    left: is_d.id,
+                    right: is_r.id
+                })
+                const s_val = field({
+                    state: cond.state,
+                    target: in.self,
+                    name: name({ prefix: value_prefix.bytes, index: c.i })
+                })
+                const nr_s = field(
+                    { state: s_val.state, target: next_id.id, name: sn }
+                )
+                const nr_d = dereference({ state: nr_s.state, value: nr_s.id })
+                const req_s = field({ state: nr_d.state, target: req_id.id, name: sn })
+                const req_v = field(
+                    { state: req_s.state, target: req_id.id, name: vn }
+                )
+                const nr_v = field(
+                    { state: req_v.state, target: next_id.id, name: vn }
+                )
+
+                const sc = open(c.stmts)
+                const b0 = assignment(
+                    {
+                        state: sc.state,
+                        target: s_val.id,
+                        value: nr_d.id
+                    }
+                )
+                const b1 = assignment({ state: b0, target: req_s.id, value: nr_s.id })
+                const b2 = assignment({ state: b1, target: req_v.id, value: nr_v.id })
+                c.ctx = nr_v.state
+                c.stmts = branch({ scope: { ...sc, state: b2 }, condition: cond.id })
+            }
+            c.i += 1
+        }
+    })
+
+    const live_f = field(
+        { state: mirror.ctx, target: cell_r.id, name: live_bytes_name.bytes }
+    )
+
+    const live_z = binary({
+        state: live_f.state,
+        operator: Op.Equal,
+        left: live_f.id,
+        right: zero.id
+    })
+
+    const dead_f = field(
+        { state: live_z.state, target: cell_r.id, name: dead_bytes_name.bytes }
+    )
+
+    const dead_sum = binary({
+        state: dead_f.state,
+        operator: Op.Add,
+        left: dead_f.id,
+        right: cnt_id.id
+    })
+
+    const evac_c = invoke({
+        state: dead_sum.state,
+        target: in.self,
+        path: ["tryEvacuateRoot"],
+        arguments: [r_id.id, no.id]
+    })
+
+    const sc_live = open(mirror.stmts)
+
+    const e0 = branch({
+        scope: {
+            ...sc_live,
+            state: assignment(
+                {
+                    state: sc_live.state,
+                    target: live_f.id,
+                    value: cnt_id.id
+                }
+            )
+        },
+        condition: live_z.id
+    })
+
+    const e1 = assignment({ state: e0, target: dead_f.id, value: dead_sum.id })
+    const e2 = evaluate({ state: e1, value: evac_c.id, discard: false })
+
+    return addFunction({
+        state: { ...s_dirty.state, context: evac_c.state, statements: e2 },
+        name: finalize_root_name.bytes,
+        names: [
+            b"self",
+            b"r",
+            b"zx_request",
+            b"next_root",
+            b"dirty",
+            b"count_bytes"
+        ],
+        types: [
+            in.self_type,
+            usize_t.id,
+            any_t.id,
+            root_ptr.id,
+            s_dirty.id,
+            usize_t.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

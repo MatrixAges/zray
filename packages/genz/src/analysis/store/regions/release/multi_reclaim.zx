@@ -1,0 +1,218 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    commit_lock_field_name,
+    dead_bytes_name,
+    global_epoch_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    root_cells_field_name,
+    root_count_const_name
+} from "../../storage/const"
+
+import type { State as Input, State as Output } from "../model"
+
+/// Emits multi-root `releaseRetired` reclaiming retired memory across all `root_cells`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const yes = boolean({ state: one.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
+    const nil = nullValue(no.state)
+    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: b"acquire" })
+    const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
+    const r_id = identifier({ state: rc_id.state, name: b"r" })
+
+    const cells = field(
+        {
+            state: r_id.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const initialized = field(
+        {
+            state: cell_r.state,
+            target: cell_r.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const lock_c = invoke({
+        state: initialized.state,
+        target: cell_r.id,
+        path: [commit_lock_field_name, "lock"],
+        arguments: []
+    })
+
+    const unlk_c = invoke({
+        state: lock_c.state,
+        target: cell_r.id,
+        path: [commit_lock_field_name, "unlock"],
+        arguments: []
+    })
+
+    const drain_c = invoke({
+        state: unlk_c.state,
+        target: in.self,
+        path: ["drainPendingRoot"],
+        arguments: [r_id.id, no.id]
+    })
+
+    const pend = field(
+        {
+            state: drain_c.state,
+            target: cell_r.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const pend_nil = binary({
+        state: pend.state,
+        operator: Op.Equal,
+        left: pend.id,
+        right: nil.id
+    })
+
+    const dead = field(
+        {
+            state: pend_nil.state,
+            target: cell_r.id,
+            name: dead_bytes_name.bytes
+        }
+    )
+
+    const has_dead = binary({
+        state: dead.state,
+        operator: Op.Greater,
+        left: dead.id,
+        right: zero.id
+    })
+
+    const c1 = binary({
+        state: has_dead.state,
+        operator: Op.LogicalAnd,
+        left: pend_nil.id,
+        right: has_dead.id
+    })
+
+    const ep_old = invoke({
+        state: c1.state,
+        target: cell_r.id,
+        path: [global_epoch_name, "load"],
+        arguments: [acq.id]
+    })
+
+    const can_dr = invoke({
+        state: ep_old.state,
+        target: in.self,
+        path: ["canDrainEpochRoot"],
+        arguments: [r_id.id, ep_old.id]
+    })
+
+    const compact_c = binary({
+        state: can_dr.state,
+        operator: Op.LogicalAnd,
+        left: c1.id,
+        right: can_dr.id
+    })
+
+    const evac_c = invoke({
+        state: compact_c.state,
+        target: in.self,
+        path: ["tryEvacuateRoot"],
+        arguments: [r_id.id, yes.id]
+    })
+
+    const r_lt = binary({
+        state: evac_c.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const b0 = binding({
+        state: in.statements,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc_r = open(b0)
+    const sc_init = open(sc_r.state)
+    const s_lk = evaluate({ state: sc_init.state, value: lock_c.id, discard: false })
+    const s_dr = evaluate({ state: s_lk, value: drain_c.id, discard: false })
+    const sc_cmp = open(s_dr)
+
+    const br_cmp = branch({
+        scope: {
+            ...sc_cmp,
+            state: evaluate(
+                {
+                    state: sc_cmp.state,
+                    value: evac_c.id,
+                    discard: false
+                }
+            )
+        },
+        condition: compact_c.id
+    })
+
+    const s_unlk = evaluate({ state: br_cmp, value: unlk_c.id, discard: false })
+
+    const br_init = branch(
+        { scope: { ...sc_init, state: s_unlk }, condition: initialized.id }
+    )
+
+    const lp = whileLoop({
+        scope: {
+            ...sc_r,
+            state: assignment({
+                state: br_init,
+                target: r_id.id,
+                value: r_next.id
+            })
+        },
+        columns: in.loops,
+        condition: r_lt.id
+    })
+
+    return {
+        ...in,
+        context: r_next.state,
+        loops: lp.columns,
+        statements: lp.state
+    }
+}

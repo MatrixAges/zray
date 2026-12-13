@@ -15,13 +15,13 @@ import {
 
 import name from "../lifecycle/name"
 import {
-    tx_op_name,
     tx_op_stub_name,
     version_prefix,
     version_snapshot_name
 } from "../storage/const"
 import constPointer from "./ast/const_pointer"
 import emitOpStub from "./tx_op_stub"
+import finishTxType from "./tx_types_ext"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -158,38 +158,10 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const tx_hdr = header({
-        ...s_fn_ptr.state.context.expressions.pick("tags", "offsets"),
-        base: s_fn_ptr.state.source.bases.expression_base,
-        kind: K.StructType,
-        offset: s_fn_ptr.state.extra.struct_type_start.length
-    })
-
-    const tx_decl_id =
-        s_fn_ptr.state.source.declaration_base +
-        integers.narrow(s_fn_ptr.state.declarations.tags.length)
-
-    const tx_decl = constant({
-        state: s_fn_ptr.state.declarations,
-        value: {
-            name: tx_op_name.bytes,
-            value: tx_hdr.id,
-            type_expr: null,
-            exported: false
-        }
-    })
-
-    return {
-        ...s_fn_ptr.state,
-        context.expressions.tags: tx_hdr.tags,
-        context.expressions.offsets: tx_hdr.offsets,
-        context.valid: s_fn_ptr.state.context.valid && tx_hdr.valid,
+    return finishTxType({
+        state: s_fn_ptr.state,
         fields: f_p,
-        declarations: tx_decl.state,
-        roots: s_fn_ptr.state.roots.push(tx_decl_id).value,
-        extra.struct_type_start:
-            s_fn_ptr.state.extra.struct_type_start.push(tx_start).value,
-        extra.struct_type_len: s_fn_ptr.state.extra.struct_type_len.push(2).value,
-        valid: s_fn_ptr.state.valid && tx_decl.valid
-    }
+        bool_t: bool_t.id,
+        tx_start
+    })
 }

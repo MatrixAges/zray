@@ -1,0 +1,229 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import undefinedValue from "@/ast/context/undefined"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    published_root_field_name,
+    published_root_type_name,
+    root_cells_field_name,
+    root_count_const_name,
+    version_prefix
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `loadAndDrainRoots` and `assemblePrevMerged` for cross-root staging.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const acq = text({ state: no.state, kind: K.EnumLiteral, value: b"acquire" })
+    const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
+
+    const root_t = identifier(
+        { state: rc_id.state, name: published_root_type_name.bytes }
+    )
+
+    const rt_cptr = constPointer(
+        { state: { ...in, context: root_t.state }, value: root_t.id }
+    )
+
+    const bool_arr_t = fixedArray(
+        {
+            state: rt_cptr.state.context,
+            length: rc_id.id,
+            element: bool_t.id
+        }
+    )
+
+    const roots_arr_t = fixedArray(
+        { state: bool_arr_t.state, length: rc_id.id, element: rt_cptr.id }
+    )
+
+    const undef = undefinedValue(roots_arr_t.state)
+
+    // 1. loadAndDrainRoots(self: *Self, touched: [ROOT_COUNT]bool) [ROOT_COUNT]*const PublishedRoot
+    const t_id = identifier({ state: undef.state, name: b"touched" })
+    const r_id = identifier({ state: t_id.state, name: b"r" })
+    const out_id = identifier({ state: r_id.state, name: b"out" })
+    const prev_roots_id = identifier({ state: out_id.state, name: b"prev_roots" })
+
+    const t_at = subscript(
+        { state: prev_roots_id.state, target: t_id.id, index: r_id.id }
+    )
+
+    const drain_c = invoke({
+        state: t_at.state,
+        target: in.self,
+        path: ["drainPendingRoot"],
+        arguments: [r_id.id, no.id]
+    })
+
+    const cells = field(
+        {
+            state: drain_c.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const pub_ld = invoke({
+        state: cell_r.state,
+        target: cell_r.id,
+        path: [published_root_field_name, "load"],
+        arguments: [acq.id]
+    })
+
+    const out_r = subscript({ state: pub_ld.state, target: out_id.id, index: r_id.id })
+
+    const r_lt = binary({
+        state: out_r.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const a0 = binding({
+        state: rt_cptr.state.statements,
+        name: b"out",
+        type_expr: roots_arr_t.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const a1 = binding({
+        state: a0,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(a1)
+    const sc1_b = open(sc1.state)
+
+    const br1 = branch(
+        {
+            scope: {
+                ...sc1_b,
+                state: evaluate(
+                    {
+                        state: sc1_b.state,
+                        value: drain_c.id,
+                        discard: false
+                    }
+                )
+            },
+            condition: t_at.id
+        }
+    )
+
+    const a2 = assignment({ state: br1, target: out_r.id, value: pub_ld.id })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({ state: a2, target: r_id.id, value: r_next.id })
+        },
+        columns: rt_cptr.state.loops,
+        condition: r_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...rt_cptr.state,
+            context: r_next.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: out_id.id })
+        },
+        name: b"loadAndDrainRoots",
+        names: [b"self", b"touched"],
+        types: [in.self_type, bool_arr_t.id],
+        return_type: roots_arr_t.id,
+        exported: false,
+        root: true
+    })
+
+    // 2. assemblePrevMerged(prev_roots: [ROOT_COUNT]*const PublishedRoot) PublishedRoot
+    const b0 = binding({
+        state: st1.statements,
+        name: b"out",
+        type_expr: root_t.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const merged = loop({ ctx: st1.context, stmts: b0, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            const rl = integer({ state: c.ctx, value: objects.roots[c.i] })
+            const pr_at = subscript(
+                {
+                    state: rl.state,
+                    target: prev_roots_id.id,
+                    index: rl.id
+                }
+            )
+            const sn = name({ prefix: store_prefix.bytes, index: c.i })
+            const vn = name({ prefix: version_prefix.bytes, index: c.i })
+            const os = field({ state: pr_at.state, target: out_id.id, name: sn })
+            const ps = field({ state: os.state, target: pr_at.id, name: sn })
+            const ov = field({ state: ps.state, target: out_id.id, name: vn })
+            const pv = field({ state: ov.state, target: pr_at.id, name: vn })
+            const u0 = assignment({ state: c.stmts, target: os.id, value: ps.id })
+            c.ctx = pv.state
+            c.stmts = assignment({ state: u0, target: ov.id, value: pv.id })
+            c.i += 1
+        }
+    })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: merged.ctx,
+            statements: result({ state: merged.stmts, value: out_id.id })
+        },
+        name: b"assemblePrevMerged",
+        names: [b"prev_roots"],
+        types: [roots_arr_t.id],
+        return_type: root_t.id,
+        exported: false,
+        root: true
+    })
+}

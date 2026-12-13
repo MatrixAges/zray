@@ -1,0 +1,185 @@
+import address from "@/ast/context/address"
+import array from "@/ast/context/array"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import { deinit_name } from "../regions/const"
+import { apply_mapped_step_name } from "../storage/const"
+import stageIds from "./multi_commit_stage_ids"
+
+import type { State } from "./model"
+
+export type MultiCtx = {
+    state: State,
+    ret_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    bool_arr_t: u32,
+    root_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    empty: u32,
+    pm_id: u32,
+    lock_c: u32,
+    unlk_c: u32,
+    ld_pr: u32,
+    asm_c: u32,
+    cmc_c: u32,
+    sa_init: u32,
+    sa_deinit: u32,
+    sa_alloc: u32,
+    map_deinit: u32,
+    prom_c: u32,
+    dirty_lit: u32,
+    ams_c: u32,
+    pub_c: u32
+}
+
+export type Input = State
+
+export type Output = MultiCtx
+
+/// Builds call expressions for `commitApplyMultiRoot`.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+    const p = stageIds({ state: in })
+    const st = p.state
+
+    const la_id = identifier({ state: st.context, name: b"local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: b"mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: b"txn" })
+    const conf_id = identifier({ state: txn_id.state, name: b"local_conflicts" })
+    const prom_id = identifier({ state: conf_id.state, name: b"promoted_txn" })
+    const cmc_fn = identifier({ state: prom_id.state, name: b"checkMappedConflicts" })
+    const pm_addr = address({ state: cmc_fn.state, value: p.pm_id })
+
+    const cmc_c = checked(call({
+        state: pm_addr.state,
+        callee: cmc_fn.id,
+        arguments: [
+            map_arg.id,
+            p.zero,
+            conf_id.id,
+            pm_addr.id,
+            p.req_id
+        ],
+        fallible: false
+    }))
+
+    const map_deinit = invoke({
+        state: cmc_c.state,
+        target: p.pmap_id,
+        path: [deinit_name],
+        arguments: [p.salloc_id]
+    })
+
+    const txn_t = builtin(
+        {
+            state: map_deinit.state,
+            name: Builtin.TypeOf,
+            arguments: [txn_id.id]
+        }
+    )
+
+    const prom_fn = identifier({ state: txn_t.state, name: b"promote" })
+    const pmap_addr = address({ state: prom_fn.state, value: p.pmap_id })
+    const stats_addr = address({ state: pmap_addr.state, value: p.stats_id })
+
+    const prom_c = checked(call({
+        state: stats_addr.state,
+        callee: prom_fn.id,
+        arguments: [
+            txn_t.id,
+            p.salloc_id,
+            p.scr_id,
+            pmap_addr.id,
+            p.salloc_id,
+            txn_id.id,
+            stats_addr.id,
+            p.nil
+        ],
+        fallible: false
+    }))
+
+    const empty_no: u32[] = []
+
+    const zeros = loop({ arr: empty_no, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(p.no).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const dirty_lit = array({ state: prom_c.state, element: p.bool_t, values: zeros })
+    const stg_addr = address({ state: dirty_lit.state, value: p.stg_id })
+    const dirty_addr = address({ state: stg_addr.state, value: p.dirty_id })
+
+    const ams_fn = identifier(
+        { state: dirty_addr.state, name: apply_mapped_step_name.bytes }
+    )
+
+    const ams_c = checked(call({
+        state: ams_fn.state,
+        callee: ams_fn.id,
+        arguments: [
+            la_id.id,
+            map_arg.id,
+            p.salloc_id,
+            stg_addr.id,
+            dirty_addr.id,
+            prom_id.id
+        ],
+        fallible: false
+    }))
+
+    const sa_addr = address({ state: ams_c.state, value: p.sa_id })
+
+    const pub_c = checked(invoke({
+        state: sa_addr.state,
+        target: st.self,
+        path: ["publishStagedBatch"],
+        arguments: [
+            p.t_id,
+            p.req_id,
+            p.salloc_id,
+            sa_addr.id,
+            p.pr_id,
+            stg_addr.id,
+            dirty_addr.id
+        ]
+    }))
+
+    return {
+        ...p.pick(
+            "ret_t",
+            "any_t",
+            "arena_ptr",
+            "bool_arr_t",
+            "root_t",
+            "map_t",
+            "stats_t",
+            "empty",
+            "pm_id",
+            "lock_c",
+            "unlk_c",
+            "ld_pr",
+            "asm_c",
+            "sa_init",
+            "sa_deinit",
+            "sa_alloc"
+        ),
+        state: { ...st, context: pub_c.state },
+        cmc_c: cmc_c.id,
+        map_deinit: map_deinit.id,
+        prom_c: prom_c.id,
+        dirty_lit: dirty_lit.id,
+        ams_c: ams_c.id,
+        pub_c: pub_c.id
+    }
+}

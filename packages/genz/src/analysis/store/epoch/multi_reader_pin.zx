@@ -1,0 +1,236 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import {
+    global_epoch_name,
+    max_reader_slots_name,
+    reader_slots_name,
+    regions_initialized_name,
+    root_cells_field_name,
+    unpinned_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import optionalType from "./ast/optional_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `pinReaderRoot` and `unpinReaderRoot` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const nil = nullValue(one.state)
+    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: b"acquire" })
+    const rel = text({ state: acq.state, kind: K.EnumLiteral, value: b"release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: b"acq_rel" })
+
+    const mono = text(
+        { state: acq_rel.state, kind: K.EnumLiteral, value: b"monotonic" }
+    )
+
+    const max_slots = identifier(
+        { state: mono.state, name: max_reader_slots_name.bytes }
+    )
+
+    const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
+
+    const opt_u = optionalType(
+        { state: { ...in, context: unpinned.state }, value: usize_t.id }
+    )
+
+    const r_id = identifier({ state: opt_u.state.context, name: b"r" })
+    const i_id = identifier({ state: r_id.state, name: b"i" })
+    const ep_id = identifier({ state: i_id.state, name: b"ep" })
+    const slot_opt = identifier({ state: ep_id.state, name: b"slot_opt" })
+
+    const cells = field(
+        {
+            state: slot_opt.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const init_f = field(
+        {
+            state: cell_r.state,
+            target: cell_r.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const not_init = unary(
+        { state: init_f.state, operator: UOp.Not, operand: init_f.id }
+    )
+
+    const ge = invoke({
+        state: not_init.state,
+        target: cell_r.id,
+        path: [global_epoch_name, "load"],
+        arguments: [acq.id]
+    })
+
+    const rslots = field(
+        { state: ge.state, target: cell_r.id, name: reader_slots_name.bytes }
+    )
+
+    const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
+    const rs_ep = field({ state: rs_i.state, target: rs_i.id, name: b"epoch" })
+
+    const cas = invoke({
+        state: rs_ep.state,
+        target: rs_ep.id,
+        path: ["cmpxchgWeak"],
+        arguments: [
+            unpinned.id,
+            ep_id.id,
+            acq_rel.id,
+            mono.id
+        ]
+    })
+
+    const cas_ok = binary({
+        state: cas.state,
+        operator: Op.Equal,
+        left: cas.id,
+        right: nil.id
+    })
+
+    const i_lt = binary({
+        state: cas_ok.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: max_slots.id
+    })
+
+    const i_next = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: one.id
+    })
+
+    const g0 = open(opt_u.state.statements)
+
+    const br0 = branch(
+        {
+            scope: { ...g0, state: result({ state: g0.state, value: nil.id }) },
+            condition: not_init.id
+        }
+    )
+
+    const g1 = binding({
+        state: br0,
+        name: b"ep",
+        type_expr: null,
+        value: ge.id,
+        mutable: false
+    })
+
+    const g2 = binding({
+        state: g1,
+        name: b"i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(g2)
+    const sc1_b = open(sc1.state)
+
+    const br_cas = branch(
+        {
+            scope: { ...sc1_b, state: result({ state: sc1_b.state, value: i_id.id }) },
+            condition: cas_ok.id
+        }
+    )
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({
+                state: br_cas,
+                target: i_id.id,
+                value: i_next.id
+            })
+        },
+        columns: opt_u.state.loops,
+        condition: i_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...opt_u.state,
+            context: i_next.state,
+            loops: lp1.columns,
+            statements: result({ state: lp1.state, value: nil.id })
+        },
+        name: b"pinReaderRoot",
+        names: [b"self", b"r"],
+        types: [in.self_type, usize_t.id],
+        return_type: opt_u.id,
+        exported: false,
+        root: true
+    })
+
+    const idx_id = identifier({ state: st1.context, name: b"idx" })
+
+    const rs_idx = subscript(
+        { state: idx_id.state, target: rslots.id, index: idx_id.id }
+    )
+
+    const rs_st = invoke({
+        state: rs_idx.state,
+        target: rs_idx.id,
+        path: ["epoch", "store"],
+        arguments: [unpinned.id, rel.id]
+    })
+
+    const u_sc = open(st1.statements)
+
+    const u_br = branch({
+        scope: {
+            ...u_sc,
+            state: evaluate({
+                state: u_sc.state,
+                value: rs_st.id,
+                discard: false
+            })
+        },
+        condition: slot_opt.id,
+        capture: b"idx"
+    })
+
+    return addFunction({
+        state: { ...st1, context: rs_st.state, statements: u_br },
+        name: b"unpinReaderRoot",
+        names: [b"self", b"r", b"slot_opt"],
+        types: [in.self_type, usize_t.id, opt_u.id],
+        return_type: st1.unit,
+        exported: false,
+        root: true
+    })
+}

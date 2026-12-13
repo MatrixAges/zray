@@ -1,0 +1,157 @@
+import address from "@/ast/context/address"
+import array from "@/ast/context/array"
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { root_count_const_name, slot_roots_const_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `collectTouchedRoots` and `touchedRoots(comptime mapping: anytype) [ROOT_COUNT]bool`.
+export default function (in: Input): Output {
+    const rc = in.source.objects.root_count
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const yes = boolean({ state: no.state, value: true })
+    const rc_id = identifier({ state: yes.state, name: root_count_const_name.bytes })
+    const sr_id = identifier({ state: rc_id.state, name: slot_roots_const_name.bytes })
+
+    const bool_arr_t = fixedArray({
+        state: sr_id.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
+
+    const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
+
+    // 1. collectTouchedRoots(comptime mapping: anytype, comptime idx: usize, out: *[ROOT_COUNT]bool) void
+    const map_id = identifier({ state: bool_arr_ptr.state, name: b"mapping" })
+    const idx_id = identifier({ state: map_id.state, name: b"idx" })
+    const out_id = identifier({ state: idx_id.state, name: b"out" })
+    const mlen = field({ state: out_id.state, target: map_id.id, name: b"len" })
+
+    const ge = binary({
+        state: mlen.state,
+        operator: Op.GreaterEqual,
+        left: idx_id.id,
+        right: mlen.id
+    })
+
+    const ct_ge = comptime({ state: ge.state, value: ge.id })
+    const m_at = subscript({ state: ct_ge.state, target: map_id.id, index: idx_id.id })
+    const sr_at = subscript({ state: m_at.state, target: sr_id.id, index: m_at.id })
+    const out_d = dereference({ state: sr_at.state, value: out_id.id })
+    const out_sr = subscript({ state: out_d.state, target: out_d.id, index: sr_at.id })
+
+    const idx1 = binary({
+        state: out_sr.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const col_fn = identifier({ state: idx1.state, name: b"collectTouchedRoots" })
+
+    const rec = call({
+        state: col_fn.state,
+        callee: col_fn.id,
+        arguments: [map_id.id, idx1.id, out_id.id],
+        fallible: false
+    })
+
+    const sc1 = open(in.statements)
+
+    const b1 = branch({
+        scope: { ...sc1, state: result({ state: sc1.state, value: null }) },
+        condition: ct_ge.id
+    })
+
+    const s1a = assignment({ state: b1, target: out_sr.id, value: yes.id })
+
+    const st1 = addFunction({
+        state: {
+            ...in,
+            context: rec.state,
+            statements: evaluate({ state: s1a, value: rec.id, discard: false })
+        },
+        name: b"collectTouchedRoots",
+        names: [b"mapping", b"idx", b"out"],
+        types: [any_t.id, usize_t.id, bool_arr_ptr.id],
+        comptime_flags: [true, true, false],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 2. touchedRoots(comptime mapping: anytype) [ROOT_COUNT]bool
+    const empty_no: u32[] = []
+
+    const no_vals = loop({ arr: empty_no, i: 0 }, {
+        while: c => c.i < rc,
+        next: c => {
+            c.arr = c.arr.push(no.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const init_arr = array({ state: st1.context, element: bool_t.id, values: no_vals })
+    const out_addr = address({ state: init_arr.state, value: out_id.id })
+
+    const call_col = call({
+        state: out_addr.state,
+        callee: col_fn.id,
+        arguments: [map_id.id, zero.id, out_addr.id],
+        fallible: false
+    })
+
+    const t0 = binding({
+        state: st1.statements,
+        name: b"out",
+        type_expr: bool_arr_t.id,
+        value: init_arr.id,
+        mutable: true
+    })
+
+    const t1 = evaluate({ state: t0, value: call_col.id, discard: false })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: call_col.state,
+            statements: result({ state: t1, value: out_id.id })
+        },
+        name: b"touchedRoots",
+        names: [b"mapping"],
+        types: [any_t.id],
+        comptime_flags: [true],
+        return_type: bool_arr_t.id,
+        exported: true,
+        root: true
+    })
+}

@@ -1,0 +1,34 @@
+<Module>
+    <Type from="model" as="Epoch" />
+
+    <Args in={Epoch.State} out={Epoch.State} />
+
+    <If on={$in.source.objects.root_count > 1}>
+        <Call fn="multi_root_type" in={$in} />
+
+        <Call fn="multi_snapshot" />
+        <Call fn="multi_touched" />
+        <Call fn="multi_helpers" />
+        <Call fn="multi_seal_root" />
+        <Call fn="multi_accounting" />
+        <Call fn="multi_reader_pin" />
+        <Call fn="multi_reader_slots" />
+        <Call fn="multi_reader_can_drain" />
+        <Call fn="multi_reader_drain" />
+        <Call fn="multi_reader_init_cell" />
+        <Call fn="multi_reader_init" />
+        <Call fn="multi_evacuate_promote" />
+        <Call fn="multi_evacuate" />
+        <Call fn="multi_try_evacuate" />
+
+        <Return value={$ctx.multi_try_evacuate} />
+
+        <Else>
+            <Call fn="reader" in={$in} />
+
+            <Call fn="evacuate" />
+
+            <Return value={$ctx.evacuate} />
+        </Else>
+    </If>
+</Module>

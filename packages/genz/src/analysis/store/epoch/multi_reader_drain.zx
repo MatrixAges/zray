@@ -1,0 +1,136 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import {
+    active_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    root_cells_field_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `drainPendingRoot(self: *Self, r: usize, force: bool) void` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const one = integer({ state: bool_t.state, value: 1 })
+    const nil = nullValue(one.state)
+    const r_id = identifier({ state: nil.state, name: b"r" })
+    const force_id = identifier({ state: r_id.state, name: b"force" })
+
+    const cells = field(
+        {
+            state: force_id.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const init_f = field(
+        {
+            state: cell_r.state,
+            target: cell_r.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const not_init = unary(
+        { state: init_f.state, operator: UOp.Not, operand: init_f.id }
+    )
+
+    const pend = field(
+        {
+            state: not_init.state,
+            target: cell_r.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const cap_t = identifier({ state: pend.state, name: b"target" })
+
+    const can_dr = invoke({
+        state: cap_t.state,
+        target: in.self,
+        path: ["canDrainEpochRoot"],
+        arguments: [r_id.id, cap_t.id]
+    })
+
+    const do_dr = binary({
+        state: can_dr.state,
+        operator: Op.LogicalOr,
+        left: force_id.id,
+        right: can_dr.id
+    })
+
+    const act = field(
+        { state: do_dr.state, target: cell_r.id, name: active_name.bytes }
+    )
+
+    const other = binary({
+        state: act.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: act.id
+    })
+
+    const rst_c = invoke({
+        state: other.state,
+        target: in.self,
+        path: ["resetRegionFreeRoot"],
+        arguments: [r_id.id, other.id]
+    })
+
+    const d_sc0 = open(in.statements)
+
+    const d0 = branch(
+        {
+            scope: { ...d_sc0, state: result({ state: d_sc0.state, value: null }) },
+            condition: not_init.id
+        }
+    )
+
+    const d_sc1 = open(d0)
+    const d_sc2 = open(d_sc1.state)
+    const d2a = evaluate({ state: d_sc2.state, value: rst_c.id, discard: false })
+    const d2b = assignment({ state: d2a, target: pend.id, value: nil.id })
+    const d1 = branch({ scope: { ...d_sc2, state: d2b }, condition: do_dr.id })
+
+    const d_out = branch(
+        {
+            scope: { ...d_sc1, state: d1 },
+            condition: pend.id,
+            capture: b"target"
+        }
+    )
+
+    return addFunction({
+        state: { ...in, context: rst_c.state, statements: d_out },
+        name: b"drainPendingRoot",
+        names: [b"self", b"r", b"force"],
+        types: [in.self_type, usize_t.id, bool_t.id],
+        return_type: in.unit,
+        exported: true,
+        root: true
+    })
+}

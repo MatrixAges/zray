@@ -1,0 +1,166 @@
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+
+import { published_root_type_name } from "../storage/const"
+import item from "./apply_item"
+import {
+    arena_name,
+    Method,
+    store_prefix,
+    value_name,
+    value_prefix
+} from "./const"
+import finish from "./finish"
+import publishRoots from "./multi_apply_slots"
+import name from "./name"
+
+import type { State as Input, State as Output, Work } from "./model"
+
+/// Emits multi-root `apply` atomically publishing per-root snapshots and mirroring values.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const self = in.self
+    const changes = in.changes
+
+    const snap = invoke({
+        state: in.context,
+        target: self,
+        path: ["snapshotRoots"],
+        arguments: []
+    })
+
+    const snap_id = identifier({ state: snap.state, name: b"zx_prev_roots" })
+
+    const s_arena = field(
+        { state: snap_id.state, target: self, name: arena_name.bytes }
+    )
+
+    const alloc = invoke({
+        state: s_arena.state,
+        target: s_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const root_t = identifier(
+        { state: alloc.state, name: published_root_type_name.bytes }
+    )
+
+    const staged_create = checked(invoke({
+        state: root_t.state,
+        target: alloc.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const next_id = identifier({ state: staged_create.state, name: b"zx_next_root" })
+
+    const s0 = binding({
+        state: in.statements,
+        name: b"zx_prev_roots",
+        type_expr: null,
+        value: snap.id,
+        mutable: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: b"zx_next_root",
+        type_expr: null,
+        value: staged_create.id,
+        mutable: false
+    })
+
+    const pre = loop({ ctx: next_id.state, stmts: s1, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            const sn = name({ prefix: store_prefix.bytes, index: c.i })
+            const rl = integer({ state: c.ctx, value: objects.roots[c.i] })
+            const pr_at = subscript(
+                { state: rl.state, target: snap_id.id, index: rl.id }
+            )
+            const dst_f = field({ state: pr_at.state, target: next_id.id, name: sn })
+            const src_f = field({ state: dst_f.state, target: pr_at.id, name: sn })
+            c.ctx = src_f.state
+            c.stmts = assignment({ state: c.stmts, target: dst_f.id, value: src_f.id })
+            c.i += 1
+        }
+    })
+
+    const w0: Work = { context: pre.ctx, statements: pre.stmts, index: 0 }
+
+    const phase1 = loop(w0, {
+        while: cur =>
+            cur.index < objects.count && cur.context.valid && cur.statements.valid,
+        next: cur => {
+            if (objects.writable[cur.index]) {
+                cur = item({ work: cur, self, changes })
+            } else {
+                cur.index += 1
+            }
+        }
+    })
+
+    const pub = publishRoots({
+        objects,
+        context: phase1.context,
+        statements: phase1.statements,
+        self,
+        alloc: alloc.id,
+        prev_roots: snap_id.id,
+        next_id: next_id.id
+    })
+
+    const phase2 = loop({ context: pub.context, statements: pub.statements, index: 0 }, {
+        while: c => c.index < objects.count && c.context.valid && c.statements.valid,
+        next: c => {
+            if (objects.writable[c.index]) {
+                const src = field(
+                    {
+                        state: c.context,
+                        target: changes,
+                        name: name({ prefix: store_prefix.bytes, index: c.index })
+                    }
+                )
+                const dst = field(
+                    {
+                        state: src.state,
+                        target: self,
+                        name: name({ prefix: value_prefix.bytes, index: c.index })
+                    }
+                )
+                const val = identifier({ state: dst.state, name: value_name.bytes })
+                const sc = open(c.statements)
+                c.context = val.state
+                c.statements = branch({
+                    scope: {
+                        ...sc,
+                        state: assignment(
+                            {
+                                state: sc.state,
+                                target: dst.id,
+                                value: val.id
+                            }
+                        )
+                    },
+                    condition: src.id,
+                    capture: value_name.bytes
+                })
+            }
+            c.index += 1
+        }
+    })
+
+    return finish({
+        state: { ...in, context: phase2.context, statements: phase2.statements },
+        method: Method.Apply
+    })
+}

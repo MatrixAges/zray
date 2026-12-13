@@ -1,0 +1,142 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { initial_prefix, store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    output_name,
+    published_root_type_name,
+    seal_published_name,
+    seal_published_root_name,
+    slot_roots_const_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `sealPublishedRoot(r: usize, next_root: *PublishedRoot) void`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+
+    const root_t = identifier(
+        { state: usize_t.state, name: published_root_type_name.bytes }
+    )
+
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
+    const r_id = identifier({ state: root_ptr.state, name: b"r" })
+    const next_id = identifier({ state: r_id.state, name: b"next_root" })
+
+    const seal_fn = identifier(
+        { state: next_id.state, name: seal_published_name.bytes }
+    )
+
+    const sr_id = identifier(
+        { state: seal_fn.state, name: slot_roots_const_name.bytes }
+    )
+
+    const any_w = loop({ hit: false, i: 0 }, {
+        while: c => c.i < objects.count && !c.hit,
+        next: c => {
+            if (objects.writable[c.i]) {
+                c.hit = true
+            }
+
+            c.i += 1
+        },
+        return: c => c.hit
+    })
+
+    const init_stmts = match {
+        any_w => in.statements,
+        _ => evaluate({
+            state: evaluate({ state: in.statements, value: r_id.id, discard: true }),
+            value: next_id.id,
+            discard: true
+        })
+    }
+
+    const work = loop({ ctx: sr_id.state, stmts: init_stmts, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const init_id = identifier({
+                    state: c.ctx,
+                    name: name({ prefix: initial_prefix.bytes, index: c.i })
+                })
+                const out_t = field(
+                    {
+                        state: init_id.state,
+                        target: init_id.id,
+                        name: output_name.bytes
+                    }
+                )
+                const nr_f = field(
+                    { state: out_t.state, target: next_id.id, name: sn }
+                )
+                const seal_c = call({
+                    state: nr_f.state,
+                    callee: seal_fn.id,
+                    arguments: [out_t.id, nr_f.id],
+                    fallible: false
+                })
+                const i_lit = integer({ state: seal_c.state, value: c.i })
+                const sr_i = subscript(
+                    {
+                        state: i_lit.state,
+                        target: sr_id.id,
+                        index: i_lit.id
+                    }
+                )
+                const is_r = binary({
+                    state: sr_i.state,
+                    operator: Op.Equal,
+                    left: sr_i.id,
+                    right: r_id.id
+                })
+                const sc = open(c.stmts)
+                c.ctx = is_r.state
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: evaluate(
+                            {
+                                state: sc.state,
+                                value: seal_c.id,
+                                discard: false
+                            }
+                        )
+                    },
+                    condition: is_r.id
+                })
+            }
+
+            c.i += 1
+        },
+        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+    })
+
+    return addFunction({
+        state: { ...in, context: work.ctx, statements: work.stmts },
+        name: seal_published_root_name.bytes,
+        names: [b"r", b"next_root"],
+        types: [usize_t.id, root_ptr.id],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

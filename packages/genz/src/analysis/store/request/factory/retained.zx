@@ -1,3 +1,4 @@
+import fixedArray from "@/ast/context/fixed_array"
 import identifier from "@/ast/context/identifier"
 import invoke from "@/ast/context/method"
 import nullValue from "@/ast/context/null_value"
@@ -8,8 +9,9 @@ import binding from "@/ast/statements/builder/binding"
 import { ExpressionsPrimitive } from "@/printer/model/expressions"
 
 import { Policy } from "../../lifecycle/model"
-import { epoch_slot_name } from "../../storage/const"
+import { epoch_slot_name, root_count_const_name } from "../../storage/const"
 
+import type { State as Context } from "@/ast/context/model"
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
@@ -40,8 +42,17 @@ export default function (in: Input): Output {
         valid: usize_t.state.valid && optional.valid
     })
 
+    const multi = in.source.objects.root_count > 1
+
+    const slot_type_info = resolveSlotType({
+        multi,
+        ctx: nil.state,
+        opt_id: optional.id,
+        nil_id: nil.id
+    })
+
     const pinned = invoke({
-        state: nil.state,
+        state: slot_type_info.ctx,
         target: in.self,
         path: ["pinReader"],
         arguments: []
@@ -77,9 +88,44 @@ export default function (in: Input): Output {
         members: field({
             table: in.members,
             name: slot_name,
-            value: optional.id,
-            default_value: nil.id,
+            value: slot_type_info.slot_t,
+            default_value: slot_type_info.slot_def,
             comptime_parameter: false
         })
+    }
+}
+
+function resolveSlotType(req: {
+    multi: bool,
+    ctx: Context,
+    opt_id: u32,
+    nil_id: u32
+}): {
+    ctx: Context,
+    slot_t: u32,
+    slot_def?: u32
+} {
+    if (req.multi) {
+        const rc_id = identifier({
+            state: req.ctx,
+            name: root_count_const_name.bytes
+        })
+
+        const arr_t = fixedArray({
+            state: rc_id.state,
+            length: rc_id.id,
+            element: req.opt_id
+        })
+
+        return {
+            ctx: arr_t.state,
+            slot_t: arr_t.id
+        }
+    }
+
+    return {
+        ctx: req.ctx,
+        slot_t: req.opt_id,
+        slot_def: req.nil_id
     }
 }

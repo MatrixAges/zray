@@ -1,0 +1,192 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { initial_prefix, store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import reject from "../lifecycle/reject"
+import { output_name, state_conflict_error, version_prefix } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
+
+export type Input = {
+    objects: Objects,
+    ctx: Context,
+    stmts: Statements,
+    req_id: u32,
+    changes_id: u32,
+    scr_id: u32,
+    salloc_id: u32,
+    pm_id: u32,
+    stg_id: u32,
+    dirty_id: u32,
+    prev_slots_id: u32,
+    pmap_id: u32,
+    stats_id: u32,
+    claim_id: u32
+}
+
+export type Output = {
+    ctx: Context,
+    stmts: Statements
+}
+
+/// Emits conflict checks, staging promotion, and prev-slot recording for `commitRoot`.
+export default function (in: Input): Output {
+    const yes = boolean({ state: in.ctx, value: true })
+    const prom_fn = identifier({ state: yes.state, name: b"promote" })
+    const map_addr = address({ state: prom_fn.state, value: in.pmap_id })
+    const stats_addr = address({ state: map_addr.state, value: in.stats_id })
+
+    return loop({ ctx: stats_addr.state, stmts: in.stmts, i: 0 }, {
+        while: c => c.i < in.objects.count,
+        next: c => {
+            if (in.objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const ch_f = field(
+                    { state: idx_l.state, target: in.changes_id, name: sn }
+                )
+                const pv = field({ state: ch_f.state, target: in.pm_id, name: vn })
+                const rv = field({ state: pv.state, target: in.req_id, name: vn })
+                const mm = binary({
+                    state: rv.state,
+                    operator: Op.NotEqual,
+                    left: pv.id,
+                    right: rv.id
+                })
+                const cand_id = identifier({ state: mm.state, name: b"cand" })
+                const init_m = identifier(
+                    {
+                        state: cand_id.state,
+                        name: name({ prefix: initial_prefix.bytes, index: c.i })
+                    }
+                )
+                const out_t = field(
+                    {
+                        state: init_m.state,
+                        target: init_m.id,
+                        name: output_name.bytes
+                    }
+                )
+                const prom_c = checked(call({
+                    state: out_t.state,
+                    callee: prom_fn.id,
+                    arguments: [
+                        out_t.id,
+                        in.salloc_id,
+                        in.scr_id,
+                        map_addr.id,
+                        in.salloc_id,
+                        cand_id.id,
+                        stats_addr.id,
+                        in.claim_id
+                    ],
+                    fallible: false
+                }))
+                const box_c = checked(invoke({
+                    state: prom_c.state,
+                    target: in.salloc_id,
+                    path: ["create"],
+                    arguments: [out_t.id]
+                }))
+                const prom_id = identifier({ state: box_c.state, name: b"promoted" })
+                const box_id = identifier({ state: prom_id.state, name: b"created" })
+                const box_d = dereference({ state: box_id.state, value: box_id.id })
+                const req_s = field(
+                    { state: box_d.state, target: in.req_id, name: sn }
+                )
+                const req_ptr = builtin(
+                    {
+                        state: req_s.state,
+                        name: Builtin.IntFromPtr,
+                        arguments: [req_s.id]
+                    }
+                )
+                const stg_s = field(
+                    { state: req_ptr.state, target: in.stg_id, name: sn }
+                )
+                const d_at = subscript(
+                    {
+                        state: stg_s.state,
+                        target: in.dirty_id,
+                        index: idx_l.id
+                    }
+                )
+                const ps_at = subscript(
+                    {
+                        state: d_at.state,
+                        target: in.prev_slots_id,
+                        index: idx_l.id
+                    }
+                )
+
+                const sc = open(c.stmts)
+                const r0 = reject({
+                    context: ps_at.state,
+                    statements: sc.state,
+                    condition: mm.id,
+                    error: state_conflict_error.bytes
+                })
+                const s1 = assignment(
+                    {
+                        state: r0.statements,
+                        target: ps_at.id,
+                        value: req_ptr.id
+                    }
+                )
+                const s2 = binding({
+                    state: s1,
+                    name: b"promoted",
+                    type_expr: null,
+                    value: prom_c.id,
+                    mutable: false
+                })
+                const s3 = binding({
+                    state: s2,
+                    name: b"created",
+                    type_expr: null,
+                    value: box_c.id,
+                    mutable: false
+                })
+                const s4 = assignment(
+                    { state: s3, target: box_d.id, value: prom_id.id }
+                )
+                const s5 = assignment(
+                    { state: s4, target: stg_s.id, value: box_id.id }
+                )
+                const s6 = assignment({ state: s5, target: d_at.id, value: yes.id })
+                c.ctx = r0.context
+                c.stmts = branch(
+                    {
+                        scope: { ...sc, state: s6 },
+                        condition: ch_f.id,
+                        capture: b"cand"
+                    }
+                )
+            }
+            c.i += 1
+        },
+        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+    })
+}

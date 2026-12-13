@@ -19,6 +19,20 @@
         <Return value={$ctx.method} />
     </If>
 
+    <If on={$in.source.objects.root_count > 1}>
+        <Call fn="multi_walk" in={$in} />
+
+        <Call
+            fn="../method"
+            in={{
+                state: $ctx.multi_walk,
+                method: Methods.Method.Deinitialize
+            }}
+        />
+
+        <Return value={$ctx.method} />
+    </If>
+
     <Call fn="walk" in={$in} />
 
     <Call

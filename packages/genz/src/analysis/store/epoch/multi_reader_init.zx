@@ -1,0 +1,150 @@
+import binary from "@/ast/context/binary"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { arena_name, self_name } from "../lifecycle/const"
+import { box_value_name, root_count_const_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `initRegions(self: *Self) void` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
+    const r_id = identifier({ state: rc_id.state, name: b"r" })
+
+    const init_c = invoke({
+        state: r_id.state,
+        target: in.self,
+        path: ["initCell"],
+        arguments: [r_id.id]
+    })
+
+    const r_lt = binary({
+        state: init_c.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const s0 = binding({
+        state: in.statements,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc_r = open(s0)
+    const wr = evaluate({ state: sc_r.state, value: init_c.id, discard: false })
+
+    const lp_r = whileLoop({
+        scope: {
+            ...sc_r,
+            state: assignment({ state: wr, target: r_id.id, value: r_next.id })
+        },
+        columns: in.loops,
+        condition: r_lt.id
+    })
+
+    const st_init = addFunction({
+        state: {
+            ...in,
+            context: r_next.state,
+            loops: lp_r.columns,
+            statements: lp_r.state
+        },
+        name: b"initRegions",
+        names: [b"self"],
+        types: [in.self_type],
+        return_type: in.unit,
+        exported: true,
+        root: true
+    })
+
+    const type_t = primitive({ state: st_init.context, value: P.Type })
+    const t_id = identifier({ state: type_t.state, name: b"T" })
+    const t_ptr = pointer({ state: t_id.state, value: t_id.id })
+
+    const s_box = fallibleType(
+        {
+            state: { ...st_init, context: t_ptr.state },
+            payload: t_ptr.id
+        }
+    )
+
+    const val_id = identifier({ state: s_box.state.context, name: b"value" })
+
+    const self_arena = field(
+        { state: val_id.state, target: in.self, name: arena_name.bytes }
+    )
+
+    const box_alloc = invoke({
+        state: self_arena.state,
+        target: self_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const box_create = checked(invoke({
+        state: box_alloc.state,
+        target: box_alloc.id,
+        path: ["create"],
+        arguments: [t_id.id]
+    }))
+
+    const box_id = identifier({ state: box_create.state, name: b"box" })
+    const box_d = dereference({ state: box_id.state, value: box_id.id })
+
+    const bs0 = binding({
+        state: s_box.state.statements,
+        name: b"box",
+        type_expr: null,
+        value: box_create.id,
+        mutable: false
+    })
+
+    const bs1 = assignment({ state: bs0, target: box_d.id, value: val_id.id })
+
+    return addFunction({
+        state: {
+            ...s_box.state,
+            context: box_d.state,
+            statements: result({ state: bs1, value: box_id.id })
+        },
+        name: box_value_name.bytes,
+        names: [b"T", self_name.bytes, b"value"],
+        types: [type_t.id, in.self_type, t_id.id],
+        comptime_flags: [true, false, false],
+        return_type: s_box.id,
+        exported: false,
+        root: true
+    })
+}

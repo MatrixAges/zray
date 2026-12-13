@@ -1,12 +1,14 @@
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
 import binding from "@/ast/statements/builder/binding"
 import evaluate from "@/ast/statements/builder/evaluate"
 import result from "@/ast/statements/builder/result"
 
-import { commit_lock_field_name } from "../../storage/const"
+import { commit_lock_field_name, root_cells_field_name } from "../../storage/const"
 import { apply_name, Method } from "../const"
 import finish from "../finish"
 import { Policy } from "../model"
@@ -39,6 +41,83 @@ export default function (in: Input): Output {
                 ...in,
                 context: invoked.state,
                 statements: applied
+            },
+            method: Method.Commit
+        })
+    }
+
+    if (in.source.objects.root_count > 1) {
+        const rc = in.source.objects.root_count
+
+        const cells = field(
+            {
+                state: invoked.state,
+                target: in.self,
+                name: root_cells_field_name.bytes
+            }
+        )
+
+        const lock_all = loop({ ctx: cells.state, stmts: in.statements, r: 0 }, {
+            while: c => c.r < rc,
+            next: c => {
+                const idx = integer({ state: c.ctx, value: c.r })
+                const cell = subscript(
+                    {
+                        state: idx.state,
+                        target: cells.id,
+                        index: idx.id
+                    }
+                )
+                const lk = invoke({
+                    state: cell.state,
+                    target: cell.id,
+                    path: [commit_lock_field_name, "lock"],
+                    arguments: []
+                })
+                c.ctx = lk.state
+                c.stmts = evaluate({ state: c.stmts, value: lk.id, discard: false })
+                c.r += 1
+            }
+        })
+
+        const applied = binding({
+            state: lock_all.stmts,
+            name: b"commit_result",
+            type_expr: null,
+            value: invoked.id,
+            mutable: false
+        })
+
+        const unlk_all = loop({ ctx: lock_all.ctx, stmts: applied, rem: rc }, {
+            while: c => c.rem.isPositive,
+            next: c => {
+                const idx = integer({ state: c.ctx, value: c.rem - 1 })
+                const cell = subscript(
+                    {
+                        state: idx.state,
+                        target: cells.id,
+                        index: idx.id
+                    }
+                )
+                const unlk = invoke({
+                    state: cell.state,
+                    target: cell.id,
+                    path: [commit_lock_field_name, "unlock"],
+                    arguments: []
+                })
+                c.ctx = unlk.state
+                c.stmts = evaluate({ state: c.stmts, value: unlk.id, discard: false })
+                c.rem -= 1
+            }
+        })
+
+        const res_id = identifier({ state: unlk_all.ctx, name: b"commit_result" })
+
+        return finish({
+            state: {
+                ...in,
+                context: res_id.state,
+                statements: result({ state: unlk_all.stmts, value: res_id.id })
             },
             method: Method.Commit
         })

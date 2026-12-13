@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Storage" />
+    <Type from="../lifecycle/model" as="Lifecycle" />
+
+    <Args in={Storage.State} out={Storage.State} />
+
+    <If
+        on={$in.source.objects.root_count > 1 &&
+            $in.policy == Lifecycle.Policy.Independent}
+    >
+        <Call fn="multi_shared" in={$in} />
+
+        <Return value={$ctx.multi_shared} />
+
+        <Else>
+            <Call fn="shared" in={$in} />
+
+            <Return value={$ctx.shared} />
+        </Else>
+    </If>
+</Module>

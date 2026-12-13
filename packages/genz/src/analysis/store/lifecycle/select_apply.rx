@@ -1,0 +1,20 @@
+<Module>
+    <Type from="model" as="Lifecycle" />
+
+    <Args in={Lifecycle.State} out={Lifecycle.State} />
+
+    <If
+        on={$in.source.objects.root_count > 1 &&
+            $in.policy == Lifecycle.Policy.Independent}
+    >
+        <Call fn="multi_apply" in={$in} />
+
+        <Return value={$ctx.multi_apply} />
+
+        <Else>
+            <Call fn="apply" in={$in} />
+
+            <Return value={$ctx.apply} />
+        </Else>
+    </If>
+</Module>

@@ -1,0 +1,139 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import unary from "@/ast/context/unary"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import { release_disabled_name } from "../lifecycle/const"
+import {
+    dead_bytes_name,
+    live_bytes_name,
+    pending_reset_epoch_name,
+    root_cells_field_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import discardError from "./ast/discard_error"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `tryEvacuateRoot(self: *Self, r: usize, force: bool) void` on `Self`.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const nil = nullValue(bool_t.state)
+    const r_id = identifier({ state: nil.state, name: b"r" })
+    const force_id = identifier({ state: r_id.state, name: b"force" })
+
+    const cells = field(
+        {
+            state: force_id.state,
+            target: in.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: r_id.id })
+
+    const dis = field(
+        {
+            state: cell_r.state,
+            target: in.self,
+            name: release_disabled_name.bytes
+        }
+    )
+
+    const pend = field(
+        {
+            state: dis.state,
+            target: cell_r.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const dead = field(
+        { state: pend.state, target: cell_r.id, name: dead_bytes_name.bytes }
+    )
+
+    const live = field(
+        { state: dead.state, target: cell_r.id, name: live_bytes_name.bytes }
+    )
+
+    const not_dis = unary({ state: live.state, operator: UOp.Not, operand: dis.id })
+
+    const no_pend = binary({
+        state: not_dis.state,
+        operator: Op.Equal,
+        left: pend.id,
+        right: nil.id
+    })
+
+    const gt_live = binary({
+        state: no_pend.state,
+        operator: Op.Greater,
+        left: dead.id,
+        right: live.id
+    })
+
+    const want_evac = binary({
+        state: gt_live.state,
+        operator: Op.LogicalOr,
+        left: force_id.id,
+        right: gt_live.id
+    })
+
+    const c_np = binary({
+        state: want_evac.state,
+        operator: Op.LogicalAnd,
+        left: not_dis.id,
+        right: no_pend.id
+    })
+
+    const c_and = binary({
+        state: c_np.state,
+        operator: Op.LogicalAnd,
+        left: c_np.id,
+        right: want_evac.id
+    })
+
+    const evac_c = invoke({
+        state: c_and.state,
+        target: in.self,
+        path: ["evacuateRoot"],
+        arguments: [r_id.id]
+    })
+
+    const sc = open(in.statements)
+
+    const disc = discardError({
+        state: { ...in, context: evac_c.state, statements: sc.state },
+        value: evac_c.id
+    })
+
+    return addFunction({
+        state: {
+            ...disc,
+            statements: branch(
+                {
+                    scope: { ...sc, state: disc.statements },
+                    condition: c_and.id
+                }
+            )
+        },
+        name: b"tryEvacuateRoot",
+        names: [b"self", b"r", b"force"],
+        types: [in.self_type, usize_t.id, bool_t.id],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

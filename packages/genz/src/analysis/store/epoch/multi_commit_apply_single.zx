@@ -1,0 +1,205 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { version_prefix } from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import errdeferExpr from "./ast/errdefer_expr"
+import setupSingle from "./multi_commit_apply_single_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `commitApplySingleRoot` fast path locking only one `RootCell`.
+export default function (in: Input): Output {
+    const p = setupSingle(in)
+    const writable = in.source.objects.writable
+    const count = in.source.objects.count
+
+    const s0 = evaluate({ state: p.state.statements, value: p.lock_c, discard: false })
+    const d0 = deferExpr({ state: { ...p.state, statements: s0 }, value: p.unlock_c })
+    const s1 = evaluate({ state: d0.statements, value: p.drain_c, discard: false })
+
+    const s2 = binding({
+        state: s1,
+        name: b"prev_root",
+        type_expr: null,
+        value: p.prev_ld,
+        mutable: false
+    })
+
+    const s3 = evaluate({ state: s2, value: p.cmc_c, discard: false })
+
+    const s4 = binding({
+        state: s3,
+        name: b"ca",
+        type_expr: p.ca_t,
+        value: p.ca_obj,
+        mutable: true
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: b"dst",
+        type_expr: null,
+        value: p.ca_fn_c,
+        mutable: false
+    })
+
+    const d1 = errdeferExpr({ state: { ...d0, statements: s5 }, value: p.rb_c })
+
+    const s6 = binding({
+        state: d1.statements,
+        name: b"map_arena",
+        type_expr: null,
+        value: p.ma_init,
+        mutable: true
+    })
+
+    const d2 = deferExpr({ state: { ...d1, statements: s6 }, value: p.ma_deinit })
+
+    const s7 = binding({
+        state: d2.statements,
+        name: b"map_alloc",
+        type_expr: null,
+        value: p.ma_alloc,
+        mutable: false
+    })
+
+    const s8 = binding({
+        state: s7,
+        name: b"map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const d3 = deferExpr({ state: { ...d2, statements: s8 }, value: p.map_deinit })
+
+    const s9 = binding({
+        state: d3.statements,
+        name: b"stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const s10 = binding({
+        state: s9,
+        name: b"promoted_txn",
+        type_expr: null,
+        value: p.prom_c,
+        mutable: false
+    })
+
+    const s11 = binding({
+        state: s10,
+        name: b"next_root",
+        type_expr: null,
+        value: p.nr_create,
+        mutable: false
+    })
+
+    const s12 = assignment({ state: s11, target: p.nr_d, value: p.pr_d })
+
+    const s13 = binding({
+        state: s12,
+        name: b"dirty",
+        type_expr: null,
+        value: p.dirty_lit,
+        mutable: true
+    })
+
+    const s14 = evaluate({ state: s13, value: p.ams_c, discard: false })
+
+    const bump = loop({ ctx: d3.context, stmts: s14, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            if (writable[c.i]) {
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const d_at = subscript(
+                    {
+                        state: idx_l.state,
+                        target: p.dirty_id,
+                        index: idx_l.id
+                    }
+                )
+                const pv = field({ state: d_at.state, target: p.prev_id, name: vn })
+                const nv = field({ state: pv.state, target: p.next_id, name: vn })
+                const inc = binary({
+                    state: nv.state,
+                    operator: Op.Add,
+                    left: pv.id,
+                    right: p.one
+                })
+                const sc = open(c.stmts)
+                c.ctx = inc.state
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: assignment(
+                            {
+                                state: sc.state,
+                                target: nv.id,
+                                value: inc.id
+                            }
+                        )
+                    },
+                    condition: d_at.id
+                })
+            }
+            c.i += 1
+        }
+    })
+
+    const s15 = evaluate({ state: bump.stmts, value: p.seal_c, discard: false })
+    const s16 = evaluate({ state: s15, value: p.fin_c, discard: false })
+
+    return addFunction({
+        state: { ...d3, context: bump.ctx, statements: s16 },
+        name: b"commitApplySingleRoot",
+        names: [
+            self_name.bytes,
+            b"r",
+            b"scratch",
+            b"zx_request",
+            b"local_apply",
+            b"mapping",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            in.self_type,
+            p.usize_t,
+            p.arena_ptr,
+            p.any_t,
+            p.any_t,
+            p.any_t,
+            p.any_t,
+            p.any_t
+        ],
+        comptime_flags: [
+            false,
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: p.ret_t,
+        exported: false,
+        root: true
+    })
+}

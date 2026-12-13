@@ -66,7 +66,7 @@ export default function (in: Input): Output {
     const io_value = in.key.io ? true_value : false_value
     const process_value = in.key.process ? true_value : false_value
 
-    const parts = body
+    const with_process = body
         .push(requirements_open.bytes).value
         .push(
             io_value.bytes
@@ -77,9 +77,35 @@ export default function (in: Input): Output {
         .push(
             process_value.bytes
         ).value
-        .push(
-            fingerprint_close.bytes
-        ).value
+
+    const with_roots = match {
+        in.key.root_count > 1 => appendRootsPart(with_process, in.key.roots),
+        _ => with_process
+    }
+
+    const parts = with_roots.push(fingerprint_close.bytes).value
 
     return crypto.sha256Parts(parts)
+}
+
+function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {
+    const start = parts.push(b",\"roots\":[").value
+
+    return loop({
+        pos: 0,
+        out: start
+    }, {
+        while: cur => cur.pos < roots.length,
+        next: cur => {
+            if (cur.pos.isPositive) {
+                cur.out = cur.out.push(object_separator.bytes).value
+            }
+
+            const num = `${roots[cur.pos]}`
+
+            cur.out = cur.out.push(num.bytes).value
+            cur.pos += 1
+        },
+        return: cur => cur.out.push(b"]").value
+    })
 }

@@ -1,0 +1,174 @@
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import standard from "@/ast/context/standard"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import {
+    atomic_name,
+    atomic_value_name,
+    init_name,
+    published_root_field_name,
+    published_root_type_name,
+    root_cells_field_name
+} from "../storage/const"
+import { arena_name, Method } from "./const"
+import finish from "./finish"
+import item from "./initialize_item"
+import name from "./name"
+
+import type { State as Input, State as Output, Work } from "./model"
+
+/// Emits multi-root `initialize` creating initial `PublishedRoot`s for all `root_cells`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const self = in.self
+    const ctx0 = in.context
+
+    const init_reg = invoke({
+        state: ctx0,
+        target: self,
+        path: ["initRegions"],
+        arguments: []
+    })
+
+    const s_arena = field(
+        { state: init_reg.state, target: self, name: arena_name.bytes }
+    )
+
+    const alloc = invoke({
+        state: s_arena.state,
+        target: s_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const root_t = identifier(
+        { state: alloc.state, name: published_root_type_name.bytes }
+    )
+
+    const root_ptr = pointer({ state: root_t.state, value: root_t.id })
+
+    const atomic_p = standard({
+        state: root_ptr.state,
+        path: [atomic_name, atomic_value_name],
+        arguments: [root_ptr.id],
+        fallible: false
+    })
+
+    const base_create = checked(invoke({
+        state: atomic_p.state,
+        target: alloc.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const base_id = identifier({ state: base_create.state, name: b"zx_root" })
+    const base_d = dereference({ state: base_id.state, value: base_id.id })
+
+    const s0 = evaluate({ state: in.statements, value: init_reg.id, discard: false })
+
+    const s1 = binding({
+        state: s0,
+        name: b"zx_root",
+        type_expr: null,
+        value: base_create.id,
+        mutable: false
+    })
+
+    const w0: Work = { context: base_d.state, statements: s1, index: 0 }
+
+    const populated = loop(w0, {
+        while: cur =>
+            cur.index < objects.count && cur.context.valid && cur.statements.valid,
+        next: cur => { cur = item({ work: cur, self, writable: true }) }
+    })
+
+    const cells = field({
+        state: populated.context,
+        target: self,
+        name: root_cells_field_name.bytes
+    })
+
+    const pub_all = loop({ ctx: cells.state, stmts: populated.statements, r: 0 }, {
+        while: c => c.r < objects.root_count && c.ctx.valid && c.stmts.valid,
+        next: c => {
+            const idx_l = integer({ state: c.ctx, value: c.r })
+            const cell_r = subscript(
+                {
+                    state: idx_l.state,
+                    target: cells.id,
+                    index: idx_l.id
+                }
+            )
+            const pub_f = field(
+                {
+                    state: cell_r.state,
+                    target: cell_r.id,
+                    name: published_root_field_name.bytes
+                }
+            )
+            if (c.r.isZero) {
+                const init_r = invoke({
+                    state: pub_f.state,
+                    target: atomic_p.id,
+                    path: [init_name],
+                    arguments: [base_id.id]
+                })
+                c.ctx = init_r.state
+                c.stmts = assignment(
+                    {
+                        state: c.stmts,
+                        target: pub_f.id,
+                        value: init_r.id
+                    }
+                )
+            } else {
+                const rn = name({ prefix: b"zx_root_r", index: c.r })
+                const r_create = checked(invoke({
+                    state: pub_f.state,
+                    target: alloc.id,
+                    path: ["create"],
+                    arguments: [root_t.id]
+                }))
+                const r_id = identifier({ state: r_create.state, name: rn })
+                const r_d = dereference({ state: r_id.state, value: r_id.id })
+                const r_init = invoke({
+                    state: r_d.state,
+                    target: atomic_p.id,
+                    path: [init_name],
+                    arguments: [r_id.id]
+                })
+                const a0 = binding({
+                    state: c.stmts,
+                    name: rn,
+                    type_expr: null,
+                    value: r_create.id,
+                    mutable: false
+                })
+                const a1 = assignment({ state: a0, target: r_d.id, value: base_d.id })
+                c.ctx = r_init.state
+                c.stmts = assignment(
+                    {
+                        state: a1,
+                        target: pub_f.id,
+                        value: r_init.id
+                    }
+                )
+            }
+            c.r += 1
+        }
+    })
+
+    return finish({
+        state: { ...in, context: pub_all.ctx, statements: pub_all.stmts },
+        method: Method.Initialize
+    })
+}

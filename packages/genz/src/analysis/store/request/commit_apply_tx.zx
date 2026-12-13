@@ -32,7 +32,8 @@ export type Input = {
     txn_id: u32,
     conf_id: u32,
     thunk_id: u32,
-    bndl_id: u32
+    bndl_id: u32,
+    multi_root: bool
 }
 
 export type Output = {
@@ -97,30 +98,32 @@ export default function (in: Input): Output {
         value: rep_f.id
     })
 
+    const op_start = in.field_base + integers.narrow(in.fields.name.length)
+
+    const op_info = buildOpInfo({
+        multi_root: in.multi_root,
+        ctx: rep_ptr.state,
+        rep_ptr: rep_ptr.id,
+        bndl_id: in.bndl_id,
+        map_id: in.map_id
+    })
+
     const tx_op_t = identifier({
-        state: rep_ptr.state,
+        state: op_info.ctx,
         name: tx_op_name.bytes
     })
 
-    const op_start = in.field_base + integers.narrow(in.fields.name.length)
-
     const op_fields = appendValues({
         table: in.fields,
-        names: [
-            b"replay",
-            b"payload"
-        ],
-        values: [
-            rep_ptr.id,
-            in.bndl_id
-        ]
+        names: op_info.names,
+        values: op_info.values
     })
 
     const op_obj = object({
         state: tx_op_t.state,
         type_expr: tx_op_t.id,
         first: op_start,
-        count: 2
+        count: op_info.count
     })
 
     const tx_log = field({
@@ -161,5 +164,60 @@ export default function (in: Input): Output {
         ams_call: ams_call.id,
         app_call: app_call.id,
         parent_call: parent_call.id
+    }
+}
+
+function buildOpInfo(req: {
+    multi_root: bool,
+    ctx: Context,
+    rep_ptr: u32,
+    bndl_id: u32,
+    map_id: u32
+}): {
+    ctx: Context,
+    names: u8[][],
+    values: u32[],
+    count: u32
+} {
+    if (req.multi_root) {
+        const touched_fn = identifier({
+            state: req.ctx,
+            name: b"touchedRoots"
+        })
+
+        const touched_c = call({
+            state: touched_fn.state,
+            callee: touched_fn.id,
+            arguments: [req.map_id],
+            fallible: false
+        })
+
+        return {
+            ctx: touched_c.state,
+            names: [
+                b"replay",
+                b"payload",
+                b"touched"
+            ],
+            values: [
+                req.rep_ptr,
+                req.bndl_id,
+                touched_c.id
+            ],
+            count: 3
+        }
+    }
+
+    return {
+        ctx: req.ctx,
+        names: [
+            b"replay",
+            b"payload"
+        ],
+        values: [
+            req.rep_ptr,
+            req.bndl_id
+        ],
+        count: 2
     }
 }

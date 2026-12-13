@@ -1,0 +1,199 @@
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import { self_name } from "../lifecycle/const"
+import { commit_root_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import setupHelper from "./multi_commit_helper_setup"
+import emitSlots from "./multi_commit_helper_slots"
+import { Phase } from "./multi_commit_helper_slots"
+import emitStage from "./multi_commit_helper_stage"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `commitRoot(self, scratch, zx_request, changes, claim) anyerror!void`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const p = setupHelper(in)
+    const st = p.state
+
+    const b0 = binding({
+        state: st.statements,
+        name: b"touched",
+        type_expr: p.bool_arr_t,
+        value: p.t_lit,
+        mutable: true
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: b"any_dirty",
+        type_expr: p.bool_t,
+        value: p.no,
+        mutable: true
+    })
+
+    const slot_base = {
+        objects,
+        req_id: p.req_id,
+        changes_id: p.chg_id,
+        dirty_id: p.dirty_id,
+        prev_slots_id: p.pslots_id,
+        claim_id: p.clm_id,
+        touched_id: p.t_id,
+        any_id: p.any_id
+    }
+
+    const col = emitSlots({
+        ...slot_base,
+        phase: Phase.Collect,
+        ctx: st.context,
+        stmts: b1
+    })
+
+    const sc0 = open(col.stmts)
+
+    const b2 = branch(
+        {
+            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+            condition: p.not_any
+        }
+    )
+
+    const b3 = evaluate({ state: b2, value: p.lock_c, discard: false })
+
+    const d0 = deferExpr(
+        {
+            state: { ...st, context: col.ctx, statements: b3 },
+            value: p.unlk_c
+        }
+    )
+
+    const b4 = binding({
+        state: d0.statements,
+        name: b"prev_roots",
+        type_expr: null,
+        value: p.ld_pr,
+        mutable: false
+    })
+
+    const b5 = binding({
+        state: b4,
+        name: b"prev_merged",
+        type_expr: null,
+        value: p.asm_c,
+        mutable: false
+    })
+
+    const b6 = binding({
+        state: b5,
+        name: b"stage_arena",
+        type_expr: null,
+        value: p.sa_init,
+        mutable: true
+    })
+
+    const d1 = deferExpr({ state: { ...d0, statements: b6 }, value: p.sa_deinit })
+
+    const b7 = binding({
+        state: d1.statements,
+        name: b"stage_alloc",
+        type_expr: null,
+        value: p.sa_alloc,
+        mutable: false
+    })
+
+    const b8 = binding({
+        state: b7,
+        name: b"map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const d2 = deferExpr({ state: { ...d1, statements: b8 }, value: p.map_deinit })
+
+    const b9 = binding({
+        state: d2.statements,
+        name: b"stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const b10 = binding({
+        state: b9,
+        name: b"staging",
+        type_expr: p.root_t,
+        value: p.pm_id,
+        mutable: true
+    })
+
+    const b11 = binding({
+        state: b10,
+        name: b"dirty",
+        type_expr: null,
+        value: p.dirty_lit,
+        mutable: true
+    })
+
+    const b12 = binding({
+        state: b11,
+        name: b"prev_slots",
+        type_expr: null,
+        value: p.ps_lit,
+        mutable: true
+    })
+
+    const stg = emitStage({
+        objects,
+        ctx: d2.context,
+        stmts: b12,
+        req_id: p.req_id,
+        changes_id: p.chg_id,
+        scr_id: p.scr_id,
+        salloc_id: p.salloc_id,
+        pm_id: p.pm_id,
+        stg_id: p.stg_id,
+        dirty_id: p.dirty_id,
+        prev_slots_id: p.pslots_id,
+        pmap_id: p.pmap_id,
+        stats_id: p.stats_id,
+        claim_id: p.clm_id
+    })
+
+    const s_pub = evaluate({ state: stg.stmts, value: p.pub_c, discard: false })
+
+    const rek = emitSlots({
+        ...slot_base,
+        phase: Phase.Rekey,
+        ctx: stg.ctx,
+        stmts: s_pub
+    })
+
+    return addFunction({
+        state: { ...d2, context: rek.ctx, statements: rek.stmts },
+        name: commit_root_name.bytes,
+        names: [
+            self_name.bytes,
+            b"scratch",
+            b"zx_request",
+            b"changes",
+            b"claim"
+        ],
+        types: [
+            in.self_type,
+            p.arena_ptr,
+            p.any_t,
+            p.any_t,
+            p.any_t
+        ],
+        return_type: p.ret_t,
+        exported: true,
+        root: true
+    })
+}

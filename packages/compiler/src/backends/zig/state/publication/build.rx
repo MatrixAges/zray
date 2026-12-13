@@ -45,6 +45,8 @@
             />
         </If>
 
+        <Call fn="../root_groups" in={$in.bindings.stores.paths} />
+
         <Call
             module="select_source"
             in={{
@@ -54,7 +56,9 @@
                     writable: $in.writable,
                     independent: $in.independent,
                     io: $in.io,
-                    process: $in.process
+                    process: $in.process,
+                    roots: $ctx.root_groups.roots,
+                    root_count: $ctx.root_groups.root_count
                 },
                 cached: $in.cached
             }}

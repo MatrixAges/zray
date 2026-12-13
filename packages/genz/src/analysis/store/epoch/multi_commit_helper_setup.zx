@@ -1,0 +1,177 @@
+import address from "@/ast/context/address"
+import array from "@/ast/context/array"
+import checked from "@/ast/context/checked"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import unary from "@/ast/context/unary"
+import { ExpressionsUnaryOperator as UOp } from "@/printer/model/expressions"
+
+import { deinit_name } from "../regions/const"
+import stageIds from "./multi_commit_stage_ids"
+
+import type { State } from "./model"
+
+export type HelperCtx = {
+    state: State,
+    ret_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    bool_t: u32,
+    bool_arr_t: u32,
+    root_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    no: u32,
+    empty: u32,
+    t_lit: u32,
+    dirty_lit: u32,
+    ps_lit: u32,
+    not_any: u32,
+    lock_c: u32,
+    unlk_c: u32,
+    ld_pr: u32,
+    asm_c: u32,
+    sa_init: u32,
+    sa_deinit: u32,
+    sa_alloc: u32,
+    map_deinit: u32,
+    pub_c: u32,
+    req_id: u32,
+    chg_id: u32,
+    scr_id: u32,
+    salloc_id: u32,
+    pm_id: u32,
+    stg_id: u32,
+    dirty_id: u32,
+    pslots_id: u32,
+    pmap_id: u32,
+    stats_id: u32,
+    clm_id: u32,
+    t_id: u32,
+    any_id: u32
+}
+
+export type Input = State
+
+export type Output = HelperCtx
+
+/// Builds `commitRoot`-specific identifiers and publish call expressions.
+export default function (in: Input): Output {
+    const rc = in.source.objects.root_count
+    const count = in.source.objects.count
+    const p = stageIds({ state: in })
+    const st = p.state
+
+    const chg_id = identifier({ state: st.context, name: b"changes" })
+    const clm_id = identifier({ state: chg_id.state, name: b"claim" })
+    const any_id = identifier({ state: clm_id.state, name: b"any_dirty" })
+    const pslots_id = identifier({ state: any_id.state, name: b"prev_slots" })
+
+    const empty_u: u32[] = []
+
+    const t_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < rc,
+        next: c => {
+            c.arr = c.arr.push(p.no).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const d_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(p.no).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const u_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(p.zero).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const t_lit = array({ state: pslots_id.state, element: p.bool_t, values: t_zeros })
+    const dirty_lit = array({ state: t_lit.state, element: p.bool_t, values: d_zeros })
+
+    const ps_lit = array(
+        { state: dirty_lit.state, element: p.usize_t, values: u_zeros }
+    )
+
+    const not_any = unary(
+        { state: ps_lit.state, operator: UOp.Not, operand: any_id.id }
+    )
+
+    const map_deinit = invoke({
+        state: not_any.state,
+        target: p.pmap_id,
+        path: [deinit_name],
+        arguments: [p.salloc_id]
+    })
+
+    const sa_addr = address({ state: map_deinit.state, value: p.sa_id })
+    const stg_addr = address({ state: sa_addr.state, value: p.stg_id })
+    const dirty_addr = address({ state: stg_addr.state, value: p.dirty_id })
+
+    const pub_c = checked(invoke({
+        state: dirty_addr.state,
+        target: st.self,
+        path: ["publishStagedBatch"],
+        arguments: [
+            p.t_id,
+            p.req_id,
+            p.salloc_id,
+            sa_addr.id,
+            p.pr_id,
+            stg_addr.id,
+            dirty_addr.id
+        ]
+    }))
+
+    return {
+        ...p.pick(
+            "ret_t",
+            "any_t",
+            "arena_ptr",
+            "bool_t",
+            "bool_arr_t",
+            "root_t",
+            "map_t",
+            "stats_t",
+            "no",
+            "empty",
+            "lock_c",
+            "unlk_c",
+            "ld_pr",
+            "asm_c",
+            "sa_init",
+            "sa_deinit",
+            "sa_alloc",
+            "req_id",
+            "scr_id",
+            "salloc_id",
+            "pm_id",
+            "stg_id",
+            "dirty_id",
+            "pmap_id",
+            "stats_id",
+            "t_id"
+        ),
+        state: { ...st, context: pub_c.state },
+        t_lit: t_lit.id,
+        dirty_lit: dirty_lit.id,
+        ps_lit: ps_lit.id,
+        not_any: not_any.id,
+        map_deinit: map_deinit.id,
+        pub_c: pub_c.id,
+        chg_id: chg_id.id,
+        clm_id: clm_id.id,
+        any_id: any_id.id,
+        pslots_id: pslots_id.id
+    }
+}

@@ -1,0 +1,137 @@
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import { self_name } from "../lifecycle/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import setupMulti from "./multi_commit_apply_multi_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `commitApplyMultiRoot` locking ascending touched roots and publishing atomically.
+export default function (in: Input): Output {
+    const p = setupMulti(in)
+    const st = p.state
+
+    const b0 = evaluate({ state: st.statements, value: p.lock_c, discard: false })
+    const d0 = deferExpr({ state: { ...st, statements: b0 }, value: p.unlk_c })
+
+    const b1 = binding({
+        state: d0.statements,
+        name: b"prev_roots",
+        type_expr: null,
+        value: p.ld_pr,
+        mutable: false
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: b"prev_merged",
+        type_expr: null,
+        value: p.asm_c,
+        mutable: false
+    })
+
+    const b3 = evaluate({ state: b2, value: p.cmc_c, discard: false })
+
+    const b4 = binding({
+        state: b3,
+        name: b"stage_arena",
+        type_expr: null,
+        value: p.sa_init,
+        mutable: true
+    })
+
+    const d1 = deferExpr({ state: { ...d0, statements: b4 }, value: p.sa_deinit })
+
+    const b5 = binding({
+        state: d1.statements,
+        name: b"stage_alloc",
+        type_expr: null,
+        value: p.sa_alloc,
+        mutable: false
+    })
+
+    const b6 = binding({
+        state: b5,
+        name: b"map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const d2 = deferExpr({ state: { ...d1, statements: b6 }, value: p.map_deinit })
+
+    const b7 = binding({
+        state: d2.statements,
+        name: b"stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const b8 = binding({
+        state: b7,
+        name: b"promoted_txn",
+        type_expr: null,
+        value: p.prom_c,
+        mutable: false
+    })
+
+    const b9 = binding({
+        state: b8,
+        name: b"staging",
+        type_expr: p.root_t,
+        value: p.pm_id,
+        mutable: true
+    })
+
+    const b10 = binding({
+        state: b9,
+        name: b"dirty",
+        type_expr: null,
+        value: p.dirty_lit,
+        mutable: true
+    })
+
+    const b11 = evaluate({ state: b10, value: p.ams_c, discard: false })
+    const b12 = evaluate({ state: b11, value: p.pub_c, discard: false })
+
+    return addFunction({
+        state: { ...d2, statements: b12 },
+        name: b"commitApplyMultiRoot",
+        names: [
+            self_name.bytes,
+            b"touched",
+            b"scratch",
+            b"zx_request",
+            b"local_apply",
+            b"mapping",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            in.self_type,
+            p.bool_arr_t,
+            p.arena_ptr,
+            p.any_t,
+            p.any_t,
+            p.any_t,
+            p.any_t,
+            p.any_t
+        ],
+        comptime_flags: [
+            false,
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: p.ret_t,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,171 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+export type Input = string[]
+
+export type Output = {
+    roots: u32[],
+    root_count: u64
+}
+
+export default function (in: Input): Output {
+    const empty_strs: string[] = []
+    const empty_u32: u32[] = []
+
+    const raw_keys = loop({
+        pos: 0,
+        arr: empty_strs
+    }, {
+        while: cur => cur.pos < in.length,
+        next: cur => {
+            cur.arr = cur.arr.push(extractKey(in[cur.pos])).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const unique = collectUnique(raw_keys)
+
+    if (unique.length <= 1) {
+        return {
+            roots: empty_u32,
+            root_count: unique.length
+        }
+    }
+
+    const sorted = sortStrings(unique)
+
+    const roots = loop({
+        pos: 0,
+        arr: empty_u32
+    }, {
+        while: cur => cur.pos < raw_keys.length,
+        next: cur => {
+            const key = raw_keys[cur.pos]
+            const idx = findKey(sorted, key).orZero
+
+            cur.arr = cur.arr.push(integers.narrow(idx)).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    return {
+        roots,
+        root_count: sorted.length
+    }
+}
+
+function extractKey(path: string): string {
+    if (!strings.startsWith(path, "$store.@root(")) {
+        return ""
+    }
+
+    const marker = bytes.indexOfText(path.bytes, 13, ")/")
+
+    if (marker.isNull) {
+        return ""
+    }
+
+    return encoding.sliceBytes(path, 13, marker)
+}
+
+function collectUnique(keys: string[]): string[] {
+    const empty: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < keys.length,
+        next: cur => {
+            const k = keys[cur.pos]
+
+            if (!cur.out.some(item => item == k)) {
+                cur.out = cur.out.push(k).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function sortStrings(items: string[]): string[] {
+    const empty: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < items.length,
+        next: cur => {
+            cur.out = insertSorted(cur.out, items[cur.pos])
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function insertSorted(sorted: string[], val: string): string[] {
+    const insert_at = loop({
+        pos: 0,
+        found: false
+    }, {
+        while: cur => cur.pos < sorted.length && !cur.found,
+        next: cur => {
+            if (lessString(val, sorted[cur.pos])) {
+                cur.found = true
+            } else {
+                cur.pos += 1
+            }
+        },
+        return: cur => cur.pos
+    })
+
+    return sorted.splice(insert_at, 0, [val]).value
+}
+
+function lessString(a: string, b: string): bool {
+    const ab = a.bytes
+    const bb = b.bytes
+    const min_len = ab.length < bb.length ? ab.length : bb.length
+
+    return loop({
+        pos: 0,
+        decided: false,
+        res: ab.length < bb.length
+    }, {
+        while: cur => cur.pos < min_len && !cur.decided,
+        next: cur => {
+            if (ab[cur.pos] != bb[cur.pos]) {
+                cur.decided = true
+                cur.res = ab[cur.pos] < bb[cur.pos]
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.res
+    })
+}
+
+function findKey(sorted: string[], key: string): u64? {
+    const none: u64? = null
+
+    return loop({
+        pos: 0,
+        found: none
+    }, {
+        while: cur => cur.pos < sorted.length && cur.found.isNull,
+        next: cur => {
+            if (sorted[cur.pos] == key) {
+                cur.found = cur.pos
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}

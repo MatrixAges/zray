@@ -1,0 +1,122 @@
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+
+import addFunction from "./ast/add_function"
+import errdeferExpr from "./ast/errdefer_expr"
+import setupBatch from "./multi_commit_publish_batch_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `publishStagedBatch` materializing and publishing all touched roots atomically.
+export default function (in: Input): Output {
+    const p = setupBatch(in)
+    const st = p.state
+
+    const b0 = binding({
+        state: st.statements,
+        name: b"cnts",
+        type_expr: p.usize_arr_t,
+        value: p.cnts_lit,
+        mutable: true
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: b"next_roots",
+        type_expr: p.opt_arr_t,
+        value: p.nr_lit,
+        mutable: true
+    })
+
+    const d0 = errdeferExpr({ state: { ...st, statements: b1 }, value: p.rb_c })
+
+    const b2 = binding({
+        state: d0.statements,
+        name: b"r",
+        type_expr: p.usize_t,
+        value: p.zero,
+        mutable: true
+    })
+
+    const sc1 = open(b2)
+    const sc1_b = open(sc1.state)
+
+    const m0 = binding({
+        state: sc1_b.state,
+        name: b"ca",
+        type_expr: p.ca_t,
+        value: p.ca_obj,
+        mutable: true
+    })
+
+    const d_m = errdeferExpr({ state: { ...d0, statements: m0 }, value: p.rb_root })
+    const m1 = assignment({ state: d_m.statements, target: p.nr_r, value: p.mat_c })
+    const m2 = assignment({ state: m1, target: p.cnt_r, value: p.ca_bytes })
+    const br1 = branch({ scope: { ...sc1_b, state: m2 }, condition: p.t_at })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({ state: br1, target: p.r_id, value: p.r_next })
+        },
+        columns: d_m.loops,
+        condition: p.r_lt
+    })
+
+    const b3 = assignment({ state: lp1.state, target: p.r_id, value: p.zero })
+    const sc2 = open(b3)
+    const sc2_b = open(sc2.state)
+
+    const br2 = branch({
+        scope: {
+            ...sc2_b,
+            state: evaluate({
+                state: sc2_b.state,
+                value: p.fin_c,
+                discard: false
+            })
+        },
+        condition: p.t_at
+    })
+
+    const lp2 = whileLoop({
+        scope: {
+            ...sc2,
+            state: assignment({ state: br2, target: p.r_id, value: p.r_next })
+        },
+        columns: lp1.columns,
+        condition: p.r_lt
+    })
+
+    return addFunction({
+        state: { ...d_m, loops: lp2.columns, statements: lp2.state },
+        name: b"publishStagedBatch",
+        names: [
+            b"self",
+            b"touched",
+            b"zx_request",
+            b"stage_alloc",
+            b"stage_arena",
+            b"prev_roots",
+            b"staging",
+            b"dirty"
+        ],
+        types: [
+            in.self_type,
+            p.bool_arr_t,
+            p.any_t,
+            p.alloc_t,
+            p.s_arena,
+            p.roots_arr_t,
+            p.s_croot,
+            p.s_dirty
+        ],
+        return_type: p.ret_t,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,204 @@
+import address from "@/ast/context/address"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import emptyObject from "@/ast/context/empty_object"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { deinit_name } from "../regions/const"
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name,
+    seal_published_root_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import deferExpr from "./ast/defer_expr"
+import fallibleType from "./ast/fallible_type"
+import emitSlots from "./multi_commit_materialize_slots"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `materializeRoot` promoting dirty slots of root `r` from `stage_arena` into `dst`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const one = integer({ state: bool_t.state, value: 1 })
+    const count_lit = integer({ state: one.state, value: objects.count })
+    const empty = emptyObject(count_lit.state)
+    const alloc_t = standardField({ state: empty.state, path: ["mem", "Allocator"] })
+
+    const arena_t = standardField(
+        {
+            state: alloc_t.state,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const root_t = identifier(
+        { state: arena_t.state, name: published_root_type_name.bytes }
+    )
+
+    const map_t = identifier({ state: root_t.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+    const root_ptr = pointer({ state: stats_t.state, value: root_t.id })
+
+    const dirty_arr_t = fixedArray(
+        {
+            state: root_ptr.state,
+            length: count_lit.id,
+            element: bool_t.id
+        }
+    )
+
+    const s_arena = constPointer(
+        {
+            state: { ...in, context: dirty_arr_t.state },
+            value: arena_t.id
+        }
+    )
+
+    const s_croot = constPointer({ state: s_arena.state, value: root_t.id })
+    const s_dirty = constPointer({ state: s_croot.state, value: dirty_arr_t.id })
+    const s_ret = fallibleType({ state: s_dirty.state, payload: root_ptr.id })
+
+    const r_id = identifier({ state: s_ret.state.context, name: b"r" })
+    const ma_id = identifier({ state: r_id.state, name: b"map_alloc" })
+    const sa_id = identifier({ state: ma_id.state, name: b"stage_arena" })
+    const dst_id = identifier({ state: sa_id.state, name: b"dst" })
+    const prev_id = identifier({ state: dst_id.state, name: b"prev_root" })
+    const stg_id = identifier({ state: prev_id.state, name: b"staging" })
+    const dirty_id = identifier({ state: stg_id.state, name: b"dirty" })
+    const map_id = identifier({ state: dirty_id.state, name: b"map" })
+    const stats_id = identifier({ state: map_id.state, name: b"stats" })
+    const nr_id = identifier({ state: stats_id.state, name: b"nr" })
+    const map_addr = address({ state: nr_id.state, value: map_id.id })
+    const stats_addr = address({ state: map_addr.state, value: stats_id.id })
+
+    const map_deinit = invoke({
+        state: stats_addr.state,
+        target: map_id.id,
+        path: [deinit_name],
+        arguments: [ma_id.id]
+    })
+
+    const nr_create = checked(invoke({
+        state: map_deinit.state,
+        target: dst_id.id,
+        path: ["create"],
+        arguments: [root_t.id]
+    }))
+
+    const nr_d = dereference({ state: nr_create.state, value: nr_id.id })
+    const pr_d = dereference({ state: nr_d.state, value: prev_id.id })
+
+    const b0 = binding({
+        state: s_ret.state.statements,
+        name: b"map",
+        type_expr: map_t.id,
+        value: empty.id,
+        mutable: true
+    })
+
+    const d0 = deferExpr(
+        {
+            state: { ...s_ret.state, context: pr_d.state, statements: b0 },
+            value: map_deinit.id
+        }
+    )
+
+    const b1 = binding({
+        state: d0.statements,
+        name: b"stats",
+        type_expr: stats_t.id,
+        value: empty.id,
+        mutable: true
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: b"nr",
+        type_expr: null,
+        value: nr_create.id,
+        mutable: false
+    })
+
+    const b3 = assignment({ state: b2, target: nr_d.id, value: pr_d.id })
+
+    const slots_out = emitSlots({
+        objects,
+        ctx: d0.context,
+        stmts: b3,
+        r_id: r_id.id,
+        ma_id: ma_id.id,
+        sa_id: sa_id.id,
+        dst_id: dst_id.id,
+        prev_id: prev_id.id,
+        stg_id: stg_id.id,
+        dirty_id: dirty_id.id,
+        nr_id: nr_id.id,
+        map_addr: map_addr.id,
+        stats_addr: stats_addr.id,
+        one: one.id
+    })
+
+    const seal_fn = identifier(
+        { state: slots_out.ctx, name: seal_published_root_name.bytes }
+    )
+
+    const seal_c = call({
+        state: seal_fn.state,
+        callee: seal_fn.id,
+        arguments: [r_id.id, nr_id.id],
+        fallible: false
+    })
+
+    const fin_s = evaluate(
+        { state: slots_out.stmts, value: seal_c.id, discard: false }
+    )
+
+    return addFunction({
+        state: {
+            ...d0,
+            context: seal_c.state,
+            statements: result({ state: fin_s, value: nr_id.id })
+        },
+        name: b"materializeRoot",
+        names: [
+            b"r",
+            b"map_alloc",
+            b"stage_arena",
+            b"dst",
+            b"prev_root",
+            b"staging",
+            b"dirty"
+        ],
+        types: [
+            usize_t.id,
+            alloc_t.id,
+            s_arena.id,
+            alloc_t.id,
+            s_croot.id,
+            s_croot.id,
+            s_dirty.id
+        ],
+        return_type: s_ret.id,
+        exported: false,
+        root: true
+    })
+}

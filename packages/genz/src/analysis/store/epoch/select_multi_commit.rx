@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Epoch" />
+
+    <Args in={Epoch.State} out={Epoch.State} />
+
+    <If on={$in.source.objects.root_count > 1}>
+        <Call fn="multi_commit_materialize" in={$in} />
+
+        <Call fn="multi_commit_publish" />
+        <Call fn="multi_commit_merge" />
+        <Call fn="multi_commit_publish_batch" />
+        <Call fn="multi_commit_helper" />
+        <Call fn="multi_commit_apply" />
+        <Call fn="multi_commit_tx_touched" />
+        <Call fn="multi_commit_tx" />
+
+        <Return value={$ctx.multi_commit_tx} />
+
+        <Else>
+            <Call fn="commit_publish" in={$in} />
+
+            <Call fn="commit_helper" />
+            <Call fn="commit_apply" />
+
+            <Return value={$ctx.commit_apply} />
+        </Else>
+    </If>
+</Module>

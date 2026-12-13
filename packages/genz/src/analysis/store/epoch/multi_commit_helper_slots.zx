@@ -1,0 +1,158 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
+
+export enum Phase {
+    Collect,
+    Rekey
+}
+
+export type Input = {
+    objects: Objects,
+    phase: Phase,
+    ctx: Context,
+    stmts: Statements,
+    req_id: u32,
+    changes_id: u32,
+    dirty_id: u32,
+    prev_slots_id: u32,
+    claim_id: u32,
+    touched_id: u32,
+    any_id: u32
+}
+
+export type Output = {
+    ctx: Context,
+    stmts: Statements
+}
+
+/// Emits pre-lock `touched` detection and post-publish claim rekeying for `commitRoot`.
+export default function (in: Input): Output {
+    return match (in.phase) {
+        Phase.Collect => emitCollectTouched(in),
+        _ => emitRekeySlots(in)
+    }
+}
+
+function emitCollectTouched(req: Input): Output {
+    const yes = boolean({ state: req.ctx, value: true })
+    const nil = nullValue(yes.state)
+
+    return loop({ ctx: nil.state, stmts: req.stmts, i: 0 }, {
+        while: c => c.i < req.objects.count,
+        next: c => {
+            if (req.objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const rl = integer({ state: c.ctx, value: req.objects.roots[c.i] })
+                const ch = field({ state: rl.state, target: req.changes_id, name: sn })
+                const ne_nil = binary({
+                    state: ch.state,
+                    operator: Op.NotEqual,
+                    left: ch.id,
+                    right: nil.id
+                })
+                const t_at = subscript({
+                    state: ne_nil.state,
+                    target: req.touched_id,
+                    index: rl.id
+                })
+                const sc = open(c.stmts)
+                const b0 = assignment({
+                    state: sc.state,
+                    target: t_at.id,
+                    value: yes.id
+                })
+                const b1 = assignment({ state: b0, target: req.any_id, value: yes.id })
+                c.ctx = t_at.state
+                c.stmts = branch({
+                    scope: { ...sc, state: b1 },
+                    condition: ne_nil.id
+                })
+            }
+            c.i += 1
+        },
+        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+    })
+}
+
+function emitRekeySlots(req: Input): Output {
+    const no = boolean({ state: req.ctx, value: false })
+    const rekey_fn = identifier({ state: no.state, name: b"updateClaimSlot" })
+
+    return loop({ ctx: rekey_fn.state, stmts: req.stmts, i: 0 }, {
+        while: c => c.i < req.objects.count,
+        next: c => {
+            if (req.objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const d_at = subscript({
+                    state: idx_l.state,
+                    target: req.dirty_id,
+                    index: idx_l.id
+                })
+                const ps_at = subscript({
+                    state: d_at.state,
+                    target: req.prev_slots_id,
+                    index: idx_l.id
+                })
+                const req_s = field({
+                    state: ps_at.state,
+                    target: req.req_id,
+                    name: sn
+                })
+                const req_ptr = builtin({
+                    state: req_s.state,
+                    name: Builtin.IntFromPtr,
+                    arguments: [req_s.id]
+                })
+                const rk_c = call({
+                    state: req_ptr.state,
+                    callee: rekey_fn.id,
+                    arguments: [
+                        req.claim_id,
+                        ps_at.id,
+                        req_ptr.id,
+                        no.id
+                    ],
+                    fallible: false
+                })
+                const sc = open(c.stmts)
+                c.ctx = rk_c.state
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: evaluate({
+                            state: sc.state,
+                            value: rk_c.id,
+                            discard: false
+                        })
+                    },
+                    condition: d_at.id
+                })
+            }
+            c.i += 1
+        },
+        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+    })
+}

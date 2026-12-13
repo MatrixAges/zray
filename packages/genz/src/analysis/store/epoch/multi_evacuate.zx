@@ -1,0 +1,145 @@
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import setup from "./multi_evacuate_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `evacuateRoot(self: *Self, r: usize) anyerror!void` on `Self`.
+export default function (in: Input): Output {
+    const p = setup(in)
+    const st = p.state
+
+    const g0 = open(st.statements)
+
+    const b0 = branch(
+        {
+            scope: { ...g0, state: result({ state: g0.state, value: null }) },
+            condition: p.not_init
+        }
+    )
+
+    const s1 = evaluate({ state: b0, value: p.drain_c, discard: false })
+    const g1 = open(s1)
+
+    const b1 = branch(
+        {
+            scope: { ...g1, state: result({ state: g1.state, value: null }) },
+            condition: p.has_pend
+        }
+    )
+
+    const s2 = binding({
+        state: b1,
+        name: b"old_idx",
+        type_expr: p.usize_t,
+        value: p.act_f,
+        mutable: false
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: b"new_idx",
+        type_expr: p.usize_t,
+        value: p.new_expr,
+        mutable: false
+    })
+
+    const s4 = evaluate({ state: s3, value: p.rst_c, discard: false })
+
+    const s5 = binding({
+        state: s4,
+        name: b"backing",
+        type_expr: null,
+        value: p.bak_init,
+        mutable: true
+    })
+
+    const d0 = deferExpr({ state: { ...st, statements: s5 }, value: p.bak_deinit })
+
+    const s6 = binding({
+        state: d0.statements,
+        name: b"map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const d1 = deferExpr({ state: { ...d0, statements: s6 }, value: p.map_deinit })
+
+    const s7 = binding({
+        state: d1.statements,
+        name: b"stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const s8 = binding({
+        state: s7,
+        name: b"dst",
+        type_expr: null,
+        value: p.dst_expr,
+        mutable: false
+    })
+
+    const s9 = binding({
+        state: s8,
+        name: b"src",
+        type_expr: null,
+        value: p.src_expr,
+        mutable: false
+    })
+
+    const s10 = binding({
+        state: s9,
+        name: b"cur_root",
+        type_expr: null,
+        value: p.cur_load,
+        mutable: false
+    })
+
+    const s11 = binding({
+        state: s10,
+        name: b"next_root",
+        type_expr: null,
+        value: p.next_create,
+        mutable: false
+    })
+
+    const s12 = assignment({ state: s11, target: p.nr_d, value: p.cr_d })
+    const s13 = evaluate({ state: s12, value: p.ep_try, discard: false })
+    const s14 = evaluate({ state: s13, value: p.seal_c, discard: false })
+    const s15 = evaluate({ state: s14, value: p.pub_store, discard: false })
+
+    const s16 = binding({
+        state: s15,
+        name: b"prev_ep",
+        type_expr: null,
+        value: p.ep_load,
+        mutable: false
+    })
+
+    const s17 = evaluate({ state: s16, value: p.ep_add, discard: true })
+    const s18 = assignment({ state: s17, target: p.act_f, value: p.new_id })
+    const s19 = assignment({ state: s18, target: p.live_f, value: p.stats_b })
+    const s20 = assignment({ state: s19, target: p.dead_f, value: p.zero })
+    const s21 = assignment({ state: s20, target: p.pend_f, value: p.prev_ep_id })
+    const s22 = evaluate({ state: s21, value: p.drain_c, discard: false })
+
+    return addFunction({
+        state: { ...d1, statements: s22 },
+        name: b"evacuateRoot",
+        names: [b"self", b"r"],
+        types: [in.self_type, p.usize_t],
+        return_type: p.ret_t,
+        exported: false,
+        root: true
+    })
+}

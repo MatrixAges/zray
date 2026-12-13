@@ -17,8 +17,8 @@ import { arena_name, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
 import { child_allocator_name, deinit_name } from "../../regions/const"
-import { abort_tx_name, published_root_field_name } from "../../storage/const"
-import syncSlotAndVersion from "../sync_field"
+import { abort_tx_name } from "../../storage/const"
+import loadAndSyncRoots from "../multi_load_roots"
 
 import type { State as Output } from "../model"
 
@@ -96,51 +96,13 @@ export default function (in: Input): Output {
         name: parent_name.bytes
     })
 
-    const pub_root = field({
-        state: parent.state,
-        target: parent.id,
-        name: published_root_field_name.bytes
-    })
-
-    const loaded_root = invoke({
-        state: pub_root.state,
-        target: pub_root.id,
-        path: ["load"],
-        arguments: [acq.id]
-    })
-
-    const root_id = identifier({
-        state: loaded_root.state,
-        name: b"zx_root"
-    })
-
-    const bound_root = binding({
-        state: scoped,
-        name: b"zx_root",
-        type_expr: null,
-        value: loaded_root.id,
-        mutable: false
-    })
-
-    const refreshed = loop({
-        context: root_id.state,
-        statements: bound_root,
-        index: 0
-    }, {
-        while: cur => cur.index < state.source.objects.count,
-        next: cur => {
-            const synced = syncSlotAndVersion({
-                context: cur.context,
-                statements: cur.statements,
-                root_id: root_id.id,
-                self: state.self,
-                index: cur.index
-            })
-
-            cur.context = synced.context
-            cur.statements = synced.statements
-            cur.index += 1
-        }
+    const refreshed = loadAndSyncRoots({
+        objects: state.source.objects,
+        context: parent.state,
+        statements: scoped,
+        parent: parent.id,
+        self: state.self,
+        acq: acq.id
     })
 
     const answer_name = b"zx_execute_result"

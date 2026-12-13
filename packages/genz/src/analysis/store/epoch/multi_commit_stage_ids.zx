@@ -1,0 +1,224 @@
+import boolean from "@/ast/context/boolean"
+import call from "@/ast/context/call"
+import emptyObject from "@/ast/context/empty_object"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { arena_name } from "../lifecycle/const"
+import { child_allocator_name, deinit_name } from "../regions/const"
+import {
+    arena_allocator_name,
+    heap_name,
+    init_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name,
+    root_count_const_name
+} from "../storage/const"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type StageIds = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    any_t: u32,
+    arena_ptr: u32,
+    bool_arr_t: u32,
+    root_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    zero: u32,
+    one: u32,
+    no: u32,
+    nil: u32,
+    empty: u32,
+    rc_id: u32,
+    scr_id: u32,
+    req_id: u32,
+    t_id: u32,
+    pr_id: u32,
+    pm_id: u32,
+    sa_id: u32,
+    salloc_id: u32,
+    pmap_id: u32,
+    stats_id: u32,
+    stg_id: u32,
+    dirty_id: u32,
+    lock_c: u32,
+    unlk_c: u32,
+    ld_pr: u32,
+    asm_c: u32,
+    sa_init: u32,
+    sa_deinit: u32,
+    sa_alloc: u32
+}
+
+export type Input = {
+    state: State,
+    inferred?: bool
+}
+
+export type Output = StageIds
+
+/// Builds shared lock, load, merge, and staging arena expressions for cross-root commits.
+export default function (in: Input): Output {
+    const st0 = in.state
+    const usize_t = primitive({ state: st0.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const any_t = primitive({ state: bool_t.state, value: P.Anytype })
+    const zero = integer({ state: any_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const nil = nullValue(no.state)
+    const empty = emptyObject(nil.state)
+
+    const arena_t = standardField(
+        { state: empty.state, path: [heap_name, arena_allocator_name] }
+    )
+
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
+
+    const rc_id = identifier(
+        { state: arena_ptr.state, name: root_count_const_name.bytes }
+    )
+
+    const root_t = identifier(
+        { state: rc_id.state, name: published_root_type_name.bytes }
+    )
+
+    const map_t = identifier({ state: root_t.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+
+    const bool_arr_t = fixedArray(
+        { state: stats_t.state, length: rc_id.id, element: bool_t.id }
+    )
+
+    const s_ret = fallibleType({
+        state: { ...st0, context: bool_arr_t.state },
+        payload: st0.unit,
+        inferred: in.inferred.orTrue
+    })
+
+    const scr_id = identifier({ state: s_ret.state.context, name: b"scratch" })
+    const req_id = identifier({ state: scr_id.state, name: b"zx_request" })
+    const t_id = identifier({ state: req_id.state, name: b"touched" })
+    const pr_id = identifier({ state: t_id.state, name: b"prev_roots" })
+    const pm_id = identifier({ state: pr_id.state, name: b"prev_merged" })
+    const sa_id = identifier({ state: pm_id.state, name: b"stage_arena" })
+    const salloc_id = identifier({ state: sa_id.state, name: b"stage_alloc" })
+    const pmap_id = identifier({ state: salloc_id.state, name: b"map" })
+    const stats_id = identifier({ state: pmap_id.state, name: b"stats" })
+    const stg_id = identifier({ state: stats_id.state, name: b"staging" })
+    const dirty_id = identifier({ state: stg_id.state, name: b"dirty" })
+
+    const lock_c = invoke({
+        state: dirty_id.state,
+        target: st0.self,
+        path: ["lockTouched"],
+        arguments: [t_id.id]
+    })
+
+    const unlk_c = invoke({
+        state: lock_c.state,
+        target: st0.self,
+        path: ["unlockTouched"],
+        arguments: [t_id.id]
+    })
+
+    const ld_pr = invoke({
+        state: unlk_c.state,
+        target: st0.self,
+        path: ["loadAndDrainRoots"],
+        arguments: [t_id.id]
+    })
+
+    const asm_fn = identifier({ state: ld_pr.state, name: b"assemblePrevMerged" })
+
+    const asm_c = call({
+        state: asm_fn.state,
+        callee: asm_fn.id,
+        arguments: [pr_id.id],
+        fallible: false
+    })
+
+    const arena_f = field(
+        { state: asm_c.state, target: st0.self, name: arena_name.bytes }
+    )
+
+    const child_a = field(
+        {
+            state: arena_f.state,
+            target: arena_f.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const sa_init = invoke({
+        state: child_a.state,
+        target: arena_t.id,
+        path: [init_name],
+        arguments: [child_a.id]
+    })
+
+    const sa_deinit = invoke({
+        state: sa_init.state,
+        target: sa_id.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const sa_alloc = invoke({
+        state: sa_deinit.state,
+        target: sa_id.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    return {
+        state: { ...s_ret.state, context: sa_alloc.state },
+        ret_t: s_ret.id,
+        usize_t: usize_t.id,
+        bool_t: bool_t.id,
+        any_t: any_t.id,
+        arena_ptr: arena_ptr.id,
+        bool_arr_t: bool_arr_t.id,
+        root_t: root_t.id,
+        map_t: map_t.id,
+        stats_t: stats_t.id,
+        zero: zero.id,
+        one: one.id,
+        no: no.id,
+        nil: nil.id,
+        empty: empty.id,
+        rc_id: rc_id.id,
+        scr_id: scr_id.id,
+        req_id: req_id.id,
+        t_id: t_id.id,
+        pr_id: pr_id.id,
+        pm_id: pm_id.id,
+        sa_id: sa_id.id,
+        salloc_id: salloc_id.id,
+        pmap_id: pmap_id.id,
+        stats_id: stats_id.id,
+        stg_id: stg_id.id,
+        dirty_id: dirty_id.id,
+        lock_c: lock_c.id,
+        unlk_c: unlk_c.id,
+        ld_pr: ld_pr.id,
+        asm_c: asm_c.id,
+        sa_init: sa_init.id,
+        sa_deinit: sa_deinit.id,
+        sa_alloc: sa_alloc.id
+    }
+}

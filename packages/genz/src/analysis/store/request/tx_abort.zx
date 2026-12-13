@@ -20,12 +20,11 @@ import { self_name } from "../lifecycle/const"
 import { Policy } from "../lifecycle/model"
 import {
     abort_tx_name,
-    published_root_field_name,
     tx_depth_field_name,
     tx_log_field_name
 } from "../storage/const"
 import method from "./method"
-import syncSlotAndVersion from "./sync_field"
+import loadAndSyncRoots from "./multi_load_roots"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -83,24 +82,6 @@ export default function (in: Input): Output {
         name: parent_name.bytes
     })
 
-    const pub_root = field({
-        state: parent.state,
-        target: parent.id,
-        name: published_root_field_name.bytes
-    })
-
-    const loaded = invoke({
-        state: pub_root.state,
-        target: pub_root.id,
-        path: ["load"],
-        arguments: [acq.id]
-    })
-
-    const root_id = identifier({
-        state: loaded.state,
-        name: b"zx_root"
-    })
-
     const guarded = guard({
         state: in.statements,
         condition: is_zero.id
@@ -119,38 +100,18 @@ export default function (in: Input): Output {
     })
 
     const cleared = invalidate({
-        context: root_id.state,
+        context: parent.state,
         statements: reset_log,
         claim: claim.id
     })
 
-    const bound_root = binding({
-        state: cleared.statements,
-        name: b"zx_root",
-        type_expr: null,
-        value: loaded.id,
-        mutable: false
-    })
-
-    const restored = loop({
+    const restored = loadAndSyncRoots({
+        objects: in.source.objects,
         context: cleared.context,
-        statements: bound_root,
-        index: 0
-    }, {
-        while: cur => cur.index < in.source.objects.count,
-        next: cur => {
-            const synced = syncSlotAndVersion({
-                context: cur.context,
-                statements: cur.statements,
-                root_id: root_id.id,
-                self: in.self,
-                index: cur.index
-            })
-
-            cur.context = synced.context
-            cur.statements = synced.statements
-            cur.index += 1
-        }
+        statements: cleared.statements,
+        parent: parent.id,
+        self: in.self,
+        acq: acq.id
     })
 
     return method({

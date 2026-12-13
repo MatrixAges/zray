@@ -1,0 +1,226 @@
+import integers from "std:integer"
+
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import optionalUnwrap from "@/ast/context/optional_unwrap"
+import subscript from "@/ast/context/subscript"
+import appendFields from "@/ast/fields/append_values"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import {
+    active_name,
+    counting_alloc_fn_name,
+    finalize_root_name,
+    regions_name,
+    root_cells_field_name
+} from "../storage/const"
+import buildIds from "./multi_commit_publish_batch_ids"
+
+import type { State } from "./model"
+
+export type BatchCtx = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    any_t: u32,
+    bool_arr_t: u32,
+    alloc_t: u32,
+    s_arena: u32,
+    roots_arr_t: u32,
+    s_croot: u32,
+    s_dirty: u32,
+    usize_arr_t: u32,
+    opt_arr_t: u32,
+    ca_t: u32,
+    zero: u32,
+    r_id: u32,
+    cnts_lit: u32,
+    nr_lit: u32,
+    rb_c: u32,
+    t_at: u32,
+    ca_obj: u32,
+    rb_root: u32,
+    nr_r: u32,
+    mat_c: u32,
+    cnt_r: u32,
+    ca_bytes: u32,
+    r_next: u32,
+    r_lt: u32,
+    fin_c: u32
+}
+
+export type Input = State
+
+export type Output = BatchCtx
+
+/// Builds loop and publish call expressions for `publishStagedBatch`.
+export default function (in: Input): Output {
+    const p = buildIds(in)
+    const st = p.state
+
+    const cnts_addr = address({ state: st.context, value: p.cnts_id })
+
+    const rb_c = invoke({
+        state: cnts_addr.state,
+        target: st.self,
+        path: ["rollbackAllCountings"],
+        arguments: [p.t_id, cnts_addr.id]
+    })
+
+    const t_at = subscript({ state: rb_c.state, target: p.t_id, index: p.r_id })
+
+    const cells = field(
+        {
+            state: t_at.state,
+            target: st.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_r = subscript({ state: cells.state, target: cells.id, index: p.r_id })
+
+    const regs = field(
+        { state: cell_r.state, target: cell_r.id, name: regions_name.bytes }
+    )
+
+    const act = field(
+        { state: regs.state, target: cell_r.id, name: active_name.bytes }
+    )
+
+    const reg_at = subscript({ state: act.state, target: regs.id, index: act.id })
+
+    const child_a = invoke({
+        state: reg_at.state,
+        target: reg_at.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const f_start = st.source.bases.field_base + integers.narrow(st.fields.name.length)
+
+    const ca_fields = appendFields(
+        { table: st.fields, names: [b"child"], values: [child_a.id] }
+    )
+
+    const ca_obj = object({
+        state: child_a.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const ca_bytes = field({ state: ca_obj.state, target: p.ca_id, name: b"bytes" })
+
+    const cnt_r = subscript(
+        { state: ca_bytes.state, target: p.cnts_id, index: p.r_id }
+    )
+
+    const ca_addr = address({ state: cnt_r.state, value: p.ca_id })
+
+    const ca_fn = identifier(
+        { state: ca_addr.state, name: counting_alloc_fn_name.bytes }
+    )
+
+    const dst_expr = call({
+        state: ca_fn.state,
+        callee: ca_fn.id,
+        arguments: [ca_addr.id],
+        fallible: false
+    })
+
+    const ca_b_addr = address({ state: dst_expr.state, value: ca_bytes.id })
+
+    const rb_root = invoke({
+        state: ca_b_addr.state,
+        target: st.self,
+        path: ["rollbackCountingsRoot"],
+        arguments: [p.r_id, ca_b_addr.id]
+    })
+
+    const pr_r = subscript({ state: rb_root.state, target: p.pr_id, index: p.r_id })
+    const mat_fn = identifier({ state: pr_r.state, name: b"materializeRoot" })
+
+    const mat_c = checked(call({
+        state: mat_fn.state,
+        callee: mat_fn.id,
+        arguments: [
+            p.r_id,
+            p.ma_id,
+            p.sa_id,
+            dst_expr.id,
+            pr_r.id,
+            p.stg_id,
+            p.dirty_id
+        ],
+        fallible: false
+    }))
+
+    const nr_r = subscript({ state: mat_c.state, target: p.nr_id, index: p.r_id })
+    const nr_unwrap = optionalUnwrap({ state: nr_r.state, value: nr_r.id })
+
+    const fin_c = invoke({
+        state: nr_unwrap.state,
+        target: st.self,
+        path: [finalize_root_name],
+        arguments: [
+            p.r_id,
+            p.req_id,
+            nr_unwrap.id,
+            p.dirty_id,
+            cnt_r.id
+        ]
+    })
+
+    const r_lt = binary({
+        state: fin_c.state,
+        operator: Op.Less,
+        left: p.r_id,
+        right: p.rc_id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: p.r_id,
+        right: p.one
+    })
+
+    return {
+        ...p.pick(
+            "ret_t",
+            "usize_t",
+            "any_t",
+            "bool_arr_t",
+            "alloc_t",
+            "s_arena",
+            "roots_arr_t",
+            "s_croot",
+            "s_dirty",
+            "usize_arr_t",
+            "opt_arr_t",
+            "ca_t",
+            "zero",
+            "r_id",
+            "cnts_lit",
+            "nr_lit"
+        ),
+        state: { ...st, context: r_next.state, fields: ca_fields },
+        rb_c: rb_c.id,
+        t_at: t_at.id,
+        ca_obj: ca_obj.id,
+        rb_root: rb_root.id,
+        nr_r: nr_r.id,
+        mat_c: mat_c.id,
+        cnt_r: cnt_r.id,
+        ca_bytes: ca_bytes.id,
+        r_next: r_next.id,
+        r_lt: r_lt.id,
+        fin_c: fin_c.id
+    }
+}

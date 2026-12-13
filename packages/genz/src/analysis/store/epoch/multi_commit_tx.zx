@@ -1,0 +1,164 @@
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+
+import { self_name } from "../lifecycle/const"
+import { commit_tx_log_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import buildTxVersions from "./commit_tx_versions"
+import setupTx from "./multi_commit_tx_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `commitTxLog` coordinating multi-root locking, staging, and atomic publish.
+export default function (in: Input): Output {
+    const p = setupTx(in)
+    const st = p.state
+
+    const b0 = binding({
+        state: st.statements,
+        name: b"touched",
+        type_expr: p.bool_arr_t,
+        value: p.t_lit,
+        mutable: true
+    })
+
+    const sc0 = open(b0)
+
+    const b1 = branch(
+        {
+            scope: { ...sc0, state: result({ state: sc0.state, value: null }) },
+            condition: p.not_col
+        }
+    )
+
+    const b2 = evaluate({ state: b1, value: p.lock_c, discard: false })
+    const d0 = deferExpr({ state: { ...st, statements: b2 }, value: p.unlk_c })
+
+    const b3 = binding({
+        state: d0.statements,
+        name: b"prev_roots",
+        type_expr: null,
+        value: p.ld_pr,
+        mutable: false
+    })
+
+    const b4 = binding({
+        state: b3,
+        name: b"prev_merged",
+        type_expr: null,
+        value: p.asm_c,
+        mutable: false
+    })
+
+    const b_rv = buildTxVersions(
+        {
+            state: { ...d0, statements: b4 },
+            req_id: p.req_id,
+            vs_t: p.vs_t
+        }
+    )
+
+    const b5 = binding({
+        state: b_rv.statements,
+        name: b"stage_arena",
+        type_expr: null,
+        value: p.sa_init,
+        mutable: true
+    })
+
+    const d1 = deferExpr({ state: { ...b_rv, statements: b5 }, value: p.sa_deinit })
+
+    const b6 = binding({
+        state: d1.statements,
+        name: b"stage_alloc",
+        type_expr: null,
+        value: p.sa_alloc,
+        mutable: false
+    })
+
+    const b7 = binding({
+        state: b6,
+        name: b"map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const d2 = deferExpr({ state: { ...d1, statements: b7 }, value: p.map_deinit })
+
+    const b8 = binding({
+        state: d2.statements,
+        name: b"stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const b9 = binding({
+        state: b8,
+        name: b"staging",
+        type_expr: p.root_t,
+        value: p.pm_id,
+        mutable: true
+    })
+
+    const b10 = binding({
+        state: b9,
+        name: b"dirty",
+        type_expr: null,
+        value: p.dirty_lit,
+        mutable: true
+    })
+
+    const b11 = binding({
+        state: b10,
+        name: b"i",
+        type_expr: p.usize_t,
+        value: p.zero,
+        mutable: true
+    })
+
+    const sc_w = open(b11)
+    const w0 = evaluate({ state: sc_w.state, value: p.rep_c, discard: false })
+
+    const lp = whileLoop({
+        scope: {
+            ...sc_w,
+            state: assignment({ state: w0, target: p.i_id, value: p.i_next })
+        },
+        columns: d2.loops,
+        condition: p.i_lt
+    })
+
+    return addFunction({
+        state: {
+            ...d2,
+            loops: lp.columns,
+            statements: evaluate(
+                { state: lp.state, value: p.pub_c, discard: false }
+            )
+        },
+        name: commit_tx_log_name.bytes,
+        names: [
+            self_name.bytes,
+            b"scratch",
+            b"zx_request",
+            b"ops"
+        ],
+        types: [
+            in.self_type,
+            p.arena_ptr,
+            p.any_t,
+            p.ops_slice
+        ],
+        return_type: p.ret_t,
+        exported: true,
+        root: true
+    })
+}

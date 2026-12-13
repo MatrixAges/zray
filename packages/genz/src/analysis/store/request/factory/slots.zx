@@ -41,6 +41,27 @@ function bindRootSnapshot(input: Input): Output {
         value: b"acquire"
     })
 
+    if (input.source.objects.root_count > 1) {
+        const snap = invoke({
+            state: acq.state,
+            target: input.self,
+            path: ["snapshotRoots"],
+            arguments: []
+        })
+
+        return {
+            ...input,
+            context: snap.state,
+            statements: binding({
+                state: input.statements,
+                name: b"zx_roots",
+                type_expr: null,
+                value: snap.id,
+                mutable: false
+            })
+        }
+    }
+
     const pub_root = field({
         state: acq.state,
         target: input.self,

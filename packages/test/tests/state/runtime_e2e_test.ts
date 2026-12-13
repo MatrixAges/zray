@@ -2578,3 +2578,342 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2-multi-root-b1 runtime E2E: generated RootCells structural checks and atomic cross-root Transaction commit & rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zx-s2-multiroot-b1-'))
+
+    try {
+        const multi_project = join(directory, 'multi')
+        const single_project = join(directory, 'single')
+        const multi_addon = join(directory, 'multi.node')
+        const single_addon = join(directory, 'single.node')
+
+        writeProjectFiles(multi_project, {
+            'counter.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { count: 10 },
+    reducers: {}
+})
+`,
+            'telemetry.state.zx': `import { createState } from "std:state"
+
+export type Telemetry = {
+    hits: u64
+}
+
+export default createState<Telemetry>({
+    name: "telemetry",
+    initialState: { hits: 100 },
+    reducers: {}
+})
+`,
+            'legacy.state.zx': `import { createState } from "std:state"
+
+export type Legacy = {
+    ticks: u64
+}
+
+export default createState<Legacy>({
+    name: "legacy",
+    initialState: { ticks: 5 },
+    reducers: {}
+})
+`,
+            'roots.state.zx': `import { configureState } from "std:state"
+
+import { counter } from "./counter.state"
+import telemetry from "./telemetry.state"
+
+export const root_a = configureState({ slices: [counter] })
+export const root_b = configureState({ slices: [counter] })
+export const metrics_root = configureState({ slices: [telemetry] })
+`,
+            'inc_counter.zx': `import { useState } from "std:state"
+
+import { counter } from "./counter.state"
+
+export type Input = {
+    delta: u64,
+    abort: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_counter] = useState(counter)
+
+    set_counter(draft => {
+        draft.count += in.delta
+    })
+
+    const guard_items: u64[] = [snap.count]
+
+    if (in.abort) {
+        return guard_items[1]
+    }
+
+    return snap.count + in.delta
+}
+`,
+            'bump_metrics.zx': `import { useState } from "std:state"
+
+import telemetry from "./telemetry.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_telemetry] = useState(telemetry)
+
+    set_telemetry(draft => {
+        draft.hits += in
+    })
+
+    return snap.hits + in
+}
+`,
+            'bump_legacy.zx': `import { useState } from "std:state"
+
+import legacy from "./legacy.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_legacy] = useState(legacy)
+
+    set_legacy(draft => {
+        draft.ticks += in
+    })
+
+    return snap.ticks + in
+}
+`,
+            'run_a.rx': `<Module>
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_a} />
+    <Call fn="inc_counter" in={{ delta: $in, abort: false }} />
+    <Return value={$ctx.inc_counter} />
+</Module>
+`,
+            'run_b_maybe.rx': `<Module>
+    <Args
+        in={{
+            delta: u64,
+            abort: bool
+        }}
+        out={u64}
+    />
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_b} />
+    <Call fn="inc_counter" in={{ delta: $in.delta, abort: $in.abort }} />
+    <Return value={$ctx.inc_counter} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            delta_a: u64,
+            delta_b: u64,
+            abort_in_b: bool,
+            abort_after_b: bool,
+            bump_metrics_delta: u64,
+            bump_legacy_delta: u64
+        }}
+        out={{
+            a_after: u64,
+            b_after: u64,
+            metrics_val: u64,
+            legacy_val: u64
+        }}
+    />
+    <State from="counter" as="counter" />
+    <State from="telemetry" as="telemetry" />
+    <State from="legacy" as="legacy" />
+    <State from="roots" as="roots" />
+    <Transaction>
+        <Call module="run_a.rx" in={$in.delta_a} />
+        <Call module="run_b_maybe.rx" in={{ delta: $in.delta_b, abort: $in.abort_in_b }} />
+        <Provider state={roots.root_a} />
+        <Call fn="inc_counter" in={{ delta: 0, abort: $in.abort_after_b }} />
+    </Transaction>
+    <Call fn="bump_metrics" in={$in.bump_metrics_delta} />
+    <Call fn="bump_legacy" in={$in.bump_legacy_delta} />
+    <Return value={{
+        a_after: $ctx.inc_counter,
+        b_after: $ctx.run_b_maybe,
+        metrics_val: $ctx.bump_metrics,
+        legacy_val: $ctx.bump_legacy
+    }} />
+</Module>
+`
+        })
+
+        writeProjectFiles(single_project, {
+            'counter.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export default createState<Counter>({
+    name: "counter",
+    initialState: { count: 1 },
+    reducers: {}
+})
+`,
+            'inc.zx': `import { useState } from "std:state"
+
+import counter from "./counter.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_counter] = useState(counter)
+
+    set_counter(draft => {
+        draft.count += in
+    })
+
+    return snap.count + in
+}
+`,
+            'main.rx': `<Module>
+    <State from="counter" as="counter" />
+    <Call fn="inc" in={$in} />
+    <Return value={$ctx.inc} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', multi_addon], multi_project)
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', single_addon], single_project)
+
+        const multi_state_dir = join(multi_project, '.zxc', 'build', 'modules', 'zxc_state')
+        const multi_state_files = readdirSync(multi_state_dir).filter(name => name.endsWith('.zig'))
+        assert.ok(multi_state_files.length >= 1, 'expected generated multi-root state zig file')
+        const multi_state_src = readFileSync(join(multi_state_dir, multi_state_files[0]), 'utf8')
+
+        assert.ok(multi_state_src.includes('ROOT_COUNT'), 'expected ROOT_COUNT in multi-root state.zig')
+        assert.ok(multi_state_src.includes('SLOT_ROOTS'), 'expected SLOT_ROOTS in multi-root state.zig')
+        assert.ok(multi_state_src.includes('RootCell = struct'), 'expected RootCell struct in multi-root state.zig')
+        assert.ok(
+            multi_state_src.includes('root_cells: [ROOT_COUNT]RootCell'),
+            'expected root_cells array in multi-root state.zig'
+        )
+        assert.ok(multi_state_src.includes('fn lockTouched('), 'expected lockTouched in multi-root state.zig')
+        assert.ok(multi_state_src.includes('fn unlockTouched('), 'expected unlockTouched in multi-root state.zig')
+        assert.ok(
+            multi_state_src.includes('fn sealPublishedRoot('),
+            'expected sealPublishedRoot in multi-root state.zig'
+        )
+        assert.equal(
+            /^commit_lock:\s*CommitLock/m.test(multi_state_src),
+            false,
+            'multi-root state.zig must not emit top-level commit_lock'
+        )
+        assert.equal(
+            /^published_root:\s*std\.atomic\.Value/m.test(multi_state_src),
+            false,
+            'multi-root state.zig must not emit top-level published_root'
+        )
+
+        const single_state_dir = join(single_project, '.zxc', 'build', 'modules', 'zxc_state')
+        const single_state_files = readdirSync(single_state_dir).filter(name => name.endsWith('.zig'))
+        assert.ok(single_state_files.length >= 1, 'expected generated single-root state zig file')
+        const single_state_src = readFileSync(join(single_state_dir, single_state_files[0]), 'utf8')
+
+        assert.equal(single_state_src.includes('RootCell'), false, 'single-root state.zig must not emit RootCell')
+        assert.equal(single_state_src.includes('root_cells'), false, 'single-root state.zig must not emit root_cells')
+
+        const loaded = require(multi_addon) as {
+            execute: (input: {
+                delta_a: bigint
+                delta_b: bigint
+                abort_in_b: boolean
+                abort_after_b: boolean
+                bump_metrics_delta: bigint
+                bump_legacy_delta: bigint
+            }) => {
+                a_after: bigint
+                b_after: bigint
+                metrics_val: bigint
+                legacy_val: bigint
+            }
+        }
+
+        // Atomic cross-root <Transaction> commit across root_a and root_b; metrics_root and legacy untouched.
+        assert.deepEqual(
+            loaded.execute({
+                delta_a: 7n,
+                delta_b: 3n,
+                abort_in_b: false,
+                abort_after_b: false,
+                bump_metrics_delta: 0n,
+                bump_legacy_delta: 0n
+            }),
+            {
+                a_after: 17n,
+                b_after: 13n,
+                metrics_val: 100n,
+                legacy_val: 5n
+            }
+        )
+
+        // Abort in root_b after root_a already wrote inside the same <Transaction>: both roll back.
+        assert.throws(() =>
+            loaded.execute({
+                delta_a: 100n,
+                delta_b: 200n,
+                abort_in_b: true,
+                abort_after_b: false,
+                bump_metrics_delta: 9n,
+                bump_legacy_delta: 4n
+            })
+        )
+
+        // Abort back in root_a after both root_a and root_b wrote inside the same <Transaction>: both roll back.
+        assert.throws(() =>
+            loaded.execute({
+                delta_a: 50n,
+                delta_b: 60n,
+                abort_in_b: false,
+                abort_after_b: true,
+                bump_metrics_delta: 9n,
+                bump_legacy_delta: 4n
+            })
+        )
+
+        // Subsequent commit sees prior committed state from call 1 only, proving full cross-root rollback.
+        assert.deepEqual(
+            loaded.execute({
+                delta_a: 1n,
+                delta_b: 2n,
+                abort_in_b: false,
+                abort_after_b: false,
+                bump_metrics_delta: 9n,
+                bump_legacy_delta: 4n
+            }),
+            {
+                a_after: 18n,
+                b_after: 15n,
+                metrics_val: 109n,
+                legacy_val: 9n
+            }
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

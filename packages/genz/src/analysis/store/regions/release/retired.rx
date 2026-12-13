@@ -19,6 +19,20 @@
         <Return value={$ctx.method} />
     </If>
 
+    <If on={$in.source.objects.root_count > 1}>
+        <Call fn="multi_reclaim" in={$in} />
+
+        <Call
+            fn="../method"
+            in={{
+                state: $ctx.multi_reclaim,
+                method: Methods.Method.ReleaseRetired
+            }}
+        />
+
+        <Return value={$ctx.method} />
+    </If>
+
     <Call fn="reclaim" in={$in} />
 
     <Call

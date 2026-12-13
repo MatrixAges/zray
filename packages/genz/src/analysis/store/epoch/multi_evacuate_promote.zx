@@ -1,0 +1,183 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { initial_prefix, store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    arena_allocator_name,
+    heap_name,
+    output_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `evacuatePromoteSlots` promoting only slots owned by root `r`.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const alloc_t = standardField({ state: usize_t.state, path: ["mem", "Allocator"] })
+
+    const arena_t = standardField(
+        {
+            state: alloc_t.state,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const map_t = identifier({ state: arena_t.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+
+    const root_t = identifier(
+        { state: stats_t.state, name: published_root_type_name.bytes }
+    )
+
+    const map_ptr = pointer({ state: root_t.state, value: map_t.id })
+    const stats_ptr = pointer({ state: map_ptr.state, value: stats_t.id })
+    const root_ptr = pointer({ state: stats_ptr.state, value: root_t.id })
+
+    const s_src = constPointer(
+        { state: { ...in, context: root_ptr.state }, value: arena_t.id }
+    )
+
+    const s_croot = constPointer({ state: s_src.state, value: root_t.id })
+    const s_ret = fallibleType({ state: s_croot.state, payload: in.unit })
+
+    const ctx0 = s_ret.state.context
+    const r_id = identifier({ state: ctx0, name: b"r" })
+    const dst_id = identifier({ state: r_id.state, name: b"dst" })
+    const src_id = identifier({ state: dst_id.state, name: b"src" })
+    const map_id = identifier({ state: src_id.state, name: b"map" })
+    const bak_id = identifier({ state: map_id.state, name: b"backing" })
+    const stats_id = identifier({ state: bak_id.state, name: b"stats" })
+    const next_id = identifier({ state: stats_id.state, name: b"next_root" })
+    const cur_id = identifier({ state: next_id.state, name: b"cur_root" })
+    const prom_fn = identifier({ state: cur_id.state, name: b"promote" })
+    const nil = nullValue(prom_fn.state)
+
+    const work = loop({ ctx: nil.state, stmts: s_ret.state.statements, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            const root_lit = integer({ state: c.ctx, value: objects.roots[c.i] })
+            const is_r = binary({
+                state: root_lit.state,
+                operator: Op.Equal,
+                left: r_id.id,
+                right: root_lit.id
+            })
+            const sn = name({ prefix: store_prefix.bytes, index: c.i })
+            const init_m = identifier(
+                {
+                    state: is_r.state,
+                    name: name({ prefix: initial_prefix.bytes, index: c.i })
+                }
+            )
+            const out_t = field(
+                {
+                    state: init_m.state,
+                    target: init_m.id,
+                    name: output_name.bytes
+                }
+            )
+            const cur_p = field({ state: out_t.state, target: cur_id.id, name: sn })
+            const cur_v = dereference({ state: cur_p.state, value: cur_p.id })
+            const prom_c = checked(call({
+                state: cur_v.state,
+                callee: prom_fn.id,
+                arguments: [
+                    out_t.id,
+                    dst_id.id,
+                    src_id.id,
+                    map_id.id,
+                    bak_id.id,
+                    cur_v.id,
+                    stats_id.id,
+                    nil.id
+                ],
+                fallible: false
+            }))
+            const box_c = checked(invoke({
+                state: prom_c.state,
+                target: dst_id.id,
+                path: ["create"],
+                arguments: [out_t.id]
+            }))
+            const prom_id = identifier({ state: box_c.state, name: b"promoted" })
+            const box_id = identifier({ state: prom_id.state, name: b"created" })
+            const box_d = dereference({ state: box_id.state, value: box_id.id })
+            const nr_f = field({ state: box_d.state, target: next_id.id, name: sn })
+
+            const sc = open(c.stmts)
+            const s1 = binding({
+                state: sc.state,
+                name: b"promoted",
+                type_expr: null,
+                value: prom_c.id,
+                mutable: false
+            })
+            const s2 = binding({
+                state: s1,
+                name: b"created",
+                type_expr: null,
+                value: box_c.id,
+                mutable: false
+            })
+            const s3 = assignment({ state: s2, target: box_d.id, value: prom_id.id })
+            const s4 = assignment({ state: s3, target: nr_f.id, value: box_id.id })
+            c.ctx = nr_f.state
+            c.stmts = branch({ scope: { ...sc, state: s4 }, condition: is_r.id })
+            c.i += 1
+        }
+    })
+
+    return addFunction({
+        state: { ...s_ret.state, context: work.ctx, statements: work.stmts },
+        name: b"evacuatePromoteSlots",
+        names: [
+            b"r",
+            b"dst",
+            b"src",
+            b"map",
+            b"backing",
+            b"stats",
+            b"next_root",
+            b"cur_root"
+        ],
+        types: [
+            usize_t.id,
+            alloc_t.id,
+            s_src.id,
+            map_ptr.id,
+            alloc_t.id,
+            stats_ptr.id,
+            root_ptr.id,
+            s_croot.id
+        ],
+        return_type: s_ret.id,
+        exported: false,
+        root: true
+    })
+}

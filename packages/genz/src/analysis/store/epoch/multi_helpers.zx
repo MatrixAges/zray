@@ -1,0 +1,202 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    commit_lock_field_name,
+    root_cells_field_name,
+    root_count_const_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `lockTouched` and `unlockTouched` on `Self` in canonical ascending / reverse order.
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
+
+    const bool_arr_t = fixedArray({
+        state: rc_id.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
+
+    const t_id = identifier({ state: bool_arr_t.state, name: b"touched" })
+    const r_id = identifier({ state: t_id.state, name: b"r" })
+    const rem_id = identifier({ state: r_id.state, name: b"rem" })
+
+    const cells = field({
+        state: rem_id.state,
+        target: in.self,
+        name: root_cells_field_name.bytes
+    })
+
+    const t_at_r = subscript({ state: cells.state, target: t_id.id, index: r_id.id })
+    const cell_r = subscript({ state: t_at_r.state, target: cells.id, index: r_id.id })
+
+    const lock_r = invoke({
+        state: cell_r.state,
+        target: cell_r.id,
+        path: [commit_lock_field_name, "lock"],
+        arguments: []
+    })
+
+    const r_lt = binary({
+        state: lock_r.state,
+        operator: Op.Less,
+        left: r_id.id,
+        right: rc_id.id
+    })
+
+    const r_next = binary({
+        state: r_lt.state,
+        operator: Op.Add,
+        left: r_id.id,
+        right: one.id
+    })
+
+    const l0 = binding({
+        state: in.statements,
+        name: b"r",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc1 = open(l0)
+    const sc1_b = open(sc1.state)
+
+    const br1 = branch({
+        scope: {
+            ...sc1_b,
+            state: evaluate(
+                {
+                    state: sc1_b.state,
+                    value: lock_r.id,
+                    discard: false
+                }
+            )
+        },
+        condition: t_at_r.id
+    })
+
+    const lp1 = whileLoop({
+        scope: {
+            ...sc1,
+            state: assignment({ state: br1, target: r_id.id, value: r_next.id })
+        },
+        columns: in.loops,
+        condition: r_lt.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...in,
+            context: r_next.state,
+            loops: lp1.columns,
+            statements: lp1.state
+        },
+        name: b"lockTouched",
+        names: [b"self", b"touched"],
+        types: [in.self_type, bool_arr_t.id],
+        return_type: in.unit,
+        exported: true,
+        root: true
+    })
+
+    const rem_gt = binary({
+        state: st1.context,
+        operator: Op.Greater,
+        left: rem_id.id,
+        right: zero.id
+    })
+
+    const rem_dec = binary({
+        state: rem_gt.state,
+        operator: Op.Subtract,
+        left: rem_id.id,
+        right: one.id
+    })
+
+    const t_at_rem = subscript(
+        { state: rem_dec.state, target: t_id.id, index: rem_id.id }
+    )
+
+    const cell_rem = subscript(
+        { state: t_at_rem.state, target: cells.id, index: rem_id.id }
+    )
+
+    const unlk_rem = invoke({
+        state: cell_rem.state,
+        target: cell_rem.id,
+        path: [commit_lock_field_name, "unlock"],
+        arguments: []
+    })
+
+    const u0 = binding({
+        state: st1.statements,
+        name: b"rem",
+        type_expr: usize_t.id,
+        value: rc_id.id,
+        mutable: true
+    })
+
+    const sc2 = open(u0)
+    const u1 = assignment({ state: sc2.state, target: rem_id.id, value: rem_dec.id })
+    const sc2_b = open(u1)
+
+    const lp2 = whileLoop({
+        scope: {
+            ...sc2,
+            state: branch({
+                scope: {
+                    ...sc2_b,
+                    state: evaluate(
+                        {
+                            state: sc2_b.state,
+                            value: unlk_rem.id,
+                            discard: false
+                        }
+                    )
+                },
+                condition: t_at_rem.id
+            })
+        },
+        columns: st1.loops,
+        condition: rem_gt.id
+    })
+
+    return addFunction({
+        state: {
+            ...st1,
+            context: unlk_rem.state,
+            loops: lp2.columns,
+            statements: lp2.state
+        },
+        name: b"unlockTouched",
+        names: [b"self", b"touched"],
+        types: [in.self_type, bool_arr_t.id],
+        return_type: st1.unit,
+        exported: true,
+        root: true
+    })
+}

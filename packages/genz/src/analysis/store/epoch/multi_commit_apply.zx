@@ -1,0 +1,154 @@
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import {
+    arena_allocator_name,
+    commit_apply_mapped_name,
+    heap_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+import emitMulti from "./multi_commit_apply_multi"
+import emitSingle from "./multi_commit_apply_single"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits exported `commitApplyMapped` dispatching comptime single-root vs multi-root staging.
+export default function (in: Input): Output {
+    const s0 = emitMulti(emitSingle(in))
+    const any_t = primitive({ state: s0.context, value: P.Anytype })
+
+    const arena_t = standardField(
+        { state: any_t.state, path: [heap_name, arena_allocator_name] }
+    )
+
+    const arena_ptr = pointer({ state: arena_t.state, value: arena_t.id })
+
+    const s_ret = fallibleType(
+        { state: { ...s0, context: arena_ptr.state }, payload: s0.unit }
+    )
+
+    const scr_id = identifier({ state: s_ret.state.context, name: b"scratch" })
+    const req_id = identifier({ state: scr_id.state, name: b"zx_request" })
+    const la_id = identifier({ state: req_id.state, name: b"local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: b"mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: b"txn" })
+    const conf_id = identifier({ state: txn_id.state, name: b"local_conflicts" })
+    const t_id = identifier({ state: conf_id.state, name: b"touched" })
+    const r_id = identifier({ state: t_id.state, name: b"r" })
+    const tr_fn = identifier({ state: r_id.state, name: b"touchedRoots" })
+
+    const tr_c = call({
+        state: tr_fn.state,
+        callee: tr_fn.id,
+        arguments: [map_arg.id],
+        fallible: false
+    })
+
+    const ct_tr = comptime({ state: tr_c.state, value: tr_c.id })
+    const sr_fn = identifier({ state: ct_tr.state, name: b"singleTouchedRoot" })
+
+    const sr_c = call({
+        state: sr_fn.state,
+        callee: sr_fn.id,
+        arguments: [t_id.id],
+        fallible: false
+    })
+
+    const ct_sr = comptime({ state: sr_c.state, value: sr_c.id })
+
+    const call_single = checked(invoke({
+        state: ct_sr.state,
+        target: s0.self,
+        path: ["commitApplySingleRoot"],
+        arguments: [
+            r_id.id,
+            scr_id.id,
+            req_id.id,
+            la_id.id,
+            map_arg.id,
+            txn_id.id,
+            conf_id.id
+        ]
+    }))
+
+    const call_multi = checked(invoke({
+        state: call_single.state,
+        target: s0.self,
+        path: ["commitApplyMultiRoot"],
+        arguments: [
+            t_id.id,
+            scr_id.id,
+            req_id.id,
+            la_id.id,
+            map_arg.id,
+            txn_id.id,
+            conf_id.id
+        ]
+    }))
+
+    const b0 = binding({
+        state: s_ret.state.statements,
+        name: b"touched",
+        type_expr: null,
+        value: ct_tr.id,
+        mutable: false
+    })
+
+    const sc = open(b0)
+
+    const br = branch({
+        scope: { ...sc, state: result({ state: sc.state, value: call_single.id }) },
+        condition: ct_sr.id,
+        capture: b"r"
+    })
+
+    const st_out = result({ state: br, value: call_multi.id })
+
+    return addFunction({
+        state: { ...s_ret.state, context: call_multi.state, statements: st_out },
+        name: commit_apply_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            b"scratch",
+            b"zx_request",
+            b"local_apply",
+            b"mapping",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            s0.self_type,
+            arena_ptr.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: s_ret.id,
+        exported: true,
+        root: true
+    })
+}

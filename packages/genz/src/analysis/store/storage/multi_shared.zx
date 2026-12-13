@@ -1,0 +1,218 @@
+import array from "@/ast/context/array"
+import boolean from "@/ast/context/boolean"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import constant from "@/ast/declarations/builder/constant"
+import field from "@/ast/declarations/builder/field"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
+
+import { arena_name, release_disabled_name } from "../lifecycle/const"
+import {
+    arena_allocator_name,
+    heap_name,
+    max_int_name,
+    max_reader_slots_name,
+    max_reader_slots_value,
+    math_name,
+    reclaimable_name,
+    root_cell_type_name,
+    root_cells_field_name,
+    root_count_const_name,
+    slot_roots_const_name,
+    unpinned_name
+} from "./const"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits multi-root `ROOT_COUNT`, `SLOT_ROOTS`, and `root_cells: [ROOT_COUNT]RootCell` storage fields.
+export default function (in: Input): Output {
+    const objects = in.source.objects
+
+    const yes = boolean({
+        state: in.context,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const usize_t = primitive({
+        state: no.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const max_slots_lit = integer({
+        state: usize_t.state,
+        value: max_reader_slots_value
+    })
+
+    const unpinned_val = standard({
+        state: max_slots_lit.state,
+        path: [
+            math_name,
+            max_int_name
+        ],
+        arguments: [usize_t.id],
+        fallible: false
+    })
+
+    const arena_type = standardField({
+        state: unpinned_val.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const arena_ptr = pointer({
+        state: arena_type.state,
+        value: arena_type.id
+    })
+
+    const root_count_lit = integer({
+        state: arena_ptr.state,
+        value: objects.root_count
+    })
+
+    const root_cell_ref = identifier({
+        state: root_count_lit.state,
+        name: root_cell_type_name.bytes
+    })
+
+    const root_count_ref = identifier({
+        state: root_cell_ref.state,
+        name: root_count_const_name.bytes
+    })
+
+    const root_cells_t = fixedArray({
+        state: root_count_ref.state,
+        length: root_count_ref.id,
+        element: root_cell_ref.id
+    })
+
+    const undef = undefinedValue(root_cells_t.state)
+
+    const empty_ids: u32[] = []
+
+    const packed_roots = loop({
+        pos: 0,
+        st: undef.state,
+        ids: empty_ids
+    }, {
+        while: c => c.pos < objects.roots.length,
+        next: c => {
+            const lit = integer({
+                state: c.st,
+                value: objects.roots[c.pos]
+            })
+
+            c.st = lit.state
+            c.ids = c.ids.push(lit.id).value
+            c.pos += 1
+        },
+        return: c => ({
+            state: c.st,
+            ids: c.ids
+        })
+    })
+
+    const slot_roots_arr = array({
+        state: packed_roots.state,
+        element: usize_t.id,
+        values: packed_roots.ids
+    })
+
+    const slots_len_lit = integer({
+        state: slot_roots_arr.state,
+        value: objects.roots.length
+    })
+
+    const slot_roots_t = fixedArray({
+        state: slots_len_lit.state,
+        length: slots_len_lit.id,
+        element: usize_t.id
+    })
+
+    const d0 = constant({
+        state: in.declarations,
+        name: reclaimable_name.bytes,
+        value: yes.id,
+        type_expr: null,
+        exported: true
+    })
+
+    const d1 = constant({
+        state: d0,
+        name: max_reader_slots_name.bytes,
+        value: max_slots_lit.id,
+        type_expr: usize_t.id,
+        exported: true
+    })
+
+    const d2 = constant({
+        state: d1,
+        name: unpinned_name.bytes,
+        value: unpinned_val.id,
+        type_expr: usize_t.id,
+        exported: true
+    })
+
+    const d3 = constant({
+        state: d2,
+        name: root_count_const_name.bytes,
+        value: root_count_lit.id,
+        type_expr: usize_t.id,
+        exported: true
+    })
+
+    const d4 = constant({
+        state: d3,
+        name: slot_roots_const_name.bytes,
+        value: slot_roots_arr.id,
+        type_expr: slot_roots_t.id,
+        exported: true
+    })
+
+    const bool_t = primitive({
+        state: slot_roots_t.state,
+        value: ExpressionsPrimitive.Bool
+    })
+
+    const d5 = field({
+        state: d4,
+        name: release_disabled_name.bytes,
+        value: bool_t.id,
+        default_value: no.id,
+        comptime_parameter: false
+    })
+
+    const d6 = field({
+        state: d5,
+        name: arena_name.bytes,
+        value: arena_ptr.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const d7 = field({
+        state: d6,
+        name: root_cells_field_name.bytes,
+        value: root_cells_t.id,
+        default_value: undef.id,
+        comptime_parameter: false
+    })
+
+    return {
+        ...in,
+        context: bool_t.state,
+        declarations: d7
+    }
+}

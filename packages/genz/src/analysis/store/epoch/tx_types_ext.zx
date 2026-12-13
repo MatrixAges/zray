@@ -1,0 +1,117 @@
+import integers from "std:integer"
+
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendField from "@/ast/fields/append"
+import { ExpressionsKind as K } from "@/printer/model/expressions"
+
+import { root_count_const_name, tx_op_name } from "../storage/const"
+
+import type { Columns as Fields } from "@/ast/fields/model"
+import type { State, State as Output } from "./model"
+
+export type Input = {
+    state: State,
+    fields: Fields,
+    bool_t: u32,
+    tx_start: u32
+}
+
+/// Emits `TxOp` struct with optional `touched: [ROOT_COUNT]bool` for multi-root apps.
+export default function (in: Input): Output {
+    if (in.state.source.objects.root_count > 1) {
+        const rc_id = identifier({
+            state: in.state.context,
+            name: root_count_const_name.bytes
+        })
+
+        const touched_t = fixedArray({
+            state: rc_id.state,
+            length: rc_id.id,
+            element: in.bool_t
+        })
+
+        const f_tx = appendField({
+            table: in.fields,
+            name: b"touched",
+            value: touched_t.id,
+            default_value: null,
+            comptime_parameter: false
+        })
+
+        const tx_hdr = header({
+            ...touched_t.state.expressions.pick("tags", "offsets"),
+            base: in.state.source.bases.expression_base,
+            kind: K.StructType,
+            offset: in.state.extra.struct_type_start.length
+        })
+
+        const tx_decl_id =
+            in.state.source.declaration_base +
+            integers.narrow(in.state.declarations.tags.length)
+
+        const tx_decl = constant({
+            state: in.state.declarations,
+            value: {
+                name: tx_op_name.bytes,
+                value: tx_hdr.id,
+                type_expr: null,
+                exported: false
+            }
+        })
+
+        return {
+            ...in.state,
+            context: {
+                ...touched_t.state,
+                expressions.tags: tx_hdr.tags,
+                expressions.offsets: tx_hdr.offsets,
+                valid: touched_t.state.valid && tx_hdr.valid
+            },
+            fields: f_tx,
+            declarations: tx_decl.state,
+            roots: in.state.roots.push(tx_decl_id).value,
+            extra.struct_type_start:
+                in.state.extra.struct_type_start.push(in.tx_start).value,
+            extra.struct_type_len: in.state.extra.struct_type_len.push(3).value,
+            valid: in.state.valid && tx_decl.valid
+        }
+    }
+
+    const tx_hdr = header({
+        ...in.state.context.expressions.pick("tags", "offsets"),
+        base: in.state.source.bases.expression_base,
+        kind: K.StructType,
+        offset: in.state.extra.struct_type_start.length
+    })
+
+    const tx_decl_id =
+        in.state.source.declaration_base +
+        integers.narrow(in.state.declarations.tags.length)
+
+    const tx_decl = constant({
+        state: in.state.declarations,
+        value: {
+            name: tx_op_name.bytes,
+            value: tx_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...in.state,
+        context.expressions.tags: tx_hdr.tags,
+        context.expressions.offsets: tx_hdr.offsets,
+        context.valid: in.state.context.valid && tx_hdr.valid,
+        fields: in.fields,
+        declarations: tx_decl.state,
+        roots: in.state.roots.push(tx_decl_id).value,
+        extra.struct_type_start:
+            in.state.extra.struct_type_start.push(in.tx_start).value,
+        extra.struct_type_len: in.state.extra.struct_type_len.push(2).value,
+        valid: in.state.valid && tx_decl.valid
+    }
+}
