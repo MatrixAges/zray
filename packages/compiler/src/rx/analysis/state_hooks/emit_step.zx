@@ -2,8 +2,7 @@ import encoding from "std:encoding"
 import strings from "std:string"
 
 import emitCondStmt from "./emit_cond_stmt"
-import emitWrite from "./emit_write"
-import nextUncondSetter from "./next_uncond_setter"
+import emitStepWrites from "./emit_step_writes"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
@@ -11,7 +10,8 @@ import type {
     ControlFacts,
     DiagnosticOut,
     EmitTask,
-    Input as HooksInput
+    Input as HooksInput,
+    WriteCall
 } from "./model"
 
 export type EmitState = {
@@ -86,34 +86,26 @@ export default function (in: Input): Output {
         }
     }
 
-    const wc = analyzed.write_calls.find(w => w.stmt_idx == stmt_idx)
+    const stmt_calls = collectStmtCalls(analyzed.write_calls, stmt_idx)
 
-    if (wc.isNotNull) {
-        const uncond_next = nextUncondSetter({
-            blocks: program.blocks,
-            write_calls: analyzed.write_calls,
-            blk_idx: task.index,
-            pos: task.pos
-        })
-
-        const ew = emitWrite({
-            source: hooks.source,
-            expressions: program.expressions,
+    if (stmt_calls.isNotEmpty) {
+        const written = emitStepWrites({
+            hooks,
+            program,
             analyzed,
-            write_call: wc,
-            draft_param: task.draft_param,
-            cur_expr: task.cur_expr,
-            ver: st.ver,
-            commit_after: !uncond_next
+            task,
+            stmt_calls,
+            chunks: st.chunks,
+            ver: st.ver
         })
 
         return {
             ...st,
-            chunks: appendChunks(st.chunks, ew.chunks),
-            ver: ew.next_ver,
+            chunks: written.chunks,
+            ver: written.ver,
             stack: copy(st.stack).push({
                 ...next_task,
-                cur_expr: ew.next_cur_expr
+                cur_exprs: written.cur_exprs
             }).value
         }
     }
@@ -138,20 +130,6 @@ export default function (in: Input): Output {
     }
 }
 
-function appendChunks(dst: string[], src: string[]): string[] {
-    return loop({
-        pos: 0,
-        out: copy(dst)
-    }, {
-        while: cur => cur.pos < src.length,
-        next: cur => {
-            cur.out = cur.out.push(src[cur.pos]).value
-            cur.pos += 1
-        },
-        return: cur => cur.out
-    })
-}
-
 function dotted(path: string[]): string {
     if (path.isEmpty) {
         return ""
@@ -172,4 +150,23 @@ function dotted(path: string[]): string {
     })
 
     return strings.concatAll(parts)
+}
+
+function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
+    const empty: WriteCall[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: it => it.pos < calls.length,
+        next: it => {
+            if (calls[it.pos].stmt_idx == stmt_idx) {
+                it.out = it.out.push(calls[it.pos]).value
+            }
+
+            it.pos += 1
+        },
+        return: it => it.out
+    })
 }

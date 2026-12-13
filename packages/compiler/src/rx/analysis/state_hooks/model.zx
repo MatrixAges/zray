@@ -105,6 +105,7 @@ export type DispatchVar = {
 
 export type WriteCall = {
     stmt_idx: u64,
+    used_idx: u64,
     is_dispatch: bool,
     hook_idx: u64,
     helper_alias: string,
@@ -128,8 +129,7 @@ export type ExtractCursor = Extracted & {
 }
 
 export type Analyzed = Extracted & {
-    write_calls: WriteCall[],
-    write_used_idx?: u64
+    write_calls: WriteCall[]
 }
 
 export enum WorkKind {
@@ -185,13 +185,23 @@ export enum EmitTaskKind {
     Text
 }
 
+export type ExtraTarget = {
+    slice_index: u64,
+    reducer_idx: u64
+}
+
+export type FlowVisit = {
+    is_stmt: bool,
+    index: u64
+}
+
 export type EmitTask = {
     kind: EmitTaskKind,
     index: u64,
     pos: u64,
     top_level: bool,
-    draft_param?: string,
-    cur_expr?: string,
-    has_later_write: bool,
+    draft_targets: string[],
+    cur_exprs: string[],
+    later_slices: bool[],
     text: string
 }

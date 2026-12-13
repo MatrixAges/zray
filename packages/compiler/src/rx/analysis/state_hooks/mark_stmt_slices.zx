@@ -1,0 +1,140 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import type { Tree } from "@/zx/frontend/parser/body/model"
+import type { FlowVisit, WriteCall } from "./model"
+
+export type Input = {
+    blocks: Tree,
+    write_calls: WriteCall[],
+    root_stmt: u64,
+    into: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const start_stack: FlowVisit[] = [{
+        is_stmt: true,
+        index: in.root_stmt
+    }]
+
+    return loop({
+        stack: start_stack,
+        out: copy(in.into)
+    }, {
+        while: c => c.stack.isNotEmpty,
+        next: c => {
+            const [rest, item] = c.stack.pop()
+
+            c.stack = rest
+
+            if (item.isNotNull) {
+                if (item.is_stmt) {
+                    c.out = markCallSlices(in.write_calls, item.index, c.out)
+
+                    const stmt = in.blocks.statements[item.index]
+
+                    if (stmt.kind == StatementKind.Branch) {
+                        c.stack = c.stack.push({
+                            is_stmt: false,
+                            index: stmt.second
+                        }).value
+
+                        if (stmt.third.isNotZero) {
+                            c.stack = c.stack.push({
+                                is_stmt: false,
+                                index: stmt.third - 1
+                            }).value
+                        }
+                    } else if (stmt.kind == StatementKind.Switch) {
+                        c.stack = pushSwitchCases({
+                            blocks: in.blocks,
+                            stmt_head: stmt.head,
+                            stmt_count: stmt.count,
+                            stack: c.stack
+                        })
+                    }
+                } else {
+                    const blk = in.blocks.blocks[item.index]
+
+                    c.stack = pushBlockStmts({
+                        blocks: in.blocks,
+                        head: blk.head,
+                        count: blk.count,
+                        stack: c.stack
+                    })
+                }
+            }
+        },
+        return: c => c.out
+    })
+}
+
+function markCallSlices(
+    write_calls: WriteCall[],
+    stmt_idx: u64,
+    into: bool[]
+): bool[] {
+    return loop({
+        pos: 0,
+        out: into
+    }, {
+        while: c => c.pos < write_calls.length,
+        next: c => {
+            const w = write_calls[c.pos]
+
+            if (w.stmt_idx == stmt_idx) {
+                c.out[w.used_idx] = true
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function pushSwitchCases(req: {
+    blocks: Tree,
+    stmt_head: u64,
+    stmt_count: u64,
+    stack: FlowVisit[]
+}): FlowVisit[] {
+    return loop({
+        pos: 0,
+        s: req.stack
+    }, {
+        while: c => c.pos < req.stmt_count,
+        next: c => {
+            const ci: u64 = req.blocks.extra_data[req.stmt_head + c.pos]
+
+            c.s = c.s.push({
+                is_stmt: false,
+                index: req.blocks.cases[ci].body
+            }).value
+            c.pos += 1
+        },
+        return: c => c.s
+    })
+}
+
+function pushBlockStmts(req: {
+    blocks: Tree,
+    head: u64,
+    count: u64,
+    stack: FlowVisit[]
+}): FlowVisit[] {
+    return loop({
+        pos: 0,
+        s: req.stack
+    }, {
+        while: c => c.pos < req.count,
+        next: c => {
+            c.s = c.s.push({
+                is_stmt: true,
+                index: req.blocks.extra_data[req.head + c.pos]
+            }).value
+            c.pos += 1
+        },
+        return: c => c.s
+    })
+}

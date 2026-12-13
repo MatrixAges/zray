@@ -10,7 +10,6 @@ import type {
     DiagnosticOut,
     Extracted,
     Input as HooksInput,
-    UsedSlice,
     WalkState,
     WriteCall
 } from "./model"
@@ -92,25 +91,7 @@ export default function (in: Input): Output {
             used: done.used,
             helpers: done.helpers,
             write_calls: done.write_calls,
-            write_used_idx: null,
             diagnostic: done.diagnostic
-        }
-    }
-
-    const writes = countWrites(done.used)
-
-    if (writes.count >= 2) {
-        return {
-            ...extracted,
-            used: done.used,
-            helpers: done.helpers,
-            write_calls: done.write_calls,
-            write_used_idx: writes.first_idx,
-            diagnostic: {
-                code: "contract",
-                offset: writes.second_offset,
-                message: "multi-slice atomic writes will be supported in S1"
-            }
         }
     }
 
@@ -119,46 +100,6 @@ export default function (in: Input): Output {
         used: done.used,
         helpers: done.helpers,
         write_calls: done.write_calls,
-        write_used_idx: writes.first_idx,
         diagnostic: null
     }
-}
-
-function countWrites(used: UsedSlice[]): {
-    count: u64,
-    first_idx?: u64,
-    second_offset: u64
-} {
-    const no_idx: u64? = null
-
-    return loop({
-        pos: 0,
-        count: 0,
-        first_idx: no_idx,
-        second_offset: 0,
-        has_second: false
-    }, {
-        while: cur => cur.pos < used.length,
-        next: cur => {
-            const u = used[cur.pos]
-
-            if (u.has_write) {
-                cur.count += 1
-
-                if (cur.first_idx.isNull) {
-                    cur.first_idx = cur.pos
-                } else if (!cur.has_second) {
-                    cur.second_offset = u.first_write_offset.orZero
-                    cur.has_second = true
-                }
-            }
-
-            cur.pos += 1
-        },
-        return: cur => ({
-            count: cur.count,
-            first_idx: cur.first_idx,
-            second_offset: cur.second_offset
-        })
-    })
 }

@@ -7,6 +7,7 @@ import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state/
 import type {
     ActionImportMeta,
     DiagnosticOut,
+    ExtraTarget,
     HelperOut,
     Input as HooksInput,
     UsedSlice,
@@ -70,9 +71,9 @@ export default function (in: Input): Output {
         _ => no_arg
     }
 
-    const target = resolveExtraTarget(hooks, act_imp.action_type)
+    const targets = resolveExtraTargets(hooks, act_imp.action_type)
 
-    if (target.count.isZero) {
+    if (targets.isEmpty) {
         return fail(
             in,
             act_call.span.start,
@@ -80,103 +81,120 @@ export default function (in: Input): Output {
         )
     }
 
-    if (target.count >= 2) {
-        return fail(
-            in,
-            act_call.span.start,
-            "multi-slice atomic writes will be supported in S1"
-        )
-    }
+    const empty_diag: DiagnosticOut? = null
 
-    const red = hooks.all_reducers[target.reducer_idx]
+    const res = loop({
+        pos: 0,
+        used: copy(in.used),
+        helpers: copy(in.helpers),
+        calls: copy(in.calls),
+        diag: empty_diag
+    }, {
+        while: cur => cur.pos < targets.length && cur.diag.isNull,
+        next: cur => {
+            const t = targets[cur.pos]
+            const red = hooks.all_reducers[t.reducer_idx]
 
-    if (red.has_payload) {
-        if (!act_imp.has_payload) {
-            return fail(
-                in,
-                act_call.span.start,
-                "action payload mismatch with extraReducer"
-            )
+            if (red.has_payload) {
+                if (!act_imp.has_payload) {
+                    cur.diag = {
+                        code: "contract",
+                        offset: act_call.span.start,
+                        message: "action payload mismatch with extraReducer"
+                    }
+                } else {
+                    const bad_type =
+                        red.payload_type.isNotNull &&
+                        act_imp.payload_type.isNotNull &&
+                        red.payload_type != act_imp.payload_type
+
+                    if (bad_type) {
+                        cur.diag = {
+                            code: "contract",
+                            offset: act_call.span.start,
+                            message:
+                                "action payload type does not match extraReducer payload type"
+                        }
+                    }
+                }
+            }
+
+            if (cur.diag.isNull) {
+                const ensured = ensureUsedSlice({
+                    used: cur.used,
+                    all_slices: hooks.all_slices,
+                    slice_index: t.slice_index,
+                    has_read: true
+                })
+
+                const prev_u = ensured.used[ensured.used_idx]
+
+                const write_off: u64? = match {
+                    prev_u.first_write_offset.isNull => in.outer_span_start,
+                    _ => prev_u.first_write_offset
+                }
+
+                cur.used = copy(ensured.used).with(ensured.used_idx, {
+                    ...prev_u,
+                    has_write: true,
+                    first_write_offset: write_off
+                })
+
+                const reg = registerHelper({
+                    helpers: cur.helpers,
+                    is_selector: false,
+                    target_index: t.reducer_idx
+                })
+
+                cur.helpers = reg.helpers
+
+                cur.calls = cur.calls.push({
+                    stmt_idx: in.stmt_idx,
+                    used_idx: ensured.used_idx,
+                    is_dispatch: true,
+                    hook_idx: 0,
+                    helper_alias: reg.alias,
+                    arg_node: red.has_payload ? payload_opt : no_arg
+                }).value
+            }
+
+            cur.pos += 1
         }
+    })
 
-        const bad_type =
-            red.payload_type.isNotNull && act_imp.payload_type.isNotNull &&
-            red.payload_type != act_imp.payload_type
-
-        if (bad_type) {
-            return fail(
-                in,
-                act_call.span.start,
-                "action payload type does not match extraReducer payload type"
-            )
+    if (res.diag.isNotNull) {
+        return {
+            used: copy(in.used),
+            helpers: copy(in.helpers),
+            write_calls: copy(in.calls),
+            arg_to_walk: no_arg,
+            diagnostic: res.diag
         }
     }
-
-    const ensured = ensureUsedSlice({
-        used: in.used,
-        all_slices: hooks.all_slices,
-        slice_index: target.slice_index,
-        has_read: true
-    })
-
-    const prev_u = ensured.used[ensured.used_idx]
-
-    const write_off: u64? = match {
-        prev_u.first_write_offset.isNull => in.outer_span_start,
-        _ => prev_u.first_write_offset
-    }
-
-    const next_used = copy(ensured.used).with(ensured.used_idx, {
-        ...prev_u,
-        has_write: true,
-        first_write_offset: write_off
-    })
-
-    const reg = registerHelper({
-        helpers: in.helpers,
-        is_selector: false,
-        target_index: target.reducer_idx
-    })
-
-    const pass_arg = red.has_payload ? payload_opt : no_arg
-
-    const next_calls = copy(in.calls).push({
-        stmt_idx: in.stmt_idx,
-        is_dispatch: true,
-        hook_idx: 0,
-        helper_alias: reg.alias,
-        arg_node: pass_arg
-    }).value
 
     return {
-        used: next_used,
-        helpers: reg.helpers,
-        write_calls: next_calls,
+        used: res.used,
+        helpers: res.helpers,
+        write_calls: res.calls,
         arg_to_walk: payload_opt,
         diagnostic: null
     }
 }
 
-function resolveExtraTarget(hooks: HooksInput, action_type: string): {
-    count: u64,
-    slice_index: u64,
-    reducer_idx: u64
-} {
+function resolveExtraTargets(hooks: HooksInput, action_type: string): ExtraTarget[] {
+    const empty: ExtraTarget[] = []
+
     return loop({
         sl_pos: 0,
-        count: 0,
-        slice_index: 0,
-        reducer_idx: 0
+        out: empty
     }, {
         while: st => st.sl_pos < hooks.all_slices.length,
         next: st => {
             const slice = hooks.all_slices[st.sl_pos]
 
-            const inner = loop({
+            st.out = loop({
                 r_pos: 0,
-                count: st.count,
-                slice_index: st.slice_index,
-                reducer_idx: st.reducer_idx
+                arr: st.out
             }, {
                 while: r => r.r_pos < slice.reducer_count,
                 next: r => {
@@ -184,28 +202,20 @@ function resolveExtraTarget(hooks: HooksInput, action_type: string): {
                     const red = hooks.all_reducers[idx]
 
                     if (red.is_extra && red.name == action_type) {
-                        r.count += 1
-
-                        if (r.count == 1) {
-                            r.slice_index = st.sl_pos
-                            r.reducer_idx = idx
-                        }
+                        r.arr = r.arr.push({
+                            slice_index: st.sl_pos,
+                            reducer_idx: idx
+                        }).value
                     }
 
                     r.r_pos += 1
-                }
+                },
+                return: r => r.arr
             })
 
-            st.count = inner.count
-            st.slice_index = inner.slice_index
-            st.reducer_idx = inner.reducer_idx
             st.sl_pos += 1
         },
-        return: st => ({
-            count: st.count,
-            slice_index: st.slice_index,
-            reducer_idx: st.reducer_idx
-        })
+        return: st => st.out
     })
 }
 

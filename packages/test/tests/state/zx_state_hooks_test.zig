@@ -411,7 +411,7 @@ test "ZX useState supports read-only hooks inside Parallel and write-only replac
     try std.testing.expect(try compiler.validateIr(allocator, res_wr.value.contract.program) == null);
 }
 
-test "ZX useState allows reading multiple slices while writing one and rejects multi-slice writes" {
+test "ZX useState supports multi-slice atomic writes including conditional drafts and rejects unauthorized second slice" {
     const allocator = std.testing.allocator;
 
     const multi_read_single_write_zx =
@@ -472,23 +472,108 @@ test "ZX useState allows reading multiple slices while writing one and rejects m
         \\        d.writes = a.writes + 1
         \\    })
         \\
+        \\    set_c(d => {
+        \\        d.value += 1
+        \\    })
+        \\
+        \\    return c.value + a.writes
+        \\}
+        \\
+    ;
+
+    const multi_rx =
+        \\<Module>
+        \\    <State from="metrics" as="m" />
+        \\    <Call fn="multi" in={1} />
+        \\    <Return value={$ctx.multi} />
+        \\</Module>
+    ;
+
+    const multi_zig = try compileAndValidate(allocator, multi_rx, &.{
+        .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+        .{ .path = "multi.zx", .source = multi_write_zx },
+    }, &.{});
+
+    defer allocator.free(multi_zig);
+
+    const cond_multi_write_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import { audit, counter } from "./metrics.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [c, set_c] = useState(counter)
+        \\    const [a, set_a] = useState(audit)
+        \\
+        \\    if (in > 0) {
+        \\        set_c(d => {
+        \\            d.value += in
+        \\        })
+        \\
+        \\        set_a(d => {
+        \\            d.writes += 1
+        \\        })
+        \\    }
+        \\
+        \\    set_c(d => {
+        \\        d.value += 2
+        \\    })
+        \\
+        \\    return c.value + a.writes
+        \\}
+        \\
+    ;
+
+    const cond_zig = try compileAndValidate(allocator, multi_rx, &.{
+        .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+        .{ .path = "multi.zx", .source = cond_multi_write_zx },
+    }, &.{});
+
+    defer allocator.free(cond_zig);
+
+    const extra_state_zx =
+        \\import { createState } from "std:state"
+        \\
+        \\export type Extra = { value: u64 }
+        \\
+        \\export const extra = createState<Extra>({
+        \\    name: "extra",
+        \\    initialState: { value: 1 }
+        \\})
+        \\
+    ;
+
+    const unauth_multi_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import { extra } from "./extra.state"
+        \\import { counter } from "./metrics.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [c, set_c] = useState(counter)
+        \\    const [e, set_e] = useState(extra)
+        \\
+        \\    set_c({ value: c.value + in })
+        \\    set_e({ value: e.value + 1 })
+        \\
         \\    return c.value
         \\}
         \\
     ;
 
-    const bad_rx =
-        \\<Module>
-        \\    <State from="metrics" as="m" />
-        \\    <Call fn="bad" in={1} />
-        \\    <Return value={0} />
-        \\</Module>
-    ;
-
-    try expectDiagnostic(allocator, bad_rx, &.{
+    try expectDiagnostic(allocator, multi_rx, &.{
         .{ .path = "metrics.state.zx", .source = metrics_state_zx },
-        .{ .path = "bad.zx", .source = multi_write_zx },
-    }, &.{}, "contract", "multi-slice atomic writes will be supported in S1");
+        .{ .path = "extra.state.zx", .source = extra_state_zx },
+        .{ .path = "multi.zx", .source = unauth_multi_zx },
+    }, &.{}, "capability", "not declared by <State>");
 }
 
 test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Parallel ban" {

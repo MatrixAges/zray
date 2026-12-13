@@ -1,0 +1,166 @@
+import encoding from "std:encoding"
+
+import emitWrite from "./emit_write"
+import nextUncondSetter from "./next_uncond_setter"
+
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, EmitTask, Input as HooksInput, WriteCall } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    task: EmitTask,
+    stmt_calls: WriteCall[],
+    chunks: string[],
+    ver: u64
+}
+
+export type Output = {
+    chunks: string[],
+    ver: u64,
+    cur_exprs: string[]
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, task, stmt_calls } = in
+
+    const prep = prepareSharedArg({
+        source: hooks.source,
+        expressions: program.expressions,
+        calls: stmt_calls,
+        ver: in.ver,
+        chunks: in.chunks
+    })
+
+    return loop({
+        pos: 0,
+        cur_exprs: copy(task.cur_exprs),
+        ver: prep.ver,
+        chunks: prep.chunks
+    }, {
+        while: it => it.pos < stmt_calls.length,
+        next: it => {
+            const wc = stmt_calls[it.pos]
+            const u = wc.used_idx
+            const later_same = hasLaterSameSlice(stmt_calls, it.pos, u)
+
+            const uncond_next =
+                later_same ||
+                nextUncondSetter({
+                    blocks: program.blocks,
+                    write_calls: analyzed.write_calls,
+                    blk_idx: task.index,
+                    pos: task.pos,
+                    used_idx: u
+                })
+
+            const ew = emitWrite({
+                source: hooks.source,
+                expressions: program.expressions,
+                analyzed,
+                write_call: wc,
+                draft_target: task.draft_targets[u],
+                cur_expr: it.cur_exprs[u],
+                shared_arg: prep.shared_arg,
+                ver: it.ver,
+                commit_after: !uncond_next
+            })
+
+            it.chunks = appendChunks(it.chunks, ew.chunks)
+            it.cur_exprs[u] = ew.next_cur_expr
+            it.ver = ew.next_ver
+            it.pos += 1
+        },
+        return: it => ({
+            chunks: it.chunks,
+            ver: it.ver,
+            cur_exprs: it.cur_exprs
+        })
+    })
+}
+
+function appendChunks(dst: string[], src: string[]): string[] {
+    return loop({
+        pos: 0,
+        out: copy(dst)
+    }, {
+        while: cur => cur.pos < src.length,
+        next: cur => {
+            cur.out = cur.out.push(src[cur.pos]).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function hasLaterSameSlice(calls: WriteCall[], start_pos: u64, used_idx: u64): bool {
+    return loop({
+        pos: start_pos + 1,
+        found: false
+    }, {
+        while: it => it.pos < calls.length && !it.found,
+        next: it => {
+            if (calls[it.pos].used_idx == used_idx) {
+                it.found = true
+            }
+
+            it.pos += 1
+        },
+        return: it => it.found
+    })
+}
+
+function prepareSharedArg(req: {
+    source: string,
+    expressions: ExprTree,
+    calls: WriteCall[],
+    ver: u64,
+    chunks: string[]
+}): {
+    shared_arg: string,
+    ver: u64,
+    chunks: string[]
+} {
+    const empty_idx: u64? = null
+
+    const stats = loop({
+        pos: 0,
+        count: 0,
+        first_node: empty_idx
+    }, {
+        while: it => it.pos < req.calls.length,
+        next: it => {
+            const arg = req.calls[it.pos].arg_node
+
+            if (arg.isNotNull) {
+                if (it.first_node.isNull) {
+                    it.first_node = arg
+                }
+
+                it.count += 1
+            }
+
+            it.pos += 1
+        }
+    })
+
+    if (stats.count < 2 || stats.first_node.isNull) {
+        return {
+            shared_arg: "",
+            ver: req.ver,
+            chunks: req.chunks
+        }
+    }
+
+    const an = req.expressions.nodes[stats.first_node]
+    const arg_src = encoding.sliceBytes(req.source, an.span.start, an.span.end)
+    const tmp = `__act_${req.ver}`
+
+    return {
+        shared_arg: `copy(${tmp})`,
+        ver: req.ver + 1,
+        chunks: copy(req.chunks).push(`    const ${tmp} = (${arg_src})\n`).value
+    }
+}

@@ -48,23 +48,40 @@ export default function (in: Input): Output {
         }
     }
 
-    const no_str: string? = null
+    const slice_n = analyzed.used.length
+    const empty_s: string[] = []
+    const empty_b: bool[] = []
 
-    const init_cur = match {
-        analyzed.write_used_idx.isNotNull &&
-            analyzed.used[analyzed.write_used_idx].has_read =>
-            `__snap_${analyzed.write_used_idx}`,
-        _ => no_str
-    }
+    const init = loop({
+        pos: 0,
+        drafts: copy(empty_s),
+        curs: empty_s,
+        later: empty_b
+    }, {
+        while: c => c.pos < slice_n,
+        next: c => {
+            const u = analyzed.used[c.pos]
+
+            const cur_s = match {
+                u.has_read => `__snap_${c.pos}`,
+                _ => ""
+            }
+
+            c.drafts = c.drafts.push("").value
+            c.curs = c.curs.push(cur_s).value
+            c.later = c.later.push(false).value
+            c.pos += 1
+        }
+    })
 
     const start_stack: EmitTask[] = [{
         kind: EmitTaskKind.BlockSeq,
         index: program.body,
         pos: 0,
         top_level: true,
-        draft_param: null,
-        cur_expr: init_cur,
-        has_later_write: false,
+        draft_targets: init.drafts,
+        cur_exprs: init.curs,
+        later_slices: init.later,
         text: ""
     }]
 

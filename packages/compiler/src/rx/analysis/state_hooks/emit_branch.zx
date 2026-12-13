@@ -39,14 +39,17 @@ export default function (in: Input): Output {
 }
 
 function pushText(stack: EmitTask[], text: string): EmitTask[] {
+    const no_s: string[] = []
+    const no_b: bool[] = []
+
     return copy(stack).push({
         kind: EmitTaskKind.Text,
         index: 0,
         pos: 0,
         top_level: false,
-        draft_param: null,
-        cur_expr: null,
-        has_later_write: false,
+        draft_targets: no_s,
+        cur_exprs: copy(no_s),
+        later_slices: no_b,
         text
     }).value
 }
@@ -61,9 +64,9 @@ function pushSeq(req: {
         index: req.blk_idx,
         pos: 0,
         top_level: false,
-        draft_param: req.task.draft_param,
-        cur_expr: req.task.cur_expr,
-        has_later_write: req.task.has_later_write,
+        draft_targets: copy(req.task.draft_targets),
+        cur_exprs: copy(req.task.cur_exprs),
+        later_slices: copy(req.task.later_slices),
         text: ""
     }).value
 }
@@ -126,9 +129,9 @@ function pushElseBranch(req: {
             index: nested_si,
             pos: 0,
             top_level: false,
-            draft_param: task.draft_param,
-            cur_expr: task.cur_expr,
-            has_later_write: task.has_later_write,
+            draft_targets: copy(task.draft_targets),
+            cur_exprs: copy(task.cur_exprs),
+            later_slices: copy(task.later_slices),
             text: ""
         }).value
 

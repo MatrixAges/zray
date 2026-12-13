@@ -7,7 +7,8 @@ export type Input = {
     blocks: Tree,
     write_calls: WriteCall[],
     blk_idx: u64,
-    pos: u64
+    pos: u64,
+    used_idx: u64
 }
 
 export type Output = bool
@@ -24,7 +25,11 @@ export default function (in: Input): Output {
         next: cur => {
             const next_si: u64 = in.blocks.extra_data[blk.head + cur.idx]
 
-            if (in.write_calls.some(w => w.stmt_idx == next_si)) {
+            if (
+                in.write_calls.some(
+                    w => w.stmt_idx == next_si && w.used_idx == in.used_idx
+                )
+            ) {
                 cur.found = true
             } else {
                 const k = in.blocks.statements[next_si].kind

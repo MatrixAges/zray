@@ -1,0 +1,103 @@
+import markStmtSlices from "./mark_stmt_slices"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ControlFacts, WriteCall } from "./model"
+
+export type Input = {
+    program: Program,
+    facts: ControlFacts,
+    write_calls: WriteCall[],
+    stmt_idx: u64,
+    blk_idx: u64,
+    pos: u64,
+    slice_n: u64,
+    draft_targets: string[],
+    later_slices: bool[]
+}
+
+export type Output = {
+    already_in_draft: bool,
+    overlap: bool,
+    written_indices: u64[],
+    later_after: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty_b: bool[] = []
+
+    const false_arr = loop({
+        pos: 0,
+        arr: empty_b
+    }, {
+        while: cur => cur.pos < in.slice_n,
+        next: cur => {
+            cur.arr = cur.arr.push(false).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const written_here = markStmtSlices({
+        blocks: in.program.blocks,
+        write_calls: in.write_calls,
+        root_stmt: in.stmt_idx,
+        into: false_arr
+    })
+
+    const blk = in.program.blocks.blocks[in.blk_idx]
+
+    const later_after = loop({
+        idx: in.pos + 1,
+        out: copy(in.later_slices)
+    }, {
+        while: cur => cur.idx < blk.count,
+        next: cur => {
+            const si: u64 = in.program.blocks.extra_data[blk.head + cur.idx]
+
+            if (in.facts.stmt_has_write[si]) {
+                cur.out = markStmtSlices({
+                    blocks: in.program.blocks,
+                    write_calls: in.write_calls,
+                    root_stmt: si,
+                    into: cur.out
+                })
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.out
+    })
+
+    const empty_u: u64[] = []
+
+    const agg = loop({
+        pos: 0,
+        all_draft: true,
+        overlap: false,
+        written: empty_u
+    }, {
+        while: c => c.pos < written_here.length,
+        next: c => {
+            if (written_here[c.pos]) {
+                c.written = c.written.push(c.pos).value
+
+                if (in.draft_targets[c.pos].isEmpty) {
+                    c.all_draft = false
+                }
+
+                if (later_after[c.pos]) {
+                    c.overlap = true
+                }
+            }
+
+            c.pos += 1
+        }
+    })
+
+    return {
+        already_in_draft: agg.all_draft,
+        overlap: agg.overlap,
+        written_indices: agg.written,
+        later_after
+    }
+}

@@ -1,3 +1,5 @@
+import analyzeCondSlices from "./analyze_cond_slices"
+import buildMultiDraft from "./emit_cond_draft"
 import { EmitTaskKind } from "./model"
 import nextUncondSetter from "./next_uncond_setter"
 
@@ -32,17 +34,22 @@ export default function (in: Input): Output {
         pos: task.pos + 1
     }
 
-    const later =
-        task.has_later_write ||
-        blockHasWriteAfter({
-            program,
-            facts,
-            blk_idx: task.index,
-            pos: task.pos
-        })
+    const slice_n = analyzed.used.length
+
+    const info = analyzeCondSlices({
+        program,
+        facts,
+        write_calls: analyzed.write_calls,
+        stmt_idx,
+        blk_idx: task.index,
+        pos: task.pos,
+        slice_n,
+        draft_targets: task.draft_targets,
+        later_slices: task.later_slices
+    })
 
     const direct =
-        task.draft_param.isNotNull || !later || facts.stmt_all_writing_return[stmt_idx]
+        info.already_in_draft || !info.overlap || facts.stmt_all_writing_return[stmt_idx]
 
     if (direct) {
         const s1 = copy(st.stack).push(next_task).value
@@ -52,9 +59,9 @@ export default function (in: Input): Output {
             index: stmt_idx,
             pos: 0,
             top_level: false,
-            draft_param: task.draft_param,
-            cur_expr: task.cur_expr,
-            has_later_write: later,
+            draft_targets: copy(task.draft_targets),
+            cur_exprs: copy(task.cur_exprs),
+            later_slices: info.later_after,
             text: ""
         }).value
 
@@ -77,26 +84,79 @@ export default function (in: Input): Output {
     }
 
     const v = st.ver
-    const write_u = analyzed.write_used_idx.orZero
-    const base = task.cur_expr.orEmpty
     const dp = `__d_${v}`
     const cur_name = `__cur_${v}`
+    const empty_drafts = initStrings(slice_n)
+    const empty_curs = copy(empty_drafts)
+    const empty_later = initBools(slice_n)
 
-    const uncond_next = nextUncondSetter({
+    if (info.written_indices.isSingle) {
+        const u0 = info.written_indices[0]
+        const base = task.cur_exprs[u0]
+        const next_curs = copy(task.cur_exprs).with(u0, cur_name)
+        const child_drafts = copy(empty_drafts).with(u0, dp)
+
+        const uncond_next = nextUncondSetter({
+            blocks: program.blocks,
+            write_calls: analyzed.write_calls,
+            blk_idx: task.index,
+            pos: task.pos,
+            used_idx: u0
+        })
+
+        const s1 = copy(st.stack).push({
+            ...next_task,
+            cur_exprs: next_curs
+        }).value
+
+        const s2 = match {
+            !uncond_next =>
+                pushText(s1, `    $__state_${u0}.value = copy(${cur_name})\n`),
+            _ => s1
+        }
+
+        const s3 = pushText(s2, "    })\n")
+
+        const s4 = s3.push({
+            kind: EmitTaskKind.BranchOrSwitch,
+            index: stmt_idx,
+            pos: 0,
+            top_level: false,
+            draft_targets: child_drafts,
+            cur_exprs: empty_curs,
+            later_slices: empty_later,
+            text: ""
+        }).value
+
+        const s5 =
+            pushText(s4, `    const ${cur_name} = __zx_draft(${base}, ${dp} => {\n`)
+
+        return {
+            ...st,
+            ver: v + 1,
+            stack: s5
+        }
+    }
+
+    const multi = buildMultiDraft({
         blocks: program.blocks,
         write_calls: analyzed.write_calls,
         blk_idx: task.index,
-        pos: task.pos
+        pos: task.pos,
+        cur_exprs: task.cur_exprs,
+        written_indices: info.written_indices,
+        slice_n,
+        dp,
+        cur_name
     })
 
     const s1 = copy(st.stack).push({
         ...next_task,
-        cur_expr: cur_name
+        cur_exprs: multi.next_curs
     }).value
 
     const s2 = match {
-        !uncond_next =>
-            pushText(s1, `    $__state_${write_u}.value = copy(${cur_name})\n`),
+        multi.commit_text.isNotEmpty => pushText(s1, multi.commit_text),
         _ => s1
     }
 
@@ -107,13 +167,16 @@ export default function (in: Input): Output {
         index: stmt_idx,
         pos: 0,
         top_level: false,
-        draft_param: dp,
-        cur_expr: null,
-        has_later_write: false,
+        draft_targets: multi.child_drafts,
+        cur_exprs: empty_curs,
+        later_slices: empty_later,
         text: ""
     }).value
 
-    const s5 = pushText(s4, `    const ${cur_name} = __zx_draft(${base}, ${dp} => {\n`)
+    const s5 = pushText(
+        s4,
+        `    const ${cur_name} = __zx_draft(${multi.init_expr}, ${dp} => {\n`
+    )
 
     return {
         ...st,
@@ -123,40 +186,49 @@ export default function (in: Input): Output {
 }
 
 function pushText(stack: EmitTask[], text: string): EmitTask[] {
+    const no_s: string[] = []
+    const no_b: bool[] = []
+
     return copy(stack).push({
         kind: EmitTaskKind.Text,
         index: 0,
         pos: 0,
         top_level: false,
-        draft_param: null,
-        cur_expr: null,
-        has_later_write: false,
+        draft_targets: no_s,
+        cur_exprs: copy(no_s),
+        later_slices: no_b,
         text
     }).value
 }
 
-function blockHasWriteAfter(req: {
-    program: Program,
-    facts: ControlFacts,
-    blk_idx: u64,
-    pos: u64
-}): bool {
-    const blk = req.program.blocks.blocks[req.blk_idx]
+function initStrings(len: u64): string[] {
+    const empty: string[] = []
 
     return loop({
-        idx: req.pos + 1,
-        found: false
+        pos: 0,
+        arr: empty
     }, {
-        while: cur => cur.idx < blk.count && !cur.found,
+        while: cur => cur.pos < len,
         next: cur => {
-            const si: u64 = req.program.blocks.extra_data[blk.head + cur.idx]
-
-            if (req.facts.stmt_has_write[si]) {
-                cur.found = true
-            }
-
-            cur.idx += 1
+            cur.arr = cur.arr.push("").value
+            cur.pos += 1
         },
-        return: cur => cur.found
+        return: cur => cur.arr
+    })
+}
+
+function initBools(len: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({
+        pos: 0,
+        arr: empty
+    }, {
+        while: cur => cur.pos < len,
+        next: cur => {
+            cur.arr = cur.arr.push(false).value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
     })
 }

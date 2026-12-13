@@ -471,3 +471,166 @@ export default function (in: Input): Output {
         }
     }
 )
+
+test('S1b runtime E2E: multi-slice atomic commit and failure rollback across useState, useDispatch, and shared extraReducers', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s1b-multi-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'metrics.state.zx': `import { createAction, createState } from "std:state"
+
+export type Counter = {
+    value: u64
+}
+
+export type Audit = {
+    writes: u64,
+    last_delta: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { value: 10 },
+    reducers: {
+        added: (state, delta: u64) => {
+            state.value += delta
+        }
+    },
+    extraReducers: {
+        "metrics/sync": (state, amount: u64) => {
+            state.value += amount
+        }
+    }
+})
+
+export const audit = createState<Audit>({
+    name: "audit",
+    initialState: { writes: 0, last_delta: 0 },
+    extraReducers: {
+        "metrics/sync": (state, amount: u64) => {
+            state.writes += 1
+            state.last_delta = amount
+        }
+    }
+})
+
+export const sync_both = createAction<u64>("metrics/sync")
+`,
+            'step.zx': `import { useDispatch, useState } from "std:state"
+
+import { audit, counter, sync_both } from "./metrics.state"
+
+export type Input = {
+    op: u64,
+    delta: u64
+}
+
+export type Output = {
+    counter: u64,
+    writes: u64,
+    last_delta: u64
+}
+
+export default function (in: Input): Output {
+    const [c, set_c] = useState(counter)
+    const [a, set_a] = useState(audit)
+    const { added } = useDispatch(counter)
+
+    const dispatch = useDispatch()
+    const items: u64[] = [c.value]
+
+    if (in.op == 1) {
+        if (in.delta > 2) {
+            set_c(d => {
+                d.value += 1
+            })
+
+            set_a(d => {
+                d.writes += 1
+            })
+        }
+
+        added(in.delta)
+        dispatch(sync_both(in.delta * 2))
+
+        const cond_bonus: u64 = in.delta > 2 ? 1 : 0
+        const extra_writes: u64 = in.delta > 2 ? 1 : 0
+
+        return {
+            counter: c.value + cond_bonus + in.delta * 3,
+            writes: a.writes + extra_writes + 1,
+            last_delta: in.delta * 2
+        }
+    }
+
+    if (in.op == 2) {
+        set_c({ value: 999 })
+        set_a({ writes: 888, last_delta: 777 })
+
+        return {
+            counter: items[1],
+            writes: a.writes,
+            last_delta: a.last_delta
+        }
+    }
+
+    return {
+        counter: c.value,
+        writes: a.writes,
+        last_delta: a.last_delta
+    }
+}
+`,
+            'main.rx': `<Module>
+    <State from="metrics" as="m" />
+
+    <Call fn="step" in={$in} />
+
+    <Return value={$ctx.step} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { op: bigint; delta: bigint }) => {
+                counter: bigint
+                writes: bigint
+                last_delta: bigint
+            }
+        }
+
+        assert.deepEqual(loaded.execute({ op: 0n, delta: 0n }), {
+            counter: 10n,
+            writes: 0n,
+            last_delta: 0n
+        })
+
+        // op=1, delta=5 (>2): conditional (+1, +1) + added(5) + sync_both(10) => counter=26, writes=2, last_delta=10
+        assert.deepEqual(loaded.execute({ op: 1n, delta: 5n }), {
+            counter: 26n,
+            writes: 2n,
+            last_delta: 10n
+        })
+        assert.deepEqual(loaded.execute({ op: 0n, delta: 0n }), {
+            counter: 26n,
+            writes: 2n,
+            last_delta: 10n
+        })
+
+        // op=2: writes both slices then fails -> neither slice may commit
+        assert.throws(() => loaded.execute({ op: 2n, delta: 0n }))
+        assert.deepEqual(loaded.execute({ op: 0n, delta: 0n }), {
+            counter: 26n,
+            writes: 2n,
+            last_delta: 10n
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

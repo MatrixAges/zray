@@ -11,15 +11,16 @@ export type Input = {
     expressions: ExprTree,
     analyzed: Analyzed,
     write_call: WriteCall,
-    draft_param?: string,
-    cur_expr?: string,
+    draft_target: string,
+    cur_expr: string,
+    shared_arg: string,
     ver: u64,
     commit_after: bool
 }
 
 export type Output = {
     chunks: string[],
-    next_cur_expr?: string,
+    next_cur_expr: string,
     next_ver: u64
 }
 
@@ -29,27 +30,26 @@ export default function (in: Input): Output {
         expressions,
         analyzed,
         write_call,
-        draft_param,
+        draft_target,
         cur_expr,
+        shared_arg,
         ver,
         commit_after
     } = in
 
     const empty_chunks: string[] = []
-    const no_str: string? = null
 
     if (write_call.is_dispatch) {
         return emitDispatch({
             source,
             expressions,
-            analyzed,
             write_call,
-            draft_param,
+            draft_target,
             cur_expr,
+            shared_arg,
             ver,
             commit_after,
-            empty_chunks,
-            no_str
+            empty_chunks
         })
     }
 
@@ -59,11 +59,11 @@ export default function (in: Input): Output {
     const is_lambda = arg_node.kind == ExprKind.Lambda
     const path = dottedField(hook.field_path)
 
-    if (draft_param.isNotNull) {
+    if (draft_target.isNotEmpty) {
         const line = match {
             is_lambda =>
-                `    ${draft_param}${path} = __zx_draft(${draft_param}${path}, ${arg_src})\n`,
-            _ => `    ${draft_param}${path} = (${arg_src})\n`
+                `    ${draft_target}${path} = __zx_draft(${draft_target}${path}, ${arg_src})\n`,
+            _ => `    ${draft_target}${path} = (${arg_src})\n`
         }
 
         return {
@@ -74,14 +74,12 @@ export default function (in: Input): Output {
     }
 
     const v = ver
-    const write_u = analyzed.write_used_idx.orZero
+    const write_u = write_call.used_idx
     const cur_name = `__cur_${v}`
 
     if (hook.field_path.isEmpty) {
-        const base = cur_expr.orEmpty
-
         const head_line = match {
-            is_lambda => `    const ${cur_name} = __zx_draft(${base}, ${arg_src})\n`,
+            is_lambda => `    const ${cur_name} = __zx_draft(${cur_expr}, ${arg_src})\n`,
             _ => `    const ${cur_name} = (${arg_src})\n`
         }
 
@@ -102,14 +100,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const base = cur_expr.orEmpty
     const lv = v + 1
 
     const inner_line = match {
         is_lambda =>
-            `    const ${cur_name} = __zx_draft(${base}, __ld_${lv} => { __ld_${lv}${path} = __zx_draft(__ld_${lv}${path}, ${arg_src}) })\n`,
+            `    const ${cur_name} = __zx_draft(${cur_expr}, __ld_${lv} => { __ld_${lv}${path} = __zx_draft(__ld_${lv}${path}, ${arg_src}) })\n`,
         _ =>
-            `    const ${cur_name} = __zx_draft(${base}, __ld_${lv} => { __ld_${lv}${path} = (${arg_src}) })\n`
+            `    const ${cur_name} = __zx_draft(${cur_expr}, __ld_${lv} => { __ld_${lv}${path} = (${arg_src}) })\n`
     }
 
     const with_inner = empty_chunks.push(inner_line).value
@@ -130,22 +127,21 @@ export default function (in: Input): Output {
 function emitDispatch(req: {
     source: string,
     expressions: ExprTree,
-    analyzed: Analyzed,
     write_call: WriteCall,
-    draft_param?: string,
-    cur_expr?: string,
+    draft_target: string,
+    cur_expr: string,
+    shared_arg: string,
     ver: u64,
     commit_after: bool,
-    empty_chunks: string[],
-    no_str: string?
+    empty_chunks: string[]
 }): Output {
     const {
         source,
         expressions,
-        analyzed,
         write_call,
-        draft_param,
+        draft_target,
         cur_expr,
+        shared_arg,
         ver,
         commit_after
     } = req
@@ -153,11 +149,17 @@ function emitDispatch(req: {
     const alias = write_call.helper_alias
     const arg_opt = write_call.arg_node
 
-    if (draft_param.isNotNull) {
+    const payload_expr = match {
+        arg_opt.isNull => "",
+        shared_arg.isNotEmpty => shared_arg,
+        _ => `(${argSrc(source, expressions, arg_opt)})`
+    }
+
+    if (draft_target.isNotEmpty) {
         const line = match {
             arg_opt.isNotNull =>
-                `    ${draft_param} = ${alias}([${draft_param}, (${argSrc(source, expressions, arg_opt)})])\n`,
-            _ => `    ${draft_param} = ${alias}([${draft_param}])\n`
+                `    ${draft_target} = ${alias}([${draft_target}, ${payload_expr}])\n`,
+            _ => `    ${draft_target} = ${alias}([${draft_target}])\n`
         }
 
         return {
@@ -168,14 +170,13 @@ function emitDispatch(req: {
     }
 
     const v = ver
-    const write_u = analyzed.write_used_idx.orZero
-    const base = cur_expr.orEmpty
+    const write_u = write_call.used_idx
     const cur_name = `__cur_${v}`
 
     const call_line = match {
         arg_opt.isNotNull =>
-            `    const ${cur_name} = ${alias}([${base}, (${argSrc(source, expressions, arg_opt)})])\n`,
-        _ => `    const ${cur_name} = ${alias}([${base}])\n`
+            `    const ${cur_name} = ${alias}([${cur_expr}, ${payload_expr}])\n`,
+        _ => `    const ${cur_name} = ${alias}([${cur_expr}])\n`
     }
 
     const with_call = copy(req.empty_chunks).push(call_line).value

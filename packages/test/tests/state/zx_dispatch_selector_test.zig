@@ -754,7 +754,7 @@ test "selector and dispatch diagnostics cover unknown names payload mismatches m
         },
     }, "type_mismatch", null);
 
-    // Multi-slice write ban: useDispatch(a) + setState(b)
+    // Multi-slice writes: useDispatch(a) + useState(b) and single createAction matched by extraReducers on 2 slices
     const two_slices_state_zx =
         \\import { createState } from "std:state"
         \\
@@ -772,7 +772,8 @@ test "selector and dispatch diagnostics cover unknown names payload mismatches m
         \\    name: "second",
         \\    initialState: { v: 2 },
         \\    extraReducers: {
-        \\        "both/bump": state => { state.v += 1 }
+        \\        "both/bump": state => { state.v += 1 },
+        \\        "both/add": (state, delta: u64) => { state.v += delta }
         \\    }
         \\})
         \\
@@ -787,26 +788,28 @@ test "selector and dispatch diagnostics cover unknown names payload mismatches m
         \\    name: "third",
         \\    initialState: { v: 3 },
         \\    extraReducers: {
-        \\        "both/bump": state => { state.v += 2 }
+        \\        "both/bump": state => { state.v += 2 },
+        \\        "both/add": (state, delta: u64) => { state.v += delta * 2 }
         \\    }
         \\})
         \\
         \\export const bump_both = createAction("both/bump")
+        \\export const add_both = createAction<u64>("both/add")
         \\
     ;
 
     const two_main_rx =
         \\<Module>
         \\    <State from="two" as="two" />
-        \\    <Call fn="bad" in={$in} />
-        \\    <Return value={$ctx.bad} />
+        \\    <Call fn="ok" in={$in} />
+        \\    <Return value={$ctx.ok} />
         \\</Module>
         \\
     ;
 
-    try expectDiagnostic(allocator, two_main_rx, &.{
+    const mixed_zig = try compileAndValidate(allocator, two_main_rx, &.{
         .{ .path = "two.state.zx", .source = two_slices_state_zx },
-        .{ .path = "bad.zx", .source =
+        .{ .path = "ok.zx", .source =
             \\import { useDispatch, useState } from "std:state"
             \\
             \\import { first, second } from "./two.state"
@@ -826,13 +829,51 @@ test "selector and dispatch diagnostics cover unknown names payload mismatches m
             \\}
             \\
         },
-    }, "contract", "multi-slice atomic writes will be supported in S1");
+    });
 
-    // Multi-slice write ban: createAction matched by extraReducers on 2 slices
+    defer allocator.free(mixed_zig);
+
+    const both_declared_rx =
+        \\<Module>
+        \\    <State from="two" as="two" />
+        \\    <State from="dup" as="dup" />
+        \\    <Call fn="ok" in={$in} />
+        \\    <Return value={$ctx.ok} />
+        \\</Module>
+        \\
+    ;
+
+    const extra_multi_zig = try compileAndValidate(allocator, both_declared_rx, &.{
+        .{ .path = "two.state.zx", .source = two_slices_state_zx },
+        .{ .path = "dup.state.zx", .source = two_slice_dup_state_zx },
+        .{ .path = "ok.zx", .source =
+            \\import { useDispatch } from "std:state"
+            \\
+            \\import { add_both, bump_both } from "./dup.state"
+            \\
+            \\export type Input = { x: u64 }
+            \\
+            \\export type Output = { y: u64 }
+            \\
+            \\export default function (in: Input): Output {
+            \\    const dispatch = useDispatch()
+            \\
+            \\    dispatch(bump_both())
+            \\    dispatch(add_both(in.x + 1))
+            \\
+            \\    return { y: in.x }
+            \\}
+            \\
+        },
+    });
+
+    defer allocator.free(extra_multi_zig);
+
+    // Capability enforcement: createAction matched by extraReducers on undeclared second slice fails
     try expectDiagnostic(allocator, two_main_rx, &.{
         .{ .path = "two.state.zx", .source = two_slices_state_zx },
         .{ .path = "dup.state.zx", .source = two_slice_dup_state_zx },
-        .{ .path = "bad.zx", .source =
+        .{ .path = "ok.zx", .source =
             \\import { useDispatch } from "std:state"
             \\
             \\import { bump_both } from "./dup.state"
@@ -850,7 +891,7 @@ test "selector and dispatch diagnostics cover unknown names payload mismatches m
             \\}
             \\
         },
-    }, "contract", "multi-slice atomic writes will be supported in S1");
+    }, "capability", "not declared by <State>");
 
     // createSelector unknown slice
     const bad_sel_state_zx =

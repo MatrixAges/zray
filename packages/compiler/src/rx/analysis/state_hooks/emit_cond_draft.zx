@@ -1,0 +1,85 @@
+import strings from "std:string"
+
+import nextUncondSetter from "./next_uncond_setter"
+
+import type { Tree } from "@/zx/frontend/parser/body/model"
+import type { WriteCall } from "./model"
+
+export type Input = {
+    blocks: Tree,
+    write_calls: WriteCall[],
+    blk_idx: u64,
+    pos: u64,
+    cur_exprs: string[],
+    written_indices: u64[],
+    slice_n: u64,
+    dp: string,
+    cur_name: string
+}
+
+export type Output = {
+    init_expr: string,
+    child_drafts: string[],
+    next_curs: string[],
+    commit_text: string
+}
+
+export default function (in: Input): Output {
+    const empty_chunks: string[] = []
+    const empty_s: string[] = []
+
+    const blank_drafts = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: cur => cur.pos < in.slice_n,
+        next: cur => {
+            cur.arr = cur.arr.push("").value
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const agg = loop({
+        idx: 0,
+        init_parts: copy(empty_chunks).push("{ ").value,
+        commits: empty_chunks,
+        child_drafts: blank_drafts,
+        next_curs: copy(in.cur_exprs)
+    }, {
+        while: c => c.idx < in.written_indices.length,
+        next: c => {
+            const u = in.written_indices[c.idx]
+            const sep = c.idx.isPositive ? ", " : ""
+
+            c.init_parts = c.init_parts.push(
+                `${sep}__s_${u}: copy(${in.cur_exprs[u]})`
+            ).value
+            c.child_drafts[u] = `${in.dp}.__s_${u}`
+            c.next_curs[u] = `${in.cur_name}.__s_${u}`
+
+            const uncond = nextUncondSetter({
+                blocks: in.blocks,
+                write_calls: in.write_calls,
+                blk_idx: in.blk_idx,
+                pos: in.pos,
+                used_idx: u
+            })
+
+            if (!uncond) {
+                c.commits = c.commits.push(
+                    `    $__state_${u}.value = copy(${in.cur_name}.__s_${u})\n`
+                ).value
+            }
+
+            c.idx += 1
+        }
+    })
+
+    return {
+        init_expr: strings.concatAll(agg.init_parts.push(" }").value),
+        child_drafts: agg.child_drafts,
+        next_curs: agg.next_curs,
+        commit_text: strings.concatAll(agg.commits)
+    }
+}
