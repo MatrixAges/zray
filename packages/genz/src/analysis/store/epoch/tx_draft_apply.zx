@@ -1,0 +1,155 @@
+import integers from "std:integer"
+
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import identifier from "@/ast/context/identifier"
+import object from "@/ast/context/object"
+import appendFields from "@/ast/fields/append_values"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import { apply_mapped_step_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State, State as Output } from "./model"
+
+export type Input = {
+    state: State,
+    any_t: u32,
+    alloc_t: u32,
+    root_ptr: u32,
+    dirty_ptr: u32,
+    s_void_err_id: u32,
+    map_id: u32
+}
+
+/// Emits `applyMappedStep(comptime local_apply, comptime mapping, dst, next_root, dirty, promoted_txn) !void`.
+export default function (in: Input): Output {
+    const st_draft = in.state
+
+    const md_fn = identifier({
+        state: st_draft.context,
+        name: b"MappedDraft"
+    })
+
+    const md_call = call({
+        state: md_fn.state,
+        callee: md_fn.id,
+        arguments: [in.map_id],
+        fallible: false
+    })
+
+    const md_t = identifier({
+        state: md_call.state,
+        name: b"Draft"
+    })
+
+    const dst_p = identifier({
+        state: md_t.state,
+        name: b"dst"
+    })
+
+    const nr_p = identifier({
+        state: dst_p.state,
+        name: b"next_root"
+    })
+
+    const dir_p = identifier({
+        state: nr_p.state,
+        name: b"dirty"
+    })
+
+    const la_p = identifier({
+        state: dir_p.state,
+        name: b"local_apply"
+    })
+
+    const txn_p = identifier({
+        state: la_p.state,
+        name: b"promoted_txn"
+    })
+
+    const obj_first =
+        st_draft.source.bases.field_base + integers.narrow(st_draft.fields.name.length)
+
+    const obj_fields = appendFields({
+        table: st_draft.fields,
+        names: [
+            b"dst",
+            b"root",
+            b"dirty"
+        ],
+        values: [
+            dst_p.id,
+            nr_p.id,
+            dir_p.id
+        ]
+    })
+
+    const draft_obj = object({
+        state: txn_p.state,
+        type_expr: md_t.id,
+        first: obj_first,
+        count: 3
+    })
+
+    const apply_call = checked(call({
+        state: draft_obj.state,
+        callee: la_p.id,
+        arguments: [
+            dst_p.id,
+            draft_obj.id,
+            txn_p.id
+        ],
+        fallible: false
+    }))
+
+    const a0 = binding({
+        state: st_draft.statements,
+        name: b"Draft",
+        type_expr: null,
+        value: md_call.id,
+        mutable: false
+    })
+
+    return addFunction({
+        state: {
+            ...st_draft,
+            context: apply_call.state,
+            fields: obj_fields,
+            statements: evaluate({
+                state: a0,
+                value: apply_call.id,
+                discard: false
+            })
+        },
+        name: apply_mapped_step_name.bytes,
+        names: [
+            b"local_apply",
+            b"mapping",
+            b"dst",
+            b"next_root",
+            b"dirty",
+            b"promoted_txn"
+        ],
+        types: [
+            in.any_t,
+            in.any_t,
+            in.alloc_t,
+            in.root_ptr,
+            in.dirty_ptr,
+            in.any_t
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: in.s_void_err_id,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,58 @@
+import field from "@/ast/context/field"
+import assignment from "@/ast/statements/builder/assignment"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    post_id: u32
+}
+
+export type Output = State
+
+/// Refreshes `zx_request` store pointers from `post_root` after evacuation.
+export default function (in: Input): Output {
+    const s = in.state
+    const count = s.source.objects.count
+
+    const refresh_loop = loop({
+        ctx: s.context,
+        stmts: s.statements,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            const sn = name({
+                prefix: store_prefix.bytes,
+                index: c.i
+            })
+            const req_s = field({
+                state: c.ctx,
+                target: in.req_id,
+                name: sn
+            })
+            const pr_s = field({
+                state: req_s.state,
+                target: in.post_id,
+                name: sn
+            })
+            c.ctx = pr_s.state
+            c.stmts = assignment({
+                state: c.stmts,
+                target: req_s.id,
+                value: pr_s.id
+            })
+            c.i += 1
+        }
+    })
+
+    return {
+        ...s,
+        context: refresh_loop.ctx,
+        statements: refresh_loop.stmts
+    }
+}

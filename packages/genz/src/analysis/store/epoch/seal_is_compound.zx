@@ -1,0 +1,82 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    ty_id: u32,
+    lits: u32[]
+}
+
+export type Output = {
+    state: Context,
+    id: u32
+}
+
+/// Emits compile-time check whether `@typeInfo(T)` is struct, optional, array, or union.
+export default function (in: Input): Output {
+    const ti = builtin({
+        state: in.context,
+        name: Builtin.TypeInfo,
+        arguments: [in.ty_id]
+    })
+
+    const c0 = binary({
+        state: ti.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: in.lits[0]
+    })
+
+    const c1 = binary({
+        state: c0.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: in.lits[1]
+    })
+
+    const c2 = binary({
+        state: c1.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: in.lits[2]
+    })
+
+    const c3 = binary({
+        state: c2.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: in.lits[3]
+    })
+
+    const a0 = binary({
+        state: c3.state,
+        operator: Op.LogicalOr,
+        left: c0.id,
+        right: c1.id
+    })
+
+    const a1 = binary({
+        state: a0.state,
+        operator: Op.LogicalOr,
+        left: c2.id,
+        right: c3.id
+    })
+
+    const all = binary({
+        state: a1.state,
+        operator: Op.LogicalOr,
+        left: a0.id,
+        right: a1.id
+    })
+
+    return {
+        state: all.state,
+        id: all.id
+    }
+}

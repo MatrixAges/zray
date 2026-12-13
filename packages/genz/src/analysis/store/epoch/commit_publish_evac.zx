@@ -1,0 +1,211 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import invoke from "@/ast/context/method"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import { release_disabled_name } from "../lifecycle/const"
+import {
+    dead_bytes_name,
+    live_bytes_name,
+    pending_reset_epoch_name,
+    published_root_field_name
+} from "../storage/const"
+import refreshPostRoot from "./commit_publish_refresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    post_id: u32,
+    added_id: u32,
+    zero: u32,
+    two: u32,
+    evac_min: u32,
+    no: u32,
+    nil: u32,
+    mono_lit: u32
+}
+
+export type Output = State
+
+/// Updates byte counters and triggers evacuation if fragmentation threshold is exceeded.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const live_f = field({
+        state: s.context,
+        target: s.self,
+        name: live_bytes_name.bytes
+    })
+
+    const live_zero = binary({
+        state: live_f.state,
+        operator: Op.Equal,
+        left: live_f.id,
+        right: in.zero
+    })
+
+    const dead_f = field({
+        state: live_zero.state,
+        target: s.self,
+        name: dead_bytes_name.bytes
+    })
+
+    const dead_sum = binary({
+        state: dead_f.state,
+        operator: Op.Add,
+        left: dead_f.id,
+        right: in.added_id
+    })
+
+    const rd_f = field({
+        state: dead_sum.state,
+        target: s.self,
+        name: release_disabled_name.bytes
+    })
+
+    const not_rd = unary({
+        state: rd_f.state,
+        operator: UOp.Not,
+        operand: rd_f.id
+    })
+
+    const pre_f = field({
+        state: not_rd.state,
+        target: s.self,
+        name: pending_reset_epoch_name.bytes
+    })
+
+    const pre_nil = binary({
+        state: pre_f.state,
+        operator: Op.Equal,
+        left: pre_f.id,
+        right: in.nil
+    })
+
+    const two_live = binary({
+        state: pre_nil.state,
+        operator: Op.Multiply,
+        left: in.two,
+        right: live_f.id
+    })
+
+    const gt_live = binary({
+        state: two_live.state,
+        operator: Op.Greater,
+        left: dead_f.id,
+        right: two_live.id
+    })
+
+    const ge_min = binary({
+        state: gt_live.state,
+        operator: Op.GreaterEqual,
+        left: dead_f.id,
+        right: in.evac_min
+    })
+
+    const e0 = binary({
+        state: ge_min.state,
+        operator: Op.LogicalAnd,
+        left: not_rd.id,
+        right: pre_nil.id
+    })
+
+    const e1 = binary({
+        state: e0.state,
+        operator: Op.LogicalAnd,
+        left: e0.id,
+        right: gt_live.id
+    })
+
+    const e2 = binary({
+        state: e1.state,
+        operator: Op.LogicalAnd,
+        left: e1.id,
+        right: ge_min.id
+    })
+
+    const evac_call = invoke({
+        state: e2.state,
+        target: s.self,
+        path: ["tryEvacuate"],
+        arguments: [in.no]
+    })
+
+    const post_load = invoke({
+        state: evac_call.state,
+        target: s.self,
+        path: [
+            published_root_field_name,
+            "load"
+        ],
+        arguments: [in.mono_lit]
+    })
+
+    const sc_live = open(s.statements)
+
+    const after_live = branch({
+        scope: {
+            ...sc_live,
+            state: assignment({
+                state: sc_live.state,
+                target: live_f.id,
+                value: in.added_id
+            })
+        },
+        condition: live_zero.id
+    })
+
+    const after_dead = assignment({
+        state: after_live,
+        target: dead_f.id,
+        value: dead_sum.id
+    })
+
+    const sc_evac = open(after_dead)
+
+    const ev0 = evaluate({
+        state: sc_evac.state,
+        value: evac_call.id,
+        discard: false
+    })
+
+    const ev1 = binding({
+        state: ev0,
+        name: b"post_root",
+        type_expr: null,
+        value: post_load.id,
+        mutable: false
+    })
+
+    const refreshed = refreshPostRoot({
+        state: {
+            ...s,
+            context: post_load.state,
+            statements: ev1
+        },
+        req_id: in.req_id,
+        post_id: in.post_id
+    })
+
+    return {
+        ...refreshed,
+        statements: branch({
+            scope: {
+                ...sc_evac,
+                state: refreshed.statements
+            },
+            condition: e2.id
+        })
+    }
+}

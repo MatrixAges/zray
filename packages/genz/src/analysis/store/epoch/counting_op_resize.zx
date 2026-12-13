@@ -1,0 +1,170 @@
+import binary from "@/ast/context/binary"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State as Output } from "./model"
+
+export type Input = {
+    state: Output,
+    fn_name: u8[],
+    raw_name: string,
+    ret_type: u32,
+    fail_val: u32,
+    is_bool: bool,
+    align_t: u32,
+    buf_t: u32,
+    ca_ptr: u32,
+    ctx_ptr: u32,
+    usize_t: u32,
+    self_id: u32,
+    mem_id: u32,
+    align_id: u32,
+    new_len_id: u32,
+    ret_id: u32,
+    self_cast: u32,
+    bytes_f: u32,
+    mem_len: u32
+}
+
+/// Emits `countResize` or `countRemap` accounting allocated bytes into `CountingAllocator`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const raw = invoke({
+        state: s.context,
+        target: in.self_id,
+        path: [
+            "child",
+            in.raw_name
+        ],
+        arguments: [
+            in.mem_id,
+            in.align_id,
+            in.new_len_id,
+            in.ret_id
+        ]
+    })
+
+    const res_id = identifier({
+        state: raw.state,
+        name: b"res"
+    })
+
+    const fail_cond = match {
+        in.is_bool => binary({
+            state: res_id.state,
+            operator: Op.Equal,
+            left: res_id.id,
+            right: in.fail_val
+        }),
+        _ => binary({
+            state: res_id.state,
+            operator: Op.Equal,
+            left: res_id.id,
+            right: in.fail_val
+        })
+    }
+
+    const grew = binary({
+        state: fail_cond.state,
+        operator: Op.Greater,
+        left: in.new_len_id,
+        right: in.mem_len
+    })
+
+    const delta = binary({
+        state: grew.state,
+        operator: Op.Subtract,
+        left: in.new_len_id,
+        right: in.mem_len
+    })
+
+    const added = binary({
+        state: delta.state,
+        operator: Op.Add,
+        left: in.bytes_f,
+        right: delta.id
+    })
+
+    const b0 = binding({
+        state: s.statements,
+        name: b"self",
+        type_expr: in.ca_ptr,
+        value: in.self_cast,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: b"res",
+        type_expr: null,
+        value: raw.id,
+        mutable: false
+    })
+
+    const sc1 = open(b1)
+
+    const b2 = branch({
+        scope: {
+            ...sc1,
+            state: result({
+                state: sc1.state,
+                value: in.fail_val
+            })
+        },
+        condition: fail_cond.id
+    })
+
+    const sc2 = open(b2)
+
+    const b3 = branch({
+        scope: {
+            ...sc2,
+            state: assignment({
+                state: sc2.state,
+                target: in.bytes_f,
+                value: added.id
+            })
+        },
+        condition: grew.id
+    })
+
+    const st = result({
+        state: b3,
+        value: res_id.id
+    })
+
+    return addFunction({
+        state: {
+            ...s,
+            context: added.state,
+            statements: st
+        },
+        name: in.fn_name,
+        names: [
+            b"ctx",
+            b"memory",
+            b"alignment",
+            b"new_len",
+            b"ret_addr"
+        ],
+        types: [
+            in.ctx_ptr,
+            in.buf_t,
+            in.align_t,
+            in.usize_t,
+            in.usize_t
+        ],
+        return_type: in.ret_type,
+        exported: false,
+        root: true
+    })
+}

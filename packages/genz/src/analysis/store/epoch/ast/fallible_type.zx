@@ -5,7 +5,8 @@ import type { State } from "../model"
 
 export type Input = {
     state: State,
-    payload: u32
+    payload: u32,
+    inferred?: bool
 }
 
 export type Output = {
@@ -32,7 +33,7 @@ export default function (in: Input): Output {
                 in.state.extra.error_union_payload.push(in.payload).value,
             extra.error_union_errors: in.state.extra.error_union_errors.push(null).value,
             extra.error_union_inferred:
-                in.state.extra.error_union_inferred.push(true).value
+                in.state.extra.error_union_inferred.push(in.inferred.orTrue).value
         }
     }
 }

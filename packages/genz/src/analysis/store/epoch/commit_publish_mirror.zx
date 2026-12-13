@@ -1,0 +1,125 @@
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+
+import {
+    store_prefix,
+    value_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { version_prefix } from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    next_id: u32,
+    dirty_id: u32
+}
+
+export type Output = State
+
+/// Mirrors dirty writable slots onto `self` and `zx_request`.
+export default function (in: Input): Output {
+    const s = in.state
+    const count = s.source.objects.count
+    const writable = s.source.objects.writable
+
+    const mirror_loop = loop({
+        ctx: s.context,
+        stmts: s.statements,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            if (writable[c.i]) {
+                const sn = name({
+                    prefix: store_prefix.bytes,
+                    index: c.i
+                })
+                const vn = name({
+                    prefix: version_prefix.bytes,
+                    index: c.i
+                })
+                const s_val = field({
+                    state: c.ctx,
+                    target: s.self,
+                    name: name({
+                        prefix: value_prefix.bytes,
+                        index: c.i
+                    })
+                })
+                const nr_s = field({
+                    state: s_val.state,
+                    target: in.next_id,
+                    name: sn
+                })
+                const nr_deref = dereference({
+                    state: nr_s.state,
+                    value: nr_s.id
+                })
+                const req_s = field({
+                    state: nr_deref.state,
+                    target: in.req_id,
+                    name: sn
+                })
+                const req_v = field({
+                    state: req_s.state,
+                    target: in.req_id,
+                    name: vn
+                })
+                const nr_v = field({
+                    state: req_v.state,
+                    target: in.next_id,
+                    name: vn
+                })
+                const idx_l = integer({
+                    state: nr_v.state,
+                    value: c.i
+                })
+                const d_at = subscript({
+                    state: idx_l.state,
+                    target: in.dirty_id,
+                    index: idx_l.id
+                })
+                const sc = open(c.stmts)
+                const b0 = assignment({
+                    state: sc.state,
+                    target: s_val.id,
+                    value: nr_deref.id
+                })
+                const b1 = assignment({
+                    state: b0,
+                    target: req_s.id,
+                    value: nr_s.id
+                })
+                const b2 = assignment({
+                    state: b1,
+                    target: req_v.id,
+                    value: nr_v.id
+                })
+                c.ctx = d_at.state
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: b2
+                    },
+                    condition: d_at.id
+                })
+            }
+
+            c.i += 1
+        }
+    })
+
+    return {
+        ...s,
+        context: mirror_loop.ctx,
+        statements: mirror_loop.stmts
+    }
+}

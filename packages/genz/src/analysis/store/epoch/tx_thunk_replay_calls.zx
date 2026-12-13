@@ -1,0 +1,158 @@
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import { apply_mapped_step_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    p_ids: u32[],
+    txn_t: u32
+}
+
+export type Output = {
+    context: Context,
+    bndl_cast: u32,
+    cmc_call: u32,
+    prom_call: u32,
+    ams_call: u32,
+    map_arg: u32,
+    la_arg: u32
+}
+
+/// Builds conflict check, promote, and mapped step expressions for `TxApplyThunk.replay`.
+export default function (in: Input): Output {
+    const bndl_align = builtin({
+        state: in.context,
+        name: Builtin.AlignCast,
+        arguments: [in.p_ids[8]]
+    })
+
+    const bndl_cast = builtin({
+        state: bndl_align.state,
+        name: Builtin.PtrCast,
+        arguments: [bndl_align.id]
+    })
+
+    const bndl_id = identifier({
+        state: bndl_cast.state,
+        name: b"bundle"
+    })
+
+    const bndl_conf = field({
+        state: bndl_id.state,
+        target: bndl_id.id,
+        name: b"conflicts"
+    })
+
+    const bndl_txn = field({
+        state: bndl_conf.state,
+        target: bndl_id.id,
+        name: b"txn"
+    })
+
+    const map_arg = identifier({
+        state: bndl_txn.state,
+        name: b"mapping"
+    })
+
+    const la_arg = identifier({
+        state: map_arg.state,
+        name: b"local_apply"
+    })
+
+    const zero = integer({
+        state: la_arg.state,
+        value: 0
+    })
+
+    const cmc_fn = identifier({
+        state: zero.state,
+        name: b"checkMappedConflicts"
+    })
+
+    const cmc_call = checked(call({
+        state: cmc_fn.state,
+        callee: cmc_fn.id,
+        arguments: [
+            map_arg.id,
+            zero.id,
+            bndl_conf.id,
+            in.p_ids[5],
+            in.p_ids[6]
+        ],
+        fallible: false
+    }))
+
+    const scr_alloc = invoke({
+        state: cmc_call.state,
+        target: in.p_ids[1],
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const nil = nullValue(scr_alloc.state)
+
+    const prom_fn = identifier({
+        state: nil.state,
+        name: b"promote"
+    })
+
+    const prom_call = checked(call({
+        state: prom_fn.state,
+        callee: prom_fn.id,
+        arguments: [
+            in.txn_t,
+            in.p_ids[0],
+            in.p_ids[1],
+            in.p_ids[2],
+            scr_alloc.id,
+            bndl_txn.id,
+            in.p_ids[3],
+            nil.id
+        ],
+        fallible: false
+    }))
+
+    const pt_id = identifier({
+        state: prom_call.state,
+        name: b"promoted_txn"
+    })
+
+    const ams_fn = identifier({
+        state: pt_id.state,
+        name: apply_mapped_step_name.bytes
+    })
+
+    const ams_call = checked(call({
+        state: ams_fn.state,
+        callee: ams_fn.id,
+        arguments: [
+            la_arg.id,
+            map_arg.id,
+            in.p_ids[0],
+            in.p_ids[4],
+            in.p_ids[7],
+            pt_id.id
+        ],
+        fallible: false
+    }))
+
+    return {
+        context: ams_call.state,
+        bndl_cast: bndl_cast.id,
+        cmc_call: cmc_call.id,
+        prom_call: prom_call.id,
+        ams_call: ams_call.id,
+        map_arg: map_arg.id,
+        la_arg: la_arg.id
+    }
+}

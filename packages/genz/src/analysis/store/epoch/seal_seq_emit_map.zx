@@ -1,0 +1,125 @@
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Columns as Loops } from "@/ast/statements/builder/while_loop"
+
+export type Input = {
+    statements: Statements,
+    loops: Loops,
+    usize_t: u32,
+    zero: u32,
+    idx_id: u32,
+    si_next: u32,
+    cap_nz: u32,
+    si_lt_len: u32,
+    val_cap: u32,
+    ct_map: u32,
+    ct_k_comp: u32,
+    ct_v_comp: u32,
+    ct_kv_comp: u32,
+    seal_k: u32,
+    seal_v: u32
+}
+
+export type Output = {
+    statements: Statements,
+    loops: Loops
+}
+
+/// Emits the `ZxMap` branch inside `sealPublished`.
+export default function (in: Input): Output {
+    const sc_mp = open(in.statements)
+    const sc_mp_cap = open(sc_mp.state)
+
+    const mp_cap_set = branch({
+        scope: {
+            ...sc_mp_cap,
+            state: assignment({
+                state: sc_mp_cap.state,
+                target: in.val_cap,
+                value: in.zero
+            })
+        },
+        condition: in.cap_nz
+    })
+
+    const sc_mp_kv = open(mp_cap_set)
+
+    const mp_idx = binding({
+        state: sc_mp_kv.state,
+        name: b"si",
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const sc_mp_w = open(mp_idx)
+    const sc_mp_k = open(sc_mp_w.state)
+
+    const mp_k_done = branch({
+        scope: {
+            ...sc_mp_k,
+            state: evaluate({
+                state: sc_mp_k.state,
+                value: in.seal_k,
+                discard: false
+            })
+        },
+        condition: in.ct_k_comp
+    })
+
+    const sc_mp_v = open(mp_k_done)
+
+    const mp_v_done = branch({
+        scope: {
+            ...sc_mp_v,
+            state: evaluate({
+                state: sc_mp_v.state,
+                value: in.seal_v,
+                discard: false
+            })
+        },
+        condition: in.ct_v_comp
+    })
+
+    const mp_lp = whileLoop({
+        scope: {
+            ...sc_mp_w,
+            state: assignment({
+                state: mp_v_done,
+                target: in.idx_id,
+                value: in.si_next
+            })
+        },
+        columns: in.loops,
+        condition: in.si_lt_len
+    })
+
+    const mp_done = branch({
+        scope: {
+            ...sc_mp_kv,
+            state: mp_lp.state
+        },
+        condition: in.ct_kv_comp
+    })
+
+    return {
+        statements: branch({
+            scope: {
+                ...sc_mp,
+                state: result({
+                    state: mp_done,
+                    value: null
+                })
+            },
+            condition: in.ct_map
+        }),
+        loops: mp_lp.columns
+    }
+}

@@ -1,0 +1,208 @@
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import identifier from "@/ast/context/identifier"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import {
+    apply_mapped_step_name,
+    commit_apply_mapped_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import allocNextRoot from "./commit_alloc_root"
+import beginCommit from "./commit_begin"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    any_t: u32,
+    arena_ptr: u32,
+    root_t: u32,
+    s_void_err: u32,
+    req_id: u32,
+    zero: u32,
+    nil: u32
+}
+
+export type Output = State
+
+/// Emits exported `commitApplyMapped` on epoch `Self`.
+export default function (in: Input): Output {
+    const st0 = in.state
+
+    const la_id = identifier({
+        state: st0.context,
+        name: b"local_apply"
+    })
+
+    const map_arg = identifier({
+        state: la_id.state,
+        name: b"mapping"
+    })
+
+    const txn_id = identifier({
+        state: map_arg.state,
+        name: b"txn"
+    })
+
+    const conf_id = identifier({
+        state: txn_id.state,
+        name: b"local_conflicts"
+    })
+
+    const p1 = beginCommit({
+        state: {
+            ...st0,
+            context: conf_id.state
+        },
+        req_id: in.req_id,
+        root_t: in.root_t
+    })
+
+    const cmc_fn = identifier({
+        state: p1.state.context,
+        name: b"checkMappedConflicts"
+    })
+
+    const cmc_call = checked(call({
+        state: cmc_fn.state,
+        callee: cmc_fn.id,
+        arguments: [
+            map_arg.id,
+            in.zero,
+            conf_id.id,
+            p1.prev_id,
+            in.req_id
+        ],
+        fallible: false
+    }))
+
+    const txn_t = builtin({
+        state: cmc_call.state,
+        name: Builtin.TypeOf,
+        arguments: [txn_id.id]
+    })
+
+    const prom_fn = identifier({
+        state: txn_t.state,
+        name: b"promote"
+    })
+
+    const prom_call = checked(call({
+        state: prom_fn.state,
+        callee: prom_fn.id,
+        arguments: [
+            txn_t.id,
+            p1.dst_id,
+            p1.scr_id,
+            p1.map_addr,
+            p1.scr_alloc,
+            txn_id.id,
+            p1.stats_addr,
+            in.nil
+        ],
+        fallible: false
+    }))
+
+    const pt_id = identifier({
+        state: prom_call.state,
+        name: b"promoted_txn"
+    })
+
+    const ams_fn = identifier({
+        state: pt_id.state,
+        name: apply_mapped_step_name.bytes
+    })
+
+    const ams_call = checked(call({
+        state: ams_fn.state,
+        callee: ams_fn.id,
+        arguments: [
+            la_id.id,
+            map_arg.id,
+            p1.dst_id,
+            p1.next_id,
+            p1.dirty_addr,
+            pt_id.id
+        ],
+        fallible: false
+    }))
+
+    const c0 = evaluate({
+        state: p1.state.statements,
+        value: cmc_call.id,
+        discard: false
+    })
+
+    const c1 = binding({
+        state: c0,
+        name: b"promoted_txn",
+        type_expr: null,
+        value: prom_call.id,
+        mutable: false
+    })
+
+    const nr1 = allocNextRoot({
+        state: {
+            ...p1.state,
+            context: ams_call.state,
+            statements: c1
+        },
+        dst_id: p1.dst_id,
+        next_id: p1.next_id,
+        prev_id: p1.prev_id,
+        root_t: p1.root_t
+    })
+
+    const c2 = evaluate({
+        state: nr1.statements,
+        value: ams_call.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...nr1,
+            statements: evaluate({
+                state: c2,
+                value: p1.fin_call,
+                discard: false
+            })
+        },
+        name: commit_apply_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            b"scratch",
+            b"zx_request",
+            b"local_apply",
+            b"mapping",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            st0.self_type,
+            in.arena_ptr,
+            in.any_t,
+            in.any_t,
+            in.any_t,
+            in.any_t,
+            in.any_t
+        ],
+        comptime_flags: [
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: in.s_void_err,
+        exported: true,
+        root: true
+    })
+}

@@ -1,0 +1,203 @@
+import boolean from "@/ast/context/boolean"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import text from "@/ast/context/text"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    published_root_type_name,
+    seal_published_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    usize_t: u32,
+    any_t: u32,
+    zero: u32,
+    one: u32,
+    two: u32,
+    evac_min: u32,
+    no: u32,
+    nil: u32,
+    rel_lit: u32,
+    mono_lit: u32,
+    root_ptr: u32,
+    s_croot: u32,
+    s_cdirty: u32,
+    req_id: u32,
+    prev_id: u32,
+    next_id: u32,
+    dirty_id: u32,
+    added_id: u32,
+    post_id: u32,
+    seal_fn: u32
+}
+
+/// Builds types, constants, and parameter identifiers for `finalizeRootPublish`.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const any_t = primitive({
+        state: bool_t.state,
+        value: P.Anytype
+    })
+
+    const zero = integer({
+        state: any_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const two = integer({
+        state: one.state,
+        value: 2
+    })
+
+    const evac_min = integer({
+        state: two.state,
+        value: 16384
+    })
+
+    const no = boolean({
+        state: evac_min.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+
+    const rel_lit = text({
+        state: nil.state,
+        kind: K.EnumLiteral,
+        value: b"release"
+    })
+
+    const mono_lit = text({
+        state: rel_lit.state,
+        kind: K.EnumLiteral,
+        value: b"monotonic"
+    })
+
+    const root_t = identifier({
+        state: mono_lit.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({
+        state: root_t.state,
+        value: root_t.id
+    })
+
+    const cnt_lit = integer({
+        state: root_ptr.state,
+        value: count
+    })
+
+    const dirty_arr = fixedArray({
+        state: cnt_lit.state,
+        length: cnt_lit.id,
+        element: bool_t.id
+    })
+
+    const s_croot = constPointer({
+        state: {
+            ...in,
+            context: dirty_arr.state
+        },
+        value: root_t.id
+    })
+
+    const s_cdirty = constPointer({
+        state: s_croot.state,
+        value: dirty_arr.id
+    })
+
+    const st0 = s_cdirty.state
+
+    const req_id = identifier({
+        state: st0.context,
+        name: b"zx_request"
+    })
+
+    const prev_id = identifier({
+        state: req_id.state,
+        name: b"prev_root"
+    })
+
+    const next_id = identifier({
+        state: prev_id.state,
+        name: b"next_root"
+    })
+
+    const dirty_id = identifier({
+        state: next_id.state,
+        name: b"dirty"
+    })
+
+    const added_id = identifier({
+        state: dirty_id.state,
+        name: b"added"
+    })
+
+    const post_id = identifier({
+        state: added_id.state,
+        name: b"post_root"
+    })
+
+    const seal_fn = identifier({
+        state: post_id.state,
+        name: seal_published_name.bytes
+    })
+
+    return {
+        state: {
+            ...st0,
+            context: seal_fn.state
+        },
+        usize_t: usize_t.id,
+        any_t: any_t.id,
+        zero: zero.id,
+        one: one.id,
+        two: two.id,
+        evac_min: evac_min.id,
+        no: no.id,
+        nil: nil.id,
+        rel_lit: rel_lit.id,
+        mono_lit: mono_lit.id,
+        root_ptr: root_ptr.id,
+        s_croot: s_croot.id,
+        s_cdirty: s_cdirty.id,
+        req_id: req_id.id,
+        prev_id: prev_id.id,
+        next_id: next_id.id,
+        dirty_id: dirty_id.id,
+        added_id: added_id.id,
+        post_id: post_id.id,
+        seal_fn: seal_fn.id
+    }
+}

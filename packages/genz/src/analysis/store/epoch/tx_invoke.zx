@@ -1,0 +1,223 @@
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+import buildInvokeArg from "./tx_invoke_arg"
+import finishInvoke from "./tx_invoke_fn"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `buildInvokeArg`, `callReducerFn`, and `invokeReducer` for typed reducer calls.
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const any_t = primitive({
+        state: type_t.state,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const alloc_t = standardField({
+        state: bool_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const zero = integer({
+        state: alloc_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const undef = undefinedValue(one.state)
+
+    const arg_t = identifier({
+        state: undef.state,
+        name: b"ArgT"
+    })
+
+    const cur_id = identifier({
+        state: arg_t.state,
+        name: b"cur"
+    })
+
+    const has_p = identifier({
+        state: cur_id.state,
+        name: b"has_payload"
+    })
+
+    const pay_id = identifier({
+        state: has_p.state,
+        name: b"payload"
+    })
+
+    const av_id = identifier({
+        state: pay_id.state,
+        name: b"arg_val"
+    })
+
+    const bia = buildInvokeArg({
+        state: {
+            ...in,
+            context: av_id.state
+        },
+        type_t: type_t.id,
+        any_t: any_t.id,
+        bool_t: bool_t.id,
+        zero: zero.id,
+        one: one.id,
+        undef: undef.id,
+        arg_t: arg_t.id,
+        cur_id: cur_id.id,
+        has_p: has_p.id,
+        pay_id: pay_id.id,
+        av_id: av_id.id
+    })
+
+    const st1 = bia.state
+
+    // 2. callReducerFn(comptime f, alloc_arg, call_arg, comptime is_err, comptime OutT) !OutT
+    const out_t_id = identifier({
+        state: st1.context,
+        name: b"OutT"
+    })
+
+    const s_err_out = fallibleType({
+        state: {
+            ...st1,
+            context: out_t_id.state
+        },
+        payload: out_t_id.id
+    })
+
+    const f_id = identifier({
+        state: s_err_out.state.context,
+        name: b"f"
+    })
+
+    const alloc_arg = identifier({
+        state: f_id.state,
+        name: b"alloc_arg"
+    })
+
+    const carg_id = identifier({
+        state: alloc_arg.state,
+        name: b"call_arg"
+    })
+
+    const is_err_id = identifier({
+        state: carg_id.state,
+        name: b"is_err"
+    })
+
+    const ct_is_err = comptime({
+        state: is_err_id.state,
+        value: is_err_id.id
+    })
+
+    const call_f_plain = call({
+        state: ct_is_err.state,
+        callee: f_id.id,
+        arguments: [
+            alloc_arg.id,
+            carg_id.id
+        ],
+        fallible: false
+    })
+
+    const call_f_try = call({
+        state: call_f_plain.state,
+        callee: f_id.id,
+        arguments: [
+            alloc_arg.id,
+            carg_id.id
+        ],
+        fallible: true
+    })
+
+    const sc_err = open(s_err_out.state.statements)
+
+    const b_err = branch({
+        scope: {
+            ...sc_err,
+            state: result({
+                state: sc_err.state,
+                value: call_f_try.id
+            })
+        },
+        condition: ct_is_err.id
+    })
+
+    const st2 = addFunction({
+        state: {
+            ...s_err_out.state,
+            context: call_f_try.state,
+            statements: result({
+                state: b_err,
+                value: call_f_plain.id
+            })
+        },
+        name: b"callReducerFn",
+        names: [
+            b"f",
+            b"alloc_arg",
+            b"call_arg",
+            b"is_err",
+            b"OutT"
+        ],
+        types: [
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            type_t.id
+        ],
+        comptime_flags: [
+            true,
+            false,
+            false,
+            true,
+            true
+        ],
+        return_type: s_err_out.id,
+        exported: false,
+        root: true
+    })
+
+    return finishInvoke({
+        state: st2,
+        alloc_t: alloc_t.id,
+        any_t: any_t.id,
+        bool_t: bool_t.id,
+        zero: zero.id,
+        one: one.id,
+        f_id: f_id.id,
+        cur_id: cur_id.id,
+        has_p: has_p.id,
+        pay_id: pay_id.id,
+        cur_t: bia.cur_t
+    })
+}

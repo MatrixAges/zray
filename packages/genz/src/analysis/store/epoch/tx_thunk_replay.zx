@@ -1,0 +1,140 @@
+import identifier from "@/ast/context/identifier"
+import tuple from "@/ast/context/tuple"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import addFunction from "./ast/add_function"
+import buildReplayCalls from "./tx_thunk_replay_calls"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    alloc_t: u32,
+    arena_ptr: u32,
+    map_ptr: u32,
+    stats_ptr: u32,
+    root_ptr: u32,
+    dirty_ptr: u32,
+    txn_t: u32,
+    s_croot: u32,
+    s_cvs: u32,
+    s_cpay: u32,
+    s_cbndl: u32,
+    s_any_ret: u32
+}
+
+export type Output = {
+    state: State,
+    la_arg: u32,
+    map_arg: u32
+}
+
+/// Emits `pub fn replay(...) anyerror!void` inside `TxApplyThunk`.
+export default function (in: Input): Output {
+    const st1 = in.state
+
+    const p_names = [
+        b"dst",
+        b"scratch",
+        b"map",
+        b"stats",
+        b"next_root",
+        b"prev_root",
+        b"req_versions",
+        b"dirty",
+        b"payload"
+    ]
+
+    const empty_ids: u32[] = []
+
+    const p_loop = loop({
+        ctx: st1.context,
+        ids: empty_ids,
+        i: 0
+    }, {
+        while: c => c.i < p_names.length,
+        next: c => {
+            const id = identifier({
+                state: c.ctx,
+                name: p_names[c.i]
+            })
+            c.ctx = id.state
+            c.ids = c.ids.push(id.id).value
+            c.i += 1
+        }
+    })
+
+    const tup = tuple({
+        state: p_loop.ctx,
+        values: p_loop.ids
+    })
+
+    const calls = buildReplayCalls({
+        context: tup.state,
+        p_ids: p_loop.ids,
+        txn_t: in.txn_t
+    })
+
+    const r0 = evaluate({
+        state: st1.statements,
+        value: tup.id,
+        discard: true
+    })
+
+    const r1 = binding({
+        state: r0,
+        name: b"bundle",
+        type_expr: in.s_cbndl,
+        value: calls.bndl_cast,
+        mutable: false
+    })
+
+    const r2 = evaluate({
+        state: r1,
+        value: calls.cmc_call,
+        discard: false
+    })
+
+    const r3 = binding({
+        state: r2,
+        name: b"promoted_txn",
+        type_expr: null,
+        value: calls.prom_call,
+        mutable: false
+    })
+
+    const st2 = addFunction({
+        state: {
+            ...st1,
+            context: calls.context,
+            statements: evaluate({
+                state: r3,
+                value: calls.ams_call,
+                discard: false
+            })
+        },
+        name: b"replay",
+        names: p_names,
+        types: [
+            in.alloc_t,
+            in.arena_ptr,
+            in.map_ptr,
+            in.stats_ptr,
+            in.root_ptr,
+            in.s_croot,
+            in.s_cvs,
+            in.dirty_ptr,
+            in.s_cpay
+        ],
+        return_type: in.s_any_ret,
+        exported: true,
+        root: false
+    })
+
+    return {
+        state: st2,
+        la_arg: calls.la_arg,
+        map_arg: calls.map_arg
+    }
+}

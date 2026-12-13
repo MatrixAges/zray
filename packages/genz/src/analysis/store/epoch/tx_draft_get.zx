@@ -1,0 +1,182 @@
+import integers from "std:integer"
+
+import call from "@/ast/context/call"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import appendFields from "@/ast/fields/append_values"
+import result from "@/ast/statements/builder/result"
+
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    usize_t: u32,
+    alloc_t: u32,
+    root_ptr: u32,
+    dirty_ptr: u32,
+    this_t: u32,
+    map_id: u32
+}
+
+export type Output = {
+    state: State,
+    s_void_err_id: u32,
+    val_id: u32,
+    map_idx: u32,
+    rst_fn: u32,
+    rst_call: u32,
+    self_root: u32,
+    self_dst: u32,
+    self_dirty: u32,
+    draft_fields_start: u32,
+    draft_decls_first: u32
+}
+
+/// Emits `MappedDraft` shared field/method identifiers and `MappedDraft.get`.
+export default function (in: Input): Output {
+    const idx_id = identifier({
+        state: in.state.context,
+        name: b"idx"
+    })
+
+    const self_id = identifier({
+        state: idx_id.state,
+        name: b"self"
+    })
+
+    const val_id = identifier({
+        state: self_id.state,
+        name: b"val"
+    })
+
+    const map_idx = subscript({
+        state: val_id.state,
+        target: in.map_id,
+        index: idx_id.id
+    })
+
+    const rst_fn = identifier({
+        state: map_idx.state,
+        name: b"RootSlotType"
+    })
+
+    const rst_call = call({
+        state: rst_fn.state,
+        callee: rst_fn.id,
+        arguments: [map_idx.id],
+        fallible: false
+    })
+
+    const self_root = field({
+        state: rst_call.state,
+        target: self_id.id,
+        name: b"root"
+    })
+
+    const self_dst = field({
+        state: self_root.state,
+        target: self_id.id,
+        name: b"dst"
+    })
+
+    const self_dirty = field({
+        state: self_dst.state,
+        target: self_id.id,
+        name: b"dirty"
+    })
+
+    const grs_fn = identifier({
+        state: self_dirty.state,
+        name: b"getRootSlot"
+    })
+
+    const get_call = call({
+        state: grs_fn.state,
+        callee: grs_fn.id,
+        arguments: [
+            map_idx.id,
+            self_root.id
+        ],
+        fallible: false
+    })
+
+    const get_deref = dereference({
+        state: get_call.state,
+        value: get_call.id
+    })
+
+    const s_void_err = fallibleType({
+        state: {
+            ...in.state,
+            context: get_deref.state
+        },
+        payload: in.state.unit
+    })
+
+    const draft_fields_start =
+        in.state.source.bases.field_base + integers.narrow(in.state.fields.name.length)
+
+    const draft_fields = appendFields({
+        table: in.state.fields,
+        names: [
+            b"dst",
+            b"root",
+            b"dirty"
+        ],
+        values: [
+            in.alloc_t,
+            in.root_ptr,
+            in.dirty_ptr
+        ]
+    })
+
+    const draft_decls_first =
+        in.state.source.declaration_base +
+        integers.narrow(in.state.declarations.tags.length)
+
+    const st_get = addFunction({
+        state: {
+            ...s_void_err.state,
+            fields: draft_fields,
+            statements: result({
+                state: in.state.statements,
+                value: get_deref.id
+            })
+        },
+        name: b"get",
+        names: [
+            b"self",
+            b"idx"
+        ],
+        types: [
+            in.this_t,
+            in.usize_t
+        ],
+        comptime_flags: [
+            false,
+            true
+        ],
+        return_type: rst_call.id,
+        exported: true,
+        root: false
+    })
+
+    return {
+        state: st_get,
+        s_void_err_id: s_void_err.id,
+        val_id: val_id.id,
+        map_idx: map_idx.id,
+        rst_fn: rst_fn.id,
+        rst_call: rst_call.id,
+        self_root: self_root.id,
+        self_dst: self_dst.id,
+        self_dirty: self_dirty.id,
+        draft_fields_start,
+        draft_decls_first
+    }
+}

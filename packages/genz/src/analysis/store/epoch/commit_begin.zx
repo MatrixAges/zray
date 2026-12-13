@@ -1,0 +1,140 @@
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import deferExpr from "./ast/defer_expr"
+import errdeferExpr from "./ast/errdefer_expr"
+import buildBeginCalls from "./commit_begin_calls"
+import buildBeginIds from "./commit_begin_ids"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    root_t: u32
+}
+
+export type Output = {
+    state: State,
+    dst_id: u32,
+    scr_id: u32,
+    map_addr: u32,
+    stats_addr: u32,
+    prev_id: u32,
+    next_id: u32,
+    dirty_id: u32,
+    dirty_addr: u32,
+    cnt_bytes: u32,
+    scr_alloc: u32,
+    fin_call: u32,
+    root_t: u32
+}
+
+/// Emits lock, `drainPending`, `CountingAllocator`, `errdefer`, `map`, `stats`, and `prev_root`.
+export default function (in: Input): Output {
+    const s = in.state
+    const ids = buildBeginIds(s.context)
+
+    const calls = buildBeginCalls({
+        state: {
+            ...s,
+            context: ids.context
+        },
+        req_id: in.req_id,
+        no: ids.no,
+        mono_l: ids.mono_l,
+        scr_id: ids.scr_id,
+        prev_id: ids.prev_id,
+        next_id: ids.next_id,
+        cnt_addr: ids.cnt_addr,
+        dirty_addr: ids.dirty_addr,
+        cnt_bytes: ids.cnt_bytes
+    })
+
+    const st0 = evaluate({
+        state: calls.state.statements,
+        value: calls.lock_c,
+        discard: false
+    })
+
+    const st1 = deferExpr({
+        state: {
+            ...calls.state,
+            statements: st0
+        },
+        value: calls.unlock_c
+    })
+
+    const st2 = evaluate({
+        state: st1.statements,
+        value: calls.drain_c,
+        discard: false
+    })
+
+    const st3 = binding({
+        state: st2,
+        name: b"counting",
+        type_expr: ids.ca_t,
+        value: calls.ca_obj,
+        mutable: true
+    })
+
+    const st4 = binding({
+        state: st3,
+        name: b"dst",
+        type_expr: ids.alloc_t,
+        value: calls.ca_alloc,
+        mutable: false
+    })
+
+    const st5 = errdeferExpr({
+        state: {
+            ...st1,
+            statements: st4
+        },
+        value: calls.adb_c
+    })
+
+    const st6 = binding({
+        state: st5.statements,
+        name: b"map",
+        type_expr: ids.map_t,
+        value: calls.empty_map,
+        mutable: true
+    })
+
+    const st7 = binding({
+        state: st6,
+        name: b"stats",
+        type_expr: ids.stats_t,
+        value: calls.empty_stats,
+        mutable: true
+    })
+
+    const st8 = binding({
+        state: st7,
+        name: b"prev_root",
+        type_expr: null,
+        value: calls.prev_load,
+        mutable: false
+    })
+
+    return {
+        state: {
+            ...st5,
+            statements: st8
+        },
+        dst_id: ids.dst_id,
+        scr_id: ids.scr_id,
+        map_addr: ids.map_addr,
+        stats_addr: ids.stats_addr,
+        prev_id: ids.prev_id,
+        next_id: ids.next_id,
+        dirty_id: ids.dirty_id,
+        dirty_addr: ids.dirty_addr,
+        cnt_bytes: ids.cnt_bytes,
+        scr_alloc: calls.scr_alloc,
+        fin_call: calls.fin_call,
+        root_t: in.root_t
+    }
+}

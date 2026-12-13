@@ -1,0 +1,217 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import evaluate from "@/ast/statements/builder/evaluate"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { parent_name } from "../adapter/const"
+import { claim_field } from "../claim/const"
+import { arena_name, self_name } from "../lifecycle/const"
+import { Policy } from "../lifecycle/model"
+import {
+    commit_apply_mapped_name,
+    tx_depth_field_name
+} from "../storage/const"
+import buildStmts from "./commit_apply_stmts"
+import buildThunk from "./commit_apply_thunk"
+import buildTxCalls from "./commit_apply_tx"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `commitApplyMapped` routing standalone mutations directly or logging inside `<Transaction>`.
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const count = in.source.objects.count
+    const writable = in.source.objects.writable
+
+    const ret_t = fallible({
+        state: in,
+        payload: in.unit
+    })
+
+    const st0 = ret_t.state
+
+    const any_t = primitive({
+        state: st0.context,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const no = boolean({
+        state: bool_t.state,
+        value: false
+    })
+
+    const zero = integer({
+        state: no.state,
+        value: 0
+    })
+
+    const map_id = identifier({
+        state: zero.state,
+        name: b"mapping"
+    })
+
+    const la_id = identifier({
+        state: map_id.state,
+        name: b"local_apply"
+    })
+
+    const txn_id = identifier({
+        state: la_id.state,
+        name: b"txn"
+    })
+
+    const conf_id = identifier({
+        state: txn_id.state,
+        name: b"local_conflicts"
+    })
+
+    const depth = field({
+        state: conf_id.state,
+        target: st0.self,
+        name: tx_depth_field_name.bytes
+    })
+
+    const in_tx = binary({
+        state: depth.state,
+        operator: Op.Greater,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const claim = field({
+        state: in_tx.state,
+        target: st0.self,
+        name: claim_field.bytes
+    })
+
+    const parent = field({
+        state: claim.state,
+        target: st0.self,
+        name: parent_name.bytes
+    })
+
+    const arena_f = field({
+        state: parent.state,
+        target: st0.self,
+        name: arena_name.bytes
+    })
+
+    const arena_addr = address({
+        state: arena_f.state,
+        value: arena_f.id
+    })
+
+    const arena_alloc = invoke({
+        state: arena_addr.state,
+        target: arena_f.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const thunk = buildThunk({
+        context: arena_alloc.state,
+        fields: st0.fields,
+        field_base: st0.source.bases.field_base,
+        self_id: st0.self,
+        count,
+        bool_t: bool_t.id,
+        no_id: no.id,
+        la_id: la_id.id,
+        map_id: map_id.id,
+        txn_id: txn_id.id,
+        conf_id: conf_id.id,
+        arena_alloc: arena_alloc.id
+    })
+
+    const tx = buildTxCalls({
+        context: thunk.context,
+        fields: thunk.fields,
+        field_base: st0.source.bases.field_base,
+        self_id: st0.self,
+        parent_id: parent.id,
+        arena_addr: arena_addr.id,
+        arena_alloc: arena_alloc.id,
+        la_id: la_id.id,
+        map_id: map_id.id,
+        txn_id: txn_id.id,
+        conf_id: conf_id.id,
+        thunk_id: thunk.thunk_id,
+        bndl_id: thunk.bndl_id
+    })
+
+    const cleared = buildStmts({
+        context: tx.context,
+        statements: st0.statements,
+        self_id: st0.self,
+        count,
+        writable,
+        in_tx: in_tx.id,
+        claim: claim.id,
+        thunk_call: thunk.thunk_call,
+        box_bundle: thunk.box_bundle,
+        bndl_deref: thunk.bndl_deref,
+        bndl_obj: thunk.bndl_obj,
+        root_t: thunk.root_t,
+        lr_obj: thunk.lr_obj,
+        ldirty_lit: thunk.ldirty_lit,
+        lr_id: tx.lr_id,
+        ldirty_id: tx.ldirty_id,
+        ams_call: tx.ams_call,
+        app_call: tx.app_call
+    })
+
+    return method({
+        state: {
+            ...st0,
+            context: cleared.context,
+            fields: tx.fields,
+            statements: evaluate({
+                state: cleared.statements,
+                value: tx.parent_call,
+                discard: false
+            })
+        },
+        name: commit_apply_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            b"mapping",
+            b"local_apply",
+            b"txn",
+            b"local_conflicts"
+        ],
+        types: [
+            st0.request_pointer,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: ret_t.id
+    })
+}

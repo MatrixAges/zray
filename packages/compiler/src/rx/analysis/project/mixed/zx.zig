@@ -661,6 +661,7 @@ pub const Callees = struct {
             request.reply = reply;
         }
     }
+
     fn compileDispatch(state: *State, dispatch: Loading.DispatchTarget) State.Error!u32 {
         const alloc = state.allocator;
         const void_type = frontend.types.scalarId(.void);
@@ -710,75 +711,52 @@ pub const Callees = struct {
 
         const reducer = dispatch.reducer.?;
         const red = reducer.program;
-        const red_block = red.body.block();
-        const extra_headers: usize = 1 + @intFromBool(red.output_ownership == .borrowed);
+        const red_id = state.functions.count();
+        var red_fn = frontend.functionFromProgram(red);
+
+        red_fn.file_name = try std.fmt.allocPrint(alloc, "{s}::{s}::reducer", .{ red.file_name, reducer.name });
+
+        try state.functions.append(alloc, red_fn);
+
+        const wrapper_in_type = reducer.payload_type orelse void_type;
+        const span: @FieldType(zx.ir.Expression, "span") = .{ .start = 0, .end = 0 };
         var exprs: zx.ir.ExpressionStorage = .{};
+        const sg_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = dispatch.slice_type, .span = span, .value = .{ .store_get = 0 } }));
 
-        try exprs.kinds.ensureTotalCapacity(alloc, red.expressions.kinds.len + extra_headers);
-        try exprs.types.ensureTotalCapacity(alloc, red.expressions.types.len + extra_headers);
-        try exprs.lhs.ensureTotalCapacity(alloc, red.expressions.lhs.len + extra_headers);
-        try exprs.rhs.ensureTotalCapacity(alloc, red.expressions.rhs.len + extra_headers);
-        try exprs.spans.ensureTotalCapacity(alloc, red.expressions.spans.len + extra_headers);
+        const arg_expr: zx.ir.ExprId = if (reducer.payload_type != null) blk: {
+            const var_0: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = wrapper_in_type, .span = span, .value = .{ .reference = @enumFromInt(0) } }));
 
-        exprs.kinds.appendSliceAssumeCapacity(red.expressions.kinds);
-        exprs.types.appendSliceAssumeCapacity(red.expressions.types);
-        exprs.lhs.appendSliceAssumeCapacity(red.expressions.lhs);
-        exprs.rhs.appendSliceAssumeCapacity(red.expressions.rhs);
-        exprs.spans.appendSliceAssumeCapacity(red.expressions.spans);
-
-        try exprs.extra.appendSlice(alloc, red.expressions.extra);
-        try exprs.strings.appendSlice(alloc, red.expressions.strings);
-
-        var stmts: std.ArrayList(zx.ir.Statement) = .empty;
-
-        try stmts.ensureTotalCapacity(alloc, red_block.len + 1);
-
-        var scope_expr: ?zx.ir.ExprId = null;
-
-        for (0..red_block.len) |idx| {
-            switch (red_block.at(idx)) {
-                .constant => |c| stmts.appendAssumeCapacity(.{ .constant = c }),
-                .result => |r| scope_expr = r,
-                else => {},
-            }
-        }
-
-        const raw_scope = scope_expr.?;
-
-        const stored_expr: zx.ir.ExprId = if (red.output_ownership == .borrowed)
-            @fromBackingInt(try exprs.append(alloc, .{
-                .type_id = dispatch.slice_type,
-                .span = .{ .start = 0, .end = 0 },
-                .value = .{ .unary = .{ .operand = raw_scope, .operator = .copy } },
-            }))
+            break :blk @fromBackingInt(try exprs.append(alloc, .{ .type_id = red.input_type, .span = span, .value = .{ .tuple = &.{ sg_expr, var_0 } } }));
+        } else if (@backingInt(red.input_type) != @backingInt(dispatch.slice_type))
+            @fromBackingInt(try exprs.append(alloc, .{ .type_id = red.input_type, .span = span, .value = .{ .tuple = &.{sg_expr} } }))
 
         else
-            raw_scope;
+            sg_expr;
 
-        const unit_expr = exprs.appendHeader(.Unit, 0, 0, void_type, .{ .start = 0, .end = 0 });
+        const call_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = dispatch.slice_type, .span = span, .value = .{ .call = .{ .function = @fromBackingInt(@as(u32, @intCast(red_id))), .argument = arg_expr } } }));
+        const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = void_type, .span = span, .value = .unit }));
+        const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = wrapper_in_type, .span = span, .ownership = .copy }});
 
-        stmts.appendAssumeCapacity(.{ .store_set = .{ .slot = 0, .value = stored_expr } });
-        stmts.appendAssumeCapacity(.{ .result = @fromBackingInt(unit_expr) });
+        const store_table: zx.ir.StoreTable = .{
+            .paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity}),
+            .handles = try alloc.dupe([]const u8, &.{"__zx_apply_dispatch"}),
+            .types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)}),
+            .readable = try alloc.dupe(bool, &.{true}),
+            .writable = try alloc.dupe(bool, &.{true}),
+        };
 
-        const body = try zx.ir.ControlBody.fromValues(alloc, stmts.items);
-        const paths = try alloc.dupe([]const u8, &.{dispatch.slice_identity});
-        const handles = try alloc.dupe([]const u8, &.{""});
-        const st_types = try alloc.dupe(u32, &.{@backingInt(dispatch.slice_type)});
-        const readable = try alloc.dupe(bool, &.{false});
-        const writable = try alloc.dupe(bool, &.{true});
-        const store_table: zx.ir.StoreTable = .{ .paths = paths, .handles = handles, .types = st_types, .readable = readable, .writable = writable };
         const fn_name = try std.fmt.allocPrint(alloc, "{s}::{s}", .{ red.file_name, reducer.name });
         const fn_id = state.functions.count();
 
         try state.functions.append(alloc, .{
             .file_name = fn_name,
-            .input_type = red.input_type,
+            .input_type = wrapper_in_type,
             .output_type = void_type,
             .output_ownership = .copy,
             .store_mode = .transaction,
-            .symbols = red.symbols,
+            .symbols = symbols,
             .expressions = exprs.view(),
-            .body = body,
+            .body = try zx.ir.ControlBody.fromValues(alloc, &.{ .{ .store_set = .{ .slot = 0, .value = call_expr } }, .{ .result = unit_expr } }),
             .stores = store_table,
         });
 

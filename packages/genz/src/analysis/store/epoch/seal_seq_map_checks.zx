@@ -1,0 +1,196 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import standard from "@/ast/context/standard"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import isCompound from "./seal_is_compound"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    t_id: u32,
+    val_id: u32,
+    seal_fn: u32,
+    idx_id: u32,
+    s_ent: u32,
+    lits: u32[]
+}
+
+export type Output = {
+    context: Context,
+    ct_k_comp: u32,
+    ct_v_comp: u32,
+    ct_kv_comp: u32,
+    seal_k: u32,
+    seal_v: u32,
+    ssf_fn: u32
+}
+
+/// Builds AST expressions for ZxMap entry key/value compound checks and sealing.
+export default function (in: Input): Output {
+    const { t_id, val_id, seal_fn, idx_id, lits } = in
+
+    const ent_ft = builtin({
+        state: in.context,
+        name: Builtin.FieldType,
+        arguments: [
+            t_id,
+            in.s_ent
+        ]
+    })
+
+    const ent_t = standard({
+        state: ent_ft.state,
+        path: [
+            "meta",
+            "Elem"
+        ],
+        arguments: [ent_ft.id],
+        fallible: false
+    })
+
+    const s_key = text({
+        state: ent_t.state,
+        kind: K.String,
+        value: b"key"
+    })
+
+    const s_val = text({
+        state: s_key.state,
+        kind: K.String,
+        value: b"val"
+    })
+
+    const k_t = builtin({
+        state: s_val.state,
+        name: Builtin.FieldType,
+        arguments: [
+            ent_t.id,
+            s_key.id
+        ]
+    })
+
+    const v_t = builtin({
+        state: k_t.state,
+        name: Builtin.FieldType,
+        arguments: [
+            ent_t.id,
+            s_val.id
+        ]
+    })
+
+    const k_comp_raw = isCompound({
+        context: v_t.state,
+        ty_id: k_t.id,
+        lits
+    })
+
+    const ct_k_comp = comptime({
+        state: k_comp_raw.state,
+        value: k_comp_raw.id
+    })
+
+    const v_comp_raw = isCompound({
+        context: ct_k_comp.state,
+        ty_id: v_t.id,
+        lits
+    })
+
+    const ct_v_comp = comptime({
+        state: v_comp_raw.state,
+        value: v_comp_raw.id
+    })
+
+    const kv_or = binary({
+        state: ct_v_comp.state,
+        operator: Op.LogicalOr,
+        left: k_comp_raw.id,
+        right: v_comp_raw.id
+    })
+
+    const ct_kv_comp = comptime({
+        state: kv_or.state,
+        value: kv_or.id
+    })
+
+    const v_entries = field({
+        state: ct_kv_comp.state,
+        target: val_id,
+        name: b"entries"
+    })
+
+    const ent_at = subscript({
+        state: v_entries.state,
+        target: v_entries.id,
+        index: idx_id
+    })
+
+    const ent_k = field({
+        state: ent_at.state,
+        target: ent_at.id,
+        name: b"key"
+    })
+
+    const ent_v = field({
+        state: ent_k.state,
+        target: ent_at.id,
+        name: b"val"
+    })
+
+    const ent_k_addr = address({
+        state: ent_v.state,
+        value: ent_k.id
+    })
+
+    const ent_v_addr = address({
+        state: ent_k_addr.state,
+        value: ent_v.id
+    })
+
+    const seal_k = call({
+        state: ent_v_addr.state,
+        callee: seal_fn,
+        arguments: [
+            k_t.id,
+            ent_k_addr.id
+        ],
+        fallible: false
+    })
+
+    const seal_v = call({
+        state: seal_k.state,
+        callee: seal_fn,
+        arguments: [
+            v_t.id,
+            ent_v_addr.id
+        ],
+        fallible: false
+    })
+
+    const ssf_fn = identifier({
+        state: seal_v.state,
+        name: b"sealStructFields"
+    })
+
+    return {
+        context: ssf_fn.state,
+        ct_k_comp: ct_k_comp.id,
+        ct_v_comp: ct_v_comp.id,
+        ct_kv_comp: ct_kv_comp.id,
+        seal_k: seal_k.id,
+        seal_v: seal_v.id,
+        ssf_fn: ssf_fn.id
+    }
+}

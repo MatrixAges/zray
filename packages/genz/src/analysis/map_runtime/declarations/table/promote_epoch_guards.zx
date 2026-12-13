@@ -1,0 +1,152 @@
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import emptyObject from "@/ast/context/empty_object"
+import object from "@/ast/context/object"
+import result from "@/ast/context/result"
+import unary from "@/ast/context/unary"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsUnaryOperator
+} from "@/printer/model/expressions"
+
+import appendFields from "../ast/append_fields"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    self_entries: u32,
+    self_len: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    self_mask: u32,
+    src_arena: u32,
+    ac_fn: u32
+}
+
+export type Output = {
+    state: State,
+    not_in_arena: u32,
+    len_zero_start: u32,
+    len_zero_count: u32,
+    not_arena_start: u32,
+    not_arena_count: u32
+}
+
+/// Emits early-exit branch bodies (`len == 0` and `!arenaContains`) for `promoteEpoch`.
+export default function (in: Input): Output {
+    const s0 = in.state
+    const empty_obj = emptyObject(s0.context)
+
+    const s1 = {
+        ...s0,
+        context: empty_obj.state,
+        valid: s0.valid && empty_obj.state.valid
+    }
+
+    const len_zero_start = stmtPos(s1)
+
+    const len_zero_ctx = result({
+        state: s1.context,
+        value: empty_obj.id
+    })
+
+    const s2 = {
+        ...s1,
+        context: len_zero_ctx,
+        valid: s1.valid && len_zero_ctx.valid
+    }
+
+    const len_zero_count = stmtPos(s2) - len_zero_start
+
+    const entries_ptr = builtin({
+        state: s2.context,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [in.self_entries]
+    })
+
+    const ac_call = call({
+        state: entries_ptr.state,
+        callee: in.ac_fn,
+        arguments: [
+            in.src_arena,
+            entries_ptr.id
+        ],
+        fallible: false
+    })
+
+    const not_in_arena = unary({
+        state: ac_call.state,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: ac_call.id
+    })
+
+    const self_fields = appendFields({
+        state: {
+            ...s2,
+            context: not_in_arena.state,
+            valid: s2.valid && not_in_arena.state.valid
+        },
+        fields: [
+            {
+                name: "entries",
+                value: in.self_entries
+            },
+            {
+                name: "len",
+                value: in.self_len
+            },
+            {
+                name: "cap",
+                value: s0.symbols.zero
+            },
+            {
+                name: "ctrl",
+                value: in.self_ctrl
+            },
+            {
+                name: "slots",
+                value: in.self_slots
+            },
+            {
+                name: "bucket_mask",
+                value: in.self_mask
+            }
+        ]
+    })
+
+    const self_sealed = object({
+        state: self_fields.state.context,
+        first: self_fields.start,
+        count: self_fields.count
+    })
+
+    const s3 = {
+        ...self_fields.state,
+        context: self_sealed.state,
+        valid: self_fields.state.valid && self_sealed.state.valid
+    }
+
+    const not_arena_start = stmtPos(s3)
+
+    const not_arena_ctx = result({
+        state: s3.context,
+        value: self_sealed.id
+    })
+
+    const s4 = {
+        ...s3,
+        context: not_arena_ctx,
+        valid: s3.valid && not_arena_ctx.valid
+    }
+
+    return {
+        state: s4,
+        not_in_arena: not_in_arena.id,
+        len_zero_start,
+        len_zero_count,
+        not_arena_start,
+        not_arena_count: stmtPos(s4) - not_arena_start
+    }
+}

@@ -1,0 +1,192 @@
+import integers from "std:integer"
+
+import call from "@/ast/context/call"
+import emptyObject from "@/ast/context/empty_object"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import subscript from "@/ast/context/subscript"
+import appendFields from "@/ast/fields/append_values"
+
+import {
+    active_name,
+    commit_lock_field_name,
+    counting_alloc_fn_name,
+    finalize_root_name,
+    published_root_field_name,
+    regions_name
+} from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    no: u32,
+    mono_l: u32,
+    scr_id: u32,
+    prev_id: u32,
+    next_id: u32,
+    cnt_addr: u32,
+    dirty_addr: u32,
+    cnt_bytes: u32
+}
+
+export type Output = {
+    state: State,
+    lock_c: u32,
+    unlock_c: u32,
+    drain_c: u32,
+    ca_obj: u32,
+    ca_alloc: u32,
+    adb_c: u32,
+    empty_map: u32,
+    empty_stats: u32,
+    prev_load: u32,
+    scr_alloc: u32,
+    fin_call: u32
+}
+
+/// Builds method/function call expressions and `CountingAllocator` object for `beginCommit`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const lock_c = invoke({
+        state: s.context,
+        target: s.self,
+        path: [
+            commit_lock_field_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const unlock_c = invoke({
+        state: lock_c.state,
+        target: s.self,
+        path: [
+            commit_lock_field_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const drain_c = invoke({
+        state: unlock_c.state,
+        target: s.self,
+        path: ["drainPending"],
+        arguments: [in.no]
+    })
+
+    const regs = field({
+        state: drain_c.state,
+        target: s.self,
+        name: regions_name.bytes
+    })
+
+    const act = field({
+        state: regs.state,
+        target: s.self,
+        name: active_name.bytes
+    })
+
+    const reg_at = subscript({
+        state: act.state,
+        target: regs.id,
+        index: act.id
+    })
+
+    const reg_alloc = invoke({
+        state: reg_at.state,
+        target: reg_at.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const f_start = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    const ca_fields = appendFields({
+        table: s.fields,
+        names: [b"child"],
+        values: [reg_alloc.id]
+    })
+
+    const ca_obj = object({
+        state: reg_alloc.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const ca_fn = identifier({
+        state: ca_obj.state,
+        name: counting_alloc_fn_name.bytes
+    })
+
+    const ca_alloc = call({
+        state: ca_fn.state,
+        callee: ca_fn.id,
+        arguments: [in.cnt_addr],
+        fallible: false
+    })
+
+    const adb_c = invoke({
+        state: ca_alloc.state,
+        target: s.self,
+        path: ["accountDeadBytes"],
+        arguments: [in.cnt_bytes]
+    })
+
+    const empty_map = emptyObject(adb_c.state)
+    const empty_stats = emptyObject(empty_map.state)
+
+    const prev_load = invoke({
+        state: empty_stats.state,
+        target: s.self,
+        path: [
+            published_root_field_name,
+            "load"
+        ],
+        arguments: [in.mono_l]
+    })
+
+    const scr_alloc = invoke({
+        state: prev_load.state,
+        target: in.scr_id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const fin_call = invoke({
+        state: scr_alloc.state,
+        target: s.self,
+        path: [finalize_root_name],
+        arguments: [
+            in.req_id,
+            in.prev_id,
+            in.next_id,
+            in.dirty_addr,
+            in.cnt_bytes
+        ]
+    })
+
+    return {
+        state: {
+            ...s,
+            context: fin_call.state,
+            fields: ca_fields
+        },
+        lock_c: lock_c.id,
+        unlock_c: unlock_c.id,
+        drain_c: drain_c.id,
+        ca_obj: ca_obj.id,
+        ca_alloc: ca_alloc.id,
+        adb_c: adb_c.id,
+        empty_map: empty_map.id,
+        empty_stats: empty_stats.id,
+        prev_load: prev_load.id,
+        scr_alloc: scr_alloc.id,
+        fin_call: fin_call.id
+    }
+}

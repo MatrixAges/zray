@@ -1,0 +1,149 @@
+import integers from "std:integer"
+
+import address from "@/ast/context/address"
+import identifier from "@/ast/context/identifier"
+import object from "@/ast/context/object"
+import standardField from "@/ast/context/standard_field"
+import constant from "@/ast/declarations/table/constant"
+import appendFields from "@/ast/fields/append_values"
+import result from "@/ast/statements/builder/result"
+
+import {
+    counting_alloc_fn_name,
+    counting_vtable_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    ca_ptr: u32,
+    alloc_t: u32
+}
+
+export type Output = State
+
+/// Emits `counting_vtable` and `countingAllocator(self: *CountingAllocator) std.mem.Allocator`.
+export default function (in: Input): Output {
+    const s4 = in.state
+
+    const vt_t = standardField({
+        state: s4.context,
+        path: [
+            "mem",
+            "Allocator",
+            "VTable"
+        ]
+    })
+
+    const fn_a = identifier({
+        state: vt_t.state,
+        name: b"countAlloc"
+    })
+
+    const fn_r = identifier({
+        state: fn_a.state,
+        name: b"countResize"
+    })
+
+    const fn_m = identifier({
+        state: fn_r.state,
+        name: b"countRemap"
+    })
+
+    const fn_f = identifier({
+        state: fn_m.state,
+        name: b"countFree"
+    })
+
+    const vt_addr_t = identifier({
+        state: fn_f.state,
+        name: counting_vtable_name.bytes
+    })
+
+    const vt_addr = address({
+        state: vt_addr_t.state,
+        value: vt_addr_t.id
+    })
+
+    const vt_start = s4.source.bases.field_base + integers.narrow(s4.fields.name.length)
+
+    const vt_fields = appendFields({
+        table: s4.fields,
+        names: [
+            b"alloc",
+            b"resize",
+            b"remap",
+            b"free"
+        ],
+        values: [
+            fn_a.id,
+            fn_r.id,
+            fn_m.id,
+            fn_f.id
+        ]
+    })
+
+    const vt_obj = object({
+        state: vt_addr.state,
+        type_expr: null,
+        first: vt_start,
+        count: 4
+    })
+
+    const vt_decl_id =
+        s4.source.declaration_base + integers.narrow(s4.declarations.tags.length)
+
+    const vt_decl = constant({
+        state: s4.declarations,
+        value: {
+            name: counting_vtable_name.bytes,
+            value: vt_obj.id,
+            type_expr: vt_t.id,
+            exported: false
+        }
+    })
+
+    const al_start = s4.source.bases.field_base + integers.narrow(vt_fields.name.length)
+
+    const al_fields = appendFields({
+        table: vt_fields,
+        names: [
+            b"ptr",
+            b"vtable"
+        ],
+        values: [
+            s4.self,
+            vt_addr.id
+        ]
+    })
+
+    const al_obj = object({
+        state: vt_obj.state,
+        type_expr: null,
+        first: al_start,
+        count: 2
+    })
+
+    return addFunction({
+        state: {
+            ...s4,
+            context: al_obj.state,
+            fields: al_fields,
+            declarations: vt_decl.state,
+            statements: result({
+                state: s4.statements,
+                value: al_obj.id
+            }),
+            roots: s4.roots.push(vt_decl_id).value,
+            valid: s4.valid && vt_decl.valid
+        },
+        name: counting_alloc_fn_name.bytes,
+        names: [b"self"],
+        types: [in.ca_ptr],
+        return_type: in.alloc_t,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,165 @@
+import integers from "std:integer"
+
+import address from "@/ast/context/address"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import appendValues from "@/ast/fields/append_values"
+
+import {
+    apply_mapped_step_name,
+    commit_apply_mapped_name,
+    tx_log_field_name,
+    tx_op_name
+} from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { Columns as Fields } from "@/ast/fields/model"
+
+export type Input = {
+    context: Context,
+    fields: Fields,
+    field_base: u32,
+    self_id: u32,
+    parent_id: u32,
+    arena_addr: u32,
+    arena_alloc: u32,
+    la_id: u32,
+    map_id: u32,
+    txn_id: u32,
+    conf_id: u32,
+    thunk_id: u32,
+    bndl_id: u32
+}
+
+export type Output = {
+    context: Context,
+    fields: Fields,
+    lr_id: u32,
+    ldirty_id: u32,
+    ams_call: u32,
+    app_call: u32,
+    parent_call: u32
+}
+
+/// Emits `applyMappedStep`, `tx_log.append`, and `parent.commitApplyMapped` call expressions.
+export default function (in: Input): Output {
+    const lr_id = identifier({
+        state: in.context,
+        name: b"local_root"
+    })
+
+    const ldirty_id = identifier({
+        state: lr_id.state,
+        name: b"local_dirty"
+    })
+
+    const lr_addr = address({
+        state: ldirty_id.state,
+        value: lr_id.id
+    })
+
+    const ldirty_addr = address({
+        state: lr_addr.state,
+        value: ldirty_id.id
+    })
+
+    const ams_fn = identifier({
+        state: ldirty_addr.state,
+        name: apply_mapped_step_name.bytes
+    })
+
+    const ams_call = checked(call({
+        state: ams_fn.state,
+        callee: ams_fn.id,
+        arguments: [
+            in.la_id,
+            in.map_id,
+            in.arena_alloc,
+            lr_addr.id,
+            ldirty_addr.id,
+            in.txn_id
+        ],
+        fallible: false
+    }))
+
+    const rep_f = field({
+        state: ams_call.state,
+        target: in.thunk_id,
+        name: b"replay"
+    })
+
+    const rep_ptr = address({
+        state: rep_f.state,
+        value: rep_f.id
+    })
+
+    const tx_op_t = identifier({
+        state: rep_ptr.state,
+        name: tx_op_name.bytes
+    })
+
+    const op_start = in.field_base + integers.narrow(in.fields.name.length)
+
+    const op_fields = appendValues({
+        table: in.fields,
+        names: [
+            b"replay",
+            b"payload"
+        ],
+        values: [
+            rep_ptr.id,
+            in.bndl_id
+        ]
+    })
+
+    const op_obj = object({
+        state: tx_op_t.state,
+        type_expr: tx_op_t.id,
+        first: op_start,
+        count: 2
+    })
+
+    const tx_log = field({
+        state: op_obj.state,
+        target: in.self_id,
+        name: tx_log_field_name.bytes
+    })
+
+    const app_call = checked(invoke({
+        state: tx_log.state,
+        target: tx_log.id,
+        path: ["append"],
+        arguments: [
+            in.arena_alloc,
+            op_obj.id
+        ]
+    }))
+
+    const parent_call = checked(invoke({
+        state: app_call.state,
+        target: in.parent_id,
+        path: [commit_apply_mapped_name],
+        arguments: [
+            in.arena_addr,
+            in.self_id,
+            in.la_id,
+            in.map_id,
+            in.txn_id,
+            in.conf_id
+        ]
+    }))
+
+    return {
+        context: parent_call.state,
+        fields: op_fields,
+        lr_id: lr_id.id,
+        ldirty_id: ldirty_id.id,
+        ams_call: ams_call.id,
+        app_call: app_call.id,
+        parent_call: parent_call.id
+    }
+}

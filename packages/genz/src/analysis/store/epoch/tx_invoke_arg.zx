@@ -1,0 +1,232 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_t: u32,
+    any_t: u32,
+    bool_t: u32,
+    zero: u32,
+    one: u32,
+    undef: u32,
+    arg_t: u32,
+    cur_id: u32,
+    has_p: u32,
+    pay_id: u32,
+    av_id: u32
+}
+
+export type Output = {
+    state: State,
+    cur_t: u32
+}
+
+/// Emits `buildInvokeArg(comptime ArgT: type, cur: anytype, comptime has_payload: bool, payload: anytype) ArgT`.
+export default function (in: Input): Output {
+    const ti_arg = builtin({
+        state: in.state.context,
+        name: Builtin.TypeInfo,
+        arguments: [in.arg_t]
+    })
+
+    const l_str = text({
+        state: ti_arg.state,
+        kind: K.EnumLiteral,
+        value: b"struct"
+    })
+
+    const ti_arg_str = field({
+        state: l_str.state,
+        target: ti_arg.id,
+        name: b"struct"
+    })
+
+    const fnames = field({
+        state: ti_arg_str.state,
+        target: ti_arg_str.id,
+        name: b"field_names"
+    })
+
+    const fn0 = subscript({
+        state: fnames.state,
+        target: fnames.id,
+        index: in.zero
+    })
+
+    const fn1 = subscript({
+        state: fn0.state,
+        target: fnames.id,
+        index: in.one
+    })
+
+    const f0 = builtin({
+        state: fn1.state,
+        name: Builtin.Field,
+        arguments: [
+            in.av_id,
+            fn0.id
+        ]
+    })
+
+    const f1 = builtin({
+        state: f0.state,
+        name: Builtin.Field,
+        arguments: [
+            in.av_id,
+            fn1.id
+        ]
+    })
+
+    const ct_has_p = comptime({
+        state: f1.state,
+        value: in.has_p
+    })
+
+    const cur_t = builtin({
+        state: ct_has_p.state,
+        name: Builtin.TypeOf,
+        arguments: [in.cur_id]
+    })
+
+    const ne_cur = binary({
+        state: cur_t.state,
+        operator: Op.NotEqual,
+        left: in.arg_t,
+        right: cur_t.id
+    })
+
+    const is_str = binary({
+        state: ne_cur.state,
+        operator: Op.Equal,
+        left: ti_arg.id,
+        right: l_str.id
+    })
+
+    const wrap_cond = binary({
+        state: is_str.state,
+        operator: Op.LogicalAnd,
+        left: ne_cur.id,
+        right: is_str.id
+    })
+
+    const ct_wrap = comptime({
+        state: wrap_cond.state,
+        value: wrap_cond.id
+    })
+
+    const sc_hp = open(in.state.statements)
+
+    const hp0 = binding({
+        state: sc_hp.state,
+        name: b"arg_val",
+        type_expr: in.arg_t,
+        value: in.undef,
+        mutable: true
+    })
+
+    const hp1 = assignment({
+        state: hp0,
+        target: f0.id,
+        value: in.cur_id
+    })
+
+    const hp2 = assignment({
+        state: hp1,
+        target: f1.id,
+        value: in.pay_id
+    })
+
+    const b_hp = branch({
+        scope: {
+            ...sc_hp,
+            state: result({
+                state: hp2,
+                value: in.av_id
+            })
+        },
+        condition: ct_has_p.id
+    })
+
+    const sc_wrap = open(b_hp)
+
+    const w0 = binding({
+        state: sc_wrap.state,
+        name: b"arg_val",
+        type_expr: in.arg_t,
+        value: in.undef,
+        mutable: true
+    })
+
+    const w1 = assignment({
+        state: w0,
+        target: f0.id,
+        value: in.cur_id
+    })
+
+    const b_wrap = branch({
+        scope: {
+            ...sc_wrap,
+            state: result({
+                state: w1,
+                value: in.av_id
+            })
+        },
+        condition: ct_wrap.id
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...in.state,
+            context: ct_wrap.state,
+            statements: result({
+                state: b_wrap,
+                value: in.cur_id
+            })
+        },
+        name: b"buildInvokeArg",
+        names: [
+            b"ArgT",
+            b"cur",
+            b"has_payload",
+            b"payload"
+        ],
+        types: [
+            in.type_t,
+            in.any_t,
+            in.bool_t,
+            in.any_t
+        ],
+        comptime_flags: [
+            true,
+            false,
+            true,
+            false
+        ],
+        return_type: in.arg_t,
+        exported: false,
+        root: true
+    })
+
+    return {
+        state: st1,
+        cur_t: cur_t.id
+    }
+}

@@ -1,0 +1,227 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import comptime from "@/ast/context/comptime"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import buildMapChecks from "./seal_seq_map_checks"
+import buildSliceChecks from "./seal_seq_slice_checks"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    t_id: u32,
+    val_id: u32,
+    seal_fn: u32,
+    zero: u32,
+    one: u32,
+    s_ptr: u32,
+    s_len: u32,
+    s_cap: u32,
+    s_ent: u32,
+    s_ctrl: u32,
+    s_slots: u32,
+    s_mask: u32,
+    l_ptr: u32,
+    lits: u32[]
+}
+
+export type Output = {
+    context: Context,
+    idx_id: u32,
+    si_next: u32,
+    v_len: u32,
+    val_cap: u32,
+    ct_slice: u32,
+    ct_elem_comp: u32,
+    seal_elem: u32,
+    ct_map: u32,
+    ct_k_comp: u32,
+    ct_v_comp: u32,
+    ct_kv_comp: u32,
+    seal_k: u32,
+    seal_v: u32,
+    ssf_fn: u32
+}
+
+/// Builds AST expressions for ZxSlice / ZxMap detection and element sealing.
+export default function (in: Input): Output {
+    const { t_id, val_id, seal_fn, one, lits } = in
+
+    const h_ptr = builtin({
+        state: in.context,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_ptr
+        ]
+    })
+
+    const h_len = builtin({
+        state: h_ptr.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_len
+        ]
+    })
+
+    const h_cap = builtin({
+        state: h_len.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_cap
+        ]
+    })
+
+    const h_ent = builtin({
+        state: h_cap.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_ent
+        ]
+    })
+
+    const h_ctrl = builtin({
+        state: h_ent.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_ctrl
+        ]
+    })
+
+    const h_slots = builtin({
+        state: h_ctrl.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_slots
+        ]
+    })
+
+    const h_mask = builtin({
+        state: h_slots.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id,
+            in.s_mask
+        ]
+    })
+
+    const ptr_ft = builtin({
+        state: h_mask.state,
+        name: Builtin.FieldType,
+        arguments: [
+            t_id,
+            in.s_ptr
+        ]
+    })
+
+    const ptr_ti = builtin({
+        state: ptr_ft.state,
+        name: Builtin.TypeInfo,
+        arguments: [ptr_ft.id]
+    })
+
+    const ptr_ok = binary({
+        state: ptr_ti.state,
+        operator: Op.Equal,
+        left: ptr_ti.id,
+        right: in.l_ptr
+    })
+
+    const sl1 = binary({
+        state: ptr_ok.state,
+        operator: Op.LogicalAnd,
+        left: h_ptr.id,
+        right: h_len.id
+    })
+
+    const sl2 = binary({
+        state: sl1.state,
+        operator: Op.LogicalAnd,
+        left: sl1.id,
+        right: h_cap.id
+    })
+
+    const sl_all = binary({
+        state: sl2.state,
+        operator: Op.LogicalAnd,
+        left: sl2.id,
+        right: ptr_ok.id
+    })
+
+    const ct_slice = comptime({
+        state: sl_all.state,
+        value: sl_all.id
+    })
+
+    const mp1 = binary({
+        state: ct_slice.state,
+        operator: Op.LogicalAnd,
+        left: h_ent.id,
+        right: h_ctrl.id
+    })
+
+    const mp2 = binary({
+        state: mp1.state,
+        operator: Op.LogicalAnd,
+        left: h_slots.id,
+        right: h_mask.id
+    })
+
+    const mp_all = binary({
+        state: mp2.state,
+        operator: Op.LogicalAnd,
+        left: mp1.id,
+        right: mp2.id
+    })
+
+    const ct_map = comptime({
+        state: mp_all.state,
+        value: mp_all.id
+    })
+
+    const slice_checks = buildSliceChecks({
+        context: ct_map.state,
+        val_id,
+        seal_fn,
+        one,
+        ptr_ft: ptr_ft.id,
+        lits
+    })
+
+    const map_checks = buildMapChecks({
+        context: slice_checks.context,
+        t_id,
+        val_id,
+        seal_fn,
+        idx_id: slice_checks.idx_id,
+        s_ent: in.s_ent,
+        lits
+    })
+
+    return {
+        context: map_checks.context,
+        idx_id: slice_checks.idx_id,
+        si_next: slice_checks.si_next,
+        v_len: slice_checks.v_len,
+        val_cap: slice_checks.val_cap,
+        ct_slice: ct_slice.id,
+        ct_elem_comp: slice_checks.ct_elem_comp,
+        seal_elem: slice_checks.seal_elem,
+        ct_map: ct_map.id,
+        ct_k_comp: map_checks.ct_k_comp,
+        ct_v_comp: map_checks.ct_v_comp,
+        ct_kv_comp: map_checks.ct_kv_comp,
+        seal_k: map_checks.seal_k,
+        seal_v: map_checks.seal_v,
+        ssf_fn: map_checks.ssf_fn
+    }
+}

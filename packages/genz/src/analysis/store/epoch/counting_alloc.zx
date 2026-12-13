@@ -1,0 +1,167 @@
+import boolean from "@/ast/context/boolean"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { counting_allocator_name } from "../storage/const"
+import manyPointer from "./ast/many_pointer"
+import mutableSlice from "./ast/mutable_slice"
+import optionalType from "./ast/optional_type"
+import countingFree from "./counting_free"
+import countingOp from "./counting_ops"
+import countingStruct from "./counting_struct"
+import countingVtable from "./counting_vtable"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `CountingAllocator`, its Zig 0.17.1 VTable functions, and `countingAllocator`.
+export default function (in: Input): Output {
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const u8_t = primitive({
+        state: usize_t.state,
+        value: P.U8
+    })
+
+    const bool_t = primitive({
+        state: u8_t.state,
+        value: P.Bool
+    })
+
+    const anyopaque_t = primitive({
+        state: bool_t.state,
+        value: P.Anyopaque
+    })
+
+    const ctx_ptr = pointer({
+        state: anyopaque_t.state,
+        value: anyopaque_t.id
+    })
+
+    const alloc_t = standardField({
+        state: ctx_ptr.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const align_t = standardField({
+        state: alloc_t.state,
+        path: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const zero = integer({
+        state: align_t.state,
+        value: 0
+    })
+
+    const no = boolean({
+        state: zero.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+
+    const ca_id = identifier({
+        state: nil.state,
+        name: counting_allocator_name.bytes
+    })
+
+    const ca_ptr = pointer({
+        state: ca_id.state,
+        value: ca_id.id
+    })
+
+    const s_many_u8 = manyPointer({
+        state: {
+            ...in,
+            context: ca_ptr.state
+        },
+        value: u8_t.id
+    })
+
+    const s_opt_many = optionalType({
+        state: s_many_u8.state,
+        value: s_many_u8.id
+    })
+
+    const s_buf = mutableSlice({
+        state: s_opt_many.state,
+        value: u8_t.id
+    })
+
+    const s_ca = countingStruct({
+        state: s_buf.state,
+        alloc_t: alloc_t.id,
+        usize_t: usize_t.id,
+        zero: zero.id
+    })
+
+    const s1 = countingOp({
+        state: s_ca,
+        fn_name: b"countAlloc",
+        raw_name: "rawAlloc",
+        ret_type: s_opt_many.id,
+        fail_val: nil.id,
+        is_bool: false,
+        align_t: align_t.id,
+        buf_t: s_buf.id,
+        ca_ptr: ca_ptr.id,
+        ctx_ptr: ctx_ptr.id,
+        usize_t: usize_t.id
+    })
+
+    const s2 = countingOp({
+        state: s1,
+        fn_name: b"countResize",
+        raw_name: "rawResize",
+        ret_type: bool_t.id,
+        fail_val: no.id,
+        is_bool: true,
+        align_t: align_t.id,
+        buf_t: s_buf.id,
+        ca_ptr: ca_ptr.id,
+        ctx_ptr: ctx_ptr.id,
+        usize_t: usize_t.id
+    })
+
+    const s3 = countingOp({
+        state: s2,
+        fn_name: b"countRemap",
+        raw_name: "rawRemap",
+        ret_type: s_opt_many.id,
+        fail_val: nil.id,
+        is_bool: false,
+        align_t: align_t.id,
+        buf_t: s_buf.id,
+        ca_ptr: ca_ptr.id,
+        ctx_ptr: ctx_ptr.id,
+        usize_t: usize_t.id
+    })
+
+    const s4 = countingFree({
+        state: s3,
+        ctx_ptr: ctx_ptr.id,
+        buf_t: s_buf.id,
+        align_t: align_t.id,
+        usize_t: usize_t.id,
+        ca_ptr: ca_ptr.id
+    })
+
+    return countingVtable({
+        state: s4,
+        ca_ptr: ca_ptr.id,
+        alloc_t: alloc_t.id
+    })
+}

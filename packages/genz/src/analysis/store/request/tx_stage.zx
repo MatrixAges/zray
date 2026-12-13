@@ -1,31 +1,34 @@
+import integers from "std:integer"
+
+import address from "@/ast/context/address"
 import checked from "@/ast/context/checked"
 import dereference from "@/ast/context/dereference"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import appendValues from "@/ast/fields/append_values"
 import assignment from "@/ast/statements/builder/assignment"
 import binding from "@/ast/statements/builder/binding"
-import branch from "@/ast/statements/builder/branch"
-import open from "@/ast/statements/builder/open"
+import evaluate from "@/ast/statements/builder/evaluate"
 
 import {
     application_name,
     arena_name,
     changes_name,
-    initial_prefix,
     pending_name,
-    self_name,
-    store_prefix
+    self_name
 } from "../lifecycle/const"
 import { Policy } from "../lifecycle/model"
-import name from "../lifecycle/name"
 import {
-    output_name,
+    replay_pending_name,
     stage_tx_name,
-    tx_pending_field_name
+    tx_log_field_name,
+    tx_op_name
 } from "../storage/const"
 import fallible from "./fallible"
 import method from "./method"
+import stageSlots from "./tx_stage_slots"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -71,124 +74,109 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const staged = loop({
+    const staged = stageSlots({
+        state: in,
         context: arena_alloc.state,
         statements: ret_t.state.statements,
-        index: 0
-    }, {
-        while: cur => cur.index < in.source.objects.count,
-        next: cur => {
-            const slot_name = name({
-                prefix: store_prefix.bytes,
-                index: cur.index
-            })
+        changes: changes.id,
+        arena_alloc: arena_alloc.id
+    })
 
-            const ch_slot = field({
-                state: cur.context,
-                target: changes.id,
-                name: slot_name
-            })
+    const box_chg = checked(invoke({
+        state: staged.context,
+        target: arena_alloc.id,
+        path: ["create"],
+        arguments: [pending_t.id]
+    }))
 
-            const init_mod = identifier({
-                state: ch_slot.state,
-                name: name({
-                    prefix: initial_prefix.bytes,
-                    index: cur.index
-                })
-            })
+    const chg_box = identifier({
+        state: box_chg.state,
+        name: b"zx_boxed_chg"
+    })
 
-            const out_t = field({
-                state: init_mod.state,
-                target: init_mod.id,
-                name: output_name.bytes
-            })
+    const chg_deref = dereference({
+        state: chg_box.state,
+        value: chg_box.id
+    })
 
-            const create_call = checked(invoke({
-                state: out_t.state,
-                target: arena_alloc.id,
-                path: ["create"],
-                arguments: [out_t.id]
-            }))
+    const replay_fn = identifier({
+        state: chg_deref.state,
+        name: replay_pending_name.bytes
+    })
 
-            const box_id = identifier({
-                state: create_call.state,
-                name: b"zx_boxed"
-            })
+    const replay_ptr = address({
+        state: replay_fn.state,
+        value: replay_fn.id
+    })
 
-            const box_deref = dereference({
-                state: box_id.state,
-                value: box_id.id
-            })
+    const op_t = identifier({
+        state: replay_ptr.state,
+        name: tx_op_name.bytes
+    })
 
-            const val_id = identifier({
-                state: box_deref.state,
-                name: b"zx_v"
-            })
+    const op_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
-            const pending_slot = field({
-                state: val_id.state,
-                target: in.self,
-                name: tx_pending_field_name.bytes
-            })
+    const op_fields = appendValues({
+        table: in.fields,
+        names: [
+            b"replay",
+            b"payload"
+        ],
+        values: [
+            replay_ptr.id,
+            chg_box.id
+        ]
+    })
 
-            const tx_slot = field({
-                state: pending_slot.state,
-                target: pending_slot.id,
-                name: slot_name
-            })
+    const op_obj = object({
+        state: op_t.state,
+        type_expr: op_t.id,
+        first: op_start,
+        count: 2
+    })
 
-            const req_slot = field({
-                state: tx_slot.state,
-                target: in.self,
-                name: slot_name
-            })
+    const tx_log = field({
+        state: op_obj.state,
+        target: in.self,
+        name: tx_log_field_name.bytes
+    })
 
-            const scope = open(cur.statements)
+    const app_call = checked(invoke({
+        state: tx_log.state,
+        target: tx_log.id,
+        path: ["append"],
+        arguments: [
+            arena_alloc.id,
+            op_obj.id
+        ]
+    }))
 
-            const s0 = binding({
-                state: scope.state,
-                name: b"zx_boxed",
-                type_expr: null,
-                value: create_call.id,
-                mutable: false
-            })
+    const l0 = binding({
+        state: staged.statements,
+        name: b"zx_boxed_chg",
+        type_expr: null,
+        value: box_chg.id,
+        mutable: false
+    })
 
-            const s1 = assignment({
-                state: s0,
-                target: box_deref.id,
-                value: val_id.id
-            })
+    const l1 = assignment({
+        state: l0,
+        target: chg_deref.id,
+        value: changes.id
+    })
 
-            const s2 = assignment({
-                state: s1,
-                target: tx_slot.id,
-                value: val_id.id
-            })
-
-            const s3 = assignment({
-                state: s2,
-                target: req_slot.id,
-                value: box_id.id
-            })
-
-            cur.context = req_slot.state
-            cur.statements = branch({
-                scope: {
-                    ...scope,
-                    state: s3
-                },
-                condition: ch_slot.id,
-                capture: b"zx_v"
-            })
-            cur.index += 1
-        }
+    const l2 = evaluate({
+        state: l1,
+        value: app_call.id,
+        discard: false
     })
 
     return method({
         state: {
             ...ret_t.state,
-            context: staged.context,
-            statements: staged.statements
+            context: app_call.state,
+            fields: op_fields,
+            statements: l2
         },
         name: stage_tx_name.bytes,
         names: [

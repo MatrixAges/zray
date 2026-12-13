@@ -1,0 +1,218 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import {
+    initial_prefix,
+    store_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import reject from "../lifecycle/reject"
+import {
+    output_name,
+    state_conflict_error,
+    version_prefix
+} from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
+
+export type Input = {
+    objects: Objects,
+    ctx: Context,
+    stmts: Statements,
+    dst_id: u32,
+    scr_id: u32,
+    map_id: u32,
+    stats_id: u32,
+    next_root_id: u32,
+    prev_root_id: u32,
+    req_ver_id: u32,
+    dirty_id: u32,
+    chg_id: u32,
+    scr_alloc: u32,
+    promote_fn: u32,
+    nil_id: u32,
+    yes_id: u32
+}
+
+export type Output = {
+    ctx: Context,
+    stmts: Statements
+}
+
+/// Emits per-writable-slot replay branches for `replayPendingChanges`.
+export default function (in: Input): Output {
+    const objects = in.objects
+    const count = objects.count
+
+    const res = loop({
+        ctx: in.ctx,
+        stmts: in.stmts,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const slot_n = name({
+                    prefix: store_prefix.bytes,
+                    index: c.i
+                })
+                const ver_n = name({
+                    prefix: version_prefix.bytes,
+                    index: c.i
+                })
+                const ch_slot = field({
+                    state: c.ctx,
+                    target: in.chg_id,
+                    name: slot_n
+                })
+                const pv = field({
+                    state: ch_slot.state,
+                    target: in.prev_root_id,
+                    name: ver_n
+                })
+                const rv = field({
+                    state: pv.state,
+                    target: in.req_ver_id,
+                    name: ver_n
+                })
+                const mismatch = binary({
+                    state: rv.state,
+                    operator: Op.NotEqual,
+                    left: pv.id,
+                    right: rv.id
+                })
+                const init_m = identifier({
+                    state: mismatch.state,
+                    name: name({
+                        prefix: initial_prefix.bytes,
+                        index: c.i
+                    })
+                })
+                const out_t = field({
+                    state: init_m.state,
+                    target: init_m.id,
+                    name: output_name.bytes
+                })
+                const cand_id = identifier({
+                    state: out_t.state,
+                    name: b"cand"
+                })
+                const prom_call = checked(call({
+                    state: cand_id.state,
+                    callee: in.promote_fn,
+                    arguments: [
+                        out_t.id,
+                        in.dst_id,
+                        in.scr_id,
+                        in.map_id,
+                        in.scr_alloc,
+                        cand_id.id,
+                        in.stats_id,
+                        in.nil_id
+                    ],
+                    fallible: false
+                }))
+                const box_create = checked(invoke({
+                    state: prom_call.state,
+                    target: in.dst_id,
+                    path: ["create"],
+                    arguments: [out_t.id]
+                }))
+                const box_id = identifier({
+                    state: box_create.state,
+                    name: b"created"
+                })
+                const box_deref = dereference({
+                    state: box_id.state,
+                    value: box_id.id
+                })
+                const prom_id = identifier({
+                    state: box_deref.state,
+                    name: b"promoted"
+                })
+                const nr_slot = field({
+                    state: prom_id.state,
+                    target: in.next_root_id,
+                    name: slot_n
+                })
+                const idx_lit = integer({
+                    state: nr_slot.state,
+                    value: c.i
+                })
+                const dirty_at = subscript({
+                    state: idx_lit.state,
+                    target: in.dirty_id,
+                    index: idx_lit.id
+                })
+
+                const sc = open(c.stmts)
+                const rej = reject({
+                    context: dirty_at.state,
+                    statements: sc.state,
+                    condition: mismatch.id,
+                    error: state_conflict_error.bytes
+                })
+                const s_p = binding({
+                    state: rej.statements,
+                    name: b"promoted",
+                    type_expr: null,
+                    value: prom_call.id,
+                    mutable: false
+                })
+                const s_c = binding({
+                    state: s_p,
+                    name: b"created",
+                    type_expr: null,
+                    value: box_create.id,
+                    mutable: false
+                })
+                const s_w = assignment({
+                    state: s_c,
+                    target: box_deref.id,
+                    value: prom_id.id
+                })
+                const s_r = assignment({
+                    state: s_w,
+                    target: nr_slot.id,
+                    value: box_id.id
+                })
+                const s_d = assignment({
+                    state: s_r,
+                    target: dirty_at.id,
+                    value: in.yes_id
+                })
+
+                c.ctx = rej.context
+                c.stmts = branch({
+                    scope: {
+                        ...sc,
+                        state: s_d
+                    },
+                    condition: ch_slot.id,
+                    capture: b"cand"
+                })
+            }
+
+            c.i += 1
+        }
+    })
+
+    return {
+        ctx: res.ctx,
+        stmts: res.stmts
+    }
+}

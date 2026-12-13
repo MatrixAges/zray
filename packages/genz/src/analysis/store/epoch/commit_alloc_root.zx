@@ -1,0 +1,102 @@
+import array from "@/ast/context/array"
+import boolean from "@/ast/context/boolean"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    dst_id: u32,
+    next_id: u32,
+    prev_id: u32,
+    root_t: u32
+}
+
+export type Output = State
+
+/// Appends `next_root = try dst.create(PublishedRoot); next_root.* = prev_root.*; var dirty = ...;`.
+export default function (in: Input): Output {
+    const s = in.state
+    const count = s.source.objects.count
+
+    const bool_t = primitive({
+        state: s.context,
+        value: P.Bool
+    })
+
+    const no = boolean({
+        state: bool_t.state,
+        value: false
+    })
+
+    const empty_arr: u32[] = []
+
+    const zeros = loop({
+        arr: empty_arr,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(no.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const dirty_lit = array({
+        state: no.state,
+        element: bool_t.id,
+        values: zeros
+    })
+
+    const create_c = checked(invoke({
+        state: dirty_lit.state,
+        target: in.dst_id,
+        path: ["create"],
+        arguments: [in.root_t]
+    }))
+
+    const nr_d = dereference({
+        state: create_c.state,
+        value: in.next_id
+    })
+
+    const pr_d = dereference({
+        state: nr_d.state,
+        value: in.prev_id
+    })
+
+    const s0 = binding({
+        state: s.statements,
+        name: b"next_root",
+        type_expr: null,
+        value: create_c.id,
+        mutable: false
+    })
+
+    const s1 = assignment({
+        state: s0,
+        target: nr_d.id,
+        value: pr_d.id
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: b"dirty",
+        type_expr: null,
+        value: dirty_lit.id,
+        mutable: true
+    })
+
+    return {
+        ...s,
+        context: pr_d.state,
+        statements: s2
+    }
+}

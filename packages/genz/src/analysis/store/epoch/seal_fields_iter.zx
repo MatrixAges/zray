@@ -1,0 +1,159 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { seal_published_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    idx_id: u32,
+    val_id: u32,
+    one: u32
+}
+
+export type Output = {
+    context: Context,
+    ct_lt: u32,
+    ct_fn: u32,
+    ct_ft: u32,
+    f_name: u32,
+    f_type: u32,
+    val_deref: u32,
+    call_seal: u32,
+    next_idx: u32
+}
+
+/// Builds shared field-iteration AST expressions for `sealStructFields` and `sealUnionField`.
+export default function (in: Input): Output {
+    const info_id = identifier({
+        state: in.context,
+        name: b"info"
+    })
+
+    const f_names = field({
+        state: info_id.state,
+        target: info_id.id,
+        name: b"field_names"
+    })
+
+    const f_types = field({
+        state: f_names.state,
+        target: info_id.id,
+        name: b"field_types"
+    })
+
+    const f_len = field({
+        state: f_types.state,
+        target: f_names.id,
+        name: b"len"
+    })
+
+    const lt_len = binary({
+        state: f_len.state,
+        operator: Op.Less,
+        left: in.idx_id,
+        right: f_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const sub_fn = subscript({
+        state: ct_lt.state,
+        target: f_names.id,
+        index: in.idx_id
+    })
+
+    const ct_fn = comptime({
+        state: sub_fn.state,
+        value: sub_fn.id
+    })
+
+    const sub_ft = subscript({
+        state: ct_fn.state,
+        target: f_types.id,
+        index: in.idx_id
+    })
+
+    const ct_ft = comptime({
+        state: sub_ft.state,
+        value: sub_ft.id
+    })
+
+    const f_name = identifier({
+        state: ct_ft.state,
+        name: b"f_name"
+    })
+
+    const f_type = identifier({
+        state: f_name.state,
+        name: b"f_type"
+    })
+
+    const val_deref = dereference({
+        state: f_type.state,
+        value: in.val_id
+    })
+
+    const val_fld = builtin({
+        state: val_deref.state,
+        name: Builtin.Field,
+        arguments: [
+            val_deref.id,
+            f_name.id
+        ]
+    })
+
+    const fld_addr = address({
+        state: val_fld.state,
+        value: val_fld.id
+    })
+
+    const seal_fn = identifier({
+        state: fld_addr.state,
+        name: seal_published_name.bytes
+    })
+
+    const call_seal = call({
+        state: seal_fn.state,
+        callee: seal_fn.id,
+        arguments: [
+            f_type.id,
+            fld_addr.id
+        ],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: call_seal.state,
+        operator: Op.Add,
+        left: in.idx_id,
+        right: in.one
+    })
+
+    return {
+        context: next_idx.state,
+        ct_lt: ct_lt.id,
+        ct_fn: ct_fn.id,
+        ct_ft: ct_ft.id,
+        f_name: f_name.id,
+        f_type: f_type.id,
+        val_deref: val_deref.id,
+        call_seal: call_seal.id,
+        next_idx: next_idx.id
+    }
+}

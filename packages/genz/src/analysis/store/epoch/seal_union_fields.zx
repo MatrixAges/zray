@@ -1,0 +1,218 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import standard from "@/ast/context/standard"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_t: u32,
+    usize_t: u32,
+    t_id: u32,
+    t_ptr: u32,
+    ti_id: u32,
+    val_id: u32,
+    zero: u32,
+    ct_lt: u32,
+    ct_fn: u32,
+    ct_ft: u32,
+    f_name: u32,
+    f_type: u32,
+    val_deref: u32,
+    call_seal: u32,
+    next_idx: u32
+}
+
+export type Output = State
+
+/// Emits `sealUnionField(comptime T: type, comptime index: usize, value: *T) void`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const ti_uni = field({
+        state: s.context,
+        target: in.ti_id,
+        name: b"union"
+    })
+
+    const ct_uni = comptime({
+        state: ti_uni.state,
+        value: ti_uni.id
+    })
+
+    const act_tag = standard({
+        state: ct_uni.state,
+        path: [
+            "meta",
+            "activeTag"
+        ],
+        arguments: [in.val_deref],
+        fallible: false
+    })
+
+    const tag_t = standard({
+        state: act_tag.state,
+        path: [
+            "meta",
+            "Tag"
+        ],
+        arguments: [in.t_id],
+        fallible: false
+    })
+
+    const tag_m = builtin({
+        state: tag_t.state,
+        name: Builtin.Field,
+        arguments: [
+            tag_t.id,
+            in.f_name
+        ]
+    })
+
+    const tag_eq = binary({
+        state: tag_m.state,
+        operator: Op.Equal,
+        left: act_tag.id,
+        right: tag_m.id
+    })
+
+    const sz = builtin({
+        state: tag_eq.state,
+        name: Builtin.SizeOf,
+        arguments: [in.f_type]
+    })
+
+    const sz_nz = binary({
+        state: sz.state,
+        operator: Op.NotEqual,
+        left: sz.id,
+        right: in.zero
+    })
+
+    const ct_nz = comptime({
+        state: sz_nz.state,
+        value: sz_nz.id
+    })
+
+    const suf_fn = identifier({
+        state: ct_nz.state,
+        name: b"sealUnionField"
+    })
+
+    const rec_suf = call({
+        state: suf_fn.state,
+        callee: suf_fn.id,
+        arguments: [
+            in.t_id,
+            in.next_idx,
+            in.val_id
+        ],
+        fallible: false
+    })
+
+    const u0 = binding({
+        state: s.statements,
+        name: b"info",
+        type_expr: null,
+        value: ct_uni.id,
+        mutable: false
+    })
+
+    const usc = open(u0)
+
+    const u1 = binding({
+        state: usc.state,
+        name: b"f_name",
+        type_expr: null,
+        value: in.ct_fn,
+        mutable: false
+    })
+
+    const u2 = binding({
+        state: u1,
+        name: b"f_type",
+        type_expr: null,
+        value: in.ct_ft,
+        mutable: false
+    })
+
+    const t_sc = open(u2)
+    const z_sc = open(t_sc.state)
+
+    const u3 = branch({
+        scope: {
+            ...z_sc,
+            state: evaluate({
+                state: z_sc.state,
+                value: in.call_seal,
+                discard: false
+            })
+        },
+        condition: ct_nz.id
+    })
+
+    const u4 = branch({
+        scope: {
+            ...t_sc,
+            state: result({
+                state: u3,
+                value: null
+            })
+        },
+        condition: tag_eq.id
+    })
+
+    const u5 = evaluate({
+        state: u4,
+        value: rec_suf.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...s,
+            context: rec_suf.state,
+            statements: branch({
+                scope: {
+                    ...usc,
+                    state: u5
+                },
+                condition: in.ct_lt
+            })
+        },
+        name: b"sealUnionField",
+        names: [
+            b"T",
+            b"index",
+            b"value"
+        ],
+        types: [
+            in.type_t,
+            in.usize_t,
+            in.t_ptr
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false
+        ],
+        return_type: s.unit,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,182 @@
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import container from "@/ast/expressions/container"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { published_root_type_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import emitDraftApply from "./tx_draft_apply"
+import emitDraftGet from "./tx_draft_get"
+import emitDraftSet from "./tx_draft_set"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `MappedDraft(comptime mapping: anytype) type` and `applyMappedStep(...) !void`.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const any_t = primitive({
+        state: type_t.state,
+        value: P.Anytype
+    })
+
+    const usize_t = primitive({
+        state: any_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const yes = boolean({
+        state: bool_t.state,
+        value: true
+    })
+
+    const alloc_t = standardField({
+        state: yes.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const root_t = identifier({
+        state: alloc_t.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({
+        state: root_t.state,
+        value: root_t.id
+    })
+
+    const cnt_lit = integer({
+        state: root_ptr.state,
+        value: count
+    })
+
+    const dirty_arr = fixedArray({
+        state: cnt_lit.state,
+        length: cnt_lit.id,
+        element: bool_t.id
+    })
+
+    const dirty_ptr = pointer({
+        state: dirty_arr.state,
+        value: dirty_arr.id
+    })
+
+    const this_t = builtin({
+        state: dirty_ptr.state,
+        name: Builtin.This,
+        arguments: []
+    })
+
+    const map_id = identifier({
+        state: this_t.state,
+        name: b"mapping"
+    })
+
+    const got = emitDraftGet({
+        state: {
+            ...in,
+            context: map_id.state
+        },
+        usize_t: usize_t.id,
+        alloc_t: alloc_t.id,
+        root_ptr: root_ptr.id,
+        dirty_ptr: dirty_ptr.id,
+        this_t: this_t.id,
+        map_id: map_id.id
+    })
+
+    const st_set = emitDraftSet({
+        state: got.state,
+        usize_t: usize_t.id,
+        this_t: this_t.id,
+        yes: yes.id,
+        s_void_err_id: got.s_void_err_id,
+        val_id: got.val_id,
+        map_idx: got.map_idx,
+        rst_fn: got.rst_fn,
+        rst_call: got.rst_call,
+        self_root: got.self_root,
+        self_dst: got.self_dst,
+        self_dirty: got.self_dirty
+    })
+
+    const draft_cont = container({
+        table: {
+            ...st_set.context.expressions.pick("tags", "offsets"),
+            ...st_set.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: st_set.source.bases.expression_base,
+        fields_first: got.draft_fields_start,
+        fields_count: 3,
+        declarations_first: got.draft_decls_first,
+        declarations_count: 2
+    })
+
+    const next_exprs = {
+        ...st_set.context.expressions,
+        ...draft_cont.table.pick("tags", "offsets")
+    }
+
+    const next_extra = {
+        ...st_set.extra,
+        ...draft_cont.table.omit("tags", "offsets")
+    }
+
+    const st_draft = addFunction({
+        state: {
+            ...st_set,
+            context.expressions: next_exprs,
+            context.valid: st_set.context.valid && draft_cont.valid,
+            extra: next_extra,
+            statements: result({
+                state: st_set.statements,
+                value: draft_cont.id
+            })
+        },
+        name: b"MappedDraft",
+        names: [b"mapping"],
+        types: [any_t.id],
+        comptime_flags: [true],
+        return_type: type_t.id,
+        exported: false,
+        root: true
+    })
+
+    return emitDraftApply({
+        state: st_draft,
+        any_t: any_t.id,
+        alloc_t: alloc_t.id,
+        root_ptr: root_ptr.id,
+        dirty_ptr: dirty_ptr.id,
+        s_void_err_id: got.s_void_err_id,
+        map_id: map_id.id
+    })
+}

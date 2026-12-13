@@ -1,27 +1,23 @@
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
-import builtin from "@/ast/context/builtin"
-import call from "@/ast/context/call"
-import emptyObject from "@/ast/context/empty_object"
 import object from "@/ast/context/object"
-import result from "@/ast/context/result"
 import subscript from "@/ast/context/subscript"
-import unary from "@/ast/context/unary"
-import {
-    ExpressionsBinaryOperator,
-    ExpressionsBuiltinName,
-    ExpressionsUnaryOperator
-} from "@/printer/model/expressions"
+import { ExpressionsBinaryOperator } from "@/printer/model/expressions"
 
 import appendFields from "../ast/append_fields"
 import stmtPos from "../ast/stmt_pos"
 import promoteEntryField from "./promote_entry_field"
+import promoteEpochGuards from "./promote_epoch_guards"
 
 import type { State } from "../model"
 
 export type Input = {
     state: State,
     self_entries: u32,
+    self_len: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    self_mask: u32,
     dst: u32,
     src_arena: u32,
     map: u32,
@@ -48,74 +44,20 @@ export type Output = {
 /// Emits early-exit branch bodies and the entry-promotion `while` loop body for `promoteEpoch`.
 export default function (in: Input): Output {
     const s0 = in.state
-    const empty_obj = emptyObject(s0.context)
 
-    const s1 = {
-        ...s0,
-        context: empty_obj.state,
-        valid: s0.valid && empty_obj.state.valid
-    }
-
-    const len_zero_start = stmtPos(s1)
-
-    const len_zero_ctx = result({
-        state: s1.context,
-        value: empty_obj.id
+    const guards = promoteEpochGuards({
+        state: s0,
+        self_entries: in.self_entries,
+        self_len: in.self_len,
+        self_ctrl: in.self_ctrl,
+        self_slots: in.self_slots,
+        self_mask: in.self_mask,
+        src_arena: in.src_arena,
+        ac_fn: in.ac_fn
     })
-
-    const s2 = {
-        ...s1,
-        context: len_zero_ctx,
-        valid: s1.valid && len_zero_ctx.valid
-    }
-
-    const len_zero_count = stmtPos(s2) - len_zero_start
-
-    const entries_ptr = builtin({
-        state: s2.context,
-        name: ExpressionsBuiltinName.IntFromPtr,
-        arguments: [in.self_entries]
-    })
-
-    const ac_call = call({
-        state: entries_ptr.state,
-        callee: in.ac_fn,
-        arguments: [
-            in.src_arena,
-            entries_ptr.id
-        ],
-        fallible: false
-    })
-
-    const not_in_arena = unary({
-        state: ac_call.state,
-        operator: ExpressionsUnaryOperator.Not,
-        operand: ac_call.id
-    })
-
-    const s3 = {
-        ...s2,
-        context: not_in_arena.state,
-        valid: s2.valid && not_in_arena.state.valid
-    }
-
-    const not_arena_start = stmtPos(s3)
-
-    const not_arena_ctx = result({
-        state: s3.context,
-        value: s0.symbols.self_id
-    })
-
-    const s4 = {
-        ...s3,
-        context: not_arena_ctx,
-        valid: s3.valid && not_arena_ctx.valid
-    }
-
-    const not_arena_count = stmtPos(s4) - not_arena_start
 
     const prom_key = promoteEntryField({
-        state: s4,
+        state: guards.state,
         type_id: s0.symbols.k,
         dst: in.dst,
         src_arena: in.src_arena,
@@ -205,11 +147,11 @@ export default function (in: Input): Output {
 
     return {
         state: s6,
-        not_in_arena: not_in_arena.id,
-        len_zero_start,
-        len_zero_count,
-        not_arena_start,
-        not_arena_count,
+        not_in_arena: guards.not_in_arena,
+        len_zero_start: guards.len_zero_start,
+        len_zero_count: guards.len_zero_count,
+        not_arena_start: guards.not_arena_start,
+        not_arena_count: guards.not_arena_count,
         prom_start,
         prom_count: stmtPos(s6) - prom_start
     }

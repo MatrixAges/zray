@@ -1,0 +1,149 @@
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import { invoke_reducer_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+import buildInvokeCalls from "./tx_invoke_calls"
+import buildInvokeMeta from "./tx_invoke_meta"
+
+import type { State, State as Output } from "./model"
+
+export type Input = {
+    state: State,
+    alloc_t: u32,
+    any_t: u32,
+    bool_t: u32,
+    zero: u32,
+    one: u32,
+    f_id: u32,
+    cur_id: u32,
+    has_p: u32,
+    pay_id: u32,
+    cur_t: u32
+}
+
+/// Emits `invokeReducer` inspecting parameter/return types at comptime.
+export default function (in: Input): Output {
+    const r = in
+
+    const s = fallibleType({
+        state: r.state,
+        payload: r.cur_t
+    })
+
+    const st = s.state
+
+    const meta = buildInvokeMeta({
+        context: st.context,
+        alloc_t: r.alloc_t,
+        zero: r.zero,
+        one: r.one,
+        f_id: r.f_id
+    })
+
+    const calls = buildInvokeCalls({
+        context: meta.context,
+        f_id: r.f_id,
+        cur_id: r.cur_id,
+        has_p: r.has_p,
+        pay_id: r.pay_id,
+        cur_t: r.cur_t,
+        dst_id: meta.dst_id,
+        arg_t_expr: meta.arg_t_expr,
+        is_err_ct: meta.is_err_ct
+    })
+
+    const b_av = binding({
+        state: st.statements,
+        name: b"arg_val",
+        type_expr: null,
+        value: calls.arg_built,
+        mutable: false
+    })
+
+    const sc_ar = open(b_av)
+
+    const ar_b = binding({
+        state: sc_ar.state,
+        name: b"tmp_arena",
+        type_expr: null,
+        value: calls.ta_init,
+        mutable: true
+    })
+
+    const sc_ap = open(ar_b)
+
+    const after_ap = branch({
+        scope: {
+            ...sc_ap,
+            state: result({
+                state: sc_ap.state,
+                value: calls.call_arena_ptr
+            })
+        },
+        condition: meta.is_ptr_ct
+    })
+
+    const after_ar = branch({
+        scope: {
+            ...sc_ar,
+            state: result({
+                state: after_ap,
+                value: calls.call_arena_val
+            })
+        },
+        condition: meta.is_arena_ct
+    })
+
+    const sc_dp = open(after_ar)
+
+    const after_dp = branch({
+        scope: {
+            ...sc_dp,
+            state: result({
+                state: sc_dp.state,
+                value: calls.call_dst_ptr
+            })
+        },
+        condition: meta.is_ptr_ct
+    })
+
+    return addFunction({
+        state: {
+            ...st,
+            context: calls.context,
+            statements: result({
+                state: after_dp,
+                value: calls.call_dst_val
+            })
+        },
+        name: invoke_reducer_name.bytes,
+        names: [
+            b"f",
+            b"dst",
+            b"cur",
+            b"has_payload",
+            b"payload"
+        ],
+        types: [
+            r.any_t,
+            r.alloc_t,
+            r.any_t,
+            r.bool_t,
+            r.any_t
+        ],
+        comptime_flags: [
+            true,
+            false,
+            false,
+            true,
+            false
+        ],
+        return_type: s.id,
+        exported: false,
+        root: true
+    })
+}

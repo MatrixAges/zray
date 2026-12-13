@@ -71,14 +71,54 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         for (program.stores.handles) |handle| {
             if (std.mem.eql(u8, handle, "__zx_tx_begin")) break :blk 1;
             if (std.mem.eql(u8, handle, "__zx_tx_commit")) break :blk 2;
+            if (std.mem.eql(u8, handle, "__zx_apply_dispatch")) break :blk 3;
         }
 
         break :blk 0;
     } else 0;
 
+    var dispatch_module: ?[]const u8 = null;
+    var dispatch_fn: []const u8 = "";
+    var dispatch_has_payload = false;
+
+    if (tx_op == 3 and !request.prototype_only) {
+        if (std.mem.indexOfScalar(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds, .Call)) |call_idx| {
+            const red_id = program.expressions.extra[program.expressions.lhs[call_idx]];
+            const is_val = red_id < self.value_functions.len and self.value_functions[red_id];
+            dispatch_module = if (self.function_modules) |mods| mods[red_id] else null;
+
+            dispatch_fn = if (self.function_modules != null)
+                (if (is_val) "callValue" else "call")
+
+            else if (is_val)
+                try std.fmt.allocPrint(self.allocator, "function_{d}_value", .{red_id})
+            else
+                try std.fmt.allocPrint(self.allocator, "function_{d}", .{red_id});
+
+            dispatch_has_payload = std.mem.indexOfScalar(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds, .Reference) != null;
+
+            if (self.function_modules == null) {
+                const req_facade = @import("generated_requests_facade");
+                const Req = @typeInfo(@TypeOf(req_facade.executeState)).@"fn".param_types[1].?;
+                const Push = @typeInfo(@FieldType(Req, "function_requests_push")).optional.child;
+
+                const pushed = req_facade.executeState(self.allocator, zx.columns.zeroInit(Req, .{
+                    .op = .FunctionRequestsPush,
+                    .state = self.function_requests.*,
+                    .function_requests_push = Push{ .id = red_id, .variant = @fromBackingInt(@intCast(@intFromBool(is_val))) },
+                })) catch |err| return publication.failure(err);
+
+                self.function_requests.* = pushed.state;
+            }
+        }
+    }
+
     const transaction_val: Transaction = .{
         .mode = @fromBackingInt(@backingInt(program.store_mode)),
         .tx_op = tx_op,
+        .dispatch_module = dispatch_module,
+        .dispatch_fn = dispatch_fn,
+        .dispatch_has_payload = dispatch_has_payload,
         .name = self.pending_name,
         .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
         .first = block.first,
@@ -212,7 +252,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             scope.publish(self, &pred, .Predicate);
         } else if (outcome.read_prelude != null) {
-            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context, .used_input = self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
+            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = if (tx_op == 3) false else self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context or (tx_op == 3), .used_input = if (tx_op == 3) dispatch_has_payload else self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
             reply.prelude = zx.facade.ref(@FieldType(Reply, "prelude"), &prelude_state);
         } else if (outcome.publish) |prelude| {
             _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);

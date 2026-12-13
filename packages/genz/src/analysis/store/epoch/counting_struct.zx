@@ -1,0 +1,75 @@
+import integers from "std:integer"
+
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendFields from "@/ast/fields/append_values"
+import { ExpressionsKind as K } from "@/printer/model/expressions"
+
+import { counting_allocator_name } from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    alloc_t: u32,
+    usize_t: u32,
+    zero: u32
+}
+
+export type Output = State
+
+/// Emits `const CountingAllocator = struct { child: std.mem.Allocator, bytes: usize = 0 };`.
+export default function (in: Input): Output {
+    const st0 = in.state
+    const ca_start = st0.source.bases.field_base + integers.narrow(st0.fields.name.length)
+
+    const f0 = appendFields({
+        table: st0.fields,
+        names: [
+            b"child",
+            b"bytes"
+        ],
+        values: [
+            in.alloc_t,
+            in.usize_t
+        ]
+    })
+
+    const f1 = {
+        ...f0,
+        default_value: f0.default_value.with(f0.default_value.length - 1, in.zero)
+    }
+
+    const ca_hdr = header({
+        ...st0.context.expressions.pick("tags", "offsets"),
+        base: st0.source.bases.expression_base,
+        kind: K.StructType,
+        offset: st0.extra.struct_type_start.length
+    })
+
+    const ca_decl_id =
+        st0.source.declaration_base + integers.narrow(st0.declarations.tags.length)
+
+    const ca_decl = constant({
+        state: st0.declarations,
+        value: {
+            name: counting_allocator_name.bytes,
+            value: ca_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...st0,
+        context.expressions.tags: ca_hdr.tags,
+        context.expressions.offsets: ca_hdr.offsets,
+        context.valid: st0.context.valid && ca_hdr.valid,
+        fields: f1,
+        declarations: ca_decl.state,
+        roots: st0.roots.push(ca_decl_id).value,
+        extra.struct_type_start: st0.extra.struct_type_start.push(ca_start).value,
+        extra.struct_type_len: st0.extra.struct_type_len.push(2).value,
+        valid: st0.valid && ca_decl.valid
+    }
+}

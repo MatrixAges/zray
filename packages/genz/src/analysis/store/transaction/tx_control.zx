@@ -1,28 +1,111 @@
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
 import expressionStatement from "@/ast/context/expression_statement"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import initialize from "@/ast/context/initialize"
+import text from "@/ast/context/text"
+import tuple from "@/ast/context/tuple"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
 
+import { input_name } from "../../functions/signature/const"
 import { context_name } from "../const"
-import { begin_tx_name, commit_tx_name } from "../storage/const"
+import {
+    begin_tx_name,
+    commit_reducer_name,
+    commit_tx_name
+} from "../storage/const"
 
-import type { Input as Bases } from "@/ast/context/model"
+import type { Input as Bases, Node, State } from "@/ast/context/model"
+import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Expressions } from "@/ast/expressions/model"
 import type { Columns as Statements } from "@/ast/statements/model"
 
-export type Input = [Bases, u8]
+export type Dispatch = {
+    tx_op: u8,
+    dispatch_module?: u8[],
+    dispatch_fn: u8[],
+    dispatch_has_payload: bool
+}
+
+export type Input = [Bases, Dispatch]
 
 export type Output = {
     expressions: Expressions,
+    forms: Forms,
     statements: Statements,
     valid: bool
 }
 
 export default function (in: Input): Output {
-    const [bases, tx_op] = in
+    const [bases, info] = in
 
-    const fallible = tx_op == 2
+    if (info.tx_op == 3) {
+        const empty_mod: u8[] = []
+        const base = initialize(bases)
+
+        const callee = resolveCallee({
+            base,
+            mod_bytes: info.dispatch_module ?? empty_mod,
+            fn_name: info.dispatch_fn
+        })
+
+        const has_p = boolean({
+            state: callee.state,
+            value: info.dispatch_has_payload
+        })
+
+        const payload = match {
+            info.dispatch_has_payload => identifier({
+                state: has_p.state,
+                name: input_name.bytes
+            }),
+            _ => tuple({
+                state: has_p.state,
+                values: []
+            })
+        }
+
+        const context = identifier({
+            state: payload.state,
+            name: context_name.bytes
+        })
+
+        const method = field({
+            state: context.state,
+            target: context.id,
+            name: commit_reducer_name.bytes
+        })
+
+        const invoked = call({
+            state: method.state,
+            callee: method.id,
+            arguments: [
+                callee.id,
+                has_p.id,
+                payload.id
+            ],
+            fallible: true
+        })
+
+        const state = expressionStatement({
+            state: invoked.state,
+            value: invoked.id
+        })
+
+        return {
+            expressions: state.expressions,
+            forms: state.forms,
+            statements: state.statements,
+            valid: state.valid
+        }
+    }
+
+    const fallible = info.tx_op == 2
     const method_name = fallible ? commit_tx_name.bytes : begin_tx_name.bytes
 
     const context = identifier({
@@ -50,7 +133,39 @@ export default function (in: Input): Output {
 
     return {
         expressions: state.expressions,
+        forms: state.forms,
         statements: state.statements,
         valid: state.valid
     }
+}
+
+function resolveCallee(input: {
+    base: State,
+    mod_bytes: u8[],
+    fn_name: u8[]
+}): Node {
+    if (input.mod_bytes.isEmpty) {
+        return identifier({
+            state: input.base,
+            name: input.fn_name
+        })
+    }
+
+    const mod_str = text({
+        state: input.base,
+        kind: K.String,
+        value: input.mod_bytes
+    })
+
+    const mod_imp = builtin({
+        state: mod_str.state,
+        name: Builtin.Import,
+        arguments: [mod_str.id]
+    })
+
+    return field({
+        state: mod_imp.state,
+        target: mod_imp.id,
+        name: input.fn_name
+    })
 }

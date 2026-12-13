@@ -1,11 +1,20 @@
+import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import text from "@/ast/context/text"
 import append from "@/ast/fields/append_values"
-import { ExpressionsPrimitive } from "@/printer/model/expressions"
+import {
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "@/printer/model/expressions"
 
 import { Policy } from "../../lifecycle/model"
-import { tx_depth_field_name, tx_pending_field_name } from "../../storage/const"
-import emptyPending from "../empty_pending"
+import {
+    tx_depth_field_name,
+    tx_log_field_name,
+    tx_op_name
+} from "../../storage/const"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -24,28 +33,38 @@ export default function (in: Input): Output {
         value: 0
     })
 
-    const empty = emptyPending({
-        context: zero.state,
-        fields: in.fields,
-        field_base: in.source.bases.field_base,
-        count: in.source.objects.count
+    const tx_op_t = identifier({
+        state: zero.state,
+        name: tx_op_name.bytes
+    })
+
+    const log_t = standard({
+        state: tx_op_t.state,
+        path: ["ArrayList"],
+        arguments: [tx_op_t.id],
+        fallible: false
+    })
+
+    const empty_log = text({
+        state: log_t.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: b"empty"
     })
 
     const names = [
         tx_depth_field_name.bytes,
-        tx_pending_field_name.bytes
+        tx_log_field_name.bytes
     ]
 
     return {
         ...in,
-        context: empty.context,
-        fields: empty.fields,
+        context: empty_log.state,
         initial: append({
             table: in.initial,
             names,
             values: [
                 zero.id,
-                empty.value
+                empty_log.id
             ]
         }),
         members: append({
@@ -53,7 +72,7 @@ export default function (in: Input): Output {
             names,
             values: [
                 u32_t.id,
-                empty.type_expr
+                log_t.id
             ]
         })
     }

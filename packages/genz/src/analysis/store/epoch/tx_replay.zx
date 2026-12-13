@@ -1,0 +1,161 @@
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import tuple from "@/ast/context/tuple"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import { replay_pending_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import buildReplaySlots from "./tx_replay_slots"
+import buildReplayTypes from "./tx_replay_types"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `replayPendingChanges(...) anyerror!void` for `<Transaction>` legacy change replay.
+export default function (in: Input): Output {
+    const rt = buildReplayTypes(in)
+    const s_ret_state = rt.state
+
+    const p_names = [
+        b"dst",
+        b"scratch",
+        b"map",
+        b"stats",
+        b"next_root",
+        b"prev_root",
+        b"req_versions",
+        b"dirty",
+        b"payload"
+    ]
+
+    const empty_ids: u32[] = []
+
+    const p_loop = loop({
+        ctx: s_ret_state.context,
+        ids: empty_ids,
+        i: 0
+    }, {
+        while: c => c.i < p_names.length,
+        next: c => {
+            const id = identifier({
+                state: c.ctx,
+                name: p_names[c.i]
+            })
+            c.ctx = id.state
+            c.ids = c.ids.push(id.id).value
+            c.i += 1
+        }
+    })
+
+    const dst_id = p_loop.ids[0]
+    const scr_id = p_loop.ids[1]
+    const map_id = p_loop.ids[2]
+    const stats_id = p_loop.ids[3]
+    const next_root_id = p_loop.ids[4]
+    const prev_root_id = p_loop.ids[5]
+    const req_ver_id = p_loop.ids[6]
+    const dirty_id = p_loop.ids[7]
+    const pay_id = p_loop.ids[8]
+
+    const tup = tuple({
+        state: p_loop.ctx,
+        values: p_loop.ids
+    })
+
+    const aligned_pay = builtin({
+        state: tup.state,
+        name: Builtin.AlignCast,
+        arguments: [pay_id]
+    })
+
+    const cast_pay = builtin({
+        state: aligned_pay.state,
+        name: Builtin.PtrCast,
+        arguments: [aligned_pay.id]
+    })
+
+    const chg_id = identifier({
+        state: cast_pay.state,
+        name: b"changes"
+    })
+
+    const scr_alloc = invoke({
+        state: chg_id.state,
+        target: scr_id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const promote_fn = identifier({
+        state: scr_alloc.state,
+        name: b"promote"
+    })
+
+    const nil = nullValue(promote_fn.state)
+
+    const yes = boolean({
+        state: nil.state,
+        value: true
+    })
+
+    const b0 = evaluate({
+        state: s_ret_state.statements,
+        value: tup.id,
+        discard: true
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: b"changes",
+        type_expr: rt.s_cpend,
+        value: cast_pay.id,
+        mutable: false
+    })
+
+    const slots_loop = buildReplaySlots({
+        objects: in.source.objects,
+        ctx: yes.state,
+        stmts: b1,
+        dst_id,
+        scr_id,
+        map_id,
+        stats_id,
+        next_root_id,
+        prev_root_id,
+        req_ver_id,
+        dirty_id,
+        chg_id: chg_id.id,
+        scr_alloc: scr_alloc.id,
+        promote_fn: promote_fn.id,
+        nil_id: nil.id,
+        yes_id: yes.id
+    })
+
+    return addFunction({
+        state: {
+            ...s_ret_state,
+            context: slots_loop.ctx,
+            statements: slots_loop.stmts
+        },
+        name: replay_pending_name.bytes,
+        names: p_names,
+        types: [
+            rt.alloc_t,
+            rt.arena_ptr,
+            rt.map_ptr,
+            rt.stats_ptr,
+            rt.root_ptr,
+            rt.s_croot,
+            rt.s_cvs,
+            rt.dirty_ptr,
+            rt.s_cpayload
+        ],
+        return_type: rt.ret_t,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,199 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import { commit_tx_log_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import allocNextRoot from "./commit_alloc_root"
+import beginCommit from "./commit_begin"
+import buildTxVersions from "./commit_tx_versions"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    any_t: u32,
+    usize_t: u32,
+    arena_ptr: u32,
+    root_t: u32,
+    ops_slice: u32,
+    vs_t: u32,
+    s_any_err: u32,
+    req_id: u32,
+    zero: u32,
+    one: u32
+}
+
+export type Output = State
+
+/// Emits exported `commitTxLog` on epoch `Self`.
+export default function (in: Input): Output {
+    const st1 = in.state
+
+    const ops_id = identifier({
+        state: st1.context,
+        name: b"ops"
+    })
+
+    const i_id = identifier({
+        state: ops_id.state,
+        name: b"i"
+    })
+
+    const rv_id = identifier({
+        state: i_id.state,
+        name: b"req_versions"
+    })
+
+    const rv_addr = address({
+        state: rv_id.state,
+        value: rv_id.id
+    })
+
+    const p2 = beginCommit({
+        state: {
+            ...st1,
+            context: rv_addr.state
+        },
+        req_id: in.req_id,
+        root_t: in.root_t
+    })
+
+    const s_rv = buildTxVersions({
+        state: p2.state,
+        req_id: in.req_id,
+        vs_t: in.vs_t
+    })
+
+    const nr2 = allocNextRoot({
+        state: s_rv,
+        dst_id: p2.dst_id,
+        next_id: p2.next_id,
+        prev_id: p2.prev_id,
+        root_t: p2.root_t
+    })
+
+    const ops_len = field({
+        state: nr2.context,
+        target: ops_id.id,
+        name: b"len"
+    })
+
+    const i_lt = binary({
+        state: ops_len.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: ops_len.id
+    })
+
+    const i_next = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: in.one
+    })
+
+    const op_at = subscript({
+        state: i_next.state,
+        target: ops_id.id,
+        index: i_id.id
+    })
+
+    const op_rep = field({
+        state: op_at.state,
+        target: op_at.id,
+        name: b"replay"
+    })
+
+    const op_pay = field({
+        state: op_rep.state,
+        target: op_at.id,
+        name: b"payload"
+    })
+
+    const rep_call = checked(call({
+        state: op_pay.state,
+        callee: op_rep.id,
+        arguments: [
+            p2.dst_id,
+            p2.scr_id,
+            p2.map_addr,
+            p2.stats_addr,
+            p2.next_id,
+            p2.prev_id,
+            rv_addr.id,
+            p2.dirty_addr,
+            op_pay.id
+        ],
+        fallible: false
+    }))
+
+    const t1 = binding({
+        state: nr2.statements,
+        name: b"i",
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const sc_w = open(t1)
+
+    const w0 = evaluate({
+        state: sc_w.state,
+        value: rep_call.id,
+        discard: false
+    })
+
+    const lp = whileLoop({
+        scope: {
+            ...sc_w,
+            state: assignment({
+                state: w0,
+                target: i_id.id,
+                value: i_next.id
+            })
+        },
+        columns: nr2.loops,
+        condition: i_lt.id
+    })
+
+    return addFunction({
+        state: {
+            ...nr2,
+            context: rep_call.state,
+            loops: lp.columns,
+            statements: evaluate({
+                state: lp.state,
+                value: p2.fin_call,
+                discard: false
+            })
+        },
+        name: commit_tx_log_name.bytes,
+        names: [
+            self_name.bytes,
+            b"scratch",
+            b"zx_request",
+            b"ops"
+        ],
+        types: [
+            st1.self_type,
+            in.arena_ptr,
+            in.any_t,
+            in.ops_slice
+        ],
+        return_type: in.s_any_err,
+        exported: true,
+        root: true
+    })
+}

@@ -1,0 +1,199 @@
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name,
+    version_snapshot_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input } from "./model"
+
+export type Output = {
+    state: Input,
+    type_t: u32,
+    any_t: u32,
+    alloc_t: u32,
+    arena_ptr: u32,
+    map_ptr: u32,
+    stats_ptr: u32,
+    root_ptr: u32,
+    dirty_ptr: u32,
+    txn_t: u32,
+    conf_t: u32,
+    s_croot: u32,
+    s_cvs: u32,
+    s_cpay: u32,
+    s_cbndl: u32,
+    s_any_ret: u32
+}
+
+/// Builds shared types and parameter pointers for `TxApplyThunk`.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const any_t = primitive({
+        state: type_t.state,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const anyopaque_t = primitive({
+        state: bool_t.state,
+        value: P.Anyopaque
+    })
+
+    const alloc_t = standardField({
+        state: anyopaque_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const arena_ptr = pointer({
+        state: arena_t.state,
+        value: arena_t.id
+    })
+
+    const map_t = identifier({
+        state: arena_ptr.state,
+        name: ptr_forward_map_name.bytes
+    })
+
+    const map_ptr = pointer({
+        state: map_t.state,
+        value: map_t.id
+    })
+
+    const stats_t = identifier({
+        state: map_ptr.state,
+        name: promote_stats_name.bytes
+    })
+
+    const stats_ptr = pointer({
+        state: stats_t.state,
+        value: stats_t.id
+    })
+
+    const root_t = identifier({
+        state: stats_ptr.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({
+        state: root_t.state,
+        value: root_t.id
+    })
+
+    const vs_t = identifier({
+        state: root_ptr.state,
+        name: version_snapshot_name.bytes
+    })
+
+    const cnt_lit = integer({
+        state: vs_t.state,
+        value: count
+    })
+
+    const dirty_arr = fixedArray({
+        state: cnt_lit.state,
+        length: cnt_lit.id,
+        element: bool_t.id
+    })
+
+    const dirty_ptr = pointer({
+        state: dirty_arr.state,
+        value: dirty_arr.id
+    })
+
+    const txn_t = identifier({
+        state: dirty_ptr.state,
+        name: b"TxnT"
+    })
+
+    const conf_t = identifier({
+        state: txn_t.state,
+        name: b"ConflictsT"
+    })
+
+    const bndl_t = identifier({
+        state: conf_t.state,
+        name: b"Bundle"
+    })
+
+    const s_croot = constPointer({
+        state: {
+            ...in,
+            context: bndl_t.state
+        },
+        value: root_t.id
+    })
+
+    const s_cvs = constPointer({
+        state: s_croot.state,
+        value: vs_t.id
+    })
+
+    const s_cpay = constPointer({
+        state: s_cvs.state,
+        value: anyopaque_t.id
+    })
+
+    const s_cbndl = constPointer({
+        state: s_cpay.state,
+        value: bndl_t.id
+    })
+
+    const s_any_ret = fallibleType({
+        state: s_cbndl.state,
+        payload: in.unit,
+        inferred: false
+    })
+
+    return {
+        state: s_any_ret.state,
+        type_t: type_t.id,
+        any_t: any_t.id,
+        alloc_t: alloc_t.id,
+        arena_ptr: arena_ptr.id,
+        map_ptr: map_ptr.id,
+        stats_ptr: stats_ptr.id,
+        root_ptr: root_ptr.id,
+        dirty_ptr: dirty_ptr.id,
+        txn_t: txn_t.id,
+        conf_t: conf_t.id,
+        s_croot: s_croot.id,
+        s_cvs: s_cvs.id,
+        s_cpay: s_cpay.id,
+        s_cbndl: s_cbndl.id,
+        s_any_ret: s_any_ret.id
+    }
+}

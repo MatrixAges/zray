@@ -1,0 +1,76 @@
+import integers from "std:integer"
+
+import field from "@/ast/context/field"
+import object from "@/ast/context/object"
+import appendFields from "@/ast/fields/append_values"
+import binding from "@/ast/statements/builder/binding"
+
+import name from "../lifecycle/name"
+import { version_prefix } from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    req_id: u32,
+    vs_t: u32
+}
+
+export type Output = State
+
+/// Emits `const req_versions: VersionSnapshot = .{ .v0 = zx_request.v0, ... };`.
+export default function (in: Input): Output {
+    const p2 = in.state
+    const count = p2.source.objects.count
+
+    const rv_start =
+        p2.source.bases.field_base + integers.narrow(p2.fields.name.length)
+
+    const rv_loop = loop({
+        ctx: p2.context,
+        fields: p2.fields,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            const vn = name({
+                prefix: version_prefix.bytes,
+                index: c.i
+            })
+            const rv = field({
+                state: c.ctx,
+                target: in.req_id,
+                name: vn
+            })
+            c.ctx = rv.state
+            c.fields = appendFields({
+                table: c.fields,
+                names: [vn],
+                values: [rv.id]
+            })
+            c.i += 1
+        }
+    })
+
+    const rv_obj = object({
+        state: rv_loop.ctx,
+        type_expr: null,
+        first: rv_start,
+        count: integers.narrow(count)
+    })
+
+    const t0 = binding({
+        state: p2.statements,
+        name: b"req_versions",
+        type_expr: in.vs_t,
+        value: rv_obj.id,
+        mutable: false
+    })
+
+    return {
+        ...p2,
+        context: rv_obj.state,
+        fields: rv_loop.fields,
+        statements: t0
+    }
+}

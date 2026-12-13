@@ -1,0 +1,211 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import unreachableValue from "@/ast/context/unreachable"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { initial_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    output_name,
+    published_root_type_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import emitSlotAccess from "./tx_slot_access"
+import emitSlotConflict from "./tx_slot_conflict"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `RootSlotType`, `getRootSlot`, `setRootSlot`, and `versionsConflict` comptime dispatchers.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const any_t = primitive({
+        state: bool_t.state,
+        value: P.Anytype
+    })
+
+    const root_t = identifier({
+        state: any_t.state,
+        name: published_root_type_name.bytes
+    })
+
+    const root_ptr = pointer({
+        state: root_t.state,
+        value: root_t.id
+    })
+
+    const s_const_root = constPointer({
+        state: {
+            ...in,
+            context: root_ptr.state
+        },
+        value: root_t.id
+    })
+
+    const idx_id = identifier({
+        state: s_const_root.state.context,
+        name: b"idx"
+    })
+
+    const root_id = identifier({
+        state: idx_id.state,
+        name: b"root"
+    })
+
+    const val_id = identifier({
+        state: root_id.state,
+        name: b"val"
+    })
+
+    const prev_id = identifier({
+        state: val_id.state,
+        name: b"prev_root"
+    })
+
+    const req_id = identifier({
+        state: prev_id.state,
+        name: b"req_versions"
+    })
+
+    const rst_fn = identifier({
+        state: req_id.state,
+        name: b"RootSlotType"
+    })
+
+    const rst_call = call({
+        state: rst_fn.state,
+        callee: rst_fn.id,
+        arguments: [idx_id.id],
+        fallible: false
+    })
+
+    const rst_ptr = pointer({
+        state: rst_call.state,
+        value: rst_call.id
+    })
+
+    const unreach = unreachableValue(rst_ptr.state)
+
+    // 1. RootSlotType(comptime idx: usize) type
+    const r0 = loop({
+        ctx: unreach.state,
+        stmts: s_const_root.state.statements,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            const lit = integer({
+                state: c.ctx,
+                value: c.i
+            })
+            const eq = binary({
+                state: lit.state,
+                operator: Op.Equal,
+                left: idx_id.id,
+                right: lit.id
+            })
+            const ct = comptime({
+                state: eq.state,
+                value: eq.id
+            })
+            const init_m = identifier({
+                state: ct.state,
+                name: name({
+                    prefix: initial_prefix.bytes,
+                    index: c.i
+                })
+            })
+            const out_t = field({
+                state: init_m.state,
+                target: init_m.id,
+                name: output_name.bytes
+            })
+            const sc = open(c.stmts)
+
+            c.ctx = out_t.state
+            c.stmts = branch({
+                scope: {
+                    ...sc,
+                    state: result({
+                        state: sc.state,
+                        value: out_t.id
+                    })
+                },
+                condition: ct.id
+            })
+            c.i += 1
+        }
+    })
+
+    const st1 = addFunction({
+        state: {
+            ...s_const_root.state,
+            context: r0.ctx,
+            statements: evaluate({
+                state: r0.stmts,
+                value: unreach.id,
+                discard: false
+            })
+        },
+        name: b"RootSlotType",
+        names: [b"idx"],
+        types: [usize_t.id],
+        comptime_flags: [true],
+        return_type: type_t.id,
+        exported: false,
+        root: true
+    })
+
+    const st2 = emitSlotAccess({
+        state: st1,
+        usize_t: usize_t.id,
+        root_ptr: root_ptr.id,
+        s_const_root: s_const_root.id,
+        rst_ptr: rst_ptr.id,
+        idx_id: idx_id.id,
+        root_id: root_id.id,
+        val_id: val_id.id,
+        unreach_id: unreach.id
+    })
+
+    return emitSlotConflict({
+        state: st2,
+        usize_t: usize_t.id,
+        bool_t: bool_t.id,
+        any_t: any_t.id,
+        s_const_root: s_const_root.id,
+        idx_id: idx_id.id,
+        prev_id: prev_id.id,
+        req_id: req_id.id,
+        unreach_id: unreach.id
+    })
+}

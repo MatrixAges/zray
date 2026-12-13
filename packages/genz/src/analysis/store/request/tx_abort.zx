@@ -6,6 +6,7 @@ import invoke from "@/ast/context/method"
 import text from "@/ast/context/text"
 import assignment from "@/ast/statements/builder/assignment"
 import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
 import guard from "@/ast/statements/builder/guard"
 import {
     ExpressionsBinaryOperator as Op,
@@ -21,9 +22,8 @@ import {
     abort_tx_name,
     published_root_field_name,
     tx_depth_field_name,
-    tx_pending_field_name
+    tx_log_field_name
 } from "../storage/const"
-import emptyPending from "./empty_pending"
 import method from "./method"
 import syncSlotAndVersion from "./sync_field"
 
@@ -40,14 +40,14 @@ export default function (in: Input): Output {
         name: tx_depth_field_name.bytes
     })
 
-    const pending = field({
+    const tx_log = field({
         state: depth.state,
         target: in.self,
-        name: tx_pending_field_name.bytes
+        name: tx_log_field_name.bytes
     })
 
     const claim = field({
-        state: pending.state,
+        state: tx_log.state,
         target: in.self,
         name: claim_field.bytes
     })
@@ -64,15 +64,15 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const empty = emptyPending({
-        context: is_zero.state,
-        fields: in.fields,
-        field_base: in.source.bases.field_base,
-        count: in.source.objects.count
+    const clear_log = invoke({
+        state: is_zero.state,
+        target: tx_log.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
     })
 
     const acq = text({
-        state: empty.context,
+        state: clear_log.state,
         kind: K.EnumLiteral,
         value: b"acquire"
     })
@@ -112,15 +112,15 @@ export default function (in: Input): Output {
         value: zero.id
     })
 
-    const reset_pending = assignment({
+    const reset_log = evaluate({
         state: reset_depth,
-        target: pending.id,
-        value: empty.value
+        value: clear_log.id,
+        discard: false
     })
 
     const cleared = invalidate({
         context: root_id.state,
-        statements: reset_pending,
+        statements: reset_log,
         claim: claim.id
     })
 
@@ -157,7 +157,6 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: restored.context,
-            fields: empty.fields,
             statements: restored.statements
         },
         name: abort_tx_name.bytes,

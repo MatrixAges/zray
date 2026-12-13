@@ -1,0 +1,168 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import isCompound from "./seal_is_compound"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Columns as Loops } from "@/ast/statements/builder/while_loop"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    ti_id: u32,
+    val_deref: u32,
+    seal_fn: u32,
+    usize_t: u32,
+    zero: u32,
+    one: u32,
+    ct_arr: u32,
+    lits: u32[]
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+}
+
+/// Emits the `.array` branch for `sealPublished`.
+export default function (in: Input): Output {
+    const ti_arr = field({
+        state: in.context,
+        target: in.ti_id,
+        name: b"array"
+    })
+
+    const arr_child = field({
+        state: ti_arr.state,
+        target: ti_arr.id,
+        name: b"child"
+    })
+
+    const arr_len = field({
+        state: arr_child.state,
+        target: ti_arr.id,
+        name: b"len"
+    })
+
+    const arr_comp_raw = isCompound({
+        context: arr_len.state,
+        ty_id: arr_child.id,
+        lits: in.lits
+    })
+
+    const ct_arr_comp = comptime({
+        state: arr_comp_raw.state,
+        value: arr_comp_raw.id
+    })
+
+    const ai_id = identifier({
+        state: ct_arr_comp.state,
+        name: b"ai"
+    })
+
+    const ai_lt = binary({
+        state: ai_id.state,
+        operator: Op.Less,
+        left: ai_id.id,
+        right: arr_len.id
+    })
+
+    const ai_next = binary({
+        state: ai_lt.state,
+        operator: Op.Add,
+        left: ai_id.id,
+        right: in.one
+    })
+
+    const val_at = subscript({
+        state: ai_next.state,
+        target: in.val_deref,
+        index: ai_id.id
+    })
+
+    const val_at_addr = address({
+        state: val_at.state,
+        value: val_at.id
+    })
+
+    const seal_arr = call({
+        state: val_at_addr.state,
+        callee: in.seal_fn,
+        arguments: [
+            arr_child.id,
+            val_at_addr.id
+        ],
+        fallible: false
+    })
+
+    const sc_arr = open(in.statements)
+    const sc_arr_comp = open(sc_arr.state)
+
+    const ai_bind = binding({
+        state: sc_arr_comp.state,
+        name: b"ai",
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const sc_arr_w = open(ai_bind)
+
+    const arr_w1 = evaluate({
+        state: sc_arr_w.state,
+        value: seal_arr.id,
+        discard: false
+    })
+
+    const arr_lp = whileLoop({
+        scope: {
+            ...sc_arr_w,
+            state: assignment({
+                state: arr_w1,
+                target: ai_id.id,
+                value: ai_next.id
+            })
+        },
+        columns: in.loops,
+        condition: ai_lt.id
+    })
+
+    const after_arr_comp = branch({
+        scope: {
+            ...sc_arr_comp,
+            state: arr_lp.state
+        },
+        condition: ct_arr_comp.id
+    })
+
+    return {
+        context: seal_arr.state,
+        statements: branch({
+            scope: {
+                ...sc_arr,
+                state: result({
+                    state: after_arr_comp,
+                    value: null
+                })
+            },
+            condition: in.ct_arr
+        }),
+        loops: arr_lp.columns
+    }
+}

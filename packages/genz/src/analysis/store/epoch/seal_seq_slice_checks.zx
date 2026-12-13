@@ -1,0 +1,117 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import standard from "@/ast/context/standard"
+import subscript from "@/ast/context/subscript"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import isCompound from "./seal_is_compound"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    context: Context,
+    val_id: u32,
+    seal_fn: u32,
+    one: u32,
+    ptr_ft: u32,
+    lits: u32[]
+}
+
+export type Output = {
+    context: Context,
+    idx_id: u32,
+    si_next: u32,
+    v_len: u32,
+    val_cap: u32,
+    ct_elem_comp: u32,
+    seal_elem: u32
+}
+
+/// Builds AST expressions for ZxSlice element compound check and element sealing.
+export default function (in: Input): Output {
+    const elem_t = standard({
+        state: in.context,
+        path: [
+            "meta",
+            "Elem"
+        ],
+        arguments: [in.ptr_ft],
+        fallible: false
+    })
+
+    const elem_comp = isCompound({
+        context: elem_t.state,
+        ty_id: elem_t.id,
+        lits: in.lits
+    })
+
+    const ct_elem_comp = comptime({
+        state: elem_comp.state,
+        value: elem_comp.id
+    })
+
+    const val_cap = field({
+        state: ct_elem_comp.state,
+        target: in.val_id,
+        name: b"cap"
+    })
+
+    const v_ptr = field({
+        state: val_cap.state,
+        target: in.val_id,
+        name: b"ptr"
+    })
+
+    const v_len = field({
+        state: v_ptr.state,
+        target: in.val_id,
+        name: b"len"
+    })
+
+    const idx_id = identifier({
+        state: v_len.state,
+        name: b"si"
+    })
+
+    const si_next = binary({
+        state: idx_id.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: in.one
+    })
+
+    const elem_at = subscript({
+        state: si_next.state,
+        target: v_ptr.id,
+        index: idx_id.id
+    })
+
+    const elem_addr = address({
+        state: elem_at.state,
+        value: elem_at.id
+    })
+
+    const seal_elem = call({
+        state: elem_addr.state,
+        callee: in.seal_fn,
+        arguments: [
+            elem_t.id,
+            elem_addr.id
+        ],
+        fallible: false
+    })
+
+    return {
+        context: seal_elem.state,
+        idx_id: idx_id.id,
+        si_next: si_next.id,
+        v_len: v_len.id,
+        val_cap: val_cap.id,
+        ct_elem_comp: ct_elem_comp.id,
+        seal_elem: seal_elem.id
+    }
+}

@@ -12,7 +12,12 @@ export default function (in: Input): Output {
 
     return {
         initialize: {
-            ...transaction.omit("block"),
+            ...transaction.omit(
+                "block",
+                "dispatch_module",
+                "dispatch_fn",
+                "dispatch_has_payload"
+            ),
             writer,
             store_count
         },
@@ -22,6 +27,9 @@ export default function (in: Input): Output {
                 store_count
             ],
             tx_op: transaction.tx_op,
+            dispatch_module: transaction.dispatch_module,
+            dispatch_fn: transaction.dispatch_fn,
+            dispatch_has_payload: transaction.dispatch_has_payload,
             body: transaction.pick("control", "block"),
             writer
         }

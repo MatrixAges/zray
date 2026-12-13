@@ -1,0 +1,229 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import reject from "../lifecycle/reject"
+import {
+    published_root_type_name,
+    state_conflict_error
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `checkMappedConflicts(comptime mapping, comptime idx, conflicts, prev_root, req_versions) !void`.
+export default function (in: Input): Output {
+    const any_t = primitive({
+        state: in.context,
+        value: P.Anytype
+    })
+
+    const usize_t = primitive({
+        state: any_t.state,
+        value: P.Usize
+    })
+
+    const root_t = identifier({
+        state: usize_t.state,
+        name: published_root_type_name.bytes
+    })
+
+    const s_croot = constPointer({
+        state: {
+            ...in,
+            context: root_t.state
+        },
+        value: root_t.id
+    })
+
+    const s_void_err = fallibleType({
+        state: s_croot.state,
+        payload: in.unit
+    })
+
+    const st0 = s_void_err.state
+
+    const map_id = identifier({
+        state: st0.context,
+        name: b"mapping"
+    })
+
+    const idx_id = identifier({
+        state: map_id.state,
+        name: b"idx"
+    })
+
+    const conf_id = identifier({
+        state: idx_id.state,
+        name: b"conflicts"
+    })
+
+    const prev_id = identifier({
+        state: conf_id.state,
+        name: b"prev_root"
+    })
+
+    const req_id = identifier({
+        state: prev_id.state,
+        name: b"req_versions"
+    })
+
+    const zero = integer({
+        state: req_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const map_len = field({
+        state: one.state,
+        target: map_id.id,
+        name: b"len"
+    })
+
+    const lt_len = binary({
+        state: map_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: map_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const conf_at = subscript({
+        state: ct_lt.state,
+        target: conf_id.id,
+        index: idx_id.id
+    })
+
+    const map_at = subscript({
+        state: conf_at.state,
+        target: map_id.id,
+        index: idx_id.id
+    })
+
+    const vc_fn = identifier({
+        state: map_at.state,
+        name: b"versionsConflict"
+    })
+
+    const vc_call = call({
+        state: vc_fn.state,
+        callee: vc_fn.id,
+        arguments: [
+            map_at.id,
+            prev_id.id,
+            req_id.id
+        ],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: vc_call.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const cmc_fn = identifier({
+        state: next_idx.state,
+        name: b"checkMappedConflicts"
+    })
+
+    const cmc_rec = checked(call({
+        state: cmc_fn.state,
+        callee: cmc_fn.id,
+        arguments: [
+            map_id.id,
+            next_idx.id,
+            conf_id.id,
+            prev_id.id,
+            req_id.id
+        ],
+        fallible: false
+    }))
+
+    const sc_lt = open(st0.statements)
+    const sc_cf = open(sc_lt.state)
+
+    const rej_cf = reject({
+        context: cmc_rec.state,
+        statements: sc_cf.state,
+        condition: vc_call.id,
+        error: state_conflict_error.bytes
+    })
+
+    const after_cf = branch({
+        scope: {
+            ...sc_cf,
+            state: rej_cf.statements
+        },
+        condition: conf_at.id
+    })
+
+    const after_rec = evaluate({
+        state: after_cf,
+        value: cmc_rec.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...st0,
+            context: rej_cf.context,
+            statements: branch({
+                scope: {
+                    ...sc_lt,
+                    state: after_rec
+                },
+                condition: ct_lt.id
+            })
+        },
+        name: b"checkMappedConflicts",
+        names: [
+            b"mapping",
+            b"idx",
+            b"conflicts",
+            b"prev_root",
+            b"req_versions"
+        ],
+        types: [
+            any_t.id,
+            usize_t.id,
+            any_t.id,
+            s_croot.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false
+        ],
+        return_type: s_void_err.id,
+        exported: false,
+        root: true
+    })
+}

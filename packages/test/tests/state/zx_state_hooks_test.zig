@@ -1504,3 +1504,299 @@ test "S1e runtime adapter CRUD, selectors, rodata initialState, and leak-free cl
         return error.HarnessTestFailed;
     }
 }
+
+test "S1f-1 generated State emits commitApplyMapped, CountingAllocator, sealPublished FBIP, and handles concurrent Dispatch, tx_log conflict rollback, and dead_bytes" {
+    const allocator = std.testing.allocator;
+
+    const s1f1_cart_zx =
+        \\import { createState } from "std:state"
+        \\
+        \\export type Item = {
+        \\    id: u64,
+        \\    price: u64
+        \\}
+        \\
+        \\export type Cart = {
+        \\    items: Item[],
+        \\    prices: Map<u64, u64>,
+        \\    revision: u64
+        \\}
+        \\
+        \\export const cart = createState<Cart>({
+        \\    name: "cart",
+        \\    initialState: {
+        \\        items: [],
+        \\        prices: #{},
+        \\        revision: 0
+        \\    },
+        \\    reducers: {
+        \\        added: (state, item: Item) => {
+        \\            const [items, _] = state.items.push(item)
+        \\            const [prices, _p] = state.prices.set(item.id, item.price)
+        \\            state.items = items
+        \\            state.prices = prices
+        \\            state.revision += 1
+        \\        }
+        \\    }
+        \\})
+        \\
+    ;
+
+    const read_cart_zx =
+        \\import { useState } from "std:state"
+        \\
+        \\import { cart } from "./cart.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = { len: u64, revision: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [c, _] = useState(cart)
+        \\
+        \\    return { len: c.items.length, revision: c.revision + (in * 0) }
+        \\}
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={{ id: u64, price: u64 }} out={{ len: u64, revision: u64 }} />
+        \\    <State from="cart" as="c" />
+        \\    <Dispatch action="c.cart.added" payload={$in} />
+        \\    <Call fn="read_cart" in={0} />
+        \\    <Return value={$ctx.read_cart} />
+        \\</Module>
+    ;
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    try std.testing.expect(parsed_main.value == .node);
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .sources = &.{
+            .{ .path = "cart.state.zx", .source = s1f1_cart_zx },
+            .{ .path = "read_cart.zx", .source = read_cart_zx },
+        },
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("s1f1 diag ({s}): {s}\n", .{ result.value.diagnostic.code, result.value.diagnostic.message });
+    }
+
+    try std.testing.expect(result.value == .contract);
+
+    const contract = result.value.contract;
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
+
+    defer allocator.free(initializers);
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    var state_src: ?[]const u8 = null;
+
+    for (bundle.modules) |mod| {
+        if (std.mem.eql(u8, mod.name, "zxc_state")) state_src = mod.source;
+    }
+
+    const src = state_src orelse return error.MissingState;
+
+    inline for (.{ "commitApplyMapped", "commitTxLog", "CountingAllocator", "sealPublished", "tx_log", "commitReducerMapped" }) |needle| {
+        if (std.mem.indexOf(u8, src, needle) == null) {
+            std.debug.print("s1f1 missing expected symbol in zxc_state: {s}\n", .{needle});
+
+            return error.MissingExpectedStateSymbol;
+        }
+    }
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "application.zig", .data = bundle.entry.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+
+    for (bundle.modules) |mod| {
+        const fname = try std.fmt.allocPrint(allocator, "{s}.zig", .{mod.name});
+
+        defer allocator.free(fname);
+
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = fname, .data = mod.source });
+    }
+
+    const harness =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\const State = @import("zxc_state");
+        \\
+        \\fn inArena(arena: *const std.heap.ArenaAllocator, address: usize) bool {
+        \\    var it = arena.state.used_list;
+        \\    while (it) |node| {
+        \\        const start = @intFromPtr(node) + @sizeOf(@TypeOf(node.*));
+        \\        if (address >= start and address < start + node.end_index) return true;
+        \\        it = node.next;
+        \\    }
+        \\    return false;
+        \\}
+        \\
+        \\const WorkerCtx = struct {
+        \\    state: *State,
+        \\    tid: u64,
+        \\    failed: std.atomic.Value(bool) = .init(false),
+        \\    fn run(self: *WorkerCtx) void {
+        \\        var req = self.state.request();
+        \\        defer req.deinit();
+        \\        var i: u64 = 0;
+        \\        while (i < 25) : (i += 1) {
+        \\            _ = req.execute(.{ .id = self.tid * 100 + i, .price = 10 + i }) catch {
+        \\                self.failed.store(true, .release);
+        \\                return;
+        \\            };
+        \\        }
+        \\    }
+        \\};
+        \\
+        \\test "S1f-1 runtime: concurrent Dispatch, FBIP seal, dead_bytes, and tx_log rollback" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var state = State{ .arena = &arena };
+        \\    defer state.deinit();
+        \\    try state.initialize();
+        \\
+        \\    var workers: [4]WorkerCtx = undefined;
+        \\    var threads: [4]std.Thread = undefined;
+        \\    for (&workers, 0..) |*w, idx| {
+        \\        w.* = .{ .state = &state, .tid = @intCast(idx) };
+        \\        threads[idx] = try std.Thread.spawn(.{}, WorkerCtx.run, .{w});
+        \\    }
+        \\    for (threads) |t| t.join();
+        \\    for (workers) |w| try std.testing.expect(!w.failed.load(.acquire));
+        \\
+        \\    // Verify zero lost updates, sealed published slices (.cap == 0), and direct active region placement
+        \\    const pub_root = state.published_root.load(.acquire);
+        \\    try std.testing.expectEqual(@as(u64, 100), pub_root.store_0.revision);
+        \\    try std.testing.expectEqual(@as(usize, 100), pub_root.store_0.items.len);
+        \\    try std.testing.expectEqual(@as(usize, 100), pub_root.store_0.prices.len);
+        \\    try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.prices.cap);
+        \\    if (@hasField(@TypeOf(pub_root.store_0.items), "cap")) {
+        \\        try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.items.cap);
+        \\    }
+        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.items.ptr)));
+        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.prices.entries)));
+        \\
+        \\    // Verify CountingAllocator errdefer dead_bytes accounting on failed commitApplyMapped
+        \\    var req_err = state.request();
+        \\    defer req_err.deinit();
+        \\    const before_dead = state.dead_bytes;
+        \\    const before_ver = pub_root.version_0;
+        \\    const failing_apply = struct {
+        \\        fn apply(alloc: std.mem.Allocator, _: anytype, _: void) anyerror!void {
+        \\            const buf = try alloc.alloc(u8, 256);
+        \\            buf[0] = 42;
+        \\            return error.SimulatedApplyFailure;
+        \\        }
+        \\    }.apply;
+        \\    try std.testing.expectError(error.SimulatedApplyFailure, req_err.commitApplyMapped(.{0}, failing_apply, {}, .{false}));
+        \\    try std.testing.expect(state.dead_bytes >= before_dead + 256);
+        \\    try std.testing.expectEqual(before_ver, state.published_root.load(.acquire).version_0);
+        \\
+        \\    // Verify <Transaction> tx_log queueing, read-your-own-writes, conflict detection, and abortTransaction rollback
+        \\    var req_tx = state.request();
+        \\    defer req_tx.deinit();
+        \\    var req_other = state.request();
+        \\    defer req_other.deinit();
+        \\
+        \\    req_tx.beginTransaction();
+        \\    const tx_bump = struct {
+        \\        fn apply(_: std.mem.Allocator, draft: anytype, _: void) anyerror!void {
+        \\            var cur = draft.get(0);
+        \\            cur.revision += 500;
+        \\            try draft.set(0, cur);
+        \\        }
+        \\    }.apply;
+        \\    try req_tx.commitApplyMapped(.{0}, tx_bump, {}, .{true});
+        \\    try std.testing.expectEqual(@as(usize, 1), req_tx.tx_log.items.len);
+        \\    try std.testing.expectEqual(@as(u64, 600), req_tx.store_0.revision);
+        \\    try std.testing.expectEqual(@as(u64, 100), state.published_root.load(.acquire).store_0.revision);
+        \\
+        \\    _ = try req_other.execute(.{ .id = 999, .price = 77 });
+        \\    try std.testing.expectEqual(@as(u64, 101), state.published_root.load(.acquire).store_0.revision);
+        \\
+        \\    try std.testing.expectError(error.StateConflict, req_tx.commitTransaction());
+        \\    req_tx.abortTransaction();
+        \\    try std.testing.expectEqual(@as(usize, 0), req_tx.tx_log.items.len);
+        \\    try std.testing.expectEqual(@as(u64, 101), req_tx.store_0.revision);
+        \\}
+    ;
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "s1f1_harness.zig", .data = harness });
+
+    var argv: std.ArrayList([]const u8) = .empty;
+
+    defer argv.deinit(allocator);
+
+    try argv.appendSlice(allocator, &.{ "zig", "test", "-OReleaseSmall", "--dep", "application", "--dep", "zxc_state", "--dep", "zxc_abi", "-Mroot=s1f1_harness.zig" });
+
+    var mod_args: std.ArrayList([]const u8) = .empty;
+
+    defer {
+        for (mod_args.items) |s| allocator.free(s);
+
+        mod_args.deinit(allocator);
+    }
+
+    for (bundle.modules) |mod| {
+        try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+        for (mod.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+        const m_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}.zig", .{ mod.name, mod.name });
+
+        try mod_args.append(allocator, m_arg);
+        try argv.append(allocator, m_arg);
+    }
+
+    try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+    for (bundle.entry.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+    try argv.appendSlice(allocator, &.{ "-Mapplication=application.zig", "-Mzxc_abi=types.zig" });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(tmp_path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .cwd = .{ .path = tmp_path },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("s1f1_harness zig test failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.HarnessTestFailed;
+    }
+}

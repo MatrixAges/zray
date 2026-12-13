@@ -1127,3 +1127,138 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S1f-1 runtime E2E: RX Dispatch updates State atomically standalone and rolls back inside Transaction on failure', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-state-s1f1-'))
+
+    try {
+        const project = join(directory, 'app')
+        const addon_path = join(directory, 'state_s1f1.node')
+
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'cart.state.zx': `import { createState } from "std:state"
+
+export type Item = {
+    name: string,
+    qty: u64
+}
+
+export type Cart = {
+    items: Item[],
+    total_qty: u64
+}
+
+export const cart = createState<Cart>({
+    name: "cart",
+    initialState: {
+        items: [],
+        total_qty: 0
+    },
+    reducers: {
+        added: (state, item: Item) => {
+            const [next, _] = state.items.push(item)
+            state.items = next
+            state.total_qty += item.qty
+        },
+        reset: state => {
+            state.items = []
+            state.total_qty = 0
+        }
+    }
+})
+`,
+            'guard.zx': `export type Input = bool
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const probes: u64[] = [1]
+
+    if (in) {
+        return probes[1] == 0
+    }
+
+    return true
+}
+`,
+            'read.zx': `import { useState } from "std:state"
+
+import { cart } from "./cart.state"
+
+export type Input = u64
+
+export type Output = {
+    count: u64,
+    total_qty: u64
+}
+
+export default function (in: Input): Output {
+    const [snap, _] = useState(cart)
+
+    return {
+        count: snap.items.length,
+        total_qty: snap.total_qty + (in * 0)
+    }
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{ name: string, qty: u64, fail_tx: bool, reset_first: bool }}
+        out={{ count: u64, total_qty: u64 }}
+    />
+
+    <State from="cart" as="c" />
+
+    <If on={$in.reset_first}>
+        <Dispatch action="c.cart.reset" />
+    </If>
+
+    <Dispatch action="c.cart.added" payload={{ name: $in.name, qty: $in.qty }} />
+
+    <Transaction>
+        <Dispatch action="c.cart.added" payload={{ name: "bonus", qty: 10 }} />
+        <Call fn="guard" in={$in.fail_tx} />
+    </Transaction>
+
+    <Call fn="read" in={$in.qty} />
+
+    <Return value={$ctx.read} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { name: string; qty: bigint; fail_tx: boolean; reset_first: boolean }) => {
+                count: bigint
+                total_qty: bigint
+            }
+        }
+
+        // First call: standalone Dispatch adds 2 + Transaction Dispatch adds 10 => count 2, total_qty 12
+        assert.deepEqual(loaded.execute({ name: 'apple', qty: 2n, fail_tx: false, reset_first: false }), {
+            count: 2n,
+            total_qty: 12n
+        })
+
+        // Second call: standalone Dispatch adds 5 (committed before Transaction), then Transaction fails and rolls back bonus (+10)
+        assert.throws(() => loaded.execute({ name: 'pear', qty: 5n, fail_tx: true, reset_first: false }))
+
+        // Third call reads standalone commit (count 3, qty 17) + adds 1 + bonus 10 => count 5, total_qty 28
+        assert.deepEqual(loaded.execute({ name: 'plum', qty: 1n, fail_tx: false, reset_first: false }), {
+            count: 5n,
+            total_qty: 28n
+        })
+
+        // Fourth call resets via payloadless Dispatch, then adds 3 + bonus 10 => count 2, total_qty 13
+        assert.deepEqual(loaded.execute({ name: 'fig', qty: 3n, fail_tx: false, reset_first: true }), {
+            count: 2n,
+            total_qty: 13n
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

@@ -646,15 +646,13 @@ const InvocationPreparation = struct {
             return loader.fail(payload_attr.?.value_location, "contract", "Dispatch action does not accept a payload");
         }
 
-        const expr_text = if (payload_attr) |attr| blk: {
-            if (attr.kind == .string) {
+        const synth_attr: ?*rx.ast.Attribute = if (payload_attr) |attr| blk: {
+            const expr_text = if (attr.kind == .string) sblk: {
                 var out: std.ArrayList(u8) = .empty;
 
                 defer out.deinit(scratch);
 
-                try out.appendSlice(scratch, "[");
-                try out.appendSlice(scratch, binding_name);
-                try out.appendSlice(scratch, ", \"");
+                try out.appendSlice(scratch, "\"");
 
                 for (attr.value) |ch| switch (ch) {
                     '\\' => try out.appendSlice(scratch, "\\\\"),
@@ -665,33 +663,24 @@ const InvocationPreparation = struct {
                     else => try out.append(scratch, ch),
                 };
 
-                try out.appendSlice(scratch, "\"]");
+                try out.appendSlice(scratch, "\"");
 
-                break :blk try loader.allocator.dupe(u8, out.items);
-            }
+                break :sblk try loader.allocator.dupe(u8, out.items);
+            } else try loader.allocator.dupe(u8, attr.value);
 
-            break :blk try std.fmt.allocPrint(loader.allocator, "[{s}, ({s})]", .{ binding_name, attr.value });
-        } else try std.fmt.allocPrint(loader.allocator, "[{s}]", .{binding_name});
+            const built = try loader.allocator.create(rx.ast.Attribute);
 
-        const synth_attr = try loader.allocator.create(rx.ast.Attribute);
-        const loc = if (payload_attr) |attr| attr.value_location else action_attr.value_location;
+            built.* = .{
+                .name = "in",
+                .value = expr_text,
+                .kind = .expression,
+                .location = attr.value_location,
+                .value_location = attr.value_location,
+            };
 
-        synth_attr.* = .{
-            .name = "in",
-            .value = expr_text,
-            .kind = .expression,
-            .location = loc,
-            .value_location = loc,
-        };
+            break :blk built;
+        } else null;
 
-        const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
-
-        if (parsed.diagnostic()) |issue| {
-            return loader.fail(loc, @tagName(issue.code), issue.message);
-        }
-
-        const getters = try loader.allocator.alloc(Store.Binding, 1);
-        getters[0] = .{ .name = binding_name, .path = identity, .type_id = state_type };
         const index = loader.calls.len;
         const name_attr = try loader.allocator.create(rx.ast.Attribute);
 
@@ -706,16 +695,24 @@ const InvocationPreparation = struct {
         try loader.calls.append(loader.allocator, .{
             .node = raw_node,
             .setter = .{ .name = binding_name, .path = identity, .type_id = state_type },
-            .getters = getters,
+            .getters = &.{},
             .input = synth_attr,
             .name_source = name_attr,
             .target_kind = .Dispatch,
             .target = index,
-            .callee = .{ .signature = .{ .input_type = reducer.program.input_type, .output_type = frontend.types.scalarId(.void) } },
+            .callee = .{ .signature = .{ .input_type = reducer.payload_type orelse frontend.types.scalarId(.void), .output_type = frontend.types.scalarId(.void) } },
             .dispatch = .{ .reducer = reducer, .slice_identity = identity, .slice_type = state_type },
         });
 
-        try loader.recordArgument(index, parsed);
+        if (synth_attr) |attr| {
+            const parsed = try loader.inputs.parse(attr.*, loader.owner);
+
+            if (parsed.diagnostic()) |issue| {
+                return loader.fail(attr.value_location, @tagName(issue.code), issue.message);
+            }
+
+            try loader.recordArgument(index, parsed);
+        }
 
         return false;
     }

@@ -1,0 +1,169 @@
+import address from "@/ast/context/address"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import text from "@/ast/context/text"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    counting_allocator_name,
+    promote_stats_name,
+    ptr_forward_map_name
+} from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = Context
+
+export type Output = {
+    context: Context,
+    no: u32,
+    mono_l: u32,
+    ca_t: u32,
+    map_t: u32,
+    stats_t: u32,
+    scr_id: u32,
+    dst_id: u32,
+    prev_id: u32,
+    next_id: u32,
+    dirty_id: u32,
+    alloc_t: u32,
+    cnt_addr: u32,
+    map_addr: u32,
+    stats_addr: u32,
+    dirty_addr: u32,
+    cnt_bytes: u32
+}
+
+/// Builds identifiers, types, and address/field expressions for `beginCommit`.
+export default function (in: Input): Output {
+    const no = boolean({
+        state: in,
+        value: false
+    })
+
+    const bool_t = primitive({
+        state: no.state,
+        value: P.Bool
+    })
+
+    const mono_l = text({
+        state: bool_t.state,
+        kind: K.EnumLiteral,
+        value: b"monotonic"
+    })
+
+    const ca_t = identifier({
+        state: mono_l.state,
+        name: counting_allocator_name.bytes
+    })
+
+    const map_t = identifier({
+        state: ca_t.state,
+        name: ptr_forward_map_name.bytes
+    })
+
+    const stats_t = identifier({
+        state: map_t.state,
+        name: promote_stats_name.bytes
+    })
+
+    const scr_id = identifier({
+        state: stats_t.state,
+        name: b"scratch"
+    })
+
+    const dst_id = identifier({
+        state: scr_id.state,
+        name: b"dst"
+    })
+
+    const prev_id = identifier({
+        state: dst_id.state,
+        name: b"prev_root"
+    })
+
+    const next_id = identifier({
+        state: prev_id.state,
+        name: b"next_root"
+    })
+
+    const dirty_id = identifier({
+        state: next_id.state,
+        name: b"dirty"
+    })
+
+    const cnt_id = identifier({
+        state: dirty_id.state,
+        name: b"counting"
+    })
+
+    const map_id = identifier({
+        state: cnt_id.state,
+        name: b"map"
+    })
+
+    const stats_id = identifier({
+        state: map_id.state,
+        name: b"stats"
+    })
+
+    const alloc_t = standardField({
+        state: stats_id.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const cnt_addr = address({
+        state: alloc_t.state,
+        value: cnt_id.id
+    })
+
+    const map_addr = address({
+        state: cnt_addr.state,
+        value: map_id.id
+    })
+
+    const stats_addr = address({
+        state: map_addr.state,
+        value: stats_id.id
+    })
+
+    const dirty_addr = address({
+        state: stats_addr.state,
+        value: dirty_id.id
+    })
+
+    const cnt_bytes = field({
+        state: dirty_addr.state,
+        target: cnt_id.id,
+        name: b"bytes"
+    })
+
+    return {
+        context: cnt_bytes.state,
+        no: no.id,
+        mono_l: mono_l.id,
+        ca_t: ca_t.id,
+        map_t: map_t.id,
+        stats_t: stats_t.id,
+        scr_id: scr_id.id,
+        dst_id: dst_id.id,
+        prev_id: prev_id.id,
+        next_id: next_id.id,
+        dirty_id: dirty_id.id,
+        alloc_t: alloc_t.id,
+        cnt_addr: cnt_addr.id,
+        map_addr: map_addr.id,
+        stats_addr: stats_addr.id,
+        dirty_addr: dirty_addr.id,
+        cnt_bytes: cnt_bytes.id
+    }
+}

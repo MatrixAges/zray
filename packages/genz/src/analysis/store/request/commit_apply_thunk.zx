@@ -1,0 +1,223 @@
+import integers from "std:integer"
+
+import array from "@/ast/context/array"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import appendValues from "@/ast/fields/append_values"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    published_root_type_name,
+    tx_apply_thunk_name,
+    version_prefix
+} from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { Columns as Fields } from "@/ast/fields/model"
+
+export type Input = {
+    context: Context,
+    fields: Fields,
+    field_base: u32,
+    self_id: u32,
+    count: u64,
+    bool_t: u32,
+    no_id: u32,
+    la_id: u32,
+    map_id: u32,
+    txn_id: u32,
+    conf_id: u32,
+    arena_alloc: u32
+}
+
+export type Output = {
+    context: Context,
+    fields: Fields,
+    thunk_call: u32,
+    thunk_id: u32,
+    box_bundle: u32,
+    bndl_id: u32,
+    bndl_deref: u32,
+    bndl_obj: u32,
+    root_t: u32,
+    lr_obj: u32,
+    ldirty_lit: u32
+}
+
+/// Emits transaction thunk, boxed bundle, `local_root`, and `local_dirty` expressions.
+export default function (in: Input): Output {
+    const txn_t = builtin({
+        state: in.context,
+        name: Builtin.TypeOf,
+        arguments: [in.txn_id]
+    })
+
+    const conf_t = builtin({
+        state: txn_t.state,
+        name: Builtin.TypeOf,
+        arguments: [in.conf_id]
+    })
+
+    const thunk_fn = identifier({
+        state: conf_t.state,
+        name: tx_apply_thunk_name.bytes
+    })
+
+    const thunk_call = call({
+        state: thunk_fn.state,
+        callee: thunk_fn.id,
+        arguments: [
+            in.la_id,
+            in.map_id,
+            txn_t.id,
+            conf_t.id
+        ],
+        fallible: false
+    })
+
+    const thunk_id = identifier({
+        state: thunk_call.state,
+        name: b"Thunk"
+    })
+
+    const bundle_t = field({
+        state: thunk_id.state,
+        target: thunk_id.id,
+        name: b"Bundle"
+    })
+
+    const box_bundle = checked(invoke({
+        state: bundle_t.state,
+        target: in.arena_alloc,
+        path: ["create"],
+        arguments: [bundle_t.id]
+    }))
+
+    const bndl_id = identifier({
+        state: box_bundle.state,
+        name: b"bundle"
+    })
+
+    const bndl_deref = dereference({
+        state: bndl_id.state,
+        value: bndl_id.id
+    })
+
+    const root_t = identifier({
+        state: bndl_deref.state,
+        name: published_root_type_name.bytes
+    })
+
+    const b_start = in.field_base + integers.narrow(in.fields.name.length)
+
+    const f_bndl = appendValues({
+        table: in.fields,
+        names: [
+            b"txn",
+            b"conflicts"
+        ],
+        values: [
+            in.txn_id,
+            in.conf_id
+        ]
+    })
+
+    const bndl_obj = object({
+        state: root_t.state,
+        type_expr: null,
+        first: b_start,
+        count: 2
+    })
+
+    const lr_start = in.field_base + integers.narrow(f_bndl.name.length)
+
+    const lr_loop = loop({
+        ctx: bndl_obj.state,
+        fields: f_bndl,
+        i: 0
+    }, {
+        while: c => c.i < in.count,
+        next: c => {
+            const sn = name({
+                prefix: store_prefix.bytes,
+                index: c.i
+            })
+            const vn = name({
+                prefix: version_prefix.bytes,
+                index: c.i
+            })
+            const sf = field({
+                state: c.ctx,
+                target: in.self_id,
+                name: sn
+            })
+            const vf = field({
+                state: sf.state,
+                target: in.self_id,
+                name: vn
+            })
+            c.ctx = vf.state
+            c.fields = appendValues({
+                table: c.fields,
+                names: [
+                    sn,
+                    vn
+                ],
+                values: [
+                    sf.id,
+                    vf.id
+                ]
+            })
+            c.i += 1
+        }
+    })
+
+    const lr_obj = object({
+        state: lr_loop.ctx,
+        type_expr: root_t.id,
+        first: lr_start,
+        count: integers.narrow(2 * in.count)
+    })
+
+    const empty_zeros: u32[] = []
+
+    const zeros = loop({
+        arr: empty_zeros,
+        i: 0
+    }, {
+        while: c => c.i < in.count,
+        next: c => {
+            c.arr = c.arr.push(in.no_id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const ldirty_lit = array({
+        state: lr_obj.state,
+        element: in.bool_t,
+        values: zeros
+    })
+
+    return {
+        context: ldirty_lit.state,
+        fields: lr_loop.fields,
+        thunk_call: thunk_call.id,
+        thunk_id: thunk_id.id,
+        box_bundle: box_bundle.id,
+        bndl_id: bndl_id.id,
+        bndl_deref: bndl_deref.id,
+        bndl_obj: bndl_obj.id,
+        root_t: root_t.id,
+        lr_obj: lr_obj.id,
+        ldirty_lit: ldirty_lit.id
+    }
+}

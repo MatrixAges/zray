@@ -1,0 +1,113 @@
+import builtin from "@/ast/context/builtin"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    ctx_ptr: u32,
+    buf_t: u32,
+    align_t: u32,
+    usize_t: u32,
+    ca_ptr: u32
+}
+
+export type Output = State
+
+/// Emits `countFree(ctx, memory, alignment, ret_addr) void` for `CountingAllocator`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const ctx_ref = identifier({
+        state: s.context,
+        name: b"ctx"
+    })
+
+    const mem_ref = identifier({
+        state: ctx_ref.state,
+        name: b"memory"
+    })
+
+    const align_ref = identifier({
+        state: mem_ref.state,
+        name: b"alignment"
+    })
+
+    const ret_ref = identifier({
+        state: align_ref.state,
+        name: b"ret_addr"
+    })
+
+    const free_align = builtin({
+        state: ret_ref.state,
+        name: Builtin.AlignCast,
+        arguments: [ctx_ref.id]
+    })
+
+    const free_cast = builtin({
+        state: free_align.state,
+        name: Builtin.PtrCast,
+        arguments: [free_align.id]
+    })
+
+    const self_typed = identifier({
+        state: free_cast.state,
+        name: b"self"
+    })
+
+    const free_call = invoke({
+        state: self_typed.state,
+        target: self_typed.id,
+        path: [
+            "child",
+            "rawFree"
+        ],
+        arguments: [
+            mem_ref.id,
+            align_ref.id,
+            ret_ref.id
+        ]
+    })
+
+    const free_bind = binding({
+        state: s.statements,
+        name: b"self",
+        type_expr: in.ca_ptr,
+        value: free_cast.id,
+        mutable: false
+    })
+
+    return addFunction({
+        state: {
+            ...s,
+            context: free_call.state,
+            statements: evaluate({
+                state: free_bind,
+                value: free_call.id,
+                discard: false
+            })
+        },
+        name: b"countFree",
+        names: [
+            b"ctx",
+            b"memory",
+            b"alignment",
+            b"ret_addr"
+        ],
+        types: [
+            in.ctx_ptr,
+            in.buf_t,
+            in.align_t,
+            in.usize_t
+        ],
+        return_type: s.unit,
+        exported: false,
+        root: true
+    })
+}

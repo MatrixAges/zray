@@ -1,0 +1,195 @@
+import integers from "std:integer"
+
+import builtin from "@/ast/context/builtin"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendField from "@/ast/fields/append"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import name from "../lifecycle/name"
+import {
+    tx_op_name,
+    tx_op_stub_name,
+    version_prefix,
+    version_snapshot_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+import emitOpStub from "./tx_op_stub"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `VersionSnapshot`, `txOpStub`, and `TxOp`.
+export default function (in: Input): Output {
+    const count = in.source.objects.count
+
+    const u64_t = primitive({
+        state: in.context,
+        value: P.U64
+    })
+
+    const bool_t = primitive({
+        state: u64_t.state,
+        value: P.Bool
+    })
+
+    const anyopaque_t = primitive({
+        state: bool_t.state,
+        value: P.Anyopaque
+    })
+
+    const zero = integer({
+        state: anyopaque_t.state,
+        value: 0
+    })
+
+    // 1. const VersionSnapshot = struct { version_0: u64 = 0, ... };
+    const vs_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
+
+    const vs_loop = loop({
+        fields: in.fields,
+        i: 0
+    }, {
+        while: c => c.i < count,
+        next: c => {
+            c.fields = appendField({
+                table: c.fields,
+                name: name({
+                    prefix: version_prefix.bytes,
+                    index: c.i
+                }),
+                value: u64_t.id,
+                default_value: zero.id,
+                comptime_parameter: false
+            })
+            c.i += 1
+        }
+    })
+
+    const vs_hdr = header({
+        ...zero.state.expressions.pick("tags", "offsets"),
+        base: in.source.bases.expression_base,
+        kind: K.StructType,
+        offset: in.extra.struct_type_start.length
+    })
+
+    const vs_decl_id =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const vs_decl = constant({
+        state: in.declarations,
+        value: {
+            name: version_snapshot_name.bytes,
+            value: vs_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    const s1: Input = {
+        ...in,
+        context: {
+            ...zero.state,
+            expressions.tags: vs_hdr.tags,
+            expressions.offsets: vs_hdr.offsets,
+            valid: zero.state.valid && vs_hdr.valid
+        },
+        fields: vs_loop.fields,
+        declarations: vs_decl.state,
+        roots: in.roots.push(vs_decl_id).value,
+        extra.struct_type_start: in.extra.struct_type_start.push(vs_start).value,
+        extra.struct_type_len:
+            in.extra.struct_type_len.push(integers.narrow(count)).value,
+        valid: in.valid && vs_decl.valid
+    }
+
+    // 2. fn txOpStub(...) anyerror!void
+    const stub = emitOpStub({
+        state: s1,
+        bool_t: bool_t.id,
+        anyopaque_t: anyopaque_t.id
+    })
+
+    const st2 = stub.state
+
+    // 3. const TxOp = struct { replay: *const @TypeOf(txOpStub), payload: *const anyopaque };
+    const stub_ref = identifier({
+        state: st2.context,
+        name: tx_op_stub_name.bytes
+    })
+
+    const stub_t = builtin({
+        state: stub_ref.state,
+        name: Builtin.TypeOf,
+        arguments: [stub_ref.id]
+    })
+
+    const s_fn_ptr = constPointer({
+        state: {
+            ...st2,
+            context: stub_t.state
+        },
+        value: stub_t.id
+    })
+
+    const tx_start =
+        s_fn_ptr.state.source.bases.field_base +
+        integers.narrow(s_fn_ptr.state.fields.name.length)
+
+    const f_r = appendField({
+        table: s_fn_ptr.state.fields,
+        name: b"replay",
+        value: s_fn_ptr.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const f_p = appendField({
+        table: f_r,
+        name: b"payload",
+        value: stub.s_cpayload,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const tx_hdr = header({
+        ...s_fn_ptr.state.context.expressions.pick("tags", "offsets"),
+        base: s_fn_ptr.state.source.bases.expression_base,
+        kind: K.StructType,
+        offset: s_fn_ptr.state.extra.struct_type_start.length
+    })
+
+    const tx_decl_id =
+        s_fn_ptr.state.source.declaration_base +
+        integers.narrow(s_fn_ptr.state.declarations.tags.length)
+
+    const tx_decl = constant({
+        state: s_fn_ptr.state.declarations,
+        value: {
+            name: tx_op_name.bytes,
+            value: tx_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...s_fn_ptr.state,
+        context.expressions.tags: tx_hdr.tags,
+        context.expressions.offsets: tx_hdr.offsets,
+        context.valid: s_fn_ptr.state.context.valid && tx_hdr.valid,
+        fields: f_p,
+        declarations: tx_decl.state,
+        roots: s_fn_ptr.state.roots.push(tx_decl_id).value,
+        extra.struct_type_start:
+            s_fn_ptr.state.extra.struct_type_start.push(tx_start).value,
+        extra.struct_type_len: s_fn_ptr.state.extra.struct_type_len.push(2).value,
+        valid: s_fn_ptr.state.valid && tx_decl.valid
+    }
+}

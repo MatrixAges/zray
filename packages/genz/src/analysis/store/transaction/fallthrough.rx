@@ -11,7 +11,12 @@
             fn="tx_control"
             in={[
                 $ctx.readAstOrigin,
-                $in.tx_op
+                $in.pick(
+                    "tx_op",
+                    "dispatch_module",
+                    "dispatch_fn",
+                    "dispatch_has_payload"
+                )
             ]}
         />
 
@@ -24,6 +29,7 @@
                 {
                     expression: {
                         source: $ctx.tx_control.expressions,
+                        forms: $ctx.tx_control.forms,
                         ownership: AST.AstPayloadOwnership.BorrowingText
                     }
                 }

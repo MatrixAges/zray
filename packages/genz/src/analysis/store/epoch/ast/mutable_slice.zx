@@ -1,0 +1,34 @@
+import header from "@/ast/expressions/header"
+import { ExpressionsKind } from "@/printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const hdr = header({
+        ...in.state.context.expressions.pick("tags", "offsets"),
+        base: in.state.source.bases.expression_base,
+        kind: ExpressionsKind.MutableSlice,
+        offset: in.state.extra.mutable_slice.length
+    })
+
+    return {
+        id: hdr.id,
+        state: {
+            ...in.state,
+            context.expressions.tags: hdr.tags,
+            context.expressions.offsets: hdr.offsets,
+            context.valid: in.state.context.valid && hdr.valid,
+            extra.mutable_slice: in.state.extra.mutable_slice.push(in.value).value
+        }
+    }
+}

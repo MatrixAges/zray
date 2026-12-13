@@ -1,0 +1,137 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import invoke from "@/ast/context/method"
+import assignment from "@/ast/statements/builder/assignment"
+import evaluate from "@/ast/statements/builder/evaluate"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import {
+    dead_bytes_name,
+    finalize_root_name,
+    published_root_field_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import emitPublishEvac from "./commit_publish_evac"
+import emitPublishMirror from "./commit_publish_mirror"
+import emitPublishSeal from "./commit_publish_seal"
+import buildPublishTypes from "./commit_publish_types"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `finalizeRootPublish(self, zx_request, prev_root, next_root, dirty, added) void`.
+export default function (in: Input): Output {
+    const t = buildPublishTypes(in)
+    const st0 = t.state
+
+    const sealed = emitPublishSeal({
+        state: st0,
+        seal_fn: t.seal_fn,
+        prev_id: t.prev_id,
+        next_id: t.next_id,
+        dirty_id: t.dirty_id,
+        one: t.one
+    })
+
+    const pub_store = invoke({
+        state: sealed.context,
+        target: st0.self,
+        path: [
+            published_root_field_name,
+            "store"
+        ],
+        arguments: [
+            t.next_id,
+            t.rel_lit
+        ]
+    })
+
+    const mirrored = emitPublishMirror({
+        state: {
+            ...sealed,
+            context: pub_store.state,
+            statements: evaluate({
+                state: sealed.statements,
+                value: pub_store.id,
+                discard: false
+            })
+        },
+        req_id: t.req_id,
+        next_id: t.next_id,
+        dirty_id: t.dirty_id
+    })
+
+    const evacuated = emitPublishEvac({
+        state: mirrored,
+        req_id: t.req_id,
+        post_id: t.post_id,
+        added_id: t.added_id,
+        zero: t.zero,
+        two: t.two,
+        evac_min: t.evac_min,
+        no: t.no,
+        nil: t.nil,
+        mono_lit: t.mono_lit
+    })
+
+    const after_evac = addFunction({
+        state: evacuated,
+        name: finalize_root_name.bytes,
+        names: [
+            self_name.bytes,
+            b"zx_request",
+            b"prev_root",
+            b"next_root",
+            b"dirty",
+            b"added"
+        ],
+        types: [
+            st0.self_type,
+            t.any_t,
+            t.s_croot,
+            t.root_ptr,
+            t.s_cdirty,
+            t.usize_t
+        ],
+        return_type: st0.unit,
+        exported: false,
+        root: true
+    })
+
+    const dead_rec = field({
+        state: after_evac.context,
+        target: after_evac.self,
+        name: dead_bytes_name.bytes
+    })
+
+    const dead_add = binary({
+        state: dead_rec.state,
+        operator: Op.Add,
+        left: dead_rec.id,
+        right: t.added_id
+    })
+
+    return addFunction({
+        state: {
+            ...after_evac,
+            context: dead_add.state,
+            statements: assignment({
+                state: after_evac.statements,
+                target: dead_rec.id,
+                value: dead_add.id
+            })
+        },
+        name: b"accountDeadBytes",
+        names: [
+            self_name.bytes,
+            b"added"
+        ],
+        types: [
+            after_evac.self_type,
+            t.usize_t
+        ],
+        return_type: after_evac.unit,
+        exported: false,
+        root: true
+    })
+}

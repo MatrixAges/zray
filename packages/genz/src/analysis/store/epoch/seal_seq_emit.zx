@@ -1,0 +1,180 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import emitMapBranch from "./seal_seq_emit_map"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Columns as Loops } from "@/ast/statements/builder/while_loop"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    t_id: u32,
+    val_id: u32,
+    usize_t: u32,
+    zero: u32,
+    idx_id: u32,
+    si_next: u32,
+    v_len: u32,
+    val_cap: u32,
+    ct_str: u32,
+    ct_slice: u32,
+    ct_elem_comp: u32,
+    seal_elem: u32,
+    ct_map: u32,
+    ct_k_comp: u32,
+    ct_v_comp: u32,
+    ct_kv_comp: u32,
+    seal_k: u32,
+    seal_v: u32,
+    ssf_fn: u32
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+}
+
+/// Emits the struct-kind branch (`ZxSlice`, `ZxMap`, or `sealStructFields`) inside `sealPublished`.
+export default function (in: Input): Output {
+    const cap_nz = binary({
+        state: in.context,
+        operator: Op.NotEqual,
+        left: in.val_cap,
+        right: in.zero
+    })
+
+    const si_lt_len = binary({
+        state: cap_nz.state,
+        operator: Op.Less,
+        left: in.idx_id,
+        right: in.v_len
+    })
+
+    const ssf_call = call({
+        state: si_lt_len.state,
+        callee: in.ssf_fn,
+        arguments: [
+            in.t_id,
+            in.zero,
+            in.val_id
+        ],
+        fallible: false
+    })
+
+    const sc_outer = open(in.statements)
+    const sc_sl = open(sc_outer.state)
+    const sc_sl_cap = open(sc_sl.state)
+
+    const sl_cap_set = branch({
+        scope: {
+            ...sc_sl_cap,
+            state: assignment({
+                state: sc_sl_cap.state,
+                target: in.val_cap,
+                value: in.zero
+            })
+        },
+        condition: cap_nz.id
+    })
+
+    const sc_sl_el = open(sl_cap_set)
+
+    const sl_idx = binding({
+        state: sc_sl_el.state,
+        name: b"si",
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const sc_sl_w = open(sl_idx)
+
+    const sl_w1 = evaluate({
+        state: sc_sl_w.state,
+        value: in.seal_elem,
+        discard: false
+    })
+
+    const sl_lp = whileLoop({
+        scope: {
+            ...sc_sl_w,
+            state: assignment({
+                state: sl_w1,
+                target: in.idx_id,
+                value: in.si_next
+            })
+        },
+        columns: in.loops,
+        condition: si_lt_len.id
+    })
+
+    const sl_done = branch({
+        scope: {
+            ...sc_sl_el,
+            state: sl_lp.state
+        },
+        condition: in.ct_elem_comp
+    })
+
+    const after_slice = branch({
+        scope: {
+            ...sc_sl,
+            state: result({
+                state: sl_done,
+                value: null
+            })
+        },
+        condition: in.ct_slice
+    })
+
+    const map_res = emitMapBranch({
+        statements: after_slice,
+        loops: sl_lp.columns,
+        usize_t: in.usize_t,
+        zero: in.zero,
+        idx_id: in.idx_id,
+        si_next: in.si_next,
+        cap_nz: cap_nz.id,
+        si_lt_len: si_lt_len.id,
+        val_cap: in.val_cap,
+        ct_map: in.ct_map,
+        ct_k_comp: in.ct_k_comp,
+        ct_v_comp: in.ct_v_comp,
+        ct_kv_comp: in.ct_kv_comp,
+        seal_k: in.seal_k,
+        seal_v: in.seal_v
+    })
+
+    const s_fallback = result({
+        state: evaluate({
+            state: map_res.statements,
+            value: ssf_call.id,
+            discard: false
+        }),
+        value: null
+    })
+
+    return {
+        context: ssf_call.state,
+        statements: branch({
+            scope: {
+                ...sc_outer,
+                state: s_fallback
+            },
+            condition: in.ct_str
+        }),
+        loops: map_res.loops
+    }
+}

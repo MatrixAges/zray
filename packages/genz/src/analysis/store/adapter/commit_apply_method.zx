@@ -1,0 +1,117 @@
+import integers from "std:integer"
+
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import result from "@/ast/context/result"
+import declaration from "@/ast/declarations/append_function"
+import appendValues from "@/ast/fields/append_values"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import returnType from "./return_type"
+
+import type { Readable } from "./model"
+
+export type Input = {
+    input: Readable,
+    name: u8[],
+    target: u32,
+    path: string[],
+    args: u32[],
+    p_names: u8[][],
+    p_types: u32[],
+    p_comptime: bool[]
+}
+
+export type Output = Readable
+
+/// Appends one exported `commitApply`/`commitReducer` wrapper method forwarding to `parent`.
+export default function (in: Input): Output {
+    const { input } = in
+
+    const st = input.state
+
+    const unit_t = primitive({
+        state: st.context,
+        value: P.Void
+    })
+
+    const ret = returnType({
+        ...st,
+        context: unit_t.state
+    })
+
+    const call = invoke({
+        state: ret.state.context,
+        target: in.target,
+        path: in.path,
+        arguments: in.args
+    })
+
+    const base_len = ret.state.fields.comptime_parameter.length
+    const first = integers.narrow(st.source.bases.field_base + base_len)
+
+    const appended = appendValues({
+        table: ret.state.fields,
+        names: in.p_names,
+        values: in.p_types
+    })
+
+    const marked = loop({
+        arr: appended.comptime_parameter,
+        idx: 0
+    }, {
+        while: c => c.idx < in.p_comptime.length,
+        next: c => {
+            if (in.p_comptime[c.idx]) {
+                c.arr = c.arr.with(base_len + c.idx, true)
+            }
+
+            c.idx += 1
+        },
+        return: c => c.arr
+    })
+
+    const body = integers.narrow(
+        st.source.bases.statement_base + call.state.statements.tags.length
+    )
+
+    const ctx = result({
+        state: call.state,
+        value: call.id
+    })
+
+    const declared = declaration({
+        table: ret.state.declarations,
+        value: {
+            base: integers.narrow(
+                st.source.declaration_base + st.declarations.tags.length
+            ),
+            name: in.name,
+            parameters_start: first,
+            parameters_count: integers.narrow(in.p_names.length),
+            return_type: ret.id,
+            body_start: body,
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...input,
+        state: {
+            ...ret.state,
+            fields: {
+                ...appended,
+                comptime_parameter: marked
+            },
+            context: {
+                ...ctx,
+                valid: ctx.valid && declared.valid
+            },
+            declarations: declared.table
+        }
+    }
+}

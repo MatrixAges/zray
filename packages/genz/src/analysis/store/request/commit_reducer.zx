@@ -1,0 +1,233 @@
+import array from "@/ast/context/array"
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import conditional from "@/ast/context/conditional"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import text from "@/ast/context/text"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import { Policy } from "../lifecycle/model"
+import {
+    commit_apply_mapped_name,
+    commit_reducer_mapped_name,
+    tx_reducer_apply_name
+} from "../storage/const"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `commitReducerMapped(self, comptime mapping, comptime reducer_fn, comptime has_payload, payload) !void`.
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const ret_t = fallible({
+        state: in,
+        payload: in.unit
+    })
+
+    const any_t = primitive({
+        state: ret_t.state.context,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const no = boolean({
+        state: bool_t.state,
+        value: false
+    })
+
+    const map_id = identifier({
+        state: no.state,
+        name: b"mapping"
+    })
+
+    const red_id = identifier({
+        state: map_id.state,
+        name: b"reducer_fn"
+    })
+
+    const has_p = identifier({
+        state: red_id.state,
+        name: b"has_payload"
+    })
+
+    const pay_id = identifier({
+        state: has_p.state,
+        name: b"payload"
+    })
+
+    const pay_t = builtin({
+        state: pay_id.state,
+        name: Builtin.TypeOf,
+        arguments: [pay_id.id]
+    })
+
+    const ti_pay = builtin({
+        state: pay_t.state,
+        name: Builtin.TypeInfo,
+        arguments: [pay_t.id]
+    })
+
+    const l_ptr_e = text({
+        state: ti_pay.state,
+        kind: K.EnumLiteral,
+        value: b"pointer"
+    })
+
+    const l_one_e = text({
+        state: l_ptr_e.state,
+        kind: K.EnumLiteral,
+        value: b"one"
+    })
+
+    const is_ptr = binary({
+        state: l_one_e.state,
+        operator: Op.Equal,
+        left: ti_pay.id,
+        right: l_ptr_e.id
+    })
+
+    const ptr_f = field({
+        state: is_ptr.state,
+        target: ti_pay.id,
+        name: b"pointer"
+    })
+
+    const ptr_sz = field({
+        state: ptr_f.state,
+        target: ptr_f.id,
+        name: b"size"
+    })
+
+    const is_one = binary({
+        state: ptr_sz.state,
+        operator: Op.Equal,
+        left: ptr_sz.id,
+        right: l_one_e.id
+    })
+
+    const c0 = binary({
+        state: is_one.state,
+        operator: Op.LogicalAnd,
+        left: has_p.id,
+        right: is_ptr.id
+    })
+
+    const c1 = binary({
+        state: c0.state,
+        operator: Op.LogicalAnd,
+        left: c0.id,
+        right: is_one.id
+    })
+
+    const ct_deref = comptime({
+        state: c1.state,
+        value: c1.id
+    })
+
+    const pay_deref = dereference({
+        state: ct_deref.state,
+        value: pay_id.id
+    })
+
+    const raw_pay = conditional({
+        state: pay_deref.state,
+        condition: ct_deref.id,
+        yes: pay_deref.id,
+        no: pay_id.id
+    })
+
+    const empty_conf = array({
+        state: raw_pay.state,
+        element: bool_t.id,
+        values: [no.id]
+    })
+
+    const tra_fn = identifier({
+        state: empty_conf.state,
+        name: tx_reducer_apply_name.bytes
+    })
+
+    const tra_call = call({
+        state: tra_fn.state,
+        callee: tra_fn.id,
+        arguments: [
+            red_id.id,
+            has_p.id
+        ],
+        fallible: false
+    })
+
+    const tra_apply = field({
+        state: tra_call.state,
+        target: tra_call.id,
+        name: b"apply"
+    })
+
+    const cam_call = invoke({
+        state: tra_apply.state,
+        target: ret_t.state.self,
+        path: [commit_apply_mapped_name],
+        arguments: [
+            map_id.id,
+            tra_apply.id,
+            raw_pay.id,
+            empty_conf.id
+        ]
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            context: cam_call.state,
+            statements: result({
+                state: ret_t.state.statements,
+                value: cam_call.id
+            })
+        },
+        name: commit_reducer_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            b"mapping",
+            b"reducer_fn",
+            b"has_payload",
+            b"payload"
+        ],
+        types: [
+            ret_t.state.request_pointer,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            false
+        ],
+        return_type: ret_t.id
+    })
+}

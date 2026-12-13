@@ -13,7 +13,8 @@ export type Input = {
     names: u8[][],
     types: u32[],
     return_type: u32,
-    comptime_parameter?: u64
+    comptime_parameter?: u64,
+    comptime_flags?: bool[]
 }
 
 export type Output = State
@@ -21,13 +22,36 @@ export type Output = State
 export default function (in: Input): Output {
     const state = in.state
     const body = close(state.statements)
+    const base_len = state.fields.comptime_parameter.length
 
-    const parameters = fields({
+    const appended = fields({
         table: state.fields,
         names: in.names,
         values: in.types,
         comptime_parameter: in.comptime_parameter
     })
+
+    const flags = in.comptime_flags.orEmpty
+
+    const marked = loop({
+        arr: appended.comptime_parameter,
+        idx: 0
+    }, {
+        while: cur => cur.idx < flags.length,
+        next: cur => {
+            if (flags[cur.idx]) {
+                cur.arr = cur.arr.with(base_len + cur.idx, true)
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const parameters = {
+        ...appended,
+        comptime_parameter: marked
+    }
 
     const function_value = functionDeclaration({
         base: state.source.declaration_base +

@@ -1,0 +1,132 @@
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_t: u32,
+    usize_t: u32,
+    t_id: u32,
+    t_ptr: u32,
+    ti_id: u32,
+    val_id: u32,
+    ct_lt: u32,
+    ct_fn: u32,
+    ct_ft: u32,
+    call_seal: u32,
+    next_idx: u32
+}
+
+export type Output = State
+
+/// Emits `sealStructFields(comptime T: type, comptime index: usize, value: *T) void`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const ti_str = field({
+        state: s.context,
+        target: in.ti_id,
+        name: b"struct"
+    })
+
+    const ct_str = comptime({
+        state: ti_str.state,
+        value: ti_str.id
+    })
+
+    const ssf_fn = identifier({
+        state: ct_str.state,
+        name: b"sealStructFields"
+    })
+
+    const rec_ssf = call({
+        state: ssf_fn.state,
+        callee: ssf_fn.id,
+        arguments: [
+            in.t_id,
+            in.next_idx,
+            in.val_id
+        ],
+        fallible: false
+    })
+
+    const s_b0 = binding({
+        state: s.statements,
+        name: b"info",
+        type_expr: null,
+        value: ct_str.id,
+        mutable: false
+    })
+
+    const sc = open(s_b0)
+
+    const s_b1 = binding({
+        state: sc.state,
+        name: b"f_name",
+        type_expr: null,
+        value: in.ct_fn,
+        mutable: false
+    })
+
+    const s_b2 = binding({
+        state: s_b1,
+        name: b"f_type",
+        type_expr: null,
+        value: in.ct_ft,
+        mutable: false
+    })
+
+    const s_e1 = evaluate({
+        state: s_b2,
+        value: in.call_seal,
+        discard: false
+    })
+
+    const s_e2 = evaluate({
+        state: s_e1,
+        value: rec_ssf.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...s,
+            context: rec_ssf.state,
+            statements: branch({
+                scope: {
+                    ...sc,
+                    state: s_e2
+                },
+                condition: in.ct_lt
+            })
+        },
+        name: b"sealStructFields",
+        names: [
+            b"T",
+            b"index",
+            b"value"
+        ],
+        types: [
+            in.type_t,
+            in.usize_t,
+            in.t_ptr
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false
+        ],
+        return_type: s.unit,
+        exported: false,
+        root: true
+    })
+}

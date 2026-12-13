@@ -1,0 +1,215 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import comptime from "@/ast/context/comptime"
+import text from "@/ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import buildSeqChecks from "./seal_seq_checks"
+import emitStructBranch from "./seal_seq_emit"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Columns as Loops } from "@/ast/statements/builder/while_loop"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    t_id: u32,
+    val_id: u32,
+    seal_fn: u32,
+    usize_t: u32,
+    zero: u32,
+    one: u32
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    ct_uni: u32,
+    ct_opt: u32,
+    ct_arr: u32,
+    lits: u32[]
+}
+
+/// Emits the ZxSlice and ZxMap checks + sealing branch for `sealPublished`.
+export default function (in: Input): Output {
+    const { t_id, val_id, seal_fn, usize_t, zero, one } = in
+
+    const s_ptr = text({
+        state: in.context,
+        kind: K.String,
+        value: b"ptr"
+    })
+
+    const s_len = text({
+        state: s_ptr.state,
+        kind: K.String,
+        value: b"len"
+    })
+
+    const s_cap = text({
+        state: s_len.state,
+        kind: K.String,
+        value: b"cap"
+    })
+
+    const s_ent = text({
+        state: s_cap.state,
+        kind: K.String,
+        value: b"entries"
+    })
+
+    const s_ctrl = text({
+        state: s_ent.state,
+        kind: K.String,
+        value: b"ctrl"
+    })
+
+    const s_slots = text({
+        state: s_ctrl.state,
+        kind: K.String,
+        value: b"slots"
+    })
+
+    const s_mask = text({
+        state: s_slots.state,
+        kind: K.String,
+        value: b"bucket_mask"
+    })
+
+    const l_opt = text({
+        state: s_mask.state,
+        kind: K.EnumLiteral,
+        value: b"optional"
+    })
+
+    const l_arr = text({
+        state: l_opt.state,
+        kind: K.EnumLiteral,
+        value: b"array"
+    })
+
+    const l_str = text({
+        state: l_arr.state,
+        kind: K.EnumLiteral,
+        value: b"struct"
+    })
+
+    const l_uni = text({
+        state: l_str.state,
+        kind: K.EnumLiteral,
+        value: b"union"
+    })
+
+    const l_ptr = text({
+        state: l_uni.state,
+        kind: K.EnumLiteral,
+        value: b"pointer"
+    })
+
+    const lits = [
+        l_opt.id,
+        l_arr.id,
+        l_str.id,
+        l_uni.id
+    ]
+
+    const ti = builtin({
+        state: l_ptr.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id]
+    })
+
+    const eq_opt = binary({
+        state: ti.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: l_opt.id
+    })
+
+    const ct_opt = comptime({
+        state: eq_opt.state,
+        value: eq_opt.id
+    })
+
+    const eq_arr = binary({
+        state: ct_opt.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: l_arr.id
+    })
+
+    const ct_arr = comptime({
+        state: eq_arr.state,
+        value: eq_arr.id
+    })
+
+    const eq_str = binary({
+        state: ct_arr.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: l_str.id
+    })
+
+    const ct_str = comptime({
+        state: eq_str.state,
+        value: eq_str.id
+    })
+
+    const eq_uni = binary({
+        state: ct_str.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: l_uni.id
+    })
+
+    const ct_uni = comptime({
+        state: eq_uni.state,
+        value: eq_uni.id
+    })
+
+    const seq_checks = buildSeqChecks({
+        context: ct_uni.state,
+        t_id,
+        val_id,
+        seal_fn,
+        zero,
+        one,
+        s_ptr: s_ptr.id,
+        s_len: s_len.id,
+        s_cap: s_cap.id,
+        s_ent: s_ent.id,
+        s_ctrl: s_ctrl.id,
+        s_slots: s_slots.id,
+        s_mask: s_mask.id,
+        l_ptr: l_ptr.id,
+        lits
+    })
+
+    const emitted = emitStructBranch({
+        ...seq_checks,
+        statements: in.statements,
+        loops: in.loops,
+        t_id,
+        val_id,
+        usize_t,
+        zero,
+        ct_str: ct_str.id
+    })
+
+    return {
+        context: emitted.context,
+        statements: emitted.statements,
+        loops: emitted.loops,
+        ct_uni: ct_uni.id,
+        ct_opt: ct_opt.id,
+        ct_arr: ct_arr.id,
+        lits
+    }
+}

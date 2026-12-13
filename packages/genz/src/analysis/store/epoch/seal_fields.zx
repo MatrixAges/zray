@@ -1,0 +1,108 @@
+import builtin from "@/ast/context/builtin"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import buildFieldsIter from "./seal_fields_iter"
+import emitStructFields from "./seal_struct_fields"
+import emitUnionFields from "./seal_union_fields"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `sealStructFields` and `sealUnionField` recursively sealing nested `.cap` fields.
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const t_id = identifier({
+        state: usize_t.state,
+        name: b"T"
+    })
+
+    const idx_id = identifier({
+        state: t_id.state,
+        name: b"index"
+    })
+
+    const val_id = identifier({
+        state: idx_id.state,
+        name: b"value"
+    })
+
+    const t_ptr = pointer({
+        state: val_id.state,
+        value: t_id.id
+    })
+
+    const zero = integer({
+        state: t_ptr.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const ti = builtin({
+        state: one.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const iter = buildFieldsIter({
+        context: ti.state,
+        idx_id: idx_id.id,
+        val_id: val_id.id,
+        one: one.id
+    })
+
+    const st1 = emitStructFields({
+        state: {
+            ...in,
+            context: iter.context
+        },
+        type_t: type_t.id,
+        usize_t: usize_t.id,
+        t_id: t_id.id,
+        t_ptr: t_ptr.id,
+        ti_id: ti.id,
+        val_id: val_id.id,
+        ct_lt: iter.ct_lt,
+        ct_fn: iter.ct_fn,
+        ct_ft: iter.ct_ft,
+        call_seal: iter.call_seal,
+        next_idx: iter.next_idx
+    })
+
+    return emitUnionFields({
+        state: st1,
+        type_t: type_t.id,
+        usize_t: usize_t.id,
+        t_id: t_id.id,
+        t_ptr: t_ptr.id,
+        ti_id: ti.id,
+        val_id: val_id.id,
+        zero: zero.id,
+        ct_lt: iter.ct_lt,
+        ct_fn: iter.ct_fn,
+        ct_ft: iter.ct_ft,
+        f_name: iter.f_name,
+        f_type: iter.f_type,
+        val_deref: iter.val_deref,
+        call_seal: iter.call_seal,
+        next_idx: iter.next_idx
+    })
+}

@@ -1,0 +1,151 @@
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import dereference from "@/ast/context/dereference"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import addFunction from "./ast/add_function"
+
+import type { State, State as Output } from "./model"
+
+export type Input = {
+    state: State,
+    usize_t: u32,
+    this_t: u32,
+    yes: u32,
+    s_void_err_id: u32,
+    val_id: u32,
+    map_idx: u32,
+    rst_fn: u32,
+    rst_call: u32,
+    self_root: u32,
+    self_dst: u32,
+    self_dirty: u32
+}
+
+/// Emits `MappedDraft.set`.
+export default function (in: Input): Output {
+    const st_get = in.state
+
+    const slot_idx_id = identifier({
+        state: st_get.context,
+        name: b"slot_idx"
+    })
+
+    const slot_ct = comptime({
+        state: slot_idx_id.state,
+        value: in.map_idx
+    })
+
+    const slot_rst = call({
+        state: slot_ct.state,
+        callee: in.rst_fn,
+        arguments: [slot_idx_id.id],
+        fallible: false
+    })
+
+    const box_create = checked(invoke({
+        state: slot_rst.state,
+        target: in.self_dst,
+        path: ["create"],
+        arguments: [slot_rst.id]
+    }))
+
+    const box_id = identifier({
+        state: box_create.state,
+        name: b"box"
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const srs_fn = identifier({
+        state: box_deref.state,
+        name: b"setRootSlot"
+    })
+
+    const srs_call = call({
+        state: srs_fn.state,
+        callee: srs_fn.id,
+        arguments: [
+            slot_idx_id.id,
+            in.self_root,
+            box_id.id
+        ],
+        fallible: false
+    })
+
+    const dirty_slot = subscript({
+        state: srs_call.state,
+        target: in.self_dirty,
+        index: slot_idx_id.id
+    })
+
+    const s0 = binding({
+        state: st_get.statements,
+        name: b"slot_idx",
+        type_expr: null,
+        value: slot_ct.id,
+        mutable: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: b"box",
+        type_expr: null,
+        value: box_create.id,
+        mutable: false
+    })
+
+    const s2 = assignment({
+        state: s1,
+        target: box_deref.id,
+        value: in.val_id
+    })
+
+    const s3 = evaluate({
+        state: s2,
+        value: srs_call.id,
+        discard: false
+    })
+
+    const s4 = assignment({
+        state: s3,
+        target: dirty_slot.id,
+        value: in.yes
+    })
+
+    return addFunction({
+        state: {
+            ...st_get,
+            context: dirty_slot.state,
+            statements: s4
+        },
+        name: b"set",
+        names: [
+            b"self",
+            b"idx",
+            b"val"
+        ],
+        types: [
+            in.this_t,
+            in.usize_t,
+            in.rst_call
+        ],
+        comptime_flags: [
+            false,
+            true,
+            false
+        ],
+        return_type: in.s_void_err_id,
+        exported: true,
+        root: false
+    })
+}

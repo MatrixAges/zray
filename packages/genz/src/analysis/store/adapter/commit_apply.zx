@@ -1,0 +1,150 @@
+import comptimeValue from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import mappingArray from "../begin/array"
+import {
+    commit_apply_mapped_name,
+    commit_apply_name,
+    commit_reducer_mapped_name,
+    commit_reducer_name
+} from "../storage/const"
+import appendMethod from "./commit_apply_method"
+import { parent_name, self_name } from "./const"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+/// Emits `commitApply` and `commitReducer` forwarding mapped slot indices to `parent`.
+export default function (in: Input): Output {
+    if (in.state.source.mapping.isEmpty) {
+        return in
+    }
+
+    const mapped = mappingArray({
+        state: in.state.context,
+        slots: in.state.source.mapping
+    })
+
+    const ct_map = comptimeValue({
+        state: mapped.state,
+        value: mapped.id
+    })
+
+    const self_id = identifier({
+        state: ct_map.state,
+        name: self_name.bytes
+    })
+
+    const parent = field({
+        state: self_id.state,
+        target: self_id.id,
+        name: parent_name.bytes
+    })
+
+    const any_t = primitive({
+        state: parent.state,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const la_id = identifier({
+        state: bool_t.state,
+        name: b"local_apply"
+    })
+
+    const txn_id = identifier({
+        state: la_id.state,
+        name: b"txn"
+    })
+
+    const conf_id = identifier({
+        state: txn_id.state,
+        name: b"local_conflicts"
+    })
+
+    const red_id = identifier({
+        state: conf_id.state,
+        name: b"reducer_fn"
+    })
+
+    const has_p = identifier({
+        state: red_id.state,
+        name: b"has_payload"
+    })
+
+    const pay_id = identifier({
+        state: has_p.state,
+        name: b"payload"
+    })
+
+    const with_apply = appendMethod({
+        input: {
+            ...in,
+            state.context: pay_id.state
+        },
+        name: commit_apply_name.bytes,
+        target: parent.id,
+        path: [commit_apply_mapped_name],
+        args: [
+            ct_map.id,
+            la_id.id,
+            txn_id.id,
+            conf_id.id
+        ],
+        p_names: [
+            self_name.bytes,
+            b"local_apply",
+            b"txn",
+            b"local_conflicts"
+        ],
+        p_types: [
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        p_comptime: [
+            false,
+            true,
+            false,
+            false
+        ]
+    })
+
+    return appendMethod({
+        input: with_apply,
+        name: commit_reducer_name.bytes,
+        target: parent.id,
+        path: [commit_reducer_mapped_name],
+        args: [
+            ct_map.id,
+            red_id.id,
+            has_p.id,
+            pay_id.id
+        ],
+        p_names: [
+            self_name.bytes,
+            b"reducer_fn",
+            b"has_payload",
+            b"payload"
+        ],
+        p_types: [
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            any_t.id
+        ],
+        p_comptime: [
+            false,
+            true,
+            true,
+            false
+        ]
+    })
+}

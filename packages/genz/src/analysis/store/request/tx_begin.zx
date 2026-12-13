@@ -1,6 +1,7 @@
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
 import assignment from "@/ast/statements/builder/assignment"
 import branch from "@/ast/statements/builder/branch"
 import evaluate from "@/ast/statements/builder/evaluate"
@@ -14,9 +15,8 @@ import { Policy } from "../lifecycle/model"
 import {
     begin_tx_name,
     tx_depth_field_name,
-    tx_pending_field_name
+    tx_log_field_name
 } from "../storage/const"
-import emptyPending from "./empty_pending"
 import method from "./method"
 
 import type { State as Input, State as Output } from "./model"
@@ -47,14 +47,14 @@ export default function (in: Input): Output {
         name: tx_depth_field_name.bytes
     })
 
-    const pending = field({
+    const tx_log = field({
         state: depth.state,
         target: in.self,
-        name: tx_pending_field_name.bytes
+        name: tx_log_field_name.bytes
     })
 
     const claim = field({
-        state: pending.state,
+        state: tx_log.state,
         target: in.self,
         name: claim_field.bytes
     })
@@ -83,24 +83,24 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const empty = emptyPending({
-        context: next_depth.state,
-        fields: in.fields,
-        field_base: in.source.bases.field_base,
-        count: in.source.objects.count
+    const clear_log = invoke({
+        state: next_depth.state,
+        target: tx_log.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
     })
 
     const scope = open(in.statements)
 
-    const reset_pending = assignment({
+    const reset_log = evaluate({
         state: scope.state,
-        target: pending.id,
-        value: empty.value
+        value: clear_log.id,
+        discard: false
     })
 
     const cleared = invalidate({
-        context: empty.context,
-        statements: reset_pending,
+        context: clear_log.state,
+        statements: reset_log,
         claim: claim.id
     })
 
@@ -123,7 +123,6 @@ export default function (in: Input): Output {
         state: {
             ...in,
             context: cleared.context,
-            fields: empty.fields,
             statements: inc
         },
         name: begin_tx_name.bytes,

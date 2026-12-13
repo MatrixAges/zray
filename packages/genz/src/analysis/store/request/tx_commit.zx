@@ -2,32 +2,24 @@ import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
-import nullValue from "@/ast/context/null_value"
-import unary from "@/ast/context/unary"
 import assignment from "@/ast/statements/builder/assignment"
-import binding from "@/ast/statements/builder/binding"
 import evaluate from "@/ast/statements/builder/evaluate"
 import guard from "@/ast/statements/builder/guard"
-import {
-    ExpressionsBinaryOperator as Op,
-    ExpressionsUnaryOperator as UOp
-} from "@/printer/model/expressions"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
 
 import { parent_name } from "../adapter/const"
 import { claim_field } from "../claim/const"
 import invalidate from "../claim/invalidate"
-import { arena_name, self_name, validate_name } from "../lifecycle/const"
+import { arena_name, self_name } from "../lifecycle/const"
 import { Policy } from "../lifecycle/model"
 import {
-    commit_root_name,
+    commit_tx_log_name,
     commit_tx_name,
     tx_depth_field_name,
-    tx_pending_field_name
+    tx_log_field_name
 } from "../storage/const"
-import emptyPending from "./empty_pending"
 import fallible from "./fallible"
 import method from "./method"
 import guardReturn from "./tx_commit_guard"
@@ -51,14 +43,14 @@ export default function (in: Input): Output {
         name: tx_depth_field_name.bytes
     })
 
-    const pending = field({
+    const tx_log = field({
         state: depth.state,
         target: in.self,
-        name: tx_pending_field_name.bytes
+        name: tx_log_field_name.bytes
     })
 
     const claim = field({
-        state: pending.state,
+        state: tx_log.state,
         target: in.self,
         name: claim_field.bytes
     })
@@ -94,33 +86,27 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const empty = emptyPending({
-        context: still_nested.state,
-        fields: in.fields,
-        field_base: in.source.bases.field_base,
-        count: in.source.objects.count
+    const log_items = field({
+        state: still_nested.state,
+        target: tx_log.id,
+        name: b"items"
     })
 
-    const changes_id = identifier({
-        state: empty.context,
-        name: b"zx_changes"
+    const log_len = field({
+        state: log_items.state,
+        target: log_items.id,
+        name: b"len"
     })
 
-    const valid = checked(invoke({
-        state: changes_id.state,
-        target: in.self_namespace,
-        path: [validate_name],
-        arguments: [changes_id.id]
-    }))
-
-    const rejected = unary({
-        state: valid.state,
-        operator: UOp.Not,
-        operand: valid.id
+    const is_empty = binary({
+        state: log_len.state,
+        operator: Op.Equal,
+        left: log_len.id,
+        right: zero.id
     })
 
     const parent = field({
-        state: rejected.state,
+        state: is_empty.state,
         target: in.self,
         name: parent_name.bytes
     })
@@ -136,19 +122,23 @@ export default function (in: Input): Output {
         value: self_arena.id
     })
 
-    const nil = nullValue(arena_addr.state)
-
     const commit_call = checked(invoke({
-        state: nil.state,
+        state: arena_addr.state,
         target: parent.id,
-        path: [commit_root_name],
+        path: [commit_tx_log_name],
         arguments: [
             arena_addr.id,
             in.self,
-            changes_id.id,
-            nil.id
+            log_items.id
         ]
     }))
+
+    const clear_log = invoke({
+        state: commit_call.state,
+        target: tx_log.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
 
     const s0 = guard({
         state: ret_t.state.statements,
@@ -162,32 +152,28 @@ export default function (in: Input): Output {
         depth_value: next_depth.id
     })
 
-    const s2 = binding({
-        state: s1,
-        name: b"zx_changes",
-        type_expr: null,
-        value: pending.id,
-        mutable: false
-    })
-
-    const s3 = guardReturn({
-        statements: s2,
-        condition: rejected.id,
+    const s2 = guardReturn({
+        statements: s1,
+        condition: is_empty.id,
         depth_target: depth.id,
-        depth_value: next_depth.id,
-        pending_target: pending.id,
-        pending_value: empty.value
+        depth_value: next_depth.id
     })
 
     const cleared = invalidate({
-        context: commit_call.state,
-        statements: s3,
+        context: clear_log.state,
+        statements: s2,
         claim: claim.id
     })
 
-    const s4 = evaluate({
+    const s3 = evaluate({
         state: cleared.statements,
         value: commit_call.id,
+        discard: false
+    })
+
+    const s4 = evaluate({
+        state: s3,
+        value: clear_log.id,
         discard: false
     })
 
@@ -197,18 +183,11 @@ export default function (in: Input): Output {
         value: next_depth.id
     })
 
-    const s6 = assignment({
-        state: s5,
-        target: pending.id,
-        value: empty.value
-    })
-
     return method({
         state: {
             ...ret_t.state,
             context: cleared.context,
-            fields: empty.fields,
-            statements: s6
+            statements: s5
         },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],
