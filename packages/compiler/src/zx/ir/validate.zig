@@ -165,14 +165,18 @@ pub fn inferEffects(allocator: std.mem.Allocator, program: ir.Program) std.mem.A
 }
 
 pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
-    return checkPurity(allocator, program, false);
+    return checkPurity(allocator, program, false, false);
 }
 
 pub fn programParallelSafe(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
-    return checkPurity(allocator, program, true);
+    return checkPurity(allocator, program, true, false);
 }
 
-fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bool) std.mem.Allocator.Error!bool {
+pub fn programParallelStateSafe(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
+    return checkPurity(allocator, program, true, true);
+}
+
+fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bool, allow_state_writes: bool) std.mem.Allocator.Error!bool {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -191,6 +195,7 @@ fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bo
         .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
         .concurrent = concurrent,
+        .allow_state_writes = if (allow_state_writes) true else null,
     };
 
     const v_in = std.mem.zeroInit(generated.Input, .{

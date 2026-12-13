@@ -1,0 +1,43 @@
+export type Input = {
+    multi_root: bool,
+    replay_ptr: u32,
+    chg_box: u32,
+    touched_id: u32
+}
+
+export type Output = {
+    names: u8[][],
+    values: u32[],
+    count: u32
+}
+
+/// Builds `TxOp` field names, values, and count for single- or multi-root staging.
+export default function (in: Input): Output {
+    if (in.multi_root) {
+        return {
+            names: [
+                b"replay",
+                b"payload",
+                b"touched"
+            ],
+            values: [
+                in.replay_ptr,
+                in.chg_box,
+                in.touched_id
+            ],
+            count: 3
+        }
+    }
+
+    return {
+        names: [
+            b"replay",
+            b"payload"
+        ],
+        values: [
+            in.replay_ptr,
+            in.chg_box
+        ],
+        count: 2
+    }
+}

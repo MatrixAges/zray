@@ -1,8 +1,11 @@
+import boolean from "@/ast/context/boolean"
 import checked from "@/ast/context/checked"
 import dereference from "@/ast/context/dereference"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
 import assignment from "@/ast/statements/builder/assignment"
 import binding from "@/ast/statements/builder/binding"
 import branch from "@/ast/statements/builder/branch"
@@ -113,11 +116,19 @@ export default function (in: Input): Output {
                 value: box_id.id
             })
 
-            cur.context = req_slot.state
+            const next_ctx = markSlotTouched({
+                context: req_slot.state,
+                statements: s2,
+                index: cur.index,
+                roots: in.state.source.objects.roots,
+                root_count: in.state.source.objects.root_count
+            })
+
+            cur.context = next_ctx.ctx
             cur.statements = branch({
                 scope: {
                     ...scope,
-                    state: s2
+                    state: next_ctx.stmts
                 },
                 condition: ch_slot.id,
                 capture: b"zx_v"
@@ -129,5 +140,55 @@ export default function (in: Input): Output {
     return {
         context: staged.context,
         statements: staged.statements
+    }
+}
+
+function markSlotTouched(req: {
+    context: Context,
+    statements: Statements,
+    index: u64,
+    roots: u32[],
+    root_count: u64
+}): {
+    ctx: Context,
+    stmts: Statements
+} {
+    if (req.root_count <= 1) {
+        return {
+            ctx: req.context,
+            stmts: req.statements
+        }
+    }
+
+    const root_idx: u64 = req.index < req.roots.length ? req.roots[req.index] : 0
+
+    const idx_lit = integer({
+        state: req.context,
+        value: root_idx
+    })
+
+    const t_id = identifier({
+        state: idx_lit.state,
+        name: b"zx_touched"
+    })
+
+    const t_at = subscript({
+        state: t_id.state,
+        target: t_id.id,
+        index: idx_lit.id
+    })
+
+    const yes = boolean({
+        state: t_at.state,
+        value: true
+    })
+
+    return {
+        ctx: yes.state,
+        stmts: assignment({
+            state: req.statements,
+            target: t_at.id,
+            value: yes.id
+        })
     }
 }

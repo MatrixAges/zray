@@ -43,6 +43,7 @@ calls: std.ArrayList(Module.Call) = .empty,
 next_binding: usize = 0,
 unit_input: bool = false,
 prepended_steps: u32 = 0,
+tx_depth: u32 = 0,
 context_scope: std.ArrayList(ContextBinding) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
@@ -74,9 +75,42 @@ pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
         return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches cannot use store setter capabilities");
     }
 
-    if (try frontend.isParallelSafe(self.allocator, self.calls.items[id].callee)) return;
+    if (try frontend.isParallelStateSafe(self.allocator, self.calls.items[id].callee)) return;
 
     return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure or concurrent functions without writable Store capabilities");
+}
+
+pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) Error!void {
+    const calls_slice = self.calls.items[first_call..];
+
+    if (calls_slice.len == 0 or (self.tx_depth == 0 and calls_slice.len < 2)) return;
+
+    if (!for (calls_slice) |c| {
+        if (std.mem.indexOfScalar(bool, c.callee.stores.writable, true) != null) break true;
+    } else false) return;
+
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckParallelRoots", "rx_check_parallel_roots");
+    var arena = std.heap.ArenaAllocator.init(self.scratch);
+
+    defer arena.deinit();
+
+    const branches = try arena.allocator().alloc(std.meta.Elem(@FieldType(rule.ValueInput, "branches")), calls_slice.len);
+
+    for (calls_slice, branches) |c, *dst| dst.* = .{ .paths = c.callee.stores.paths, .readable = c.callee.stores.readable, .writable = c.callee.stores.writable };
+
+    const res = rule.executeCanonical(arena.allocator(), .{ .in_transaction = self.tx_depth > 0, .branches = branches }) catch |err| return @import("project/mixed/ahead.zig").Preparation.mapFacadeError(@as(anyerror, err));
+
+    if (!res.ok) {
+        const idx = if (unit.count == 0) 0 else @min(unit.first + res.error_branch_idx, unit.first + unit.count - 1);
+
+        const loc = if (unit.count == 0) self.inputs.calls.items(.node)[0].location else switch (self.plan.kinds[idx]) {
+            .Call => self.inputs.calls.items(.node)[self.plan.items[idx]].location,
+            .ParallelTask => self.plan.tasks[self.plan.items[idx]].node.location,
+            else => self.inputs.calls.items(.node)[0].location,
+        };
+
+        return self.failAt(loc, if (std.mem.eql(u8, res.error_code, "contract")) .contract else .unsupported, try self.allocator.dupe(u8, res.error_message));
+    }
 }
 
 pub fn failAt(self: *Self, location: rx.ast.Location, code: @FieldType(zx.Diagnostic, "code"), message: []const u8) error{InvalidFlow} {
@@ -496,6 +530,7 @@ pub const ParallelTask = struct {
                 .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
                 .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
                 .concurrent = true,
+                .allow_state_writes = null,
             };
 
             return self.purity;
@@ -562,6 +597,7 @@ pub const ParallelTask = struct {
             .captures = &captures,
             .next_binding = parent.next_binding,
             .unit_input = parent.unit_input,
+            .tx_depth = parent.tx_depth,
             .bindings = bindings,
             .context_scope = nested_context_scope,
         };

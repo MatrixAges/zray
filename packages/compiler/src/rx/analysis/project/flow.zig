@@ -454,11 +454,15 @@ const TraversalRuntime = struct {
 
         if (!commit.parallel) {
             if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
+                if (disp.tx_op == .begin) state.target.work.tx_depth += 1 else if (disp.tx_op == .commit) state.target.work.tx_depth -|= 1;
+
                 if (disp.provider_context) |ctx_id| {
                     if (res.name) |bname| {
                         try state.target.work.pushContext(ctx_id, bname, state.target.work.bindings.len);
                     }
                 }
+            } else if (state.target.work.tx_depth > 0 and hasWritableParallel(&state.target.work.calls.items[call_id].callee)) {
+                return state.target.work.failAt(state.target.work.inputs.calls.items(.node)[commit.item].location, .unsupported, "Parallel branches cannot write State inside <Transaction>");
             }
         }
 
@@ -586,6 +590,7 @@ const TraversalRuntime = struct {
         return reserve(compiler, unit);
     }
     fn mergeFlowParallelBindings(state: *State) Error!void {
+        try state.target.work.checkParallelGroup(@intCast(state.active.target_first), state.plan.groups[state.active.item]);
         try zx.columns.appendRows(&state.target.work.bindings, state.target.work.binding_allocator, state.target.parallels.getLast().slice(), 0);
     }
     fn finishFlowCase(state: *State, row: ?u64, facts: u64, bindings: u64) std.mem.Allocator.Error!void {
@@ -600,3 +605,26 @@ const TraversalRuntime = struct {
         state.shrink(0, bindings);
     }
 };
+
+fn controlHasWritableParallel(control: zx.ir.ControlTable, exprs: zx.ir.ExpressionTable, fns: zx.ir.FunctionTable) bool {
+    for (control.parallel_values) |eid| {
+        if (exprs.callee(eid)) |fid| {
+            const idx = @backingInt(fid);
+
+            if (idx < fns.stores.len and std.mem.indexOfScalar(bool, fns.stores[idx].writable, true) != null) return true;
+        }
+    }
+
+    return false;
+}
+
+fn hasWritableParallel(prog: *const zx.ir.Program) bool {
+    if (std.mem.indexOfScalar(bool, prog.stores.writable, true) == null) return false;
+    if (controlHasWritableParallel(prog.body.control.*, prog.expressions, prog.functions)) return true;
+
+    for (prog.functions.control, prog.functions.expressions) |ctrl, exprs| {
+        if (controlHasWritableParallel(ctrl, exprs, prog.functions)) return true;
+    }
+
+    return false;
+}

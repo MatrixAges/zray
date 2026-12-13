@@ -4,9 +4,15 @@
     <Args in={Purity.Input} out={bool} />
 
     <If on={$in.concurrent == true}>
-        <Call fn="./stores/readonly" in={$in.stores} />
+        <Call
+            fn="./stores/parallel_ok"
+            in={{
+                stores: $in.stores,
+                allow_state_writes: $in.allow_state_writes.orFalse
+            }}
+        />
 
-        <If on={!$ctx.readonly}>
+        <If on={!$ctx.parallel_ok}>
             <Return value={false} />
         </If>
 
@@ -16,7 +22,8 @@
                 in={{
                     functions: $in.functions,
                     concurrent: true,
-                    readonly_stores: true
+                    readonly_stores: true,
+                    allow_state_writes: $in.allow_state_writes
                 }}
             />
         </Task>
@@ -28,7 +35,8 @@
                     functions: $in.suffix,
                     prefix: $ctx.task.prefix,
                     concurrent: true,
-                    readonly_stores: true
+                    readonly_stores: true,
+                    allow_state_writes: $in.allow_state_writes
                 }}
             />
 

@@ -133,7 +133,10 @@
     <If on={$in.program.isNotNull}>
         <Call
             module="@/zx/ir/canonical/program_pure_check"
-            in={$in.program.purity}
+            in={{
+                ...$in.program.purity,
+                allow_state_writes: true
+            }}
         />
 
         <If on={!$ctx.program_pure_check}>

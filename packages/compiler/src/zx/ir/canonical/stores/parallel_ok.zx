@@ -1,0 +1,46 @@
+import strings from "std:string"
+
+import type { Stores } from "core/store_table/model"
+
+export type Input = {
+    stores: Stores,
+    allow_state_writes: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.allow_state_writes) {
+        return !in.stores.writable.some(flag => flag)
+    }
+
+    return loop({
+        index: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.index < in.stores.writable.length,
+        next: state => {
+            if (in.stores.writable[state.index]) {
+                const handle = in.stores.handles[state.index]
+                const path = in.stores.paths[state.index]
+
+                state.ok =
+                    strings.startsWith(path, "$store.@root(") &&
+                    isStateHandle(handle)
+            }
+
+            state.index += 1
+        },
+        return: state => state.ok
+    })
+}
+
+function isStateHandle(handle: string): bool {
+    return match {
+        handle.isEmpty => true,
+        strings.startsWith(handle, "$__state_") => true,
+        strings.startsWith(handle, "__zx_apply:") => true,
+        handle == "__zx_apply_dispatch" => true,
+        _ => false
+    }
+}

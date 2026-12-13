@@ -1,0 +1,92 @@
+import array from "@/ast/context/array"
+import boolean from "@/ast/context/boolean"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import binding from "@/ast/statements/builder/binding"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { root_count_const_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    root_count: u64
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    touched_id: u32
+}
+
+/// Initializes mutable `zx_touched: [ROOT_COUNT]bool` for multi-root TX staging.
+export default function (in: Input): Output {
+    if (in.root_count <= 1) {
+        return {
+            context: in.context,
+            statements: in.statements,
+            touched_id: 0
+        }
+    }
+
+    const bool_t = primitive({
+        state: in.context,
+        value: P.Bool
+    })
+
+    const no = boolean({
+        state: bool_t.state,
+        value: false
+    })
+
+    const rc_id = identifier({
+        state: no.state,
+        name: root_count_const_name.bytes
+    })
+
+    const bool_arr_t = fixedArray({
+        state: rc_id.state,
+        length: rc_id.id,
+        element: bool_t.id
+    })
+
+    const empty_no: u32[] = []
+
+    const no_vals = loop({ arr: empty_no, i: 0 }, {
+        while: c => c.i < in.root_count,
+        next: c => {
+            c.arr = c.arr.push(no.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const init_arr = array({
+        state: bool_arr_t.state,
+        element: bool_t.id,
+        values: no_vals
+    })
+
+    const t_id = identifier({
+        state: init_arr.state,
+        name: b"zx_touched"
+    })
+
+    const s_init = binding({
+        state: in.statements,
+        name: b"zx_touched",
+        type_expr: bool_arr_t.id,
+        value: init_arr.id,
+        mutable: true
+    })
+
+    return {
+        context: t_id.state,
+        statements: s_init,
+        touched_id: t_id.id
+    }
+}

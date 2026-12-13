@@ -2917,3 +2917,147 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2-multi-root-b2 runtime E2E: disjoint-root Parallel Call and Task branches commit concurrently', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2-multi-root-b2-'))
+    const project = join(directory, 'project')
+    const addon = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'counter.state.zx': `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { count: 10 },
+    reducers: {}
+})
+`,
+            'metrics.state.zx': `import { createState } from "std:state"
+
+export type Metrics = {
+    hits: u64
+}
+
+export default createState<Metrics>({
+    name: "metrics",
+    initialState: { hits: 100 },
+    reducers: {}
+})
+`,
+            'roots.state.zx': `import { configureState } from "std:state"
+
+import { counter } from "./counter.state"
+import metrics from "./metrics.state"
+
+export const root_a = configureState({ slices: [counter] })
+export const root_b = configureState({ slices: [counter] })
+export const metrics_root = configureState({ slices: [metrics] })
+`,
+            'inc_counter.zx': `import { useState } from "std:state"
+
+import { counter } from "./counter.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_counter] = useState(counter)
+
+    set_counter(draft => {
+        draft.count += in
+    })
+
+    return snap.count + in
+}
+`,
+            'read_metrics.zx': `import { useState } from "std:state"
+
+import metrics from "./metrics.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, _] = useState(metrics)
+
+    return snap.hits + in
+}
+`,
+            'run_a.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="counter" as="counter" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_a} />
+    <Call fn="inc_counter" in={$in} />
+    <Return value={$ctx.inc_counter} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            da: u64,
+            db: u64
+        }}
+        out={{
+            a: u64,
+            b: u64,
+            m: u64
+        }}
+    />
+    <State from="counter" as="counter" />
+    <State from="metrics" as="metrics" />
+    <State from="roots" as="roots" />
+    <Parallel>
+        <Call module="run_a.rx" in={$in.da} />
+        <Task name="tb" out={$ctx.inc_counter}>
+            <Provider state={roots.root_b} />
+            <Call fn="inc_counter" in={$in.db} />
+        </Task>
+        <Task name="tm" out={$ctx.read_metrics}>
+            <Provider state={roots.metrics_root} />
+            <Call fn="read_metrics" in={0} />
+        </Task>
+    </Parallel>
+    <Return
+        value={{
+            a: $ctx.run_a,
+            b: $ctx.task.tb,
+            m: $ctx.task.tm
+        }}
+    />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon], project)
+
+        const loaded = require(addon) as {
+            execute: (input: { da: bigint; db: bigint }) => { a: bigint; b: bigint; m: bigint }
+        }
+
+        let expected_a = 10n
+        let expected_b = 10n
+
+        for (let step = 1n; step <= 10n; step += 1n) {
+            expected_a += step
+            expected_b += step * 2n
+
+            assert.deepEqual(loaded.execute({ da: step, db: step * 2n }), {
+                a: expected_a,
+                b: expected_b,
+                m: 100n
+            })
+        }
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

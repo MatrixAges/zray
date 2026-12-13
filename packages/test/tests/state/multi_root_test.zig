@@ -50,9 +50,13 @@ fn compileAndValidateMulti(
         allocator.free(parsed_list);
     }
 
-    var mods = try allocator.alloc(rx.ModuleSource, rx_specs.len);
+    var mods_list: std.ArrayList(rx.ModuleSource) = .empty;
 
-    defer allocator.free(mods);
+    defer mods_list.deinit(allocator);
+
+    var stores_list: std.ArrayList(rx.ModuleSource) = .empty;
+
+    defer stores_list.deinit(allocator);
 
     for (rx_specs, 0..) |spec, i| {
         parsed_list[i] = try rx.parseXml(allocator, spec.text);
@@ -63,12 +67,15 @@ fn compileAndValidateMulti(
 
         try std.testing.expect(parsed_list[i].value == .node);
 
-        mods[i] = .{ .path = spec.path, .node = parsed_list[i].value.node };
+        const target_list = if (std.mem.endsWith(u8, spec.path, ".store.rx")) &stores_list else &mods_list;
+
+        try target_list.append(allocator, .{ .path = spec.path, .node = parsed_list[i].value.node });
     }
 
     var result = try rx_analysis.project.infer(allocator, .{
         .entry = entry,
-        .modules = mods,
+        .modules = mods_list.items,
+        .stores = stores_list.items,
         .sources = sources,
     });
 
@@ -130,9 +137,13 @@ fn expectDiagnosticMulti(
         allocator.free(parsed_list);
     }
 
-    var mods = try allocator.alloc(rx.ModuleSource, rx_specs.len);
+    var mods_list: std.ArrayList(rx.ModuleSource) = .empty;
 
-    defer allocator.free(mods);
+    defer mods_list.deinit(allocator);
+
+    var stores_list: std.ArrayList(rx.ModuleSource) = .empty;
+
+    defer stores_list.deinit(allocator);
 
     for (rx_specs, 0..) |spec, i| {
         parsed_list[i] = try rx.parseXml(allocator, spec.text);
@@ -143,12 +154,15 @@ fn expectDiagnosticMulti(
 
         try std.testing.expect(parsed_list[i].value == .node);
 
-        mods[i] = .{ .path = spec.path, .node = parsed_list[i].value.node };
+        const target_list = if (std.mem.endsWith(u8, spec.path, ".store.rx")) &stores_list else &mods_list;
+
+        try target_list.append(allocator, .{ .path = spec.path, .node = parsed_list[i].value.node });
     }
 
     var result = try rx_analysis.project.infer(allocator, .{
         .entry = entry,
-        .modules = mods,
+        .modules = mods_list.items,
+        .stores = stores_list.items,
         .sources = sources,
     });
 
@@ -184,7 +198,7 @@ fn expectDiagnosticMulti(
 }
 
 const counter_state_zx =
-    \\import { createState } from "std:state"
+    \\import { createSelector, createState } from "std:state"
     \\
     \\export type Counter = {
     \\    count: u64
@@ -199,6 +213,8 @@ const counter_state_zx =
     \\        }
     \\    }
     \\})
+    \\
+    \\export const get_count = createSelector(counter, s => s.count)
     \\
 ;
 
@@ -617,5 +633,298 @@ test "Multi-root configureState and Provider state reject invalid imports, empty
         },
         "capability",
         "belongs to multiple configureState roots",
+    );
+}
+
+test "Disjoint-root Parallel branches (Call, Task, Dispatch) pass while conflicting/nested-tx/legacy-Store writes are rejected" {
+    const allocator = std.testing.allocator;
+
+    const multi_roots_zx =
+        \\import { configureState } from "std:state"
+        \\
+        \\import { counter } from "./counter.state"
+        \\import metrics from "./metrics.state"
+        \\
+        \\export const root_a = configureState({ slices: [counter] })
+        \\export const root_b = configureState({ slices: [counter] })
+        \\export const metrics_root = configureState({ slices: [metrics] })
+        \\
+    ;
+
+    const read_counter_zx =
+        \\import { useSelector } from "std:state"
+        \\
+        \\import { get_count } from "./counter.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const count = useSelector(get_count)
+        \\
+        \\    return count + in
+        \\}
+        \\
+    ;
+
+    const dispatch_counter_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="counter" as="counter" />
+        \\    <State from="roots" as="roots" />
+        \\    <Provider state={roots.root_b} />
+        \\    <Dispatch action="counter.counter.bumped" payload={2} />
+        \\    <Call fn="read_counter" in={$in} />
+        \\    <Return value={$ctx.read_counter} />
+        \\</Module>
+        \\
+    ;
+
+    const run_a_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="counter" as="counter" />
+        \\    <State from="roots" as="roots" />
+        \\    <Provider state={roots.root_a} />
+        \\    <Call fn="inc_counter" in={$in} />
+        \\    <Return value={$ctx.inc_counter} />
+        \\</Module>
+        \\
+    ;
+
+    const run_b_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="counter" as="counter" />
+        \\    <State from="roots" as="roots" />
+        \\    <Provider state={roots.root_b} />
+        \\    <Call fn="inc_counter" in={$in} />
+        \\    <Return value={$ctx.inc_counter} />
+        \\</Module>
+        \\
+    ;
+
+    const common_sources = &[_]ProjectSource{
+        .{ .path = "counter.state.zx", .source = counter_state_zx },
+        .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+        .{ .path = "roots.state.zx", .source = multi_roots_zx },
+        .{ .path = "inc_counter.zx", .source = inc_counter_zx },
+        .{ .path = "read_counter.zx", .source = read_counter_zx },
+        .{ .path = "inc_metrics.zx", .source = inc_metrics_zx },
+        .{ .path = "pure_math.zx", .source = pure_math_zx },
+    };
+
+    // 1. Disjoint-root <Parallel> with <Call> modules and <Task> (<Provider state={...}/>)
+    var report = try compileAndValidateMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "run_a.rx", .text = run_a_rx },
+            .{ .path = "run_b.rx", .text = run_b_rx },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <State from="counter" as="counter" />
+                \\    <State from="metrics" as="metrics" />
+                \\    <State from="roots" as="roots" />
+                \\    <Parallel>
+                \\        <Call module="run_a.rx" in={$in} />
+                \\        <Call module="run_b.rx" in={$in} />
+                \\        <Task name="tm" out={$ctx.inc_metrics}>
+                \\            <Provider state={roots.metrics_root} />
+                \\            <Call fn="inc_metrics" in={$in} />
+                \\        </Task>
+                \\    </Parallel>
+                \\    <Return value={$ctx.task.tm + $ctx.run_a} />
+                \\</Module>
+                ,
+            },
+        },
+        common_sources,
+    );
+
+    report.deinit(allocator);
+
+    var report_dispatch = try compileAndValidateMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "run_a.rx", .text = run_a_rx },
+            .{ .path = "dispatch_b.rx", .text = dispatch_counter_rx },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <State from="counter" as="counter" />
+                \\    <State from="roots" as="roots" />
+                \\    <Parallel>
+                \\        <Call module="run_a.rx" in={1} />
+                \\        <Call module="dispatch_b.rx" in={2} />
+                \\    </Parallel>
+                \\    <Return value={$ctx.dispatch_b} />
+                \\</Module>
+                ,
+            },
+        },
+        common_sources,
+    );
+
+    report_dispatch.deinit(allocator);
+
+    // 2. Same-root write/write conflict in <Parallel>
+    try expectDiagnosticMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "run_a.rx", .text = run_a_rx },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <State from="counter" as="counter" />
+                \\    <State from="roots" as="roots" />
+                \\    <Parallel>
+                \\        <Call module="run_a.rx" in={$in} />
+                \\        <Task name="tb" out={$ctx.inc_counter}>
+                \\            <Provider state={roots.root_a} />
+                \\            <Call fn="inc_counter" in={$in} />
+                \\        </Task>
+                \\    </Parallel>
+                \\    <Return value={$ctx.task.tb} />
+                \\</Module>
+                ,
+            },
+        },
+        common_sources,
+        "contract",
+        "concurrently write the same State root",
+    );
+
+    // 3. Same-root read/write conflict in <Parallel>
+    try expectDiagnosticMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "run_a.rx", .text = run_a_rx },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <State from="counter" as="counter" />
+                \\    <State from="roots" as="roots" />
+                \\    <Parallel>
+                \\        <Call module="run_a.rx" in={$in} />
+                \\        <Task name="tr" out={$ctx.read_counter}>
+                \\            <Provider state={roots.root_a} />
+                \\            <Call fn="read_counter" in={$in} />
+                \\        </Task>
+                \\    </Parallel>
+                \\    <Return value={$ctx.task.tr} />
+                \\</Module>
+                ,
+            },
+        },
+        common_sources,
+        "contract",
+        "concurrently read and write the same State root",
+    );
+
+    // 4. Writable <Parallel> inside <Transaction> (via called module) rejected
+    const par_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="counter" as="counter" />
+        \\    <State from="roots" as="roots" />
+        \\    <Parallel>
+        \\        <Call module="run_a.rx" in={$in} />
+        \\        <Call module="run_b.rx" in={$in} />
+        \\    </Parallel>
+        \\    <Return value={$ctx.run_a} />
+        \\</Module>
+        \\
+    ;
+
+    try expectDiagnosticMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "run_a.rx", .text = run_a_rx },
+            .{ .path = "run_b.rx", .text = run_b_rx },
+            .{ .path = "par.rx", .text = par_rx },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <State from="counter" as="counter" />
+                \\    <State from="roots" as="roots" />
+                \\    <Transaction>
+                \\        <Call module="par.rx" in={$in} />
+                \\    </Transaction>
+                \\    <Return value={$ctx.par} />
+                \\</Module>
+                ,
+            },
+        },
+        common_sources,
+        "unsupported",
+        "cannot write State inside <Transaction>",
+    );
+
+    // 5. Legacy <Store> setter inside <Parallel> still rejected
+    try expectDiagnosticMulti(
+        allocator,
+        "main.rx",
+        &.{
+            .{
+                .path = "legacy.store.rx",
+                .text =
+                \\<Store name="legacy" version={1}>
+                \\    <Object name="box">
+                \\        <Field name="n" type={u64} value={1} />
+                \\    </Object>
+                \\</Store>
+                ,
+            },
+            .{
+                .path = "main.rx",
+                .text =
+                \\<Module>
+                \\    <Args in={u64} out={u64} />
+                \\    <Store from="legacy.store.rx" as="s" />
+                \\    <Parallel>
+                \\        <Call fn="inc_store" setter={[$store.s.box]} in={$in} />
+                \\        <Call fn="pure_math" in={$in} />
+                \\    </Parallel>
+                \\    <Return value={$ctx.pure_math} />
+                \\</Module>
+                ,
+            },
+        },
+        &.{
+            .{
+                .path = "inc_store.zx",
+                .source =
+                \\export type Input = u64
+                \\
+                \\export type Output = u64
+                \\
+                \\export default function (in: Input, { $store }): Output {
+                \\    $store.s.box = { n: in }
+                \\
+                \\    return in
+                \\}
+                ,
+            },
+            .{ .path = "pure_math.zx", .source = pure_math_zx },
+        },
+        "unsupported",
+        "store setter capabilities",
     );
 }

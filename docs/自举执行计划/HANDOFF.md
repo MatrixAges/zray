@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-382.md](waves/wave-382.md)：缓存清理（`-7.52 GiB`）+ `state_hooks`/`prepare`/`ahead` 纯 Zig 瘦身（`PROD_ZIG NET=-175L`, `bin=12.74 MB`, `smoke=8.47s/276MB`, `boot_cold=113.33s/1106.7 MiB`, `Tier 1 12/12 PASS`）。
+- [wave-383.md](waves/wave-383.md)：完成 `S2-多Root` 并发不交集 Root `<Parallel>` 写入与事务守卫，补齐 `tx_stage` `.touched` 构造（`bin=12.75 MB`, `smoke=8.06–8.50s/275MB`, `test-state 74/74`, `runtime_e2e 17/17`, `Tier 1 12/12 PASS`）。
 
 ## Next Queue
 
-1. **S2-多Root-b2**：完成跨 Root `<Transaction>` 与 `<Parallel>` 并行不交集校验收尾，见 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md)。
-2. **S2 收口晋升**：全量自举 3 阶段（`stage2 == stage3`）+ Tier 2 验收通过后刷新 pinned `stage0`。
+1. **S2 收口晋升**：全量自举 3 阶段（`stage2 == stage3`）+ Tier 2 验收通过后刷新 pinned `stage0`。
+2. **S3 推进**：按 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md) 推进下一阶段收口与能力完善。

@@ -28,7 +28,9 @@ import {
 } from "../storage/const"
 import fallible from "./fallible"
 import method from "./method"
+import opSpec from "./tx_stage_op"
 import stageSlots from "./tx_stage_slots"
+import initTouched from "./tx_stage_touched"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -74,10 +76,18 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const staged = stageSlots({
-        state: in,
+    const multi_root = in.source.objects.root_count > 1
+
+    const touched = initTouched({
         context: arena_alloc.state,
         statements: ret_t.state.statements,
+        root_count: in.source.objects.root_count
+    })
+
+    const staged = stageSlots({
+        state: in,
+        context: touched.context,
+        statements: touched.statements,
         changes: changes.id,
         arena_alloc: arena_alloc.id
     })
@@ -116,23 +126,24 @@ export default function (in: Input): Output {
 
     const op_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
+    const op = opSpec({
+        multi_root: multi_root,
+        replay_ptr: replay_ptr.id,
+        chg_box: chg_box.id,
+        touched_id: touched.touched_id
+    })
+
     const op_fields = appendValues({
         table: in.fields,
-        names: [
-            b"replay",
-            b"payload"
-        ],
-        values: [
-            replay_ptr.id,
-            chg_box.id
-        ]
+        names: op.names,
+        values: op.values
     })
 
     const op_obj = object({
         state: op_t.state,
         type_expr: op_t.id,
         first: op_start,
-        count: 2
+        count: op.count
     })
 
     const tx_log = field({

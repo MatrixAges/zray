@@ -1,3 +1,4 @@
+import parallelOk from "../stores/parallel_ok"
 import calls from "./calls"
 
 import type { Functions } from "./model"
@@ -6,7 +7,8 @@ export type Input = {
     functions: Functions,
     prefix?: bool[],
     concurrent: bool,
-    readonly_stores?: bool
+    readonly_stores?: bool,
+    allow_state_writes?: bool
 }
 
 export type Output = bool[]
@@ -15,12 +17,14 @@ export default function (in: Input): Output {
     const prefix = in.prefix
     const first = prefix.isNull ? 0 : prefix.length
     const allow_stores = in.readonly_stores.orFalse
+    const allow_state_writes = in.allow_state_writes.orFalse
     const values: bool[] = in.functions.externals.map(value => false).value
 
     return loop({
         functions: in.functions,
         concurrent: in.concurrent,
         allow_stores,
+        allow_state_writes,
         values,
         index: 0
     }, {
@@ -29,7 +33,10 @@ export default function (in: Input): Output {
             const fn_stores = current.functions.stores[current.index]
             const stores_ok = match {
                 fn_stores.paths.isEmpty => true,
-                current.allow_stores => !fn_stores.writable.some(flag => flag),
+                current.allow_stores => parallelOk({
+                    stores: fn_stores,
+                    allow_state_writes: current.allow_state_writes
+                }),
                 _ => false
             }
 

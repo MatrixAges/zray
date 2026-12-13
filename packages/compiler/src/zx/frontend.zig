@@ -38,6 +38,7 @@ pub const compare_ir = @import("ir/compare/function.zig");
 pub const validateIrExtending = @import("ir/validate.zig").validateExtending;
 pub const checks_internal_ir = @import("ir/validate.zig").internal;
 pub const isParallelSafe = @import("ir/validate.zig").programParallelSafe;
+pub const isParallelStateSafe = @import("ir/validate.zig").programParallelStateSafe;
 pub const isProgramPure = @import("ir/validate.zig").programPure;
 pub const inferEffects = @import("ir/validate.zig").inferEffects;
 pub const ProgramEffects = @import("ir/validate.zig").ProgramEffects;

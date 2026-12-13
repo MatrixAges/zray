@@ -1,0 +1,169 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+export type BranchStores = {
+    paths: string[],
+    readable: bool[],
+    writable: bool[]
+}
+
+export type Input = {
+    in_transaction: bool,
+    branches: BranchStores[]
+}
+
+export type Output = {
+    ok: bool,
+    error_branch_idx: u32,
+    error_code: string,
+    error_message: string
+}
+
+export default function (in: Input): Output {
+    const empty: {
+        reads: string[],
+        writes: string[]
+    }[] = []
+
+    const branch_roots = loop({
+        pos: 0,
+        items: empty
+    }, {
+        while: st => st.pos < in.branches.length,
+        next: st => {
+            st.items = st.items.push(collectRoots(in.branches[st.pos])).value
+            st.pos += 1
+        },
+        return: st => st.items
+    })
+
+    if (in.in_transaction) {
+        const empty_tx: u64? = null
+
+        const tx_fail = loop({
+            pos: 0,
+            found: empty_tx
+        }, {
+            while: st => st.found.isNull && st.pos < branch_roots.length,
+            next: st => {
+                if (branch_roots[st.pos].writes.isNotEmpty) {
+                    st.found = st.pos
+                }
+
+                st.pos += 1
+            },
+            return: st => st.found
+        })
+
+        if (tx_fail.isNotNull) {
+            return fail(
+                tx_fail,
+                "unsupported",
+                "Parallel branches cannot write State inside <Transaction>"
+            )
+        }
+    }
+
+    const ok_result: Output = {
+        ok: true,
+        error_branch_idx: 0,
+        error_code: "",
+        error_message: ""
+    }
+
+    return loop({
+        i: 0,
+        j: 1,
+        result: ok_result
+    }, {
+        while: st => st.result.ok && st.i + 1 < branch_roots.length,
+        next: st => {
+            if (st.j >= branch_roots.length) {
+                st.i += 1
+                st.j = st.i + 1
+            } else {
+                const left = branch_roots[st.i]
+                const right = branch_roots[st.j]
+
+                if (hasOverlap(left.writes, right.writes)) {
+                    st.result = fail(
+                        st.j,
+                        "contract",
+                        "Parallel branches cannot concurrently write the same State root"
+                    )
+                } else if (
+                    hasOverlap(left.writes, right.reads) ||
+                        hasOverlap(right.writes, left.reads)
+                ) {
+                    st.result = fail(
+                        st.j,
+                        "contract",
+                        "Parallel branches cannot concurrently read and write the same State root"
+                    )
+                } else {
+                    st.j += 1
+                }
+            }
+        },
+        return: st => st.result
+    })
+}
+
+function collectRoots(branch: BranchStores): {
+    reads: string[],
+    writes: string[]
+} {
+    const empty_reads: string[] = []
+    const empty_writes: string[] = []
+
+    return loop({
+        pos: 0,
+        reads: empty_reads,
+        writes: empty_writes
+    }, {
+        while: st => st.pos < branch.paths.length,
+        next: st => {
+            const key = extractKey(branch.paths[st.pos])
+
+            if (branch.readable[st.pos] && !st.reads.some(r => r == key)) {
+                st.reads = st.reads.push(key).value
+            }
+
+            if (branch.writable[st.pos] && !st.writes.some(w => w == key)) {
+                st.writes = st.writes.push(key).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ reads: st.reads, writes: st.writes })
+    })
+}
+
+function extractKey(path: string): string {
+    if (!strings.startsWith(path, "$store.@root(")) {
+        return ""
+    }
+
+    const marker = bytes.indexOfText(path.bytes, 13, ")/")
+
+    if (marker.isNull) {
+        return ""
+    }
+
+    return encoding.sliceBytes(path, 13, marker)
+}
+
+function hasOverlap(left: string[], right: string[]): bool {
+    return left.some(item => right.some(other => other == item))
+}
+
+function fail(index: u64, code: string, message: string): Output {
+    return {
+        ok: false,
+        error_branch_idx: integers.narrow(index),
+        error_code: code,
+        error_message: message
+    }
+}
