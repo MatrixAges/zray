@@ -74,28 +74,76 @@ pub fn compile(
             }
 
             flat_slices[s_pos] = sl;
-
-            all_slices[s_pos] = .{
-                .identity = sl.identity,
-                .first_reducer = first_r,
-                .reducer_count = sl.reducers.len,
-            };
-
+            all_slices[s_pos] = .{ .identity = sl.identity, .first_reducer = first_r, .reducer_count = sl.reducers.len };
             s_pos += 1;
         }
     }
 
-    const state_imports = try buildStateImports(temp, flat_slices, prepared.bindings.state_imports);
-    const selector_imports = try buildSelectorImports(temp, flat_slices, prepared.bindings.selector_imports);
-    const action_imports = try buildActionImports(temp, prepared.bindings.action_imports);
-    const state_source_edges = try buildStateSourceEdges(temp, state, index, prepared.parsed);
-    const raw_context_imports = try buildRawContextImports(temp, prepared.bindings.context_imports);
-    const raw_context_callees = try buildRawContextCallees(temp, prepared.bindings.context_callees);
+    const state_imports = try temp.alloc(StateImportMeta, prepared.bindings.state_imports.len);
+
+    for (prepared.bindings.state_imports, state_imports) |imp, *slot| {
+        slot.* = .{ .local_name = imp.local_name, .slice_index = findSliceIndex(flat_slices, imp.slice) };
+    }
+
+    const selector_imports = try temp.alloc(SelectorImportMeta, prepared.bindings.selector_imports.len);
+
+    for (prepared.bindings.selector_imports, selector_imports, 0..) |imp, *slot, idx| {
+        slot.* = .{
+            .local_name = imp.local_name,
+            .slice_index = findSliceIndex(flat_slices, imp.slice),
+            .selector_index = idx,
+            .has_arg = imp.selector.arg_type != null,
+        };
+    }
+
+    const action_imports = try temp.alloc(ActionImportMeta, prepared.bindings.action_imports.len);
+
+    for (prepared.bindings.action_imports, action_imports) |imp, *slot| {
+        slot.* = .{
+            .local_name = imp.local_name,
+            .action_type = imp.action.action_type,
+            .has_payload = imp.action.payload_type != null,
+            .payload_type = if (imp.action.payload_type) |pt| @backingInt(pt) else null,
+        };
+    }
+
+    const parsed_mod = prepared.parsed;
+
+    const import_count: usize = switch (parsed_mod.*) {
+        .native => |native| native.value.parsed.output.imports.len,
+        .indexed => |indexed| indexed.output.imports.len,
+    };
+
+    const dep_edges = state.graph.modules.items(.dependencies)[index];
+    const state_source_edges = try temp.alloc(bool, import_count);
+
+    for (0..import_count) |i| {
+        state_source_edges[i] = i < dep_edges.len and dep_edges[i].target == .source and dep_edges[i].target.source >= state.graph.sources.rx_end;
+    }
+
+    const raw_context_imports = try temp.alloc(RawContextImportMeta, prepared.bindings.context_imports.len);
+
+    for (prepared.bindings.context_imports, raw_context_imports) |imp, *slot| {
+        slot.* = .{ .local_name = imp.local_name, .identity = imp.context.identity };
+    }
+
+    const raw_context_callees = try temp.alloc(RawContextCalleeMeta, prepared.bindings.context_callees.len);
+
+    for (prepared.bindings.context_callees, raw_context_callees) |callee, *slot| {
+        const ids = try temp.alloc([]const u8, callee.contexts.len);
+
+        for (callee.contexts, ids) |req, *id_slot| id_slot.* = req.identity;
+
+        slot.* = .{
+            .local_name = callee.local_name,
+            .orig_input_void = callee.orig_input_void,
+            .identities = ids,
+        };
+    }
+
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_type = prepared.signature.signature.ports.input_type;
-    const orig_output_type = prepared.signature.signature.ports.output_type;
     const orig_input_void = @backingInt(orig_input_type) == void_id;
-    const orig_output_void = @backingInt(orig_output_type) == void_id;
 
     const res = lower_rule.executeCanonical(temp, .{
         .source = prepared.source,
@@ -106,7 +154,7 @@ pub fn compile(
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
         .orig_input_void = orig_input_void,
-        .orig_output_void = orig_output_void,
+        .orig_output_void = @backingInt(prepared.signature.signature.ports.output_type) == void_id,
         .is_entry = index == state.graph.entry,
         .all_slices = all_slices,
         .all_reducers = all_reducers,
@@ -222,6 +270,40 @@ pub fn compile(
     Zx.releaseSyntax(state, cache, index);
 }
 
+fn compileSynthetic(
+    temp: std.mem.Allocator,
+    state: *State,
+    scratch: *zx.Arena,
+    path: []const u8,
+    src: []const u8,
+    base: Zx.Prepared,
+    aliases: []const zx.ir.Export,
+    bindings: []const frontend.project.FunctionImport,
+    keep_exports: bool,
+    destination: State.Finished.Destination,
+) State.Error!void {
+    var parsed = try frontend.parseModule(temp, src, path);
+
+    defer parsed.deinit();
+
+    if (parsed.diagnostic()) |issue| return Zx.diagnostic(state, src, issue);
+
+    var prep = base;
+    prep.source, prep.parsed, prep.checked = .{ src, &parsed, true };
+    prep.signature.type_imports, prep.signature.constant_imports = .{ aliases, &.{} };
+
+    if (!keep_exports) {
+        prep.signature.signature.exports, prep.signature.signature.constant_exports = .{ &.{}, &.{} };
+    }
+
+    prep.bindings.functions, prep.bindings.published, prep.bindings.generator_imports = .{ bindings, &.{}, &.{} };
+
+    const outcome = try Zx.analyze(state, temp, temp, scratch, true, prep, &.{});
+
+    if (outcome == .diagnostic) return Zx.diagnostic(state, src, outcome.diagnostic);
+    try Zx.link(state, outcome.analyzed, destination);
+}
+
 fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), res: anytype) State.Error!SynthImport {
     const txn_type = if (res.apply_has_txn) try probeTxnType(temp, state, path, prepared, f_bindings, store_bindings, res.lowered_source) else null;
     const base_n = prepared.signature.type_imports.len;
@@ -232,26 +314,16 @@ fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena
     for (res.apply_written_slices, 0..) |w_idx, k| aliases[base_n + k] = .{ .name = try std.fmt.allocPrint(temp, "__ZxApplySlice{d}", .{k}), .type_id = flat_slices[@intCast(res.used_slices[@intCast(w_idx)].slice_index)].state_type };
     if (txn_type) |tt| aliases[aliases.len - 1] = .{ .name = "__ZxApplyTxn", .type_id = tt };
 
-    const apply_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path});
-    var apply_parsed = try frontend.parseModule(temp, res.apply_source, apply_path);
+    const apply_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
+    var n: usize = 0;
 
-    defer apply_parsed.deinit();
-
-    if (apply_parsed.diagnostic()) |issue| return Zx.diagnostic(state, res.apply_source, issue);
-
-    var apply_prep = prepared;
-    const apply_bindings = try filterUnusedHelpers(temp, f_bindings, res.apply_source);
-    apply_prep.source, apply_prep.parsed, apply_prep.checked = .{ res.apply_source, &apply_parsed, true };
-    apply_prep.signature.type_imports, apply_prep.signature.signature.exports, apply_prep.signature.signature.constant_exports = .{ aliases, &.{}, &.{} };
-    apply_prep.bindings.functions, apply_prep.bindings.published = .{ apply_bindings, &.{} };
-
-    const outcome = try Zx.analyze(state, temp, temp, scratch, true, apply_prep, &.{});
-
-    if (outcome == .diagnostic) return Zx.diagnostic(state, res.apply_source, outcome.diagnostic);
+    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or std.mem.indexOf(u8, res.apply_source, b.name) != null) {
+        apply_bindings[n], n = .{ b, n + 1 };
+    };
 
     var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
+    try compileSynthetic(temp, state, scratch, try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path}), res.apply_source, prepared, aliases, apply_bindings[0..n], false, .{ .value = loaded.destination() });
 
     return .{ .alias = "__zx_apply_fn", .id = @fromBackingInt(loaded.function.?), .input_type = loaded.surface.input_type, .output_type = loaded.surface.output_type };
 }
@@ -275,87 +347,12 @@ fn probeTxnType(temp: std.mem.Allocator, state: *State, path: []const u8, prepar
 }
 
 fn findSliceIndex(flat_slices: []const *const AppState.Slice, target: *const AppState.Slice) usize {
-    for (flat_slices, 0..) |sl, idx| {
-        if (sl == target or std.mem.eql(u8, sl.identity, target.identity)) return idx;
-    }
+    for (flat_slices, 0..) |sl, idx| if (sl == target or std.mem.eql(u8, sl.identity, target.identity)) return idx;
 
     unreachable;
 }
 
-fn filterUnusedHelpers(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport, src: []const u8) ![]const frontend.project.FunctionImport {
-    const out = try alloc.alloc(frontend.project.FunctionImport, bindings.len);
-    var n: usize = 0;
-
-    for (bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or std.mem.indexOf(u8, src, b.name) != null) {
-        out[n], n = .{ b, n + 1 };
-    };
-
-    return out[0..n];
-}
-
-fn buildStateImports(alloc: std.mem.Allocator, flat_slices: []const *const AppState.Slice, imports: anytype) ![]const StateImportMeta {
-    const out = try alloc.alloc(StateImportMeta, imports.len);
-
-    for (imports, out) |imp, *slot| {
-        slot.* = .{ .local_name = imp.local_name, .slice_index = findSliceIndex(flat_slices, imp.slice) };
-    }
-
-    return out;
-}
-
-fn buildSelectorImports(alloc: std.mem.Allocator, flat_slices: []const *const AppState.Slice, imports: anytype) ![]const SelectorImportMeta {
-    const out = try alloc.alloc(SelectorImportMeta, imports.len);
-
-    for (imports, out, 0..) |imp, *slot, idx| {
-        slot.* = .{
-            .local_name = imp.local_name,
-            .slice_index = findSliceIndex(flat_slices, imp.slice),
-            .selector_index = idx,
-            .has_arg = imp.selector.arg_type != null,
-        };
-    }
-
-    return out;
-}
-
-fn buildActionImports(alloc: std.mem.Allocator, imports: anytype) ![]const ActionImportMeta {
-    const out = try alloc.alloc(ActionImportMeta, imports.len);
-
-    for (imports, out) |imp, *slot| {
-        slot.* = .{
-            .local_name = imp.local_name,
-            .action_type = imp.action.action_type,
-            .has_payload = imp.action.payload_type != null,
-            .payload_type = if (imp.action.payload_type) |pt| @backingInt(pt) else null,
-        };
-    }
-
-    return out;
-}
-
-fn buildStateSourceEdges(alloc: std.mem.Allocator, state: *const State, index: usize, parsed: *const frontend.project.ParseCache.ModuleResult) ![]const bool {
-    const import_count: usize = switch (parsed.*) {
-        .native => |native| native.value.parsed.output.imports.len,
-        .indexed => |indexed| indexed.output.imports.len,
-    };
-
-    const edges = state.graph.modules.items(.dependencies)[index];
-    const out = try alloc.alloc(bool, import_count);
-
-    for (0..import_count) |i| {
-        out[i] = i < edges.len and edges[i].target == .source and edges[i].target.source >= state.graph.sources.rx_end;
-    }
-
-    return out;
-}
-
-fn registerHelpers(
-    temp: std.mem.Allocator,
-    state: *State,
-    selector_imports: anytype,
-    flat_reducers: []const *const AppState.SliceReducer,
-    helpers: anytype,
-) ![]const SynthImport {
+fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: anytype, flat_reducers: []const *const AppState.SliceReducer, helpers: anytype) ![]const SynthImport {
     const out = try temp.alloc(SynthImport, helpers.len);
 
     for (helpers, out) |h, *slot| {
@@ -376,27 +373,18 @@ fn registerHelpers(
 
         try state.functions.append(state.allocator, func);
 
-        slot.* = .{
-            .alias = h.alias,
-            .id = @fromBackingInt(@as(u32, @intCast(fn_slot))),
-            .input_type = prog.input_type,
-            .output_type = prog.output_type,
-        };
+        slot.* = .{ .alias = h.alias, .id = @fromBackingInt(@as(u32, @intCast(fn_slot))), .input_type = prog.input_type, .output_type = prog.output_type };
     }
 
     return out;
 }
 
-fn buildStoreBindings(
-    temp: std.mem.Allocator,
-    flat_slices: []const *const AppState.Slice,
-    used_slices: anytype,
-) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
+fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     var active_count: usize = 0;
 
-    for (used_slices) |u| {
-        if (u.has_read or u.has_write) active_count += 1;
-    }
+    for (used_slices) |u| if (u.has_read or u.has_write) {
+        active_count += 1;
+    };
 
     const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count);
     var slot: usize = 0;
@@ -406,53 +394,31 @@ fn buildStoreBindings(
 
         const sl = flat_slices[@intCast(u.slice_index)];
 
-        store_bindings[slot] = .{
-            .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}),
-            .path = sl.identity,
-            .type_id = sl.state_type,
-            .readable = u.has_read,
-            .writable = u.has_write,
-        };
-
+        store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}), .path = sl.identity, .type_id = sl.state_type, .readable = u.has_read, .writable = u.has_write };
         slot += 1;
     }
 
     return store_bindings;
 }
 
-fn filterAndAppendHookBindings(
-    alloc: std.mem.Allocator,
-    bindings: []const frontend.project.FunctionImport,
-    synths: []const SynthImport,
-) ![]const frontend.project.FunctionImport {
+fn filterAndAppendHookBindings(alloc: std.mem.Allocator, bindings: []const frontend.project.FunctionImport, synths: []const SynthImport) ![]const frontend.project.FunctionImport {
     var keep: usize = 0;
 
-    for (bindings) |b| {
-        if (!isDroppedStateHookIntrinsic(b.intrinsic)) keep += 1;
-    }
+    for (bindings) |b| if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
+        keep += 1;
+    };
 
     if (keep == bindings.len and synths.len == 0) return bindings;
 
     const out = try alloc.alloc(frontend.project.FunctionImport, keep + synths.len);
     var pos: usize = 0;
 
-    for (bindings) |b| {
-        if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
-            out[pos] = b;
-            pos += 1;
-        }
-    }
+    for (bindings) |b| if (!isDroppedStateHookIntrinsic(b.intrinsic)) {
+        out[pos], pos = .{ b, pos + 1 };
+    };
 
     for (synths) |s| {
-        out[pos] = .{
-            .name = s.alias,
-            .namespace = null,
-            .id = s.id,
-            .input_type = s.input_type,
-            .output_type = s.output_type,
-            .intrinsic = null,
-        };
-
+        out[pos] = .{ .name = s.alias, .namespace = null, .id = s.id, .input_type = s.input_type, .output_type = s.output_type, .intrinsic = null };
         pos += 1;
     }
 
@@ -461,52 +427,14 @@ fn filterAndAppendHookBindings(
 
 fn resolveContextReq(bindings: Zx.Imports, identity: []const u8) State.ContextReq {
     for (bindings.context_imports) |imp| {
-        if (std.mem.eql(u8, imp.context.identity, identity)) {
-            return .{
-                .identity = imp.context.identity,
-                .value_type = imp.context.value_type,
-                .default_program = imp.context.default_program,
-            };
-        }
+        if (std.mem.eql(u8, imp.context.identity, identity)) return .{ .identity = imp.context.identity, .value_type = imp.context.value_type, .default_program = imp.context.default_program };
     }
 
     for (bindings.context_callees) |callee| {
-        for (callee.contexts) |req| {
-            if (std.mem.eql(u8, req.identity, identity)) return req;
-        }
+        for (callee.contexts) |req| if (std.mem.eql(u8, req.identity, identity)) return req;
     }
 
     unreachable;
-}
-
-fn buildRawContextImports(alloc: std.mem.Allocator, imports: []const Zx.ContextImport) ![]const RawContextImportMeta {
-    const out = try alloc.alloc(RawContextImportMeta, imports.len);
-
-    for (imports, out) |imp, *slot| {
-        slot.* = .{ .local_name = imp.local_name, .identity = imp.context.identity };
-    }
-
-    return out;
-}
-
-fn buildRawContextCallees(alloc: std.mem.Allocator, callees: []const Zx.ContextCalleeImport) ![]const RawContextCalleeMeta {
-    const out = try alloc.alloc(RawContextCalleeMeta, callees.len);
-
-    for (callees, out) |callee, *slot| {
-        const ids = try alloc.alloc([]const u8, callee.contexts.len);
-
-        for (callee.contexts, ids) |req, *id_slot| {
-            id_slot.* = req.identity;
-        }
-
-        slot.* = .{
-            .local_name = callee.local_name,
-            .orig_input_void = callee.orig_input_void,
-            .identities = ids,
-        };
-    }
-
-    return out;
 }
 
 fn compileEntryContextWrapper(
@@ -525,7 +453,6 @@ fn compileEntryContextWrapper(
 
     try Zx.link(state, inner_analyzed, .{ .value = inner_loaded.destination() });
 
-    const inner_fn_id: zx.ir.FunctionId = @fromBackingInt(inner_loaded.function.?);
     const orig_output_type = prepared.signature.signature.ports.output_type;
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_void = @backingInt(orig_input_type) == void_id;
@@ -535,56 +462,35 @@ fn compileEntryContextWrapper(
     wrap_bindings[0] = .{
         .name = "__zx_ctx_inner",
         .namespace = null,
-        .id = inner_fn_id,
+        .id = @fromBackingInt(inner_loaded.function.?),
         .input_type = inner_loaded.surface.input_type,
         .output_type = inner_loaded.surface.output_type,
         .intrinsic = null,
     };
 
     for (reqs, 0..) |req, k| {
-        const def_id = try state.ensureContextDefaultFn(req);
-
         wrap_bindings[1 + k] = .{
             .name = try std.fmt.allocPrint(temp, "__zx_ctx_def_{d}", .{k}),
             .namespace = null,
-            .id = def_id,
+            .id = try state.ensureContextDefaultFn(req),
             .input_type = frontend.types.scalarId(.void),
             .output_type = req.value_type,
             .intrinsic = null,
         };
     }
 
-    const wrap_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path});
-    var wrap_parsed = try frontend.parseModule(temp, wrap_src, wrap_path);
-
-    defer wrap_parsed.deinit();
-
-    if (wrap_parsed.diagnostic()) |issue| return Zx.diagnostic(state, wrap_src, issue);
-
     const wrap_aliases = try temp.alloc(zx.ir.Export, @intFromBool(!orig_input_void) + @intFromBool(!orig_output_void));
     var a_idx: usize = 0;
 
     if (!orig_input_void) {
-        wrap_aliases[a_idx] = .{ .name = "__ZxEntryIn", .type_id = orig_input_type };
-        a_idx += 1;
+        wrap_aliases[a_idx], a_idx = .{ .{ .name = "__ZxEntryIn", .type_id = orig_input_type }, a_idx + 1 };
     }
 
     if (!orig_output_void) {
-        wrap_aliases[a_idx] = .{ .name = "__ZxEntryOut", .type_id = orig_output_type };
-        a_idx += 1;
+        wrap_aliases[a_idx], a_idx = .{ .{ .name = "__ZxEntryOut", .type_id = orig_output_type }, a_idx + 1 };
     }
 
-    var wrap_prep = prepared;
-    wrap_prep.source, wrap_prep.parsed, wrap_prep.checked = .{ wrap_src, &wrap_parsed, true };
-    wrap_prep.signature.type_imports = wrap_aliases[0..a_idx];
-    wrap_prep.signature.constant_imports = &.{};
-    wrap_prep.signature.signature.exports, wrap_prep.signature.signature.constant_exports = .{ prepared.signature.signature.exports, prepared.signature.signature.constant_exports };
-    wrap_prep.bindings.functions, wrap_prep.bindings.published, wrap_prep.bindings.generator_imports = .{ wrap_bindings, &.{}, &.{} };
-
-    const wrap_outcome = try Zx.analyze(state, temp, temp, scratch, true, wrap_prep, &.{});
-
-    if (wrap_outcome == .diagnostic) return Zx.diagnostic(state, wrap_src, wrap_outcome.diagnostic);
-    try Zx.link(state, wrap_outcome.analyzed, destination);
+    try compileSynthetic(temp, state, scratch, try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path}), wrap_src, prepared, wrap_aliases[0..a_idx], wrap_bindings, true, destination);
 }
 
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {

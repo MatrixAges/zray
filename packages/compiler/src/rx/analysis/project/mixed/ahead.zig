@@ -163,26 +163,30 @@ pub const Preparation = struct {
 
         try self.ahead.items.append(self.ahead.bindings.child_allocator, .{ .position = position, .result = result });
     }
+    pub fn mapFacadeError(err: anyerror) rx.HostError {
+        return switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
+            else => unreachable,
+        };
+    }
+
     pub fn packPlanViews(a: std.mem.Allocator, plan: anytype, comptime ScanUnit: type) std.mem.Allocator.Error!struct { tasks: []ScanUnit, groups: []ScanUnit, sel_starts: []u32, sel_counts: []u32, cases: []ScanUnit } {
-        const task_bodies = try a.alloc(ScanUnit, plan.tasks.len);
-
-        for (plan.tasks, task_bodies) |task, *dst| dst.* = .{ .first = task.body.first, .count = task.body.count };
-
-        const group_bodies = try a.alloc(ScanUnit, plan.groups.len);
-
-        for (plan.groups, group_bodies) |group, *dst| dst.* = .{ .first = group.first, .count = group.count };
-
+        const tasks, const groups = .{ try a.alloc(ScanUnit, plan.tasks.len), try a.alloc(ScanUnit, plan.groups.len) };
         const sel_starts, const sel_counts = .{ try a.alloc(u32, plan.selections.len), try a.alloc(u32, plan.selections.len) };
-        var case_bodies: std.ArrayList(ScanUnit) = .empty;
+
+        for (plan.tasks, tasks) |task, *dst| dst.* = .{ .first = task.body.first, .count = task.body.count };
+        for (plan.groups, groups) |group, *dst| dst.* = .{ .first = group.first, .count = group.count };
+
+        var cases: std.ArrayList(ScanUnit) = .empty;
 
         for (plan.selections, sel_starts, sel_counts) |sel, *s_start, *s_count| {
-            s_start.* = @intCast(case_bodies.items.len);
-            s_count.* = @intCast(sel.cases.len);
+            s_start.*, s_count.* = .{ @intCast(cases.items.len), @intCast(sel.cases.len) };
 
-            for (sel.cases) |branch| try case_bodies.append(a, .{ .first = branch.body.first, .count = branch.body.count });
+            for (sel.cases) |branch| try cases.append(a, .{ .first = branch.body.first, .count = branch.body.count });
         }
 
-        return .{ .tasks = task_bodies, .groups = group_bodies, .sel_starts = sel_starts, .sel_counts = sel_counts, .cases = case_bodies.items };
+        return .{ .tasks = tasks, .groups = groups, .sel_starts = sel_starts, .sel_counts = sel_counts, .cases = cases.items };
     }
     pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, decls: []Decl } {
         const rewritable = try a.alloc(bool, module.calls.len);
@@ -197,14 +201,7 @@ pub const Preparation = struct {
                 const ms = state.finished.get(d.provider_with_source.?).?.members;
                 const out_m = try a.alloc(Member, ms.len);
 
-                for (ms, out_m) |m, *dst| dst.* = .{
-                    .name = m.name,
-                    .fn_id = if (m.id) |fid| @backingInt(fid) else null,
-                    .input_type = if (m.input_type) |t| @backingInt(t) else 0,
-                    .output_type = if (m.output_type) |t| @backingInt(t) else 0,
-                    .has_stores = if (m.id) |fid| state.functions.stores.items[@backingInt(fid)].paths.len != 0 else false,
-                };
-
+                for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0, .has_stores = if (m.id) |fid| state.functions.stores.items[@backingInt(fid)].paths.len != 0 else false };
                 try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m });
             };
         }
@@ -238,9 +235,8 @@ pub const Preparation = struct {
         var paths: std.ArrayList([]const u8), var handles: std.ArrayList([]const u8) = .{ .empty, .empty };
 
         for (0..fn_count) |f| {
-            starts[f] = @intCast(paths.items.len);
             const st = state.functions.stores.items[f];
-            counts[f] = @intCast(st.paths.len);
+            starts[f], counts[f] = .{ @intCast(paths.items.len), @intCast(st.paths.len) };
 
             try paths.appendSlice(a, st.paths);
             try handles.appendSlice(a, st.handles);
@@ -298,13 +294,8 @@ pub const Preparation = struct {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
         }
 
-        if (!is_ahead and any_cap_provider) {
-            try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids);
-        }
-
-        if (!is_ahead and any_root_rewrite) {
-            try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
-        }
+        if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids);
+        if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
         if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite);
@@ -314,7 +305,6 @@ pub const Preparation = struct {
         var req_contexts: []const State.ContextReq = &.{};
         var def_contexts: []const Compilation.DefaultContextBinding = &.{};
         const scan_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScanFlowContexts", "rx_scan_flow_contexts");
-        const ScanUnit = std.meta.Elem(@FieldType(scan_rule.ValueInput, "task_bodies"));
         var scan_arena = std.heap.ArenaAllocator.init(allocator);
 
         defer scan_arena.deinit();
@@ -322,8 +312,7 @@ pub const Preparation = struct {
         const a = scan_arena.allocator();
         const call_count = module.calls.len;
         const call_providers = try a.alloc([]const u8, call_count);
-        const call_req_starts = try a.alloc(u32, call_count);
-        const call_req_counts = try a.alloc(u32, call_count);
+        const call_req_starts, const call_req_counts = .{ try a.alloc(u32, call_count), try a.alloc(u32, call_count) };
         var call_req_ids: std.ArrayList(u32) = .empty;
         var req_pool: std.ArrayList(State.ContextReq) = .empty;
         var req_identities: std.ArrayList([]const u8) = .empty;
@@ -333,27 +322,20 @@ pub const Preparation = struct {
 
             call_providers[c] = if (disp_opt) |d| (d.provider_context orelse "") else "";
             call_req_starts[c] = @intCast(call_req_ids.items.len);
+            call_req_counts[c] = 0;
 
-            if (call_providers[c].len == 0) {
-                if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
-                    call_req_counts[c] = @intCast(ctxs.len);
+            if (call_providers[c].len == 0) if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
+                call_req_counts[c] = @intCast(ctxs.len);
 
-                    for (ctxs) |req| {
-                        const req_idx: u32 = @intCast(req_pool.items.len);
-
-                        try req_pool.append(a, req);
-                        try req_identities.append(a, req.identity);
-                        try call_req_ids.append(a, req_idx);
-                    }
-                } else {
-                    call_req_counts[c] = 0;
+                for (ctxs) |req| {
+                    try call_req_ids.append(a, @intCast(req_pool.items.len));
+                    try req_pool.append(a, req);
+                    try req_identities.append(a, req.identity);
                 }
-            } else {
-                call_req_counts[c] = 0;
-            }
+            };
         }
 
-        const views = try packPlanViews(a, module.plan, ScanUnit);
+        const views = try packPlanViews(a, module.plan, std.meta.Elem(@FieldType(scan_rule.ValueInput, "task_bodies")));
 
         const scan_res = scan_rule.executeCanonical(a, .{
             .root = .{ .first = module.plan.root.first, .count = module.plan.root.count },
@@ -369,30 +351,20 @@ pub const Preparation = struct {
             .call_req_counts = call_req_counts,
             .call_req_ids = call_req_ids.items,
             .req_identities = req_identities.items,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
-
-        const has_context_or_provider = scan_res.has_context_or_provider or any_cap_provider or any_root_rewrite;
+        }) catch |err| return mapFacadeError(@as(anyerror, err));
 
         if (scan_res.unsatisfied_req_indices.len != 0) {
             const first_loc = module.calls.items(.node)[scan_res.first_call_idx].location;
+            const unsatisfied = scan_res.unsatisfied_req_indices;
 
             if (is_root) {
-                const defs = try self.state.allocator.alloc(Compilation.DefaultContextBinding, scan_res.unsatisfied_req_indices.len);
+                const defs = try self.state.allocator.alloc(Compilation.DefaultContextBinding, unsatisfied.len);
 
-                for (scan_res.unsatisfied_req_indices, defs) |req_idx, *slot| {
+                for (unsatisfied, defs) |req_idx, *slot| {
                     const req = req_pool.items[req_idx];
 
                     if (req.default_program == null) {
-                        self.state.issue = .{
-                            .path = self.state.graph.modules.items(.path)[index],
-                            .location = first_loc,
-                            .code = "capability",
-                            .message = try std.fmt.allocPrint(self.state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}),
-                        };
+                        self.state.issue = .{ .path = self.state.graph.modules.items(.path)[index], .location = first_loc, .code = "capability", .message = try std.fmt.allocPrint(self.state.allocator, "Context '{s}' requires an enclosing <Provider context=\"...\" value={{...}} /> or a default value", .{req.identity}) };
 
                         return error.InvalidSourceGraph;
                     }
@@ -402,27 +374,23 @@ pub const Preparation = struct {
 
                 def_contexts = defs;
             } else {
-                const void_id = @backingInt(frontend.types.scalarId(.void));
-                const orig_void = @backingInt(resolved.input_type) == void_id;
+                const orig_void = @backingInt(resolved.input_type) == @backingInt(frontend.types.scalarId(.void));
 
-                if (orig_void and scan_res.unsatisfied_req_indices.len == 1) {
-                    wrapped_input = req_pool.items[scan_res.unsatisfied_req_indices[0]].value_type;
+                if (orig_void and unsatisfied.len == 1) {
+                    wrapped_input = req_pool.items[unsatisfied[0]].value_type;
                 } else {
-                    const n_extra: usize = if (orig_void) 0 else 1;
-                    const elems = try allocator.alloc(zx.ir.TypeId, n_extra + scan_res.unsatisfied_req_indices.len);
+                    const elems = try allocator.alloc(zx.ir.TypeId, @as(usize, @intFromBool(!orig_void)) + unsatisfied.len);
 
                     defer allocator.free(elems);
 
                     var p: usize = 0;
 
                     if (!orig_void) {
-                        elems[0] = resolved.input_type;
-                        p = 1;
+                        elems[0], p = .{ resolved.input_type, 1 };
                     }
 
-                    for (scan_res.unsatisfied_req_indices) |req_idx| {
-                        elems[p] = req_pool.items[req_idx].value_type;
-                        p += 1;
+                    for (unsatisfied) |req_idx| {
+                        elems[p], p = .{ req_pool.items[req_idx].value_type, p + 1 };
                     }
 
                     var reporter: zx.Reporter = .{};
@@ -440,15 +408,15 @@ pub const Preparation = struct {
                     if (self.state.types.items.count() > prev_count and self.state.types.base_index.hashes.items.len > prev_count) self.state.types.base_index.invalidate();
                 }
 
-                const duped = try self.state.allocator.alloc(State.ContextReq, scan_res.unsatisfied_req_indices.len);
+                const duped = try self.state.allocator.alloc(State.ContextReq, unsatisfied.len);
 
-                for (scan_res.unsatisfied_req_indices, duped) |req_idx, *dst| dst.* = req_pool.items[req_idx];
+                for (unsatisfied, duped) |req_idx, *dst| dst.* = req_pool.items[req_idx];
 
                 req_contexts = duped;
             }
         }
 
-        const any_special = has_context_or_provider or req_contexts.len != 0 or def_contexts.len != 0;
+        const any_special = scan_res.has_context_or_provider or any_cap_provider or any_root_rewrite or req_contexts.len != 0 or def_contexts.len != 0;
 
         return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, any_special);
     }
@@ -527,12 +495,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
     var input: Input = .{ .selection = selection, .workers = workers, .continuation = null };
 
     while (true) {
-        const step = collect_plan.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-            else => unreachable,
-        };
-
+        const step = collect_plan.executeCanonical(temporary.allocator(), input) catch |err| return Preparation.mapFacadeError(@as(anyerror, err));
         const recorded = ahead.items.len;
 
         if (frame.cache.bulk_syntax) {

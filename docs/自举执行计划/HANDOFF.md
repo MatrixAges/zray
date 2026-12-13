@@ -8,10 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-381.md](waves/wave-381.md)：去双遍所有权审计 + 非自举网关拆离（`bin=12.74 MB`, `smoke=8.54s/276MB`, `Tier 1 12/12 PASS`）。
+- [wave-382.md](waves/wave-382.md)：缓存清理（`-7.52 GiB`）+ `state_hooks`/`prepare`/`ahead` 纯 Zig 瘦身（`PROD_ZIG NET=-175L`, `bin=12.74 MB`, `smoke=8.47s/276MB`, `boot_cold=113.33s/1106.7 MiB`, `Tier 1 12/12 PASS`）。
 
 ## Next Queue
 
-1. **Wave 382**：按 [behavior_health_diagnosis.md](../behavior_health_diagnosis.md) 完成剩余 W376–W379 纯 Zig 瘦身（目标是压回 `zxc-bootstrap < 12.40 MB` 与冷 RSS 改善）。
-2. **S2-多Root-b2**：见 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md)。
-3. **S2 收口晋升**：全量自举 3 阶段（`stage2 == stage3`）+ Tier 2 验收通过后刷新 pinned `stage0`。
+1. **S2-多Root-b2**：完成跨 Root `<Transaction>` 与 `<Parallel>` 并行不交集校验收尾，见 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md)。
+2. **S2 收口晋升**：全量自举 3 阶段（`stage2 == stage3`）+ Tier 2 验收通过后刷新 pinned `stage0`。
