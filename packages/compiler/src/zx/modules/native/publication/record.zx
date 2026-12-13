@@ -23,6 +23,13 @@ export default function (in: Input): Output {
 
     const name = strings.copy(source.name)
     const parts = copyNames(owner.namespace).push(name).value
+    const binding_name = strings.copy(source.export_name ?? source.name)
+
+    const export_name: string? = match {
+        source.export_name.isNotNull => strings.copy(source.export_name),
+        source.named => name,
+        _ => null
+    }
 
     const { errors, parameters } = source.details
 
@@ -37,7 +44,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        name,
+        name: binding_name,
         signature: {
             file: strings.copy(owner.path),
             ports: {
@@ -47,7 +54,7 @@ export default function (in: Input): Output {
             },
             external: {
                 members: parts,
-                export_name: source.named ? name : null,
+                export_name,
                 errors: owned_errors,
                 parameters: owned_parameters
             }

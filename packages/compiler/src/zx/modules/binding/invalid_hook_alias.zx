@@ -1,0 +1,50 @@
+import strings from "std:string"
+import memory from "memory"
+
+import {
+    capability_hook_intrinsic,
+    first_state_hook_intrinsic
+} from "@/zx/modules/intrinsic/const"
+
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    intrinsics?: ReadColumn,
+    has_default: bool,
+    callable: u64,
+    namespace: bool,
+    wildcard: bool,
+    local: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const intrinsics = in.intrinsics
+
+    const skip = intrinsics.isNull || in.namespace || in.wildcard
+
+    if (skip) {
+        return false
+    }
+
+    const first_named: u64 = in.has_default ? 1 : 0
+
+    if (in.callable < first_named) {
+        return false
+    }
+
+    const op = memory.readColumnOptionalU8(intrinsics, in.callable - first_named)
+
+    if (op.isNull) {
+        return false
+    }
+
+    const is_hook = op >= first_state_hook_intrinsic && op <= capability_hook_intrinsic
+
+    if (!is_hook) {
+        return false
+    }
+
+    return !strings.startsWith(in.local, "use")
+}

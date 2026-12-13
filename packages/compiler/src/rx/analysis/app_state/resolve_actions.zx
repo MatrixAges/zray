@@ -1,3 +1,4 @@
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import frame from "@/zx/analysis/semantic/resolving/frame"
 import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
@@ -43,12 +44,30 @@ export default function (in: Input): Output {
                 const payload_type: u32? =
                     a.payload_type.isNotNull ? resolved.result : no_id
 
-                cur.actions = cur.actions.push({
-                    name: a.name,
-                    action_type: a.action_type,
-                    payload_type,
-                    span: a.span
-                }).value
+                if (payload_type.isNotNull && containsCapability({
+                    tables: {
+                        base: resolved.context.base,
+                        delta: resolved.delta
+                    },
+                    id: payload_type
+                }).has_capability) {
+                    cur.state = {
+                        ...resolved,
+                        diagnostic: {
+                            code: "capability",
+                            start: a.span.start,
+                            end: a.span.end,
+                            message: "capability handles cannot be stored in State"
+                        }
+                    }
+                } else {
+                    cur.actions = cur.actions.push({
+                        name: a.name,
+                        action_type: a.action_type,
+                        payload_type,
+                        span: a.span
+                    }).value
+                }
             }
 
             cur.pos += 1

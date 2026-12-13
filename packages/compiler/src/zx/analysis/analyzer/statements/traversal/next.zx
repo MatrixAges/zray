@@ -2,6 +2,7 @@ import { scalar_bool } from "core/type_table/const"
 
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
+import checkAnnotation from "../../capability/check_annotation"
 import { NameKind } from "../../source/model"
 import readName from "../../source/name"
 import reference from "../../source/reference"
@@ -106,10 +107,26 @@ export default function (in: Input): Output {
             })
         }
 
+        const checked_state = match statement.annotation.isZero {
+            true => resolved.state,
+            _ => checkAnnotation({
+                state: resolved.state,
+                id: resolved.id,
+                span: statement.span
+            })
+        }
+
+        if (checked_state.diagnostic.message.isNotEmpty) {
+            return {
+                ...body,
+                expression.state: checked_state
+            }
+        }
+
         return request({
             body: {
                 ...body,
-                expression.state: resolved.state
+                expression.state: checked_state
             },
             node: statement.first,
             expected: statement.annotation.isZero ? null : resolved.id,

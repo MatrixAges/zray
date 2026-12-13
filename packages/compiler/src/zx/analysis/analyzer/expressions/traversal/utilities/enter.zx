@@ -1,7 +1,10 @@
 import interpret from "@/zx/analysis/analyzer/imports/operation"
 import readBinding from "@/zx/analysis/analyzer/imports/read"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
-import { utility_intrinsic_count } from "@/zx/modules/intrinsic/const"
+import {
+    capability_hook_intrinsic,
+    utility_intrinsic_count
+} from "@/zx/modules/intrinsic/const"
 import { Operation } from "@/zx/modules/intrinsic/model"
 
 import items from "../../items"
@@ -14,6 +17,7 @@ import {
 import invalid from "../imported/invalid"
 import next from "../imported/next"
 import { Phase } from "../model"
+import capabilityHook from "./capability_hook"
 
 import type { Work, Imported } from "../model"
 
@@ -36,6 +40,15 @@ export default function (in: Input): Output {
     const operation = interpret(binding.intrinsic)
 
     if (operation.isNull) {
+        if (binding.intrinsic.isNotNull &&
+            binding.intrinsic == capability_hook_intrinsic)
+        {
+            return capabilityHook({
+                work,
+                binding
+            })
+        }
+
         if (binding.intrinsic.isNotNull &&
             binding.intrinsic >= utility_intrinsic_count)
         {
@@ -100,6 +113,7 @@ export default function (in: Input): Output {
 
     const frame: Imported = {
         node: work.node,
+        direct_fn: null,
         import_index: in.index,
         tuple: false,
         arguments: match {

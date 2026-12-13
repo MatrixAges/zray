@@ -662,18 +662,20 @@ pub const Derivation = struct {
 
                 const edge = target_edge orelse continue;
 
-                if (edge.target != .source) continue;
+                const dep_exports: []const zx.ir.Export = if (edge.target == .native) blk: {
+                    break :blk (try project_state.resolveNativeExports(path, edge.target.native, .{ .start = @intCast(imp.span.start), .end = @intCast(imp.span.end) })) orelse continue;
+                } else if (edge.target == .source) blk: {
+                    const src_row = edge.target.source;
 
-                const src_row = edge.target.source;
+                    if (src_row < project_state.units.len) {
+                        try project_state.loadSignatureDependency(src_row);
 
-                const dep_exports: []const zx.ir.Export = if (src_row < project_state.units.len) blk: {
-                    try project_state.loadSignatureDependency(src_row);
+                        break :blk project_state.units[src_row].signature.?.exports;
+                    } else if (src_row >= state_start) {
+                        const imported = (try resolve(ctx_ptr, project_state, paths[src_row])) orelse continue;
 
-                    break :blk project_state.units[src_row].signature.?.exports;
-                } else if (src_row >= state_start) blk: {
-                    const imported = (try resolve(ctx_ptr, project_state, paths[src_row])) orelse continue;
-
-                    break :blk imported.exports;
+                        break :blk imported.exports;
+                    } else continue;
                 } else continue;
 
                 for (0..@intCast(imp.count)) |i| {
@@ -748,6 +750,9 @@ pub const Derivation = struct {
         options.scratch_allocator = self.backing;
 
         var resolver: AppStateResolver = undefined;
+        var state_native_specs: std.ArrayList([]const u8) = .empty;
+
+        defer state_native_specs.deinit(self.backing);
 
         if (self.app_states.len != 0) {
             resolver = .{
@@ -761,6 +766,18 @@ pub const Derivation = struct {
 
             options.app_state_resolver = AppStateResolver.resolve;
             options.app_state_ctx = &resolver;
+            const deps = &self.dependencies.?;
+            const state_start = deps.sources.rx_end + self.options.stores.len;
+
+            for (deps.modules.items(.dependencies)[state_start..][0..self.app_states.len]) |state_edges| {
+                for (state_edges) |edge| {
+                    if (edge.target == .native and !std.mem.eql(u8, edge.target.native, "std:state")) {
+                        try state_native_specs.append(self.backing, edge.target.native);
+                    }
+                }
+            }
+
+            options.app_state_native_specifiers = state_native_specs.items;
         }
 
         defer if (self.app_states.len != 0) {

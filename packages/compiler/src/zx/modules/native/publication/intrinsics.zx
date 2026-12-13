@@ -15,6 +15,10 @@ export type Output = Binding[]
 export default function (in: Input): Output {
     const { specifier, intrinsics } = in
 
+    if (intrinsics.isEmpty) {
+        return in.existing
+    }
+
     return loop({
         index: 0,
         members: copy(in.existing)

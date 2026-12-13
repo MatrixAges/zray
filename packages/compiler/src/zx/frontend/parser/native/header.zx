@@ -50,22 +50,44 @@ export default function (in: Input): Output {
         const sp = token.span
         const span_valid = sp.start < sp.end && sp.end <= in.source.length
 
-        const is_intrinsic =
-            token.kind == Kind.Identifier && span_valid &&
-            bytes.equals(in.source.slice(sp.start, sp.end), b"intrinsic")
+        if (token.kind == Kind.Identifier && span_valid) {
+            const word = in.source.slice(sp.start, sp.end)
 
-        if (is_intrinsic) {
-            return advance({
-                state: in,
-                phase: Phase.IntrinsicName,
-                count: 1
-            })
+            if (bytes.equals(word, b"intrinsic")) {
+                return advance({
+                    state: in,
+                    phase: Phase.IntrinsicName,
+                    count: 1
+                })
+            }
+
+            if (bytes.equals(word, b"capability")) {
+                return advance({
+                    state: {
+                        ...in,
+                        control.capability_kw: {
+                            start: sp.start,
+                            end: sp.end
+                        }
+                    },
+                    phase: Phase.CapabilityName,
+                    count: 1
+                })
+            }
+
+            if (bytes.equals(word, b"hook")) {
+                return advance({
+                    state: in,
+                    phase: Phase.HookName,
+                    count: 1
+                })
+            }
         }
 
         return fail({
             state: in,
             code: "syntax",
-            message: "expected function or intrinsic"
+            message: "expected function, intrinsic, capability or hook"
         })
     }
 

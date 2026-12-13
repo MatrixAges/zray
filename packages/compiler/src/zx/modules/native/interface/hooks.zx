@@ -1,0 +1,94 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import fail from "@/zx/analysis/semantic/resolving/fail"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+import { capability_enum_member } from "@/zx/modules/intrinsic/const"
+
+import node from "../signatures/node"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Hook } from "@/zx/frontend/parser/native/model"
+
+export type HookExport = {
+    name: string,
+    output: u32
+}
+
+export type Input = {
+    resolution: State,
+    hooks: Hook[]
+}
+
+export type Output = {
+    resolution: State,
+    hooks: HookExport[]
+}
+
+export default function (in: Input): Output {
+    const hooks: HookExport[] = []
+
+    const result = loop({
+        resolution: in.resolution,
+        source_hooks: in.hooks,
+        index: 0,
+        hooks
+    }, {
+        while: current =>
+            current.index < current.source_hooks.length &&
+            current.resolution.diagnostic.message.isEmpty,
+        next: current => {
+            const declaration = current.source_hooks[current.index]
+            const resolved = node({
+                state: current.resolution,
+                index: declaration.output
+            })
+
+            if (resolved.diagnostic.message.isNotEmpty) {
+                current.resolution = resolved
+            } else {
+                const tables = {
+                    base: resolved.context.base,
+                    delta: resolved.delta
+                }
+                const info = row({
+                    tables,
+                    id: resolved.result
+                })
+                const table = info.delta ? tables.delta : tables.base
+                const has_cap_member =
+                    info.first < table.names.length &&
+                    table.names[info.first] == capability_enum_member
+                const is_capability =
+                    info.kind == Kind.Enumeration && info.second == 1 && has_cap_member
+
+                const name = text({
+                    source: resolved.context.source.indexed.bytes,
+                    span: declaration.name
+                })
+
+                if (!is_capability) {
+                    current.resolution = fail({
+                        state: resolved,
+                        code: "contract",
+                        message: "export declare hook must return a capability type",
+                        name
+                    })
+                } else {
+                    current.resolution = resolved
+                    current.hooks = current.hooks.push({
+                        name: name.text,
+                        output: resolved.result
+                    }).value
+                }
+            }
+
+            current.index += 1
+        }
+    })
+
+    return {
+        resolution: result.resolution,
+        hooks: result.hooks
+    }
+}

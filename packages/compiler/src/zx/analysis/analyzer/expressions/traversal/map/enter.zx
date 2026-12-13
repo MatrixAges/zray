@@ -1,6 +1,7 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import payload from "@/zx/analysis/analyzer/types/payload"
 
 import items from "../../items"
@@ -45,6 +46,25 @@ export default function (in: Input): Output {
             state.diagnostic: {
                 code: "type_mismatch",
                 message,
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    if (hint.isNotNull && containsCapability({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: hint
+    }).has_capability) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "capability",
+                message:
+                    "capability handles cannot be stored in collections, optionals, or tagged unions",
                 start: node.span.start,
                 end: node.span.end
             }

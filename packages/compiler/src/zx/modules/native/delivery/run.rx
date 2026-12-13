@@ -71,13 +71,21 @@
         }}
     />
 
-    <If on={$ctx.load.intrinsics.isNotEmpty}>
+    <If on={$ctx.load.intrinsics.isNotEmpty || $ctx.load.hooks.isNotEmpty}>
         <Call
             fn="../publication/intrinsics"
             in={{
                 specifier: $in.specifier,
                 intrinsics: $ctx.load.intrinsics,
                 existing: $ctx.members.members
+            }}
+        />
+
+        <Call
+            fn="../publication/hooks"
+            in={{
+                hooks: $ctx.load.hooks,
+                existing: $ctx.intrinsics
             }}
         />
 
@@ -88,7 +96,7 @@
                     exports: $ctx.exports,
                     namespace: $ctx.namespace,
                     functions: $ctx.members.functions,
-                    members: $ctx.intrinsics,
+                    members: $ctx.hooks,
                     publication: $ctx.write
                 }
             }}

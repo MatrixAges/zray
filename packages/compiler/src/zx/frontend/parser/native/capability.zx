@@ -1,0 +1,138 @@
+import { Kind, Symbol } from "../../lexer/token_model"
+import advance from "./advance"
+import fail from "./fail"
+import { Phase } from "./model"
+import current from "./token"
+
+import type { Declaration } from "../declarations/model"
+import type { Function, NativeState } from "./model"
+
+export type Input = NativeState
+
+export type Output = NativeState
+
+export default function (in: Input): Output {
+    const token = current(in)
+
+    if (in.control.phase == Phase.CapabilityName) {
+        if (token.kind != Kind.Identifier) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected an identifier"
+            })
+        }
+
+        const cap_span = {
+            start: token.span.start,
+            end: token.span.end
+        }
+
+        const declaration: Declaration = {
+            name: {
+                start: cap_span.start,
+                end: cap_span.end
+            },
+            span: {
+                start: 0,
+                end: 0
+            },
+            enumeration: true,
+            value: 0,
+            first: in.declarations.members.length,
+            count: 1
+        }
+
+        const kw_span = {
+            start: in.control.capability_kw.start,
+            end: in.control.capability_kw.end
+        }
+
+        return advance({
+            state: {
+                ...in,
+                declarations.declarations:
+                    in.declarations.declarations.push(declaration).value,
+                declarations.members: in.declarations.members.push(kw_span).value,
+                declarations.member_types: in.declarations.member_types.push(null).value,
+                control.capability: cap_span
+            },
+            phase: Phase.CapabilityOpen,
+            count: 1
+        })
+    }
+
+    if (in.control.phase == Phase.CapabilityOpen) {
+        if (token.symbol != Symbol.OpenBrace) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected {"
+            })
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.in_capability: true
+            },
+            phase: Phase.CapabilityMember,
+            count: 1
+        })
+    }
+
+    if (token.kind == Kind.Eof) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected }"
+        })
+    }
+
+    if (token.symbol == Symbol.CloseBrace) {
+        return advance({
+            state: {
+                ...in,
+                control.in_capability: false,
+                control.capability: {
+                    start: 0,
+                    end: 0
+                }
+            },
+            phase: Phase.Start,
+            count: 1
+        })
+    }
+
+    const computed_current: Function = {
+        name: {
+            start: 0,
+            end: 0
+        },
+        capability: {
+            start: in.control.capability.start,
+            end: in.control.capability.end
+        },
+        first_parameter: in.parameters.length,
+        count: 0,
+        output: 0,
+        allocator_argument: false,
+        io_argument: false,
+        process_argument: false,
+        fallible: false,
+        errors_present: false,
+        first_error: in.errors.length,
+        error_count: 0,
+        concurrent: false
+    }
+
+    return advance({
+        state: {
+            ...in,
+            control.current: computed_current,
+            control.injected: 0
+        },
+        phase: Phase.Name,
+        count: 0
+    })
+}

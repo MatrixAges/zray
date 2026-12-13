@@ -11,6 +11,7 @@ import initAcc from "./init_acc"
 import { TerminalKind } from "./model"
 
 import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
 import type { FunctionImports } from "@/zx/analysis/analyzer/context"
 import type { Functions } from "@/zx/analysis/analyzer/functions"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
@@ -31,6 +32,8 @@ export type Input = {
     imports: FunctionImports,
     functions: Functions,
     extra_functions?: Complete,
+    native_modules: Modules,
+    hook_allowed: bool,
     generators: GeneratorInfo[],
     imported_generators: GeneratorInfo[],
     gen_modules: PreparedGenModule[],
@@ -203,6 +206,9 @@ export default function (in: Input): Output {
     return {
         ...base_work,
         extra_functions: in.extra_functions,
+        native_modules: in.native_modules,
+        hook_allowed: in.hook_allowed,
+        hook_top_level: in.hook_allowed,
         generators: merged_gens,
         gen_modules: in.gen_modules,
         scopes: final_scopes,

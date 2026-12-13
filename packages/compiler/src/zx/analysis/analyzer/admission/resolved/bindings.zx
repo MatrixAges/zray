@@ -1,5 +1,6 @@
 import findAlias from "@/zx/analysis/semantic/resolving/alias"
 import position from "@/zx/modules/binding/position"
+import { capability_hook_intrinsic } from "@/zx/modules/intrinsic/const"
 
 import identity from "../../imports/identity"
 import readBinding from "../../imports/read"
@@ -87,8 +88,18 @@ export default function (in: Input): Output {
 
             if (current.valid) {
                 if (intrinsic.isNotNull) {
-                    current.valid =
+                    const kind_count = current.input.table.kinds.length
+                    const cap_ports =
+                        id.isNull && input_type.isNull && output_type.isNotNull
+
+                    const valid_cap = cap_ports && output_type < kind_count
+                    const valid_plain =
                         id.isNull && input_type.isNull && output_type.isNull
+
+                    current.valid = match {
+                        intrinsic == capability_hook_intrinsic => valid_cap,
+                        _ => valid_plain,
+                    }
                 } else {
                     const condition = (
                         - id.isNotNull

@@ -65,7 +65,7 @@ pub fn loadSignaturesWithStates(
     for (app_states, 0..) |doc, offset| {
         const row = sources.len + offset;
 
-        const aliases = collectAppStateAliases(values.allocator(), doc, edges[row], signatures, &issue) catch |err| switch (err) {
+        const aliases = collectAppStateAliases(values.allocator(), doc, edges[row], signatures, data.context.native_modules, &issue) catch |err| switch (err) {
             error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
             error.InvalidFlow => return .{ .diagnostic = issue.? },
         };
@@ -106,6 +106,7 @@ fn collectAppStateAliases(
     doc: frontend.project.Source,
     source_edges: []const Graph.Edge,
     signatures: Signatures,
+    native_modules: zx.ir.NativeModuleTable,
     issue: *?target.Diagnostic,
 ) (rx.HostError || error{InvalidFlow})![]const zx.ir.Export {
     const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
@@ -143,6 +144,30 @@ fn collectAppStateAliases(
         }
 
         const edge = target_edge orelse continue;
+
+        if (edge.target == .native) {
+            for (native_modules.specifiers, native_modules.type_names, native_modules.type_ids) |spec, t_names, t_ids| {
+                if (!std.mem.eql(u8, spec, edge.target.native)) continue;
+
+                for (0..@intCast(imp.count)) |i| {
+                    const slot: usize = @intCast(imp.first + i);
+                    const src_name = doc.source[@intCast(scanned.sources[slot].start)..@intCast(scanned.sources[slot].end)];
+                    const dst_name = doc.source[@intCast(scanned.names[slot].start)..@intCast(scanned.names[slot].end)];
+
+                    for (t_names, t_ids) |t_name, tid| {
+                        if (std.mem.eql(u8, t_name, src_name)) {
+                            try aliases.append(allocator, .{ .name = dst_name, .type_id = @fromBackingInt(tid) });
+
+                            break;
+                        }
+                    }
+                }
+
+                break;
+            }
+
+            continue;
+        }
 
         if (edge.target != .source) continue;
 

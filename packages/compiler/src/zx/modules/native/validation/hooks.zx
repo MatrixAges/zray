@@ -1,0 +1,74 @@
+import strings from "std:string"
+import checkName from "lint/naming"
+import { NameKind } from "lint/naming/model"
+
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import slot from "./slot"
+
+import type { Native, Output } from "./model"
+
+export type Input = {
+    native: Native,
+    slots: string?[]
+}
+
+export default function (in: Input): Output {
+    const result = loop({
+        input: in.native,
+        index: 0,
+        slots: in.slots,
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }, {
+        while: current =>
+            current.message.isEmpty && current.index < current.input.hooks.length,
+        next: current => {
+            const span = current.input.hooks[current.index].name
+            const name = text({
+                source: current.input.source,
+                span
+            })
+
+            if (!strings.startsWith(name.text, "use")) {
+                current.code = "contract"
+                current.message = "hook names must start with 'use'"
+                current.start = name.start
+                current.end = name.end
+            } else if (!checkName({
+                name: name.text,
+                kind: NameKind.Callable
+            })) {
+                current.code = "naming"
+                current.message = "hook names must use camelCase"
+                current.start = name.start
+                current.end = name.end
+            } else {
+                const selected = slot({
+                    slots: current.slots,
+                    name: name.text
+                })
+
+                if (selected.found) {
+                    current.code = "name"
+                    current.message = "duplicate native hook declaration"
+                    current.start = name.start
+                    current.end = name.end
+                } else {
+                    current.slots[selected.index] = name.text
+                }
+            }
+
+            current.index += 1
+        }
+    })
+
+    return {
+        code: result.code,
+        message: result.message,
+        start: result.start,
+        end: result.end
+    }
+}

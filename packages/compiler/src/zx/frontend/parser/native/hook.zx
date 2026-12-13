@@ -1,0 +1,148 @@
+import { Kind, Symbol } from "../../lexer/token_model"
+import typeInitial from "../types/initial"
+import advance from "./advance"
+import fail from "./fail"
+import { Phase } from "./model"
+import current from "./token"
+
+import type { Hook, NativeState } from "./model"
+
+export type Input = NativeState
+
+export type Output = NativeState
+
+export default function (in: Input): Output {
+    const token = current(in)
+
+    if (in.control.phase == Phase.HookName) {
+        if (token.kind != Kind.Identifier) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected an identifier"
+            })
+        }
+
+        const name = {
+            start: token.span.start,
+            end: token.span.end
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current.name: name
+            },
+            phase: Phase.HookOpen,
+            count: 1
+        })
+    }
+
+    if (in.control.phase == Phase.HookOpen) {
+        if (token.symbol != Symbol.OpenParen) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected ("
+            })
+        }
+
+        return advance({
+            state: in,
+            phase: Phase.HookClose,
+            count: 1
+        })
+    }
+
+    if (in.control.phase == Phase.HookClose) {
+        if (token.symbol != Symbol.CloseParen) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected )"
+            })
+        }
+
+        return advance({
+            state: in,
+            phase: Phase.HookColon,
+            count: 1
+        })
+    }
+
+    if (in.control.phase == Phase.HookColon) {
+        if (token.symbol != Symbol.Colon) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected :"
+            })
+        }
+
+        const index = in.control.index + 1
+
+        const initial = typeInitial({
+            start: index,
+            depth: 0
+        })
+
+        const types = {
+            tree: in.declarations.types.tree,
+            frames: initial.frames,
+            control: {
+                ...initial.control,
+                index
+            }
+        }
+
+        return advance({
+            state: {
+                ...in,
+                declarations.types: types
+            },
+            phase: Phase.HookOutputType,
+            count: 1
+        })
+    }
+
+    if (token.symbol == Symbol.Semicolon) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    const not_close_brace = token.symbol != Symbol.CloseBrace
+
+    const condition = (
+        - token.kind != Kind.Eof
+        - and not_close_brace
+        - and !token.line_break
+    )
+
+    if (condition) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected a newline, closing block or end of source"
+        })
+    }
+
+    const item: Hook = {
+        name: {
+            start: in.control.current.name.start,
+            end: in.control.current.name.end
+        },
+        output: in.control.current.output
+    }
+
+    return advance({
+        state: {
+            ...in,
+            hooks: in.hooks.push(item).value
+        },
+        phase: Phase.Start,
+        count: 0
+    })
+}

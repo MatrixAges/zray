@@ -3,6 +3,7 @@ import { NameKind } from "lint/naming/model"
 
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
+import hooks from "./hooks"
 import members from "./members"
 import slot from "./slot"
 import slots from "./slots"
@@ -13,7 +14,7 @@ export default function (in: Input): Output {
     const fn_check = loop({
         input: in,
         index: 0,
-        slots: slots(in.functions.length + in.intrinsics.length),
+        slots: slots(in.functions.length + in.intrinsics.length + in.hooks.length),
         code: "",
         message: "",
         start: 0,
@@ -37,9 +38,20 @@ export default function (in: Input): Output {
                 current.start = name.start
                 current.end = name.end
             } else {
+                const slot_key = match {
+                    declaration.capability.end > declaration.capability.start =>
+                        `${
+                            text({
+                                source: current.input.source,
+                                span: declaration.capability
+                            }).text
+                        }.${name.text}`,
+                    _ => name.text
+                }
+
                 const selected = slot({
                     slots: current.slots,
-                    name: name.text
+                    name: slot_key
                 })
 
                 if (selected.found) {
@@ -48,7 +60,7 @@ export default function (in: Input): Output {
                     current.start = name.start
                     current.end = name.end
                 } else {
-                    current.slots[selected.index] = name.text
+                    current.slots[selected.index] = slot_key
 
                     const parameters = members({
                         native: current.input,
@@ -133,10 +145,17 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        code: intr_check.code,
-        message: intr_check.message,
-        start: intr_check.start,
-        end: intr_check.end
+    if (intr_check.message.isNotEmpty) {
+        return {
+            code: intr_check.code,
+            message: intr_check.message,
+            start: intr_check.start,
+            end: intr_check.end
+        }
     }
+
+    return hooks({
+        native: in,
+        slots: intr_check.slots
+    })
 }

@@ -7,6 +7,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
+import containsCapability from "../capability/contains"
 import integerMismatch from "./integer_mismatch"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -89,6 +90,25 @@ export default function (in: Input): Output {
                 diagnostic: {
                     code: "type_mismatch",
                     message: detail ?? "expression type does not match its context",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: in.value
+        }
+    }
+
+    if (path.wrappers.isNotEmpty && containsCapability({
+        tables,
+        id: actual
+    }).has_capability) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability handles cannot be stored in collections, optionals, or tagged unions",
                     start: in.span.start,
                     end: in.span.end
                 }

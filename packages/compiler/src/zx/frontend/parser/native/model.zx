@@ -8,6 +8,15 @@ export enum Phase {
     Start,
     Declare,
     Function,
+    CapabilityName,
+    CapabilityOpen,
+    CapabilityMember,
+    HookName,
+    HookOpen,
+    HookClose,
+    HookColon,
+    HookOutputType,
+    HookEnd,
     IntrinsicName,
     IntrinsicEnd,
     Name,
@@ -30,6 +39,7 @@ export enum Phase {
 
 export type Function = {
     name: Span,
+    capability: Span,
     first_parameter: u64,
     count: u64,
     output: u64,
@@ -43,6 +53,11 @@ export type Function = {
     concurrent: bool
 }
 
+export type Hook = {
+    name: Span,
+    output: u64
+}
+
 export type Parameter = {
     name: Span,
     value: u64
@@ -53,6 +68,9 @@ export type Control = {
     index: u64,
     injected: u64,
     parameter: Span,
+    in_capability: bool,
+    capability: Span,
+    capability_kw: Span,
     current: Function,
     diagnostic: Diagnostic
 }
@@ -68,6 +86,7 @@ export type NativeState = {
     declarations: State,
     functions: Function[],
     intrinsics: Span[],
+    hooks: Hook[],
     parameters: Parameter[],
     errors: Span[],
     control: Control
@@ -80,6 +99,7 @@ export type NativeOutput = {
     member_types: u64?[],
     functions: Function[],
     intrinsics: Span[],
+    hooks: Hook[],
     parameters: Parameter[],
     errors: Span[],
     diagnostic: Diagnostic

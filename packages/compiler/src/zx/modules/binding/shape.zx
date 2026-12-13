@@ -1,3 +1,5 @@
+import { capability_hook_intrinsic } from "@/zx/modules/intrinsic/const"
+
 import type { PortShape } from "./model"
 
 export type Input = PortShape
@@ -8,9 +10,14 @@ export default function (in: Input): Output {
     const id = in.id.isNotNull
     const input = in.input_type.isNotNull
     const output = in.output_type.isNotNull
+    const op = in.intrinsic
 
-    if (in.intrinsic.isNull) {
+    if (op.isNull) {
         return id && input && output
+    }
+
+    if (op == capability_hook_intrinsic) {
+        return !id && !input && output
     }
 
     return !id && !input && !output

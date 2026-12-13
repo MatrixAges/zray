@@ -6,6 +6,7 @@ import empty from "../blocks/initial"
 import { Phase } from "./model"
 
 import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
 import type { FunctionImports } from "../../context"
 import type { Source } from "../../expressions/request"
 import type {
@@ -22,6 +23,8 @@ export type Input = {
     imports: FunctionImports,
     functions: Functions,
     extra_functions?: Complete,
+    native_modules: Modules,
+    hook_allowed: bool,
     generators: GeneratorInfo[],
     imported_generators: GeneratorInfo[],
     gen_modules: PreparedGenModule[],
@@ -50,6 +53,9 @@ export default function (in: Input): Output {
     const expression = {
         ...base_expression,
         extra_functions: in.extra_functions,
+        native_modules: in.native_modules,
+        hook_allowed: in.hook_allowed,
+        hook_top_level: in.hook_allowed,
         generators: merged_gens,
         gen_modules: in.gen_modules
     }

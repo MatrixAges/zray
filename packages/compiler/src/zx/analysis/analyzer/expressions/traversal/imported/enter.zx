@@ -1,6 +1,9 @@
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import checkHookContext from "@/zx/analysis/analyzer/capability/check_hook_context"
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import readBinding from "@/zx/analysis/analyzer/imports/read"
 
 import items from "../../items"
@@ -93,6 +96,33 @@ export default function (in: Input): Output {
         local_tuples.isNotNull &&
         in.index < local_tuples.length
 
+    const returns_capability =
+        imported.output_type.isNotNull &&
+        containsCapability({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: imported.output_type
+        }).has_capability
+
+    const is_hook_call =
+        returns_capability || (is_local_private && isHookCallName(imported.name))
+
+    if (is_hook_call) {
+        const hook_diag = checkHookContext({
+            work,
+            span: node.span
+        })
+
+        if (hook_diag.message.isNotEmpty) {
+            return {
+                ...work,
+                state.diagnostic: hook_diag
+            }
+        }
+    }
+
     const local_tuple = is_local_private && local_tuples[in.index]
 
     const tuple = match {
@@ -127,6 +157,7 @@ export default function (in: Input): Output {
 
     const frame: Imported = {
         node: work.node,
+        direct_fn: null,
         import_index: in.index,
         tuple,
         arguments: items({
@@ -142,4 +173,14 @@ export default function (in: Input): Output {
         ...work,
         frames.imported: work.frames.imported.push(frame).value
     })
+}
+
+function isHookCallName(name: string): bool {
+    if (!strings.startsWith(name, "use") || name.length <= 3) {
+        return false
+    }
+
+    const ch = name[3]
+
+    return (ch >= 65 && ch <= 90) || ch == 95
 }

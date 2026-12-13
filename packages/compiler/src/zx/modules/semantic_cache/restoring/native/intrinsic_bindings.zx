@@ -9,13 +9,14 @@ import type { Rows } from "./bindings"
 export type Input = {
     existing: Binding[],
     imports: Rows,
-    start: u64
+    start: u64,
+    mapping: u32[]
 }
 
 export type Output = Binding[]
 
 export default function (in: Input): Output {
-    const { imports, start } = in
+    const { imports, start, mapping } = in
 
     const ports = imports.omit("name", "namespace")
 
@@ -33,12 +34,16 @@ export default function (in: Input): Output {
 
             if (port.intrinsic.isNotNull) {
                 const name = memory.readTextColumn(imports.name, index, false).orEmpty
+                const output_type: u32? = match {
+                    port.output_type.isNull => null,
+                    _ => mapping[port.output_type]
+                }
 
                 state.members = state.members.push({
                     name: strings.copy(name),
                     id: null,
                     input_type: null,
-                    output_type: null,
+                    output_type,
                     intrinsic: port.intrinsic
                 }).value
             }

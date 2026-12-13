@@ -1,9 +1,8 @@
-import { max_u32, type_id_string, type_id_u8 } from "core/const"
+import { type_id_string, type_id_u8 } from "core/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import methodHint from "@/zx/analysis/analyzer/collections/method_hint"
-import { TransformOp } from "@/zx/analysis/analyzer/collections/model"
+import isCapability from "@/zx/analysis/analyzer/capability/is_capability"
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
 
@@ -25,9 +24,10 @@ import plan from "../../calls/list/plan"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection/const"
 import next from "../lists/next"
-import transform from "../transforms/enter"
+import capabilityTarget from "./capability_target"
 import mapTarget from "./map_target"
 import selectionTarget from "./selection_target"
+import transformTarget from "./transform_target"
 
 import type { Work, ListCall } from "../model"
 
@@ -75,6 +75,22 @@ export default function (in: Input): Output {
         },
         id: list
     })
+
+    if (isCapability({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: list
+    })) {
+        return capabilityTarget({
+            work: in,
+            frame,
+            cap_type: list,
+            cap_label: target.label,
+            name
+        })
+    }
 
     const string_slice = list == type_id_string && name.text == method_slice
 
@@ -142,58 +158,10 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        const kind = match name.text {
-            method_map => TransformOp.Map,
-            method_reduce => TransformOp.Reduce,
-            "filter" => TransformOp.Filter,
-            "every" => TransformOp.Every,
-            method_sort => TransformOp.Sort,
-            "find" => TransformOp.Find,
-            "findIndex" => TransformOp.FindIndex,
-            _ => TransformOp.Some
-        }
-
-        const hint = methodHint({
+        return transformTarget({
             work: in,
-            node: frame.node,
-            expected: frame.expected,
-            kind
-        })
-
-        const tuple_result = (
-            match kind {
-                TransformOp.Map => true,
-                TransformOp.Filter => true,
-                TransformOp.Reduce => true,
-                TransformOp.Sort => true,
-                _ => false
-            }
-        )
-
-        return transform({
-            projection: hint.projection,
-            tuple_result,
-            work: {
-                ...in,
-                frames.methods: in.frames.methods.pop().value,
-                frames.indices: match {
-                    hint.projection.isNull => in.frames.indices,
-                    _ =>
-                        in.frames.indices.with(in.frames.indices.length - 1, {
-                            ...in.frames.indices[in.frames.indices.length - 1],
-                            target: max_u32
-                        })
-                }
-            },
-            node: frame.node,
-            kind,
-            target: in.value,
-            expected: hint.expected,
-            arguments: items({
-                extra_data: in.source.tree.extra_data,
-                head: node.head,
-                count: node.count
-            })
+            frame,
+            method_name: name.text
         })
     }
 

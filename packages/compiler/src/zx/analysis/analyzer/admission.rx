@@ -7,14 +7,19 @@
     <Call fn="admission/mode" in={$in.context.mode} />
 
     <If on={!$ctx.mode.validate}>
-        <Return
-            value={{
-                code: "",
-                message: "",
-                start: 0,
-                end: 0
+        <Call
+            fn="admission/capability_imports"
+            in={{
+                source_text: $in.source_text,
+                native: $in.native,
+                imports: $in.syntax.imports,
+                import_names: $in.syntax.import_names,
+                table: $in.context.type_base,
+                aliases: $in.context.aliases
             }}
         />
+
+        <Return value={$ctx.capability_imports} />
     </If>
 
     <If on={$ctx.mode.standalone && $in.syntax.imports.isNotEmpty}>
@@ -88,7 +93,11 @@
             }}
         />
 
-        <If on={!$ctx.resolved}>
+        <If on={!$ctx.resolved.valid}>
+            <If on={$ctx.resolved.diagnostic.isNotNull}>
+                <Return value={$ctx.resolved.diagnostic} />
+            </If>
+
             <Return
                 value={{
                     code: "contract",

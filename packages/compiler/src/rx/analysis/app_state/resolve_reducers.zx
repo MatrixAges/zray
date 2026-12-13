@@ -1,3 +1,4 @@
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import frame from "@/zx/analysis/semantic/resolving/frame"
 import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
@@ -103,26 +104,44 @@ export default function (in: Input): Output {
                     const payload_type: u32? =
                         r.payload_type.isNotNull ? resolved_state.result : no_id
 
-                    const payload_param: string? = match {
-                        r.payload_param.isNotNull => text({
-                            source,
-                            span: r.payload_param
-                        }).text,
-                        _ => no_str
-                    }
+                    if (payload_type.isNotNull && containsCapability({
+                        tables: {
+                            base: resolved_state.context.base,
+                            delta: resolved_state.delta
+                        },
+                        id: payload_type
+                    }).has_capability) {
+                        cur.state = {
+                            ...resolved_state,
+                            diagnostic: {
+                                code: "capability",
+                                start: r.span.start,
+                                end: r.span.end,
+                                message: "capability handles cannot be stored in State"
+                            }
+                        }
+                    } else {
+                        const payload_param: string? = match {
+                            r.payload_param.isNotNull => text({
+                                source,
+                                span: r.payload_param
+                            }).text,
+                            _ => no_str
+                        }
 
-                    cur.reducers = cur.reducers.push({
-                        name: red_name,
-                        is_extra: r.is_extra,
-                        state_param: text({ source, span: r.state_param }).text,
-                        payload_param,
-                        payload_type,
-                        body_span: r.body_span,
-                        synthetic_body: no_str,
-                        adapter_key_type: no_id,
-                        adapter_entity_type: no_id,
-                        span: r.span
-                    }).value
+                        cur.reducers = cur.reducers.push({
+                            name: red_name,
+                            is_extra: r.is_extra,
+                            state_param: text({ source, span: r.state_param }).text,
+                            payload_param,
+                            payload_type,
+                            body_span: r.body_span,
+                            synthetic_body: no_str,
+                            adapter_key_type: no_id,
+                            adapter_entity_type: no_id,
+                            span: r.span
+                        }).value
+                    }
                 }
             }
 

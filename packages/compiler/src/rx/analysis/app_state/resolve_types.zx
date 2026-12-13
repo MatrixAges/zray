@@ -1,3 +1,4 @@
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import frame from "@/zx/analysis/semantic/resolving/frame"
 import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
@@ -68,12 +69,30 @@ export default function (in: Input): Output {
             cur.state = resolved
 
             if (resolved.diagnostic.message.isEmpty) {
-                cur.constants = cur.constants.push({
-                    name: text({ source, span: item.name }).text,
-                    exported: item.exported,
-                    type_id: resolved.result,
-                    value_span: item.value_span
-                }).value
+                if (containsCapability({
+                    tables: {
+                        base: resolved.context.base,
+                        delta: resolved.delta
+                    },
+                    id: resolved.result
+                }).has_capability) {
+                    cur.state = {
+                        ...resolved,
+                        diagnostic: {
+                            code: "capability",
+                            start: item.name.start,
+                            end: item.name.end,
+                            message: "capability handles cannot be stored in State"
+                        }
+                    }
+                } else {
+                    cur.constants = cur.constants.push({
+                        name: text({ source, span: item.name }).text,
+                        exported: item.exported,
+                        type_id: resolved.result,
+                        value_span: item.value_span
+                    }).value
+                }
             }
 
             cur.pos += 1

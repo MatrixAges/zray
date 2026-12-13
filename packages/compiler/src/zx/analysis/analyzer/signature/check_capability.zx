@@ -1,0 +1,58 @@
+import containsCapability from "../capability/contains"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Types } from "../types/model"
+
+export type Input = {
+    types: Types,
+    input_type: u32,
+    output_type: u32,
+    span: Span
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const tables = {
+        base: in.types.context.base,
+        delta: in.types.delta
+    }
+
+    const input_check = containsCapability({
+        tables,
+        id: in.input_type
+    })
+
+    if (input_check.invalid_container) {
+        return {
+            code: "capability",
+            message:
+                "capability handles cannot be stored in collections, optionals, or tagged unions",
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    const output_check = containsCapability({
+        tables,
+        id: in.output_type
+    })
+
+    if (output_check.has_capability) {
+        return {
+            code: "capability",
+            message:
+                "capability handles are second-class and cannot escape via function Output",
+            start: in.span.start,
+            end: in.span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}

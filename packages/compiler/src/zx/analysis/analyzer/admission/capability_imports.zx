@@ -1,0 +1,116 @@
+import emptyTypes from "core/type_table/empty"
+
+import findAlias from "@/zx/analysis/semantic/resolving/alias"
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+
+import isCapability from "../capability/is_capability"
+import importName from "../source/import_name"
+
+import type { Table } from "core/type_table/model"
+import type { Aliases } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Import } from "@/zx/frontend/parser/imports/model"
+import type { NativeModule } from "../source/model"
+
+export type Input = {
+    source_text: string,
+    native?: NativeModule,
+    imports: Import[],
+    import_names: Span[],
+    table: Table,
+    aliases: Aliases
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const empty: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const delta = emptyTypes({})
+    const end = in.aliases.row_count + in.aliases.names.length
+
+    return loop({
+        index: 0,
+        diagnostic: empty
+    }, {
+        while: cur => cur.diagnostic.message.isEmpty && cur.index < in.imports.length,
+        next: cur => {
+            const item = in.imports[cur.index]
+
+            if (item.kind == ImportKind.Enumeration && !item.exported) {
+                cur.diagnostic = checkItem({
+                    source_text: in.source_text,
+                    native: in.native,
+                    import_names: in.import_names,
+                    aliases: in.aliases,
+                    end,
+                    tables: {
+                        base: in.table,
+                        delta
+                    },
+                    item,
+                    empty
+                })
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.diagnostic
+    })
+}
+
+function checkItem(req: {
+    source_text: string,
+    native?: NativeModule,
+    import_names: Span[],
+    aliases: Aliases,
+    end: u64,
+    tables: {
+        base: Table,
+        delta: Table
+    },
+    item: Import,
+    empty: Diagnostic
+}): Diagnostic {
+    return loop({
+        pos: 0,
+        diagnostic: req.empty
+    }, {
+        while: state => state.diagnostic.message.isEmpty && state.pos < req.item.count,
+        next: state => {
+            const name = importName({
+                source_text: req.source_text,
+                spans: req.import_names,
+                native: req.native,
+                index: req.item.first + state.pos
+            })
+
+            const candidate = findAlias({
+                aliases: req.aliases,
+                name,
+                end: req.end
+            })
+
+            if (candidate.isNotNull && isCapability({
+                tables: req.tables,
+                id: candidate
+            })) {
+                state.diagnostic = {
+                    code: "capability",
+                    message: "capability types must be imported with 'import type'",
+                    start: req.item.span.start,
+                    end: req.item.span.end
+                }
+            }
+
+            state.pos += 1
+        },
+        return: state => state.diagnostic
+    })
+}

@@ -2,6 +2,8 @@ import { type_id_string, type_id_u32 } from "core/const"
 import { UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
+import isCapability from "@/zx/analysis/analyzer/capability/is_capability"
+
 import unaryEmit from "./unary_emit"
 
 import type { Outcome, Request } from "./model"
@@ -12,6 +14,30 @@ export type Output = Outcome
 
 export default function (in: Input): Output {
     if (in.type_row.kind == Kind.Enumeration) {
+        if (isCapability({
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
+            id: in.type_id
+        })) {
+            return {
+                handled: true,
+                result: {
+                    state: {
+                        ...in.state,
+                        diagnostic: {
+                            code: "capability",
+                            message: "capability handles do not support enum properties",
+                            start: in.name.start,
+                            end: in.name.end
+                        }
+                    },
+                    value: 0
+                }
+            }
+        }
+
         if (in.name.text == "ordinal") {
             return unaryEmit({
                 state: in.state,

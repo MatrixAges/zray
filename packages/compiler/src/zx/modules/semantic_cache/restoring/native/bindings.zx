@@ -1,7 +1,12 @@
+import strings from "std:string"
 import memory from "memory"
 
 import readPorts from "@/zx/modules/binding/read_ports"
 import shape from "@/zx/modules/binding/shape"
+import {
+    capability_hook_intrinsic,
+    capability_method_prefix
+} from "@/zx/modules/intrinsic/const"
 import lookupState from "@/zx/modules/intrinsic/state"
 
 import { local_module } from "../../native_artifact/const"
@@ -75,9 +80,9 @@ export default function (in: Input): Output {
                     if (module_id != local_module || wrong_length) {
                         current.valid = false
                     } else {
-                        const name =
-                            signatures.external.exports[ext] ??
-                            member[namespace.length]
+                        const member_name = member[namespace.length]
+                        const export_name = signatures.external.exports[ext]
+                        const name = export_name ?? member_name
                         const same_namespace = loop({
                             member,
                             namespace,
@@ -96,15 +101,21 @@ export default function (in: Input): Output {
                             return: state => state.valid
                         })
 
-                        current.valid =
-                            same_namespace && member[namespace.length] == name &&
-                            (
-                                memory.readTextColumn(
-                                    imports.name,
-                                    index,
-                                    false
-                                ).orEmpty
-                            ) == name
+                        const min_cap_len =
+                            capability_method_prefix.length + 2 + member_name.length
+                        const has_cap_prefix =
+                            export_name.isNotNull &&
+                            strings.startsWith(export_name, capability_method_prefix)
+                        const cap_method =
+                            has_cap_prefix &&
+                            strings.endsWith(export_name, `__${member_name}`) &&
+                            export_name.length > min_cap_len
+
+                        const member_ok = member_name == name || cap_method
+                        const import_name =
+                            memory.readTextColumn(imports.name, index, false).orEmpty
+
+                        current.valid = same_namespace && member_ok && import_name == name
                     }
                 }
             }
@@ -132,21 +143,35 @@ export default function (in: Input): Output {
             const op = binding.intrinsic
             const ns = memory.readTextColumn(imports.namespace, index, true)
             const name = memory.readTextColumn(imports.name, index, false).orEmpty
-            const expected = match {
-                op.isNull => null,
-                _ => lookupState({
-                    specifier: declaration.specifier,
-                    name
-                })
-            }
 
-            current.valid = (
-                - shape(binding)
-                - and op.isNotNull
-                - and ns.isNull
-                - and expected.isNotNull
-                - and expected == op
-            )
+            if (op.isNotNull && op == capability_hook_intrinsic) {
+                const use_prefix = strings.startsWith(name, "use")
+                const has_output = binding.output_type.isNotNull
+
+                current.valid = (
+                    - shape(binding)
+                    - and ns.isNull
+                    - and use_prefix
+                    - and binding.id.isNull
+                    - and has_output
+                )
+            } else {
+                const expected = match {
+                    op.isNull => null,
+                    _ => lookupState({
+                        specifier: declaration.specifier,
+                        name
+                    })
+                }
+
+                current.valid = (
+                    - shape(binding)
+                    - and op.isNotNull
+                    - and ns.isNull
+                    - and expected.isNotNull
+                    - and expected == op
+                )
+            }
             current.index += 1
         },
         return: state => state.valid

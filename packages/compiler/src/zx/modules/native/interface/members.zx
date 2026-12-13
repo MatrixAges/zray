@@ -1,4 +1,5 @@
 import text from "@/zx/analysis/semantic/resolving/source/text"
+import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
 
 import errors from "./member_errors"
 
@@ -8,6 +9,7 @@ import type { Signature } from "../signatures/model"
 
 export type Member = {
     name: string
+    export_name?: string
     signature: Signature
     allocator_argument: bool
     io_argument: bool
@@ -48,6 +50,16 @@ export default function (in: Input): Output {
                 source,
                 span: declaration.name
             }).text
+            const export_name: string? = match {
+                declaration.capability.end > declaration.capability.start =>
+                    `${capability_method_prefix}${
+                        text({
+                            source,
+                            span: declaration.capability
+                        }).text
+                    }__${name}`,
+                _ => null
+            }
             const names: string[]? = match {
                 declaration.errors_present => errors({
                     source,
@@ -59,6 +71,7 @@ export default function (in: Input): Output {
 
             current.members = current.members.push({
                 name,
+                export_name,
                 signature: signatures[current.index],
                 allocator_argument: declaration.allocator_argument,
                 io_argument: declaration.io_argument,

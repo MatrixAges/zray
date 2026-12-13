@@ -21,26 +21,49 @@ export default function (in: Input): Output {
         })
     }
 
-    const not_close_brace = token.symbol != Symbol.CloseBrace
+    const in_cap = in.control.in_capability
 
-    const condition = (
-        - token.kind != Kind.Eof
-        - and not_close_brace
-        - and !token.line_break
-    )
+    if (in_cap) {
+        const has_terminator =
+            token.symbol == Symbol.Comma ||
+            token.symbol == Symbol.CloseBrace ||
+            token.line_break
 
-    if (condition) {
-        return fail({
-            state: in,
-            code: "syntax",
-            message: "expected a newline, closing block or end of source"
-        })
+        const valid = token.kind != Kind.Eof && has_terminator
+
+        if (!valid) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected ',', newline or }"
+            })
+        }
+    } else {
+        const not_close_brace = token.symbol != Symbol.CloseBrace
+
+        const condition = (
+            - token.kind != Kind.Eof
+            - and not_close_brace
+            - and !token.line_break
+        )
+
+        if (condition) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "expected a newline, closing block or end of source"
+            })
+        }
     }
 
     const computed_current = {
         name: {
             start: in.control.current.name.start,
             end: in.control.current.name.end
+        },
+        capability: {
+            start: in.control.current.capability.start,
+            end: in.control.current.capability.end
         },
         first_parameter: in.control.current.first_parameter,
         output: in.control.current.output,
@@ -56,6 +79,8 @@ export default function (in: Input): Output {
     }
 
     const functions = in.functions.push(computed_current).value
+    const next_phase = in_cap ? Phase.CapabilityMember : Phase.Start
+    const count: u64 = in_cap && token.symbol == Symbol.Comma ? 1 : 0
 
     return advance({
         state: {
@@ -66,9 +91,10 @@ export default function (in: Input): Output {
             errors: in.errors,
             control: in.control,
             functions: functions,
-            intrinsics: in.intrinsics
+            intrinsics: in.intrinsics,
+            hooks: in.hooks
         },
-        phase: Phase.Start,
-        count: 0
+        phase: next_phase,
+        count
     })
 }

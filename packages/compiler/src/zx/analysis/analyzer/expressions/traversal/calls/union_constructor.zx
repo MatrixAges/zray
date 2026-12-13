@@ -4,6 +4,8 @@ import member from "core/type_table/member"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import isCapability from "@/zx/analysis/analyzer/capability/is_capability"
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
@@ -57,13 +59,22 @@ export default function (in: Input): Output {
     })
 
     if (target.kind == Kind.Enumeration) {
+        const is_cap = isCapability({
+            tables,
+            id: owner.id
+        })
+
         return {
             handled: true,
             work: {
                 ...in,
                 state.diagnostic: {
-                    code: "type_mismatch",
-                    message: "enum members do not take payload arguments",
+                    code: is_cap ? "capability" : "type_mismatch",
+                    message: match is_cap {
+                        true =>
+                            "capability types cannot be constructed directly; use their hook",
+                        _ => "enum members do not take payload arguments"
+                    },
                     start: node.span.start,
                     end: node.span.end
                 }
@@ -110,6 +121,25 @@ export default function (in: Input): Output {
     }
 
     const payload_type = table.field_types[first + found]
+
+    if (containsCapability({
+        tables,
+        id: payload_type
+    }).has_capability) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state.diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability handles cannot be stored in collections, optionals, or tagged unions",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
 
     if (payload_type == scalar_void) {
         return {

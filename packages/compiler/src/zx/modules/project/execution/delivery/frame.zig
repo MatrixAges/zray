@@ -190,20 +190,9 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     }
 
     if (outcome.native) {
-        const native = frame.native.?;
+        const unit = try deliverNative(project, frame.native.?, frame.itemSpan());
 
-        if (project.native_units.get(native.key())) |unit| {
-            frame.imported = .{ .exports = unit.exports, .members = unit.members };
-        } else {
-            const id = try registerNative(project, native.specifier, native.identity, native.module, frame.itemSpan());
-            const loaded = if (project.semantic_cache != null) try project.loadCachedNative(native, id, frame.itemSpan()) else try @import("../../../native.zig").deliver(project, native, id, frame.itemSpan());
-
-            frame.imported = .{ .exports = loaded.exports, .members = loaded.members };
-            project.verified.functions = 0;
-            project.verified.native = false;
-
-            try project.native_units.put(project.allocator, project.native_modules.at(@backingInt(id)).key(), .{ .exports = loaded.exports, .members = loaded.members });
-        }
+        frame.imported = .{ .exports = unit.exports, .members = unit.members };
     }
 
     if (outcome.load_library) |library| frame.imported = try project.loadCompiled(project.units[frame.active.index].path, zx.columns.view(owner.compiled.Target, library), frame.itemSpan());
@@ -389,4 +378,35 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
     frame.legacy_namespace = published.namespace;
 
     frame.active.imports.appendAssumeCapacity(.{ .name = published.name, .namespace = published.namespace, .id = @fromBackingInt(published.id), .input_type = @fromBackingInt(published.input_type), .output_type = @fromBackingInt(published.output_type) });
+}
+
+fn deliverNative(project: *owner.Project, native: *const owner.NativeInterface, span: zx.Span) zx.Error!owner.NativeUnit {
+    if (project.native_units.get(native.key())) |unit| return unit;
+
+    const id = try registerNative(project, native.specifier, native.identity, native.module, span);
+    const loaded = if (project.semantic_cache != null) try project.loadCachedNative(native, id, span) else try @import("../../../native.zig").deliver(project, native, id, span);
+
+    project.verified.functions = 0;
+    project.verified.native = false;
+    const unit: owner.NativeUnit = .{ .exports = loaded.exports, .members = loaded.members };
+
+    try project.native_units.put(project.allocator, project.native_modules.at(@backingInt(id)).key(), unit);
+
+    return unit;
+}
+
+fn findNativeBySpec(list: []const owner.NativeInterface, spec: []const u8) ?*const owner.NativeInterface {
+    for (list) |*item| if (std.mem.eql(u8, item.specifier, spec)) return item;
+
+    return null;
+}
+
+pub fn resolveNativeExports(project: *owner.Project, owner_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!?[]const zx.ir.Export {
+    const scope = Target.Scope.init(project.options.package_scopes, owner_path);
+
+    const native = findNativeBySpec(scope.nativeInterfaces(project.options.native_interfaces), spec) orelse
+        findNativeBySpec(project.options.internal_modules, spec) orelse
+        findNativeBySpec(&@import("../../../interface.zig").standard, spec) orelse return null;
+
+    return (try deliverNative(project, native, span)).exports;
 }

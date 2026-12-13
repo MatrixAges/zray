@@ -1,0 +1,77 @@
+import checkAnnotation from "@/zx/analysis/analyzer/capability/check_annotation"
+import { NameKind } from "@/zx/analysis/analyzer/source/model"
+import readName from "@/zx/analysis/analyzer/source/name"
+import reference from "@/zx/analysis/analyzer/source/reference"
+import bindingName from "@/zx/analysis/analyzer/statements/scopes/binding_name"
+import annotation from "@/zx/analysis/analyzer/types/annotation"
+
+import { Action } from "../model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    id: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, id } = in
+
+    const statement = work.source.blocks.statements[id]
+
+    const name = readName({
+        source: work.source,
+        kind: NameKind.Statement,
+        index: id
+    })
+
+    const diagnostic = bindingName({
+        scopes: work.scopes,
+        local: work.state.local,
+        name
+    })
+
+    if (diagnostic.message.isNotEmpty) {
+        return {
+            ...work,
+            state.diagnostic: diagnostic
+        }
+    }
+
+    const resolved: {
+        state: Prepared,
+        id: u32
+    } = match {
+        statement.annotation.isZero => {
+            state: work.state,
+            id: 0
+        },
+        _ => annotation({
+            state: work.state,
+            reference: reference({
+                source: work.source,
+                index: statement.annotation - 1
+            })
+        })
+    }
+
+    const checked_state = match statement.annotation.isZero {
+        true => resolved.state,
+        _ => checkAnnotation({
+            state: resolved.state,
+            id: resolved.id,
+            span: statement.span
+        })
+    }
+
+    return {
+        ...work,
+        state: checked_state,
+        expected: statement.annotation.isZero ? null : resolved.id,
+        frames.statements: work.frames.statements.push(id).value,
+        frames.actions: work.frames.actions.push(Action.StateConstant).value
+    }
+}

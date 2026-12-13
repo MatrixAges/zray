@@ -1,0 +1,64 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import payload from "../../types/payload"
+import member from "./member"
+
+import type { Tables } from "core/type_table/model"
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+import type { Result } from "../model"
+
+export type Input = {
+    state: Prepared,
+    tables: Tables,
+    expected?: u32,
+    name: Name,
+    span: Span
+}
+
+export type Output = {
+    handled: bool,
+    result: Result
+}
+
+export default function (in: Input): Output {
+    const expected = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    if (expected.isNull || row({
+        tables: in.tables,
+        id: expected
+    }).kind != Kind.ErrorSet) {
+        return {
+            handled: true,
+            result: {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "an error member requires a finite error-set context",
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                },
+                value: 0
+            }
+        }
+    }
+
+    return {
+        handled: true,
+        result: member({
+            state: in.state,
+            type_id: expected,
+            name: in.name,
+            span: in.span,
+            error_member: true,
+            union_tag_label: false
+        })
+    }
+}

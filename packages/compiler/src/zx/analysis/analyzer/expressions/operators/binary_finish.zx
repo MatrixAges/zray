@@ -1,0 +1,41 @@
+import append from "core/expression_table/append/binary"
+
+import type { BinaryOperator } from "core/expression_table/kinds"
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+import type { Result } from "../model"
+
+export type Input = {
+    state: Prepared,
+    table: Expressions,
+    type_id: u32,
+    operator: BinaryOperator,
+    left: u32,
+    right: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const result = append({
+        table: in.table,
+        metadata: {
+            type_id: in.type_id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: in.operator,
+        left: in.left,
+        right: in.right
+    })
+
+    return {
+        state: {
+            ...in.state,
+            local.expressions: result.table
+        },
+        value: result.id
+    }
+}

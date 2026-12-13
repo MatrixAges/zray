@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 import { ValueKind } from "core/expression_table/append/model"
 import appendProjection from "core/expression_table/append/projection"
 import appendValue from "core/expression_table/append/value"
@@ -84,6 +85,8 @@ export default function (in: Input): Output {
         imports,
         functions: in.base_functions,
         extra_functions: in.privates,
+        native_modules: in.module.context.native_modules,
+        hook_allowed: !sig.generator && strings.startsWith(sig.name, "use"),
         generators: in.generators,
         imported_generators: in.imported_generators,
         gen_modules: in.gen_modules,

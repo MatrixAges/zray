@@ -1483,3 +1483,125 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2a runtime E2E: capability hooks useClock and useFs alongside State in mixed RX/ZX', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2a-caps-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const target_file = join(execution, 'cap_note.txt')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'metrics.state.zx': `import { createState } from "std:state"
+
+export type Metrics = {
+    count: u64,
+    last_ts: u64
+}
+
+export const metrics = createState<Metrics>({
+    name: "metrics",
+    initialState: {
+        count: 0,
+        last_ts: 0
+    }
+})
+`,
+            'fs_helper.zx': `import type { Fs } from "std:fs"
+
+export type Input = {
+    fs: Fs,
+    path: string,
+    content: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    in.fs.writeText({ path: in.path, text: in.content })
+
+    return in.fs.readText({ path: in.path, max_bytes: 4096 })
+}
+`,
+            'handler.zx': `import { useFs } from "std:fs"
+import { useState } from "std:state"
+import { useClock } from "std:time"
+
+import writeAndRead from "./fs_helper"
+import { metrics } from "./metrics.state"
+
+export type Input = {
+    file_path: string,
+    content: string
+}
+
+export type Output = {
+    text: string,
+    mono_positive: bool,
+    unix_positive: bool,
+    count: u64
+}
+
+export default function (in: Input): Output {
+    const clock = useClock()
+    const fs = useFs()
+
+    const [m, set_m] = useState(metrics)
+
+    const mono = clock.monotonicNs()
+    const unix = clock.nowUnixNs()
+    const text = writeAndRead({ fs, path: in.file_path, content: in.content })
+
+    set_m(d => {
+        d.count += 1
+        d.last_ts = mono
+    })
+
+    return {
+        text,
+        mono_positive: mono > 0,
+        unix_positive: unix > 0,
+        count: m.count + 1
+    }
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{ file_path: string, content: string }}
+        out={{ text: string, mono_positive: bool, unix_positive: bool, count: u64 }}
+    />
+
+    <State from="metrics" as="m" />
+
+    <Call fn="handler" in={$in} />
+
+    <Return value={$ctx.handler} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', application], project)
+
+        const payload = JSON.stringify({ file_path: target_file, content: 'hello-s2a-capability' })
+        const parsed = JSON.parse(runCommand(application, [payload], execution)) as {
+            text: string
+            mono_positive: boolean
+            unix_positive: boolean
+            count: number
+        }
+
+        assert.deepEqual(parsed, {
+            text: 'hello-s2a-capability',
+            mono_positive: true,
+            unix_positive: true,
+            count: 1
+        })
+        assert.equal(readFileSync(target_file, 'utf8'), 'hello-s2a-capability')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

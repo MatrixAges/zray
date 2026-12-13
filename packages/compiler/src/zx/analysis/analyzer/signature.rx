@@ -39,6 +39,38 @@
                 <Call module="../semantic/resolve" />
             </Task>
 
+            <If on={$ctx.task.output.diagnostic.message.isEmpty}>
+                <Call
+                    fn="signature/check_capability"
+                    in={{
+                        types: {
+                            ...$in.types,
+                            delta: $ctx.task.output.delta,
+                            delta_index: $ctx.task.output.delta_index,
+                            cache: $ctx.task.output.cache
+                        },
+                        input_type: $ctx.task.input.id,
+                        output_type: $ctx.task.output.id,
+                        span: $in.syntax.blocks.blocks[$in.syntax.body].span
+                    }}
+                />
+
+                <Return
+                    value={{
+                        types: {
+                            ...$in.types,
+                            delta: $ctx.task.output.delta,
+                            delta_index: $ctx.task.output.delta_index,
+                            cache: $ctx.task.output.cache
+                        },
+                        span: $in.syntax.blocks.blocks[$in.syntax.body].span,
+                        input_type: $ctx.task.input.id,
+                        output_type: $ctx.task.output.id,
+                        diagnostic: $ctx.check_capability
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     types: {

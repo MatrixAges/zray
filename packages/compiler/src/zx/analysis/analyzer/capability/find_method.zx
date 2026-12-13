@@ -1,0 +1,94 @@
+import integers from "std:integer"
+
+import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
+
+import type { Modules } from "core/native_module_table/model"
+import type { Functions } from "../functions"
+
+export type Input = {
+    native_modules: Modules,
+    functions: Functions,
+    cap_type: u32,
+    cap_label: string,
+    method: string
+}
+
+export type Output = {
+    fn_id?: u32,
+    tuple: bool
+}
+
+export default function (in: Input): Output {
+    const mod_idx = findModuleIndex(in.native_modules.type_ids, in.cap_type)
+    const expected = `${capability_method_prefix}${in.cap_label}__${in.method}`
+    const externals = in.functions.externals
+    const ext_table = in.functions.external
+    const none_fn: u32? = null
+
+    const scan = loop({
+        pos: 0,
+        fn_id: none_fn,
+        tuple: false,
+        ambiguous: false
+    }, {
+        while: st => {
+            const need_more = mod_idx.isNull || st.fn_id.isNull
+
+            return !st.ambiguous && st.pos < externals.length && need_more
+        },
+        next: st => {
+            const ext = externals[st.pos]
+
+            if (ext.isNotNull) {
+                const exp_name = ext_table.exports[ext]
+
+                if (exp_name.isNotNull && exp_name == expected) {
+                    if (mod_idx.isNotNull) {
+                        if (ext_table.modules[ext] == mod_idx) {
+                            st.fn_id = integers.narrow(st.pos)
+                            st.tuple = ext_table.tuples[ext]
+                        }
+                    } else if (st.fn_id.isNull) {
+                        st.fn_id = integers.narrow(st.pos)
+                        st.tuple = ext_table.tuples[ext]
+                    } else {
+                        st.ambiguous = true
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (scan.ambiguous) {
+        return {
+            fn_id: null,
+            tuple: false
+        }
+    }
+
+    return {
+        fn_id: scan.fn_id,
+        tuple: scan.tuple
+    }
+}
+
+function findModuleIndex(type_ids: u32[][], target: u32): u64? {
+    const none: u64? = null
+
+    return loop({
+        i: 0,
+        found: none
+    }, {
+        while: st => st.found.isNull && st.i < type_ids.length,
+        next: st => {
+            if (type_ids[st.i].includes(target)) {
+                st.found = st.i
+            }
+
+            st.i += 1
+        },
+        return: st => st.found
+    })
+}

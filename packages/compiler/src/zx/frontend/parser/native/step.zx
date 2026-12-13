@@ -1,7 +1,9 @@
 import declarationStep from "../declarations/step"
+import capability from "./capability"
 import declarationDone from "./declaration_done"
 import errors from "./errors"
 import header from "./header"
+import hook from "./hook"
 import intrinsic from "./intrinsic"
 import { Phase } from "./model"
 import modifiers from "./modifiers"
@@ -41,12 +43,16 @@ export default function (in: Input): Output {
             lexed: in.lexed,
             functions: in.functions,
             intrinsics: in.intrinsics,
+            hooks: in.hooks,
             parameters: in.parameters,
             errors: in.errors,
             declarations,
             control: {
                 injected: in.control.injected,
                 parameter: in.control.parameter,
+                in_capability: in.control.in_capability,
+                capability: in.control.capability,
+                capability_kw: in.control.capability_kw,
                 current: in.control.current,
                 phase,
                 index: index,
@@ -59,6 +65,15 @@ export default function (in: Input): Output {
         case Phase.Start: return header(in)
         case Phase.Declare: return header(in)
         case Phase.Function: return header(in)
+        case Phase.CapabilityName: return capability(in)
+        case Phase.CapabilityOpen: return capability(in)
+        case Phase.CapabilityMember: return capability(in)
+        case Phase.HookName: return hook(in)
+        case Phase.HookOpen: return hook(in)
+        case Phase.HookClose: return hook(in)
+        case Phase.HookColon: return hook(in)
+        case Phase.HookOutputType: return typed(in)
+        case Phase.HookEnd: return hook(in)
         case Phase.IntrinsicName: return intrinsic(in)
         case Phase.IntrinsicEnd: return intrinsic(in)
         case Phase.Name: return header(in)

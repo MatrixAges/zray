@@ -1,0 +1,41 @@
+import strings from "std:string"
+
+import { capability_hook_intrinsic } from "@/zx/modules/intrinsic/const"
+
+import type { HookExport } from "../interface/hooks"
+import type { Output as Binding } from "./binding"
+
+export type Input = {
+    hooks: HookExport[],
+    existing: Binding[]
+}
+
+export type Output = Binding[]
+
+export default function (in: Input): Output {
+    const { hooks } = in
+
+    if (hooks.isEmpty) {
+        return in.existing
+    }
+
+    return loop({
+        index: 0,
+        members: copy(in.existing)
+    }, {
+        while: state => state.index < hooks.length,
+        next: state => {
+            const hook = hooks[state.index]
+
+            state.members = state.members.push({
+                name: strings.copy(hook.name),
+                id: null,
+                input_type: null,
+                output_type: hook.output,
+                intrinsic: capability_hook_intrinsic
+            }).value
+            state.index += 1
+        },
+        return: state => state.members
+    })
+}

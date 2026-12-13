@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import lookup from "@/zx/analysis/analyzer/bindings/lookup"
+import containsCapability from "@/zx/analysis/analyzer/capability/contains"
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
 import payload from "@/zx/analysis/analyzer/types/payload"
@@ -153,6 +154,28 @@ export default function (in: Input): Output {
                     message: error_message,
                     start: bad_name ? method_name.start : node.span.start,
                     end: bad_name ? method_name.end : node.span.end
+                }
+            }
+        }
+    }
+
+    if (containsCapability({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: hint
+    }).has_capability) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state.diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability handles cannot be stored in collections, optionals, or tagged unions",
+                    start: node.span.start,
+                    end: node.span.end
                 }
             }
         }

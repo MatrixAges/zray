@@ -1,6 +1,7 @@
 import update from "../../semantic/constructing/update"
 import empty from "../../semantic/types/index/empty"
 import prepare from "../../semantic/types/index/prepare"
+import validateCandidate from "../capability/validate_candidate"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { TypeHashIndex } from "../../semantic/types/index/model"
@@ -19,6 +20,30 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    if (validateCandidate({
+        tables,
+        candidate: in.candidate
+    })) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability handles cannot be stored in collections, optionals, or tagged unions",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            id: 0
+        }
+    }
+
     const delta_index: TypeHashIndex? = match {
         in.state.types.delta_index.isNotNull ||
             in.state.types.delta.kinds.length >= 64 => prepare([
@@ -31,10 +56,7 @@ export default function (in: Input): Output {
     const result = update({
         base_index: in.state.types.context.base_index,
         delta_index,
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
+        tables,
         candidate: in.candidate
     })
 

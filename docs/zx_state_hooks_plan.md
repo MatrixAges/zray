@@ -27,7 +27,7 @@
 
 核心思想有三条：
 
-1. **Redux 三原则**：单一状态树、只读快照、由纯函数变更状态。
+1. **Redux 三原则 + 可多 Root 组合**：各 `*.state.zx` 通过 `configureState` 按需随意创建多个独立状态根 `Root`（未显式归属的 slice 自动归入默认隐式 Root），每个 Root 内部保持单一根指针、只读快照与纯函数变更。
 2. **Hooks 即能力（Effects as Capabilities）**：hook 是二等（second-class）能力句柄，编译期做证据传递（evidence passing），降成普通 Zig 参数。没有运行时、没有注册表、没有动态分派。
 3. **编译器推算一切可推算之物**：读集合、写集合、effect 行、依赖数组、原地或复制、分配区域、action 去函数化、提交批处理、并行安全，全部由编译器推断。
 
@@ -37,11 +37,11 @@
 
 ### 1.1 Redux 三原则在 zray 中的落地
 
-| Redux 原则                           | zray 落地                                         | 编译器保证                                                         |
-| ------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------ |
-| Single source of truth               | 应用内所有可达 slice 组成**一棵根状态树** `Root`  | 把可达 slice 静态汇总成 `combineReducers`，不可达的 slice 直接消除 |
-| State is read-only                   | `useState` / `useSelector` 返回的是**不可变快照** | 快照绑定上不允许赋值；只能通过 `setState` / `dispatch` 变更        |
-| Changes are made with pure functions | reducer 和 updater 必须是纯函数                   | reducer 内禁止调用任何 hook 和有副作用的能力，否则编译报错         |
+| Redux 原则                           | zray 落地                                                                  | 编译器保证                                                                                            |
+| ------------------------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Single source of truth（每 Root 内） | 应用可随意创建多个独立 Root；每个 Root 内可达 slice 组成该 Root 的根状态树 | 按可达 slice 与 `<Provider>` 作用域静态汇总多个独立 `RootCell`，不同 Root 彼此隔离、不可达 slice 消除 |
+| State is read-only                   | `useState` / `useSelector` 返回的是**不可变快照**                          | 快照绑定上不允许赋值；只能通过 `setState` / `dispatch` 变更                                           |
+| Changes are made with pure functions | reducer 和 updater 必须是纯函数                                            | reducer 内禁止调用任何 hook 和有副作用的能力，否则编译报错                                            |
 
 ### 1.2 与 zray 既有红线保持一致
 
@@ -99,25 +99,25 @@
 
 Redux 把顶层对象叫 `store`。按用户要求，zray 语言层统一使用 **State** 这个名字：定义一个状态单元用 `createState`（对应 Redux 的 `createSlice`，下文仍沿用 Redux 术语把每个状态单元称为 slice），规范化集合用 `createAdapter`，注入用 RX `<Provider>`。**action、reducer、selector、dispatch 等概念与 Redux 同名。**
 
-| Redux / React                | zray                                       | 说明                                                                           |
-| ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `createSlice`                | `createState`                              | 参数与 `createSlice` 相同：`name`、`initialState`、`reducers`、`extraReducers` |
-| `createAction`               | `createAction`                             | 跨 slice 共享的 action                                                         |
-| `createSelector`（reselect） | `createSelector`                           | 依赖由编译器推断，也接受 Redux 的数组写法                                      |
-| `createEntityAdapter`        | `createAdapter`                            | 规范化集合（`ids` + `entities`），底层是持久化哈希表                           |
-| `configureStore`             | `configureState`（可选）                   | 显式组合、预载状态（测试用）、中间件；省略时由编译器自动组合                   |
-| `combineReducers`            | 编译器自动完成                             | 可达 slice 即根树                                                              |
-| listener middleware          | `createListener`                           | 提交后响应 action，接通事件订阅调度                                            |
-| `useSelector`                | `useSelector`                              | 记忆化，编译器推断依赖                                                         |
-| `useDispatch`                | `useDispatch`                              | 返回带类型的 action 派发器（二等值）                                           |
-| `useStore`                   | **不提供**                                 | 不暴露原始状态对象，避免绕过数据流                                             |
-| `useState`                   | `useState(slice \| slice.path \| initial)` | 传 slice 或路径时绑定全局 State；传初值时是位置局部状态（§7.4）                |
-| `useReducer`                 | `useReducer(reducer, initial)`             | 位置局部状态的 reducer 形式                                                    |
-| `useMemo`                    | `useMemo(() => …)`                         | 跨调用缓存，依赖自动推断                                                       |
-| `useRef`                     | `useRef(init)`                             | 非事务可变单元；对接外部 `ref` 句柄（§8）                                      |
-| `useEffect`                  | `useEffect(() => …)`                       | **提交成功后**执行的副作用（事务性 outbox）                                    |
-| `useContext` + Provider      | `useContext(ctx)` + RX `<Provider>`        | 按模块子树注入只读值或能力实现                                                 |
-| `useCallback`                | **不提供**                                 | zray 没有闭包值，不需要                                                        |
+| Redux / React                | zray                                       | 说明                                                                                                       |
+| ---------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `createSlice`                | `createState`                              | 参数与 `createSlice` 相同：`name`、`initialState`、`reducers`、`extraReducers`                             |
+| `createAction`               | `createAction`                             | 跨 slice 共享的 action                                                                                     |
+| `createSelector`（reselect） | `createSelector`                           | 依赖由编译器推断，也接受 Redux 的数组写法                                                                  |
+| `createEntityAdapter`        | `createAdapter`                            | 规范化集合（`ids` + `entities`），底层是持久化哈希表                                                       |
+| `configureStore`             | `configureState`（可选）                   | 显式组合一个独立 Root（可按需定义任意多个 Root，支持预载状态与中间件）；未归属 slice 自动归入默认隐式 Root |
+| `combineReducers`            | 编译器自动完成                             | 按每个 Root 的可达 slice 静态汇总，彼此隔离                                                                |
+| listener middleware          | `createListener`                           | 提交后响应 action，接通事件订阅调度                                                                        |
+| `useSelector`                | `useSelector`                              | 记忆化，编译器推断依赖                                                                                     |
+| `useDispatch`                | `useDispatch`                              | 返回带类型的 action 派发器（二等值）                                                                       |
+| `useStore`                   | **不提供**                                 | 不暴露原始状态对象，避免绕过数据流                                                                         |
+| `useState`                   | `useState(slice \| slice.path \| initial)` | 传 slice 或路径时绑定全局 State；传初值时是位置局部状态（§7.4）                                            |
+| `useReducer`                 | `useReducer(reducer, initial)`             | 位置局部状态的 reducer 形式                                                                                |
+| `useMemo`                    | `useMemo(() => …)`                         | 跨调用缓存，依赖自动推断                                                                                   |
+| `useRef`                     | `useRef(init)`                             | 非事务可变单元；对接外部 `ref` 句柄（§8）                                                                  |
+| `useEffect`                  | `useEffect(() => …)`                       | **提交成功后**执行的副作用（事务性 outbox）                                                                |
+| `useContext` + Provider      | `useContext(ctx)` + RX `<Provider>`        | 按模块子树注入只读值或能力实现                                                                             |
+| `useCallback`                | **不提供**                                 | zray 没有闭包值，不需要                                                                                    |
 
 ---
 
@@ -194,19 +194,24 @@ import { createAction } from "std:state"
 export const reset = createAction("session/reset")
 ```
 
-- **可选的显式组合 `app.state.zx`**：
+- **显式定义并任意多份创建 `*.state.zx` Root**：
 
 ```zx
 import { configureState } from "std:state"
 
-export default configureState({
+export const appRoot = configureState({
     slices: [cart, session],
     middleware: [audit],      // 编译期静态组合的 action 拦截器
     preloadedState: null      // 测试时可预载状态
 })
+
+export const metricsRoot = configureState({
+    slices: [telemetry]       // 可随意创建任意多个彼此独立的 Root
+})
 ```
 
-省略这个文件时，编译器按“可达 slice”自动组合。
+- 全局**不强制只有一个 Root**，可按业务域、并发隔离边界或测试用例随意创建多个 `configureState(...)` 命名或默认导出 Root；未显式归属到自定义 `configureState` 的 slice 自动归入默认隐式 Root，简单应用零额外样板。
+- 每个 Root 在编译期生成独立的零运行时 `RootCell`（独立的 `PublishedRoot`、`commit_mutex`、`regions[2]` 与纪元回收状态）；在 RX 中可通过 `<Provider state={appRoot} />` 将指定 Root（或同一 Root 定义的独立实例）挂载到子模块树，未写 `<Provider>` 时绑定其所属 Root。
 
 ---
 
@@ -383,15 +388,15 @@ fn commit_add_item(next: *RootDraft, txn: *const Txn_add_item) !void {
 
 ### 7.1 分类
 
-| 类别              | Hooks                                                                                                                       | 是否有位置状态 | 说明                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------ |
-| 全局 State        | `useState(slice)`、`useSelector`、`useDispatch`                                                                             | 否             | 绑定单一状态树                                               |
-| 局部 State        | `useState(initial)`、`useReducer`、`useMemo`、`useRef(init)`                                                                | **是**         | 位置身份，见 §7.4                                            |
-| 生命周期          | `useEffect`                                                                                                                 | 否             | 提交成功后执行                                               |
-| 上下文            | `useContext(ctx)`                                                                                                           | 否             | 由 RX `<Provider>` 注入                                      |
-| 能力（zray 提供） | `useFs`、`useHttp`、`useProcess`、`useEnv`、`useChildProcess`、`useClock`、`useRandom`、`useLogger`、`useBlake3`、`useEmit` | 否             | 从各自 std 模块导入（§7.0），取代直接调用有副作用的 std 函数 |
-| 请求              | `useRequest`、`useSignal`（取消）、`useDeadline`（超时）                                                                    | 否             | 请求上下文与取消、超时                                       |
-| 外部资源          | `useRef(createdRef)`、`useResource`                                                                                         | 依声明而定     | 见 §8                                                        |
+| 类别              | Hooks                                                                                                                       | 是否有位置状态 | 说明                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------- |
+| 全局 State        | `useState(slice)`、`useSelector`、`useDispatch`                                                                             | 否             | 绑定所属 Root 状态树（多 Root 彼此隔离，`<Provider>` 可覆写作用域） |
+| 局部 State        | `useState(initial)`、`useReducer`、`useMemo`、`useRef(init)`                                                                | **是**         | 位置身份，见 §7.4                                                   |
+| 生命周期          | `useEffect`                                                                                                                 | 否             | 提交成功后执行                                                      |
+| 上下文            | `useContext(ctx)`                                                                                                           | 否             | 由 RX `<Provider>` 注入                                             |
+| 能力（zray 提供） | `useFs`、`useHttp`、`useProcess`、`useEnv`、`useChildProcess`、`useClock`、`useRandom`、`useLogger`、`useBlake3`、`useEmit` | 否             | 从各自 std 模块导入（§7.0），取代直接调用有副作用的 std 函数        |
+| 请求              | `useRequest`、`useSignal`（取消）、`useDeadline`（超时）                                                                    | 否             | 请求上下文与取消、超时                                              |
+| 外部资源          | `useRef(createdRef)`、`useResource`                                                                                         | 依声明而定     | 见 §8                                                               |
 
 纯 std 模块（`std:integer`、`std:bytes`、`std:string`、`std:json`、`std:path`、`std:url`、`std:crypto` 的哈希与编解码等）的纯函数**继续直接 import**，保持零开销。带外部效果的能力（`fs`、`http`、`process`、环境变量、`child_process`、`time`、随机数、日志、`crypto/blake3` 的文件哈希）**全部**改为通过从各自模块导入的 hook 获取。现在 `.d.zx` 中隐式传递的 `allocator`、`io` 参数，会正式成为这些能力句柄的一部分，调用方不再看到 `io`。
 
@@ -588,7 +593,7 @@ sequenceDiagram
 | 步骤     | 现状（已实现）                                                                          | State 的变化                                                                                                    |
 | -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | 启动     | 按 Field 生成初值，`.rodata` 数据在 promote 时跳过                                      | 各 slice 初值整体生成到 `.rodata`；`createRef` 惰性创建；宿主注入 borrowed ref                                  |
-| 请求开始 | 工作线程登记 `ReaderSlot.epoch`，`published.load(.acquire)` 读取单个 StoreCell          | 改为读取**一个根指针**，一次即可得到跨所有 slice 一致的快照（单一状态树的直接好处）                             |
+| 请求开始 | 工作线程登记 `ReaderSlot.epoch`，`published.load(.acquire)` 读取单个 StoreCell          | 改为按所涉 Root 读取各自**一个根指针**，一次即可得到该 Root 下跨所有 slice 一致的快照                           |
 | 执行     | RX 把 `$store.*` 作为 `in` 传入，ZX 通过 `{ $store }` 赋值                              | hooks 读取快照，写入进入 Call 写集（去函数化的 updater / action）                                               |
 | 提交     | `commit_mutex` 内 promote 增量到 `regions[active]`，原子发布；一个 Call 最多一个 Object | 同一把锁内**对最新状态**求值纯 reducer/updater，结果直接分配在 State 区域；一个事务可写多个 slice，新根一次发布 |
 | 提交后   | 无                                                                                      | 执行 `useEffect` 与 `createListener`；新派发的 action 进入新事务                                                |
@@ -622,7 +627,8 @@ sequenceDiagram
 | 读               | 三纪元无锁快照，`ReaderSlot` 独占缓存行，`MAX_READER_SLOTS = 128` | 不变；工作线程数超过 128 时必须在编译期或启动期报错，不能静默共享槽位                                                                                                            |
 | 写               | `commit_mutex` 串行提交                                           | reducer/updater 是纯函数，提交时对最新状态求值，**不丢更新，也不需要重试用户代码**。先保持互斥锁；flat combining（一个线程批量应用排队事务）作为 S5 的可选优化，有基准收益才启用 |
 | 绝对值写入       | 无此概念                                                          | 编译器改写不了时，按所读 slice 的版本号检测冲突，抛 `StateConflict`；默认不自动重试                                                                                              |
-| `Parallel`       | 只允许只读 `$store`，分支内禁止 setter                            | 按 effect 行判定：写入不同 slice 或可交换的 reducer（例如计数累加）放行，读写冲突编译报错                                                                                        |
+| `Parallel`       | 只允许只读 `$store`，分支内禁止 setter                            | 按 effect 行判定：写入**不同 Root**、`Parallel` 写不同 slice 或可交换的 reducer（例如计数累加）直接并发放行，同 Root 写冲突编译报错                                              |
+| 跨 Root 事务     | —                                                                 | 不同 Root 写提交各自独立、零锁竞争；`<Transaction>` 同时涉及多个 Root 时，编译器按固定规范 Root ID 顺序依次加锁并原子提交，绝不死锁                                              |
 | 非 `sync` 的 ref | 无                                                                | 生成互斥访问，或禁止在并发上下文中使用                                                                                                                                           |
 | 顺序模式         | —                                                                 | 应用没有任何并发入口时，编译器去掉原子操作和 epoch，退化为最简单的顺序代码                                                                                                       |
 
@@ -777,7 +783,7 @@ export default createListener({
 4. **降级**：hook 调用降为一个能力绑定；方法调用降为现有的原生调用，复用 genz `uses_io` 透传路径。
 5. **能力在输入中传递**：允许 Input 类型含能力类型字段（二等记录），逃逸检查禁止存储与普通返回。
 6. **Hooks 规则**：在 `zx/analysis` 中实现 §7.2 的四条规则，每条有独立错误码和修复提示。
-7. **`<Provider>`**：`capability` 注入要求提供模块导出的函数在结构上满足能力接口；只对 effect 行包含该能力的处理函数做单态化，避免整棵子树被复制。`context` 注入降为编译期常量或只读参数。
+7. **`<Provider>` 与多 Root 挂载**：`capability` 注入要求提供模块导出的函数在结构上满足能力接口；只对 effect 行包含该能力的处理函数做单态化，避免整棵子树被复制。`context` 注入降为编译期常量或只读参数；支持 `<Provider state={...} />` 取消全局单一 Root 限制（可随意通过 `configureState` 创建多个独立 `RootCell` 并分别挂载；未显式归属的 slice 归入默认隐式 Root；不同 Root 独立提交锁、`<Parallel>` 并发无竞争、跨 Root `<Transaction>` 按规范 Root ID 序加锁）。
 
 **一次性替换的执行顺序**（引导窗口，避免新旧 `stage0` 互相读不懂）
 
@@ -871,14 +877,15 @@ export default createListener({
 
 ---
 
-## 17. 已定决策（用户 2026-12-10）
+## 17. 已定决策（用户 2026-12-10；2026-12-13 增补多 Root）
 
 1. **命名**：`createState`（不用 `createSlice`）、`createAdapter`（不用 `createEntityAdapter`）、RX `<Provider>`（不用 `Provide`）。
 2. **定义载体**：`*.state.zx` + `createState`，不保留 RX XML 的 `<Store><Object><Field>` 定义。
-3. **有副作用的 std 模块**：全部改为通过 `use*` hooks 获取，一次性全部替换，不设逐步废弃的过渡期。
-4. **导入方式**：所有 hooks 和 State API 都通过 `import … from` 导入（State 类来自 `std:state`，能力类来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名（§7.0）。
-5. **位置局部状态的身份**：按 RX `<Call>` 位置 + hook 序号，等价于 React 的组件实例。
-6. **排期**：登记进 [todos_self_hosted.md](todos_self_hosted.md)，接在已登记的语言能力方案之后，由 `/goal` 主控按 §15 执行。
+3. **不强制全局唯一 State Root（2026-12-13 增补）**：不强制整个应用只有一个状态根，可通过多个 `configureState` 与 RX `<Provider state={...} />` 按需随意创建和挂载多个独立 `RootCell`（各自拥有独立 `commit_mutex`、`regions[2]` 与纪元回收池，`<Parallel>` 写不同 Root 零锁竞争，跨 Root `<Transaction>` 按规范 Root ID 序加锁提交；未显式指定的 slice 继续归入默认隐式 Root）。
+4. **有副作用的 std 模块**：全部改为通过 `use*` hooks 获取，一次性全部替换，不设逐步废弃的过渡期。
+5. **导入方式**：所有 hooks 和 State API 都通过 `import … from` 导入（State 类来自 `std:state`，能力类来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名（§7.0）。
+6. **位置局部状态的身份**：按 RX `<Call>` 位置 + hook 序号，等价于 React 的组件实例。
+7. **排期**：登记进 [todos_self_hosted.md](todos_self_hosted.md)，接在已登记的语言能力方案之后，由 `/goal` 主控按 §15 执行。
 
 ---
 

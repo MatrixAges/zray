@@ -1,0 +1,41 @@
+import containsCapability from "./contains"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Prepared } from "../model"
+
+export type Input = {
+    state: Prepared,
+    id: u32,
+    span: Span
+}
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    if (in.state.diagnostic.message.isNotEmpty) {
+        return in.state
+    }
+
+    const check = containsCapability({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: in.id
+    })
+
+    if (check.invalid_container) {
+        return {
+            ...in.state,
+            diagnostic: {
+                code: "capability",
+                message:
+                    "capability handles cannot be stored in collections, optionals, or tagged unions",
+                start: in.span.start,
+                end: in.span.end
+            }
+        }
+    }
+
+    return in.state
+}

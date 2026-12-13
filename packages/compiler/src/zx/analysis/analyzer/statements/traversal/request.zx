@@ -13,13 +13,30 @@ export type Input = {
 export type Output = Body
 
 export default function (in: Input): Output {
+    const allowed = in.body.expression.hook_allowed
+    const no_branches = in.body.branches.isEmpty
+    const no_selections = in.body.selections.isEmpty
+    const top_frame = in.body.blocks.frames.length <= 1
+
+    const top_level = (
+        - allowed
+        - and no_branches
+        - and no_selections
+        - and top_frame
+    )
+
+    const expression = restart({
+        work: in.body.expression,
+        node: in.node,
+        expected: in.expected
+    })
+
     return {
         ...in.body,
-        expression: restart({
-            work: in.body.expression,
-            node: in.node,
-            expected: in.expected
-        }),
+        expression: {
+            ...expression,
+            hook_top_level: top_level
+        },
         actions: in.body.actions.push(in.action).value,
         phase: Phase.Expression
     }

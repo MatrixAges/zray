@@ -5,6 +5,7 @@
     <Type from="../../analysis/semantic/constructing/delta" as="Delta" />
     <Type from="../../frontend/lexer/model" as="LexerModel" />
     <Type from="interface/exports" as="Exports" />
+    <Type from="interface/hooks" as="Hooks" />
     <Type from="interface/members" as="Members" />
 
     <Args
@@ -12,6 +13,7 @@
             errors: Token.Span[],
             functions: Model.Function[],
             intrinsics: Token.Span[],
+            hooks: Model.Hook[],
             namespace: u8[][],
             parameters: Model.Parameter[],
             resolution: Check.Output
@@ -21,7 +23,8 @@
             diagnostic: LexerModel.Diagnostic,
             exports: Exports.Export[],
             members: Members.Output,
-            intrinsics: string[]
+            intrinsics: string[],
+            hooks: Hooks.HookExport[]
         }}
     />
 
@@ -47,32 +50,56 @@
 
             <If on={$ctx.functions.resolution.diagnostic.message.isEmpty}>
                 <Call
-                    fn="interface/members"
-                    in={[
-                        $in.resolution.context.source.indexed.bytes,
-                        $in.functions,
-                        $in.errors,
-                        $ctx.functions.signatures
-                    ]}
-                />
-
-                <Call
-                    fn="interface/intrinsics"
+                    fn="interface/hooks"
                     in={{
-                        source: $in.resolution.context.source.indexed.bytes,
-                        spans: $in.intrinsics
+                        resolution: $ctx.functions.resolution,
+                        hooks: $in.hooks
                     }}
                 />
 
-                <Return
-                    value={{
-                        delta: $ctx.functions.resolution.delta,
-                        diagnostic: $ctx.functions.resolution.diagnostic,
-                        exports: $ctx.exports.exports,
-                        members: $ctx.members,
-                        intrinsics: $ctx.intrinsics
-                    }}
-                />
+                <If on={$ctx.hooks.resolution.diagnostic.message.isEmpty}>
+                    <Call
+                        fn="interface/members"
+                        in={[
+                            $in.resolution.context.source.indexed.bytes,
+                            $in.functions,
+                            $in.errors,
+                            $ctx.functions.signatures
+                        ]}
+                    />
+
+                    <Call
+                        fn="interface/intrinsics"
+                        in={{
+                            source: $in.resolution.context.source.indexed.bytes,
+                            spans: $in.intrinsics
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            delta: $ctx.hooks.resolution.delta,
+                            diagnostic: $ctx.hooks.resolution.diagnostic,
+                            exports: $ctx.exports.exports,
+                            members: $ctx.members,
+                            intrinsics: $ctx.intrinsics,
+                            hooks: $ctx.hooks.hooks
+                        }}
+                    />
+
+                    <Else>
+                        <Return
+                            value={{
+                                delta: $ctx.hooks.resolution.delta,
+                                diagnostic: $ctx.hooks.resolution.diagnostic,
+                                exports: $ctx.exports.exports,
+                                members: [],
+                                intrinsics: [],
+                                hooks: []
+                            }}
+                        />
+                    </Else>
+                </If>
 
                 <Else>
                     <Return
@@ -81,7 +108,8 @@
                             diagnostic: $ctx.functions.resolution.diagnostic,
                             exports: $ctx.exports.exports,
                             members: [],
-                            intrinsics: []
+                            intrinsics: [],
+                            hooks: []
                         }}
                     />
                 </Else>
@@ -94,7 +122,8 @@
                         diagnostic: $ctx.exports.diagnostic,
                         exports: $ctx.exports.exports,
                         members: [],
-                        intrinsics: []
+                        intrinsics: [],
+                        hooks: []
                     }}
                 />
             </Else>
@@ -112,7 +141,8 @@
                     },
                     exports: [],
                     members: [],
-                    intrinsics: []
+                    intrinsics: [],
+                    hooks: []
                 }}
             />
         </Else>

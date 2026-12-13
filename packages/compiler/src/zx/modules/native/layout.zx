@@ -31,7 +31,10 @@ export default function (in: Input): Output {
         next: current => {
             const declaration = declarations[current.index]
 
-            if (declaration.enumeration) {
+            if (
+                declaration.enumeration &&
+                    declaration.span.end > declaration.span.start
+            ) {
                 current.spans = current.spans.push(declaration.span).value
             }
 

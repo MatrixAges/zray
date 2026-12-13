@@ -5,15 +5,19 @@ import constant from "@/zx/analysis/constants/lookup"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import lookup from "../../bindings/lookup"
+import isCapability from "../../capability/is_capability"
 import { NameKind } from "../../source/model"
 import readName from "../../source/name"
 import readStore from "../../stores/read"
-import payload from "../../types/payload"
 import injected from "../injected/lookup"
 import resolveTypeConstant from "./builtin/resolve_type_constant"
 import enumOwner from "./enum_owner"
 import member from "./member"
+import specialError from "./special_error"
 
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Prepared } from "../../model"
 import type { Result } from "../model"
 import type { Request } from "../request"
 
@@ -56,6 +60,16 @@ export default function (in: Input): Output {
         })
 
         if (type_id.found) {
+            if (isCapability({
+                tables: {
+                    base: in.state.types.context.base,
+                    delta: in.state.types.delta
+                },
+                id: type_id.id
+            })) {
+                return capTypeError(in.state, node.span)
+            }
+
             return {
                 handled: true,
                 result: member({
@@ -139,44 +153,13 @@ export default function (in: Input): Output {
     }
 
     if (condition_3) {
-        const expected = payload({
-            types: in.state.types,
-            expected: in.expected
-        })
-
-        if (expected.isNull || row({
+        return specialError({
+            state: in.state,
             tables,
-            id: expected
-        }).kind != Kind.ErrorSet) {
-            return {
-                handled: true,
-                result: {
-                    state: {
-                        ...in.state,
-                        diagnostic: {
-                            code: "type_mismatch",
-                            message:
-                                "an error member requires a finite error-set context",
-                            start: node.span.start,
-                            end: node.span.end
-                        }
-                    },
-                    value: 0
-                }
-            }
-        }
-
-        return {
-            handled: true,
-            result: member({
-                state: in.state,
-                type_id: expected,
-                name,
-                span: node.span,
-                error_member: true,
-                union_tag_label: false
-            })
-        }
+            expected: in.expected,
+            name,
+            span: node.span
+        })
     }
 
     const type_id = enumOwner({
@@ -193,17 +176,20 @@ export default function (in: Input): Output {
         owner_kind == Kind.Enumeration || owner_kind == Kind.TaggedUnion
 
     if (type_id.found && enum_or_union) {
-        return {
-            handled: true,
-            result: member({
-                state: in.state,
-                type_id: type_id.id,
-                name,
-                span: node.span,
-                error_member: false,
-                union_tag_label: in.state.local.refinement.facts.union_tag_label
-            })
+        if (isCapability({
+            tables,
+            id: type_id.id
+        })) {
+            return capTypeError(in.state, node.span)
         }
+
+        return enumMember(in.state, {
+            type_id: type_id.id,
+            name,
+            span: node.span,
+            error_member: false,
+            union_tag_label: in.state.local.refinement.facts.union_tag_label
+        })
     }
 
     return resolveTypeConstant({
@@ -213,4 +199,42 @@ export default function (in: Input): Output {
         property: name,
         span: node.span
     })
+}
+
+function enumMember(
+    state: Prepared,
+    req: {
+        type_id: u32,
+        name: Name,
+        span: Span,
+        error_member: bool,
+        union_tag_label: bool
+    }
+): Output {
+    return {
+        handled: true,
+        result: member({
+            state,
+            ...req
+        })
+    }
+}
+
+function capTypeError(state: Prepared, span: Span): Output {
+    return {
+        handled: true,
+        result: {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability types cannot be constructed directly; use their hook",
+                    start: span.start,
+                    end: span.end
+                }
+            },
+            value: 0
+        }
+    }
 }

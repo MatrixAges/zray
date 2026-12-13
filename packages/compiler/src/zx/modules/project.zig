@@ -72,6 +72,7 @@ pub const Options = struct {
     scratch_allocator: ?std.mem.Allocator = null,
     app_state_resolver: ?*const fn (ctx: *anyopaque, project: *Project, path: []const u8) zx.Error!?Imported = null,
     app_state_ctx: ?*anyopaque = null,
+    app_state_native_specifiers: []const []const u8 = &.{},
     context: Analysis.Context = .{},
     pub fn aliasRoot(self: Options, from: []const u8, fallback: []const u8) []const u8 {
         var best: ?[]const u8 = null;
@@ -89,7 +90,7 @@ pub const Options = struct {
         try writer.beginObject();
 
         inline for (@typeInfo(Options).@"struct".field_names) |name| {
-            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator") and !std.mem.eql(u8, name, "app_state_resolver") and !std.mem.eql(u8, name, "app_state_ctx")) {
+            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator") and !std.mem.eql(u8, name, "app_state_resolver") and !std.mem.eql(u8, name, "app_state_ctx") and !std.mem.eql(u8, name, "app_state_native_specifiers")) {
                 try writer.objectField(name);
                 try writer.write(@field(self, name));
             }
@@ -236,6 +237,9 @@ pub const Project = struct {
     }
     pub fn loadSignatureDependency(self: *Project, index: usize) zx.Error!void {
         return Loading.Walk.run(self, index, .signature);
+    }
+    pub fn resolveNativeExports(self: *Project, owner_path: []const u8, spec: []const u8, span: zx.Span) zx.Error!?[]const ir.Export {
+        return @import("project/execution/delivery/frame.zig").resolveNativeExports(self, owner_path, spec, span);
     }
     pub fn pushFrame(self: *Project, index: usize) zx.Error!void {
         const unit = &self.units[index];
@@ -509,6 +513,13 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
         if (try signature_project.runGenerated(&project, entries, registered != null, modules)) |issue| {
             return .{ .arena = arena, .value = .{ .diagnostic = issue } };
         }
+    }
+
+    for (options.app_state_native_specifiers) |spec| {
+        _ = project.resolveNativeExports(".", spec, .{ .start = 0, .end = 0 }) catch |err| switch (err) {
+            error.InvalidSource => return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } },
+            else => |e| return e,
+        };
     }
 
     return .{ .arena = arena, .value = .{ .data = .{

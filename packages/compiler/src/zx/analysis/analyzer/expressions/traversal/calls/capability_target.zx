@@ -1,0 +1,102 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import findMethod from "@/zx/analysis/analyzer/capability/find_method"
+
+import items from "../../items"
+import { input_arity_message, native_arity_message } from "../imported/const"
+import next from "../imported/next"
+
+import type { Name } from "@/zx/analysis/semantic/resolving/source/model"
+import type { Imported, Method, Work } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Method,
+    cap_type: u32,
+    cap_label: string,
+    name: Name
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, frame, cap_type, cap_label, name } = in
+
+    const node = work.source.tree.nodes[frame.node]
+
+    const found = findMethod({
+        native_modules: work.native_modules,
+        functions: work.functions,
+        cap_type,
+        cap_label,
+        method: name.text
+    })
+
+    const fn_id = found.fn_id
+
+    if (fn_id.isNull) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "name",
+                message: "unknown capability method",
+                start: name.start,
+                end: name.end
+            }
+        }
+    }
+
+    const fn_row: u64 = fn_id
+    const input_type = work.functions.input_types[fn_row]
+
+    const target_type = row({
+        tables: {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        },
+        id: input_type
+    })
+
+    const tuple = found.tuple || (target_type.kind == Kind.Tuple && node.count > 1)
+
+    const valid = match {
+        tuple => node.count == target_type.second,
+        input_type.isZero => node.count.isZero,
+        _ => node.count == 1
+    }
+
+    if (!valid) {
+        const message = found.tuple ? native_arity_message : input_arity_message
+
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message,
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const imp_frame: Imported = {
+        node: frame.node,
+        direct_fn: fn_id,
+        import_index: 0,
+        tuple,
+        arguments: items({
+            extra_data: work.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
+        index: 0,
+        values: []
+    }
+
+    return next({
+        ...work,
+        frames.methods: work.frames.methods.pop().value,
+        frames.imported: work.frames.imported.push(imp_frame).value
+    })
+}

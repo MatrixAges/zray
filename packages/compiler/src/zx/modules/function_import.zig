@@ -134,6 +134,7 @@ pub const Intrinsic = struct {
         useEffect,
         useContext,
         useEmit,
+        capabilityHook,
     };
 
     pub const exports: [utility_count]Self = blk: {

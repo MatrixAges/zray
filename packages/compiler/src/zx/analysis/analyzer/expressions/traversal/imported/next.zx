@@ -15,28 +15,36 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
+    const direct_fn = frame.direct_fn
 
-    const imported = readBinding({
-        imports: in.imports,
-        index: frame.import_index
-    })
+    const input: u32? = match {
+        direct_fn.isNotNull => in.functions.input_types[direct_fn],
+        _ => resolveImportedInput(in, frame.import_index)
+    }
 
-    if (frame.index == frame.arguments.length) {
-        if (imported.intrinsic.isNotNull) {
-            return {
-                ...in,
-                phase: Phase.Intrinsic
+    if (direct_fn.isNull) {
+        const imported = readBinding({
+            imports: in.imports,
+            index: frame.import_index
+        })
+
+        if (frame.index == frame.arguments.length) {
+            if (imported.intrinsic.isNotNull) {
+                return {
+                    ...in,
+                    phase: Phase.Intrinsic
+                }
             }
+
+            return finish(in)
         }
 
+        if (imported.intrinsic.isNotNull) {
+            return intrinsic(in)
+        }
+    } else if (frame.index == frame.arguments.length) {
         return finish(in)
     }
-
-    if (imported.intrinsic.isNotNull) {
-        return intrinsic(in)
-    }
-
-    const input = imported.input_type
 
     if (input.isNull) {
         return invalid({
@@ -69,4 +77,11 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames.actions: in.frames.actions.push(Action.Imported).value
     }
+}
+
+function resolveImportedInput(work: Work, index: u64): u32? {
+    return readBinding({
+        imports: work.imports,
+        index
+    }).input_type
 }

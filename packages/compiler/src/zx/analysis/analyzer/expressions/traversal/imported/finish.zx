@@ -17,15 +17,11 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
     const span = in.source.tree.nodes[frame.node].span
+    const ports = resolvePorts(in, frame.direct_fn, frame.import_index)
 
-    const imported = readBinding({
-        imports: in.imports,
-        index: frame.import_index
-    })
-
-    const input = imported.input_type
-    const output = imported.output_type
-    const function_id = imported.id
+    const input = ports.input
+    const output = ports.output
+    const function_id = ports.function_id
 
     const condition = (
         - input.isNull
@@ -81,5 +77,30 @@ export default function (in: Input): Output {
         value: result.id,
         phase: Phase.Complete,
         frames.imported: in.frames.imported.pop().value
+    }
+}
+
+function resolvePorts(
+    work: Work,
+    direct_fn: u32?,
+    import_index: u64
+): { input?: u32, output?: u32, function_id?: u32 } {
+    if (direct_fn.isNotNull) {
+        return {
+            input: work.functions.input_types[direct_fn],
+            output: work.functions.output_types[direct_fn],
+            function_id: direct_fn
+        }
+    }
+
+    const imported = readBinding({
+        imports: work.imports,
+        index: import_index
+    })
+
+    return {
+        input: imported.input_type,
+        output: imported.output_type,
+        function_id: imported.id
     }
 }

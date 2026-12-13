@@ -7,6 +7,7 @@
     <Type from="../../analysis/semantic/constructing/delta" as="Delta" />
     <Type from="../../frontend/lexer/model" as="LexerModel" />
     <Type from="interface/exports" as="Exports" />
+    <Type from="interface/hooks" as="Hooks" />
     <Type from="interface/members" as="Members" />
 
     <Args
@@ -15,6 +16,7 @@
             errors: Token.Span[],
             functions: NativeModel.Function[],
             intrinsics: Token.Span[],
+            hooks: NativeModel.Hook[],
             namespace: u8[][],
             origin: Nominal.Origin,
             origins: Origin.Output,
@@ -27,6 +29,7 @@
             exports: Exports.Export[],
             members: Members.Output,
             intrinsics: string[],
+            hooks: Hooks.HookExport[],
             origins: Origin.Output
         }}
     />
@@ -49,6 +52,7 @@
                 namespace: $in.namespace,
                 functions: $in.functions,
                 intrinsics: $in.intrinsics,
+                hooks: $in.hooks,
                 parameters: $in.parameters,
                 errors: $in.errors
             }}
@@ -69,6 +73,7 @@
                     exports: [],
                     members: [],
                     intrinsics: [],
+                    hooks: [],
                     origins: $ctx.prepare.origins
                 }}
             />

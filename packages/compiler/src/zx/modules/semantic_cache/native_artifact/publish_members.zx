@@ -3,10 +3,12 @@ import emptyExternal from "core/external_table/empty"
 import signature from "../../link/signature/publication/signature_row"
 import bind from "../../native/publication/binding"
 import declaration from "../../native/publication/declaration"
+import publishHooks from "../../native/publication/hooks"
 import publishIntrinsics from "../../native/publication/intrinsics"
 import own from "../../native/publication/record"
 
 import type { Table } from "core/signature_table/model"
+import type { HookExport } from "../../native/interface/hooks"
 import type { Member } from "../../native/interface/members"
 import type { Output as Binding } from "../../native/publication/binding"
 import type { Owner } from "../../native/publication/model"
@@ -15,6 +17,7 @@ export type Input = {
     specifier: string,
     members: Member[],
     intrinsics: string[],
+    hooks: HookExport[],
     owner: Owner
 }
 
@@ -24,7 +27,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { specifier, members, intrinsics, owner } = in
+    const { specifier, members, intrinsics, hooks, owner } = in
 
     const empty: Table = {
         files: [],
@@ -133,16 +136,21 @@ export default function (in: Input): Output {
         })
     })
 
-    if (intrinsics.isEmpty) {
+    if (intrinsics.isEmpty && hooks.isEmpty) {
         return built
     }
 
+    const with_intrinsics = publishIntrinsics({
+        specifier,
+        intrinsics,
+        existing: built.bindings
+    })
+
     return {
         signatures: built.signatures,
-        bindings: publishIntrinsics({
-            specifier,
-            intrinsics,
-            existing: built.bindings
+        bindings: publishHooks({
+            hooks,
+            existing: with_intrinsics
         })
     }
 }

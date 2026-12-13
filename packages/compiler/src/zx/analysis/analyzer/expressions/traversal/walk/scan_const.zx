@@ -1,4 +1,5 @@
 import bind from "@/zx/analysis/analyzer/bindings/append"
+import checkAnnotation from "@/zx/analysis/analyzer/capability/check_annotation"
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
 import reference from "@/zx/analysis/analyzer/source/reference"
@@ -42,12 +43,22 @@ export default function (in: Input): Output {
             return ann.state
         }
 
+        const checked = checkAnnotation({
+            state: ann.state,
+            id: ann.id,
+            span: stmt.span
+        })
+
+        if (checked.diagnostic.message.isNotEmpty) {
+            return checked
+        }
+
         const {
             types,
             local,
             input_type,
             diagnostic
-        } = ann.state
+        } = checked
 
         const bound = bind({
             local,

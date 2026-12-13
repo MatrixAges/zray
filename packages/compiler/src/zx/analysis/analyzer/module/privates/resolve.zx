@@ -1,8 +1,10 @@
 import encoding from "std:encoding"
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
+import containsCapability from "../../capability/contains"
 import annotation from "../../types/annotation"
 import construct from "../../types/construct"
 import resolveParams from "./resolve_params"
@@ -164,16 +166,57 @@ export default function (in: Input): Output {
                         cur.state = input_res.state
 
                         if (cur.state.diagnostic.message.isEmpty) {
-                            cur.signatures = cur.signatures.push({
-                                name: fn_text,
-                                span: pf.span,
-                                name_span: pf.name,
-                                params: param_res.params,
-                                input_type: input_res.id,
-                                output_type: ret.id,
-                                body: pf.body,
-                                generator: pf.generator
-                            }).value
+                            const tables = {
+                                base: cur.state.types.context.base,
+                                delta: cur.state.types.delta
+                            }
+                            const in_cap = containsCapability({
+                                tables,
+                                id: input_res.id
+                            })
+                            const out_cap = containsCapability({
+                                tables,
+                                id: ret.id
+                            })
+                            const is_hook =
+                                !pf.generator && strings.startsWith(fn_text, "use")
+
+                            if (
+                                in_cap.invalid_container || out_cap.invalid_container
+                            ) {
+                                cur.state = {
+                                    ...cur.state,
+                                    diagnostic: {
+                                        code: "capability",
+                                        message:
+                                            "capability handles cannot be stored in collections, optionals, or tagged unions",
+                                        start: pf.name.start,
+                                        end: pf.name.end
+                                    }
+                                }
+                            } else if (!is_hook && out_cap.has_capability) {
+                                cur.state = {
+                                    ...cur.state,
+                                    diagnostic: {
+                                        code: "capability",
+                                        message:
+                                            "capability handles are second-class and cannot escape via function Output",
+                                        start: pf.name.start,
+                                        end: pf.name.end
+                                    }
+                                }
+                            } else {
+                                cur.signatures = cur.signatures.push({
+                                    name: fn_text,
+                                    span: pf.span,
+                                    name_span: pf.name,
+                                    params: param_res.params,
+                                    input_type: input_res.id,
+                                    output_type: ret.id,
+                                    body: pf.body,
+                                    generator: pf.generator
+                                }).value
+                            }
                         }
                     }
                 }

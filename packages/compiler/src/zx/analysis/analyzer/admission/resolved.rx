@@ -1,12 +1,24 @@
 <Module>
     <Type from="resolved/model" as="Model" />
+    <Type from="../../semantic/resolving/model" as="Semantic" />
 
-    <Args in={Model.Request} out={bool} />
+    <Args
+        in={Model.Request}
+        out={{
+            valid: bool,
+            diagnostic?: Semantic.Diagnostic
+        }}
+    />
 
     <Call fn="resolved/constants" in={$in} />
 
     <If on={!$ctx.constants}>
-        <Return value={false} />
+        <Return
+            value={{
+                valid: false,
+                diagnostic: null
+            }}
+        />
     </If>
 
     <Call
@@ -19,19 +31,34 @@
     />
 
     <If on={!$ctx.functions}>
-        <Return value={false} />
+        <Return
+            value={{
+                valid: false,
+                diagnostic: null
+            }}
+        />
     </If>
 
     <Call fn="resolved/aliases" in={$in} />
 
     <If on={!$ctx.aliases}>
-        <Return value={false} />
+        <Return
+            value={{
+                valid: false,
+                diagnostic: null
+            }}
+        />
     </If>
 
     <Call fn="resolved/bindings" in={$in} />
 
     <If on={!$ctx.bindings}>
-        <Return value={false} />
+        <Return
+            value={{
+                valid: false,
+                diagnostic: null
+            }}
+        />
     </If>
 
     <Call fn="resolved/declarations" in={$in} />

@@ -1,17 +1,12 @@
 import { scalar_bool } from "core/type_table/const"
 
-import { NameKind } from "@/zx/analysis/analyzer/source/model"
-import readName from "@/zx/analysis/analyzer/source/name"
-import reference from "@/zx/analysis/analyzer/source/reference"
-import bindingName from "@/zx/analysis/analyzer/statements/scopes/binding_name"
-import annotation from "@/zx/analysis/analyzer/types/annotation"
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import yieldEnter from "../generator/yield_enter"
 import { Phase, Action } from "../model"
 import complete from "./complete"
+import constantStmt from "./constant_stmt"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -143,49 +138,10 @@ export default function (in: Input): Output {
     }
 
     if (statement.kind == StatementKind.Constant) {
-        const name = readName({
-            source: work.source,
-            kind: NameKind.Statement,
-            index: id
+        return constantStmt({
+            work,
+            id
         })
-
-        const diagnostic = bindingName({
-            scopes: work.scopes,
-            local: work.state.local,
-            name: name
-        })
-
-        if (diagnostic.message.isNotEmpty) {
-            return {
-                ...work,
-                state.diagnostic: diagnostic
-            }
-        }
-
-        const resolved: {
-            state: Prepared,
-            id: u32
-        } = match {
-            statement.annotation.isZero => {
-                state: work.state,
-                id: 0
-            },
-            _ => annotation({
-                state: work.state,
-                reference: reference({
-                    source: work.source,
-                    index: statement.annotation - 1
-                })
-            })
-        }
-
-        return {
-            ...work,
-            state: resolved.state,
-            expected: statement.annotation.isZero ? null : resolved.id,
-            frames.statements: work.frames.statements.push(id).value,
-            frames.actions: work.frames.actions.push(Action.StateConstant).value
-        }
     }
 
     if (statement.kind == StatementKind.StateUpdate) {

@@ -1,6 +1,8 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import isCapability from "@/zx/analysis/analyzer/capability/is_capability"
+
 import prepare from "./prepare"
 
 import type { Work } from "../model"
@@ -25,6 +27,24 @@ export default function (in: Input): Output {
         },
         id: in.type_id
     })
+
+    if (isCapability({
+        tables: {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        },
+        id: in.type_id
+    })) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "capability",
+                message: "capability handles cannot be matched",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
 
     const is_scalar = target.kind == Kind.Scalar
     const is_enum = target.kind == Kind.Enumeration

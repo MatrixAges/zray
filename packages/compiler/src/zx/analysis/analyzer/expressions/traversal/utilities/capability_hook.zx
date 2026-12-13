@@ -1,0 +1,74 @@
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+
+import checkHookContext from "@/zx/analysis/analyzer/capability/check_hook_context"
+
+import invalid from "../imported/invalid"
+import { Phase } from "../model"
+
+import type { FunctionBinding } from "@/zx/modules/binding/model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    binding: FunctionBinding
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, binding } = in
+
+    const node = work.source.tree.nodes[work.node]
+
+    const hook_diag = checkHookContext({
+        work,
+        span: node.span
+    })
+
+    if (hook_diag.message.isNotEmpty) {
+        return {
+            ...work,
+            state.diagnostic: hook_diag
+        }
+    }
+
+    if (node.count.isNotZero) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "capability hook takes no arguments",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    const output_type = binding.output_type
+
+    if (output_type.isNull) {
+        return invalid({
+            work,
+            node: work.node
+        })
+    }
+
+    const result = appendValue({
+        table: work.state.local.expressions,
+        metadata: {
+            type_id: output_type,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        kind: ValueKind.EnumValue,
+        value: 0
+    })
+
+    return {
+        ...work,
+        state.local.expressions: result.table,
+        value: result.id,
+        phase: Phase.Complete
+    }
+}

@@ -1,4 +1,3 @@
-import append from "core/expression_table/append/binary"
 import appendUnary from "core/expression_table/append/unary"
 import {
     BinaryOperator,
@@ -15,7 +14,9 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
+import isCapability from "../../capability/is_capability"
 import integerMismatch from "../integer_mismatch"
+import finishBinary from "./binary_finish"
 import classify from "./classify"
 import comparable from "./comparable"
 
@@ -123,6 +124,28 @@ export default function (in: Input): Output {
         }
     }
 
+    const cap_operand = target.kind == Kind.Enumeration && isCapability({
+        tables,
+        id: operand
+    })
+
+    const bad_cap_op = not_coalesce && !flags.logical && cap_operand
+
+    if (bad_cap_op) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "capability",
+                    message: "capability handles cannot be compared",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
     const scalar_equality = operand == scalar_bool || operand == scalar_string
 
     const aggregate_equality = match target.kind {
@@ -168,58 +191,36 @@ export default function (in: Input): Output {
     if (widen_need) {
         const widen_type = widen_left ? right_type : left_type
         const widen_operand = widen_left ? in.left : in.right
-        const widen_start = widen_left ? left_start : right_start
-        const widen_end = widen_left ? left_end : right_end
 
         const widened = appendUnary({
             table: in.state.local.expressions,
             metadata: {
                 type_id: widen_type,
-                span_start: widen_start,
-                span_end: widen_end
+                span_start: widen_left ? left_start : right_start,
+                span_end: widen_left ? left_end : right_end
             },
             operator: UnaryOperator.Widen,
             operand: widen_operand
         })
 
-        const result = append({
+        return finishBinary({
+            state: in.state,
             table: widened.table,
-            metadata: {
-                type_id: type_id,
-                span_start: in.span.start,
-                span_end: in.span.end
-            },
+            type_id,
             operator: in.operator,
             left: widen_left ? widened.id : in.left,
-            right: widen_right ? widened.id : in.right
+            right: widen_right ? widened.id : in.right,
+            span: in.span
         })
-
-        return {
-            state: {
-                ...in.state,
-                local.expressions: result.table
-            },
-            value: result.id
-        }
     }
 
-    const result = append({
+    return finishBinary({
+        state: in.state,
         table: in.state.local.expressions,
-        metadata: {
-            type_id: type_id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
+        type_id,
         operator: in.operator,
         left: in.left,
-        right: in.right
+        right: in.right,
+        span: in.span
     })
-
-    return {
-        state: {
-            ...in.state,
-            local.expressions: result.table
-        },
-        value: result.id
-    }
 }
