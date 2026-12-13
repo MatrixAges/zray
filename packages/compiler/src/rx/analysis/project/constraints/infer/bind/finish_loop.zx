@@ -1,37 +1,109 @@
-import type { BindLoopState, BindOutcome } from "./model"
+import type { Span } from "@/rx/analysis/inference/graph/span_model"
+import type { DeferredPair } from "@/rx/analysis/inference/scope/registration"
+import type { BindOutcome, BindRequest } from "./model"
 
-export type Input = BindLoopState
+export type Input = {
+    req: BindRequest,
+    deferred: DeferredPair[],
+    conflict_row?: u64,
+    accepted: u64
+}
 
 export type Output = BindOutcome
 
 export default function (in: Input): Output {
-    if (in.conflict_span.isNotNull) {
+    const { req, deferred, conflict_row, accepted } = in
+
+    const message = match {
+        req.parallel => "Parallel result binding paths must not overlap",
+        _ =>
+            "flow result paths must not overlap; each visible Call target name must be unique"
+    }
+
+    const { buf, pending, watch, meta } = req.state
+
+    const {
+        bindings,
+        non_null,
+        lengths,
+        indexes,
+        sequences,
+        assignments,
+        objects
+    } = pending
+
+    const {
+        collisions_left,
+        collisions_right,
+        collision_messages,
+        lookup_candidates,
+        lookup_values,
+        uses
+    } = bindings
+
+    const empty_spans: Span[] = []
+
+    const appended = loop({
+        idx: 0,
+        left: collisions_left,
+        right: collisions_right,
+        messages: collision_messages,
+        spans: empty_spans
+    }, {
+        while: s => s.idx < deferred.length,
+        next: s => {
+            const item = deferred[s.idx]
+            s.left = s.left.push(item.left).value
+            s.right = s.right.push(item.right).value
+            s.messages = s.messages.push(message).value
+            s.spans = s.spans.push(req.in_spans[item.row]).value
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const next_state = {
+        buf,
+        pending: {
+            bindings: {
+                collisions_left: appended.left,
+                collisions_right: appended.right,
+                collision_messages: appended.messages,
+                lookup_candidates,
+                lookup_values,
+                uses
+            },
+            non_null,
+            lengths,
+            indexes,
+            sequences,
+            assignments,
+            objects
+        },
+        watch,
+        meta
+    }
+
+    if (conflict_row.isNotNull) {
+        const span = req.in_spans[conflict_row]
+
         return {
-            state: in.state,
+            state: next_state,
             accepted: 0,
-            collision_spans: in.collision_spans,
+            collision_spans: appended.spans,
             conflict_reject: {
                 type_construction: false,
                 code: "name",
-                message: "duplicate binding name",
-                start: in.conflict_span.start,
-                end: in.conflict_span.end
+                message,
+                start: span.start,
+                end: span.end
             }
         }
     }
 
-    if (in.reject.isNotNull) {
-        return {
-            state: in.state,
-            accepted: 0,
-            collision_spans: in.collision_spans,
-            graph_reject: in.reject
-        }
-    }
-
     return {
-        state: in.state,
-        accepted: in.parallel ? 0 : in.accepted,
-        collision_spans: in.collision_spans
+        state: next_state,
+        accepted: req.parallel ? 0 : accepted,
+        collision_spans: appended.spans
     }
 }

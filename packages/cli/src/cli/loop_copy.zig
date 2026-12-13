@@ -64,7 +64,7 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 
 /// Emits `--warn-loop-copy` / `--warn-shortcuts` / `--warn-redundant-widen` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
 pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
-    if ((!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) or std.mem.endsWith(u8, path, ".gateway.rx") or std.mem.endsWith(u8, path, ".store.rx")) return true;
+    if ((!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) or std.mem.endsWith(u8, path, ".gateway.rx") or std.mem.endsWith(u8, path, ".store.rx") or std.mem.endsWith(u8, path, ".state.zx")) return true;
 
     const ok = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, false, check_ownership, false, stderr);
 

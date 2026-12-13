@@ -1,0 +1,473 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { createRequire } from 'node:module'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { setTimeout } from 'node:timers/promises'
+
+const compiler = resolve(process.argv[2])
+const require = createRequire(import.meta.url)
+
+function snapshotDirHashes(directory: string): Record<string, string> {
+    const result: Record<string, string> = {}
+
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+
+        if (entry.isDirectory()) {
+            for (const [name, digest] of Object.entries(snapshotDirHashes(path))) {
+                result[`${entry.name}/${name}`] = digest
+            }
+        } else {
+            result[entry.name] = createHash('sha256').update(readFileSync(path)).digest('hex')
+        }
+    }
+
+    return result
+}
+
+function runCommand(command: string, argv: Array<string>, cwd: string): string {
+    const result = spawnSync(command, argv, { cwd, encoding: 'utf8', timeout: 180_000 })
+
+    assert.ifError(result.error)
+    assert.equal(result.signal, null, result.stderr)
+    assert.equal(result.status, 0, result.stderr)
+
+    return result.stdout
+}
+
+function counterStateSource(initialCount: number): string {
+    return `import { createAction, createSelector, createState } from "std:state"
+
+import { Mode } from "./types"
+
+import type { Counter } from "./types"
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: {
+        count: ${initialCount},
+        mode: Mode.Normal
+    },
+    reducers: {
+        added: (state, delta: u64) => {
+            state.count += delta
+            state.mode = Mode.Boosted
+        },
+        reset: state => {
+            state.count = 0
+            state.mode = Mode.Normal
+        }
+    },
+    extraReducers: {
+        "counter/reset_to": (state, target: u64) => {
+            state.count = target
+        },
+        "counter/clear": state => {
+            state.count = 0
+            state.mode = Mode.Normal
+        }
+    }
+})
+
+export const reset_to = createAction<u64>("counter/reset_to")
+export const clear_all = createAction("counter/clear")
+export const select_double = createSelector(counter, s => s.count * 2)
+export const select_tripled_plus = createSelector(counter, s => {
+    const shifted = s.count + 1
+    return shifted * 3
+})
+`
+}
+
+function writeProjectFiles(root: string, files: Record<string, string>) {
+    for (const [rel, content] of Object.entries(files)) {
+        const target = join(root, rel)
+
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, content)
+    }
+}
+
+test('S0 runtime E2E: State hooks, Dispatch, shared aliases, parallel read-only, fresh restart, and zero persistence', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s0-runtime-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'types.zx': `export enum Mode {
+    Normal,
+    Boosted
+}
+
+export type Counter = {
+    count: u64,
+    mode: Mode
+}
+`,
+            'counter.state.zx': counterStateSource(2),
+            'bump_hooks.zx': `import { useDispatch, useState } from "std:state"
+
+import { clear_all, counter, reset_to } from "./counter.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [val, set_counter] = useState(counter)
+    const { added, reset } = useDispatch(counter)
+
+    const dispatch = useDispatch()
+
+    set_counter(s => ({
+        ...s,
+        count: val.count + in
+    }))
+
+    added(4)
+    reset()
+    dispatch(reset_to(10))
+    dispatch(clear_all())
+    added(in + 5)
+
+    return val.count
+}
+`,
+            'alias_reader.rx': `<Module>
+    <State from="counter" as="beta" />
+
+    <Call fn="read_alias" in={$state.beta.counter.count} />
+
+    <Return value={$ctx.read_alias} />
+</Module>
+`,
+            'read_alias.zx': `import { useSelector, useState } from "std:state"
+
+import { counter, select_double, select_tripled_plus } from "./counter.state"
+
+export type Input = u64
+
+export type Output = {
+    state_count: u64,
+    hook_count: u64,
+    doubled: u64,
+    tripled_plus: u64
+}
+
+export default function (in: Input): Output {
+    const [val, _] = useState(counter)
+
+    const doubled = useSelector(select_double)
+    const tripled_plus = useSelector(select_tripled_plus)
+
+    return {
+        state_count: in,
+        hook_count: val.count,
+        doubled,
+        tripled_plus
+    }
+}
+`,
+            'main.rx': `<Module>
+    <State from="counter" as="alpha" />
+
+    <Dispatch action="alpha.counter.added" payload={$in} />
+
+    <Call fn="bump_hooks" in={$in} />
+
+    <Parallel>
+        <Call module="alias_reader" />
+        <Call fn="read_alias" in={$state.alpha.counter.count} />
+    </Parallel>
+
+    <Return
+        value={{
+            initial_before_bump: $ctx.bump_hooks,
+            alpha_read: $ctx.read_alias,
+            beta_read: $ctx.alias_reader
+        }}
+    />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', application], project)
+
+        const baseline = snapshotDirHashes(directory)
+
+        for (const inc of [0, 3, 17]) {
+            const parsed = JSON.parse(runCommand(application, [String(inc)], execution))
+            const expected_final = inc + 5
+
+            assert.deepEqual(parsed, {
+                initial_before_bump: 2 + inc,
+                alpha_read: {
+                    state_count: expected_final,
+                    hook_count: expected_final,
+                    doubled: expected_final * 2,
+                    tripled_plus: (expected_final + 1) * 3
+                },
+                beta_read: {
+                    state_count: expected_final,
+                    hook_count: expected_final,
+                    doubled: expected_final * 2,
+                    tripled_plus: (expected_final + 1) * 3
+                }
+            })
+        }
+
+        const first_run = runCommand(application, ['7'], execution)
+
+        runCommand(application, ['99'], execution)
+        assert.equal(runCommand(application, ['7'], execution), first_run)
+        assert.deepEqual(readdirSync(execution), [])
+        assert.deepEqual(snapshotDirHashes(directory), baseline)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S0 runtime failure discard: failed setter does not commit and preserves prior committed state', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s0-failure-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'types.zx': `export enum Mode {
+    Normal,
+    Boosted
+}
+
+export type Counter = {
+    count: u64,
+    mode: Mode
+}
+`,
+            'counter.state.zx': counterStateSource(10),
+            'step.zx': `import { useState } from "std:state"
+
+import { counter } from "./counter.state"
+
+export type Input = {
+    op: u64,
+    delta: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [val, set_counter] = useState(counter)
+
+    const items: u64[] = [val.count]
+
+    if (in.op == 1) {
+        set_counter({
+            ...val,
+            count: val.count + in.delta
+        })
+
+        return val.count + in.delta
+    }
+
+    if (in.op == 2) {
+        set_counter({
+            ...val,
+            count: 999
+        })
+
+        return items[1]
+    }
+
+    return val.count
+}
+`,
+            'main.rx': `<Module>
+    <State from="counter" as="counter_state" />
+
+    <Call fn="step" in={$in} />
+
+    <Return value={$ctx.step} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { op: bigint; delta: bigint }) => bigint
+        }
+
+        assert.equal(loaded.execute({ op: 0n, delta: 0n }), 10n)
+        assert.equal(loaded.execute({ op: 1n, delta: 5n }), 15n)
+        assert.throws(() => loaded.execute({ op: 2n, delta: 0n }))
+        assert.equal(loaded.execute({ op: 0n, delta: 0n }), 15n)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test(
+    'S0 watch mode tracks .state.zx and transitive type edits and recovers from syntax errors',
+    { timeout: 240_000 },
+    async () => {
+        const directory = mkdtempSync(join(tmpdir(), 'zxc-s0-watch-'))
+        const project = join(directory, 'project')
+        const output = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+        mkdirSync(project)
+
+        const typesSource = (bonus: number) => `export const base_bonus: u64 = ${bonus}
+
+export type Counter = {
+    count: u64
+}
+`
+
+        const stateSource = (initialCount: number) => `import { createSelector, createState } from "std:state"
+
+import type { Counter } from "./types"
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: {
+        count: ${initialCount}
+    },
+    reducers: {
+        bumped: state => {
+            state.count += 1
+        }
+    }
+})
+
+export const select_total = createSelector(counter, s => s.count + 2)
+`
+
+        writeProjectFiles(project, {
+            'types.zx': typesSource(5),
+            'counter.state.zx': stateSource(10),
+            'read.zx': `import { useSelector, useState } from "std:state"
+
+import { counter, select_total } from "./counter.state"
+import { base_bonus } from "./types"
+
+export type Input = u64
+
+export type Output = {
+    count: u64,
+    total: u64
+}
+
+export default function (in: Input): Output {
+    const [val, _] = useState(counter)
+
+    const selector_total = useSelector(select_total)
+
+    return {
+        count: val.count + in,
+        total: selector_total + base_bonus
+    }
+}
+`,
+            'main.rx': `<Module>
+    <State from="counter" as="counter_state" />
+
+    <Dispatch action="counter_state.counter.bumped" />
+
+    <Call fn="read" in={$in} />
+
+    <Return value={$ctx.read} />
+</Module>
+`
+        })
+
+        const typesPath = join(project, 'types.zx')
+        const statePath = join(project, 'counter.state.zx')
+        const child = spawn(compiler, ['build', 'main.rx', '--watch', '--out', output], { cwd: project, stdio: 'pipe' })
+        let stderr = ''
+        let failure: Error | undefined
+        let closed = false
+
+        child.stderr.setEncoding('utf8').on('data', chunk => {
+            stderr += chunk
+        })
+        child.stdout.resume()
+        child.on('error', error => {
+            failure = error
+        })
+        child.on('close', () => {
+            closed = true
+        })
+
+        async function waitFor(predicate: () => boolean) {
+            const deadline = Date.now() + 45_000
+
+            while (!predicate()) {
+                if (failure) throw failure
+                assert.equal(closed, false, stderr)
+                assert.ok(Date.now() < deadline, stderr)
+                await setTimeout(100)
+            }
+        }
+
+        function built(): number {
+            return stderr.split('zxc watch: built ').length - 1
+        }
+
+        function execute(arg: number) {
+            return JSON.parse(runCommand(output, [String(arg)], project)) as { count: number; total: number }
+        }
+
+        function binaryHash(): string {
+            return createHash('sha256').update(readFileSync(output)).digest('hex')
+        }
+
+        try {
+            await waitFor(() => built() >= 1)
+            assert.deepEqual(execute(3), { count: 14, total: 18 })
+
+            let builds = built()
+            writeFileSync(statePath, stateSource(20))
+            await waitFor(() => built() > builds)
+            assert.deepEqual(execute(3), { count: 24, total: 28 })
+
+            builds = built()
+            writeFileSync(typesPath, typesSource(12))
+            await waitFor(() => built() > builds)
+            assert.deepEqual(execute(3), { count: 24, total: 35 })
+
+            const baseline = binaryHash()
+            const offset = stderr.length
+            writeFileSync(statePath, 'export default function broken() { return 1 }\n')
+            await waitFor(() => /counter\.state\.zx:/.test(stderr.slice(offset)))
+            assert.equal(binaryHash(), baseline)
+            assert.deepEqual(execute(3), { count: 24, total: 35 })
+
+            builds = built()
+            writeFileSync(statePath, stateSource(30))
+            await waitFor(() => built() > builds)
+            assert.deepEqual(execute(3), { count: 34, total: 45 })
+        } finally {
+            if (!closed) {
+                const completion = once(child, 'close')
+
+                child.kill('SIGTERM')
+                await completion
+            }
+
+            rmSync(directory, { recursive: true, force: true })
+        }
+    }
+)

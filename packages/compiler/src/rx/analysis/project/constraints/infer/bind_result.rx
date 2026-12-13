@@ -38,7 +38,7 @@
     />
 
     <Call
-        fn="bind/init_loop"
+        fn="bind/finish_loop"
         in={{
             req: $in,
             deferred: $ctx.register.deferred,
@@ -46,16 +46,6 @@
             accepted: $ctx.register.accepted
         }}
     />
-
-    <Loop
-        on={$in.conflict_span.isNull &&
-            $in.reject.isNull &&
-            $in.idx < $in.deferred.length}
-    >
-        <Call module="bind_unify_step" />
-    </Loop>
-
-    <Call fn="bind/finish_loop" />
 
     <Return value={$ctx.finish_loop} />
 </Module>

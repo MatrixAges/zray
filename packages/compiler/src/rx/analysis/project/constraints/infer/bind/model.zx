@@ -8,7 +8,6 @@ import type {
     Span,
     SpanReject
 } from "@/rx/analysis/inference/graph/span_model"
-import type { DeferredPair } from "@/rx/analysis/inference/scope/registration"
 
 export type BindRequest = {
     state: GraphState,
@@ -19,19 +18,6 @@ export type BindRequest = {
     in_values: u32[],
     in_spans: Span[],
     parallel: bool
-}
-
-export type BindLoopState = {
-    state: GraphState,
-    collision_base: u64,
-    in_spans: Span[],
-    parallel: bool,
-    deferred: DeferredPair[],
-    idx: u64,
-    accepted: u64,
-    collision_spans: Span[],
-    conflict_span?: Span,
-    reject?: GraphReject
 }
 
 export type BindOutcome = {

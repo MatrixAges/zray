@@ -1,5 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const rx_analysis = @import("rx_analysis");
 const Inputs = @import("watch_inputs").Inputs;
 const Libraries = @import("library/inputs.zig");
 const rx = @import("rx");
@@ -180,6 +181,7 @@ const Discovery = struct {
     traversal: *Traversal,
     project: compiler.project.Options,
     header: *const compiler.project.ParseCache.ModuleResult = undefined,
+    app_state_imports: ?[]const rx_analysis.project.source_graph.references.AppStateImport = null,
 };
 
 fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
@@ -194,6 +196,17 @@ fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
 fn openHeader(self: *Discovery, row: u64, owner: []const u8) !u64 {
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
+
+    self.app_state_imports = null;
+
+    if (std.mem.endsWith(u8, owner, ".state.zx")) {
+        const imports = try rx_analysis.project.source_graph.references.scanAppStateImports(traversal.allocator, item.source);
+
+        self.app_state_imports = imports;
+
+        return imports.len;
+    }
+
     const parsed = try traversal.cache.getModule(item.source, owner);
 
     self.header = parsed;
@@ -209,14 +222,22 @@ fn openHeader(self: *Discovery, row: u64, owner: []const u8) !u64 {
 fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !ResolvedImport {
     const index: usize = @intCast(row);
 
-    const imported = switch (self.header.*) {
-        .native => |*result| result.value.parsed.header().importAt(index),
-        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importAt(index) else unreachable,
+    const imp_path, const imp_span = if (self.app_state_imports) |imports| blk: {
+        const imported = imports[index];
+
+        break :blk .{ imported.path, imported.span };
+    } else blk: {
+        const imported = switch (self.header.*) {
+            .native => |*result| result.value.parsed.header().importAt(index),
+            .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importAt(index) else unreachable,
+        };
+
+        break :blk .{ imported.path, imported.span };
     };
 
     var reporter: zx.Reporter = .{};
 
-    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
+    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imp_path, self.project, &reporter, imp_span) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         return .{ .target = .Deferred, .path = "", .file = false, .compiled = null };

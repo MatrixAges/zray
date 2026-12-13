@@ -1179,6 +1179,14 @@ pub fn build(b: *std.Build) void {
     state_app_step.dependOn(&state_app.step);
     cli_step.dependOn(state_app_step);
 
+    const state_runtime_step = b.step("test-state-runtime", "Execute compiled State & Hooks native apps, failure rollback, and watch tracking");
+    const state_runtime = b.addSystemCommand(&.{"node"});
+
+    state_runtime.addFileArg(b.path("tests/state/runtime_e2e_test.ts"));
+    state_runtime.addArtifactArg(cli_dependency.artifact("zxc"));
+    state_runtime_step.dependOn(&state_runtime.step);
+    cli_step.dependOn(state_runtime_step);
+
     const rx_project_cli_step = b.step("test-rx-project-cli", "Build and validate real RX disk projects");
     const rx_project_cli = b.addSystemCommand(&.{"node"});
 

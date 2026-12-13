@@ -243,7 +243,7 @@ pub const references = struct {
 
     comptime {
         std.debug.assert(@sizeOf(Target) == 1 and @sizeOf(Role) == 1);
-        std.debug.assert(@backingInt(Target.Module) == 0 and @backingInt(Target.Function) == 1 and @backingInt(Target.Store) == 2);
+        std.debug.assert(@backingInt(Target.Module) == 0 and @backingInt(Target.Function) == 1 and @backingInt(Target.Store) == 2 and @backingInt(Target.State) == 3);
         std.debug.assert(@backingInt(Role.Dependency) == @backingInt(Reference.dependency));
         std.debug.assert(@backingInt(Role.Call) == @backingInt(Reference.call));
         std.debug.assert(@backingInt(Role.TypeImport) == @backingInt(Reference.type_import));
@@ -463,5 +463,46 @@ pub const references = struct {
             },
             .indexed => |*indexed| return scanZx(collector, indexed.source, indexed.output.imports),
         }
+    }
+
+    pub const AppStateImport = struct { path: []const u8, span: zx.Span };
+
+    pub fn collectAppStateSource(collector: anytype, allocator: std.mem.Allocator, text: []const u8) @TypeOf(collector.*).Error!void {
+        const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
+
+        const scanned = imports_rule.executeCanonical(allocator, text) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        };
+
+        if (scanned.diagnostic != null) return;
+
+        return scanZx(collector, text, scanned.imports);
+    }
+    pub fn scanAppStateImports(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const AppStateImport {
+        const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
+
+        const scanned = imports_rule.executeCanonical(allocator, text) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return &.{},
+            else => unreachable,
+        };
+
+        if (scanned.diagnostic != null or scanned.imports.len == 0) return &.{};
+
+        const out = try allocator.alloc(AppStateImport, scanned.imports.len);
+
+        for (scanned.imports, out) |imp, *slot| {
+            const raw = text[@intCast(imp.path.start)..@intCast(imp.path.end)];
+            const unquoted = if (raw.len >= 2 and raw[0] == '"' and raw[raw.len - 1] == '"') raw[1 .. raw.len - 1] else raw;
+
+            slot.* = .{
+                .path = unquoted,
+                .span = .{ .start = @intCast(imp.span.start), .end = @intCast(imp.span.end) },
+            };
+        }
+
+        return out;
     }
 };

@@ -4,4 +4,5 @@ comptime {
     _ = @import("rx_state_test.zig");
     _ = @import("zx_state_hooks_test.zig");
     _ = @import("zx_dispatch_selector_test.zig");
+    _ = @import("driver_equivalence_test.zig");
 }

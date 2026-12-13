@@ -319,14 +319,21 @@ fn collectReferenceEvents(self: *State, file: CollectionDocument, is_zx: bool) !
     if (is_zx) {
         self.documents.items[row] = .{ .zx = .{ .path = try self.allocator.dupe(u8, file.relative), .source = file.source } };
 
-        const parsed = try self.cache.getModule(file.source, file.absolute);
+        if (std.mem.endsWith(u8, file.relative, ".state.zx")) {
+            scanner.collectAppStateSource(self, self.temporary.allocator(), file.source) catch |err| switch (err) {
+                error.ReferenceDiagnostic => {},
+                else => return err,
+            };
+        } else {
+            const parsed = try self.cache.getModule(file.source, file.absolute);
 
-        if (parsed.diagnostic() != null) return &.{};
+            if (parsed.diagnostic() != null) return &.{};
 
-        scanner.collectZx(self, parsed) catch |err| switch (err) {
-            error.ReferenceDiagnostic => {},
-            else => return err,
-        };
+            scanner.collectZx(self, parsed) catch |err| switch (err) {
+                error.ReferenceDiagnostic => {},
+                else => return err,
+            };
+        }
     } else {
         scanner.collect(self, self.documents.items[row].xml.module) catch |err| switch (err) {
             error.ReferenceDiagnostic => {},

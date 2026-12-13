@@ -287,7 +287,21 @@ const InferencePhase = struct {
 
             for (prepared) |item| {
                 if (std.mem.endsWith(u8, item.path, ".state.zx")) {
-                    app_states[state_i] = item;
+                    var normalized_item = item;
+
+                    if (std.fs.path.isAbsolute(item.path) and self.options.project.root_dir.len > 0) {
+                        const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, item.path);
+
+                        if (@import("builtin").os.tag == .windows) {
+                            for (rel) |*ch| {
+                                if (ch.* == '\\') ch.* = '/';
+                            }
+                        }
+
+                        normalized_item.path = rel;
+                    }
+
+                    app_states[state_i] = normalized_item;
                     state_i += 1;
                 } else {
                     zx_sources[zx_i] = item;

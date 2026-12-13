@@ -97,11 +97,11 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
 }
 
 pub const references = struct {
-    pub const Target = enum { Module, Function, Store };
+    pub const Target = enum { Module, Function, Store, State };
     pub const Role = enum { Dependency, Call, TypeImport };
 
     comptime {
-        std.debug.assert(@sizeOf(Target) == 1 and @backingInt(Target.Module) == 0 and @backingInt(Target.Function) == 1 and @backingInt(Target.Store) == 2);
+        std.debug.assert(@sizeOf(Target) == 1 and @backingInt(Target.Module) == 0 and @backingInt(Target.Function) == 1 and @backingInt(Target.Store) == 2 and @backingInt(Target.State) == 3);
         std.debug.assert(@sizeOf(Role) == 1 and @backingInt(Role.Dependency) == 0 and @backingInt(Role.Call) == 1 and @backingInt(Role.TypeImport) == 2);
     }
 

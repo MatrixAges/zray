@@ -4,7 +4,7 @@ import memory from "memory"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
 
-import { target_function, target_module } from "./const"
+import { target_function, target_module, target_state } from "./const"
 import { Kind as DeliveryKind } from "./send"
 import deliver from "./xml"
 
@@ -68,6 +68,7 @@ export default function (in: Input): Output {
             const target = match row[references.target] {
                 target_module => Target.Module,
                 target_function => Target.Function,
+                target_state => Target.State,
                 _ => Target.Store
             }
 
