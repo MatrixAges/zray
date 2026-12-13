@@ -780,7 +780,7 @@ pub const Sources = struct {
         }
     };
     const Workflow = struct {
-        const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RunFunctionSources", "run_function_sources");
+        const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RunFunctionSources", "run_function_sources");
         const Input = entry.ValueInput;
         const Output = entry.ValueOutput;
         const Packed = @typeInfo(@FieldType(Output, "packing")).optional.child;
@@ -952,7 +952,7 @@ pub const state = struct {
         }
     }
 
-    const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishState", "publish_state");
+    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "PublishState", "publish_state");
     const Availability = @typeInfo(@FieldType(entry.ValueInput, "availability")).optional.child;
     pub const Bindings = struct { allocator: std.mem.Allocator, temporary: std.mem.Allocator, initializers: []const StoreInitializer, cache: ?*Cache, buckets: []const u64 = &.{} };
 

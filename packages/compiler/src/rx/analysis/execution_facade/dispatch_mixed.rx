@@ -1,0 +1,164 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="response" as="Result" />
+
+    <Args in={Facade.Request} out={Result.Response} />
+
+    <Switch on={$in}>
+        <Case value={Facade.Request.RxExecuteMixed}>
+            <Call module="../project/mixed/run.rx" in={$in.RxExecuteMixed} />
+
+            <Return value={Result.Response.RxExecuteMixed($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.RxOpenMixedState}>
+            <Call
+                module="../project/mixed/state/open.rx"
+                in={$in.RxOpenMixedState}
+            />
+
+            <Return
+                value={Result.Response.RxOpenMixedState({ value: $ctx.open })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedExports}>
+            <Call
+                fn="../project/mixed/publication/exports"
+                in={$in.RxMixedExports}
+            />
+
+            <Return value={Result.Response.RxMixedExports($ctx.exports)} />
+        </Case>
+
+        <Case value={Facade.Request.RxCaptureMixedObservations}>
+            <Call
+                fn="../project/mixed/publication/observations/capture"
+                in={$in.RxCaptureMixedObservations}
+            />
+
+            <Return
+                value={Result.Response.RxCaptureMixedObservations(
+                    $ctx.capture
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedCollect}>
+            <Call
+                module="../project/mixed/schedule/prepare.rx"
+                in={$in.RxMixedCollect}
+            />
+
+            <Return value={Result.Response.RxMixedCollect($ctx.prepare)} />
+        </Case>
+
+        <Case value={Facade.Request.RxRetireMixedResults}>
+            <Call
+                fn="../project/mixed/ahead/retire"
+                in={$in.RxRetireMixedResults}
+            />
+
+            <Return
+                value={Result.Response.RxRetireMixedResults($ctx.retire)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedCallees}>
+            <Call
+                fn="../project/mixed/callees/bind"
+                in={$in.RxMixedCallees}
+            />
+
+            <Return value={Result.Response.RxMixedCallees($ctx.bind)} />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedImportBindings}>
+            <Call
+                module="../project/mixed/imports/collect_batch.rx"
+                in={$in.RxMixedImportBindings}
+            />
+
+            <Return
+                value={Result.Response.RxMixedImportBindings(
+                    $ctx.collect_batch
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedBodyLink}>
+            <Call
+                module="../project/mixed/body/link/apply.rx"
+                in={$in.RxMixedBodyLink}
+            />
+
+            <Return value={Result.Response.RxMixedBodyLink($ctx.apply)} />
+        </Case>
+
+        <Case value={Facade.Request.RxCompileMixedZx}>
+            <Call
+                fn="../project/mixed/body/workflow/authorize_setter"
+                in={$in.RxCompileMixedZx}
+            />
+
+            <Return
+                value={Result.Response.RxCompileMixedZx({
+                    value: $ctx.authorize_setter
+                })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedHistoryReplay}>
+            <Call
+                module="../project/mixed/history/replay/run.rx"
+                in={$in.RxMixedHistoryReplay}
+            />
+
+            <Return value={Result.Response.RxMixedHistoryReplay($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedHistoryStart}>
+            <Call
+                module="../project/mixed/history/start.rx"
+                in={$in.RxMixedHistoryStart}
+            />
+
+            <Return
+                value={Result.Response.RxMixedHistoryStart($ctx.start)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedHistoryRecord}>
+            <Call
+                module="../project/mixed/history/record.rx"
+                in={$in.RxMixedHistoryRecord}
+            />
+
+            <Return
+                value={Result.Response.RxMixedHistoryRecord($ctx.record)}
+            />
+        </Case>
+
+        <Case value={Facade.Request.RxMixedRelocatePlan}>
+            <Call
+                fn="../project/mixed/relocate/window"
+                in={$in.RxMixedRelocatePlan}
+            />
+
+            <Return value={Result.Response.RxMixedRelocatePlan($ctx.window)} />
+        </Case>
+
+        <Case value={Facade.Request.RxHistoryBodyEdits}>
+            <Call
+                module="../project/history/body/check.rx"
+                in={$in.RxHistoryBodyEdits}
+            />
+
+            <Return value={Result.Response.RxHistoryBodyEdits($ctx.check)} />
+        </Case>
+
+        <Default>
+            <Return value={Result.Response.Empty(false)} />
+        </Default>
+    </Switch>
+</Module>

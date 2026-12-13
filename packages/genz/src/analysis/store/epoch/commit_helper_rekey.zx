@@ -1,0 +1,158 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+
+import type { Output as BeginOutput } from "./commit_begin"
+import type { State } from "./model"
+
+export type Input = {
+    s: State,
+    b: BeginOutput,
+    zero_id: u32,
+    no_id: u32,
+    yes_id: u32,
+    mono_id: u32,
+    claim_id: u32,
+    prev_slots_id: u32,
+    root_field: u32,
+    rekey_fn: u32
+}
+
+export type Output = State
+
+/// Emits post-publish claim rekeying and evacuation reset for `commitRoot`.
+export default function (in: Input): Output {
+    const s = in.s
+    const b = in.b
+    const objects = s.source.objects
+
+    const res = loop({ ctx: s.context, stmts: s.statements, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const dirty_at = subscript(
+                    {
+                        state: idx_l.state,
+                        target: b.dirty_id,
+                        index: idx_l.id
+                    }
+                )
+                const ps_at = subscript(
+                    {
+                        state: dirty_at.state,
+                        target: in.prev_slots_id,
+                        index: idx_l.id
+                    }
+                )
+                const nr_s = field({ state: ps_at.state, target: b.next_id, name: sn })
+                const nr_ptr = builtin(
+                    {
+                        state: nr_s.state,
+                        name: Builtin.IntFromPtr,
+                        arguments: [nr_s.id]
+                    }
+                )
+                const rek = call({
+                    state: nr_ptr.state,
+                    callee: in.rekey_fn,
+                    arguments: [
+                        in.claim_id,
+                        ps_at.id,
+                        nr_ptr.id,
+                        in.no_id
+                    ],
+                    fallible: false
+                })
+
+                const sc = open(c.stmts)
+                c.ctx = rek.state
+                c.stmts = branch(
+                    {
+                        scope: {
+                            ...sc,
+                            state: evaluate(
+                                {
+                                    state: sc.state,
+                                    value: rek.id,
+                                    discard: false
+                                }
+                            )
+                        },
+                        condition: dirty_at.id
+                    }
+                )
+            }
+            c.i += 1
+        }
+    })
+
+    const post_load = invoke({
+        state: res.ctx,
+        target: in.root_field,
+        path: ["load"],
+        arguments: [in.mono_id]
+    })
+
+    const post_ptr = builtin(
+        {
+            state: post_load.state,
+            name: Builtin.IntFromPtr,
+            arguments: [post_load.id]
+        }
+    )
+
+    const next_ptr = builtin(
+        {
+            state: post_ptr.state,
+            name: Builtin.IntFromPtr,
+            arguments: [b.next_id]
+        }
+    )
+
+    const moved = binary({
+        state: next_ptr.state,
+        operator: Op.NotEqual,
+        left: post_ptr.id,
+        right: next_ptr.id
+    })
+
+    const clr = call({
+        state: moved.state,
+        callee: in.rekey_fn,
+        arguments: [
+            in.claim_id,
+            in.zero_id,
+            in.zero_id,
+            in.yes_id
+        ],
+        fallible: false
+    })
+
+    const ev_sc = open(res.stmts)
+
+    const final_stmts = branch({
+        scope: {
+            ...ev_sc,
+            state: evaluate({ state: ev_sc.state, value: clr.id, discard: false })
+        },
+        condition: moved.id
+    })
+
+    return { ...s, context: clr.state, statements: final_stmts }
+}

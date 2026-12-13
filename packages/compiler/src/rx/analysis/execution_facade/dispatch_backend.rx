@@ -1,0 +1,96 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="response" as="Result" />
+
+    <Args in={Facade.Request} out={Result.Response} />
+
+    <Switch on={$in}>
+        <Case value={Facade.Request.PublishState}>
+            <Call
+                module="@/backends/zig/state/publication/build"
+                in={$in.PublishState}
+            />
+
+            <Return value={Result.Response.PublishState($ctx.build)} />
+        </Case>
+
+        <Case value={Facade.Request.RunFunctionSources}>
+            <Call
+                module="@/backends/zig/function_sources/workflow/run"
+                in={$in.RunFunctionSources}
+            />
+
+            <Return value={Result.Response.RunFunctionSources($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.LibraryPublishEntries}>
+            <Call
+                module="@/backends/zig/library_entries/run"
+                in={$in.LibraryPublishEntries}
+            />
+
+            <Return value={Result.Response.LibraryPublishEntries($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.BootstrapTree}>
+            <Call
+                module="@/backends/zig/output/tree/run"
+                in={$in.BootstrapTree}
+            />
+
+            <Return
+                value={Result.Response.BootstrapTree({ value: $ctx.run })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.BootstrapMirror}>
+            <Call
+                module="@/backends/zig/output/mirror/run"
+                in={$in.BootstrapMirror}
+            />
+
+            <Return value={Result.Response.BootstrapMirror($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.TypeShardsPrepare}>
+            <Call
+                module="@/backends/zig/output/type_shards/prepare"
+                in={$in.TypeShardsPrepare}
+            />
+
+            <Return
+                value={Result.Response.TypeShardsPrepare({
+                    value: $ctx.prepare
+                })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.TypeShardsBatch}>
+            <Call
+                module="@/backends/zig/output/type_shards/batch"
+                in={$in.TypeShardsBatch}
+            />
+
+            <Return
+                value={Result.Response.TypeShardsBatch({ value: $ctx.batch })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.TypeShardsFinish}>
+            <Call
+                module="@/backends/zig/output/type_shards/finish"
+                in={$in.TypeShardsFinish}
+            />
+
+            <Return
+                value={Result.Response.TypeShardsFinish({
+                    value: $ctx.finish
+                })}
+            />
+        </Case>
+
+        <Default>
+            <Return value={Result.Response.Empty(false)} />
+        </Default>
+    </Switch>
+</Module>

@@ -4,7 +4,7 @@ const zx = @import("zx");
 
 pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
-    const facade = @import("generated_execution_compiler_facade");
+    const facade = @import("generated_execution_rx_facade");
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
         var tree_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -133,7 +133,7 @@ pub const tree = struct {
 
 const Mirror = struct {
     const manifest_name = ".zxc-files";
-    const Sections = @FieldType(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").ValueInput, "sections");
+    const Sections = @FieldType(zx.facade.Operation(@import("generated_execution_rx_facade"), "BootstrapMirror", "bootstrap_mirror").ValueInput, "sections");
     const FileRows = @FieldType(Sections, "head");
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
@@ -170,7 +170,7 @@ const Mirror = struct {
             defer scratch.deinit();
 
             const allocator = scratch.allocator();
-            const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror");
+            const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "BootstrapMirror", "bootstrap_mirror");
             var input: entry.ValueInput = .{ .sections = self.files, .previous = previous, .manifest_path = manifest_name, .scanned_files = null };
             const plan = entry.executeCanonical(allocator, input) catch |err| return generationFailure(err);
 

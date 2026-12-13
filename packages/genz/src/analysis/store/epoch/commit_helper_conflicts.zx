@@ -1,0 +1,74 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import nullValue from "@/ast/context/null_value"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { store_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import reject from "../lifecycle/reject"
+import {
+    state_conflict_error,
+    version_prefix
+} from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    s: State,
+    req_id: u32,
+    prev_id: u32,
+    changes_id: u32
+}
+
+export type Output = State
+
+/// Emits pre-allocation conflict checks for all writable changed slots in `commitRoot`.
+export default function (in: Input): Output {
+    const s = in.s
+    const objects = s.source.objects
+
+    const res = loop({ ctx: s.context, stmts: s.statements, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                const chg_slot = field(
+                    { state: c.ctx, target: in.changes_id, name: sn }
+                )
+                const nil_chk = nullValue(chg_slot.state)
+                const is_wr = binary({
+                    state: nil_chk.state,
+                    operator: Op.NotEqual,
+                    left: chg_slot.id,
+                    right: nil_chk.id
+                })
+                const pv = field({ state: is_wr.state, target: in.prev_id, name: vn })
+                const rv = field({ state: pv.state, target: in.req_id, name: vn })
+                const mm = binary({
+                    state: rv.state,
+                    operator: Op.NotEqual,
+                    left: pv.id,
+                    right: rv.id
+                })
+                const cond = binary({
+                    state: mm.state,
+                    operator: Op.LogicalAnd,
+                    left: is_wr.id,
+                    right: mm.id
+                })
+                const rej = reject({
+                    context: cond.state,
+                    statements: c.stmts,
+                    condition: cond.id,
+                    error: state_conflict_error.bytes
+                })
+                c.ctx = rej.context
+                c.stmts = rej.statements
+            }
+            c.i += 1
+        }
+    })
+
+    return { ...s, context: res.ctx, statements: res.stmts }
+}

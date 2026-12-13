@@ -80,6 +80,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     genz.addImport("execution_host_bridge", parser.execution_host_bridge);
     module.addImport("zxc_standard", parser.standard);
     module.addImport("generated_bootstrap_constants", parser.get("bootstrap_constants"));
+    module.addImport("generated_execution_rx_facade", parser.get("execution_rx_facade"));
     module.addImport("output_execution_abi", parser.execution.import_table.get("zxc_abi").?);
     parser.execution.addImport("output_host", module);
     parser.execution.addImport("hardware_graph_host", module);

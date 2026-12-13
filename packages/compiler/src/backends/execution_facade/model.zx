@@ -7,24 +7,10 @@ import type {
 import type {
     Output as RawPublishHardwareGraphOutput
 } from "../hardware/graph/publication/model"
-import type {
-    Output as RawRunFunctionSourcesOutput
-} from "../zig/function_sources/workflow/model"
 import type { Output as RawGatewayBundleOutput } from "../zig/gateway/workflow/model"
 import type {
     Output as RawPublishGatewayFilesOutput
 } from "../zig/gateway/workflow/publication/model"
-import type {
-    Entry as RawLibraryPublishEntriesOutput
-} from "../zig/library_entries/range"
-import type { Plan as RawBootstrapMirrorOutput } from "../zig/output/mirror/model"
-import type { Output as RawBootstrapTreeOutput } from "../zig/output/tree/model"
-import type {
-    Prepared as RawTypeShardsPrepared,
-    BatchOutput as RawTypeShardsBatchOutput,
-    FinishOutput as RawTypeShardsFinishOutput
-} from "../zig/output/type_shards/model"
-import type { Bound as RawPublishStateOutput } from "../zig/state/publication/model"
 
 export type GatewayBundleOutput = RawGatewayBundleOutput
 
@@ -32,62 +18,22 @@ export type PublishGatewayFilesOutput = RawPublishGatewayFilesOutput
 
 export type PublishHardwareGraphOutput = RawPublishHardwareGraphOutput
 
-export type PublishStateOutput = RawPublishStateOutput
-
-export type RunFunctionSourcesOutput = RawRunFunctionSourcesOutput
-
 export type VerifySymbolicProgramOutput = RawVerifySymbolicProgramOutput
 
 export type BuildHardwareGraphOutput = RawBuildHardwareGraphOutput
 
 export type ValidateHardwareGraphOutput = bool
 
-export type BootstrapMirrorOutput = RawBootstrapMirrorOutput
-
-export type BootstrapTreeOutput = RawBootstrapTreeOutput
-
-export type LibraryPublishEntriesResult = RawLibraryPublishEntriesOutput[]
-
-export type TypeShardsPrepared = RawTypeShardsPrepared
-
-export type TypeShardsBatchOutput = RawTypeShardsBatchOutput
-
-export type TypeShardsFinishOutput = RawTypeShardsFinishOutput
-
 export type RenderVerilogResult = {
     value?: string
-}
-
-export type BootstrapTreeResult = {
-    value?: BootstrapTreeOutput
-}
-
-export type TypeShardsPrepareResult = {
-    value?: TypeShardsPrepared
-}
-
-export type TypeShardsBatchResult = {
-    value?: TypeShardsBatchOutput
-}
-
-export type TypeShardsFinishResult = {
-    value?: TypeShardsFinishOutput
 }
 
 export enum Response {
     GatewayBundle(GatewayBundleOutput),
     PublishGatewayFiles(PublishGatewayFilesOutput),
     PublishHardwareGraph(PublishHardwareGraphOutput),
-    PublishState(PublishStateOutput),
-    RunFunctionSources(RunFunctionSourcesOutput),
     VerifySymbolicProgram(VerifySymbolicProgramOutput),
     BuildHardwareGraph(BuildHardwareGraphOutput),
     ValidateHardwareGraph(ValidateHardwareGraphOutput),
-    RenderVerilog(RenderVerilogResult),
-    BootstrapTree(BootstrapTreeResult),
-    BootstrapMirror(BootstrapMirrorOutput),
-    LibraryPublishEntries(LibraryPublishEntriesResult),
-    TypeShardsPrepare(TypeShardsPrepareResult),
-    TypeShardsBatch(TypeShardsBatchResult),
-    TypeShardsFinish(TypeShardsFinishResult)
+    RenderVerilog(RenderVerilogResult)
 }

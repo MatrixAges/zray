@@ -1,0 +1,168 @@
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import {
+    initial_prefix,
+    store_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { output_name } from "../storage/const"
+
+import type { Output as BeginOutput } from "./commit_begin"
+import type { State } from "./model"
+
+export type Input = {
+    s: State,
+    b: BeginOutput,
+    req_id: u32,
+    changes_id: u32,
+    claim_id: u32,
+    prev_slots_id: u32
+}
+
+export type Output = State
+
+/// Emits per-slot promotion & boxing into `next_root` and records prior slot pointers for claim rekeying.
+export default function (in: Input): Output {
+    const s = in.s
+    const b = in.b
+    const objects = s.source.objects
+    const yes = boolean({ state: s.context, value: true })
+    const prom_fn = identifier({ state: yes.state, name: b"promote" })
+
+    const res = loop({ ctx: prom_fn.state, stmts: s.statements, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const cand_n = name({ prefix: b"cand_", index: c.i })
+                const ch_f = field({ state: c.ctx, target: in.changes_id, name: sn })
+                const cand_id = identifier({ state: ch_f.state, name: cand_n })
+                const init_m = identifier(
+                    {
+                        state: cand_id.state,
+                        name: name({ prefix: initial_prefix.bytes, index: c.i })
+                    }
+                )
+                const out_t = field(
+                    {
+                        state: init_m.state,
+                        target: init_m.id,
+                        name: output_name.bytes
+                    }
+                )
+                const req_s = field(
+                    { state: out_t.state, target: in.req_id, name: sn }
+                )
+                const req_ptr = builtin(
+                    {
+                        state: req_s.state,
+                        name: Builtin.IntFromPtr,
+                        arguments: [req_s.id]
+                    }
+                )
+                const idx_l = integer({ state: req_ptr.state, value: c.i })
+                const ps_at = subscript(
+                    {
+                        state: idx_l.state,
+                        target: in.prev_slots_id,
+                        index: idx_l.id
+                    }
+                )
+                const prom_c = checked(call({
+                    state: ps_at.state,
+                    callee: prom_fn.id,
+                    arguments: [
+                        out_t.id,
+                        b.dst_id,
+                        b.scr_id,
+                        b.map_addr,
+                        b.scr_alloc,
+                        cand_id.id,
+                        b.stats_addr,
+                        in.claim_id
+                    ],
+                    fallible: false
+                }))
+                const box_c = checked(invoke({
+                    state: prom_c.state,
+                    target: b.dst_id,
+                    path: ["create"],
+                    arguments: [out_t.id]
+                }))
+                const prom_id = identifier({ state: box_c.state, name: b"promoted" })
+                const box_id = identifier({ state: prom_id.state, name: b"created" })
+                const box_deref = dereference({ state: box_id.state, value: box_id.id })
+                const nr_s = field(
+                    { state: box_deref.state, target: b.next_id, name: sn }
+                )
+                const dirty_at = subscript(
+                    {
+                        state: nr_s.state,
+                        target: b.dirty_id,
+                        index: idx_l.id
+                    }
+                )
+
+                const sc = open(c.stmts)
+                const s0 = assignment(
+                    {
+                        state: sc.state,
+                        target: ps_at.id,
+                        value: req_ptr.id
+                    }
+                )
+                const s1 = binding({
+                    state: s0,
+                    name: b"promoted",
+                    type_expr: null,
+                    value: prom_c.id,
+                    mutable: false
+                })
+                const s2 = binding({
+                    state: s1,
+                    name: b"created",
+                    type_expr: null,
+                    value: box_c.id,
+                    mutable: false
+                })
+                const s3 = assignment(
+                    {
+                        state: s2,
+                        target: box_deref.id,
+                        value: prom_id.id
+                    }
+                )
+                const s4 = assignment({ state: s3, target: nr_s.id, value: box_id.id })
+                const s5 = assignment(
+                    { state: s4, target: dirty_at.id, value: yes.id }
+                )
+
+                c.ctx = dirty_at.state
+                c.stmts = branch(
+                    {
+                        scope: { ...sc, state: s5 },
+                        condition: ch_f.id,
+                        capture: cand_n
+                    }
+                )
+            }
+            c.i += 1
+        }
+    })
+
+    return { ...s, context: res.ctx, statements: res.stmts }
+}

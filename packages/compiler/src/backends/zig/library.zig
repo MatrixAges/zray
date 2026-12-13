@@ -350,7 +350,7 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
         .roots = try workspace.alloc(*const zx.ir.Program, count + library.store_initializers.len),
     };
 
-    const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "LibraryPublishEntries", "library_publish_entries");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "LibraryPublishEntries", "library_publish_entries");
     const Input = rule.ValueInput;
     const names = memory.borrowTextColumn("name", library.exports);
     const defaults = memory.borrowOptionalU32Column("function", library.exports);
