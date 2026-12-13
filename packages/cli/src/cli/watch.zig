@@ -15,7 +15,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
     defer arena.deinit();
 
     var settings_memory = std.heap.ArenaAllocator.init(allocator);
-    var stores: @import("cli_source").@"run.State" = .{ .arena = &arena };
+    var stores: @import("cli_source").@"run.State" = .{ .arena = &settings_memory };
 
     defer settings_memory.deinit();
     defer stores.deinit();
