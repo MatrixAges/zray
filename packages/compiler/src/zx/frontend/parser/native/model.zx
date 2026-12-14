@@ -17,6 +17,12 @@ export enum Phase {
     HookColon,
     HookOutputType,
     HookEnd,
+    RefName,
+    RefOpen,
+    RefField,
+    RefColon,
+    RefValue,
+    RefSeparator,
     IntrinsicName,
     IntrinsicEnd,
     Name,
@@ -58,6 +64,17 @@ export type Hook = {
     output: u64
 }
 
+export type Ref = {
+    name: Span,
+    ownership_span: Span,
+    ownership_owned: bool,
+    has_ownership: bool,
+    dispose: Span,
+    has_dispose: bool,
+    sync: bool,
+    has_sync: bool
+}
+
 export type Parameter = {
     name: Span,
     value: u64
@@ -72,6 +89,8 @@ export type Control = {
     capability: Span,
     capability_kw: Span,
     current: Function,
+    current_ref: Ref,
+    current_ref_field: u64,
     diagnostic: Diagnostic
 }
 
@@ -87,6 +106,7 @@ export type NativeState = {
     functions: Function[],
     intrinsics: Span[],
     hooks: Hook[],
+    refs: Ref[],
     parameters: Parameter[],
     errors: Span[],
     control: Control
@@ -100,6 +120,7 @@ export type NativeOutput = {
     functions: Function[],
     intrinsics: Span[],
     hooks: Hook[],
+    refs: Ref[],
     parameters: Parameter[],
     errors: Span[],
     diagnostic: Diagnostic

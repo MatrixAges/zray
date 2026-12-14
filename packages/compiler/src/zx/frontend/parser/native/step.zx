@@ -9,6 +9,7 @@ import { Phase } from "./model"
 import modifiers from "./modifiers"
 import parameters from "./parameters"
 import publish from "./publish"
+import refDecl from "./ref"
 import current from "./token"
 import typed from "./typed"
 
@@ -39,25 +40,10 @@ export default function (in: Input): Output {
         const index = declarations.control.index
 
         return {
-            source: in.source,
-            lexed: in.lexed,
-            functions: in.functions,
-            intrinsics: in.intrinsics,
-            hooks: in.hooks,
-            parameters: in.parameters,
-            errors: in.errors,
+            ...in,
             declarations,
-            control: {
-                injected: in.control.injected,
-                parameter: in.control.parameter,
-                in_capability: in.control.in_capability,
-                capability: in.control.capability,
-                capability_kw: in.control.capability_kw,
-                current: in.control.current,
-                phase,
-                index: index,
-                diagnostic: in.control.diagnostic
-            }
+            control.phase: phase,
+            control.index: index
         }
     }
 
@@ -74,6 +60,12 @@ export default function (in: Input): Output {
         case Phase.HookColon: return hook(in)
         case Phase.HookOutputType: return typed(in)
         case Phase.HookEnd: return hook(in)
+        case Phase.RefName: return refDecl(in)
+        case Phase.RefOpen: return refDecl(in)
+        case Phase.RefField: return refDecl(in)
+        case Phase.RefColon: return refDecl(in)
+        case Phase.RefValue: return refDecl(in)
+        case Phase.RefSeparator: return refDecl(in)
         case Phase.IntrinsicName: return intrinsic(in)
         case Phase.IntrinsicEnd: return intrinsic(in)
         case Phase.Name: return header(in)

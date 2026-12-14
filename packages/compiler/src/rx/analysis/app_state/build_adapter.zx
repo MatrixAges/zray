@@ -1,6 +1,7 @@
 import { Kind } from "core/type_table/model"
 
 import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import containsNativeRef from "@/zx/analysis/semantic/querying/contains"
 import construct from "@/zx/analysis/semantic/resolving/construct"
 import fields from "@/zx/analysis/semantic/resolving/operations/fields"
 import text from "@/zx/analysis/semantic/resolving/source/text"
@@ -55,6 +56,24 @@ export default function (in: Input): Output {
             start: decl.span.start,
             end: decl.span.end,
             message: "capability handles cannot be stored in State"
+        })
+    }
+
+    if (
+        containsNativeRef({
+            tables: {
+                base: state.context.base,
+                delta: state.delta
+            },
+            id: entity_type,
+            native_references: true
+        })
+    ) {
+        return err(state, {
+            code: "ownership",
+            start: decl.span.start,
+            end: decl.span.end,
+            message: "ref handles cannot be stored in State"
         })
     }
 

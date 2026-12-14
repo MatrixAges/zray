@@ -2,7 +2,7 @@ import initial from "../declarations/initial"
 import { Phase } from "./model"
 
 import type { Span } from "../../lexer/token_model"
-import type { Function, Hook, NativeState, Parameter, ParseInput } from "./model"
+import type { Function, Hook, NativeState, Parameter, ParseInput, Ref } from "./model"
 
 export type Input = ParseInput
 
@@ -12,6 +12,7 @@ export default function (in: Input): Output {
     const functions: Function[] = []
     const intrinsics: Span[] = []
     const hooks: Hook[] = []
+    const refs: Ref[] = []
     const parameters: Parameter[] = []
     const errors: Span[] = []
 
@@ -27,6 +28,7 @@ export default function (in: Input): Output {
         functions,
         intrinsics,
         hooks,
+        refs,
         parameters,
         errors,
         control: {
@@ -72,6 +74,26 @@ export default function (in: Input): Output {
                 first_error: 0,
                 error_count: 0,
                 concurrent: false
+            },
+            current_ref_field: 0,
+            current_ref: {
+                name: {
+                    start: 0,
+                    end: 0
+                },
+                ownership_span: {
+                    start: 0,
+                    end: 0
+                },
+                ownership_owned: false,
+                has_ownership: false,
+                dispose: {
+                    start: 0,
+                    end: 0
+                },
+                has_dispose: false,
+                sync: false,
+                has_sync: false
             }
         }
     }

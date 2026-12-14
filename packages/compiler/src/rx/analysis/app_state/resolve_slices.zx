@@ -1,13 +1,14 @@
 import { kind_object } from "core/type_table/const"
 
 import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import containsNativeRef from "@/zx/analysis/semantic/querying/contains"
 import frame from "@/zx/analysis/semantic/resolving/frame"
 import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
 
 import resolveAdapterSlice from "./resolve_adapter_slice"
 
-import type { Table } from "core/type_table/model"
+import type { Table, Tables } from "core/type_table/model"
 import type { State } from "@/zx/analysis/semantic/resolving/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { PreparedConstant, PreparedSlice, ResolvedAdapter } from "./model"
@@ -82,26 +83,17 @@ function resolvePlainSlice(
 
         const tid = resolved.result
 
-        if (kindOf(resolved.context.base, resolved.delta, tid) != kind_object) {
-            return failSlice(resolved, {
-                code: "contract",
-                span: s.span,
-                message: "createState initialState must have an object type"
-            })
-        }
-
-        if (containsCapability({
-            tables: {
+        const invalid = sliceObjectIssue(
+            {
                 base: resolved.context.base,
                 delta: resolved.delta
             },
-            id: tid
-        }).has_capability) {
-            return failSlice(resolved, {
-                code: "capability",
-                span: s.span,
-                message: "capability handles cannot be stored in State"
-            })
+            tid,
+            s.span
+        )
+
+        if (invalid.isNotNull) {
+            return failSlice(resolved, invalid)
         }
 
         if (s.const_index.isNotNull && constants[s.const_index].type_id != tid) {
@@ -121,35 +113,54 @@ function resolvePlainSlice(
         _ => no_tid
     }
 
-    if (
-        const_tid.isNotNull &&
-            kindOf(state.context.base, state.delta, const_tid) != kind_object
-    ) {
-        return failSlice(state, {
-            code: "contract",
-            span: s.initial_span,
-            message: "createState initialState must have an object type"
-        })
-    }
+    if (const_tid.isNotNull) {
+        const invalid = sliceObjectIssue(
+            {
+                base: state.context.base,
+                delta: state.delta
+            },
+            const_tid,
+            s.initial_span
+        )
 
-    if (
-        const_tid.isNotNull &&
-            containsCapability({
-                tables: {
-                    base: state.context.base,
-                    delta: state.delta
-                },
-                id: const_tid
-            }).has_capability
-    ) {
-        return failSlice(state, {
-            code: "capability",
-            span: s.initial_span,
-            message: "capability handles cannot be stored in State"
-        })
+        if (invalid.isNotNull) {
+            return failSlice(state, invalid)
+        }
     }
 
     return okSlice(state, s, const_tid)
+}
+
+function sliceObjectIssue(
+    tables: Tables,
+    id: u32,
+    span: Span
+): { code: string, span: Span, message: string }? {
+    if (kindOf(tables.base, tables.delta, id) != kind_object) {
+        return {
+            code: "contract",
+            span,
+            message: "createState initialState must have an object type"
+        }
+    }
+
+    if (containsCapability({ tables, id }).has_capability) {
+        return {
+            code: "capability",
+            span,
+            message: "capability handles cannot be stored in State"
+        }
+    }
+
+    if (containsNativeRef({ tables, id, native_references: true })) {
+        return {
+            code: "ownership",
+            span,
+            message: "ref handles cannot be stored in State"
+        }
+    }
+
+    return null
 }
 
 function okSlice(

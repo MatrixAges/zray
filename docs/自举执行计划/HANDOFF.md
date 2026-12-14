@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-386.md](waves/wave-386.md)：S2 第二波-b 全冷三阶段位一致晋升 `w386-stage3`（固化移除 45 项裸有副作用 `std:*` 导出、`smoke=8.16–8.18s/275–276MB`、`boot_cold=110.57s/1095.5 MiB`、`Tier 2 PASS`，已勾选 `[x] S2 收口`）。
+- [wave-387.md](waves/wave-387.md)：S3a 完成 `export declare ref` 解析、`dispose` 语义校验、`owned` 构造输出放行（含 IR 校验）及 `createState`/`createAdapter` 禁存 `ref` 门禁（`smoke=8.14–8.56s/276MB`、`Tier 1 12/12`、`test-state`/`test-state-runtime`/`test-native-*` 全过、`ownership total=0`）。
 
 ## Next Queue
 
-1. **S3 推进**：实现 `ref` 声明（owned/borrowed、dispose、sync）、`useRef` / `createRef` 与宿主注入 borrowed ref，并退役非 `std` 的 `opaque` / `mutable_opaque` 关键字，见 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md)。
+1. **S3b 收口**：实现 `createRef` / `useRef`（`.state.zx` 解析与初始化、`once` 并发安全创建、应用退出按获取逆序调用 `dispose`、同模块/跨模块禁止多写或静态可判定双写隔离）及宿主注入 `borrowed` ref，并退役非 `std` 的 `opaque` / `mutable_opaque` 关键字，验收后勾选 `[x] S3`。
 2. **S4 推进**：在三纪元回收基础上按 slice 独立记账疏散，并实现位置局部状态 `useState(initial)` / `useReducer` / `useMemo`。

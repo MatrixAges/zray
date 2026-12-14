@@ -14,6 +14,7 @@
             functions: Model.Function[],
             intrinsics: Token.Span[],
             hooks: Model.Hook[],
+            refs: Model.Ref[],
             namespace: u8[][],
             parameters: Model.Parameter[],
             resolution: Check.Output
@@ -44,8 +45,20 @@
 
         <If on={$ctx.exports.diagnostic.message.isEmpty}>
             <Call
+                fn="interface/owned_refs"
+                in={{
+                    source: $in.resolution.context.source.indexed.bytes,
+                    refs: $in.refs,
+                    exports: $ctx.exports.exports
+                }}
+            />
+
+            <Call
                 fn="signatures/functions"
-                in={$in.pick("resolution", "functions", "parameters")}
+                in={{
+                    ...$in.pick("resolution", "functions", "parameters"),
+                    owned_ref_ids: $ctx.owned_refs
+                }}
             />
 
             <If on={$ctx.functions.resolution.diagnostic.message.isEmpty}>
@@ -59,33 +72,59 @@
 
                 <If on={$ctx.hooks.resolution.diagnostic.message.isEmpty}>
                     <Call
-                        fn="interface/members"
-                        in={[
-                            $in.resolution.context.source.indexed.bytes,
-                            $in.functions,
-                            $in.errors,
-                            $ctx.functions.signatures
-                        ]}
-                    />
-
-                    <Call
-                        fn="interface/intrinsics"
+                        fn="interface/refs"
                         in={{
-                            source: $in.resolution.context.source.indexed.bytes,
-                            spans: $in.intrinsics
+                            resolution: $ctx.hooks.resolution,
+                            refs: $in.refs,
+                            exports: $ctx.exports.exports,
+                            functions: $in.functions,
+                            signatures: $ctx.functions.signatures
                         }}
                     />
 
-                    <Return
-                        value={{
-                            delta: $ctx.hooks.resolution.delta,
-                            diagnostic: $ctx.hooks.resolution.diagnostic,
-                            exports: $ctx.exports.exports,
-                            members: $ctx.members,
-                            intrinsics: $ctx.intrinsics,
-                            hooks: $ctx.hooks.hooks
-                        }}
-                    />
+                    <If on={$ctx.refs.message.isEmpty}>
+                        <Call
+                            fn="interface/members"
+                            in={[
+                                $in.resolution.context.source.indexed.bytes,
+                                $in.functions,
+                                $in.errors,
+                                $ctx.functions.signatures
+                            ]}
+                        />
+
+                        <Call
+                            fn="interface/intrinsics"
+                            in={{
+                                source: $in.resolution.context.source.indexed.bytes,
+                                spans: $in.intrinsics
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                delta: $ctx.hooks.resolution.delta,
+                                diagnostic: $ctx.hooks.resolution.diagnostic,
+                                exports: $ctx.exports.exports,
+                                members: $ctx.members,
+                                intrinsics: $ctx.intrinsics,
+                                hooks: $ctx.hooks.hooks
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    delta: $ctx.hooks.resolution.delta,
+                                    diagnostic: $ctx.refs,
+                                    exports: $ctx.exports.exports,
+                                    members: [],
+                                    intrinsics: [],
+                                    hooks: []
+                                }}
+                            />
+                        </Else>
+                    </If>
 
                     <Else>
                         <Return

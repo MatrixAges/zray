@@ -3,6 +3,8 @@ import { Kind } from "core/type_table/model"
 
 import contains from "@/zx/analysis/semantic/querying/execute"
 
+import hasBorrowedNative from "./has_borrowed_native"
+
 import type { Request } from "./model"
 
 export type Input = Request
@@ -32,7 +34,14 @@ export default function (in: Input): Output {
         native_references: true
     })
 
-    const produced_native = output_native && !input_native
+    const has_borrowed_out =
+        output_native &&
+        hasBorrowedNative({
+            table: in.table,
+            id: output_type
+        })
+
+    const unowned_native = has_borrowed_out && !input_native
     const native_boundary = input_native || output_native
     const ext_id = in.functions.externals[in.index]
 
@@ -43,7 +52,7 @@ export default function (in: Input): Output {
     const ext: u64 = ext_id
 
     const condition = match {
-        produced_native => true,
+        unowned_native => true,
         _ => in.functions.external.concurrent[ext] && native_boundary
     }
 

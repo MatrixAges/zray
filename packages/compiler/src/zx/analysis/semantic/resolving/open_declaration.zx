@@ -84,15 +84,23 @@ export default function (in: Input): Output {
         }
     })
 
-    const mutable = value.name.text == "mutable_opaque"
-    const opaque_type = value.name.text == "opaque" || mutable
     const is_native = in.state.context.native_interface
     const is_named = value.kind == NodeKind.Named
+    const is_ref_decl = value.count == 1
+    const owned_ref = is_ref_decl && value.name.text == "owned"
+    const borrowed_ref = is_ref_decl && value.name.text == "borrowed"
+    const mutable = value.name.text == "mutable_opaque" || owned_ref
+
+    const opaque_type =
+        !is_ref_decl &&
+        (value.name.text == "opaque" || value.name.text == "mutable_opaque")
+
+    const native_ref_type = opaque_type || owned_ref || borrowed_ref
 
     const condition = (
         - is_native
         - and is_named
-        - and opaque_type
+        - and native_ref_type
     )
 
     if (condition) {

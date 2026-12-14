@@ -1,0 +1,44 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { Ref } from "@/zx/frontend/parser/native/model"
+import type { Export } from "./exports"
+
+export type Input = {
+    source: u8[],
+    refs: Ref[],
+    exports: Export[]
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+
+    return loop({
+        index: 0,
+        ids: empty
+    }, {
+        while: cur => cur.index < in.refs.length,
+        next: cur => {
+            const item = in.refs[cur.index]
+
+            if (item.ownership_owned) {
+                const name = text({
+                    source: in.source,
+                    span: item.name
+                }).text
+
+                const found = in.exports.findIndex(e => e.name == name)
+
+                if (found.isNotNull) {
+                    const widened: u64 = in.exports[found].type_id
+
+                    cur.ids = cur.ids.push(widened).value
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.ids
+    })
+}

@@ -1,0 +1,133 @@
+import { scalar_void } from "core/type_table/const"
+
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Function, Ref } from "@/zx/frontend/parser/native/model"
+import type { Signature } from "../signatures/model"
+import type { Export } from "./exports"
+
+export type Input = {
+    resolution: State,
+    refs: Ref[],
+    exports: Export[],
+    functions: Function[],
+    signatures: Signature[]
+}
+
+export type Output = Diagnostic
+
+export type RefContext = {
+    source: u8[],
+    exports: Export[],
+    functions: Function[],
+    signatures: Signature[]
+}
+
+export default function (in: Input): Output {
+    const empty: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const ctx: RefContext = {
+        source: in.resolution.context.source.indexed.bytes,
+        exports: in.exports,
+        functions: in.functions,
+        signatures: in.signatures
+    }
+
+    return loop({
+        index: 0,
+        diagnostic: empty
+    }, {
+        while: cur =>
+            cur.index < in.refs.length && cur.diagnostic.message.isEmpty,
+        next: cur => {
+            const err = validateRef(ctx, in.refs[cur.index])
+
+            if (err.isNotNull) {
+                cur.diagnostic = err
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.diagnostic
+    })
+}
+
+function issue(
+    code: string,
+    message: string,
+    span: { start: u64, end: u64 }
+): Diagnostic {
+    return {
+        code,
+        message,
+        start: span.start,
+        end: span.end
+    }
+}
+
+function validateRef(ctx: RefContext, r: Ref): Diagnostic? {
+    if (!r.ownership_owned) {
+        return null
+    }
+
+    const ref_name = text({ source: ctx.source, span: r.name }).text
+    const exp_idx = ctx.exports.findIndex(e => e.name == ref_name)
+
+    if (exp_idx.isNull) {
+        return issue("contract", "ref declaration missing exported type", r.name)
+    }
+
+    const ref_type_id = ctx.exports[exp_idx].type_id
+    const dispose_name = text({ source: ctx.source, span: r.dispose }).text
+
+    const fn_idx = ctx.functions.findIndex(fn => {
+        const top_level = fn.capability.end <= fn.capability.start
+        const fn_name = text({ source: ctx.source, span: fn.name }).text
+
+        return top_level && fn_name == dispose_name
+    })
+
+    if (fn_idx.isNull) {
+        return issue(
+            "contract",
+            "ref dispose function must be declared as a top-level native function",
+            r.dispose
+        )
+    }
+
+    const fn = ctx.functions[fn_idx]
+    const sig = ctx.signatures[fn_idx]
+
+    if (fn.count != 1 || sig.input != ref_type_id) {
+        return issue(
+            "contract",
+            "ref dispose function must accept exactly one parameter of the ref type",
+            fn.name
+        )
+    }
+
+    if (fn.fallible || fn.errors_present) {
+        return issue("contract", "ref dispose function cannot throw", fn.name)
+    }
+
+    if (sig.output != scalar_void) {
+        return issue("contract", "ref dispose function must return void", fn.name)
+    }
+
+    if (fn.io_argument || fn.process_argument) {
+        return issue(
+            "contract",
+            "ref dispose function cannot require io or process",
+            fn.name
+        )
+    }
+
+    return null
+}

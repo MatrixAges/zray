@@ -22,24 +22,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        source: in.state.source,
-        lexed: in.state.lexed,
-        declarations: in.state.declarations,
-        functions: in.state.functions,
-        intrinsics: in.state.intrinsics,
-        hooks: in.state.hooks,
-        parameters: in.state.parameters,
-        errors: in.state.errors,
-        control: {
-            index: in.state.control.index,
-            injected: in.state.control.injected,
-            parameter: in.state.control.parameter,
-            in_capability: in.state.control.in_capability,
-            capability: in.state.control.capability,
-            capability_kw: in.state.control.capability_kw,
-            current: in.state.control.current,
-            phase: Phase.Done,
-            diagnostic: diagnostic
-        }
+        ...in.state,
+        control.phase: Phase.Done,
+        control.diagnostic: diagnostic
     }
 }

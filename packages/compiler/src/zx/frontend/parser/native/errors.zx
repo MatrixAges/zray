@@ -54,15 +54,8 @@ export default function (in: Input): Output {
 
     return advance({
         state: {
-            source: in.source,
-            lexed: in.lexed,
-            declarations: in.declarations,
-            functions: in.functions,
-            intrinsics: in.intrinsics,
-            hooks: in.hooks,
-            parameters: in.parameters,
-            errors: errors,
-            control: in.control
+            ...in,
+            errors: errors
         },
         phase: Phase.ErrorSeparator,
         count: 1

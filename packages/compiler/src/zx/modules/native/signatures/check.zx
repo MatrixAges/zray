@@ -1,13 +1,16 @@
 import contains from "@/zx/analysis/semantic/querying/contains"
 import fail from "@/zx/analysis/semantic/resolving/fail"
 
+import hasUnownedRef from "./has_unowned_ref"
+
 import type { State } from "@/zx/analysis/semantic/resolving/model"
 import type { Function } from "@/zx/frontend/parser/native/model"
 
 export type Input = {
     state: State,
     declaration: Function,
-    input: u32
+    input: u32,
+    owned_ref_ids: u64[]
 }
 
 export type Output = State
@@ -56,7 +59,16 @@ export default function (in: Input): Output {
         })
     }
 
-    if (output_reference && !input_reference) {
+    const unowned =
+        output_reference &&
+        !input_reference &&
+        hasUnownedRef({
+            tables,
+            id: in.state.result,
+            owned_ref_ids: in.owned_ref_ids
+        })
+
+    if (unowned) {
         return fail({
             state: in.state,
             code: "ownership",

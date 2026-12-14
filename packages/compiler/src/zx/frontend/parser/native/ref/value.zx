@@ -1,0 +1,147 @@
+import bytes from "std:bytes"
+
+import { Keyword } from "@/zx/frontend/lexer/keyword_model"
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import advance from "../advance"
+import fail from "../fail"
+import { Phase } from "../model"
+import current from "../token"
+
+import type { NativeState } from "../model"
+
+export type Input = NativeState
+
+export type Output = NativeState
+
+export default function (in: Input): Output {
+    const token = current(in)
+    const phase = in.control.phase
+
+    if (phase == Phase.RefValue) {
+        const field = in.control.current_ref_field
+
+        if (field == 1) {
+            const sp = token.span
+            const valid = sp.start < sp.end && sp.end <= in.source.length
+            const word = valid ? in.source.slice(sp.start, sp.end) : b""
+            const owned = bytes.equals(word, b"owned")
+            const borrowed = bytes.equals(word, b"borrowed")
+            const bad_kind = token.kind != Kind.Identifier
+            const invalid_ownership = bad_kind || (!owned && !borrowed)
+
+            if (invalid_ownership) {
+                return fail({
+                    state: in,
+                    code: "contract",
+                    message: "ref ownership must be owned or borrowed"
+                })
+            }
+
+            return advance({
+                state: {
+                    ...in,
+                    control.current_ref: {
+                        ...in.control.current_ref,
+                        has_ownership: true,
+                        ownership_owned: owned,
+                        ownership_span: {
+                            start: sp.start,
+                            end: sp.end
+                        }
+                    }
+                },
+                phase: Phase.RefSeparator,
+                count: 1
+            })
+        }
+
+        if (field == 2) {
+            if (token.kind != Kind.Identifier) {
+                return fail({
+                    state: in,
+                    code: "syntax",
+                    message: "expected an identifier"
+                })
+            }
+
+            return advance({
+                state: {
+                    ...in,
+                    control.current_ref: {
+                        ...in.control.current_ref,
+                        has_dispose: true,
+                        dispose: {
+                            start: token.span.start,
+                            end: token.span.end
+                        }
+                    }
+                },
+                phase: Phase.RefSeparator,
+                count: 1
+            })
+        }
+
+        const is_true = token.word == Keyword.True
+        const is_false = token.word == Keyword.False
+
+        if (!is_true && !is_false) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "ref sync must be true or false"
+            })
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current_ref: {
+                    ...in.control.current_ref,
+                    has_sync: true,
+                    sync: is_true
+                }
+            },
+            phase: Phase.RefSeparator,
+            count: 1
+        })
+    }
+
+    if (token.symbol == Symbol.Semicolon) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (token.symbol == Symbol.CloseBrace) {
+        return advance({
+            state: in,
+            phase: Phase.RefField,
+            count: 0
+        })
+    }
+
+    if (token.symbol == Symbol.Comma) {
+        return advance({
+            state: in,
+            phase: Phase.RefField,
+            count: 1
+        })
+    }
+
+    if (token.line_break) {
+        return advance({
+            state: in,
+            phase: Phase.RefField,
+            count: 0
+        })
+    }
+
+    return fail({
+        state: in,
+        code: "syntax",
+        message: "expected ',', newline or }"
+    })
+}

@@ -29,39 +29,8 @@ export default function (in: Input): Output {
 
     return advance({
         state: {
-            source: in.source,
-            lexed: in.lexed,
-            declarations: in.declarations,
-            functions: in.functions,
-            intrinsics: in.intrinsics,
-            hooks: in.hooks,
-            parameters: in.parameters,
-            errors: in.errors,
-            control: {
-                phase: in.control.phase,
-                index: in.control.index,
-                injected: in.control.injected,
-                parameter: in.control.parameter,
-                in_capability: in.control.in_capability,
-                capability: in.control.capability,
-                capability_kw: in.control.capability_kw,
-                diagnostic: in.control.diagnostic,
-                current: {
-                    capability: in.control.current.capability,
-                    first_parameter: in.control.current.first_parameter,
-                    count: in.control.current.count,
-                    output: in.control.current.output,
-                    allocator_argument: in.control.current.allocator_argument,
-                    io_argument: in.control.current.io_argument,
-                    process_argument: in.control.current.process_argument,
-                    fallible: in.control.current.fallible,
-                    errors_present: in.control.current.errors_present,
-                    first_error: in.control.current.first_error,
-                    error_count: in.control.current.error_count,
-                    concurrent: in.control.current.concurrent,
-                    name: name
-                }
-            }
+            ...in,
+            control.current.name: name
         },
         phase: Phase.Open,
         count: 1

@@ -65,25 +65,9 @@ export default function (in: Input): Output {
 
     return advance({
         state: {
-            source: in.source,
-            lexed: in.lexed,
-            declarations: in.declarations,
-            functions: in.functions,
-            intrinsics: in.intrinsics,
-            hooks: in.hooks,
-            parameters: in.parameters,
-            errors: in.errors,
-            control: {
-                phase: in.control.phase,
-                index: in.control.index,
-                parameter: in.control.parameter,
-                in_capability: in.control.in_capability,
-                capability: in.control.capability,
-                capability_kw: in.control.capability_kw,
-                diagnostic: in.control.diagnostic,
-                current: computed_current,
-                injected: 0
-            }
+            ...in,
+            control.current: computed_current,
+            control.injected: 0
         },
         phase: Phase.Declare,
         count: 1

@@ -23,51 +23,15 @@ export default function (in: Input): Output {
     const result = types.control.result
 
     const state = {
-        source: in.source,
-        lexed: in.lexed,
-        functions: in.functions,
-        intrinsics: in.intrinsics,
-        hooks: in.hooks,
-        parameters: in.parameters,
-        errors: in.errors,
-        declarations: {
-            ...in.declarations,
-            types
-        },
-        control: {
-            phase: in.control.phase,
-            injected: in.control.injected,
-            parameter: in.control.parameter,
-            in_capability: in.control.in_capability,
-            capability: in.control.capability,
-            capability_kw: in.control.capability_kw,
-            current: in.control.current,
-            diagnostic: in.control.diagnostic,
-            index
-        }
+        ...in,
+        declarations.types: types,
+        control.index: index
     }
 
     if (failed) {
         return {
-            source: state.source,
-            lexed: state.lexed,
-            declarations: state.declarations,
-            functions: state.functions,
-            intrinsics: state.intrinsics,
-            hooks: state.hooks,
-            parameters: state.parameters,
-            errors: state.errors,
-            control: {
-                index: state.control.index,
-                injected: state.control.injected,
-                parameter: state.control.parameter,
-                in_capability: state.control.in_capability,
-                capability: state.control.capability,
-                capability_kw: state.control.capability_kw,
-                current: state.control.current,
-                phase: Phase.Done,
-                diagnostic: state.control.diagnostic
-            }
+            ...state,
+            control.phase: Phase.Done
         }
     }
 
@@ -87,25 +51,9 @@ export default function (in: Input): Output {
         const parameters = state.parameters.push(parameter).value
 
         return {
-            source: state.source,
-            lexed: state.lexed,
-            declarations: state.declarations,
-            functions: state.functions,
-            intrinsics: state.intrinsics,
-            hooks: state.hooks,
-            errors: state.errors,
+            ...state,
             parameters: parameters,
-            control: {
-                index: state.control.index,
-                injected: state.control.injected,
-                parameter: state.control.parameter,
-                in_capability: state.control.in_capability,
-                capability: state.control.capability,
-                capability_kw: state.control.capability_kw,
-                current: state.control.current,
-                diagnostic: state.control.diagnostic,
-                phase: Phase.Separator
-            }
+            control.phase: Phase.Separator
         }
     }
 
@@ -115,38 +63,11 @@ export default function (in: Input): Output {
     }
 
     return {
-        source: state.source,
-        lexed: state.lexed,
-        declarations: state.declarations,
-        functions: state.functions,
-        intrinsics: state.intrinsics,
-        hooks: state.hooks,
-        parameters: state.parameters,
-        errors: state.errors,
-        control: {
-            index: state.control.index,
-            injected: state.control.injected,
-            parameter: state.control.parameter,
-            in_capability: state.control.in_capability,
-            capability: state.control.capability,
-            capability_kw: state.control.capability_kw,
-            diagnostic: state.control.diagnostic,
-            phase: next_phase,
-            current: {
-                name: state.control.current.name,
-                capability: state.control.current.capability,
-                first_parameter: state.control.current.first_parameter,
-                count: state.control.current.count,
-                allocator_argument: state.control.current.allocator_argument,
-                io_argument: state.control.current.io_argument,
-                process_argument: state.control.current.process_argument,
-                fallible: state.control.current.fallible,
-                errors_present: state.control.current.errors_present,
-                first_error: state.control.current.first_error,
-                error_count: state.control.current.error_count,
-                concurrent: state.control.current.concurrent,
-                output: result
-            }
+        ...state,
+        control.phase: next_phase,
+        control.current: {
+            ...state.control.current,
+            output: result
         }
     }
 }

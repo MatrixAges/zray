@@ -43,25 +43,8 @@ export default function (in: Input): Output {
 
         return advance({
             state: {
-                source: in.source,
-                lexed: in.lexed,
-                declarations: in.declarations,
-                functions: in.functions,
-                intrinsics: in.intrinsics,
-                hooks: in.hooks,
-                parameters: in.parameters,
-                errors: in.errors,
-                control: {
-                    phase: in.control.phase,
-                    index: in.control.index,
-                    injected: in.control.injected,
-                    current: in.control.current,
-                    diagnostic: in.control.diagnostic,
-                    in_capability: in.control.in_capability,
-                    capability: in.control.capability,
-                    capability_kw: in.control.capability_kw,
-                    parameter: name
-                }
+                ...in,
+                control.parameter: name
             },
             phase: Phase.Colon,
             count: 1
@@ -120,18 +103,8 @@ export default function (in: Input): Output {
 
     return advance({
         state: {
-            source: in.source,
-            lexed: in.lexed,
-            functions: in.functions,
-            intrinsics: in.intrinsics,
-            hooks: in.hooks,
-            parameters: in.parameters,
-            errors: in.errors,
-            control: in.control,
-            declarations: {
-                ...in.declarations,
-                types
-            }
+            ...in,
+            declarations.types: types
         },
         phase: phase,
         count: 1

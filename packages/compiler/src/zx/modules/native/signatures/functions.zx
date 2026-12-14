@@ -14,7 +14,8 @@ import type { Signature, Signatures } from "./model"
 export type Input = {
     resolution: State,
     functions: Function[],
-    parameters: Parameter[]
+    parameters: Parameter[],
+    owned_ref_ids: u64[]
 }
 
 export type Output = Signatures
@@ -26,6 +27,7 @@ export default function (in: Input): Output {
         resolution: in.resolution,
         functions: in.functions,
         parameters: in.parameters,
+        owned_ref_ids: in.owned_ref_ids,
         index: 0,
         signatures
     }, {
@@ -50,7 +52,8 @@ export default function (in: Input): Output {
             const checked = check({
                 state: output,
                 declaration,
-                input: inputs.result
+                input: inputs.result,
+                owned_ref_ids: current.owned_ref_ids
             })
 
             current.resolution = checked

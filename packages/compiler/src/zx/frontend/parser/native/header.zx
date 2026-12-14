@@ -82,12 +82,20 @@ export default function (in: Input): Output {
                     count: 1
                 })
             }
+
+            if (bytes.equals(word, b"ref")) {
+                return advance({
+                    state: in,
+                    phase: Phase.RefName,
+                    count: 1
+                })
+            }
         }
 
         return fail({
             state: in,
             code: "syntax",
-            message: "expected function, intrinsic, capability or hook"
+            message: "expected function, intrinsic, capability, hook or ref"
         })
     }
 

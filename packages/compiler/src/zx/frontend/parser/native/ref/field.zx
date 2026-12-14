@@ -1,0 +1,173 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+import { TypeKind } from "@/zx/frontend/parser/types/model"
+
+import advance from "../advance"
+import fail from "../fail"
+import { Phase } from "../model"
+import current from "../token"
+
+import type { Declaration } from "@/zx/frontend/parser/declarations/model"
+import type { Node } from "@/zx/frontend/parser/types/model"
+import type { NativeState } from "../model"
+
+export type Input = NativeState
+
+export type Output = NativeState
+
+export default function (in: Input): Output {
+    const token = current(in)
+
+    if (token.kind == Kind.Eof) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected }"
+        })
+    }
+
+    if (token.symbol == Symbol.CloseBrace) {
+        return closeRef(in, token.span.end)
+    }
+
+    const sp = token.span
+    const valid_span = sp.start < sp.end && sp.end <= in.source.length
+
+    if (token.kind != Kind.Identifier || !valid_span) {
+        return fail({
+            state: in,
+            code: "syntax",
+            message: "expected ref property or }"
+        })
+    }
+
+    const word = in.source.slice(sp.start, sp.end)
+    const current_ref = in.control.current_ref
+
+    if (bytes.equals(word, b"ownership")) {
+        if (current_ref.has_ownership) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "duplicate ownership field in ref declaration"
+            })
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current_ref_field: 1
+            },
+            phase: Phase.RefColon,
+            count: 1
+        })
+    }
+
+    if (bytes.equals(word, b"dispose")) {
+        if (current_ref.has_dispose) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "duplicate dispose field in ref declaration"
+            })
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current_ref_field: 2
+            },
+            phase: Phase.RefColon,
+            count: 1
+        })
+    }
+
+    if (bytes.equals(word, b"sync")) {
+        if (current_ref.has_sync) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "duplicate sync field in ref declaration"
+            })
+        }
+
+        return advance({
+            state: {
+                ...in,
+                control.current_ref_field: 3
+            },
+            phase: Phase.RefColon,
+            count: 1
+        })
+    }
+
+    return fail({
+        state: in,
+        code: "syntax",
+        message: "unknown field in ref declaration"
+    })
+}
+
+function closeRef(state: NativeState, close_end: u64): NativeState {
+    const current_ref = state.control.current_ref
+
+    if (!current_ref.has_ownership) {
+        return fail({
+            state,
+            code: "contract",
+            message: "ref declaration requires ownership"
+        })
+    }
+
+    if (current_ref.ownership_owned && !current_ref.has_dispose) {
+        return fail({
+            state,
+            code: "contract",
+            message: "owned ref declaration requires dispose"
+        })
+    }
+
+    if (!current_ref.ownership_owned && current_ref.has_dispose) {
+        return fail({
+            state,
+            code: "contract",
+            message: "borrowed ref declaration cannot specify dispose"
+        })
+    }
+
+    const node: Node = {
+        kind: TypeKind.Named,
+        name: current_ref.ownership_span,
+        child: 0,
+        head: 0,
+        count: 1
+    }
+
+    const node_index = state.declarations.types.tree.nodes.length
+    const nodes = state.declarations.types.tree.nodes.push(node).value
+
+    const declaration: Declaration = {
+        name: current_ref.name,
+        span: {
+            start: current_ref.name.start,
+            end: close_end
+        },
+        enumeration: false,
+        value: node_index,
+        first: 0,
+        count: 0
+    }
+
+    return advance({
+        state: {
+            ...state,
+            declarations.types.tree.nodes: nodes,
+            declarations.declarations:
+                state.declarations.declarations.push(declaration).value,
+            refs: state.refs.push(current_ref).value
+        },
+        phase: Phase.Start,
+        count: 1
+    })
+}
