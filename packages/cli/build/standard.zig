@@ -32,33 +32,33 @@ pub const fs = struct {
     pub const unlinkIfExists = shared.fs.unlinkIfExists;
     pub const writeFileAtomic = shared.fs.writeFileAtomic;
 
-    pub fn chmod(io: std.Io, input: FileSystem.chmod.Input) !void {
+    pub fn chmod(io: std.Io, input: FileSystem.__zx_cap_Fs__chmod.Input) !void {
         return shared.fs.chmod(io, input);
     }
-    pub fn readdirMetadata(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.readdirMetadata.Output {
-        return columns.view(FileSystem.readdirMetadata.Output, try shared.fs.readdirMetadata(allocator, io, input));
+    pub fn readdirMetadata(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.__zx_cap_Fs__readdirMetadata.Output {
+        return columns.view(FileSystem.__zx_cap_Fs__readdirMetadata.Output, try shared.fs.readdirMetadata(allocator, io, input));
     }
-    pub fn readFilePrefix(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.readFilePrefix.Input) !?[]const u8 {
+    pub fn readFilePrefix(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.__zx_cap_Fs__readFilePrefix.Input) !?[]const u8 {
         const Input = @typeInfo(@TypeOf(shared.fs.readFilePrefix)).@"fn".param_types[2].?;
 
         return shared.fs.readFilePrefix(allocator, io, columns.pointer(Input, input));
     }
-    pub fn mkdir(io: std.Io, input: FileSystem.mkdir.Input) !void {
+    pub fn mkdir(io: std.Io, input: FileSystem.__zx_cap_Fs__mkdir.Input) !void {
         const Input = @typeInfo(@TypeOf(shared.fs.mkdir)).@"fn".param_types[1].?;
 
         return shared.fs.mkdir(io, columns.pointer(Input, input));
     }
-    pub fn statBytes(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.statBytes.Output {
+    pub fn statBytes(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.__zx_cap_Fs__statBytes.Output {
         const value = try shared.fs.statBytes(allocator, io, input);
 
-        return columns.pointer(FileSystem.statBytes.Output, value);
+        return columns.pointer(FileSystem.__zx_cap_Fs__statBytes.Output, value);
     }
-    pub fn lstat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.lstat.Input) !FileSystem.lstat.Output {
-        return columns.pointer(FileSystem.lstat.Output, try shared.fs.lstat(allocator, io, input));
+    pub fn lstat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.__zx_cap_Fs__lstat.Input) !FileSystem.__zx_cap_Fs__lstat.Output {
+        return columns.pointer(FileSystem.__zx_cap_Fs__lstat.Output, try shared.fs.lstat(allocator, io, input));
     }
-    pub fn stat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.stat.Input) !FileSystem.stat.Output {
+    pub fn stat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.__zx_cap_Fs__stat.Input) !FileSystem.__zx_cap_Fs__stat.Output {
         const value = try shared.fs.stat(allocator, io, input);
 
-        return columns.pointer(FileSystem.stat.Output, value);
+        return columns.pointer(FileSystem.__zx_cap_Fs__stat.Output, value);
     }
 };

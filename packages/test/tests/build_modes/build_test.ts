@@ -10,6 +10,8 @@ import checkNativeInvocation from './native_invocation_test.ts'
 
 const compiler_dir = resolve(process.argv[2])
 const zig_archive = process.argv[3] ? resolve(process.argv[3]) : undefined
+const stage0 = process.env.ZXC_BUILD_MODES_STAGE0 ? resolve(process.env.ZXC_BUILD_MODES_STAGE0) : undefined
+const partitions = process.env.ZXC_BUILD_MODES_PARTITIONS
 const directory = mkdtempSync(join(tmpdir(), 'zxc-build-modes-'))
 const extension = process.platform === 'win32' ? '.exe' : ''
 
@@ -66,6 +68,8 @@ try {
             '--prefix',
             installation,
             '-Doptimize=safe',
+            ...(stage0 ? [`-Dstage0=${stage0}`] : []),
+            ...(partitions ? [`-Dgenerated-partitions=${partitions}`] : []),
             ...(zig_archive ? [`-Dzig-archive=${zig_archive}`] : [])
         ],
         cwd: compiler_dir,

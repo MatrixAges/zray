@@ -2,15 +2,15 @@
 
 ## Pinned Stage0
 
-- **Binary**: `.zig-cache/verification-tmp/w384-stage3/bin/zxc-bootstrap` (`12.75 MB`, `13,374,192 B`)
-- **SHA-256**: `ca1d2ddf06dc291bab9ad101ba5a5844671a45b0995828c3c4dcea4c88e9617c`
+- **Binary**: `.zig-cache/verification-tmp/w386-stage3/bin/zxc-bootstrap` (`12.72 MB`, `13,341,360 B`)
+- **SHA-256**: `ce0e2b50417a1b702185c4f23e299cd6fa16b94959966c2ce23da5b90db455fc`
 - **Mode**: 手动 `/goal` 会话（不调 `relay_goal_session.py`）；每波开工前先核对 [behavior_health_diagnosis.md](../behavior_health_diagnosis.md)。
 
 ## Latest Completed Wave
 
-- [wave-385.md](waves/wave-385.md)：S2 第二波-a 全仓 `use*` capability hooks 迁移与移除 `std` 45 项裸有副作用导出（`smoke=8.06s/275MB`, `bin=12.72 MB`, `Tier 1 12/12 PASS`, `test-standard-resources/process-entry/gateway/state PASS`）。
+- [wave-386.md](waves/wave-386.md)：S2 第二波-b 全冷三阶段位一致晋升 `w386-stage3`（固化移除 45 项裸有副作用 `std:*` 导出、`smoke=8.16–8.18s/275–276MB`、`boot_cold=110.57s/1095.5 MiB`、`Tier 2 PASS`，已勾选 `[x] S2 收口`）。
 
 ## Next Queue
 
-1. **S2 收口（第二波-b：clean-cache 三阶段 `stage0` 晋升）**：基于 `HEAD` 跑全冷三阶段固定点自编译（固化不含 45 项裸有副作用导出的新 `stage0`），完成 Tier 2 + `calc.zx` + 6 清单零差异后勾选 [todos_self_hosted.md](../todos_self_hosted.md) 中 `S2 收口`，并释放旧 `w384-stage3` 缓存。
-2. **S3 推进**：实现 `ref` / `useRef` / `createRef` 并退役非 `std` 的 `opaque` / `mutable_opaque`。
+1. **S3 推进**：实现 `ref` 声明（owned/borrowed、dispose、sync）、`useRef` / `createRef` 与宿主注入 borrowed ref，并退役非 `std` 的 `opaque` / `mutable_opaque` 关键字，见 [todos_self_hosted.md](../todos_self_hosted.md) 与 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md)。
+2. **S4 推进**：在三纪元回收基础上按 slice 独立记账疏散，并实现位置局部状态 `useState(initial)` / `useReducer` / `useMemo`。

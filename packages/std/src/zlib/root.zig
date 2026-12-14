@@ -4,15 +4,15 @@ const compress = @import("compress.zig").compress;
 const decompress = @import("decompress.zig").decompress;
 
 pub fn gzip(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
-    return gzipWith(allocator, &.{ .data = input, .level = -1 });
+    return gzipWith(allocator, .{ .data = input, .level = -1 });
 }
 
 pub fn deflate(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
-    return deflateWith(allocator, &.{ .data = input, .level = -1 });
+    return deflateWith(allocator, .{ .data = input, .level = -1 });
 }
 
 pub fn deflateRaw(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
-    return deflateRawWith(allocator, &.{ .data = input, .level = -1 });
+    return deflateRawWith(allocator, .{ .data = input, .level = -1 });
 }
 
 pub fn gzipWith(allocator: std.mem.Allocator, input: abi.CompressOptions) ![]const u8 {

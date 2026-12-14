@@ -1036,6 +1036,8 @@ pub fn build(b: *std.Build) void {
     modes.addDirectoryArg(cli_dependency.path("."));
 
     if (zig_archive) |path| modes.addFileArg(.{ .cwd_relative = path });
+    if (stage0.len != 0) modes.setEnvironmentVariable("ZXC_BUILD_MODES_STAGE0", stage0);
+    if (partitions != 0) modes.setEnvironmentVariable("ZXC_BUILD_MODES_PARTITIONS", b.fmt("{d}", .{partitions}));
 
     modes_step.dependOn(&modes.step);
     test_step.dependOn(modes_step);
