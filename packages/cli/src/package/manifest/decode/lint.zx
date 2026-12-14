@@ -1,0 +1,90 @@
+import field from "../schema/field"
+import { Field, Mapping } from "../schema/model"
+import boolean from "./boolean"
+import { empty_text, mapping_size, unknown_lint_field } from "./const"
+import issue from "./issue"
+import mapping from "./mapping"
+import nodeAt from "./node_at"
+
+import type { YamlLint } from "package_workspace_host"
+import type { Diagnostic, Input } from "./value"
+
+export type Output = [YamlLint?, Diagnostic?]
+
+export type State = {
+    index: u64,
+    no_comments?: bool,
+    problem?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { document } = in
+    const { pairs, problem } = mapping(in)
+
+    if (problem.isNotNull) {
+        return [
+            null,
+            problem
+        ]
+    }
+
+    const none_bool: bool? = null
+
+    const initial: State = {
+        index: 0,
+        no_comments: none_bool,
+        problem: null
+    }
+
+    const done = loop(initial, {
+        while: state => state.problem.isNull && state.index < pairs.length,
+        next: state => {
+            const key = nodeAt({
+                document,
+                id: pairs[state.index]
+            })
+            const item = nodeAt({
+                document,
+                id: pairs[state.index + 1]
+            })
+
+            const selected = field({
+                mapping: Mapping.Lint,
+                key: (key.scalar ?? empty_text)
+            })
+
+            switch (selected) {
+                case Field.NoComments:
+                    const [parsed, failure] = boolean({
+                        document,
+                        node: item
+                    })
+
+                    state.no_comments = parsed
+                    state.problem = failure
+                default:
+                    state.problem = issue([
+                        key,
+                        unknown_lint_field
+                    ])
+            }
+
+            state.index += mapping_size
+        },
+        return: state => state
+    })
+
+    if (done.problem.isNotNull) {
+        return [
+            null,
+            done.problem
+        ]
+    }
+
+    return [
+        {
+            no_comments: done.no_comments
+        },
+        null
+    ]
+}

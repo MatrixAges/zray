@@ -5,6 +5,7 @@ import { empty_text, mapping_size, unknown_manifest_field } from "./const"
 import dependencies from "./dependencies"
 import exports from "./exports"
 import issue from "./issue"
+import lint from "./lint"
 import name from "./name"
 import externals from "./native/externals"
 import interfaces from "./native/interfaces"
@@ -44,6 +45,7 @@ export default function (in: Input): Output {
             library: null,
             exports: [],
             private: false,
+            lint: null,
             dependencies: [],
             dev_dependencies: [],
             workspace: null,
@@ -117,6 +119,11 @@ export default function (in: Input): Output {
                     const [parsed, problem] = boolean(value)
 
                     state.values.private = parsed
+                    state.problem = problem
+                case Field.Lint:
+                    const [parsed, problem] = lint(value)
+
+                    state.values.lint = parsed
                     state.problem = problem
                 case Field.Dependencies:
                     const [parsed, problem] = dependencies(value)

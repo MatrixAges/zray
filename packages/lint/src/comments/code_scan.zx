@@ -1,0 +1,148 @@
+import {
+    ascii_asterisk,
+    ascii_backslash,
+    ascii_backtick,
+    ascii_close_brace,
+    ascii_dollar,
+    ascii_double_quote,
+    ascii_open_brace,
+    ascii_single_quote,
+    ascii_slash
+} from "core/ascii/const"
+
+import locate from "./locate"
+import { Kind } from "./model"
+
+import type { CodeOutcome } from "./model"
+
+export type Input = {
+    source: u8[],
+    start: u64,
+    stop_on_closing_brace: bool
+}
+
+export type Output = CodeOutcome
+
+export default function (in: Input): Output {
+    const { source, stop_on_closing_brace } = in
+
+    const zero: u8 = 0
+    const none_kind: Kind? = null
+    const none_offset: u64? = null
+    const empty_stack: bool[] = []
+
+    const final_state = loop({
+        offset: in.start,
+        quote: zero,
+        escaped: false,
+        in_template: false,
+        brace_stack: empty_stack,
+        found_offset: none_offset,
+        found_kind: none_kind,
+        done: false
+    }, {
+        while: state => !state.done && state.offset < source.length,
+        next: state => {
+            const byte = source[state.offset]
+            const next_offset = state.offset + 1
+
+            if (state.quote.isNotZero) {
+                if (state.escaped) {
+                    state.escaped = false
+                } else if (byte == ascii_backslash) {
+                    state.escaped = true
+                } else if (byte == state.quote) {
+                    state.quote = zero
+                }
+
+                state.offset = next_offset
+            } else if (state.in_template) {
+                const starts_interpolation =
+                    byte == ascii_dollar &&
+                    next_offset < source.length &&
+                    source[next_offset] == ascii_open_brace
+
+                if (state.escaped) {
+                    state.escaped = false
+                    state.offset = next_offset
+                } else if (byte == ascii_backslash) {
+                    state.escaped = true
+                    state.offset = next_offset
+                } else if (byte == ascii_backtick) {
+                    state.in_template = false
+                    state.offset = next_offset
+                } else if (starts_interpolation) {
+                    state.brace_stack = state.brace_stack.push(true).value
+                    state.in_template = false
+                    state.offset += 2
+                } else {
+                    state.offset = next_offset
+                }
+            } else if (byte == ascii_slash && next_offset < source.length) {
+                const second = source[next_offset]
+
+                if (second == ascii_slash) {
+                    state.found_offset = state.offset
+                    state.found_kind = Kind.Line
+                    state.done = true
+                } else if (second == ascii_asterisk) {
+                    state.found_offset = state.offset
+                    state.found_kind = Kind.Block
+                    state.done = true
+                } else {
+                    state.offset = next_offset
+                }
+            } else if (byte == ascii_double_quote || byte == ascii_single_quote) {
+                state.quote = byte
+                state.escaped = false
+                state.offset = next_offset
+            } else if (byte == ascii_backtick) {
+                state.in_template = true
+                state.escaped = false
+                state.offset = next_offset
+            } else if (byte == ascii_open_brace) {
+                state.brace_stack = state.brace_stack.push(false).value
+                state.offset = next_offset
+            } else if (byte == ascii_close_brace) {
+                if (state.brace_stack.isEmpty) {
+                    state.done = stop_on_closing_brace
+                    state.offset = next_offset
+                } else {
+                    const last = state.brace_stack.length - 1
+                    const was_template = state.brace_stack[last]
+
+                    state.brace_stack = state.brace_stack.slice(0, last)
+                    state.in_template = was_template
+                    state.offset = next_offset
+                }
+            } else {
+                state.offset = next_offset
+            }
+        },
+        return: state => state
+    })
+
+    const comment_offset = final_state.found_offset
+    const comment_kind = final_state.found_kind
+
+    if (comment_offset.isNotNull && comment_kind.isNotNull) {
+        const position = locate({
+            source,
+            offset: comment_offset
+        })
+
+        return {
+            finding: {
+                offset: comment_offset,
+                line: position.line,
+                column: position.column,
+                kind: comment_kind
+            },
+            resume_offset: comment_offset
+        }
+    }
+
+    return {
+        resume_offset: final_state.offset
+    }
+}

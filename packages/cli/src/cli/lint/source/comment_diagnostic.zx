@@ -1,0 +1,25 @@
+import scanRx from "../../lint_rules/comments/rx"
+import scanZx from "../../lint_rules/comments/zx"
+
+export type Input = {
+    source: u8[],
+    path: string,
+    enabled: bool,
+    is_rx: bool
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (!in.enabled || in.source.isEmpty) {
+        return null
+    }
+
+    const found = in.is_rx ? scanRx(in.source) : scanZx(in.source)
+
+    if (found.isNull) {
+        return null
+    }
+
+    return `${in.path}:${found.line}:${found.column}: style: comments are disallowed by lint no-comments rule; express intent through clear names or pass --allow-comments\n`
+}

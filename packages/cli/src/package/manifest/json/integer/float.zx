@@ -11,8 +11,6 @@ export type Input = [string, u64]
 export default function (in: Input): Output {
     const [text, maximum] = in
 
-    // Use the existing Zig float grammar. Integer conversion below works on the
-    // original digits, since f64 cannot preserve the boundaries of u64 or f128.
     if (floats.parse64(text.bytes).isNull) {
         return {
             error_name: "InvalidCharacter"

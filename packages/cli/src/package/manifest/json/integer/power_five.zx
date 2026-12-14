@@ -7,15 +7,16 @@ export const limb_base: u64 = 1000000000
 export default function (in: Input): Output {
     const initial: u64[] = [1]
 
-    // Thirteen factors fit in one multiply with a base-10^9 limb and carry.
+    const max_factors_per_limb_mul: u64 = 13
+
     return loop({
         remaining: in,
         limbs: initial
     }, {
         while: state => state.remaining.isNotZero,
         next: state => {
-            const full = state.remaining >= 13
-            const count: u64 = full ? 13 : state.remaining
+            const full = state.remaining >= max_factors_per_limb_mul
+            const count: u64 = full ? max_factors_per_limb_mul : state.remaining
 
             const factor = match {
                 full => 1220703125,

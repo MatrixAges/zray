@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Config" />
+
+    <Args in={Config.Request} out={bool} />
+
+    <Call fn="initial" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="step" />
+    </Loop>
+
+    <If on={$ctx.step.decided.isNotNull}>
+        <Return value={$ctx.step.decided} />
+    </If>
+
+    <If on={$in.project_manifest.isNotNull}>
+        <Call module="read_manifest" in={$in.project_manifest} />
+
+        <Return value={$ctx.read_manifest.decided.orFalse} />
+    </If>
+
+    <Return value={false} />
+</Module>

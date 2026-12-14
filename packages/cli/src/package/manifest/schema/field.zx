@@ -5,6 +5,8 @@ import {
     library_key,
     exports_key,
     private_key,
+    lint_key,
+    no_comments_key,
     dependencies_key,
     dev_dependencies_key,
     workspace_key,
@@ -54,6 +56,7 @@ export default function (in: Input): Output {
             library_key => Field.Library,
             exports_key => Field.Exports,
             private_key => Field.Private,
+            lint_key => Field.Lint,
             dependencies_key => Field.Dependencies,
             dev_dependencies_key => Field.DevDependencies,
             workspace_key => Field.Workspace,
@@ -67,6 +70,10 @@ export default function (in: Input): Output {
         },
         Mapping.Workspace => match key {
             packages_key => Field.Packages,
+            _ => Field.Unknown
+        },
+        Mapping.Lint => match key {
+            no_comments_key => Field.NoComments,
             _ => Field.Unknown
         },
         Mapping.Export => match key {

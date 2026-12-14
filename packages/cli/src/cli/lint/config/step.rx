@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Config" />
+
+    <Args in={Config.Cursor} out={Config.Cursor} />
+
+    <Call fn="@/package/workspace/paths/manifest" in={$in.directory} />
+
+    <Call module="read_manifest" />
+
+    <If
+        on={
+        $ctx.read_manifest.decided.isNotNull ||
+            $ctx.read_manifest.stop_walk
+        }
+    >
+        <Return
+            value={{
+                ...$in,
+                decided: $ctx.read_manifest.decided,
+                running: false
+            }}
+        />
+    </If>
+
+    <Call fn="@/package/workspace/paths/parent" in={$in.directory} />
+
+    <If on={$ctx.parent.isNotNull}>
+        <Return
+            value={{
+                ...$in,
+                directory: $ctx.parent
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            running: false
+        }}
+    />
+</Module>

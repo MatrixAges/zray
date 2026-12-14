@@ -11,11 +11,11 @@ export default function (in: Input): Output {
     const { column, row } = in
 
     const bytes = column.bytes
+    const oob_position = bytes.length
 
-    // Use the slice bounds check for rows outside the view as well.
     const position = match {
         row < column.count => row * column.stride + column.offset,
-        _ => bytes.length
+        _ => oob_position
     }
 
     return bytes[position]

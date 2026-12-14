@@ -66,7 +66,11 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
         switch (step.stage) {
             .Start => unreachable,
-            .Load => input.project = try loadProject(&resources, context, input.manifest),
+            .Load => {
+                input.project = try loadProject(&resources, context, input.manifest);
+
+                if (input.project) |project| input.no_comments = project.no_comments;
+            },
             .AnalyzeLibrary, .AnalyzeGateway => {
                 input.items = try analyzeLibrary(&resources, context, step.exports);
                 input.valid = input.items != null;
@@ -131,11 +135,19 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
 
     if (!is_manifest) resources.loaded.config.library = null;
 
+    const from_config = if (resources.loaded.config.lint) |lint_cfg| lint_cfg.no_comments else null;
+
+    const no_comments = context.options.no_comments orelse from_config orelse try @import("cli_source").lint_resolve_config.executeIn(context.allocator, .{
+        .start_dir = resources.loaded.project.root_dir,
+        .project_manifest = context.options.project,
+    }, context.io);
+
     return .{
         .root = resources.loaded.project.root_dir,
         .entry = if (is_manifest) resources.loaded.config.entry else resources.loaded.project.entry,
         .has_exports = resources.loaded.config.exports.len != 0,
         .has_library = resources.loaded.config.library != null,
+        .no_comments = no_comments,
     };
 }
 

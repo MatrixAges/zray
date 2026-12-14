@@ -1,0 +1,112 @@
+import {
+    ascii_bang,
+    ascii_double_quote,
+    ascii_greater_than,
+    ascii_less_than,
+    ascii_minus,
+    ascii_open_brace,
+    ascii_single_quote
+} from "core/ascii/const"
+
+import codeScan from "./code_scan"
+import locate from "./locate"
+import { Kind } from "./model"
+
+import type { Finding } from "./model"
+
+export type Input = u8[]
+
+export type Output = Finding?
+
+export default function (in: Input): Output {
+    const zero: u8 = 0
+    const none: Finding? = null
+
+    return loop({
+        offset: 0,
+        in_tag: false,
+        quote: zero,
+        finding: none,
+        done: false
+    }, {
+        while: state => !state.done && state.offset < in.length,
+        next: state => {
+            const byte = in[state.offset]
+            const next_offset = state.offset + 1
+
+            const has_html_comment_bytes = state.offset + 3 < in.length
+            const starts_html_bang =
+                has_html_comment_bytes &&
+                byte == ascii_less_than &&
+                in[next_offset] == ascii_bang
+            const has_html_dashes =
+                has_html_comment_bytes &&
+                in[state.offset + 2] == ascii_minus &&
+                in[state.offset + 3] == ascii_minus
+            const starts_html_comment = starts_html_bang && has_html_dashes
+
+            if (state.quote.isNotZero) {
+                if (byte == state.quote) {
+                    state.quote = zero
+                }
+
+                state.offset = next_offset
+            } else if (state.in_tag) {
+                if (byte == ascii_double_quote || byte == ascii_single_quote) {
+                    state.quote = byte
+                    state.offset = next_offset
+                } else if (byte == ascii_open_brace) {
+                    const scanned = codeScan({
+                        source: in,
+                        start: next_offset,
+                        stop_on_closing_brace: true
+                    })
+
+                    if (scanned.finding.isNotNull) {
+                        state.finding = scanned.finding
+                        state.done = true
+                    } else {
+                        state.offset = scanned.resume_offset
+                    }
+                } else if (byte == ascii_greater_than) {
+                    state.in_tag = false
+                    state.offset = next_offset
+                } else {
+                    state.offset = next_offset
+                }
+            } else if (starts_html_comment) {
+                const position = locate({
+                    source: in,
+                    offset: state.offset
+                })
+
+                state.finding = {
+                    offset: state.offset,
+                    line: position.line,
+                    column: position.column,
+                    kind: Kind.Html
+                }
+                state.done = true
+            } else if (byte == ascii_less_than) {
+                state.in_tag = true
+                state.offset = next_offset
+            } else if (byte == ascii_open_brace) {
+                const scanned = codeScan({
+                    source: in,
+                    start: next_offset,
+                    stop_on_closing_brace: true
+                })
+
+                if (scanned.finding.isNotNull) {
+                    state.finding = scanned.finding
+                    state.done = true
+                } else {
+                    state.offset = scanned.resume_offset
+                }
+            } else {
+                state.offset = next_offset
+            }
+        },
+        return: state => state.finding
+    })
+}

@@ -63,6 +63,22 @@ export default function (in: Input): Output {
         item
     ])).value
 
+    const lint_config = manifest.lint
+
+    const lint_text = match {
+        lint_config.isNull => "null",
+        _ => object([
+            [
+                `"no_comments": ${match {
+                    lint_config.no_comments == true => "true",
+                    lint_config.no_comments == false => "false",
+                    _ => "null"
+                }}`
+            ],
+            child
+        ])
+    }
+
     const visibility = manifest.private ? "true" : "false"
 
     const fields = [
@@ -72,6 +88,7 @@ export default function (in: Input): Output {
         `"library": ${text([manifest.library, child])}`,
         `"exports": ${array([exports, child])}`,
         `"private": ${visibility}`,
+        `"lint": ${lint_text}`,
         `"dependencies": ${array([dependencies, child])}`,
         `"dev_dependencies": ${array([development, child])}`,
         `"workspace": ${workspace}`,

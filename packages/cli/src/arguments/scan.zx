@@ -8,6 +8,8 @@ import {
     flag_write,
     flag_workspace,
     flag_semantic,
+    flag_no_comments,
+    flag_allow_comments,
     flag_max_lines,
     flag_kind,
     flag_output,
@@ -72,6 +74,12 @@ export default function (in: Input): Output {
                 case flag_semantic:
                     state.valid = !state.semantic
                     state.semantic = true
+                case flag_no_comments:
+                    state.valid = state.no_comments.isNull
+                    state.no_comments = true
+                case flag_allow_comments:
+                    state.valid = state.no_comments.isNull
+                    state.no_comments = false
                 case flag_no_cache:
                     state.valid = !state.no_cache
                     state.no_cache = true

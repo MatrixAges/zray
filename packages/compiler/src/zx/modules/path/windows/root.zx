@@ -57,15 +57,17 @@ export default function (in: Input): Output {
         }
     }
 
-    // A drive designator occupies one WTF-16 code unit.
-    const width = match {
+    const single_utf16_unit_utf8_len = match {
         first < 128 => 1,
         first >= 192 && first < 224 => 2,
         first >= 224 && first < 240 => 3,
         _ => 0
     }
 
-    const relative = width.isZero || width >= in.length || in[width] != ascii_colon
+    const relative =
+        single_utf16_unit_utf8_len.isZero ||
+        single_utf16_unit_utf8_len >= in.length ||
+        in[single_utf16_unit_utf8_len] != ascii_colon
 
     if (relative) {
         return {
@@ -74,7 +76,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const end = width + 1
+    const end = single_utf16_unit_utf8_len + 1
     const rooted = end < in.length && isSeparator(in[end])
 
     return {

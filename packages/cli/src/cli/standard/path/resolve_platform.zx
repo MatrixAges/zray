@@ -15,11 +15,12 @@ export default function (in: Input): Output {
     const [paths, windows] = in
 
     if (windows) {
-        // Windows accepts a single WTF-16 code unit as a drive designator.
+        const single_wtf16_drive_width: u64 = 1
+
         const examined = loop(0, {
             while: index =>
                 index < paths.length &&
-                driveWidth(paths[index].bytes) <= 1,
+                driveWidth(paths[index].bytes) <= single_wtf16_drive_width,
             next: index => {
                 index += 1
             }

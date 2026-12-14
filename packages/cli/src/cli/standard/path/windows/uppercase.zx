@@ -7,9 +7,7 @@ export default function (in: Input): Output {
         return in >= 97 && in <= 122 ? in - 32 : in
     }
 
-    // Windows' invariant uppercase ranges from l_intl.nls, as used by Zig's
-    // Windows path comparison. From low to high: first, last, biased delta, stride.
-    const ranges: u64[] = [
+    const invariant_packed_ranges: u64[] = [
         281337553879264,
         281337554403576,
         281994684465407,
@@ -147,12 +145,12 @@ export default function (in: Input): Output {
 
     const position = loop({
         first: 0,
-        end: ranges.length
+        end: invariant_packed_ranges.length
     }, {
         while: state => state.first < state.end,
         next: state => {
             const midpoint = state.first + (state.end - state.first) / 2
-            const last = ranges[midpoint] / 65536 % 65536
+            const last = invariant_packed_ranges[midpoint] / 65536 % 65536
 
             if (last < in) {
                 state.first = midpoint + 1
@@ -163,11 +161,11 @@ export default function (in: Input): Output {
         return: state => state.first
     })
 
-    if (position == ranges.length) {
+    if (position == invariant_packed_ranges.length) {
         return in
     }
 
-    const range = ranges[position]
+    const range = invariant_packed_ranges[position]
     const first = range % 65536
     const step = range / 562949953421312 + 1
 

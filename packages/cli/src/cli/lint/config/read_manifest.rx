@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Config" />
+
+    <Args in={string} out={Config.FileOutcome} />
+
+    <Call
+        fn="../index.readInput"
+        in={[
+            $in,
+            1024 * 1024
+        ]}
+    />
+
+    <If on={$ctx.readInput.bytes.isNotNull}>
+        <Call
+            fn="@/package/manifest/input/index.parseBytes"
+            in={$ctx.readInput.bytes}
+        />
+
+        <Call fn="extract" />
+
+        <Return value={$ctx.extract} />
+    </If>
+
+    <Return
+        value={{
+            stop_walk: $ctx.readInput.error_name != "FileNotFound"
+        }}
+    />
+</Module>

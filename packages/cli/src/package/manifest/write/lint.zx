@@ -1,0 +1,19 @@
+import { false_scalar, lint_key, no_comments_key, true_scalar } from "../schema/const"
+import { field_separator, indent, line_end } from "./const"
+import section from "./section"
+
+import type { YamlLint } from "package_workspace_host"
+
+export type Input = YamlLint?
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.isNull || in.no_comments.isNull) {
+        return ""
+    }
+
+    const enabled = in.no_comments ? true_scalar : false_scalar
+
+    return `${section(lint_key)}${indent}${no_comments_key}${field_separator}${enabled}${line_end}`
+}

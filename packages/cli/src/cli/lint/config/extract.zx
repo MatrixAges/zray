@@ -1,0 +1,31 @@
+import type { ParsedManifest } from "package_workspace_host"
+import type { FileOutcome } from "./model"
+
+export type Input = ParsedManifest
+
+export type Output = FileOutcome
+
+export default function (in: Input): Output {
+    const none_bool: bool? = null
+
+    if (in.data.isNull) {
+        return {
+            decided: none_bool,
+            stop_walk: true
+        }
+    }
+
+    const lint_config = in.data.lint
+
+    if (lint_config.isNotNull && lint_config.no_comments.isNotNull) {
+        return {
+            decided: lint_config.no_comments,
+            stop_walk: true
+        }
+    }
+
+    return {
+        decided: none_bool,
+        stop_walk: in.data.workspace.isNotNull
+    }
+}

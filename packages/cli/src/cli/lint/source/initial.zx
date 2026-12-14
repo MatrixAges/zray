@@ -5,6 +5,7 @@ import type { SourceInput } from "../model"
 
 export type LoadRequest = {
     options: Options,
+    no_comments: bool,
     formatting_notice: string
 }
 
@@ -32,6 +33,7 @@ export default function (in: Input): Output {
     return {
         input_path: path,
         source: in.source.orEmpty,
+        no_comments: in.no_comments,
         maximum_lines: in.options.max_lines,
         formatting_notice: in.formatting_notice,
         read_diagnostic,

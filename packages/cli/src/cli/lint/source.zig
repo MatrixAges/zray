@@ -15,7 +15,26 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
     const rule = @import("cli_source").lint_source;
     const allocator = arena.allocator();
-    var input = try @import("cli_source").initial_lint_source.executeIn(allocator, .{ .options = context.options, .formatting_notice = lint.source.formatting_required }, context.io);
+
+    const no_comments = if (context.options.no_comments) |explicit|
+        explicit
+
+    else config: {
+        const cwd = try std.Io.Dir.cwd().realPathFileAlloc(context.io, ".", allocator);
+        const source_path = try std.fs.path.resolve(allocator, &.{ cwd, context.options.input });
+        const start_dir = std.fs.path.dirname(source_path) orelse cwd;
+
+        break :config try @import("cli_source").lint_resolve_config.executeIn(allocator, .{
+            .start_dir = start_dir,
+            .project_manifest = context.options.project,
+        }, context.io);
+    };
+
+    var input = try @import("cli_source").initial_lint_source.executeIn(allocator, .{
+        .options = context.options,
+        .no_comments = no_comments,
+        .formatting_notice = lint.source.formatting_required,
+    }, context.io);
 
     if (input.fatal_read) |failure| return switch (failure) {
         .OutOfMemory => error.OutOfMemory,

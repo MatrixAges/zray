@@ -66,13 +66,11 @@ export default function (in: Input): Output {
                 const cap_method = strings.startsWith(original, capability_method_prefix)
                 const skip_cap = cap_method && (namespace || wildcard)
 
-                if (skip_cap) {
-                    // Ignore synthetic capability method bindings during wildcard/namespace scans.
-                } else if (cap_method) {
+                if (cap_method && !skip_cap) {
                     current.message = capability_method_direct
                     current.start = start
                     current.end = end
-                } else {
+                } else if (!skip_cap) {
                     const name =
                         match {
                             request.kind == ImportKind.Function ||

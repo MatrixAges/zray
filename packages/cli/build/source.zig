@@ -161,7 +161,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
 
     const lint = compiler.module("lint").root_source_file.?.dirname();
 
-    for ([_][]const u8{ "configuration/yaml", "spacing/boundary", "source" }) |directory| {
+    for ([_][]const u8{ "comments", "configuration/yaml", "spacing/boundary", "source" }) |directory| {
         _ = files.addCopyDirectory(lint.path(b, directory), b.fmt("lint_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
 

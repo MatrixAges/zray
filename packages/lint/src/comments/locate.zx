@@ -1,0 +1,38 @@
+import { ascii_line_feed } from "core/ascii/const"
+
+import type { Position } from "./model"
+
+export type Input = {
+    source: u8[],
+    offset: u64
+}
+
+export type Output = Position
+
+export default function (in: Input): Output {
+    const end = in.offset <= in.source.length ? in.offset : in.source.length
+
+    return loop({
+        index: 0,
+        line: 1,
+        line_start: 0
+    }, {
+        while: state => state.index < end,
+        next: state => {
+            if (in.source[state.index] == ascii_line_feed) {
+                state.line += 1
+                state.line_start = state.index + 1
+            }
+
+            state.index += 1
+        },
+        return: state => {
+            const column = end - state.line_start + 1
+
+            return {
+                line: state.line,
+                column
+            }
+        }
+    })
+}

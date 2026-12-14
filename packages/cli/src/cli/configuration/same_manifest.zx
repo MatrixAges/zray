@@ -15,12 +15,20 @@ export type Output = bool
 export default function (in: Input): Output {
     const [left, right] = in
 
+    const same_lint = match {
+        left.lint.isNull && right.lint.isNull => true,
+        left.lint.isNotNull && right.lint.isNotNull =>
+            left.lint.no_comments == right.lint.no_comments,
+        _ => false
+    }
+
     const same_identity = (
         - left.name == right.name
         - and left.version == right.version
         - and left.entry == right.entry
         - and left.library == right.library
         - and left.private == right.private
+        - and same_lint
     )
 
     if (!same_identity) {

@@ -4,6 +4,28 @@
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
     <If on={$in.formatted.isNotNull}>
+        <Call
+            fn="comment_diagnostic"
+            in={{
+                source: $in.source,
+                path: $in.input_path,
+                enabled: $in.no_comments,
+                is_rx: $in.stage == Lint.SourceStage.FormatRx
+            }}
+        />
+
+        <If on={$ctx.comment_diagnostic.isNotNull}>
+            <Return
+                value={{
+                    stage: Lint.SourceStage.Done,
+                    result: {
+                        status: Lint.SourceOutcome.Invalid,
+                        diagnostic: $ctx.comment_diagnostic
+                    }
+                }}
+            />
+        </If>
+
         <If on={$in.stage == Lint.SourceStage.FormatRx}>
             <Call
                 fn="same_text"

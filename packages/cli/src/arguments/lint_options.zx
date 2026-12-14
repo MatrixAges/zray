@@ -38,7 +38,12 @@ export default function (in: Input): Output {
         return false
     }
 
-    const lint_only = in.workspace || in.semantic || in.max_lines.isNotNull
+    const lint_only = (
+        - in.workspace
+        - or in.semantic
+        - or in.max_lines.isNotNull
+        - or in.no_comments.isNotNull
+    )
 
     if (!lint) {
         return !lint_only
