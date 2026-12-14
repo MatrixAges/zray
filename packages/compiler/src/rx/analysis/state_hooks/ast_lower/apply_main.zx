@@ -1,0 +1,357 @@
+import applyMainTxn from "./apply_main_txn"
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import header from "./header"
+import hookStmt from "./hook_stmt"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ApplyPlan, CaptureEntry } from "../apply_model"
+import type { Analyzed, Input as HooksInput, UsedSlice } from "../model"
+import type { AstBuf, AtomPool } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    orig_program: Program,
+    analyzed: Analyzed,
+    plan: ApplyPlan
+}
+
+export type Output = {
+    pool: AtomPool,
+    program: Program,
+    probe_body: u64,
+    used_for_f: UsedSlice[]
+}
+
+export default function (in: Input): Output {
+    const { hooks, orig_program, analyzed, plan } = in
+
+    const used_for_f = forceWrittenReads(analyzed.used)
+
+    const analyzed_f: Analyzed = {
+        ...analyzed,
+        used: used_for_f
+    }
+
+    const hdr = header({
+        buf: in.buf,
+        hooks,
+        orig_program,
+        analyzed: analyzed_f,
+        tail_func: "__zx_apply_fn"
+    })
+
+    const orig_blk = orig_program.blocks.blocks[orig_program.body.orZero]
+    const no_id: u64? = null
+
+    const walk = loop({
+        pos: 0,
+        buf: hdr.buf,
+        stmts: hdr.stmts,
+        keep_id: no_id
+    }, {
+        while: st => st.pos < orig_blk.count,
+        next: st => {
+            const stmt_idx: u64 =
+                orig_program.blocks.extra_data[orig_blk.head + st.pos]
+
+            const s1 = stepMainStmt(st.buf, st.stmts, {
+                analyzed,
+                plan,
+                stmt_idx
+            })
+
+            const span = orig_program.blocks.statements[stmt_idx].span
+
+            const s2 = match {
+                st.pos == plan.last_write_pos => stepMainTxn(s1.buf, s1.stmts, {
+                    plan,
+                    span
+                }),
+                _ => {
+                    buf: s1.buf,
+                    stmts: s1.stmts,
+                    keep_id: st.keep_id
+                }
+            }
+
+            st.buf = s2.buf
+            st.stmts = s2.stmts
+            st.keep_id = s2.keep_id
+            st.pos += 1
+        }
+    })
+
+    const main_blk = stmtEmit({
+        buf: walk.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: walk.stmts,
+        span: orig_blk.span
+    })
+
+    const probe = match {
+        plan.captures.isNotEmpty && walk.keep_id.isNotNull =>
+            buildProbeBlk(main_blk.buf, walk.stmts, {
+                keep_id: walk.keep_id,
+                span: orig_blk.span
+            }),
+        _ => {
+            buf: main_blk.buf,
+            id: main_blk.id
+        }
+    }
+
+    const body_opt: u64? = main_blk.id
+
+    return {
+        pool: probe.buf.pool,
+        program: {
+            ...orig_program,
+            imports: hdr.hdr.imports,
+            import_names: hdr.hdr.import_names,
+            import_sources: hdr.hdr.import_sources,
+            types: hdr.hdr.types,
+            declarations: hdr.hdr.declarations,
+            expressions: probe.buf.expressions,
+            blocks: probe.buf.blocks,
+            body: body_opt
+        },
+        probe_body: probe.id,
+        used_for_f
+    }
+}
+
+function stepMainStmt(
+    buf: AstBuf,
+    stmts: u64[],
+    req: {
+        analyzed: Analyzed,
+        plan: ApplyPlan,
+        stmt_idx: u64
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const bound = hookStmt({
+        buf,
+        analyzed: req.analyzed,
+        stmt_idx: req.stmt_idx
+    })
+
+    if (bound.handled) {
+        const next_stmts = match {
+            bound.stmt.isNotNull => copy(stmts).push(bound.stmt).value,
+            _ => copy(stmts)
+        }
+
+        return {
+            buf: bound.buf,
+            stmts: next_stmts
+        }
+    }
+
+    const span = buf.blocks.statements[req.stmt_idx].span
+    const cap_start = stmts.length
+
+    const w = loop({
+        wp_i: 0,
+        buf,
+        stmts: copy(stmts),
+        found: false
+    }, {
+        while: cur => cur.wp_i < req.plan.write_plans.length,
+        next: cur => {
+            const wp = req.plan.write_plans[cur.wp_i]
+            const hit = wp.write_call.stmt_idx == req.stmt_idx
+
+            const cap = match {
+                hit => appendCaptures({
+                    buf: cur.buf,
+                    stmts: cur.stmts,
+                    captures: req.plan.captures,
+                    start: wp.cap_start,
+                    end: wp.cap_end,
+                    span
+                }),
+                _ => {
+                    buf: cur.buf,
+                    stmts: cur.stmts
+                }
+            }
+
+            cur.buf = cap.buf
+            cur.stmts = cap.stmts
+            cur.found = cur.found || hit
+            cur.wp_i += 1
+        }
+    })
+
+    if (!w.found && w.stmts.length == cap_start) {
+        return {
+            buf: w.buf,
+            stmts: w.stmts.push(req.stmt_idx).value
+        }
+    }
+
+    return {
+        buf: w.buf,
+        stmts: w.stmts
+    }
+}
+
+function stepMainTxn(
+    buf: AstBuf,
+    stmts: u64[],
+    req: {
+        plan: ApplyPlan,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[],
+    keep_id?: u64
+} {
+    const tx = applyMainTxn({
+        buf,
+        plan: req.plan,
+        span: req.span
+    })
+
+    const s1 = match {
+        tx.txn_id.isNotNull => copy(stmts).push(tx.txn_id).value,
+        _ => copy(stmts)
+    }
+
+    const keep_opt: u64? = tx.keep_id
+
+    return {
+        buf: tx.buf,
+        stmts: s1.push(tx.keep_id).value,
+        keep_id: keep_opt
+    }
+}
+
+function buildProbeBlk(
+    buf: AstBuf,
+    stmts: u64[],
+    spec: {
+        keep_id: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_u: u64[] = []
+
+    const probe_stmts = loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: c => c.pos < stmts.length,
+        next: c => {
+            if (stmts[c.pos] != spec.keep_id) {
+                c.out = c.out.push(stmts[c.pos]).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+
+    return stmtEmit({
+        buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: probe_stmts,
+        span: spec.span
+    })
+}
+
+function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {
+    const empty_u: UsedSlice[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: c => c.pos < used.length,
+        next: c => {
+            const u = used[c.pos]
+
+            c.out = c.out.push({
+                ...u,
+                has_read: u.has_read || u.has_write
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function appendCaptures(req: {
+    buf: AstBuf,
+    stmts: u64[],
+    captures: CaptureEntry[],
+    start: u64,
+    end: u64,
+    span: Span
+}): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return loop({
+        idx: req.start,
+        buf: req.buf,
+        stmts: copy(req.stmts)
+    }, {
+        while: st => st.idx < req.end,
+        next: st => {
+            const cap = req.captures[st.idx]
+
+            const loc = exprRef({
+                buf: st.buf,
+                base: cap.local_name,
+                field: "",
+                path: empty_s,
+                span: req.span
+            })
+
+            const cp = exprCall({
+                buf: loc.buf,
+                callee: "copy",
+                args: [loc.id],
+                mode: CallMode.Call,
+                span: req.span
+            })
+
+            const cs = stmtEmit({
+                buf: cp.buf,
+                kind: EmitStmt.Const,
+                name: `__zx_cap_${cap.cap_id}`,
+                target: cp.id,
+                values: empty_u,
+                span: req.span
+            })
+
+            st.buf = cs.buf
+            st.stmts = st.stmts.push(cs.id).value
+            st.idx += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
+    })
+}

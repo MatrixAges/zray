@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import strings from "std:string"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -105,23 +104,11 @@ export default function (in: Input): Output {
             }
         }
 
-        const lhs: string? = match {
-            in.stmt.second.isNotZero => encoding.sliceBytes(
-                in.source,
-                in.program.blocks.names[in.stmt.second - 1].span.start,
-                in.program.blocks.names[in.stmt.second - 1].span.end
-            ),
-            _ => buildTuplePatternLhs(in.source, in.program, in.stmt)
-        }
-
         const ensured = ensureUsedContext(empty_used, ctx_imp.context_index)
 
         return {
             hook: {
                 used_ctx_slot: ensured.slot,
-                value_name: no_str,
-                destructure_lhs: lhs,
-                annotation: "",
                 stmt_idx: in.stmt_idx
             },
             used_contexts: ensured.used_contexts,
@@ -131,17 +118,9 @@ export default function (in: Input): Output {
 
     const ensured = ensureUsedContext(empty_used, ctx_imp.context_index)
 
-    const value_name: string? =
-        encoding.sliceBytes(in.source, in.stmt.name.start, in.stmt.name.end)
-
-    const annotation = extractAnnotation(in.source, in.stmt, in.init_node)
-
     return {
         hook: {
             used_ctx_slot: ensured.slot,
-            value_name,
-            destructure_lhs: no_str,
-            annotation,
             stmt_idx: in.stmt_idx
         },
         used_contexts: ensured.used_contexts,
@@ -171,51 +150,4 @@ function ensureUsedContext(
         used_contexts: copy(used_contexts).push(context_index).value,
         slot
     }
-}
-
-function extractAnnotation(source: string, stmt: Statement, init_node: ExprNode): string {
-    if (stmt.annotation.isZero) {
-        return ""
-    }
-
-    const start = stmt.name.end
-    const end = init_node.span.start
-
-    if (end <= start || end > source.length) {
-        return ""
-    }
-
-    const between = encoding.sliceBytes(source, start, end)
-    const eq = strings.indexOf(between, "=")
-
-    if (eq.isNull) {
-        return ""
-    }
-
-    return encoding.sliceBytes(source, start, start + eq).trimmedEnd
-}
-
-function buildTuplePatternLhs(source: string, program: Program, stmt: Statement): string {
-    const empty_parts: string[] = ["["]
-
-    const filled = loop({
-        pos: 0,
-        arr: empty_parts
-    }, {
-        while: cur => cur.pos < stmt.count,
-        next: cur => {
-            const n_idx: u64 = program.blocks.extra_data[stmt.head + cur.pos]
-            const sp = program.blocks.names[n_idx].span
-            const sep = cur.pos.isPositive ? ", " : ""
-
-            cur.arr =
-                cur.arr.push(
-                    `${sep}${encoding.sliceBytes(source, sp.start, sp.end)}`
-                ).value
-            cur.pos += 1
-        },
-        return: cur => cur.arr
-    })
-
-    return strings.concatAll(filled.push("]").value)
 }

@@ -1,0 +1,353 @@
+import strings from "std:string"
+
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import applyPlan from "../apply_plan"
+import projectUsed from "../project_used"
+import applyFn from "./apply_fn"
+import applyMain from "./apply_main"
+import body from "./body"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ContextCallSite } from "../context_model"
+import type {
+    Analyzed,
+    ControlFacts,
+    DiagnosticOut,
+    Input as HooksInput,
+    Output
+} from "../model"
+import type { AstBuf, ObjectFieldArg } from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed, facts } = in
+
+    const no_diag: DiagnosticOut? = null
+    const no_prog: Program? = null
+    const no_u: u64? = null
+    const empty_u64: u64[] = []
+    const empty_b: bool[] = []
+    const empty_s: string[] = []
+
+    const plan = applyPlan({
+        hooks,
+        program,
+        analyzed,
+        facts
+    })
+
+    const base_buf = rewriteCtx(
+        initAstBuf(hooks.source.length, program),
+        analyzed.context_calls
+    )
+
+    if (plan.eligible) {
+        const main_res = applyMain({
+            buf: base_buf,
+            hooks,
+            orig_program: program,
+            analyzed,
+            plan
+        })
+
+        const apply_res = applyFn({
+            buf: initAstBuf(hooks.source.length, program),
+            hooks,
+            orig_program: program,
+            analyzed,
+            plan
+        })
+
+        const lowered_prog: Program? = main_res.program
+        const apply_prog: Program? = apply_res.program
+        const probe_opt: u64? = main_res.probe_body
+
+        return {
+            lowered_program: lowered_prog,
+            lowered_atoms: strings.concatAll(main_res.pool.atoms),
+            used_slices: projectUsed(main_res.used_for_f),
+            used_context_identities: empty_s,
+            used_refs: empty_u64,
+            local_refs: [],
+            helpers: [],
+            apply_program: apply_prog,
+            apply_atoms: strings.concatAll(apply_res.pool.atoms),
+            apply_probe_body: probe_opt,
+            apply_helper_aliases: apply_res.helper_aliases,
+            apply_written_slices: plan.written_slices,
+            apply_conflicts: plan.conflicts,
+            apply_has_txn: plan.captures.isNotEmpty,
+            diagnostic: no_diag
+        }
+    }
+
+    const body_res = body({
+        buf: base_buf,
+        hooks,
+        orig_program: program,
+        analyzed,
+        facts
+    })
+
+    if (body_res.diagnostic.isNotNull) {
+        return {
+            lowered_program: no_prog,
+            lowered_atoms: "",
+            used_slices: [],
+            used_context_identities: empty_s,
+            used_refs: empty_u64,
+            local_refs: [],
+            helpers: [],
+            apply_program: no_prog,
+            apply_atoms: "",
+            apply_probe_body: no_u,
+            apply_helper_aliases: empty_s,
+            apply_written_slices: empty_u64,
+            apply_conflicts: empty_b,
+            apply_has_txn: false,
+            diagnostic: body_res.diagnostic
+        }
+    }
+
+    const lowered_prog: Program? = body_res.program
+
+    return {
+        lowered_program: lowered_prog,
+        lowered_atoms: strings.concatAll(body_res.pool.atoms),
+        used_slices: projectUsed(analyzed.used),
+        used_context_identities: empty_s,
+        used_refs: empty_u64,
+        local_refs: [],
+        helpers: [],
+        apply_program: no_prog,
+        apply_atoms: "",
+        apply_probe_body: no_u,
+        apply_helper_aliases: empty_s,
+        apply_written_slices: empty_u64,
+        apply_conflicts: empty_b,
+        apply_has_txn: false,
+        diagnostic: no_diag
+    }
+}
+
+function initAstBuf(orig_len: u64, program: Program): AstBuf {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return {
+        pool: {
+            orig_len,
+            atoms: empty_s,
+            atom_starts: empty_u,
+            atom_total: 0
+        },
+        expressions: copy(program.expressions),
+        blocks: copy(program.blocks)
+    }
+}
+
+function rewriteCtx(buf: AstBuf, calls: ContextCallSite[]): AstBuf {
+    if (calls.isEmpty) {
+        return buf
+    }
+
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        lref_exprs: empty_u
+    }, {
+        while: st => st.pos < calls.length,
+        next: st => {
+            const site = calls[st.pos]
+            const step = stepCtxSite(st.buf, site)
+
+            const next_lrefs = match {
+                site.lref_slot.isNotNull => st.lref_exprs.push(site.expr_idx).value,
+                _ => st.lref_exprs
+            }
+
+            st.lref_exprs = next_lrefs
+            st.buf = step.buf
+            st.buf.expressions.nodes[site.expr_idx] = step.node
+            st.pos += 1
+        }
+    })
+
+    if (built.lref_exprs.isEmpty) {
+        return built.buf
+    }
+
+    const updated_stmts = loop({
+        pos: 0,
+        stmts: copy(built.buf.blocks.statements)
+    }, {
+        while: st => st.pos < st.stmts.length,
+        next: st => {
+            const stmt = st.stmts[st.pos]
+
+            if (
+                stmt.kind == StatementKind.StateUpdate &&
+                    built.lref_exprs.includes(stmt.first)
+            ) {
+                st.stmts[st.pos] = {
+                    ...stmt,
+                    kind: StatementKind.StoreSet
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.stmts
+    })
+
+    return {
+        ...built.buf,
+        blocks.statements: updated_stmts
+    }
+}
+
+function stepCtxSite(
+    buf: AstBuf,
+    site: ContextCallSite
+): {
+    buf: AstBuf,
+    node: ExprNode
+} {
+    const empty_s: string[] = []
+    const node = buf.expressions.nodes[site.expr_idx]
+
+    if (site.lref_slot.isNotNull) {
+        const ref_ident = exprRef({
+            buf,
+            base: `$__lref_${site.lref_slot}`,
+            field: "",
+            path: empty_s,
+            span: node.span
+        })
+
+        const rf = intern({ pool: ref_ident.buf.pool, text: "value" })
+
+        return {
+            buf: {
+                ...ref_ident.buf,
+                pool: rf.pool
+            },
+            node: {
+                ...node,
+                kind: ExprKind.Field,
+                first: ref_ident.id,
+                name: rf.span
+            }
+        }
+    }
+
+    if (site.is_in_ref) {
+        const ri = intern({ pool: buf.pool, text: "__zx_orig_in" })
+
+        return {
+            buf: {
+                ...buf,
+                pool: ri.pool
+            },
+            node: {
+                ...node,
+                name: ri.span
+            }
+        }
+    }
+
+    const empty_f: ObjectFieldArg[] = []
+
+    const with_orig = match {
+        !site.orig_input_void && node.count == 1 => copy(empty_f).push({
+            name: "__zx_in",
+            value: buf.expressions.extra_data[node.head]
+        }).value,
+        _ => empty_f
+    }
+
+    const obj = buildCtxCallArg(buf, {
+        base_fields: with_orig,
+        slots: site.used_ctx_slots,
+        span: node.span
+    })
+
+    const new_head = obj.buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: obj.buf.expressions.extra_data,
+        vals: [obj.id]
+    })
+
+    return {
+        buf: {
+            ...obj.buf,
+            expressions.extra_data: next_extra
+        },
+        node: {
+            ...node,
+            head: new_head,
+            count: 1
+        }
+    }
+}
+
+function buildCtxCallArg(
+    buf: AstBuf,
+    spec: {
+        base_fields: ObjectFieldArg[],
+        slots: u64[],
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_s: string[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        fields: spec.base_fields
+    }, {
+        while: st => st.pos < spec.slots.length,
+        next: st => {
+            const val = exprRef({
+                buf: st.buf,
+                base: `__zx_ctx_val_${spec.slots[st.pos]}`,
+                field: "",
+                path: empty_s,
+                span: spec.span
+            })
+
+            st.buf = val.buf
+            st.fields = st.fields.push({
+                name: `__zx_ctx_${st.pos}`,
+                value: val.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    return exprObj({
+        buf: built.buf,
+        fields: built.fields,
+        span: spec.span
+    })
+}

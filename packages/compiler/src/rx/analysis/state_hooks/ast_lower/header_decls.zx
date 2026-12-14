@@ -1,0 +1,235 @@
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+import { TypeKind } from "@/zx/frontend/parser/types/model"
+
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Declaration } from "@/zx/frontend/parser/declarations/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { AtomPool, HeaderTables, TypeFieldArg } from "./model"
+
+export type Input = {
+    pool: AtomPool,
+    hdr: HeaderTables,
+    orig_source: string,
+    type_aliases: string[],
+    in_fields: TypeFieldArg[],
+    out_fields: TypeFieldArg[],
+    drop_output: bool,
+    span: Span
+}
+
+export type Output = {
+    pool: AtomPool,
+    hdr: HeaderTables
+}
+
+export default function (in: Input): Output {
+    const first_imp = in.hdr.import_names.length
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const imp_res = loop({
+        pos: 0,
+        pool: in.pool,
+        names: copy(in.hdr.import_names),
+        sources: copy(in.hdr.import_sources)
+    }, {
+        while: st => st.pos < in.type_aliases.length,
+        next: st => {
+            const r = intern({ pool: st.pool, text: in.type_aliases[st.pos] })
+
+            st.pool = r.pool
+            st.names = st.names.push(r.span).value
+            st.sources = st.sources.push(r.span).value
+            st.pos += 1
+        }
+    })
+
+    const next_imports = match {
+        in.type_aliases.isNotEmpty => copy(in.hdr.imports).push({
+            kind: ImportKind.TypeOnly,
+            exported: false,
+            wildcard: false,
+            span: zero_sp,
+            path: zero_sp,
+            first: first_imp,
+            count: in.type_aliases.length
+        }).value,
+        _ => in.hdr.imports
+    }
+
+    const in_t = addObjectType(imp_res.pool, in.hdr.types, in.in_fields)
+
+    const out_t = match {
+        in.out_fields.isNotEmpty =>
+            addObjectType(in_t.pool, in_t.types, in.out_fields),
+        _ => in_t
+    }
+
+    const empty_d: Declaration[] = []
+
+    const filtered = loop({
+        pos: 0,
+        out: empty_d
+    }, {
+        while: st => st.pos < in.hdr.declarations.length,
+        next: st => {
+            const d = in.hdr.declarations[st.pos]
+            const nm = sliceSpan(in.orig_source, d.name)
+            const drop = nm == "Input" || (in.drop_output && nm == "Output")
+
+            const next_out = match {
+                drop => st.out,
+                _ => st.out.push(d).value
+            }
+
+            st.out = next_out
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    const ri = intern({ pool: out_t.pool, text: "Input" })
+
+    const with_in = filtered.push({
+        name: ri.span,
+        span: in.span,
+        enumeration: false,
+        value: in_t.id,
+        first: 0,
+        count: 0
+    }).value
+
+    const final_decls = buildOutputDecl(ri.pool, with_in, {
+        has_output: in.out_fields.isNotEmpty,
+        out_type: out_t.id,
+        span: in.span
+    })
+
+    return {
+        pool: final_decls.pool,
+        hdr: {
+            imports: next_imports,
+            import_names: imp_res.names,
+            import_sources: imp_res.sources,
+            types: out_t.types,
+            declarations: final_decls.decls
+        }
+    }
+}
+
+function addObjectType(
+    pool: AtomPool,
+    types: TypeTree,
+    fields: TypeFieldArg[]
+): {
+    pool: AtomPool,
+    types: TypeTree,
+    id: u64
+} {
+    const empty_u: u64[] = []
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const built = loop({
+        pos: 0,
+        pool,
+        nodes: copy(types.nodes),
+        fields: copy(types.fields),
+        field_ids: empty_u
+    }, {
+        while: st => st.pos < fields.length,
+        next: st => {
+            const fld = fields[st.pos]
+            const rt = intern({ pool: st.pool, text: fld.type_name })
+            const t_id = st.nodes.length
+
+            const t_node = {
+                kind: TypeKind.Named,
+                name: rt.span,
+                child: 0,
+                head: 0,
+                count: 0
+            }
+
+            const rn = intern({ pool: rt.pool, text: fld.name })
+            const fid = st.fields.length
+
+            st.pool = rn.pool
+            st.nodes = st.nodes.push(t_node).value
+            st.fields = st.fields.push({
+                name: rn.span,
+                value: t_id
+            }).value
+            st.field_ids = st.field_ids.push(fid).value
+            st.pos += 1
+        }
+    })
+
+    const head = types.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: types.extra_data,
+        vals: built.field_ids
+    })
+
+    const id = built.nodes.length
+
+    const obj_node = {
+        kind: TypeKind.Object,
+        name: zero_sp,
+        child: 0,
+        head,
+        count: fields.length
+    }
+
+    return {
+        pool: built.pool,
+        types: {
+            ...types,
+            extra_data: next_extra,
+            nodes: built.nodes.push(obj_node).value,
+            fields: built.fields
+        },
+        id
+    }
+}
+
+function buildOutputDecl(
+    pool: AtomPool,
+    decls: Declaration[],
+    spec: {
+        has_output: bool,
+        out_type: u64,
+        span: Span
+    }
+): {
+    pool: AtomPool,
+    decls: Declaration[]
+} {
+    if (!spec.has_output) {
+        return { pool, decls }
+    }
+
+    const ro = intern({ pool, text: "Output" })
+
+    return {
+        pool: ro.pool,
+        decls: copy(decls).push({
+            name: ro.span,
+            span: spec.span,
+            enumeration: false,
+            value: spec.out_type,
+            first: 0,
+            count: 0
+        }).value
+    }
+}
+
+function sliceSpan(src: string, sp: Span): string {
+    if (sp.end <= sp.start || sp.end > src.length) {
+        return ""
+    }
+
+    return src.slice(sp.start, sp.end)
+}

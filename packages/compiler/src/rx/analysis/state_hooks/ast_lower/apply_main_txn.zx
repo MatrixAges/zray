@@ -1,0 +1,265 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import padTwo from "../apply_pad"
+import exprCall from "./expr_call"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import { CallMode, EmitStmt } from "./model"
+import stmtCond from "./stmt_cond"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Case } from "@/zx/frontend/parser/body/model"
+import type { ApplyPlan, CaptureEntry } from "../apply_model"
+import type { AstBuf, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    plan: ApplyPlan,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    txn_id?: u64,
+    keep_id: u64
+}
+
+export default function (in: Input): Output {
+    const no_id: u64? = null
+
+    if (in.plan.captures.isEmpty) {
+        const keep = buildKeepStmt(in.buf, in.plan, in.span)
+
+        return {
+            buf: keep.buf,
+            txn_id: no_id,
+            keep_id: keep.id
+        }
+    }
+
+    const txn = buildTxnConst(in.buf, in.plan.captures, in.span)
+    const keep = buildKeepStmt(txn.buf, in.plan, in.span)
+    const txn_opt: u64? = txn.id
+
+    return {
+        buf: keep.buf,
+        txn_id: txn_opt,
+        keep_id: keep.id
+    }
+}
+
+function buildTxnConst(
+    buf: AstBuf,
+    captures: CaptureEntry[],
+    span: Span
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_f: ObjectFieldArg[] = []
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        fields: empty_f
+    }, {
+        while: st => st.pos < captures.length,
+        next: st => {
+            const cap = captures[st.pos]
+
+            const ci = exprRef({
+                buf: st.buf,
+                base: `__zx_cap_${cap.cap_id}`,
+                field: "",
+                path: empty_s,
+                span
+            })
+
+            st.buf = ci.buf
+            st.fields = st.fields.push({
+                name: cap.field_name,
+                value: ci.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const obj = exprObj({
+        buf: built.buf,
+        fields: built.fields,
+        span
+    })
+
+    return stmtEmit({
+        buf: obj.buf,
+        kind: EmitStmt.Const,
+        name: "__zx_txn",
+        target: obj.id,
+        values: empty_u,
+        span
+    })
+}
+
+function buildKeepStmt(
+    buf: AstBuf,
+    plan: ApplyPlan,
+    span: Span
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_f: ObjectFieldArg[] = []
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const base = loop({
+        pos: 0,
+        buf,
+        fields: empty_f
+    }, {
+        while: st => st.pos < plan.written_slices.length,
+        next: st => {
+            const w = plan.written_slices[st.pos]
+
+            const si = exprRef({
+                buf: st.buf,
+                base: `__snap_${w}`,
+                field: "",
+                path: empty_s,
+                span
+            })
+
+            const cp = exprCall({
+                buf: si.buf,
+                callee: "copy",
+                args: [si.id],
+                mode: CallMode.Call,
+                span
+            })
+
+            st.buf = cp.buf
+            st.fields = st.fields.push({
+                name: `__s_${padTwo(st.pos)}`,
+                value: cp.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const with_txn = match {
+        plan.captures.isNotEmpty => appendTxnField(base.buf, base.fields, span),
+        _ => {
+            buf: base.buf,
+            fields: base.fields
+        }
+    }
+
+    const obj = exprObj({
+        buf: with_txn.buf,
+        fields: with_txn.fields,
+        span
+    })
+
+    const call = exprCall({
+        buf: obj.buf,
+        callee: "__zx_apply_fn",
+        args: [obj.id],
+        mode: CallMode.Call,
+        span
+    })
+
+    const cs = stmtEmit({
+        buf: call.buf,
+        kind: EmitStmt.Const,
+        name: "__zx_keep",
+        target: call.id,
+        values: empty_u,
+        span
+    })
+
+    const blk = stmtEmit({
+        buf: cs.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [cs.id],
+        span
+    })
+
+    const zero_sp: Span = { start: 0, end: 0 }
+    const cond_id = blk.buf.expressions.nodes.length
+
+    const false_node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Boolean,
+        span,
+        depth: 0,
+        name: zero_sp,
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    const empty_c: Case[] = []
+    const no_id: u64? = null
+
+    return stmtCond({
+        buf: {
+            ...blk.buf,
+            expressions.nodes: copy(blk.buf.expressions.nodes).push(
+                false_node
+            ).value
+        },
+        is_branch: true,
+        expr_id: cond_id,
+        then_blk: blk.id,
+        else_blk: no_id,
+        cases: empty_c,
+        span
+    })
+}
+
+function appendTxnField(
+    buf: AstBuf,
+    fields: ObjectFieldArg[],
+    span: Span
+): {
+    buf: AstBuf,
+    fields: ObjectFieldArg[]
+} {
+    const empty_s: string[] = []
+
+    const ti = exprRef({
+        buf,
+        base: "__zx_txn",
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const cp = exprCall({
+        buf: ti.buf,
+        callee: "copy",
+        args: [ti.id],
+        mode: CallMode.Call,
+        span
+    })
+
+    return {
+        buf: cp.buf,
+        fields: copy(fields).push({
+            name: "__txn",
+            value: cp.id
+        }).value
+    }
+}

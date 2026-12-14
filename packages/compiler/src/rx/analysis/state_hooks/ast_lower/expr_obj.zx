@@ -1,0 +1,86 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    fields: ObjectFieldArg[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf: in.buf,
+        field_ids: empty_u
+    }, {
+        while: st => st.pos < in.fields.length,
+        next: st => {
+            const fld = in.fields[st.pos]
+            const r = intern({ pool: st.buf.pool, text: fld.name })
+            const fid = st.buf.expressions.fields.length
+
+            const row = {
+                name: r.span,
+                value: fld.value,
+                spread: false
+            }
+
+            st.buf = {
+                ...st.buf,
+                pool: r.pool,
+                expressions.fields: copy(st.buf.expressions.fields).push(row).value
+            }
+            st.field_ids = st.field_ids.push(fid).value
+            st.pos += 1
+        }
+    })
+
+    const head = built.buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: built.buf.expressions.extra_data,
+        vals: built.field_ids
+    })
+
+    const id = built.buf.expressions.nodes.length
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Object,
+        span: in.span,
+        depth: 0,
+        name: zero_sp,
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head,
+        count: in.fields.length,
+        type_argument: 0
+    }
+
+    return {
+        buf: {
+            ...built.buf,
+            expressions.extra_data: next_extra,
+            expressions.nodes: copy(built.buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

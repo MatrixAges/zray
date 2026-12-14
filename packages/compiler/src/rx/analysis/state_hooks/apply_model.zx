@@ -12,17 +12,17 @@ export type CaptureEntry = {
     taints: u64[]
 }
 
-export type SpliceSite = {
-    start: u64,
-    end: u64,
-    replacement: string,
-    prefix_shorthand: string
+export type ExprSubst = {
+    expr_idx: u64,
+    field_name: string,
+    param_name: string
 }
 
 export type WritePlan = {
     write_call: WriteCall,
     is_lambda: bool,
-    rewritten_arg: string,
+    rewrite_param: string,
+    substs: ExprSubst[],
     cap_start: u64,
     cap_end: u64,
     shared_payload_var: string

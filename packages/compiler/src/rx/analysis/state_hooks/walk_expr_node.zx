@@ -6,8 +6,8 @@ import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import pushExprChildren from "./push_expr_children"
 import checkCall from "./walk_expr_call"
-import walkExprIdent from "./walk_expr_ident"
 
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
 
@@ -28,11 +28,10 @@ export default function (in: Input): Output {
     const node = expressions.nodes[item.index]
 
     if (node.kind == ExprKind.Identifier) {
-        return walkExprIdent({
-            state,
+        return walkExprIdent(state, node, {
             hooks,
             extracted,
-            node
+            expr_idx: item.index
         })
     }
 
@@ -43,6 +42,7 @@ export default function (in: Input): Output {
             expressions,
             extracted,
             node,
+            expr_idx: item.index,
             in_lambda: item.in_lambda
         })
     }
@@ -79,11 +79,7 @@ export default function (in: Input): Output {
                     return {
                         ...state,
                         context_calls: copy(state.context_calls).push({
-                            call_start: node.span.start,
-                            call_end: node.span.end,
-                            callee_end: node.span.start,
-                            args_start: 0,
-                            args_end: 0,
+                            expr_idx: item.index,
                             orig_input_void: false,
                             used_ctx_slots: empty_slots,
                             is_in_ref: false,
@@ -160,4 +156,87 @@ export default function (in: Input): Output {
             in_lambda: item.in_lambda
         })
     }
+}
+
+function walkExprIdent(
+    state: WalkState,
+    node: ExprNode,
+    req: {
+        hooks: HooksInput,
+        extracted: Extracted,
+        expr_idx: u64
+    }
+): WalkState {
+    const { hooks, extracted, expr_idx } = req
+
+    const name = encoding.sliceBytes(hooks.source, node.span.start, node.span.end)
+    const is_orig_in_ref = !state.in_private && !hooks.orig_input_void && name == "in"
+
+    if (is_orig_in_ref) {
+        const empty_slots: u64[] = []
+        const no_lref: u64? = null
+
+        return {
+            ...state,
+            context_calls: copy(state.context_calls).push({
+                expr_idx,
+                orig_input_void: false,
+                used_ctx_slots: empty_slots,
+                is_in_ref: true,
+                lref_slot: no_lref
+            }).value
+        }
+    }
+
+    if (state.shadows.includes(name)) {
+        return state
+    }
+
+    const has_setter =
+        extracted.hooks.some(h => h.setter_name.isNotNull && h.setter_name == name)
+
+    const has_disp =
+        extracted.bound_dispatchers.some(d => d.local_name == name) ||
+        extracted.dispatch_vars.some(d => d.local_name == name)
+
+    const msg = match {
+        hooks.use_state_names.includes(name) =>
+            "useState must be called directly at the top level of the function",
+        hooks.use_selector_names.includes(name) =>
+            "useSelector must be called directly at the top level of the function",
+        hooks.use_dispatch_names.includes(name) =>
+            "useDispatch must be called directly at the top level of the function",
+        hooks.use_context_names.includes(name) =>
+            "useContext must be called directly at the top level of the function",
+        hooks.use_ref_names.includes(name) =>
+            "useRef must be called directly at the top level of the function",
+        has_setter => "State setter cannot be used as a value or escaped",
+        has_disp => "State dispatcher cannot be used as a value or escaped",
+        hooks.state_imports.some(s => s.local_name == name) =>
+            "State slice cannot be used directly as a value; read or update it via useState",
+        hooks.selector_imports.some(s => s.local_name == name) =>
+            "State selector cannot be used directly as a value; read it via useSelector",
+        hooks.action_imports.some(a => a.local_name == name) =>
+            "State action cannot be used directly as a value; dispatch it via useDispatch",
+        hooks.context_imports.some(c => c.local_name == name) =>
+            "Context definition cannot be used directly as a value; read it via useContext",
+        hooks.ref_imports.some(r => r.local_name == name) =>
+            "Ref definition cannot be used directly as a value; access it via useRef",
+        extracted.local_ref_hooks.some(lr => lr.value_name == name) =>
+            "Local useRef handle cannot escape; access it only via '.current'",
+        _ => ""
+    }
+
+    if (msg.isNotEmpty) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                offset: node.span.start,
+                message: msg
+            }
+        }
+    }
+
+    return state
 }

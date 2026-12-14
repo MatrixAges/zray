@@ -623,6 +623,57 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertIn("warning[unreferenced-export]: exported type 'DeadPair'", res_rx.stderr)
             self.assertNotIn("UsedPair", res_rx.stderr)
 
+    def test_compiler_source_templates_gate(self) -> None:
+        import check_repo_rules
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            zx_file = root / "packages/compiler/src/rx/analysis/state_hooks/bad.zx"
+            zx_file.parent.mkdir(parents=True, exist_ok=True)
+            zx_file.write_text(
+                'export default function (in: u64): string {\n    return `export default function (in: u64): u64 { return ${in} }`\n}\n',
+                encoding="utf-8",
+            )
+            zig_tpl = root / "packages/compiler/src/zx/bad_tpl.zig"
+            zig_tpl.parent.mkdir(parents=True, exist_ok=True)
+            zig_tpl.write_text(
+                'const s = "// __ZX_APPLY_TYPES__";\nconst m = "std:synthetic";\n',
+                encoding="utf-8",
+            )
+            zig_parse = root / "packages/compiler/src/rx/analysis/project/bad_parse.zig"
+            zig_parse.parent.mkdir(parents=True, exist_ok=True)
+            zig_parse.write_text(
+                "pub fn f() !void {\n    _ = try frontend.parseModule(alloc, src, path);\n}\n",
+                encoding="utf-8",
+            )
+            test_ok = root / "packages/compiler/src/rx/analysis/foo_test.zig"
+            test_ok.write_text(
+                'test "ok" {\n    const s = "export default function () {}";\n    _ = frontend.parseModule(a, s, "x");\n}\n',
+                encoding="utf-8",
+            )
+            clean_zx = root / "packages/compiler/src/rx/analysis/state_hooks/clean.zx"
+            clean_zx.write_text(
+                "export default function (in: u64): u64 {\n    return in\n}\n",
+                encoding="utf-8",
+            )
+
+            errs = check_repo_rules.check_compiler_source_templates(
+                root,
+                [
+                    "packages/compiler/src/rx/analysis/state_hooks/bad.zx",
+                    "packages/compiler/src/zx/bad_tpl.zig",
+                    "packages/compiler/src/rx/analysis/project/bad_parse.zig",
+                    "packages/compiler/src/rx/analysis/foo_test.zig",
+                    "packages/compiler/src/rx/analysis/state_hooks/clean.zx",
+                ],
+            )
+            self.assertEqual(len(errs), 4, f"unexpected gate errors: {errs}")
+            self.assertTrue(any("bad.zx:2" in e for e in errs))
+            self.assertTrue(any("bad_tpl.zig:1" in e for e in errs))
+            self.assertTrue(any("bad_tpl.zig:2" in e for e in errs))
+            self.assertTrue(any("bad_parse.zig:2" in e for e in errs))
+            self.assertFalse(any("foo_test.zig" in e or "clean.zx" in e for e in errs))
+
 
 if __name__ == "__main__":
     unittest.main()

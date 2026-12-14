@@ -1,0 +1,254 @@
+import nextUncondSetter from "../next_uncond_setter"
+import commitWrite from "./commit_write"
+import dispatchCall from "./dispatch_call"
+import exprRef from "./expr_ref"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+import writeSetter from "./write_setter"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { BlockTree } from "@/zx/frontend/parser/body/model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Analyzed, WriteCall } from "../model"
+import type { AstBuf, DraftWrap, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    source: string,
+    orig_expressions: ExprTree,
+    blocks: BlockTree,
+    analyzed: Analyzed,
+    blk_idx: u64,
+    stmt_pos: u64,
+    stmt_calls: WriteCall[],
+    draft_targets: ExprRef[],
+    cur_exprs: ExprRef[],
+    ver: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    stmts: u64[],
+    cur_exprs: ExprRef[],
+    ver: u64
+}
+
+export default function (in: Input): Output {
+    const { source, orig_expressions, blocks, analyzed, stmt_calls } = in
+
+    const shared = prepareSharedArg(in.buf, stmt_calls, in.ver)
+
+    return loop({
+        pos: 0,
+        buf: shared.buf,
+        stmts: shared.stmts,
+        cur_exprs: copy(in.cur_exprs),
+        ver: shared.ver
+    }, {
+        while: st => st.pos < stmt_calls.length,
+        next: st => {
+            const wc = stmt_calls[st.pos]
+            const u = wc.used_idx
+            const later_same = hasLaterSameSlice(stmt_calls, st.pos, u)
+
+            const uncond_next =
+                later_same ||
+                nextUncondSetter({
+                    blocks,
+                    write_calls: analyzed.write_calls,
+                    blk_idx: in.blk_idx,
+                    pos: in.stmt_pos,
+                    used_idx: u
+                })
+
+            const span = st.buf.blocks.statements[wc.stmt_idx].span
+            const no_u: u64? = null
+
+            const res = match {
+                wc.is_dispatch => emitDispatchWrite(st.buf, {
+                    wc,
+                    draft_target: in.draft_targets[u],
+                    cur_expr: st.cur_exprs[u],
+                    shared_var: shared.var_name,
+                    ver: st.ver,
+                    commit_after: !uncond_next,
+                    span
+                }),
+                _ => writeSetter({
+                    buf: st.buf,
+                    source,
+                    orig_expressions,
+                    analyzed,
+                    wc,
+                    draft_target: in.draft_targets[u],
+                    cur_expr: st.cur_exprs[u],
+                    ver: st.ver,
+                    commit_after: !uncond_next,
+                    override_arg: no_u,
+                    override_is_lambda: false,
+                    span
+                })
+            }
+
+            st.buf = res.buf
+            st.stmts = copy(st.stmts).concat(res.stmts).value
+            st.cur_exprs[u] = res.next_cur
+            st.ver = res.next_ver
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts,
+            cur_exprs: st.cur_exprs,
+            ver: st.ver
+        })
+    })
+}
+
+function emitDispatchWrite(
+    buf: AstBuf,
+    req: {
+        wc: WriteCall,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        shared_var: string,
+        ver: u64,
+        commit_after: bool,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[],
+    next_cur: ExprRef,
+    next_ver: u64
+} {
+    const empty_s: string[] = []
+    const no_wrap: DraftWrap? = null
+
+    const call = dispatchCall({
+        buf,
+        cur_ref: req.cur_expr,
+        helper_alias: req.wc.helper_alias,
+        arg_node: req.wc.arg_node,
+        shared_var: req.shared_var,
+        span: req.span
+    })
+
+    if (req.draft_target.base_name.isNotEmpty) {
+        const tgt = exprRef({
+            buf: call.buf,
+            base: req.draft_target.base_name,
+            field: req.draft_target.field_name,
+            path: empty_s,
+            span: req.span
+        })
+
+        const up = stmtEmit({
+            buf: tgt.buf,
+            kind: EmitStmt.StateUpdate,
+            name: "",
+            target: tgt.id,
+            values: [call.id],
+            span: req.span
+        })
+
+        return {
+            buf: up.buf,
+            stmts: [up.id],
+            next_cur: req.cur_expr,
+            next_ver: req.ver
+        }
+    }
+
+    return commitWrite({
+        buf: call.buf,
+        u: req.wc.used_idx,
+        rhs: call.id,
+        ver: req.ver,
+        next_ver: req.ver + 1,
+        commit_after: req.commit_after,
+        is_wrap: false,
+        wrap_opt: no_wrap,
+        span: req.span
+    })
+}
+
+function prepareSharedArg(
+    buf: AstBuf,
+    calls: WriteCall[],
+    ver: u64
+): {
+    buf: AstBuf,
+    stmts: u64[],
+    var_name: string,
+    ver: u64
+} {
+    const empty_u: u64[] = []
+    const no_idx: u64? = null
+
+    const stats = loop({
+        pos: 0,
+        count: 0,
+        first: no_idx
+    }, {
+        while: st => st.pos < calls.length,
+        next: st => {
+            const arg = calls[st.pos].arg_node
+
+            if (arg.isNotNull) {
+                if (st.first.isNull) {
+                    st.first = arg
+                }
+
+                st.count += 1
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (stats.count < 2 || stats.first.isNull) {
+        return {
+            buf,
+            stmts: empty_u,
+            var_name: "",
+            ver
+        }
+    }
+
+    const name = `__act_${ver}`
+    const span = buf.expressions.nodes[stats.first].span
+
+    const cs = stmtEmit({
+        buf,
+        kind: EmitStmt.Const,
+        name,
+        target: stats.first,
+        values: empty_u,
+        span
+    })
+
+    return {
+        buf: cs.buf,
+        stmts: [cs.id],
+        var_name: name,
+        ver: ver + 1
+    }
+}
+
+function hasLaterSameSlice(calls: WriteCall[], start_pos: u64, used_idx: u64): bool {
+    return loop({
+        pos: start_pos + 1,
+        found: false
+    }, {
+        while: it => it.pos < calls.length && !it.found,
+        next: it => {
+            if (calls[it.pos].used_idx == used_idx) {
+                it.found = true
+            }
+
+            it.pos += 1
+        },
+        return: it => it.found
+    })
+}

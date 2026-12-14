@@ -74,5 +74,5 @@
 ## 5. 代码规范摘要（完整细则见 [rules/代码规范.md](rules/代码规范.md)）
 
 - **命名与目录**：仅 `labels/` 允许 PascalCase 文件名，其余源码统一 `snake_case`；按职责分形组织目录，测试统一放同级 `tests/` 目录。
-- **ZX / RX**：90 列换行、非空对象与 ≥2 元素数组/枚举垂直多行；`.zx` lint 默认上限 240 行（超限按职责拆目录，禁机械切片/转发层）；`index.zx` 仅做 barrel 再导出；`pipeline`/`condition`/三元/`match`/`loop` 与可空字段 `name?: T` 细则见 [rules/代码规范.md](rules/代码规范.md)。
+- **ZX / RX**：90 列换行、非空对象与 ≥2 元素数组/枚举垂直多行；`.zx` lint 默认上限 360 行（超限按职责拆目录，禁机械切片/转发层）；`index.zx` 仅做 barrel 再导出；`pipeline`/`condition`/三元/`match`/`loop` 与可空字段 `name?: T` 细则见 [rules/代码规范.md](rules/代码规范.md)。
 - **TS / TSX**：仅限仓库自有源码，禁 `any`、禁 `void fn()`、禁 `#` 私有成员，细则见 [rules/代码规范.md](rules/代码规范.md)。

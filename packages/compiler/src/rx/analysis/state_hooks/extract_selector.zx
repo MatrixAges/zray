@@ -1,8 +1,8 @@
 import encoding from "std:encoding"
-import strings from "std:string"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
+import ensureUsedSlice from "./ensure_used_slice"
 import registerHelper from "./register_helper"
 
 import type { Statement } from "@/zx/frontend/parser/body/model"
@@ -117,7 +117,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const no_str: string? = null
     const no_node: u64? = null
 
     const extra_idx: u64? = match {
@@ -125,16 +124,12 @@ export default function (in: Input): Output {
         _ => no_node
     }
 
-    const arg_source: string? = match {
-        extra_idx.isNotNull => encoding.sliceBytes(
-            in.source,
-            in.nodes.nodes[extra_idx].span.start,
-            in.nodes.nodes[extra_idx].span.end
-        ),
-        _ => no_str
-    }
-
-    const added = ensureUsedSlice(empty_used, in.all_slices, sel_imp.slice_index)
+    const added = ensureUsedSlice({
+        used: empty_used,
+        all_slices: in.all_slices,
+        slice_index: sel_imp.slice_index,
+        has_read: true
+    })
 
     const reg = registerHelper({
         helpers: empty_helpers,
@@ -145,83 +140,16 @@ export default function (in: Input): Output {
     const value_name =
         encoding.sliceBytes(in.source, in.stmt.name.start, in.stmt.name.end)
 
-    const annotation = extractAnnotation(in.source, in.stmt, in.init_node)
-
     return {
         hook: {
             used_idx: added.used_idx,
             value_name,
             helper_alias: reg.alias,
-            annotation,
-            arg_source,
             arg_node: extra_idx,
             stmt_idx: in.stmt_idx
         },
         used: added.used,
         helpers: reg.helpers,
         diagnostic: null
-    }
-}
-
-function extractAnnotation(source: string, stmt: Statement, init_node: ExprNode): string {
-    if (stmt.annotation.isZero) {
-        return ""
-    }
-
-    const start = stmt.name.end
-    const end = init_node.span.start
-
-    if (end <= start || end > source.length) {
-        return ""
-    }
-
-    const between = encoding.sliceBytes(source, start, end)
-    const eq = strings.indexOf(between, "=")
-
-    if (eq.isNull) {
-        return ""
-    }
-
-    return encoding.sliceBytes(source, start, start + eq).trimmedEnd
-}
-
-function ensureUsedSlice(
-    used: UsedSlice[],
-    all_slices: SliceMeta[],
-    slice_index: u64
-): {
-    used: UsedSlice[],
-    used_idx: u64
-} {
-    const target_identity = all_slices[slice_index].identity
-
-    const found =
-        used.findIndex(u => all_slices[u.slice_index].identity == target_identity)
-
-    const next_used = copy(used)
-
-    if (found.isNotNull) {
-        const prev = used[found]
-
-        return {
-            used: copy(used).with(found, {
-                ...prev,
-                has_read: true
-            }),
-            used_idx: found
-        }
-    }
-
-    const no_off: u64? = null
-    const used_idx = next_used.length
-
-    return {
-        used: next_used.push({
-            slice_index,
-            has_read: true,
-            has_write: false,
-            first_write_offset: no_off
-        }).value,
-        used_idx
     }
 }

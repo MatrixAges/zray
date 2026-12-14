@@ -1,10 +1,10 @@
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import applyCaptures from "./apply_captures"
-import rewriteUpdater from "./rewrite_updater"
+import findUpdaterRefs from "./find_updater_refs"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { CaptureEntry, LocalEntry, WritePlan } from "./apply_model"
+import type { CaptureEntry, ExprSubst, LocalEntry, WritePlan } from "./apply_model"
 import type { Analyzed, Input as HooksInput, WriteCall } from "./model"
 
 export type Input = {
@@ -49,6 +49,8 @@ export default function (in: Input): Output {
         return: c => c.count
     })
 
+    const empty_substs: ExprSubst[] = []
+
     return loop({
         pos: 0,
         conflicts: copy(in.conflicts),
@@ -57,7 +59,6 @@ export default function (in: Input): Output {
         write_plans: copy(in.write_plans),
         ver: in.ver,
         shared_var: "",
-        shared_src: "",
         ok: true
     }, {
         while: st => st.ok && st.pos < stmt_calls.length,
@@ -65,143 +66,69 @@ export default function (in: Input): Output {
             const wc = stmt_calls[st.pos]
             const cap_start = st.captures.length
 
-            if (wc.is_dispatch) {
-                if (wc.arg_node.isNull) {
-                    st.write_plans = st.write_plans.push({
-                        write_call: wc,
-                        is_lambda: false,
-                        rewritten_arg: "",
-                        cap_start,
-                        cap_end: cap_start,
-                        shared_payload_var: ""
-                    }).value
-                } else if (st.shared_src.isNotEmpty) {
-                    st.write_plans = st.write_plans.push({
-                        write_call: wc,
-                        is_lambda: false,
-                        rewritten_arg: st.shared_src,
-                        cap_start,
-                        cap_end: cap_start,
-                        shared_payload_var: st.shared_var
-                    }).value
-                } else {
-                    const cap = applyCaptures({
-                        source: hooks.source,
-                        program,
-                        expr_idx: wc.arg_node,
-                        locals,
-                        skip_name: null,
-                        rewrite_param: "",
-                        existing_captures: st.captures
-                    })
-
-                    st.ok = cap.ok
-                    st.captures = cap.captures
-                    st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
-
-                    if (d_args >= 2) {
-                        st.shared_var = `__act_${st.ver}`
-                        st.ver += 1
-                        st.shared_src = cap.spliced
-                    }
-
-                    st.write_plans = st.write_plans.push({
-                        write_call: wc,
-                        is_lambda: false,
-                        rewritten_arg: cap.spliced,
-                        cap_start,
-                        cap_end: st.captures.length,
-                        shared_payload_var: st.shared_var
-                    }).value
-                }
+            if (wc.is_dispatch && wc.arg_node.isNull) {
+                st.write_plans = st.write_plans.push({
+                    write_call: wc,
+                    is_lambda: false,
+                    rewrite_param: "",
+                    substs: empty_substs,
+                    cap_start,
+                    cap_end: cap_start,
+                    shared_payload_var: ""
+                }).value
+            } else if (wc.is_dispatch && st.shared_var.isNotEmpty) {
+                st.write_plans = st.write_plans.push({
+                    write_call: wc,
+                    is_lambda: false,
+                    rewrite_param: "",
+                    substs: empty_substs,
+                    cap_start,
+                    cap_end: cap_start,
+                    shared_payload_var: st.shared_var
+                }).value
             } else {
-                const arg_idx = wc.arg_node.orZero
-                const arg_node = program.expressions.nodes[arg_idx]
+                const spec = selectCaptureSpec({
+                    source: hooks.source,
+                    program,
+                    analyzed,
+                    wc,
+                    d_args,
+                    ver: st.ver,
+                    has_prior: st.prior[wc.used_idx]
+                })
 
-                if (arg_node.kind == ExprKind.Lambda) {
-                    const cap = applyCaptures({
-                        source: hooks.source,
-                        program,
-                        expr_idx: arg_idx,
-                        locals,
-                        skip_name: null,
-                        rewrite_param: "",
-                        existing_captures: st.captures
-                    })
-
-                    st.ok = cap.ok
-                    st.captures = cap.captures
-                    st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
-                    st.write_plans = st.write_plans.push({
-                        write_call: wc,
-                        is_lambda: true,
-                        rewritten_arg: cap.spliced,
-                        cap_start,
-                        cap_end: st.captures.length,
-                        shared_payload_var: ""
-                    }).value
-                } else {
-                    const rw = rewriteUpdater({
-                        source: hooks.source,
-                        expressions: program.expressions,
-                        analyzed,
-                        write_call: wc,
-                        ver: st.ver,
-                        has_prior_write: st.prior[wc.used_idx]
-                    })
-
-                    if (rw.isNotNull) {
-                        const param = `__zx_u_${st.ver}`
-
-                        st.ver += 1
-
-                        const cap = applyCaptures({
-                            source: hooks.source,
-                            program,
-                            expr_idx: arg_idx,
-                            locals,
-                            skip_name: analyzed.hooks[wc.hook_idx].value_name,
-                            rewrite_param: param,
-                            existing_captures: st.captures
-                        })
-
-                        st.ok = cap.ok
-                        st.captures = cap.captures
-                        st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
-                        st.write_plans = st.write_plans.push({
-                            write_call: wc,
-                            is_lambda: true,
-                            rewritten_arg: cap.spliced,
-                            cap_start,
-                            cap_end: st.captures.length,
-                            shared_payload_var: ""
-                        }).value
-                    } else {
-                        st.conflicts[wc.used_idx] = true
-
-                        const cap = applyCaptures({
-                            source: hooks.source,
-                            program,
-                            expr_idx: arg_idx,
-                            locals,
-                            skip_name: null,
-                            rewrite_param: "",
-                            existing_captures: st.captures
-                        })
-
-                        st.ok = cap.ok
-                        st.captures = cap.captures
-                        st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
-                        st.write_plans = st.write_plans.push({
-                            write_call: wc,
-                            is_lambda: false,
-                            rewritten_arg: cap.spliced,
-                            cap_start,
-                            cap_end: st.captures.length,
-                            shared_payload_var: ""
-                        }).value
-                    }
+                if (spec.mark_conflict) {
+                    st.conflicts[wc.used_idx] = true
                 }
+
+                if (spec.shared_var.isNotEmpty) {
+                    st.shared_var = spec.shared_var
+                }
+
+                st.ver = spec.next_ver
+
+                const cap = applyCaptures({
+                    source: hooks.source,
+                    program,
+                    expr_idx: spec.expr_idx,
+                    locals,
+                    skip_name: spec.skip_name,
+                    rewrite_param: spec.rewrite_param,
+                    existing_captures: st.captures
+                })
+
+                st.ok = cap.ok
+                st.captures = cap.captures
+                st.conflicts = markConflicts(st.conflicts, cap.tainted_slices)
+                st.write_plans = st.write_plans.push({
+                    write_call: wc,
+                    is_lambda: spec.is_lambda,
+                    rewrite_param: spec.rewrite_param,
+                    substs: cap.substs,
+                    cap_start,
+                    cap_end: st.captures.length,
+                    shared_payload_var: spec.shared_var
+                }).value
             }
 
             st.prior[wc.used_idx] = true
@@ -216,6 +143,93 @@ export default function (in: Input): Output {
             ok: st.ok
         })
     })
+}
+
+function selectCaptureSpec(req: {
+    source: string,
+    program: Program,
+    analyzed: Analyzed,
+    wc: WriteCall,
+    d_args: u64,
+    ver: u64,
+    has_prior: bool
+}): {
+    expr_idx: u64,
+    skip_name?: string,
+    rewrite_param: string,
+    is_lambda: bool,
+    shared_var: string,
+    next_ver: u64,
+    mark_conflict: bool
+} {
+    const no_str: string? = null
+
+    if (req.wc.is_dispatch) {
+        const shared_var = match {
+            req.d_args >= 2 => `__act_${req.ver}`,
+            _ => ""
+        }
+
+        const next_ver = match {
+            req.d_args >= 2 => req.ver + 1,
+            _ => req.ver
+        }
+
+        return {
+            expr_idx: req.wc.arg_node.orZero,
+            skip_name: no_str,
+            rewrite_param: "",
+            is_lambda: false,
+            shared_var,
+            next_ver,
+            mark_conflict: false
+        }
+    }
+
+    const arg_idx = req.wc.arg_node.orZero
+    const arg_node = req.program.expressions.nodes[arg_idx]
+
+    if (arg_node.kind == ExprKind.Lambda) {
+        return {
+            expr_idx: arg_idx,
+            skip_name: no_str,
+            rewrite_param: "",
+            is_lambda: true,
+            shared_var: "",
+            next_ver: req.ver,
+            mark_conflict: false
+        }
+    }
+
+    const rw = findUpdaterRefs({
+        source: req.source,
+        expressions: req.program.expressions,
+        analyzed: req.analyzed,
+        write_call: req.wc,
+        has_prior_write: req.has_prior
+    })
+
+    if (rw.isNotNull) {
+        return {
+            expr_idx: arg_idx,
+            skip_name: req.analyzed.hooks[req.wc.hook_idx].value_name,
+            rewrite_param: `__zx_u_${req.ver}`,
+            is_lambda: true,
+            shared_var: "",
+            next_ver: req.ver + 1,
+            mark_conflict: false
+        }
+    }
+
+    return {
+        expr_idx: arg_idx,
+        skip_name: no_str,
+        rewrite_param: "",
+        is_lambda: false,
+        shared_var: "",
+        next_ver: req.ver,
+        mark_conflict: true
+    }
 }
 
 function markConflicts(dst: bool[], tainted: u64[]): bool[] {

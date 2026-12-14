@@ -1,0 +1,267 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import findUpdaterRefs from "../find_updater_refs"
+import commitWrite from "./commit_write"
+import draftBlock from "./draft_block"
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Analyzed, WriteCall } from "../model"
+import type { AstBuf, DraftWrap, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    source: string,
+    orig_expressions: ExprTree,
+    analyzed: Analyzed,
+    wc: WriteCall,
+    draft_target: ExprRef,
+    cur_expr: ExprRef,
+    ver: u64,
+    commit_after: bool,
+    override_arg?: u64,
+    override_is_lambda: bool,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    stmts: u64[],
+    next_cur: ExprRef,
+    next_ver: u64
+}
+
+export default function (in: Input): Output {
+    const hook = in.analyzed.hooks[in.wc.hook_idx]
+    const no_refs: u64[]? = null
+
+    const arg_idx: u64 = match {
+        in.override_arg.isNotNull => in.override_arg,
+        _ => in.wc.arg_node.orZero
+    }
+
+    const has_prior =
+        in.draft_target.base_name.isNotEmpty ||
+        (in.cur_expr.base_name.isNotEmpty &&
+            in.cur_expr.base_name != `__snap_${in.wc.used_idx}`)
+
+    const refs = match {
+        in.override_arg.isNotNull => no_refs,
+        _ => findUpdaterRefs({
+            source: in.source,
+            expressions: in.orig_expressions,
+            analyzed: in.analyzed,
+            write_call: in.wc,
+            has_prior_write: has_prior
+        })
+    }
+
+    const prep_arg = match {
+        refs.isNotNull => buildUpdaterLambda(in.buf, {
+            refs,
+            param: `__zx_u_${in.ver}`,
+            body: arg_idx,
+            span: in.orig_expressions.nodes[arg_idx].span
+        }),
+        _ => {
+            buf: in.buf,
+            id: arg_idx
+        }
+    }
+
+    const prep_arg_buf = prep_arg.buf
+    const prep_arg_id = prep_arg.id
+
+    const orig_is_lambda =
+        in.override_arg.isNull &&
+        in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+
+    const is_lambda = match {
+        in.override_arg.isNotNull => in.override_is_lambda,
+        _ => orig_is_lambda || refs.isNotNull
+    }
+
+    const empty_s: string[] = []
+    const no_id: u64? = null
+    const no_wrap: DraftWrap? = null
+
+    if (in.draft_target.base_name.isNotEmpty) {
+        const tgt = exprRef({
+            buf: prep_arg_buf,
+            base: in.draft_target.base_name,
+            field: in.draft_target.field_name,
+            path: hook.field_path,
+            span: in.span
+        })
+
+        const prep_rhs = match {
+            is_lambda => draftBlock({
+                buf: tgt.buf,
+                init_id: no_id,
+                base_ref: in.draft_target,
+                path: hook.field_path,
+                param: "",
+                body_id: prep_arg_id,
+                span: in.span
+            }),
+            _ => {
+                buf: tgt.buf,
+                id: prep_arg_id
+            }
+        }
+
+        const up = stmtEmit({
+            buf: prep_rhs.buf,
+            kind: EmitStmt.StateUpdate,
+            name: "",
+            target: tgt.id,
+            values: [prep_rhs.id],
+            span: in.span
+        })
+
+        return {
+            buf: up.buf,
+            stmts: [up.id],
+            next_cur: in.cur_expr,
+            next_ver: in.ver
+        }
+    }
+
+    if (hook.field_path.isEmpty) {
+        const prep_rhs = match {
+            is_lambda => draftBlock({
+                buf: prep_arg_buf,
+                init_id: no_id,
+                base_ref: in.cur_expr,
+                path: empty_s,
+                param: "",
+                body_id: prep_arg_id,
+                span: in.span
+            }),
+            _ => {
+                buf: prep_arg_buf,
+                id: prep_arg_id
+            }
+        }
+
+        return commitWrite({
+            buf: prep_rhs.buf,
+            u: in.wc.used_idx,
+            rhs: prep_rhs.id,
+            ver: in.ver,
+            next_ver: in.ver + 1,
+            commit_after: in.commit_after,
+            is_wrap: false,
+            wrap_opt: no_wrap,
+            span: in.span
+        })
+    }
+
+    const lv = in.ver + 1
+    const ld_ref: ExprRef = { base_name: `__ld_${lv}`, field_name: "" }
+
+    const inner_lhs = exprRef({
+        buf: prep_arg_buf,
+        base: ld_ref.base_name,
+        field: "",
+        path: hook.field_path,
+        span: in.span
+    })
+
+    const prep_inner = match {
+        is_lambda => draftBlock({
+            buf: inner_lhs.buf,
+            init_id: no_id,
+            base_ref: ld_ref,
+            path: hook.field_path,
+            param: "",
+            body_id: prep_arg_id,
+            span: in.span
+        }),
+        _ => {
+            buf: inner_lhs.buf,
+            id: prep_arg_id
+        }
+    }
+
+    const up = stmtEmit({
+        buf: prep_inner.buf,
+        kind: EmitStmt.StateUpdate,
+        name: "",
+        target: inner_lhs.id,
+        values: [prep_inner.id],
+        span: in.span
+    })
+
+    const call = draftBlock({
+        buf: up.buf,
+        init_id: no_id,
+        base_ref: in.cur_expr,
+        path: empty_s,
+        param: ld_ref.base_name,
+        body_id: up.id,
+        span: in.span
+    })
+
+    return commitWrite({
+        buf: call.buf,
+        u: in.wc.used_idx,
+        rhs: call.id,
+        ver: in.ver,
+        next_ver: in.ver + 2,
+        commit_after: in.commit_after,
+        is_wrap: false,
+        wrap_opt: no_wrap,
+        span: in.span
+    })
+}
+
+function buildUpdaterLambda(
+    buf: AstBuf,
+    spec: {
+        refs: u64[],
+        param: string,
+        body: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const rp = intern({ pool: buf.pool, text: spec.param })
+
+    const renamed = loop({
+        pos: 0,
+        nodes: copy(buf.expressions.nodes)
+    }, {
+        while: st => st.pos < spec.refs.length,
+        next: st => {
+            const idx = spec.refs[st.pos]
+            const cur_node = st.nodes[idx]
+
+            st.nodes[idx] = {
+                ...cur_node,
+                name: rp.span
+            }
+            st.pos += 1
+        },
+        return: st => st.nodes
+    })
+
+    return exprCall({
+        buf: {
+            ...buf,
+            pool: rp.pool,
+            expressions.nodes: renamed
+        },
+        callee: spec.param,
+        args: [spec.body],
+        mode: CallMode.Lambda,
+        span: spec.span
+    })
+}

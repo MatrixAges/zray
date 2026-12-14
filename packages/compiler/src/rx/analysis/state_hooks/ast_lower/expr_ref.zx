@@ -1,0 +1,102 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import intern from "./intern"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    base: string,
+    field: string,
+    path: string[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const start = pushNode(in.buf, {
+        kind: ExprKind.Identifier,
+        name: in.base,
+        first: 0,
+        span: in.span
+    })
+
+    const after_field = match {
+        in.field.isNotEmpty => pushNode(start.buf, {
+            kind: ExprKind.Field,
+            name: in.field,
+            first: start.id,
+            span: in.span
+        }),
+        _ => start
+    }
+
+    return loop({
+        pos: 0,
+        buf: after_field.buf,
+        cur: after_field.id
+    }, {
+        while: st => st.pos < in.path.length,
+        next: st => {
+            const step = pushNode(st.buf, {
+                kind: ExprKind.Field,
+                name: in.path[st.pos],
+                first: st.cur,
+                span: in.span
+            })
+
+            st.buf = step.buf
+            st.cur = step.id
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            id: st.cur
+        })
+    })
+}
+
+function pushNode(
+    buf: AstBuf,
+    spec: {
+        kind: ExprKind,
+        name: string,
+        first: u64,
+        span: Span
+    }
+): Output {
+    const res = intern({ pool: buf.pool, text: spec.name })
+    const id = buf.expressions.nodes.length
+
+    const node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: spec.kind,
+        span: spec.span,
+        depth: 0,
+        name: res.span,
+        flag: false,
+        operator: Operator.None,
+        first: spec.first,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    return {
+        buf: {
+            ...buf,
+            pool: res.pool,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

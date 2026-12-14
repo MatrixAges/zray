@@ -1,0 +1,225 @@
+import exprCall from "./expr_call"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Statement } from "@/zx/frontend/parser/body/model"
+import type { Analyzed } from "../model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    analyzed: Analyzed,
+    stmt_idx: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    handled: bool,
+    stmt?: u64
+}
+
+export default function (in: Input): Output {
+    const { analyzed, stmt_idx } = in
+
+    const no_stmt: u64? = null
+    const no_idx: u64? = null
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+    const orig_stmt = in.buf.blocks.statements[stmt_idx]
+
+    const hook_idx = loop({
+        pos: 0,
+        idx: no_idx
+    }, {
+        while: c => c.pos < analyzed.hooks.length && c.idx.isNull,
+        next: c => {
+            if (analyzed.hooks[c.pos].stmt_idx == stmt_idx) {
+                c.idx = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.idx
+    })
+
+    if (hook_idx.isNotNull) {
+        const hook = analyzed.hooks[hook_idx]
+
+        if (hook.value_name.isNull) {
+            return {
+                buf: in.buf,
+                handled: true,
+                stmt: no_stmt
+            }
+        }
+
+        const val = exprRef({
+            buf: in.buf,
+            base: `__snap_${hook.used_idx}`,
+            field: "",
+            path: hook.field_path,
+            span: orig_stmt.span
+        })
+
+        const cs = stmtEmit({
+            buf: val.buf,
+            kind: EmitStmt.Const,
+            name: hook.value_name,
+            target: val.id,
+            values: empty_u,
+            span: orig_stmt.span
+        })
+
+        return {
+            buf: cs.buf,
+            handled: true,
+            stmt: cs.id
+        }
+    }
+
+    const sel_idx = loop({
+        pos: 0,
+        idx: no_idx
+    }, {
+        while: c => c.pos < analyzed.selector_hooks.length && c.idx.isNull,
+        next: c => {
+            if (analyzed.selector_hooks[c.pos].stmt_idx == stmt_idx) {
+                c.idx = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.idx
+    })
+
+    if (sel_idx.isNotNull) {
+        const sel = analyzed.selector_hooks[sel_idx]
+
+        const snap = exprRef({
+            buf: in.buf,
+            base: `__snap_${sel.used_idx}`,
+            field: "",
+            path: empty_s,
+            span: orig_stmt.span
+        })
+
+        const args = match {
+            sel.arg_node.isNotNull => [snap.id, sel.arg_node],
+            _ => [snap.id]
+        }
+
+        const call = exprCall({
+            buf: snap.buf,
+            callee: sel.helper_alias,
+            args,
+            mode: CallMode.TupleCall,
+            span: orig_stmt.span
+        })
+
+        return appendClonedStmt(call.buf, orig_stmt, call.id)
+    }
+
+    const ch_idx = loop({
+        pos: 0,
+        idx: no_idx
+    }, {
+        while: c => c.pos < analyzed.context_hooks.length && c.idx.isNull,
+        next: c => {
+            if (analyzed.context_hooks[c.pos].stmt_idx == stmt_idx) {
+                c.idx = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.idx
+    })
+
+    if (ch_idx.isNotNull) {
+        const ch = analyzed.context_hooks[ch_idx]
+
+        const val = exprRef({
+            buf: in.buf,
+            base: `__zx_ctx_val_${ch.used_ctx_slot}`,
+            field: "",
+            path: empty_s,
+            span: orig_stmt.span
+        })
+
+        return appendClonedStmt(val.buf, orig_stmt, val.id)
+    }
+
+    const rh_idx = loop({
+        pos: 0,
+        idx: no_idx
+    }, {
+        while: c => c.pos < analyzed.ref_hooks.length && c.idx.isNull,
+        next: c => {
+            if (analyzed.ref_hooks[c.pos].stmt_idx == stmt_idx) {
+                c.idx = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.idx
+    })
+
+    if (rh_idx.isNotNull) {
+        const rh = analyzed.ref_hooks[rh_idx]
+
+        const fv = exprRef({
+            buf: in.buf,
+            base: `$__ref_${rh.used_ref_slot}`,
+            field: "value",
+            path: empty_s,
+            span: orig_stmt.span
+        })
+
+        const obj = exprObj({
+            buf: fv.buf,
+            fields: [{ name: "current", value: fv.id }],
+            span: orig_stmt.span
+        })
+
+        return appendClonedStmt(obj.buf, orig_stmt, obj.id)
+    }
+
+    if (analyzed.omitted_stmts.includes(stmt_idx)) {
+        return {
+            buf: in.buf,
+            handled: true,
+            stmt: no_stmt
+        }
+    }
+
+    return {
+        buf: in.buf,
+        handled: false,
+        stmt: no_stmt
+    }
+}
+
+function appendClonedStmt(
+    buf: AstBuf,
+    orig_stmt: Statement,
+    first_id: u64
+): Output {
+    const next_id = buf.blocks.statements.length
+
+    const cloned = {
+        ...orig_stmt,
+        first: first_id
+    }
+
+    const next_opt: u64? = next_id
+
+    return {
+        buf: {
+            ...buf,
+            blocks.statements: copy(buf.blocks.statements).push(cloned).value
+        },
+        handled: true,
+        stmt: next_opt
+    }
+}

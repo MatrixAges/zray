@@ -1,0 +1,141 @@
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+
+import omitStateImport from "../omit_state_import"
+import intern from "./intern"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Import } from "@/zx/frontend/parser/imports/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Input as HooksInput } from "../model"
+import type { AtomPool } from "./model"
+
+export type Input = {
+    pool: AtomPool,
+    hooks: HooksInput,
+    program: Program,
+    extra_funcs: string[]
+}
+
+export type Output = {
+    pool: AtomPool,
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[]
+}
+
+export default function (in: Input): Output {
+    const empty_i: Import[] = []
+    const empty_s: Span[] = []
+
+    const kept = loop({
+        pos: 0,
+        imports: empty_i,
+        names: empty_s,
+        sources: empty_s
+    }, {
+        while: st => st.pos < in.program.imports.length,
+        next: st => {
+            const imp = in.program.imports[st.pos]
+
+            const r = match {
+                omitStateImport({
+                    hooks: in.hooks,
+                    program: in.program,
+                    row: st.pos
+                }) => {
+                    imports: st.imports,
+                    names: st.names,
+                    sources: st.sources
+                },
+                _ => appendKeptImport(in.program, imp, {
+                    imports: st.imports,
+                    names: st.names,
+                    sources: st.sources
+                })
+            }
+
+            st.imports = r.imports
+            st.names = r.names
+            st.sources = r.sources
+            st.pos += 1
+        }
+    })
+
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    return loop({
+        pos: 0,
+        pool: in.pool,
+        imports: kept.imports,
+        import_names: kept.names,
+        import_sources: kept.sources
+    }, {
+        while: st => st.pos < in.extra_funcs.length,
+        next: st => {
+            const r = intern({ pool: st.pool, text: in.extra_funcs[st.pos] })
+            const first = st.import_names.length
+
+            const imp = {
+                kind: ImportKind.Function,
+                exported: false,
+                wildcard: false,
+                span: zero_sp,
+                path: zero_sp,
+                first,
+                count: 1
+            }
+
+            st.pool = r.pool
+            st.imports = st.imports.push(imp).value
+            st.import_names = st.import_names.push(r.span).value
+            st.import_sources = st.import_sources.push(r.span).value
+            st.pos += 1
+        },
+        return: st => ({
+            pool: st.pool,
+            imports: st.imports,
+            import_names: st.import_names,
+            import_sources: st.import_sources
+        })
+    })
+}
+
+function appendKeptImport(
+    program: Program,
+    imp: Import,
+    acc: {
+        imports: Import[],
+        names: Span[],
+        sources: Span[]
+    }
+): {
+    imports: Import[],
+    names: Span[],
+    sources: Span[]
+} {
+    const new_first = acc.names.length
+
+    const copied = loop({
+        k: 0,
+        names: copy(acc.names),
+        sources: copy(acc.sources)
+    }, {
+        while: c => c.k < imp.count,
+        next: c => {
+            const idx = imp.first + c.k
+
+            c.names = c.names.push(program.import_names[idx]).value
+            c.sources = c.sources.push(program.import_sources[idx]).value
+            c.k += 1
+        }
+    })
+
+    return {
+        imports: copy(acc.imports).push({
+            ...imp,
+            first: new_first
+        }).value,
+        names: copied.names,
+        sources: copied.sources
+    }
+}

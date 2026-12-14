@@ -1,0 +1,46 @@
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AtomPool } from "./model"
+
+export type Input = {
+    pool: AtomPool,
+    text: string
+}
+
+export type Output = {
+    pool: AtomPool,
+    span: Span
+}
+
+export default function (in: Input): Output {
+    const found = in.pool.atoms.findIndex(item => item == in.text)
+
+    if (found.isNotNull) {
+        const start = in.pool.orig_len + in.pool.atom_starts[found]
+
+        return {
+            pool: in.pool,
+            span: {
+                start,
+                end: start + in.text.length
+            }
+        }
+    }
+
+    const off = in.pool.atom_total
+    const start = in.pool.orig_len + off
+
+    const next_pool: AtomPool = {
+        ...in.pool,
+        atoms: copy(in.pool.atoms).push(in.text).value,
+        atom_starts: copy(in.pool.atom_starts).push(off).value,
+        atom_total: off + in.text.length
+    }
+
+    return {
+        pool: next_pool,
+        span: {
+            start,
+            end: start + in.text.length
+        }
+    }
+}

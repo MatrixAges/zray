@@ -1,0 +1,91 @@
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { BlockTree } from "@/zx/frontend/parser/body/model"
+import type { Declaration } from "@/zx/frontend/parser/declarations/model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { Import } from "@/zx/frontend/parser/imports/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type AtomPool = {
+    orig_len: u64,
+    atoms: string[],
+    atom_starts: u64[],
+    atom_total: u64
+}
+
+export type AstBuf = {
+    pool: AtomPool,
+    expressions: ExprTree,
+    blocks: BlockTree
+}
+
+export type HeaderTables = {
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[],
+    types: TypeTree,
+    declarations: Declaration[]
+}
+
+export type ExprRef = {
+    base_name: string,
+    field_name: string
+}
+
+export type ObjectFieldArg = {
+    name: string,
+    value: u64
+}
+
+export type TypeFieldArg = {
+    name: string,
+    type_name: string
+}
+
+export type DestructureFieldArg = {
+    field_key: string,
+    local_name: string
+}
+
+export enum CallMode {
+    Call,
+    TupleCall,
+    Lambda
+}
+
+export enum EmitStmt {
+    Const,
+    StoreSet,
+    StateUpdate,
+    Block,
+    Result
+}
+
+export enum FrameKind {
+    Block,
+    Branch,
+    Switch
+}
+
+export type DraftWrap = {
+    cur_name: string,
+    dp: string,
+    init_expr: u64,
+    written_indices: u64[],
+    need_commits: bool[]
+}
+
+export type LowerFrame = {
+    kind: FrameKind,
+    blk_idx: u64,
+    pos: u64,
+    top_level: bool,
+    stmts_out: u64[],
+    draft_targets: ExprRef[],
+    cur_exprs: ExprRef[],
+    later_slices: bool[],
+    orig_stmt_idx: u64,
+    then_blk?: u64,
+    else_blk?: u64,
+    case_bodies: u64[],
+    draft_wrap?: DraftWrap
+}

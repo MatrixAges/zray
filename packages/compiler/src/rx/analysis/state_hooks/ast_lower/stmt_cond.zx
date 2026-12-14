@@ -1,0 +1,116 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Case } from "@/zx/frontend/parser/body/model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    is_branch: bool,
+    expr_id: u64,
+    then_blk: u64,
+    else_blk?: u64,
+    cases: Case[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    if (in.is_branch) {
+        const third: u64 = match {
+            in.else_blk.isNotNull => in.else_blk + 1,
+            _ => 0
+        }
+
+        return pushCondStmt(in.buf, {
+            kind: StatementKind.Branch,
+            span: in.span,
+            first: in.expr_id,
+            second: in.then_blk,
+            third,
+            head: 0,
+            count: 0
+        })
+    }
+
+    const start_c = in.buf.blocks.cases.length
+    const empty_u: u64[] = []
+
+    const pushed = loop({
+        pos: 0,
+        arr: copy(in.buf.blocks.cases),
+        ids: empty_u
+    }, {
+        while: st => st.pos < in.cases.length,
+        next: st => {
+            st.ids = st.ids.push(start_c + st.pos).value
+            st.arr = st.arr.push(in.cases[st.pos]).value
+            st.pos += 1
+        }
+    })
+
+    const head = in.buf.blocks.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: in.buf.blocks.extra_data,
+        vals: pushed.ids
+    })
+
+    return pushCondStmt({
+        ...in.buf,
+        blocks.cases: pushed.arr,
+        blocks.extra_data: next_extra
+    }, {
+        kind: StatementKind.Switch,
+        span: in.span,
+        first: in.expr_id,
+        second: 0,
+        third: 0,
+        head,
+        count: in.cases.length
+    })
+}
+
+function pushCondStmt(
+    buf: AstBuf,
+    spec: {
+        kind: StatementKind,
+        span: Span,
+        first: u64,
+        second: u64,
+        third: u64,
+        head: u64,
+        count: u64
+    }
+): Output {
+    const id = buf.blocks.statements.length
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const stmt = {
+        kind: spec.kind,
+        span: spec.span,
+        name: zero_sp,
+        annotation: 0,
+        first: spec.first,
+        second: spec.second,
+        third: spec.third,
+        head: spec.head,
+        count: spec.count,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...buf,
+            blocks.statements: copy(buf.blocks.statements).push(stmt).value
+        },
+        id
+    }
+}

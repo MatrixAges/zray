@@ -1,0 +1,193 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { CallMode } from "./model"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    callee: string,
+    args: u64[],
+    mode: CallMode,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    return match (in.mode) {
+        CallMode.Call => emitCall(in.buf, {
+            callee: in.callee,
+            args: in.args,
+            as_tuple: false,
+            span: in.span
+        }),
+        CallMode.TupleCall => emitCall(in.buf, {
+            callee: in.callee,
+            args: in.args,
+            as_tuple: true,
+            span: in.span
+        }),
+        _ => emitLambda(in.buf, {
+            param: in.callee,
+            body: in.args[0],
+            span: in.span
+        })
+    }
+}
+
+function baseExpr(kind: ExprKind, span: Span): ExprNode {
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    return {
+        condition_list: false,
+        condition_terms: 0,
+        kind,
+        span,
+        depth: 0,
+        name: zero_sp,
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+}
+
+function emitCall(
+    buf: AstBuf,
+    spec: {
+        callee: string,
+        args: u64[],
+        as_tuple: bool,
+        span: Span
+    }
+): Output {
+    const prep = match {
+        spec.as_tuple => addTupleArg(buf, spec.args, spec.span),
+        _ => {
+            buf,
+            args: spec.args
+        }
+    }
+
+    const empty_s: string[] = []
+
+    const cal = exprRef({
+        buf: prep.buf,
+        base: spec.callee,
+        field: "",
+        path: empty_s,
+        span: spec.span
+    })
+
+    const head = cal.buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: cal.buf.expressions.extra_data,
+        vals: prep.args
+    })
+
+    const id = cal.buf.expressions.nodes.length
+
+    const node = {
+        ...baseExpr(ExprKind.Call, spec.span),
+        first: cal.id,
+        head,
+        count: prep.args.length
+    }
+
+    return {
+        buf: {
+            ...cal.buf,
+            expressions.extra_data: next_extra,
+            expressions.nodes: copy(cal.buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}
+
+function addTupleArg(
+    buf: AstBuf,
+    elems: u64[],
+    span: Span
+): {
+    buf: AstBuf,
+    args: u64[]
+} {
+    const head = buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: buf.expressions.extra_data,
+        vals: elems
+    })
+
+    const list_id = buf.expressions.nodes.length
+
+    const node = {
+        ...baseExpr(ExprKind.List, span),
+        head,
+        count: elems.length
+    }
+
+    return {
+        buf: {
+            ...buf,
+            expressions.extra_data: next_extra,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        args: [list_id]
+    }
+}
+
+function emitLambda(
+    buf: AstBuf,
+    spec: {
+        param: string,
+        body: u64,
+        span: Span
+    }
+): Output {
+    const r = intern({ pool: buf.pool, text: spec.param })
+    const p_idx = buf.expressions.parameters.length
+    const head = buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: buf.expressions.extra_data,
+        vals: [p_idx]
+    })
+
+    const id = buf.expressions.nodes.length
+
+    const node = {
+        ...baseExpr(ExprKind.Lambda, spec.span),
+        first: spec.body,
+        head,
+        count: 1
+    }
+
+    return {
+        buf: {
+            ...buf,
+            pool: r.pool,
+            expressions.parameters: copy(buf.expressions.parameters).push({
+                name: r.span
+            }).value,
+            expressions.extra_data: next_extra,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

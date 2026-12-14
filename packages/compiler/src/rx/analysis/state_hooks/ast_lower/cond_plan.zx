@@ -1,0 +1,317 @@
+import analyzeCondSlices from "../analyze_cond_slices"
+import nextUncondSetter from "../next_uncond_setter"
+import exprCall from "./expr_call"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import { CallMode } from "./model"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { BlockTree } from "@/zx/frontend/parser/body/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, ControlFacts, DiagnosticOut, WriteCall } from "../model"
+import type { AstBuf, DraftWrap, ExprRef, LowerFrame, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    orig_program: Program,
+    blocks: BlockTree,
+    analyzed: Analyzed,
+    facts: ControlFacts,
+    task: LowerFrame,
+    stmt_idx: u64,
+    ver: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    ver: u64,
+    next_curs: ExprRef[],
+    child_drafts: ExprRef[],
+    child_curs: ExprRef[],
+    child_later: bool[],
+    draft_wrap?: DraftWrap,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { blocks, analyzed, facts, task, stmt_idx, ver } = in
+
+    const slice_n = analyzed.used.length
+
+    const info = analyzeCondSlices({
+        program: in.orig_program,
+        facts,
+        write_calls: analyzed.write_calls,
+        stmt_idx,
+        blk_idx: task.blk_idx,
+        pos: task.pos,
+        slice_n,
+        draft_targets: mapDraftNames(task.draft_targets),
+        later_slices: task.later_slices
+    })
+
+    const no_wrap: DraftWrap? = null
+    const no_diag: DiagnosticOut? = null
+
+    const take_direct =
+        info.already_in_draft ||
+        !info.overlap ||
+        facts.stmt_all_writing_return[stmt_idx]
+
+    if (take_direct) {
+        return {
+            buf: in.buf,
+            ver,
+            next_curs: copy(task.cur_exprs),
+            child_drafts: copy(task.draft_targets),
+            child_curs: copy(task.cur_exprs),
+            child_later: info.later_after,
+            draft_wrap: no_wrap,
+            diagnostic: no_diag
+        }
+    }
+
+    if (facts.stmt_has_return[stmt_idx]) {
+        return {
+            buf: in.buf,
+            ver,
+            next_curs: copy(task.cur_exprs),
+            child_drafts: copy(task.draft_targets),
+            child_curs: copy(task.cur_exprs),
+            child_later: info.later_after,
+            draft_wrap: no_wrap,
+            diagnostic: {
+                code: "contract",
+                offset: blocks.statements[stmt_idx].span.start,
+                message:
+                    "conditional state update with partial early return before a subsequent setter is not supported"
+            }
+        }
+    }
+
+    const dp = `__d_${ver}`
+    const cur_name = `__cur_${ver}`
+    const empty_drafts = initEmptyRefs(slice_n)
+    const empty_curs = copy(empty_drafts)
+    const empty_later = initBools(slice_n)
+    const span = blocks.statements[stmt_idx].span
+    const empty_s: string[] = []
+
+    if (info.written_indices.isSingle) {
+        const u0 = info.written_indices[0]
+
+        const init_ref = exprRef({
+            buf: in.buf,
+            base: task.cur_exprs[u0].base_name,
+            field: task.cur_exprs[u0].field_name,
+            path: empty_s,
+            span
+        })
+
+        const uncond_next = nextUncondSetter({
+            blocks,
+            write_calls: analyzed.write_calls,
+            blk_idx: task.blk_idx,
+            pos: task.pos,
+            used_idx: u0
+        })
+
+        return {
+            buf: init_ref.buf,
+            ver: ver + 1,
+            next_curs: copy(task.cur_exprs).with(u0, {
+                base_name: cur_name,
+                field_name: ""
+            }),
+            child_drafts: copy(empty_drafts).with(u0, {
+                base_name: dp,
+                field_name: ""
+            }),
+            child_curs: empty_curs,
+            child_later: empty_later,
+            draft_wrap: {
+                cur_name,
+                dp,
+                init_expr: init_ref.id,
+                written_indices: info.written_indices,
+                need_commits: [!uncond_next]
+            },
+            diagnostic: no_diag
+        }
+    }
+
+    const built = buildMultiInit({
+        buf: in.buf,
+        blocks,
+        write_calls: analyzed.write_calls,
+        blk_idx: task.blk_idx,
+        pos: task.pos,
+        cur_exprs: task.cur_exprs,
+        written: info.written_indices,
+        empty_drafts,
+        dp,
+        cur_name,
+        span
+    })
+
+    return {
+        buf: built.buf,
+        ver: ver + 1,
+        next_curs: built.next_curs,
+        child_drafts: built.child_drafts,
+        child_curs: empty_curs,
+        child_later: empty_later,
+        draft_wrap: {
+            cur_name,
+            dp,
+            init_expr: built.init_expr,
+            written_indices: info.written_indices,
+            need_commits: built.need_commits
+        },
+        diagnostic: no_diag
+    }
+}
+
+function mapDraftNames(refs: ExprRef[]): string[] {
+    const empty_s: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_s
+    }, {
+        while: c => c.pos < refs.length,
+        next: c => {
+            c.out = c.out.push(refs[c.pos].base_name).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function initEmptyRefs(len: u64): ExprRef[] {
+    const empty: ExprRef[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: c => c.pos < len,
+        next: c => {
+            c.out = c.out.push({
+                base_name: "",
+                field_name: ""
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function initBools(len: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: c => c.pos < len,
+        next: c => {
+            c.out = c.out.push(false).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function buildMultiInit(req: {
+    buf: AstBuf,
+    blocks: BlockTree,
+    write_calls: WriteCall[],
+    blk_idx: u64,
+    pos: u64,
+    cur_exprs: ExprRef[],
+    written: u64[],
+    empty_drafts: ExprRef[],
+    dp: string,
+    cur_name: string,
+    span: Span
+}): {
+    buf: AstBuf,
+    init_expr: u64,
+    child_drafts: ExprRef[],
+    next_curs: ExprRef[],
+    need_commits: bool[]
+} {
+    const empty_f: ObjectFieldArg[] = []
+    const empty_b: bool[] = []
+    const empty_s: string[] = []
+
+    const agg = loop({
+        idx: 0,
+        buf: req.buf,
+        fields: empty_f,
+        child_drafts: copy(req.empty_drafts),
+        next_curs: copy(req.cur_exprs),
+        need_commits: empty_b
+    }, {
+        while: st => st.idx < req.written.length,
+        next: st => {
+            const u = req.written[st.idx]
+
+            const rv = exprRef({
+                buf: st.buf,
+                base: req.cur_exprs[u].base_name,
+                field: req.cur_exprs[u].field_name,
+                path: empty_s,
+                span: req.span
+            })
+
+            const cp = exprCall({
+                buf: rv.buf,
+                callee: "copy",
+                args: [rv.id],
+                mode: CallMode.Call,
+                span: req.span
+            })
+
+            st.buf = cp.buf
+            st.fields = st.fields.push({
+                name: `__s_${u}`,
+                value: cp.id
+            }).value
+            st.child_drafts[u] = {
+                base_name: req.dp,
+                field_name: `__s_${u}`
+            }
+            st.next_curs[u] = {
+                base_name: req.cur_name,
+                field_name: `__s_${u}`
+            }
+
+            const uncond = nextUncondSetter({
+                blocks: req.blocks,
+                write_calls: req.write_calls,
+                blk_idx: req.blk_idx,
+                pos: req.pos,
+                used_idx: u
+            })
+
+            st.need_commits = st.need_commits.push(!uncond).value
+            st.idx += 1
+        }
+    })
+
+    const obj = exprObj({
+        buf: agg.buf,
+        fields: agg.fields,
+        span: req.span
+    })
+
+    return {
+        buf: obj.buf,
+        init_expr: obj.id,
+        child_drafts: agg.child_drafts,
+        next_curs: agg.next_curs,
+        need_commits: agg.need_commits
+    }
+}

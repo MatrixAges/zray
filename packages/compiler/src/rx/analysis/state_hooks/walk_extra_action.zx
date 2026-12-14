@@ -83,83 +83,30 @@ export default function (in: Input): Output {
 
     const empty_diag: DiagnosticOut? = null
 
-    const res = loop({
-        pos: 0,
+    const init_res = {
         used: copy(in.used),
         helpers: copy(in.helpers),
         calls: copy(in.calls),
         diag: empty_diag
+    }
+
+    const res = loop({
+        pos: 0,
+        st: init_res
     }, {
-        while: cur => cur.pos < targets.length && cur.diag.isNull,
+        while: cur => cur.pos < targets.length && cur.st.diag.isNull,
         next: cur => {
-            const t = targets[cur.pos]
-            const red = hooks.all_reducers[t.reducer_idx]
-
-            if (red.has_payload) {
-                if (!act_imp.has_payload) {
-                    cur.diag = {
-                        code: "contract",
-                        offset: act_call.span.start,
-                        message: "action payload mismatch with extraReducer"
-                    }
-                } else {
-                    const bad_type =
-                        red.payload_type.isNotNull &&
-                        act_imp.payload_type.isNotNull &&
-                        red.payload_type != act_imp.payload_type
-
-                    if (bad_type) {
-                        cur.diag = {
-                            code: "contract",
-                            offset: act_call.span.start,
-                            message:
-                                "action payload type does not match extraReducer payload type"
-                        }
-                    }
-                }
-            }
-
-            if (cur.diag.isNull) {
-                const ensured = ensureUsedSlice({
-                    used: cur.used,
-                    all_slices: hooks.all_slices,
-                    slice_index: t.slice_index,
-                    has_read: true
-                })
-
-                const prev_u = ensured.used[ensured.used_idx]
-
-                const write_off: u64? = match {
-                    prev_u.first_write_offset.isNull => in.outer_span_start,
-                    _ => prev_u.first_write_offset
-                }
-
-                cur.used = copy(ensured.used).with(ensured.used_idx, {
-                    ...prev_u,
-                    has_write: true,
-                    first_write_offset: write_off
-                })
-
-                const reg = registerHelper({
-                    helpers: cur.helpers,
-                    is_selector: false,
-                    target_index: t.reducer_idx
-                })
-
-                cur.helpers = reg.helpers
-
-                cur.calls = cur.calls.push({
-                    stmt_idx: in.stmt_idx,
-                    used_idx: ensured.used_idx,
-                    is_dispatch: true,
-                    hook_idx: 0,
-                    helper_alias: reg.alias,
-                    arg_node: red.has_payload ? payload_opt : no_arg
-                }).value
-            }
-
+            cur.st = stepExtraTarget(cur.st, targets[cur.pos], {
+                hooks,
+                act_imp,
+                act_offset: act_call.span.start,
+                outer_span_start: in.outer_span_start,
+                stmt_idx: in.stmt_idx,
+                payload_opt
+            })
             cur.pos += 1
-        }
+        },
+        return: cur => cur.st
     })
 
     if (res.diag.isNotNull) {
@@ -201,13 +148,17 @@ function resolveExtraTargets(hooks: HooksInput, action_type: string): ExtraTarge
                     const idx = slice.first_reducer + r.r_pos
                     const red = hooks.all_reducers[idx]
 
-                    if (red.is_extra && red.name == action_type) {
-                        r.arr = r.arr.push({
+                    const hit = red.is_extra && red.name == action_type
+
+                    const next_arr = match {
+                        hit => r.arr.push({
                             slice_index: st.sl_pos,
                             reducer_idx: idx
-                        }).value
+                        }).value,
+                        _ => r.arr
                     }
 
+                    r.arr = next_arr
                     r.r_pos += 1
                 },
                 return: r => r.arr
@@ -217,6 +168,105 @@ function resolveExtraTargets(hooks: HooksInput, action_type: string): ExtraTarge
         },
         return: st => st.out
     })
+}
+
+function stepExtraTarget(
+    cur: {
+        used: UsedSlice[],
+        helpers: HelperOut[],
+        calls: WriteCall[],
+        diag?: DiagnosticOut
+    },
+    t: ExtraTarget,
+    req: {
+        hooks: HooksInput,
+        act_imp: ActionImportMeta,
+        act_offset: u64,
+        outer_span_start: u64,
+        stmt_idx: u64,
+        payload_opt?: u64
+    }
+): {
+    used: UsedSlice[],
+    helpers: HelperOut[],
+    calls: WriteCall[],
+    diag?: DiagnosticOut
+} {
+    const red = req.hooks.all_reducers[t.reducer_idx]
+
+    if (red.has_payload) {
+        if (!req.act_imp.has_payload) {
+            return {
+                ...cur,
+                diag: {
+                    code: "contract",
+                    offset: req.act_offset,
+                    message: "action payload mismatch with extraReducer"
+                }
+            }
+        }
+
+        const bad_type =
+            red.payload_type.isNotNull &&
+            req.act_imp.payload_type.isNotNull &&
+            red.payload_type != req.act_imp.payload_type
+
+        if (bad_type) {
+            return {
+                ...cur,
+                diag: {
+                    code: "contract",
+                    offset: req.act_offset,
+                    message:
+                        "action payload type does not match extraReducer payload type"
+                }
+            }
+        }
+    }
+
+    const ensured = ensureUsedSlice({
+        used: cur.used,
+        all_slices: req.hooks.all_slices,
+        slice_index: t.slice_index,
+        has_read: true
+    })
+
+    const prev_u = ensured.used[ensured.used_idx]
+
+    const write_off: u64? = match {
+        prev_u.first_write_offset.isNull => req.outer_span_start,
+        _ => prev_u.first_write_offset
+    }
+
+    const next_used = copy(ensured.used).with(ensured.used_idx, {
+        ...prev_u,
+        has_write: true,
+        first_write_offset: write_off
+    })
+
+    const reg = registerHelper({
+        helpers: cur.helpers,
+        is_selector: false,
+        target_index: t.reducer_idx
+    })
+
+    const no_arg: u64? = null
+
+    const next_calls = copy(cur.calls).push({
+        stmt_idx: req.stmt_idx,
+        used_idx: ensured.used_idx,
+        is_dispatch: true,
+        hook_idx: 0,
+        helper_alias: reg.alias,
+        arg_node: red.has_payload ? req.payload_opt : no_arg
+    }).value
+
+    return {
+        used: next_used,
+        helpers: reg.helpers,
+        calls: next_calls,
+        diag: cur.diag
+    }
 }
 
 function fail(input: Input, offset: u64, message: string): Output {

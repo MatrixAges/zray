@@ -45,13 +45,13 @@ export default function (in: Input): Output {
     const init_locals: LocalEntry[] = [{ name: "in", taints: empty_u64 }]
     const empty_caps: CaptureEntry[] = []
     const empty_wps: WritePlan[] = []
-    const slice_n = analyzed.used.length
+    const bools = initBoolPair(analyzed.used.length)
 
     const built = loop({
         pos: 0,
         locals: init_locals,
-        conflicts: initBoolArr(slice_n),
-        prior: initBoolArr(slice_n),
+        conflicts: bools.conflicts,
+        prior: bools.prior,
         captures: empty_caps,
         write_plans: empty_wps,
         ver: 0,
@@ -62,36 +62,32 @@ export default function (in: Input): Output {
             const si: u64 = program.blocks.extra_data[blk.head + st.pos]
             const stmt_calls = collectStmtCalls(analyzed.write_calls, si)
 
-            if (stmt_calls.isEmpty) {
-                st.locals = applyTopLocals({
-                    hooks,
-                    program,
-                    analyzed,
-                    locals: st.locals,
-                    stmt_idx: si
-                })
-            } else {
-                const res = planStmtWrites({
-                    hooks,
-                    program,
-                    analyzed,
-                    stmt_calls,
+            const r = stepPlanStmt(
+                {
                     locals: st.locals,
                     conflicts: st.conflicts,
                     prior: st.prior,
                     captures: st.captures,
                     write_plans: st.write_plans,
-                    ver: st.ver
-                })
+                    ver: st.ver,
+                    ok: st.ok
+                },
+                stmt_calls,
+                {
+                    hooks,
+                    program,
+                    analyzed,
+                    stmt_idx: si
+                }
+            )
 
-                st.conflicts = res.conflicts
-                st.prior = res.prior
-                st.captures = res.captures
-                st.write_plans = res.write_plans
-                st.ver = res.ver
-                st.ok = res.ok
-            }
-
+            st.locals = r.locals
+            st.conflicts = r.conflicts
+            st.prior = r.prior
+            st.captures = r.captures
+            st.write_plans = r.write_plans
+            st.ver = r.ver
+            st.ok = r.ok
             st.pos += 1
         }
     })
@@ -111,6 +107,69 @@ export default function (in: Input): Output {
     }
 }
 
+function stepPlanStmt(
+    cur: {
+        locals: LocalEntry[],
+        conflicts: bool[],
+        prior: bool[],
+        captures: CaptureEntry[],
+        write_plans: WritePlan[],
+        ver: u64,
+        ok: bool
+    },
+    stmt_calls: WriteCall[],
+    req: {
+        hooks: HooksInput,
+        program: Program,
+        analyzed: Analyzed,
+        stmt_idx: u64
+    }
+): {
+    locals: LocalEntry[],
+    conflicts: bool[],
+    prior: bool[],
+    captures: CaptureEntry[],
+    write_plans: WritePlan[],
+    ver: u64,
+    ok: bool
+} {
+    if (stmt_calls.isEmpty) {
+        return {
+            ...cur,
+            locals: applyTopLocals({
+                hooks: req.hooks,
+                program: req.program,
+                analyzed: req.analyzed,
+                locals: cur.locals,
+                stmt_idx: req.stmt_idx
+            })
+        }
+    }
+
+    const res = planStmtWrites({
+        hooks: req.hooks,
+        program: req.program,
+        analyzed: req.analyzed,
+        stmt_calls,
+        locals: cur.locals,
+        conflicts: cur.conflicts,
+        prior: cur.prior,
+        captures: cur.captures,
+        write_plans: cur.write_plans,
+        ver: cur.ver
+    })
+
+    return {
+        locals: cur.locals,
+        conflicts: res.conflicts,
+        prior: res.prior,
+        captures: res.captures,
+        write_plans: res.write_plans,
+        ver: res.ver,
+        ok: res.ok
+    }
+}
+
 function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
     const empty: WriteCall[] = []
 
@@ -120,29 +179,40 @@ function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
     }, {
         while: it => it.pos < calls.length,
         next: it => {
-            if (calls[it.pos].stmt_idx == stmt_idx) {
-                it.out = it.out.push(calls[it.pos]).value
+            const next_out = match {
+                calls[it.pos].stmt_idx == stmt_idx => it.out.push(calls[it.pos]).value,
+                _ => it.out
             }
 
+            it.out = next_out
             it.pos += 1
         },
         return: it => it.out
     })
 }
 
-function initBoolArr(len: u64): bool[] {
-    const empty: bool[] = []
+function initBoolPair(len: u64): {
+    conflicts: bool[],
+    prior: bool[]
+} {
+    const empty_c: bool[] = []
+    const empty_p: bool[] = []
 
     return loop({
         pos: 0,
-        out: empty
+        conflicts: empty_c,
+        prior: empty_p
     }, {
         while: c => c.pos < len,
         next: c => {
-            c.out = c.out.push(false).value
+            c.conflicts = c.conflicts.push(false).value
+            c.prior = c.prior.push(false).value
             c.pos += 1
         },
-        return: c => c.out
+        return: c => ({
+            conflicts: c.conflicts,
+            prior: c.prior
+        })
     })
 }
 

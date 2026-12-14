@@ -1,3 +1,4 @@
+import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
     ContextCalleeMeta,
     ContextCallSite,
@@ -42,7 +43,6 @@ export type ActionImportMeta = {
 
 export type Input = {
     source: string,
-    source_bytes: u8[],
     state_source_edges: bool[],
     use_state_names: string[],
     use_selector_names: string[],
@@ -79,14 +79,17 @@ export type DiagnosticOut = {
 }
 
 export type Output = {
-    lowered_source: string,
+    lowered_program?: Program,
+    lowered_atoms: string,
     used_slices: UsedSliceOut[],
     used_context_identities: string[],
     used_refs: u64[],
     local_refs: LocalRefSpec[],
     helpers: HelperOut[],
-    apply_source: string,
-    apply_keep_line: string,
+    apply_program?: Program,
+    apply_atoms: string,
+    apply_probe_body?: u64,
+    apply_helper_aliases: string[],
     apply_written_slices: u64[],
     apply_conflicts: bool[],
     apply_has_txn: bool,
@@ -112,8 +115,6 @@ export type SelectorHook = {
     used_idx: u64,
     value_name: string,
     helper_alias: string,
-    annotation: string,
-    arg_source?: string,
     arg_node?: u64,
     stmt_idx: u64
 }
@@ -216,24 +217,7 @@ export type FlowState = ControlFacts & {
     block_done: bool[]
 }
 
-export enum EmitTaskKind {
-    BlockSeq,
-    BranchOrSwitch,
-    Text
-}
-
 export type ExtraTarget = {
     slice_index: u64,
     reducer_idx: u64
-}
-
-export type EmitTask = {
-    kind: EmitTaskKind,
-    index: u64,
-    pos: u64,
-    top_level: bool,
-    draft_targets: string[],
-    cur_exprs: string[],
-    later_slices: bool[],
-    text: string
 }

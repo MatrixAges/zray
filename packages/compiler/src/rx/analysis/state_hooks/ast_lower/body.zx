@@ -1,0 +1,162 @@
+import bodyStep from "./body_step"
+import header from "./header"
+import { FrameKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    ControlFacts,
+    DiagnosticOut,
+    Input as HooksInput
+} from "../model"
+import type { AstBuf, AtomPool, ExprRef, LowerFrame } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    orig_program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export type Output = {
+    pool: AtomPool,
+    program: Program,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { hooks, orig_program, analyzed, facts } = in
+
+    const hdr = header({
+        buf: in.buf,
+        hooks,
+        orig_program,
+        analyzed,
+        tail_func: ""
+    })
+
+    const no_diag: DiagnosticOut? = null
+    const no_u: u64? = null
+    const empty_frames: LowerFrame[] = []
+    const roots = initRootLists(analyzed)
+    const empty_u: u64[] = []
+
+    const start_stack: LowerFrame[] = match {
+        orig_program.body.isNull => empty_frames,
+        _ => [{
+            kind: FrameKind.Block,
+            blk_idx: orig_program.body,
+            pos: 0,
+            top_level: true,
+            stmts_out: hdr.stmts,
+            draft_targets: roots.draft_targets,
+            cur_exprs: roots.cur_exprs,
+            later_slices: roots.later_slices,
+            orig_stmt_idx: 0,
+            then_blk: no_u,
+            else_blk: no_u,
+            case_bodies: empty_u
+        }]
+    }
+
+    const done = loop({
+        iter: 0,
+        buf: hdr.buf,
+        ver: 0,
+        stack: start_stack,
+        root_blk: orig_program.body.orZero,
+        diagnostic: no_diag
+    }, {
+        while: st => st.stack.isNotEmpty && st.diagnostic.isNull,
+        next: st => {
+            const step = bodyStep({
+                buf: st.buf,
+                ver: st.ver,
+                stack: st.stack,
+                root_blk: st.root_blk,
+                orig_program,
+                hooks,
+                analyzed,
+                facts
+            })
+
+            st.iter += 1
+            st.buf = step.buf
+            st.ver = step.ver
+            st.stack = step.stack
+            st.root_blk = step.root_blk
+            st.diagnostic = step.diagnostic
+        }
+    })
+
+    if (done.diagnostic.isNotNull) {
+        return {
+            pool: done.buf.pool,
+            program: orig_program,
+            diagnostic: done.diagnostic
+        }
+    }
+
+    const root_opt: u64? = done.root_blk
+
+    const body_u64: u64? = match {
+        orig_program.body.isNull => no_u,
+        _ => root_opt
+    }
+
+    return {
+        pool: done.buf.pool,
+        program: {
+            ...orig_program,
+            imports: hdr.hdr.imports,
+            import_names: hdr.hdr.import_names,
+            import_sources: hdr.hdr.import_sources,
+            types: hdr.hdr.types,
+            declarations: hdr.hdr.declarations,
+            expressions: done.buf.expressions,
+            blocks: done.buf.blocks,
+            body: body_u64
+        },
+        diagnostic: no_diag
+    }
+}
+
+function initRootLists(analyzed: Analyzed): {
+    draft_targets: ExprRef[],
+    cur_exprs: ExprRef[],
+    later_slices: bool[]
+} {
+    const empty_refs: ExprRef[] = []
+    const empty_curs: ExprRef[] = []
+    const empty_bools: bool[] = []
+    const empty_ref: ExprRef = { base_name: "", field_name: "" }
+
+    return loop({
+        pos: 0,
+        draft_targets: empty_refs,
+        cur_exprs: empty_curs,
+        later_slices: empty_bools
+    }, {
+        while: c => c.pos < analyzed.used.length,
+        next: c => {
+            const base_name = match {
+                analyzed.used[c.pos].has_read => `__snap_${c.pos}`,
+                _ => ""
+            }
+
+            c.draft_targets = c.draft_targets.push(empty_ref).value
+            c.cur_exprs = c.cur_exprs.push({
+                base_name,
+                field_name: ""
+            }).value
+            c.later_slices = c.later_slices.push(false).value
+            c.pos += 1
+        },
+        return: c => ({
+            draft_targets: c.draft_targets,
+            cur_exprs: c.cur_exprs,
+            later_slices: c.later_slices
+        })
+    })
+}

@@ -6,7 +6,7 @@
 >
 > 1. 彻底退役 `b"..."` 字节串字面量语法，全仓改用普通 `"..."`（依赖 `string -> u8[]` 零拷贝隐式转换，无目标类型处用显式类型标注 `: u8[]` 或 `.bytes`），并在新 `stage0` 窗口后从编译器和 `lint` 移除 `ByteString`；
 > 2. 不允许任何形式的注释（代码即注释），在 `zxc lint` 中实现**可配置**的禁止注释规则（默认面向用户可配、本仓默认开启 + 仓规门禁硬拦截），并清零全仓存量注释；
-> 3. 保持 `.zx` 240 行默认硬上限（严禁常规验收传 `--max-lines` 绕过），清零全仓超 240 行 `.zx` 文件；
+> 3. 保持 `.zx` 360 行默认硬上限（2026-12-14 由 240 行上调至 360 行；严禁常规验收传 `--max-lines` 绕过），清零全仓超 360 行 `.zx` 文件；
 > 4. 三项排在 `S3` 与 `T-clean` 完成之后、`S2-rev` 之前执行。  
 >    **登记位置**：[todos_self_hosted.md](todos_self_hosted.md) 与 [HANDOFF.md](自举执行计划/HANDOFF.md)。
 
@@ -18,13 +18,13 @@
 | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`b"..."` 字节串字面量**     | 共 **`2,220`** 处（`genz: 1,917`、`compiler: 176`、`lint: 121`、`cli: 6`），含 `\xHH` 转义 **`0`** 处                                                                    | 绝大多数位于有明确 `u8[]` 目标类型的字段值（`1,463`）与调用/列表实参（`602`）；无目标类型标注的 `const x = b"..."` 仅 `46` 处（含 `b"."[0]` 等可直接改 `'.'` 的写法），可由 `string -> u8[]` 零拷贝视图直接承载                                                                                                                                                                                                                            |
 | **源码注释存量**              | 含 `//` 或 `/*` 注释的 `.zx`（含 `.d.zx`）共 **`404`** 个（`genz: 360`、`compiler: 29`、`cli: 7`、`core: 4`、`std: 3`、`lint: 1`）；含 `<!--` 注释的 `.rx` 为 **`0`** 个 | `genz` 内大量文件残留早期生成目标 Zig 伪代码对照注释，其余包存在解释性行/块注释，偏离“代码即注释”原则且放大文件行数                                                                                                                                                                                                                                                                                                                        |
-| **`.zx` 行数超标（`> 240`）** | 不含 `.d.zx` 共 **`60`** 个（`genz: 38`、`compiler: 17`、`lint: 5`）                                                                                                     | 最长文件含 `packages/genz/src/analysis/store/epoch/promote.zx`（`1,442L`）、`packages/compiler/src/backends/hardware/construction/lower/expr.zx`（`1,072L`）、`packages/genz/src/analysis/store/epoch/promote_slice.zx`（`1,010L`）、`packages/compiler/src/backends/hardware/construction/lower/block.zx`（`898L`）、`packages/genz/src/analysis/store/epoch/reader.zx`（`887L`）等；历史验收长期传 `--max-lines 2000` 绕过硬上限导致积压 |
+| **`.zx` 行数超标（`> 360`）** | 不含 `.d.zx` 共 **`30`** 个（`genz: 17`、`compiler: 11`、`lint: 2`）                                                                                                     | 最长文件含 `packages/genz/src/analysis/store/epoch/promote.zx`（`1,442L`）、`packages/compiler/src/backends/hardware/construction/lower/expr.zx`（`1,072L`）、`packages/genz/src/analysis/store/epoch/promote_slice.zx`（`1,010L`）、`packages/compiler/src/backends/hardware/construction/lower/block.zx`（`898L`）、`packages/genz/src/analysis/store/epoch/reader.zx`（`887L`）等；历史验收长期传 `--max-lines 2000` 绕过硬上限导致积压 |
 
 ---
 
 ## 2. 执行顺序与依赖
 
-- **总体排期**：`S3` → `T-clean` → **`H-C`（可配置禁注释 + 全仓清注释）→ `H-B`（退役 `b"..."`）→ `H-L`（`.zx` 240 行硬上限收口）** → `S2-rev` → `S4–S6`。
+- **总体排期**：`S3` → `T-clean` → **`H-C`（可配置禁注释 + 全仓清注释）→ `H-B`（退役 `b"..."`）→ `H-L`（`.zx` 360 行硬上限收口）** → `S2-rev` → `S4–S6`。
 - **先 `H-C` 后 `H-L` 的原因**：清掉 `genz` `360` 个文件（尤其 `epoch/`、`json_codec/`）内大段 Zig 伪代码对照注释后，部分超长 `.zx` 文件行数会自然回落或显著瘦身，可避免先拆分再删注释造成的返工与无谓碎片。
 - **波次隔离**：`H-C`、`H-B1`、`H-B2`、`H-L` 各自作为独立、可单独归因的清理/功能波次推进，严禁与 `S2-rev`、`S4–S6` 或性能波混编。
 
@@ -82,16 +82,16 @@
 
 ---
 
-## 5. Track `H-L`：`.zx` 240 行硬上限清零与禁用 `--max-lines` 绕过
+## 5. Track `H-L`：`.zx` 360 行硬上限清零与禁用 `--max-lines` 绕过
 
-1. **守住默认硬上限**：保留 `packages/cli/src/cli/lint/const.zx` 中 `default_maximum_lines = 240`，禁止修改或调大默认值。
-2. **分批按职责拆分超标文件**：在 `H-C` 清零注释后重新盘点剩余超过 240 行的非 `.d.zx` `.zx` 文件（当前基线 `60` 个），按职责拆入同名目录或提取高内聚子模块：
-    - 批次 1：`lint`（`5` 个）+ `compiler` 非 hardware 目录文件；
+1. **守住默认硬上限**：保留 `packages/cli/src/cli/lint/const.zx` 中 `default_maximum_lines = 360`，禁止修改或调大默认值。
+2. **分批按职责拆分超标文件**：在 `H-C` 清零注释后重新盘点剩余超过 360 行的非 `.d.zx` `.zx` 文件（当前基线 `30` 个），按职责拆入同名目录或提取高内聚子模块：
+    - 批次 1：`lint`（`2` 个）+ `compiler` 非 hardware 目录文件；
     - 批次 2：`compiler/src/backends/hardware/construction/`（`expr.zx`、`block.zx`、`simplify.zx`、`binary.zx` 等）；
     - 批次 3：`genz/src/analysis/store/epoch/`（`promote.zx`、`promote_slice.zx`、`reader.zx`、`evacuate.zx`、`promote_fields.zx`、`types.zx`、`needs_promotion.zx`）；
-    - 批次 4：`genz/src/analysis/host/json_codec/decode/` 及 `genz` 其余超 240 行文件。
+    - 批次 4：`genz/src/analysis/host/json_codec/decode/` 及 `genz` 其余超 360 行文件。
 3. **拆分质量约束**：严格遵守 [代码规范](../rules/代码规范.md)——按真实职责拆分，严禁机械切片、制造纯转发层或删空行压缩排版；每批必须保证 `unref == 0`、`ZXC_CHECK_OWNERSHIP=1` `total=0`、生成物行为等价且墙钟/峰值 RSS 无回退。
-4. **门禁封口**：全仓清零后，常规验收统一执行默认 `zxc lint --no-comments`（严禁传 `--max-lines` 参数），并在 `scripts/check_repo_rules.py` 新增核心包非 `.d.zx` 的 `.zx` 物理行数 `≤ 240` 硬门禁，从脚本层彻底堵死 `--max-lines 2000` 绕过通道。
+4. **门禁封口**：全仓清零后，常规验收统一执行默认 `zxc lint --no-comments`（严禁传 `--max-lines` 参数），并在 `scripts/check_repo_rules.py` 新增核心包非 `.d.zx` 的 `.zx` 物理行数 `≤ 360` 硬门禁，从脚本层彻底堵死 `--max-lines 2000` 绕过通道。
 
 ---
 
@@ -99,4 +99,4 @@
 
 1. **H-C 验收**：`zxc lint --no-comments` 与项目 `lint.no_comments` 配置单测全绿；全仓核心包 `.zx`/`.rx` 注释存量 `= 0`；`scripts/check_repo_rules.py` 零注释门禁启用并通过；6 清单生成物逐字节等价、`smoke_stage1.py` 通过。
 2. **H-B 验收**：全仓源码 `b"..."` 存量 `= 0`；编译器与 `lint` 中 `ByteString` / `kind_byte_string` 符号清零；`b"..."` 拒绝测试与 `string -> u8[]` 零拷贝测试全绿；Tier 2 三阶段不动点晋升新 `stage0` 通过。
-3. **H-L 验收**：全仓核心包非 `.d.zx` 的 `.zx` 文件物理行数全部 `≤ 240`；不带 `--max-lines` 运行 `zxc lint --no-comments` 全包 `exit=0`；`scripts/check_repo_rules.py` `.zx ≤ 240` 行门禁通过；`unref 0f/0e`、`ZXC_CHECK_OWNERSHIP=1` `total=0`、`smoke_stage1.py` 与 `packages/test` 全绿。
+3. **H-L 验收**：全仓核心包非 `.d.zx` 的 `.zx` 文件物理行数全部 `≤ 360`；不带 `--max-lines` 运行 `zxc lint --no-comments` 全包 `exit=0`；`scripts/check_repo_rules.py` `.zx ≤ 360` 行门禁通过；`unref 0f/0e`、`ZXC_CHECK_OWNERSHIP=1` `total=0`、`smoke_stage1.py` 与 `packages/test` 全绿。

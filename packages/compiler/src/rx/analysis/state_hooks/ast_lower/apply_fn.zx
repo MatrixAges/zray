@@ -1,0 +1,257 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import padTwo from "../apply_pad"
+import applyFnHeader from "./apply_fn_header"
+import applyFnWrite from "./apply_fn_write"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+import type { Contract } from "@/zx/frontend/parser/header/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ApplyPlan, ExprSubst } from "../apply_model"
+import type { Analyzed, Input as HooksInput } from "../model"
+import type { AstBuf, AtomPool, ExprRef, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    orig_program: Program,
+    analyzed: Analyzed,
+    plan: ApplyPlan
+}
+
+export type Output = {
+    pool: AtomPool,
+    program: Program,
+    helper_aliases: string[]
+}
+
+export default function (in: Input): Output {
+    const { hooks, orig_program, analyzed, plan } = in
+
+    const body_span = orig_program.blocks.blocks[orig_program.body.orZero].span
+    const empty_c: Contract[] = []
+    const no_ret: u64? = null
+    const no_span: Span? = null
+
+    const hdr = applyFnHeader({
+        buf: in.buf,
+        hooks,
+        orig_program,
+        analyzed,
+        plan,
+        span: body_span
+    })
+
+    const empty_s: string[] = []
+
+    const body_walk = loop({
+        pos: 0,
+        buf: hdr.buf,
+        ver: 0,
+        curs: hdr.curs,
+        emitted_shared: empty_s,
+        stmts: hdr.stmts
+    }, {
+        while: st => st.pos < plan.write_plans.length,
+        next: st => {
+            const wp = plan.write_plans[st.pos]
+            const span = orig_program.blocks.statements[wp.write_call.stmt_idx].span
+            const b_sub = applySubsts(st.buf, wp.substs)
+
+            const res = applyFnWrite({
+                buf: b_sub,
+                orig_expressions: orig_program.expressions,
+                analyzed,
+                wp,
+                ver: st.ver,
+                curs: st.curs,
+                emitted_shared: st.emitted_shared,
+                span
+            })
+
+            st.buf = res.buf
+            st.ver = res.ver
+            st.curs = res.curs
+            st.emitted_shared = res.emitted_shared
+            st.stmts = copy(st.stmts).concat(res.stmts).value
+            st.pos += 1
+        }
+    })
+
+    const ret = buildReturnStmt(body_walk.buf, {
+        written: plan.written_slices,
+        curs: body_walk.curs,
+        span: body_span
+    })
+
+    const blk = stmtEmit({
+        buf: ret.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: body_walk.stmts.push(ret.id).value,
+        span: body_span
+    })
+
+    const body_opt: u64? = blk.id
+
+    return {
+        pool: blk.buf.pool,
+        program: {
+            ...orig_program,
+            imports: hdr.hdr.imports,
+            import_names: hdr.hdr.import_names,
+            import_sources: hdr.hdr.import_sources,
+            types: hdr.hdr.types,
+            declarations: hdr.hdr.declarations,
+            private_functions: hdr.kept_privs,
+            has_store: false,
+            generator: false,
+            generator_return_type: no_ret,
+            function_name: no_span,
+            contracts: empty_c,
+            expressions: blk.buf.expressions,
+            blocks: blk.buf.blocks,
+            body: body_opt
+        },
+        helper_aliases: hdr.helper_aliases
+    }
+}
+
+function applySubsts(buf: AstBuf, substs: ExprSubst[]): AstBuf {
+    return loop({
+        pos: 0,
+        buf
+    }, {
+        while: st => st.pos < substs.length,
+        next: st => {
+            const sub = substs[st.pos]
+            const need = sub.param_name.isNotEmpty || sub.field_name.isNotEmpty
+
+            const step = match {
+                need => buildSubstStep(st.buf, sub),
+                _ => {
+                    buf: st.buf,
+                    node: st.buf.expressions.nodes[sub.expr_idx]
+                }
+            }
+
+            st.buf = step.buf
+            st.buf.expressions.nodes[sub.expr_idx] = step.node
+            st.pos += 1
+        },
+        return: st => st.buf
+    })
+}
+
+function buildSubstStep(
+    buf: AstBuf,
+    sub: ExprSubst
+): {
+    buf: AstBuf,
+    node: ExprNode
+} {
+    const empty_s: string[] = []
+    const node = buf.expressions.nodes[sub.expr_idx]
+
+    if (sub.param_name.isNotEmpty) {
+        const rp = intern({ pool: buf.pool, text: sub.param_name })
+
+        return {
+            buf: {
+                ...buf,
+                pool: rp.pool
+            },
+            node: {
+                ...node,
+                name: rp.span
+            }
+        }
+    }
+
+    const ti = exprRef({
+        buf,
+        base: "__zx_txn",
+        field: "",
+        path: empty_s,
+        span: node.span
+    })
+
+    const rf = intern({ pool: ti.buf.pool, text: sub.field_name })
+
+    return {
+        buf: {
+            ...ti.buf,
+            pool: rf.pool
+        },
+        node: {
+            ...node,
+            kind: ExprKind.Field,
+            first: ti.id,
+            name: rf.span
+        }
+    }
+}
+
+function buildReturnStmt(
+    buf: AstBuf,
+    spec: {
+        written: u64[],
+        curs: ExprRef[],
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_f: ObjectFieldArg[] = []
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        fields: empty_f
+    }, {
+        while: st => st.pos < spec.written.length,
+        next: st => {
+            const cur = spec.curs[spec.written[st.pos]]
+
+            const rv = exprRef({
+                buf: st.buf,
+                base: cur.base_name,
+                field: cur.field_name,
+                path: empty_s,
+                span: spec.span
+            })
+
+            st.buf = rv.buf
+            st.fields = st.fields.push({
+                name: `__s_${padTwo(st.pos)}`,
+                value: rv.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const obj = exprObj({
+        buf: built.buf,
+        fields: built.fields,
+        span: spec.span
+    })
+
+    return stmtEmit({
+        buf: obj.buf,
+        kind: EmitStmt.Result,
+        name: "",
+        target: obj.id,
+        values: empty_u,
+        span: spec.span
+    })
+}

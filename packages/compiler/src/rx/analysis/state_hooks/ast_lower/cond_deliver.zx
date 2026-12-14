@@ -1,0 +1,182 @@
+import commitWrite from "./commit_write"
+import { FrameKind } from "./model"
+import stmtCond from "./stmt_cond"
+
+import type { Case, Statement } from "@/zx/frontend/parser/body/model"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { AstBuf, LowerFrame } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    stack: LowerFrame[],
+    orig_program: Program,
+    child_blk: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    stack: LowerFrame[]
+}
+
+export default function (in: Input): Output {
+    const [rest2, parent_opt] = copy(in.stack).pop()
+
+    if (parent_opt.isNull) {
+        return {
+            buf: in.buf,
+            stack: rest2
+        }
+    }
+
+    const parent = parent_opt
+    const stmt = in.orig_program.blocks.statements[parent.orig_stmt_idx]
+    const is_branch = parent.kind == FrameKind.Branch
+    const push_else = is_branch && parent.then_blk.isNull && stmt.third.isNotZero
+
+    const next_cases = match {
+        is_branch => parent.case_bodies,
+        _ => copy(parent.case_bodies).push(in.child_blk).value
+    }
+
+    const push_case = !is_branch && next_cases.length < stmt.count
+
+    if (push_else || push_case) {
+        const then_opt: u64? = in.child_blk
+
+        const next_parent: LowerFrame = match {
+            push_else => {
+                ...parent,
+                then_blk: then_opt
+            },
+            _ => {
+                ...parent,
+                case_bodies: next_cases
+            }
+        }
+
+        const next_blk: u64 = match {
+            push_else => stmt.third - 1,
+            _ =>
+                in.orig_program.blocks
+                .cases[
+                    in.orig_program.blocks.extra_data[stmt.head +
+                        next_cases.length]
+                ].body
+        }
+
+        const child_blk = makeChildBlock(next_blk, parent)
+
+        return {
+            buf: in.buf,
+            stack: rest2.concat([next_parent, child_blk]).value
+        }
+    }
+
+    const empty_c: Case[] = []
+    const no_id: u64? = null
+    const child_opt: u64? = in.child_blk
+
+    const then_blk: u64 = match {
+        is_branch && parent.then_blk.isNotNull => parent.then_blk,
+        is_branch => in.child_blk,
+        _ => 0
+    }
+
+    const else_blk: u64? = match {
+        is_branch && parent.then_blk.isNotNull => child_opt,
+        _ => no_id
+    }
+
+    const built_cases = match {
+        is_branch => empty_c,
+        _ => buildCases(in.orig_program, stmt, next_cases)
+    }
+
+    const cond = stmtCond({
+        buf: in.buf,
+        is_branch,
+        expr_id: stmt.first,
+        then_blk,
+        else_blk,
+        cases: built_cases,
+        span: stmt.span
+    })
+
+    const wrapped = commitWrite({
+        buf: cond.buf,
+        u: 0,
+        rhs: cond.id,
+        ver: 0,
+        next_ver: 0,
+        commit_after: false,
+        is_wrap: true,
+        wrap_opt: parent.draft_wrap,
+        span: stmt.span
+    })
+
+    const [rest3, grand_opt] = rest2.pop()
+
+    if (grand_opt.isNull) {
+        return {
+            buf: wrapped.buf,
+            stack: rest3
+        }
+    }
+
+    const next_stmts = copy(grand_opt.stmts_out).concat(wrapped.stmts).value
+
+    return {
+        buf: wrapped.buf,
+        stack: rest3.push({
+            ...grand_opt,
+            stmts_out: next_stmts
+        }).value
+    }
+}
+
+function buildCases(
+    orig_program: Program,
+    stmt: Statement,
+    case_bodies: u64[]
+): Case[] {
+    const empty_c: Case[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_c
+    }, {
+        while: c => c.pos < stmt.count,
+        next: c => {
+            const orig_ci: u64 = orig_program.blocks.extra_data[stmt.head + c.pos]
+            const orig_case = orig_program.blocks.cases[orig_ci]
+
+            c.out = c.out.push({
+                span: orig_case.span,
+                value: orig_case.value,
+                body: case_bodies[c.pos]
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function makeChildBlock(blk_idx: u64, parent: LowerFrame): LowerFrame {
+    const empty_u: u64[] = []
+    const no_u: u64? = null
+
+    return {
+        kind: FrameKind.Block,
+        blk_idx,
+        pos: 0,
+        top_level: false,
+        stmts_out: empty_u,
+        draft_targets: copy(parent.draft_targets),
+        cur_exprs: copy(parent.cur_exprs),
+        later_slices: copy(parent.later_slices),
+        orig_stmt_idx: 0,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u
+    }
+}

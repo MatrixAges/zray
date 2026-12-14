@@ -1,6 +1,8 @@
-import markStmtSlices from "./mark_stmt_slices"
+import { StatementKind } from "@/zx/frontend/parser/body/model"
 
+import type { Tree } from "@/zx/frontend/parser/body/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { FlowVisit } from "./flow_model"
 import type { ControlFacts, WriteCall } from "./model"
 
 export type Input = {
@@ -37,9 +39,7 @@ export default function (in: Input): Output {
         return: cur => cur.arr
     })
 
-    const written_here = markStmtSlices({
-        blocks: in.program.blocks,
-        write_calls: in.write_calls,
+    const written_here = markStmtSlices(in.program.blocks, in.write_calls, {
         root_stmt: in.stmt_idx,
         into: false_arr
     })
@@ -54,15 +54,19 @@ export default function (in: Input): Output {
         next: cur => {
             const si: u64 = in.program.blocks.extra_data[blk.head + cur.idx]
 
-            if (in.facts.stmt_has_write[si]) {
-                cur.out = markStmtSlices({
-                    blocks: in.program.blocks,
-                    write_calls: in.write_calls,
-                    root_stmt: si,
-                    into: cur.out
-                })
+            const next_out = match {
+                in.facts.stmt_has_write[si] => markStmtSlices(
+                    in.program.blocks,
+                    in.write_calls,
+                    {
+                        root_stmt: si,
+                        into: cur.out
+                    }
+                ),
+                _ => cur.out
             }
 
+            cur.out = next_out
             cur.idx += 1
         },
         return: cur => cur.out
@@ -78,18 +82,16 @@ export default function (in: Input): Output {
     }, {
         while: c => c.pos < written_here.length,
         next: c => {
-            if (written_here[c.pos]) {
-                c.written = c.written.push(c.pos).value
+            const hit = written_here[c.pos]
 
-                if (in.draft_targets[c.pos].isEmpty) {
-                    c.all_draft = false
-                }
-
-                if (later_after[c.pos]) {
-                    c.overlap = true
-                }
+            const next_written = match {
+                hit => c.written.push(c.pos).value,
+                _ => c.written
             }
 
+            c.written = next_written
+            c.all_draft = c.all_draft && (!hit || in.draft_targets[c.pos].isNotEmpty)
+            c.overlap = c.overlap || (hit && later_after[c.pos])
             c.pos += 1
         }
     })
@@ -100,4 +102,138 @@ export default function (in: Input): Output {
         written_indices: agg.written,
         later_after
     }
+}
+
+function markStmtSlices(
+    blocks: Tree,
+    write_calls: WriteCall[],
+    spec: {
+        root_stmt: u64,
+        into: bool[]
+    }
+): bool[] {
+    const start_stack: FlowVisit[] = [{
+        is_stmt: true,
+        index: spec.root_stmt
+    }]
+
+    return loop({
+        stack: start_stack,
+        out: copy(spec.into)
+    }, {
+        while: c => c.stack.isNotEmpty,
+        next: c => {
+            const [rest, item] = c.stack.pop()
+
+            c.stack = rest
+
+            if (item.isNotNull) {
+                if (item.is_stmt) {
+                    c.out = markCallSlices(write_calls, item.index, c.out)
+
+                    const stmt = blocks.statements[item.index]
+
+                    if (stmt.kind == StatementKind.Branch) {
+                        c.stack = c.stack.push({
+                            is_stmt: false,
+                            index: stmt.second
+                        }).value
+
+                        if (stmt.third.isNotZero) {
+                            c.stack = c.stack.push({
+                                is_stmt: false,
+                                index: stmt.third - 1
+                            }).value
+                        }
+                    } else if (stmt.kind == StatementKind.Switch) {
+                        c.stack = pushSwitchCases({
+                            blocks,
+                            stmt_head: stmt.head,
+                            stmt_count: stmt.count,
+                            stack: c.stack
+                        })
+                    }
+                } else {
+                    const blk = blocks.blocks[item.index]
+
+                    c.stack = pushBlockStmts({
+                        blocks,
+                        head: blk.head,
+                        count: blk.count,
+                        stack: c.stack
+                    })
+                }
+            }
+        },
+        return: c => c.out
+    })
+}
+
+function markCallSlices(
+    write_calls: WriteCall[],
+    stmt_idx: u64,
+    into: bool[]
+): bool[] {
+    return loop({
+        pos: 0,
+        out: into
+    }, {
+        while: c => c.pos < write_calls.length,
+        next: c => {
+            const w = write_calls[c.pos]
+
+            if (w.stmt_idx == stmt_idx) {
+                c.out[w.used_idx] = true
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function pushSwitchCases(req: {
+    blocks: Tree,
+    stmt_head: u64,
+    stmt_count: u64,
+    stack: FlowVisit[]
+}): FlowVisit[] {
+    return loop({
+        pos: 0,
+        s: req.stack
+    }, {
+        while: c => c.pos < req.stmt_count,
+        next: c => {
+            const ci: u64 = req.blocks.extra_data[req.stmt_head + c.pos]
+
+            c.s = c.s.push({
+                is_stmt: false,
+                index: req.blocks.cases[ci].body
+            }).value
+            c.pos += 1
+        },
+        return: c => c.s
+    })
+}
+
+function pushBlockStmts(req: {
+    blocks: Tree,
+    head: u64,
+    count: u64,
+    stack: FlowVisit[]
+}): FlowVisit[] {
+    return loop({
+        pos: 0,
+        s: req.stack
+    }, {
+        while: c => c.pos < req.count,
+        next: c => {
+            c.s = c.s.push({
+                is_stmt: true,
+                index: req.blocks.extra_data[req.head + c.pos]
+            }).value
+            c.pos += 1
+        },
+        return: c => c.s
+    })
 }

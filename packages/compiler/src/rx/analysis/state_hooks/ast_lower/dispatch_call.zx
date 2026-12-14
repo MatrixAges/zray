@@ -1,0 +1,91 @@
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import { CallMode } from "./model"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    cur_ref: ExprRef,
+    helper_alias: string,
+    arg_node?: u64,
+    shared_var: string,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    const cur_ref = exprRef({
+        buf: in.buf,
+        base: in.cur_ref.base_name,
+        field: in.cur_ref.field_name,
+        path: empty_s,
+        span: in.span
+    })
+
+    const prep_args = match {
+        in.arg_node.isNull => {
+            buf: cur_ref.buf,
+            items: [cur_ref.id]
+        },
+        in.shared_var.isNotEmpty => wrapSharedArg(cur_ref.buf, {
+            cur_id: cur_ref.id,
+            var_name: in.shared_var,
+            span: in.span
+        }),
+        _ => {
+            buf: cur_ref.buf,
+            items: [cur_ref.id, in.arg_node]
+        }
+    }
+
+    return exprCall({
+        buf: prep_args.buf,
+        callee: in.helper_alias,
+        args: prep_args.items,
+        mode: CallMode.TupleCall,
+        span: in.span
+    })
+}
+
+function wrapSharedArg(
+    buf: AstBuf,
+    spec: {
+        cur_id: u64,
+        var_name: string,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    items: u64[]
+} {
+    const empty_s: string[] = []
+
+    const id = exprRef({
+        buf,
+        base: spec.var_name,
+        field: "",
+        path: empty_s,
+        span: spec.span
+    })
+
+    const cp = exprCall({
+        buf: id.buf,
+        callee: "copy",
+        args: [id.id],
+        mode: CallMode.Call,
+        span: spec.span
+    })
+
+    return {
+        buf: cp.buf,
+        items: [spec.cur_id, cp.id]
+    }
+}

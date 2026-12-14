@@ -1,0 +1,163 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { EmitStmt } from "./model"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    kind: EmitStmt,
+    name: string,
+    target: u64,
+    values: u64[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    return match (in.kind) {
+        EmitStmt.Const => emitConst(in.buf, {
+            name: in.name,
+            value: in.target,
+            span: in.span
+        }),
+        EmitStmt.StoreSet => emitStoreSet(in.buf, {
+            handle: in.name,
+            value: in.target,
+            span: in.span
+        }),
+        EmitStmt.StateUpdate => pushStmt(in.buf, {
+            kind: StatementKind.StateUpdate,
+            span: in.span,
+            name: { start: 0, end: 0 },
+            first: in.target,
+            second: in.values[0]
+        }),
+        EmitStmt.Block => emitBlock(in.buf, in.values, in.span),
+        _ => pushStmt(in.buf, {
+            kind: StatementKind.Result,
+            span: in.span,
+            name: { start: 0, end: 0 },
+            first: in.target + 1,
+            second: 0
+        })
+    }
+}
+
+function pushStmt(
+    buf: AstBuf,
+    spec: {
+        kind: StatementKind,
+        span: Span,
+        name: Span,
+        first: u64,
+        second: u64
+    }
+): Output {
+    const id = buf.blocks.statements.length
+
+    const stmt = {
+        kind: spec.kind,
+        span: spec.span,
+        name: spec.name,
+        annotation: 0,
+        first: spec.first,
+        second: spec.second,
+        third: 0,
+        head: 0,
+        count: 0,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...buf,
+            blocks.statements: copy(buf.blocks.statements).push(stmt).value
+        },
+        id
+    }
+}
+
+function emitConst(
+    buf: AstBuf,
+    spec: {
+        name: string,
+        value: u64,
+        span: Span
+    }
+): Output {
+    const r = intern({ pool: buf.pool, text: spec.name })
+
+    return pushStmt({
+        ...buf,
+        pool: r.pool
+    }, {
+        kind: StatementKind.Constant,
+        span: spec.span,
+        name: r.span,
+        first: spec.value,
+        second: 0
+    })
+}
+
+function emitStoreSet(
+    buf: AstBuf,
+    spec: {
+        handle: string,
+        value: u64,
+        span: Span
+    }
+): Output {
+    const empty_s: string[] = []
+
+    const ref_res = exprRef({
+        buf,
+        base: spec.handle,
+        field: "value",
+        path: empty_s,
+        span: spec.span
+    })
+
+    return pushStmt(ref_res.buf, {
+        kind: StatementKind.StoreSet,
+        span: spec.span,
+        name: { start: 0, end: 0 },
+        first: ref_res.id,
+        second: spec.value
+    })
+}
+
+function emitBlock(buf: AstBuf, stmts: u64[], span: Span): Output {
+    const head = buf.blocks.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: buf.blocks.extra_data,
+        vals: stmts
+    })
+
+    const id = buf.blocks.blocks.length
+
+    const blk = {
+        span,
+        head,
+        count: stmts.length
+    }
+
+    return {
+        buf: {
+            ...buf,
+            blocks.extra_data: next_extra,
+            blocks.blocks: copy(buf.blocks.blocks).push(blk).value
+        },
+        id
+    }
+}

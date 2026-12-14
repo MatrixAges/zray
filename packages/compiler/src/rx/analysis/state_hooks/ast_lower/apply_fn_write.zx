@@ -1,0 +1,160 @@
+import dispatchCall from "./dispatch_call"
+import exprCall from "./expr_call"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+import writeSetter from "./write_setter"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
+import type { WritePlan } from "../apply_model"
+import type { Analyzed } from "../model"
+import type { AstBuf, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    orig_expressions: ExprTree,
+    analyzed: Analyzed,
+    wp: WritePlan,
+    ver: u64,
+    curs: ExprRef[],
+    emitted_shared: string[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    ver: u64,
+    curs: ExprRef[],
+    emitted_shared: string[],
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    const { analyzed, wp, span } = in
+
+    const wc = wp.write_call
+    const u = wc.used_idx
+    const cur_name = `__cur_${in.ver}`
+    const empty_u: u64[] = []
+
+    if (wc.is_dispatch) {
+        const next_curs = copy(in.curs).with(u, { base_name: cur_name, field_name: "" })
+
+        const emit_shared =
+            wp.shared_payload_var.isNotEmpty &&
+            !in.emitted_shared.includes(wp.shared_payload_var)
+
+        const shared_res = match {
+            emit_shared => emitSharedConst(in.buf, {
+                name: wp.shared_payload_var,
+                val: wc.arg_node.orZero,
+                span
+            }),
+            _ => {
+                buf: in.buf,
+                stmts: empty_u
+            }
+        }
+
+        const next_shared = match {
+            emit_shared =>
+                copy(in.emitted_shared).push(wp.shared_payload_var).value,
+            _ => in.emitted_shared
+        }
+
+        const call = dispatchCall({
+            buf: shared_res.buf,
+            cur_ref: in.curs[u],
+            helper_alias: wc.helper_alias,
+            arg_node: wc.arg_node,
+            shared_var: wp.shared_payload_var,
+            span
+        })
+
+        const cs = stmtEmit({
+            buf: call.buf,
+            kind: EmitStmt.Const,
+            name: cur_name,
+            target: call.id,
+            values: empty_u,
+            span
+        })
+
+        return {
+            buf: cs.buf,
+            ver: in.ver + 1,
+            curs: next_curs,
+            emitted_shared: next_shared,
+            stmts: shared_res.stmts.push(cs.id).value
+        }
+    }
+
+    const arg_idx = wc.arg_node.orZero
+
+    const prep_arg = match {
+        wp.rewrite_param.isNotEmpty => exprCall({
+            buf: in.buf,
+            callee: wp.rewrite_param,
+            args: [arg_idx],
+            mode: CallMode.Lambda,
+            span
+        }),
+        _ => {
+            buf: in.buf,
+            id: arg_idx
+        }
+    }
+
+    const arg_opt: u64? = prep_arg.id
+
+    const res = writeSetter({
+        buf: prep_arg.buf,
+        source: "",
+        orig_expressions: in.orig_expressions,
+        analyzed,
+        wc,
+        draft_target: { base_name: "", field_name: "" },
+        cur_expr: in.curs[u],
+        ver: in.ver,
+        commit_after: false,
+        override_arg: arg_opt,
+        override_is_lambda: wp.is_lambda,
+        span
+    })
+
+    return {
+        buf: res.buf,
+        ver: res.next_ver,
+        curs: copy(in.curs).with(u, res.next_cur),
+        emitted_shared: in.emitted_shared,
+        stmts: res.stmts
+    }
+}
+
+function emitSharedConst(
+    buf: AstBuf,
+    spec: {
+        name: string,
+        val: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const empty_u: u64[] = []
+
+    const cs = stmtEmit({
+        buf,
+        kind: EmitStmt.Const,
+        name: spec.name,
+        target: spec.val,
+        values: empty_u,
+        span: spec.span
+    })
+
+    return {
+        buf: cs.buf,
+        stmts: [cs.id]
+    }
+}

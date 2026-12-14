@@ -1,0 +1,308 @@
+import { StatementKind } from "@/zx/frontend/parser/body/model"
+
+import condDeliver from "./cond_deliver"
+import condPlan from "./cond_plan"
+import hookStmt from "./hook_stmt"
+import { EmitStmt, FrameKind } from "./model"
+import stmtEmit from "./stmt_emit"
+import write from "./write"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    ControlFacts,
+    DiagnosticOut,
+    Input as HooksInput,
+    WriteCall
+} from "../model"
+import type { AstBuf, ExprRef, LowerFrame } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    ver: u64,
+    stack: LowerFrame[],
+    root_blk: u64,
+    orig_program: Program,
+    hooks: HooksInput,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export type Output = {
+    buf: AstBuf,
+    ver: u64,
+    stack: LowerFrame[],
+    root_blk: u64,
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const no_diag: DiagnosticOut? = null
+
+    const [rest, top_opt] = copy(in.stack).pop()
+
+    if (top_opt.isNull) {
+        return {
+            buf: in.buf,
+            ver: in.ver,
+            stack: rest,
+            root_blk: in.root_blk,
+            diagnostic: no_diag
+        }
+    }
+
+    const top = top_opt
+    const orig_blk = in.orig_program.blocks.blocks[top.blk_idx]
+
+    if (top.pos >= orig_blk.count) {
+        const finished = stmtEmit({
+            buf: in.buf,
+            kind: EmitStmt.Block,
+            name: "",
+            target: 0,
+            values: top.stmts_out,
+            span: orig_blk.span
+        })
+
+        if (rest.isEmpty) {
+            return {
+                buf: finished.buf,
+                ver: in.ver,
+                stack: rest,
+                root_blk: finished.id,
+                diagnostic: no_diag
+            }
+        }
+
+        const res = condDeliver({
+            buf: finished.buf,
+            stack: rest,
+            orig_program: in.orig_program,
+            child_blk: finished.id
+        })
+
+        return {
+            buf: res.buf,
+            ver: in.ver,
+            stack: res.stack,
+            root_blk: in.root_blk,
+            diagnostic: no_diag
+        }
+    }
+
+    const stmt_idx: u64 = in.orig_program.blocks.extra_data[orig_blk.head + top.pos]
+    const upd = stepSingleFrame(in, top, stmt_idx)
+
+    if (upd.isNull) {
+        return openCondStmt(in.buf, rest, {
+            ver: in.ver,
+            root_blk: in.root_blk,
+            top,
+            stmt_idx,
+            orig_program: in.orig_program,
+            analyzed: in.analyzed,
+            facts: in.facts
+        })
+    }
+
+    return {
+        buf: upd.buf,
+        ver: upd.ver,
+        stack: rest.push({
+            ...top,
+            pos: top.pos + 1,
+            stmts_out: upd.stmts_out,
+            cur_exprs: upd.cur_exprs
+        }).value,
+        root_blk: in.root_blk,
+        diagnostic: no_diag
+    }
+}
+
+function stepSingleFrame(
+    req: Input,
+    top: LowerFrame,
+    stmt_idx: u64
+): {
+    buf: AstBuf,
+    ver: u64,
+    stmts_out: u64[],
+    cur_exprs: ExprRef[]
+}? {
+    if (top.top_level) {
+        const bound = hookStmt({
+            buf: req.buf,
+            analyzed: req.analyzed,
+            stmt_idx
+        })
+
+        if (bound.handled) {
+            const next_stmts = match {
+                bound.stmt.isNotNull => copy(top.stmts_out).push(bound.stmt).value,
+                _ => top.stmts_out
+            }
+
+            return {
+                buf: bound.buf,
+                ver: req.ver,
+                stmts_out: next_stmts,
+                cur_exprs: top.cur_exprs
+            }
+        }
+    }
+
+    const stmt_calls = collectStmtCalls(req.analyzed.write_calls, stmt_idx)
+
+    if (stmt_calls.isNotEmpty) {
+        const w = write({
+            buf: req.buf,
+            source: req.hooks.source,
+            orig_expressions: req.orig_program.expressions,
+            blocks: req.orig_program.blocks,
+            analyzed: req.analyzed,
+            blk_idx: top.blk_idx,
+            stmt_pos: top.pos,
+            stmt_calls,
+            draft_targets: top.draft_targets,
+            cur_exprs: top.cur_exprs,
+            ver: req.ver
+        })
+
+        return {
+            buf: w.buf,
+            ver: w.ver,
+            stmts_out: copy(top.stmts_out).concat(w.stmts).value,
+            cur_exprs: w.cur_exprs
+        }
+    }
+
+    if (req.facts.stmt_has_write[stmt_idx]) {
+        return null
+    }
+
+    return {
+        buf: req.buf,
+        ver: req.ver,
+        stmts_out: copy(top.stmts_out).push(stmt_idx).value,
+        cur_exprs: top.cur_exprs
+    }
+}
+
+function openCondStmt(
+    buf: AstBuf,
+    rest: LowerFrame[],
+    req: {
+        ver: u64,
+        root_blk: u64,
+        top: LowerFrame,
+        stmt_idx: u64,
+        orig_program: Program,
+        analyzed: Analyzed,
+        facts: ControlFacts
+    }
+): Output {
+    const { top } = req
+
+    const plan = condPlan({
+        buf,
+        orig_program: req.orig_program,
+        blocks: req.orig_program.blocks,
+        analyzed: req.analyzed,
+        facts: req.facts,
+        task: top,
+        stmt_idx: req.stmt_idx,
+        ver: req.ver
+    })
+
+    if (plan.diagnostic.isNotNull) {
+        return {
+            buf: plan.buf,
+            ver: plan.ver,
+            stack: rest,
+            root_blk: req.root_blk,
+            diagnostic: plan.diagnostic
+        }
+    }
+
+    const next_top: LowerFrame = {
+        ...top,
+        pos: top.pos + 1,
+        cur_exprs: plan.next_curs
+    }
+
+    const stmt = req.orig_program.blocks.statements[req.stmt_idx]
+    const empty_u: u64[] = []
+    const no_u: u64? = null
+    const is_branch = stmt.kind == StatementKind.Branch
+
+    const first_child_blk = match {
+        is_branch => stmt.second,
+        _ =>
+            req.orig_program.blocks.cases[
+                req.orig_program.blocks.extra_data[stmt.head]
+            ].body
+    }
+
+    const cond_kind = match {
+        is_branch => FrameKind.Branch,
+        _ => FrameKind.Switch
+    }
+
+    const cond_frame: LowerFrame = {
+        kind: cond_kind,
+        blk_idx: 0,
+        pos: 0,
+        top_level: false,
+        stmts_out: empty_u,
+        draft_targets: plan.child_drafts,
+        cur_exprs: plan.child_curs,
+        later_slices: plan.child_later,
+        orig_stmt_idx: req.stmt_idx,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u,
+        draft_wrap: plan.draft_wrap
+    }
+
+    const child_block: LowerFrame = {
+        kind: FrameKind.Block,
+        blk_idx: first_child_blk,
+        pos: 0,
+        top_level: false,
+        stmts_out: empty_u,
+        draft_targets: copy(plan.child_drafts),
+        cur_exprs: copy(plan.child_curs),
+        later_slices: copy(plan.child_later),
+        orig_stmt_idx: 0,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u
+    }
+
+    return {
+        buf: plan.buf,
+        ver: plan.ver,
+        stack: rest.concat([next_top, cond_frame, child_block]).value,
+        root_blk: req.root_blk,
+        diagnostic: null
+    }
+}
+
+function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
+    const empty: WriteCall[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: c => c.pos < calls.length,
+        next: c => {
+            if (calls[c.pos].stmt_idx == stmt_idx) {
+                c.out = c.out.push(calls[c.pos]).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

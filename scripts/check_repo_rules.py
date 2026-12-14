@@ -80,6 +80,14 @@ INTERNAL_DOC_LEAK_RE = re.compile(
     r"(packages/compiler/src/|entries\.zig|zxc-bootstrap|zig build test)"
 )
 STD_META_FIELDS_RE = re.compile(r"\bstd\.meta\.fields\b")
+COMPILER_TEMPLATE_LITERAL_RE = re.compile(
+    r'(?:["`]|\\\\)[^\n]*(?:'
+    r"export default function|export type Input =|export type Output =|"
+    r"import type \{|// __ZX_|std:synthetic|__zx_apply_types|__zx_ctx_types|"
+    r"__zx_state_helper_|use__zx_ref_cap|__zx_adapter_entity|__zx_adapter_key"
+    r")"
+)
+RX_ANALYSIS_PARSE_MODULE_RE = re.compile(r"\bparseModule\s*\(")
 RX_STORE_TAG_RE = re.compile(r"<Store\b")
 RX_CALL_FN_RE = re.compile(r'<Call\b[^>]*\bfn="([^"]+)"')
 ZX_CONTRACT_RE = re.compile(r"^\s*(?:requires|ensures)\s*\(", re.M)
@@ -316,6 +324,27 @@ def check_overflow_to_oom_files(workdir: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def check_compiler_source_templates(workdir: Path, files: list[str]) -> list[str]:
+    """Forbids ZX/RX source-string template builders and rx/analysis parseModule calls."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith("packages/compiler/src/") or is_test_path(rel):
+            continue
+        if not rel.endswith((".zig", ".zx", ".rx")):
+            continue
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        txt = fp.read_text(encoding="utf-8", errors="replace")
+        for i, ln in enumerate(txt.splitlines(), 1):
+            if COMPILER_TEMPLATE_LITERAL_RE.search(ln):
+                errors.append(f"forbidden compiler source-template literal: {rel}:{i}")
+            if rel.startswith("packages/compiler/src/rx/analysis/") and rel.endswith(".zig"):
+                if RX_ANALYSIS_PARSE_MODULE_RE.search(ln):
+                    errors.append(f"forbidden parseModule call in rx/analysis: {rel}:{i}")
+    return errors
+
+
 def check_diff_governance(workdir: Path, base: str) -> list[str]:
     errors: list[str] = []
     diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
@@ -369,6 +398,18 @@ def check_diff_governance(workdir: Path, base: str) -> list[str]:
                 errors.append(f"forbidden RawCode in new genz file: {rel}")
             if OVERFLOW_TO_OOM_RE.search(prefixed):
                 errors.append(f"forbidden IntegerOverflow/Overflow -> OutOfMemory mapping in new file: {rel}")
+
+    changed_compiler = run_git(
+        workdir,
+        ["diff", "--name-only", base, "--", "packages/compiler/src/"],
+        check=False,
+    ).stdout.splitlines()
+    for line in st_out.splitlines():
+        if line.startswith("?? "):
+            rel = line[3:].strip()
+            if rel.startswith("packages/compiler/src/"):
+                changed_compiler.append(rel)
+    errors.extend(check_compiler_source_templates(workdir, sorted(set(changed_compiler))))
 
     # Seed freeze & architectural anti-regression
     ns_out = run_git(workdir, ["diff", "--numstat", base, "--", "packages/"], check=False).stdout
@@ -558,6 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_user_docs_boundary(workdir, files))
         errors.extend(check_deprecated_zig_reflection(workdir, files))
         errors.extend(check_overflow_to_oom_files(workdir, files))
+        errors.extend(check_compiler_source_templates(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))

@@ -313,7 +313,7 @@
     - 先跑定向单测：`test-ownership-contracts`、`test-map-set`、`test-loop-string-copy`、TaggedUnion / `scalar_wrapper` / `bytes_index` / `library` `bundle_test` / `library_publish` `entry_test`；
     - 跑 `scripts/smoke_stage1.py`（检查生成产物中确认存在 `pub const zx = struct`、`pub noinline fn convert(`、文件名为 `mod_<8b36>.zig` / `types/abi_<id>_<8b36>.zig`、无旧平铺 `ZxSlice`/`zxCopy`/`zxc_module_`/`zx_type_` 残留，同时核验 `<= 12s / 1200 MB / 13 MB` 红线且相对基线无明显回退）。
 4. **Step 4（Tier 2 全验封口与晋升）**：
-    - `zxc fmt --write && zxc lint`（0 错误，所有新增/改动 `.zx` `<= 240` 行）；
+    - `zxc fmt --write && zxc lint`（0 错误，所有新增/改动 `.zx` `<= 360` 行）；
     - `python3 scripts/check_repo_rules.py --files --base HEAD --check-serve`（`REPO_RULES=PASS`）；
     - 执行 1 次清缓存三阶段自编译（`stage1 == stage2 == stage3` 按位不动点），跑冷 `main.json`/`execution.json` 基准与 `compiler` `test-rx` / `test` 回归；
     - 晋升新 `stage2` 引导器，更新 `HANDOFF.md` 与独立波次归档后全量提交推送。

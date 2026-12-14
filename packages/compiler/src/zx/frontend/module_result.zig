@@ -193,6 +193,18 @@ pub const Result = union(enum) {
 
     const document_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxDocument", "syntax_document");
 
+    pub fn programOutput(self: *const Self) ProgramRule.Output {
+        return self.syntax();
+    }
+    pub noinline fn fromProgram(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8, raw: anytype) Self {
+        return .{ .indexed = .{
+            .syntax_arena = zx.Arena.init(allocator),
+            .source = source,
+            .file_name = file_name,
+            .output = zx.columns.view(ProgramRule.Output, raw.*),
+        } };
+    }
+
     fn syntax(self: *const Self) ProgramRule.Output {
         return if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
     }

@@ -1,7 +1,7 @@
 import { WorkKind } from "./model"
+import pushBlock from "./push_block"
 import walkBlockStmt from "./walk_block_stmt"
 import walkExprNode from "./walk_expr_node"
-import walkInit from "./walk_init"
 import walkShadows from "./walk_shadows"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
@@ -12,6 +12,7 @@ import type {
     Extracted,
     Input as HooksInput,
     WalkState,
+    WorkItem,
     WriteCall
 } from "./model"
 
@@ -43,70 +44,25 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }
 
-    const done = loop(initial, {
-        while: st => st.work.isNotEmpty && st.diagnostic.isNull,
-        next: st => {
-            const [rest, item] = st.work.pop()
-
-            st.work = rest
-
-            if (item.isNotNull) {
-                if (item.kind == WorkKind.EnterPrivate) {
-                    st.in_private = true
-                } else if (item.kind == WorkKind.PopShadows) {
-                    st.shadows = copy(st.shadows.slice(0, item.mark))
-                } else if (item.kind == WorkKind.PushPrivateParams) {
-                    st.shadows = walkShadows({
-                        shadows: st.shadows,
-                        source: hooks.source,
-                        program,
-                        index: item.index,
-                        is_private: true
-                    })
-                } else if (item.kind == WorkKind.PushStmtShadows) {
-                    st.shadows = walkShadows({
-                        shadows: st.shadows,
-                        source: hooks.source,
-                        program,
-                        index: item.index,
-                        is_private: false
-                    })
-                } else if (item.kind == WorkKind.Expr) {
-                    st = walkExprNode({
-                        state: st,
-                        hooks,
-                        program,
-                        extracted,
-                        item
-                    })
-                } else {
-                    st = walkBlockStmt({
-                        state: st,
-                        hooks,
-                        program,
-                        extracted,
-                        item
-                    })
-                }
-            }
-        }
+    const done = loop({
+        step: 0,
+        st: initial
+    }, {
+        while: c => c.st.work.isNotEmpty && c.st.diagnostic.isNull,
+        next: c => {
+            c.st = stepWalk(c.st, {
+                hooks,
+                program,
+                extracted
+            })
+            c.step += 1
+        },
+        return: c => c.st
     })
 
     const final_ctx_calls = match {
         done.used_contexts.isEmpty => keepLocalRefCalls(done.context_calls),
         _ => done.context_calls
-    }
-
-    if (done.diagnostic.isNotNull) {
-        return {
-            ...extracted,
-            used: done.used,
-            used_contexts: done.used_contexts,
-            helpers: done.helpers,
-            write_calls: done.write_calls,
-            context_calls: final_ctx_calls,
-            diagnostic: done.diagnostic
-        }
     }
 
     return {
@@ -116,8 +72,79 @@ export default function (in: Input): Output {
         helpers: done.helpers,
         write_calls: done.write_calls,
         context_calls: final_ctx_calls,
-        diagnostic: null
+        diagnostic: done.diagnostic
     }
+}
+
+function stepWalk(
+    st: WalkState,
+    req: {
+        hooks: HooksInput,
+        program: Program,
+        extracted: Extracted
+    }
+): WalkState {
+    const [rest, item] = copy(st.work).pop()
+
+    if (item.isNull) {
+        return {
+            ...st,
+            work: rest
+        }
+    }
+
+    const next_st: WalkState = {
+        ...st,
+        work: rest
+    }
+
+    if (item.kind == WorkKind.EnterPrivate) {
+        return {
+            ...next_st,
+            in_private: true
+        }
+    }
+
+    if (item.kind == WorkKind.PopShadows) {
+        return {
+            ...next_st,
+            shadows: copy(next_st.shadows.slice(0, item.mark))
+        }
+    }
+
+    if (
+        item.kind == WorkKind.PushPrivateParams ||
+            item.kind == WorkKind.PushStmtShadows
+    ) {
+        return {
+            ...next_st,
+            shadows: walkShadows({
+                shadows: next_st.shadows,
+                source: req.hooks.source,
+                program: req.program,
+                index: item.index,
+                is_private: item.kind == WorkKind.PushPrivateParams
+            })
+        }
+    }
+
+    if (item.kind == WorkKind.Expr) {
+        return walkExprNode({
+            state: next_st,
+            hooks: req.hooks,
+            program: req.program,
+            extracted: req.extracted,
+            item
+        })
+    }
+
+    return walkBlockStmt({
+        state: next_st,
+        hooks: req.hooks,
+        program: req.program,
+        extracted: req.extracted,
+        item
+    })
 }
 
 function keepLocalRefCalls(calls: ContextCallSite[]): ContextCallSite[] {
@@ -145,4 +172,58 @@ function appendIfLocalRef(
     }
 
     return copy(out).push(call).value
+}
+
+function walkInit(prog: Program): WorkItem[] {
+    const empty_work: WorkItem[] = []
+
+    const with_privates = loop({
+        rem: prog.private_functions.length,
+        work: empty_work
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const idx = cur.rem - 1
+            const pf = prog.private_functions[idx]
+
+            cur.work = pushBlock({
+                work: cur.work,
+                blocks: prog.blocks,
+                blk_idx: pf.body,
+                is_default_top: false,
+                in_lambda: true,
+                mark: 0
+            })
+            cur.work = cur.work.push({
+                kind: WorkKind.PushPrivateParams,
+                index: idx,
+                is_default_top: false,
+                in_lambda: false,
+                mark: 0
+            }).value
+            cur.rem = idx
+        },
+        return: cur => cur.work
+    })
+
+    const with_marker = with_privates.push({
+        kind: WorkKind.EnterPrivate,
+        index: 0,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }).value
+
+    if (prog.body.isNull) {
+        return with_marker
+    }
+
+    return pushBlock({
+        work: with_marker,
+        blocks: prog.blocks,
+        blk_idx: prog.body,
+        is_default_top: true,
+        in_lambda: false,
+        mark: 0
+    })
 }

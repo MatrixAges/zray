@@ -1,7 +1,7 @@
-import stepNode from "./control_flow_node"
+import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import type { Tree } from "@/zx/frontend/parser/body/model"
-import type { ControlFacts, DfsNode, WriteCall } from "./model"
+import type { ControlFacts, DfsNode, FlowState, WriteCall } from "./model"
 
 export type Input = {
     blocks: Tree,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const done = loop({
+    const init_flow: FlowState = {
         stack: start_stack,
         stmt_has_write,
         stmt_has_return: initBoolArray(stmt_n),
@@ -49,21 +49,18 @@ export default function (in: Input): Output {
         block_ends_return: initBoolArray(blk_n),
         stmt_done: initBoolArray(stmt_n),
         block_done: initBoolArray(blk_n)
+    }
+
+    const done = loop({
+        iter: 0,
+        st: init_flow
     }, {
-        while: cur => cur.stack.isNotEmpty,
+        while: cur => cur.st.stack.isNotEmpty,
         next: cur => {
-            const [rest, top] = cur.stack.pop()
-
-            cur.stack = rest
-
-            if (top.isNotNull) {
-                cur = stepNode({
-                    state: cur,
-                    blocks,
-                    top
-                })
-            }
-        }
+            cur.st = stepNode(cur.st, blocks)
+            cur.iter += 1
+        },
+        return: cur => cur.st
     })
 
     return {
@@ -74,6 +71,236 @@ export default function (in: Input): Output {
         block_has_write: done.block_has_write,
         block_has_return: done.block_has_return,
         block_ends_return: done.block_ends_return
+    }
+}
+
+function stepNode(st: FlowState, blocks: Tree): FlowState {
+    const [rest, top] = copy(st.stack).pop()
+
+    if (top.isNull) {
+        return {
+            ...st,
+            stack: rest
+        }
+    }
+
+    const next_st: FlowState = {
+        ...st,
+        stack: rest
+    }
+
+    if (!top.is_stmt) {
+        return stepBlock(next_st, blocks, top)
+    }
+
+    return stepStmt(next_st, blocks, top)
+}
+
+function stepBlock(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
+    const b_idx = top.index
+
+    if (st.block_done[b_idx]) {
+        return st
+    }
+
+    const blk = blocks.blocks[b_idx]
+
+    if (!top.post) {
+        const s1 = copy(st.stack).push({
+            is_stmt: false,
+            index: b_idx,
+            post: true
+        }).value
+
+        const s2 = loop({
+            pos: 0,
+            s: s1
+        }, {
+            while: it => it.pos < blk.count,
+            next: it => {
+                const si: u64 = blocks.extra_data[blk.head + it.pos]
+
+                it.s = it.s.push({
+                    is_stmt: true,
+                    index: si,
+                    post: false
+                }).value
+                it.pos += 1
+            },
+            return: it => it.s
+        })
+
+        return {
+            ...st,
+            stack: s2
+        }
+    }
+
+    const agg = loop({
+        pos: 0,
+        has_w: false,
+        has_r: false
+    }, {
+        while: it => it.pos < blk.count,
+        next: it => {
+            const si: u64 = blocks.extra_data[blk.head + it.pos]
+
+            it.has_w = it.has_w || st.stmt_has_write[si]
+            it.has_r = it.has_r || st.stmt_has_return[si]
+            it.pos += 1
+        }
+    })
+
+    const ends_ret = match {
+        blk.count.isPositive =>
+            st.stmt_all_return[blocks.extra_data[blk.head + blk.count - 1]],
+        _ => false
+    }
+
+    return {
+        ...st,
+        block_done: copy(st.block_done).with(b_idx, true),
+        block_has_write: copy(st.block_has_write).with(b_idx, agg.has_w),
+        block_has_return: copy(st.block_has_return).with(b_idx, agg.has_r),
+        block_ends_return: copy(st.block_ends_return).with(b_idx, ends_ret)
+    }
+}
+
+function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
+    const s_idx = top.index
+
+    if (st.stmt_done[s_idx]) {
+        return st
+    }
+
+    const stmt = blocks.statements[s_idx]
+
+    if (stmt.kind == StatementKind.Result) {
+        return {
+            ...st,
+            stmt_done: copy(st.stmt_done).with(s_idx, true),
+            stmt_has_return: copy(st.stmt_has_return).with(s_idx, true),
+            stmt_all_return: copy(st.stmt_all_return).with(s_idx, true)
+        }
+    }
+
+    if (stmt.kind != StatementKind.Branch && stmt.kind != StatementKind.Switch) {
+        return {
+            ...st,
+            stmt_done: copy(st.stmt_done).with(s_idx, true)
+        }
+    }
+
+    if (!top.post) {
+        const s1 = copy(st.stack).push({
+            is_stmt: true,
+            index: s_idx,
+            post: true
+        }).value
+
+        if (stmt.kind == StatementKind.Branch) {
+            const s2 = s1.push({
+                is_stmt: false,
+                index: stmt.second,
+                post: false
+            }).value
+
+            const s3 = match {
+                stmt.third.isNotZero => s2.push({
+                    is_stmt: false,
+                    index: stmt.third - 1,
+                    post: false
+                }).value,
+                _ => s2
+            }
+
+            return {
+                ...st,
+                stack: s3
+            }
+        }
+
+        const sw_stack = loop({
+            pos: 0,
+            s: s1
+        }, {
+            while: it => it.pos < stmt.count,
+            next: it => {
+                const ci: u64 = blocks.extra_data[stmt.head + it.pos]
+
+                it.s = it.s.push({
+                    is_stmt: false,
+                    index: blocks.cases[ci].body,
+                    post: false
+                }).value
+                it.pos += 1
+            },
+            return: it => it.s
+        })
+
+        return {
+            ...st,
+            stack: sw_stack
+        }
+    }
+
+    if (stmt.kind == StatementKind.Branch) {
+        const has_else = stmt.third.isNotZero
+        const b1 = stmt.second
+        const b2 = has_else ? stmt.third - 1 : 0
+
+        const any_child_write =
+            st.block_has_write[b1] || (has_else && st.block_has_write[b2])
+
+        const hw = st.stmt_has_write[s_idx] || any_child_write
+        const hr = st.block_has_return[b1] || (has_else && st.block_has_return[b2])
+        const ar = has_else && st.block_ends_return[b1] && st.block_ends_return[b2]
+        const awr_b1 = !st.block_has_write[b1] || st.block_ends_return[b1]
+        const awr_b2 = !has_else || !st.block_has_write[b2] || st.block_ends_return[b2]
+        const awr = awr_b1 && awr_b2
+
+        return {
+            ...st,
+            stmt_done: copy(st.stmt_done).with(s_idx, true),
+            stmt_has_write: copy(st.stmt_has_write).with(s_idx, hw),
+            stmt_has_return: copy(st.stmt_has_return).with(s_idx, hr),
+            stmt_all_return: copy(st.stmt_all_return).with(s_idx, ar),
+            stmt_all_writing_return: copy(st.stmt_all_writing_return).with(s_idx, awr)
+        }
+    }
+
+    const sw = loop({
+        pos: 0,
+        has_w: st.stmt_has_write[s_idx],
+        has_r: false,
+        all_r: true,
+        has_def: false,
+        all_w_ret: true
+    }, {
+        while: it => it.pos < stmt.count,
+        next: it => {
+            const ci: u64 = blocks.extra_data[stmt.head + it.pos]
+            const c = blocks.cases[ci]
+            const b_w = st.block_has_write[c.body]
+            const b_e = st.block_ends_return[c.body]
+
+            it.has_def = it.has_def || c.value.isZero
+            it.has_w = it.has_w || b_w
+            it.all_w_ret = it.all_w_ret && (!b_w || b_e)
+            it.has_r = it.has_r || st.block_has_return[c.body]
+            it.all_r = it.all_r && b_e
+            it.pos += 1
+        }
+    })
+
+    return {
+        ...st,
+        stmt_done: copy(st.stmt_done).with(s_idx, true),
+        stmt_has_write: copy(st.stmt_has_write).with(s_idx, sw.has_w),
+        stmt_has_return: copy(st.stmt_has_return).with(s_idx, sw.has_r),
+        stmt_all_return: copy(st.stmt_all_return).with(s_idx, sw.has_def && sw.all_r),
+        stmt_all_writing_return:
+            copy(st.stmt_all_writing_return).with(s_idx, sw.all_w_ret)
     }
 }
 

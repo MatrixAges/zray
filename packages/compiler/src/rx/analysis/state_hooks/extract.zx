@@ -9,6 +9,7 @@ import type {
     BoundDispatcher,
     DiagnosticOut,
     DispatchVar,
+    ExtractCursor,
     Extracted,
     HelperOut,
     Hook,
@@ -63,7 +64,7 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body]
 
-    return loop({
+    const init_cur: ExtractCursor = {
         pos: 0,
         used: empty_used,
         used_contexts: empty_used_contexts,
@@ -79,44 +80,50 @@ export default function (in: Input): Output {
         omitted_stmts: empty_omitted,
         shadows: empty_shadows,
         diagnostic: no_diag
+    }
+
+    return loop({
+        idx: 0,
+        cur: init_cur
     }, {
-        while: cur => cur.pos < blk.count && cur.diagnostic.isNull,
-        next: cur => {
-            const stmt_idx: u64 = program.blocks.extra_data[blk.head + cur.pos]
+        while: st => st.idx < blk.count && st.cur.diagnostic.isNull,
+        next: st => {
+            const stmt_idx: u64 = program.blocks.extra_data[blk.head + st.idx]
             const stmt = program.blocks.statements[stmt_idx]
 
-            if (stmt.kind == StatementKind.Constant) {
-                cur = stepConstant({
-                    cur: copy(cur),
+            const next_cur = match stmt.kind {
+                StatementKind.Constant => stepConstant({
+                    cur: copy(st.cur),
                     hooks,
                     program,
                     stmt_idx
-                })
-            } else if (stmt.kind == StatementKind.Destructure) {
-                cur = stepDestructure({
-                    cur: copy(cur),
+                }),
+                StatementKind.Destructure => stepDestructure({
+                    cur: copy(st.cur),
                     hooks,
                     program,
                     stmt_idx
-                })
+                }),
+                _ => st.cur
             }
 
-            cur.pos += 1
+            st.cur = next_cur
+            st.idx += 1
         },
-        return: cur => ({
-            used: cur.used,
-            used_contexts: cur.used_contexts,
-            used_refs: cur.used_refs,
-            helpers: cur.helpers,
-            hooks: cur.hooks,
-            selector_hooks: cur.selector_hooks,
-            context_hooks: cur.context_hooks,
-            ref_hooks: cur.ref_hooks,
-            local_ref_hooks: cur.local_ref_hooks,
-            bound_dispatchers: cur.bound_dispatchers,
-            dispatch_vars: cur.dispatch_vars,
-            omitted_stmts: cur.omitted_stmts,
-            diagnostic: cur.diagnostic
+        return: st => ({
+            used: st.cur.used,
+            used_contexts: st.cur.used_contexts,
+            used_refs: st.cur.used_refs,
+            helpers: st.cur.helpers,
+            hooks: st.cur.hooks,
+            selector_hooks: st.cur.selector_hooks,
+            context_hooks: st.cur.context_hooks,
+            ref_hooks: st.cur.ref_hooks,
+            local_ref_hooks: st.cur.local_ref_hooks,
+            bound_dispatchers: st.cur.bound_dispatchers,
+            dispatch_vars: st.cur.dispatch_vars,
+            omitted_stmts: st.cur.omitted_stmts,
+            diagnostic: st.cur.diagnostic
         })
     })
 }

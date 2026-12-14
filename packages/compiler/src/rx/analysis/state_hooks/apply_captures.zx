@@ -1,9 +1,14 @@
-import applySplices from "./apply_captures_splice"
-import stepWork from "./apply_captures_step"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import stepBlockOrLambda from "./apply_captures_block"
+import stepIdent from "./apply_captures_ident"
 import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+import pushExprChildren from "./push_expr_children"
+import walkShadows from "./walk_shadows"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { CaptureEntry, LocalEntry, SpliceSite } from "./apply_model"
+import type { CaptureEntry, ExprSubst, LocalEntry } from "./apply_model"
 import type { WorkItem } from "./model"
 
 export type Input = {
@@ -18,7 +23,7 @@ export type Input = {
 
 export type Output = {
     ok: bool,
-    spliced: string,
+    substs: ExprSubst[],
     captures: CaptureEntry[],
     tainted_slices: u64[]
 }
@@ -26,9 +31,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const empty_str: string[] = []
-    const empty_sites: SpliceSite[] = []
-
-    const root = in.program.expressions.nodes[in.expr_idx]
+    const empty_substs: ExprSubst[] = []
 
     const start_work: WorkItem[] = [{
         kind: WorkKind.Expr,
@@ -38,56 +41,199 @@ export default function (in: Input): Output {
         mark: 0
     }]
 
-    const scan = loop({
+    const init_scan = {
         work: start_work,
         shadows: empty_str,
         captures: copy(in.existing_captures),
-        sites: empty_sites,
+        substs: empty_substs,
         tainted: empty_u64,
         ok: true
+    }
+
+    const scan = loop({
+        iter: 0,
+        st: init_scan
     }, {
-        while: st => st.ok && st.work.isNotEmpty,
-        next: st => {
-            const [rest, item] = st.work.pop()
-
-            st.work = rest
-
-            if (item.isNotNull) {
-                st = stepWork({
-                    source: in.source,
-                    program: in.program,
-                    locals: in.locals,
-                    skip_name: in.skip_name,
-                    rewrite_param: in.rewrite_param,
-                    item,
-                    st
-                })
-            }
-        }
+        while: c => c.st.ok && c.st.work.isNotEmpty,
+        next: c => {
+            c.st = stepWork({
+                source: in.source,
+                program: in.program,
+                locals: in.locals,
+                skip_name: in.skip_name,
+                rewrite_param: in.rewrite_param,
+                st: c.st
+            })
+            c.iter += 1
+        },
+        return: c => c.st
     })
 
     if (!scan.ok) {
         return {
             ok: false,
-            spliced: "",
+            substs: empty_substs,
             captures: copy(in.existing_captures),
             tainted_slices: empty_u64
         }
     }
 
-    const res = applySplices({
-        source: in.source,
-        start: root.span.start,
-        end: root.span.end,
-        sites: scan.sites,
-        rewrite_param: in.rewrite_param,
-        has_skip: in.skip_name.isNotNull
-    })
+    return {
+        ok: true,
+        substs: scan.substs,
+        captures: scan.captures,
+        tainted_slices: scan.tainted
+    }
+}
+
+function stepWork(req: {
+    source: string,
+    program: Program,
+    locals: LocalEntry[],
+    skip_name?: string,
+    rewrite_param: string,
+    st: {
+        work: WorkItem[],
+        shadows: string[],
+        captures: CaptureEntry[],
+        substs: ExprSubst[],
+        tainted: u64[],
+        ok: bool
+    }
+}): {
+    work: WorkItem[],
+    shadows: string[],
+    captures: CaptureEntry[],
+    substs: ExprSubst[],
+    tainted: u64[],
+    ok: bool
+} {
+    const { source, program, locals, skip_name, rewrite_param } = req
+    const [rest, item] = copy(req.st.work).pop()
+
+    if (item.isNull) {
+        return {
+            ...req.st,
+            work: rest
+        }
+    }
+
+    const st = {
+        ...req.st,
+        work: rest
+    }
+
+    if (item.kind == WorkKind.PopShadows) {
+        return {
+            ...st,
+            shadows: copy(st.shadows).slice(0, item.mark)
+        }
+    }
+
+    if (item.kind == WorkKind.PushStmtShadows) {
+        return {
+            ...st,
+            shadows: walkShadows({
+                shadows: st.shadows,
+                source,
+                program,
+                index: item.index,
+                is_private: false
+            })
+        }
+    }
+
+    if (item.kind == WorkKind.BlockStmt) {
+        const res = stepBlockOrLambda({
+            source,
+            program,
+            stmt_idx: item.index,
+            lambda_node_idx: null,
+            work: st.work,
+            shadows: st.shadows
+        })
+
+        return {
+            ...st,
+            work: res.work,
+            shadows: res.shadows
+        }
+    }
+
+    const node = program.expressions.nodes[item.index]
+    const k = node.kind
+
+    const deny_rw =
+        skip_name.isNotNull && (k == ExprKind.StateBlock || k == ExprKind.Match)
+
+    if (deny_rw) {
+        return {
+            ...st,
+            ok: false
+        }
+    }
+
+    if (k == ExprKind.Identifier) {
+        const res = stepIdent({
+            source,
+            locals,
+            skip_name,
+            rewrite_param,
+            expr_idx: item.index,
+            span: node.span,
+            shadows: st.shadows,
+            captures: st.captures,
+            substs: st.substs,
+            tainted: st.tainted
+        })
+
+        return {
+            ...st,
+            captures: res.captures,
+            substs: res.substs,
+            tainted: res.tainted,
+            ok: res.ok
+        }
+    }
+
+    if (k == ExprKind.Lambda) {
+        const res = stepBlockOrLambda({
+            source,
+            program,
+            stmt_idx: null,
+            lambda_node_idx: item.index,
+            work: st.work,
+            shadows: st.shadows
+        })
+
+        return {
+            ...st,
+            work: res.work,
+            shadows: res.shadows
+        }
+    }
+
+    if (k == ExprKind.StateBlock) {
+        return {
+            ...st,
+            work: pushBlock({
+                work: st.work,
+                blocks: program.blocks,
+                blk_idx: node.first,
+                is_default_top: false,
+                in_lambda: true,
+                mark: st.shadows.length
+            })
+        }
+    }
 
     return {
-        ok: res.ok,
-        spliced: res.spliced,
-        captures: res.ok ? scan.captures : copy(in.existing_captures),
-        tainted_slices: res.ok ? scan.tainted : empty_u64
+        ...st,
+        work: pushExprChildren({
+            work: st.work,
+            expressions: program.expressions,
+            node,
+            in_lambda: false
+        })
     }
 }

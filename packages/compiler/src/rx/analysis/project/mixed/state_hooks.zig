@@ -108,13 +108,8 @@ pub fn compile(
         };
     }
 
-    const parsed_mod = prepared.parsed;
-
-    const import_count: usize = switch (parsed_mod.*) {
-        .native => |native| native.value.parsed.output.imports.len,
-        .indexed => |indexed| indexed.output.imports.len,
-    };
-
+    const raw_prog = prepared.parsed.programOutput();
+    const import_count = raw_prog.imports.len;
     const dep_edges = state.graph.modules.items(.dependencies)[index];
     const state_source_edges = try temp.alloc(bool, import_count);
 
@@ -154,7 +149,7 @@ pub fn compile(
 
     const res = lower_rule.executeCanonical(temp, .{
         .source = prepared.source,
-        .source_bytes = prepared.source,
+        .program = zx.columns.pointer(@FieldType(lower_rule.ValueInput, "program"), &raw_prog),
         .state_source_edges = state_source_edges,
         .use_state_names = prepared.bindings.use_state_names,
         .use_selector_names = prepared.bindings.use_selector_names,
@@ -194,7 +189,6 @@ pub fn compile(
     var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
     const local_refs = try @import("local_refs.zig").compile(temp, state, path, prepared, res.local_refs, f_bindings);
     const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
-    var lowered_src = res.lowered_source;
     var filtered_prepared = prepared;
 
     if (used_context_reqs.len != 0) {
@@ -219,28 +213,23 @@ pub fn compile(
         filtered_prepared.signature.type_imports = next_aliases;
     }
 
-    if (res.apply_source.len != 0) {
-        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, f_bindings, store_bindings, res);
+    const lowered_prog = res.lowered_program.?;
+    const lowered_src = try joinSource(temp, prepared.source, res.lowered_atoms);
+    const lowered_parsed = frontend.ModuleResult.fromProgram(temp, lowered_src, path, &lowered_prog);
+
+    if (res.apply_program != null) {
+        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, f_bindings, store_bindings, &lowered_parsed, res);
 
         f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
-
-        if (std.mem.indexOf(u8, lowered_src, "// __ZX_APPLY_IMPORT__\n")) |p| lowered_src = try std.mem.concat(temp, u8, &.{ lowered_src[0..p], "import __zx_apply_fn from \"__zx_apply_fn\"\n", lowered_src[p + 23 ..] });
-        if (std.mem.indexOf(u8, lowered_src, "// __ZX_APPLY_KEEP__\n")) |p| lowered_src = try std.mem.concat(temp, u8, &.{ lowered_src[0..p], res.apply_keep_line, lowered_src[p + 21 ..] });
     }
-
-    var lowered_parsed = try frontend.parseModule(temp, lowered_src, path);
-
-    defer lowered_parsed.deinit();
-
-    if (lowered_parsed.diagnostic()) |issue| return Zx.diagnostic(state, lowered_src, issue);
 
     filtered_prepared.source, filtered_prepared.parsed, filtered_prepared.checked, filtered_prepared.bindings.functions = .{ lowered_src, &lowered_parsed, true, f_bindings };
 
     var outcome = try Zx.analyze(state, temp, temp, &scratch, true, filtered_prepared, store_bindings);
 
-    if (outcome == .diagnostic) return Zx.diagnostic(state, lowered_src, outcome.diagnostic);
+    if (outcome == .diagnostic) return reportDiag(state, prepared.source, outcome.diagnostic);
 
-    if (res.apply_source.len != 0) {
+    if (res.apply_program != null) {
         const handles = try temp.dupe([]const u8, outcome.analyzed.result.value.ir.stores.handles);
         var slot: usize = 0;
 
@@ -278,42 +267,20 @@ pub fn compile(
     Zx.releaseSyntax(state, cache, index);
 }
 
-fn compileSynthetic(
-    temp: std.mem.Allocator,
-    state: *State,
-    scratch: *zx.Arena,
-    path: []const u8,
-    src: []const u8,
-    base: Zx.Prepared,
-    aliases: []const zx.ir.Export,
-    bindings: []const frontend.project.FunctionImport,
-    keep_exports: bool,
-    destination: State.Finished.Destination,
-) State.Error!void {
-    var parsed = try frontend.parseModule(temp, src, path);
-
-    defer parsed.deinit();
-
-    if (parsed.diagnostic()) |issue| return Zx.diagnostic(state, src, issue);
-
-    var prep = base;
-    prep.source, prep.parsed, prep.checked = .{ src, &parsed, true };
-    prep.signature.type_imports, prep.signature.constant_imports = .{ aliases, &.{} };
-
-    if (!keep_exports) {
-        prep.signature.signature.exports, prep.signature.signature.constant_exports = .{ &.{}, &.{} };
-    }
-
-    prep.bindings.functions, prep.bindings.published, prep.bindings.generator_imports = .{ bindings, &.{}, &.{} };
-
-    const outcome = try Zx.analyze(state, temp, temp, scratch, true, prep, &.{});
-
-    if (outcome == .diagnostic) return Zx.diagnostic(state, src, outcome.diagnostic);
-    try Zx.link(state, outcome.analyzed, destination);
+fn joinSource(temp: std.mem.Allocator, base: []const u8, atoms: []const u8) ![]const u8 {
+    return if (atoms.len == 0) base else std.mem.concat(temp, u8, &.{ base, atoms });
 }
 
-fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), res: anytype) State.Error!SynthImport {
-    const txn_type = if (res.apply_has_txn) try probeTxnType(temp, state, path, prepared, f_bindings, store_bindings, res.lowered_source) else null;
+fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) State.Error {
+    var d = issue;
+
+    if (d.span.start >= orig_source.len) d.span = .{ .start = 0, .end = 0 };
+
+    return Zx.diagnostic(state, orig_source, d);
+}
+
+fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, res: anytype) State.Error!SynthImport {
+    const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, lowered_parsed, res.apply_probe_body.?) else null;
     const base_n = prepared.signature.type_imports.len;
     const aliases = try temp.alloc(zx.ir.Export, base_n + res.apply_written_slices.len + @intFromBool(txn_type != null));
 
@@ -325,27 +292,43 @@ fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena
     const apply_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
     var n: usize = 0;
 
-    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or std.mem.indexOf(u8, res.apply_source, b.name) != null) {
+    for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_") or containsStr(res.apply_helper_aliases, b.name)) {
         apply_bindings[n], n = .{ b, n + 1 };
     };
 
+    const apply_src = try joinSource(temp, prepared.source, res.apply_atoms);
+    const apply_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path});
+    const parsed = frontend.ModuleResult.fromProgram(temp, apply_src, apply_path, &res.apply_program.?);
+    var prep = prepared;
+    prep.source, prep.parsed, prep.checked = .{ apply_src, &parsed, true };
+    prep.signature.type_imports, prep.signature.constant_imports = .{ aliases, &.{} };
+    prep.signature.signature.exports, prep.signature.signature.constant_exports = .{ &.{}, &.{} };
+    prep.bindings.functions, prep.bindings.published, prep.bindings.generator_imports = .{ apply_bindings[0..n], &.{}, &.{} };
+
+    const outcome = try Zx.analyze(state, temp, temp, scratch, true, prep, &.{});
+
+    if (outcome == .diagnostic) return reportDiag(state, prepared.source, outcome.diagnostic);
+
     var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-    try compileSynthetic(temp, state, scratch, try std.fmt.allocPrint(state.allocator, "{s}::__zx_apply", .{path}), res.apply_source, prepared, aliases, apply_bindings[0..n], false, .{ .value = loaded.destination() });
+    try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
 
     return .{ .alias = "__zx_apply_fn", .id = @fromBackingInt(loaded.function.?), .input_type = loaded.surface.input_type, .output_type = loaded.surface.output_type };
 }
 
-fn probeTxnType(temp: std.mem.Allocator, state: *State, path: []const u8, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), src: []const u8) State.Error!zx.ir.TypeId {
-    var parsed = try frontend.parseModule(temp, src, path);
+fn containsStr(list: []const []const u8, target: []const u8) bool {
+    for (list) |item| if (std.mem.eql(u8, item, target)) return true;
 
-    defer parsed.deinit();
+    return false;
+}
 
-    if (parsed.diagnostic()) |issue| return Zx.diagnostic(state, src, issue);
+fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, probe_body: u64) State.Error!zx.ir.TypeId {
+    var probe_parsed = lowered_parsed.*;
+    probe_parsed.indexed.output.body = probe_body;
+    probe_parsed.indexed.output.imports = probe_parsed.indexed.output.imports[0 .. probe_parsed.indexed.output.imports.len - 1];
+    const p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
 
-    const p = try frontend.analyzeResolvedIn(temp, &parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
-
-    if (p.value == .diagnostic) return Zx.diagnostic(state, src, p.value.diagnostic);
+    if (p.value == .diagnostic) return reportDiag(state, prepared.source, p.value.diagnostic);
 
     const map = state.types.appendAnalyzed(temp, temp, p.value.ir.types, p.nominal_types, state.types.items.count()) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "failed to merge apply txn type");
 

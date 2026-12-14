@@ -14,6 +14,7 @@ pub const ResolvedResult = @import("analysis/analyze.zig").ResolvedResult;
 pub const ResolvedImports = @import("modules/resolved.zig").Input;
 pub const analyzeModule = @import("analysis/analyze.zig").analyzeModule;
 pub const ParseResult = @import("frontend/parse.zig").Result;
+pub const ModuleResult = @import("frontend/module_result.zig").Result;
 pub const ExpressionInput = @import("frontend/parse_expression.zig").ExpressionInput;
 pub const parseExpressionInput = @import("frontend/parse_expression.zig").parseInput;
 pub const parseStateBlockInput = @import("frontend/parse_expression.zig").parseStateBlockInput;

@@ -282,3 +282,4 @@ State/Hooks 修订（选方案A）：无状态环境能力（std:fs/std:time/std
 构建 packages/simd 基于 zig simd 模块设计数据结构加速构建，目标冷构建（zig->bin）控制在 10s 以内；开发阶段优先借力 zig 自研后端（-fno-llvm），方案 3（双层原生自研后端，终极 <10s 解法）安排在完全自举之后，现阶段可做事项写入待办列表并用独立方案文档详细记录执行方案（docs/zx_cold_build_10s_simd_backend_plan.md）
 严禁在编译器中使用字符串模板拼接 ZX/RX/Zig 源码再重解析（如 synth_ref_init.zx 等）；排查全仓所有同类实现并立刻安排整改，全部改为结构化 AST/IR 构造。
 彻底退役 ZX 字节串字面量 b"..." 语法（全仓改用普通 "..." 依赖 string -> u8[] 零拷贝隐式转换，无目标类型处用类型标注或 .bytes，新 stage0 窗口后从编译器和 lint 移除 ByteString）；zxc lint 增加可配置的禁止注释规则并在本仓默认开启（不允许任何形式的注释，代码即注释）并清零全仓存量注释；保持 .zx 240 行默认硬上限且禁止通过 --max-lines 绕过，清零超标文件；三项排在 S3 / T-clean 之后、S2-rev 之前执行
+代码行数上限从240行调整到360行

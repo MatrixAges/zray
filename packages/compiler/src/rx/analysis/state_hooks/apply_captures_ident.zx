@@ -4,24 +4,24 @@ import strings from "std:string"
 import padTwo from "./apply_pad"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
-import type { CaptureEntry, LocalEntry, SpliceSite } from "./apply_model"
+import type { CaptureEntry, ExprSubst, LocalEntry } from "./apply_model"
 
 export type Input = {
     source: string,
     locals: LocalEntry[],
     skip_name?: string,
     rewrite_param: string,
+    expr_idx: u64,
     span: Span,
-    is_shorthand: bool,
     shadows: string[],
     captures: CaptureEntry[],
-    sites: SpliceSite[],
+    substs: ExprSubst[],
     tainted: u64[]
 }
 
 export type Output = {
     captures: CaptureEntry[],
-    sites: SpliceSite[],
+    substs: ExprSubst[],
     tainted: u64[],
     ok: bool
 }
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     if (in.shadows.includes(ident)) {
         return {
             captures: in.captures,
-            sites: in.sites,
+            substs: in.substs,
             tainted: in.tainted,
             ok: true
         }
@@ -41,25 +41,19 @@ export default function (in: Input): Output {
     if (strings.startsWith(ident, "__zx_") || strings.startsWith(ident, "__ZxApply")) {
         return {
             captures: in.captures,
-            sites: in.sites,
+            substs: in.substs,
             tainted: in.tainted,
             ok: false
         }
     }
 
-    const pfx = match {
-        in.is_shorthand => `${ident}: `,
-        _ => ""
-    }
-
     if (in.skip_name.isNotNull && ident == in.skip_name) {
         return {
             captures: in.captures,
-            sites: copy(in.sites).push({
-                start: in.span.start,
-                end: in.span.end,
-                replacement: in.rewrite_param,
-                prefix_shorthand: pfx
+            substs: copy(in.substs).push({
+                expr_idx: in.expr_idx,
+                field_name: "",
+                param_name: in.rewrite_param
             }).value,
             tainted: in.tainted,
             ok: true
@@ -71,7 +65,7 @@ export default function (in: Input): Output {
     if (loc.isNull) {
         return {
             captures: in.captures,
-            sites: in.sites,
+            substs: in.substs,
             tainted: in.tainted,
             ok: true
         }
@@ -82,7 +76,7 @@ export default function (in: Input): Output {
     if (!ensured.ok) {
         return {
             captures: in.captures,
-            sites: in.sites,
+            substs: in.substs,
             tainted: in.tainted,
             ok: false
         }
@@ -90,11 +84,10 @@ export default function (in: Input): Output {
 
     return {
         captures: ensured.captures,
-        sites: copy(in.sites).push({
-            start: in.span.start,
-            end: in.span.end,
-            replacement: `__zx_txn.${ensured.field}`,
-            prefix_shorthand: pfx
+        substs: copy(in.substs).push({
+            expr_idx: in.expr_idx,
+            field_name: ensured.field,
+            param_name: ""
         }).value,
         tainted: mergeTaints(in.tainted, loc.taints),
         ok: true

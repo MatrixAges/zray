@@ -1,0 +1,209 @@
+import draftBlock from "./draft_block"
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf, DraftWrap, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    u: u64,
+    rhs: u64,
+    ver: u64,
+    next_ver: u64,
+    commit_after: bool,
+    is_wrap: bool,
+    wrap_opt?: DraftWrap,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    stmts: u64[],
+    next_cur: ExprRef,
+    next_ver: u64
+}
+
+export default function (in: Input): Output {
+    const empty_cur: ExprRef = { base_name: "", field_name: "" }
+
+    if (in.is_wrap) {
+        if (in.wrap_opt.isNull) {
+            return {
+                buf: in.buf,
+                stmts: [in.rhs],
+                next_cur: empty_cur,
+                next_ver: in.ver
+            }
+        }
+
+        const wrap = in.wrap_opt
+        const empty_s: string[] = []
+        const empty_u: u64[] = []
+        const init_opt: u64? = wrap.init_expr
+
+        const call = draftBlock({
+            buf: in.buf,
+            init_id: init_opt,
+            base_ref: empty_cur,
+            path: empty_s,
+            param: wrap.dp,
+            body_id: in.rhs,
+            span: in.span
+        })
+
+        const cs = stmtEmit({
+            buf: call.buf,
+            kind: EmitStmt.Const,
+            name: wrap.cur_name,
+            target: call.id,
+            values: empty_u,
+            span: in.span
+        })
+
+        const is_single = wrap.written_indices.isSingle
+
+        return loop({
+            pos: 0,
+            buf: cs.buf,
+            stmts: [cs.id]
+        }, {
+            while: st => st.pos < wrap.written_indices.length,
+            next: st => {
+                const r = match {
+                    wrap.need_commits[st.pos] => stepWrapCommit(st.buf, st.stmts, {
+                        wrap,
+                        pos: st.pos,
+                        is_single,
+                        span: in.span
+                    }),
+                    _ => {
+                        buf: st.buf,
+                        stmts: st.stmts
+                    }
+                }
+
+                st.buf = r.buf
+                st.stmts = r.stmts
+                st.pos += 1
+            },
+            return: st => ({
+                buf: st.buf,
+                stmts: st.stmts,
+                next_cur: empty_cur,
+                next_ver: in.ver
+            })
+        })
+    }
+
+    const cur_name = `__cur_${in.ver}`
+    const empty_u: u64[] = []
+
+    const cs = stmtEmit({
+        buf: in.buf,
+        kind: EmitStmt.Const,
+        name: cur_name,
+        target: in.rhs,
+        values: empty_u,
+        span: in.span
+    })
+
+    if (!in.commit_after) {
+        return {
+            buf: cs.buf,
+            stmts: [cs.id],
+            next_cur: { base_name: cur_name, field_name: "" },
+            next_ver: in.next_ver
+        }
+    }
+
+    const ss = emitSliceCommit(cs.buf, {
+        base: cur_name,
+        field: "",
+        u: in.u,
+        span: in.span
+    })
+
+    return {
+        buf: ss.buf,
+        stmts: [cs.id, ss.id],
+        next_cur: { base_name: cur_name, field_name: "" },
+        next_ver: in.next_ver
+    }
+}
+
+function stepWrapCommit(
+    buf: AstBuf,
+    stmts: u64[],
+    spec: {
+        wrap: DraftWrap,
+        pos: u64,
+        is_single: bool,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const u = spec.wrap.written_indices[spec.pos]
+
+    const field = match {
+        spec.is_single => "",
+        _ => `__s_${u}`
+    }
+
+    const ss = emitSliceCommit(buf, {
+        base: spec.wrap.cur_name,
+        field,
+        u,
+        span: spec.span
+    })
+
+    return {
+        buf: ss.buf,
+        stmts: copy(stmts).push(ss.id).value
+    }
+}
+
+function emitSliceCommit(
+    buf: AstBuf,
+    spec: {
+        base: string,
+        field: string,
+        u: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const rv = exprRef({
+        buf,
+        base: spec.base,
+        field: spec.field,
+        path: empty_s,
+        span: spec.span
+    })
+
+    const cp = exprCall({
+        buf: rv.buf,
+        callee: "copy",
+        args: [rv.id],
+        mode: CallMode.Call,
+        span: spec.span
+    })
+
+    return stmtEmit({
+        buf: cp.buf,
+        kind: EmitStmt.StoreSet,
+        name: `$__state_${spec.u}`,
+        target: cp.id,
+        values: empty_u,
+        span: spec.span
+    })
+}

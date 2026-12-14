@@ -1,0 +1,101 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { AstBuf, ExprRef } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    init_id?: u64,
+    base_ref: ExprRef,
+    path: string[],
+    param: string,
+    body_id: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const init_res = match {
+        in.init_id.isNotNull => {
+            buf: in.buf,
+            id: in.init_id
+        },
+        _ => exprRef({
+            buf: in.buf,
+            base: in.base_ref.base_name,
+            field: in.base_ref.field_name,
+            path: in.path,
+            span: in.span
+        })
+    }
+
+    if (in.param.isEmpty) {
+        return exprCall({
+            buf: init_res.buf,
+            callee: "__zx_draft",
+            args: [init_res.id, in.body_id],
+            mode: CallMode.Call,
+            span: in.span
+        })
+    }
+
+    const blk = stmtEmit({
+        buf: init_res.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [in.body_id],
+        span: in.span
+    })
+
+    const sb_id = blk.buf.expressions.nodes.length
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const sb_node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.StateBlock,
+        span: in.span,
+        depth: 0,
+        name: zero_sp,
+        flag: false,
+        operator: Operator.None,
+        first: blk.id,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    const sb_buf: AstBuf = {
+        ...blk.buf,
+        expressions.nodes: copy(blk.buf.expressions.nodes).push(sb_node).value
+    }
+
+    const lam = exprCall({
+        buf: sb_buf,
+        callee: in.param,
+        args: [sb_id],
+        mode: CallMode.Lambda,
+        span: in.span
+    })
+
+    return exprCall({
+        buf: lam.buf,
+        callee: "__zx_draft",
+        args: [init_res.id, lam.id],
+        mode: CallMode.Call,
+        span: in.span
+    })
+}

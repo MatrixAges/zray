@@ -6,7 +6,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import pushBranchWork from "./apply_captures_branch"
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
-import rewriteChildren from "./rewrite_children"
+import pushExprChildren from "./push_expr_children"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { WorkItem } from "./model"
@@ -60,10 +60,11 @@ export default function (in: Input): Output {
                             mark: 0
                         })
                     } else {
-                        st.work = rewriteChildren({
+                        st.work = pushExprChildren({
                             work: st.work,
                             expressions: in.program.expressions,
-                            node
+                            node,
+                            in_lambda: false
                         })
                     }
                 }

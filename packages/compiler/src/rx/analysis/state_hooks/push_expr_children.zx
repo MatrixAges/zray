@@ -32,7 +32,13 @@ export default function (in: Input): Output {
     }
 
     if (is_unary_like) {
-        return pushOne(items, node.first, in_lambda)
+        return items.push({
+            kind: WorkKind.Expr,
+            index: node.first,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value
     }
 
     const is_binary_like = match k {
@@ -44,197 +50,213 @@ export default function (in: Input): Output {
     }
 
     if (is_binary_like) {
-        return pushOne(pushOne(items, node.second, in_lambda), node.first, in_lambda)
+        return items.push({
+            kind: WorkKind.Expr,
+            index: node.second,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value.push({
+            kind: WorkKind.Expr,
+            index: node.first,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value
     }
 
     if (k == ExprKind.Conditional) {
-        return pushOne(
-            pushOne(
-                pushOne(items, node.third, in_lambda),
-                node.second,
-                in_lambda
-            ),
-            node.first,
-            in_lambda
-        )
+        return items.push({
+            kind: WorkKind.Expr,
+            index: node.third,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value.push({
+            kind: WorkKind.Expr,
+            index: node.second,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value.push({
+            kind: WorkKind.Expr,
+            index: node.first,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value
     }
 
-    return match k {
-        ExprKind.List => pushListRev({
-            work: items,
-            expressions,
-            node,
-            in_lambda
-        }),
-        ExprKind.Map => pushMapRev({
-            work: items,
-            expressions,
-            node,
-            in_lambda
-        }),
-        ExprKind.Object => pushObjRev({
-            work: items,
-            expressions,
-            node,
-            in_lambda
-        }),
-        ExprKind.Template => pushTemplateRev({
-            work: items,
-            expressions,
-            node,
-            in_lambda
-        }),
-        ExprKind.Match => pushMatchRev({
-            work: items,
-            expressions,
-            node,
-            in_lambda
-        }),
-        _ => items
-    }
-}
+    if (k == ExprKind.List || k == ExprKind.Call) {
+        const with_args = loop({
+            rem: node.count,
+            items
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                const pos = cur.rem - 1
+                const idx: u64 = expressions.extra_data[node.head + pos]
 
-function pushOne(work: WorkItem[], idx: u64, in_lambda: bool): WorkItem[] {
-    return copy(work).push({
-        kind: WorkKind.Expr,
-        index: idx,
-        is_default_top: false,
-        in_lambda,
-        mark: 0
-    }).value
-}
+                cur.items = cur.items.push({
+                    kind: WorkKind.Expr,
+                    index: idx,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value
+                cur.rem = pos
+            },
+            return: cur => cur.items
+        })
 
-function pushListRev(req: {
-    work: WorkItem[],
-    expressions: ExprTree,
-    node: ExprNode,
-    in_lambda: bool
-}): WorkItem[] {
-    return loop({
-        rem: req.node.count,
-        items: copy(req.work)
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const idx: u64 = req.expressions.extra_data[req.node.head + pos]
+        if (k == ExprKind.Call) {
+            return with_args.push({
+                kind: WorkKind.Expr,
+                index: node.first,
+                is_default_top: false,
+                in_lambda,
+                mark: 0
+            }).value
+        }
 
-            cur.items = pushOne(cur.items, idx, req.in_lambda)
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-}
-
-function pushMapRev(req: {
-    work: WorkItem[],
-    expressions: ExprTree,
-    node: ExprNode,
-    in_lambda: bool
-}): WorkItem[] {
-    return loop({
-        rem: req.node.count,
-        items: copy(req.work)
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const base = req.node.head + pos * 2
-            const k: u64 = req.expressions.extra_data[base]
-            const v: u64 = req.expressions.extra_data[base + 1]
-
-            cur.items = pushOne(pushOne(cur.items, v, req.in_lambda), k, req.in_lambda)
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-}
-
-function pushObjRev(req: {
-    work: WorkItem[],
-    expressions: ExprTree,
-    node: ExprNode,
-    in_lambda: bool
-}): WorkItem[] {
-    return loop({
-        rem: req.node.count,
-        items: copy(req.work)
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const f_idx: u64 = req.expressions.extra_data[req.node.head + pos]
-
-            cur.items =
-                pushOne(cur.items, req.expressions.fields[f_idx].value, req.in_lambda)
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-}
-
-function pushTemplateRev(req: {
-    work: WorkItem[],
-    expressions: ExprTree,
-    node: ExprNode,
-    in_lambda: bool
-}): WorkItem[] {
-    return loop({
-        rem: req.node.count,
-        items: copy(req.work)
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const p_idx: u64 = req.expressions.extra_data[req.node.head + pos]
-            const p = req.expressions.parts[p_idx]
-
-            if (p.expression) {
-                cur.items = pushOne(cur.items, p.value, req.in_lambda)
-            }
-
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-}
-
-function pushMatchRev(req: {
-    work: WorkItem[],
-    expressions: ExprTree,
-    node: ExprNode,
-    in_lambda: bool
-}): WorkItem[] {
-    const with_fallback = match {
-        req.node.second.isNotZero =>
-            pushOne(req.work, req.node.second - 1, req.in_lambda),
-        _ => copy(req.work)
+        return with_args
     }
 
-    const with_arms = loop({
-        rem: req.node.count,
-        items: with_fallback
-    }, {
-        while: cur => cur.rem.isPositive,
-        next: cur => {
-            const pos = cur.rem - 1
-            const a_idx: u64 = req.expressions.extra_data[req.node.head + pos]
-            const arm = req.expressions.arms[a_idx]
+    if (k == ExprKind.Map) {
+        return loop({
+            rem: node.count,
+            items
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                const pos = cur.rem - 1
+                const base = node.head + pos * 2
+                const k_idx: u64 = expressions.extra_data[base]
+                const v_idx: u64 = expressions.extra_data[base + 1]
 
-            cur.items =
-                pushOne(
-                    pushOne(cur.items, arm.result, req.in_lambda),
-                    arm.condition,
-                    req.in_lambda
-                )
-            cur.rem = pos
-        },
-        return: cur => cur.items
-    })
-
-    if (req.node.first.isNotZero) {
-        return pushOne(with_arms, req.node.first - 1, req.in_lambda)
+                cur.items = cur.items.push({
+                    kind: WorkKind.Expr,
+                    index: v_idx,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value.push({
+                    kind: WorkKind.Expr,
+                    index: k_idx,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value
+                cur.rem = pos
+            },
+            return: cur => cur.items
+        })
     }
 
-    return with_arms
+    if (k == ExprKind.Object) {
+        return loop({
+            rem: node.count,
+            items
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                const pos = cur.rem - 1
+                const f_idx: u64 = expressions.extra_data[node.head + pos]
+
+                cur.items = cur.items.push({
+                    kind: WorkKind.Expr,
+                    index: expressions.fields[f_idx].value,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value
+                cur.rem = pos
+            },
+            return: cur => cur.items
+        })
+    }
+
+    if (k == ExprKind.Template) {
+        return loop({
+            rem: node.count,
+            items
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                const pos = cur.rem - 1
+                const p_idx: u64 = expressions.extra_data[node.head + pos]
+                const p = expressions.parts[p_idx]
+
+                const next_items = match {
+                    p.expression => cur.items.push({
+                        kind: WorkKind.Expr,
+                        index: p.value,
+                        is_default_top: false,
+                        in_lambda,
+                        mark: 0
+                    }).value,
+                    _ => cur.items
+                }
+
+                cur.items = next_items
+                cur.rem = pos
+            },
+            return: cur => cur.items
+        })
+    }
+
+    if (k == ExprKind.Match) {
+        const with_fallback = match {
+            node.second.isNotZero => items.push({
+                kind: WorkKind.Expr,
+                index: node.second - 1,
+                is_default_top: false,
+                in_lambda,
+                mark: 0
+            }).value,
+            _ => items
+        }
+
+        const with_arms = loop({
+            rem: node.count,
+            items: with_fallback
+        }, {
+            while: cur => cur.rem.isPositive,
+            next: cur => {
+                const pos = cur.rem - 1
+                const a_idx: u64 = expressions.extra_data[node.head + pos]
+                const arm = expressions.arms[a_idx]
+
+                cur.items = cur.items.push({
+                    kind: WorkKind.Expr,
+                    index: arm.result,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value.push({
+                    kind: WorkKind.Expr,
+                    index: arm.condition,
+                    is_default_top: false,
+                    in_lambda,
+                    mark: 0
+                }).value
+                cur.rem = pos
+            },
+            return: cur => cur.items
+        })
+
+        if (node.first.isNotZero) {
+            return with_arms.push({
+                kind: WorkKind.Expr,
+                index: node.first - 1,
+                is_default_top: false,
+                in_lambda,
+                mark: 0
+            }).value
+        }
+
+        return with_arms
+    }
+
+    return items
 }
