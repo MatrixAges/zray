@@ -1,0 +1,36 @@
+import binary from "@/ast/context/binary"
+import { ExpressionsBinaryOperator as B } from "@/printer/model/expressions"
+
+import type { Node, State as Context } from "@/ast/context/model"
+
+export type Input = {
+    state: Context,
+    value: u32,
+    min: u32,
+    max: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const ge = binary({
+        state: in.state,
+        operator: B.GreaterEqual,
+        left: in.value,
+        right: in.min
+    })
+
+    const le = binary({
+        state: ge.state,
+        operator: B.LessEqual,
+        left: in.value,
+        right: in.max
+    })
+
+    return binary({
+        state: le.state,
+        operator: B.LogicalAnd,
+        left: ge.id,
+        right: le.id
+    })
+}

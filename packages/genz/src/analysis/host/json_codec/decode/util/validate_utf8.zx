@@ -1,0 +1,60 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import standardField from "@/ast/context/standard_field"
+import unary from "@/ast/context/unary"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model/expressions"
+
+import { err_syntax, unicode_name, utf8_validate_name } from "../const"
+import failIf from "./fail_if"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    non_ascii: u32,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const val_fn = standardField({
+        state: in.state.context,
+        path: [
+            unicode_name,
+            utf8_validate_name
+        ]
+    })
+
+    const is_valid = call({
+        state: val_fn.state,
+        callee: val_fn.id,
+        arguments: [in.value],
+        fallible: false
+    })
+
+    const not_valid = unary({
+        state: is_valid.state,
+        operator: U.Not,
+        operand: is_valid.id
+    })
+
+    const bad_utf8 = binary({
+        state: not_valid.state,
+        operator: B.LogicalAnd,
+        left: in.non_ascii,
+        right: not_valid.id
+    })
+
+    return failIf({
+        state: {
+            ...in.state,
+            context: bad_utf8.state
+        },
+        condition: bad_utf8.id,
+        error: err_syntax
+    })
+}

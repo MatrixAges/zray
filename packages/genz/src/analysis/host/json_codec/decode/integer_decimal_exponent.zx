@@ -1,0 +1,237 @@
+import binary from "@/ast/context/binary"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model/expressions"
+
+import { byte_lower_e, byte_upper_e, var_prefix } from "./const"
+import scanExpDigits from "./integer_decimal_exp_digits"
+import fresh from "./util/fresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl_len: u32,
+    idx: u32,
+    idx_plus1: u32,
+    has_more: u32,
+    cur_ch: u32,
+    usize_t: u32,
+    i64_t: u32,
+    zero: u32,
+    ten: u32,
+    lim: u32,
+    false_lit: u32,
+    mn: u32,
+    pl: u32,
+    d0: u32,
+    d9: u32,
+    void_val: u32
+}
+
+export type Output = {
+    state: State,
+    exp: u32
+}
+
+export default function (in: Input): Output {
+    const n_exp = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_eneg = fresh({
+        state: n_exp.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_eneg.state
+
+    const exp_id = identifier({
+        state: st0.context,
+        name: n_exp.name
+    })
+
+    const eneg_id = identifier({
+        state: exp_id.state,
+        name: n_eneg.name
+    })
+
+    const le = integer({
+        state: eneg_id.state,
+        value: byte_lower_e
+    })
+
+    const ue = integer({
+        state: le.state,
+        value: byte_upper_e
+    })
+
+    const is_le = binary({
+        state: ue.state,
+        operator: B.Equal,
+        left: in.cur_ch,
+        right: le.id
+    })
+
+    const is_ue = binary({
+        state: is_le.state,
+        operator: B.Equal,
+        left: in.cur_ch,
+        right: ue.id
+    })
+
+    const is_e = binary({
+        state: is_ue.state,
+        operator: B.LogicalOr,
+        left: is_le.id,
+        right: is_ue.id
+    })
+
+    const has_e = binary({
+        state: is_e.state,
+        operator: B.LogicalAnd,
+        left: in.has_more,
+        right: is_e.id
+    })
+
+    const is_ep = binary({
+        state: has_e.state,
+        operator: B.Equal,
+        left: in.cur_ch,
+        right: in.pl
+    })
+
+    const is_em = binary({
+        state: is_ep.state,
+        operator: B.Equal,
+        left: in.cur_ch,
+        right: in.mn
+    })
+
+    const is_es = binary({
+        state: is_em.state,
+        operator: B.LogicalOr,
+        left: is_ep.id,
+        right: is_em.id
+    })
+
+    const has_es = binary({
+        state: is_es.state,
+        operator: B.LogicalAnd,
+        left: in.has_more,
+        right: is_es.id
+    })
+
+    const b_exp = binding({
+        state: st0.statements,
+        name: n_exp.name,
+        type_expr: in.i64_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const e_sc = open(b_exp)
+
+    const e_adv = assignment({
+        state: e_sc.state,
+        target: in.idx,
+        value: in.idx_plus1
+    })
+
+    const b_eneg = binding({
+        state: e_adv,
+        name: n_eneg.name,
+        value: in.false_lit,
+        mutable: true
+    })
+
+    const es_sc = open(b_eneg)
+
+    const es_s1 = assignment({
+        state: es_sc.state,
+        target: eneg_id.id,
+        value: is_em.id
+    })
+
+    const es_s2 = assignment({
+        state: es_s1,
+        target: in.idx,
+        value: in.idx_plus1
+    })
+
+    const s_es = branch({
+        scope: {
+            ...es_sc,
+            state: es_s2
+        },
+        condition: has_es.id
+    })
+
+    const ed_done = scanExpDigits({
+        state: {
+            ...st0,
+            context: has_es.state,
+            statements: s_es
+        },
+        sl_len: in.sl_len,
+        idx: in.idx,
+        idx_plus1: in.idx_plus1,
+        has_more: in.has_more,
+        cur_ch: in.cur_ch,
+        exp: exp_id.id,
+        usize_t: in.usize_t,
+        i64_t: in.i64_t,
+        zero: in.zero,
+        ten: in.ten,
+        lim: in.lim,
+        d0: in.d0,
+        d9: in.d9,
+        void_val: in.void_val
+    })
+
+    const neg_exp = unary({
+        state: ed_done.context,
+        operator: U.Negate,
+        operand: exp_id.id
+    })
+
+    const en_sc = open(ed_done.statements)
+
+    const en_set = assignment({
+        state: en_sc.state,
+        target: exp_id.id,
+        value: neg_exp.id
+    })
+
+    const s_en = branch({
+        scope: {
+            ...en_sc,
+            state: en_set
+        },
+        condition: eneg_id.id
+    })
+
+    return {
+        state: {
+            ...ed_done,
+            context: neg_exp.state,
+            statements: branch({
+                scope: {
+                    ...e_sc,
+                    state: s_en
+                },
+                condition: has_e.id
+            })
+        },
+        exp: exp_id.id
+    }
+}

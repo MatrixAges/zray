@@ -1,0 +1,324 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import standardField from "@/ast/context/standard_field"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import forLoop from "@/ast/statements/builder/for_loop"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model/expressions"
+
+import { err_overflow, math_name, var_prefix } from "./const"
+import assignCast from "./integer_decimal_cast"
+import fail from "./util/fail"
+import failIf from "./util/fail_if"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    neg: u32,
+    type_expr: u32,
+    is_signed: bool,
+    result: u32,
+    acc: u32,
+    tot: u32,
+    ip: u32,
+    mul10: u32,
+    usize_t: u32,
+    i64_t: u32,
+    zero: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_ex = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_ex.state
+
+    const ex_id = identifier({
+        state: st0.context,
+        name: n_ex.name
+    })
+
+    const tot_i64 = builtin({
+        state: ex_id.state,
+        name: Builtin.IntCast,
+        arguments: [in.tot]
+    })
+
+    const tot_as = builtin({
+        state: tot_i64.state,
+        name: Builtin.As,
+        arguments: [
+            in.i64_t,
+            tot_i64.id
+        ]
+    })
+
+    const need_scale1 = binary({
+        state: tot_as.state,
+        operator: B.Greater,
+        left: in.ip,
+        right: tot_as.id
+    })
+
+    const acc_nz = binary({
+        state: need_scale1.state,
+        operator: B.NotEqual,
+        left: in.acc,
+        right: in.zero
+    })
+
+    const need_scale = binary({
+        state: acc_nz.state,
+        operator: B.LogicalAnd,
+        left: need_scale1.id,
+        right: acc_nz.id
+    })
+
+    const diff_ex = binary({
+        state: need_scale.state,
+        operator: B.Subtract,
+        left: in.ip,
+        right: tot_as.id
+    })
+
+    const diff_usize = builtin({
+        state: diff_ex.state,
+        name: Builtin.IntCast,
+        arguments: [diff_ex.id]
+    })
+
+    const iter2 = range({
+        state: diff_usize.state,
+        start: in.zero,
+        end: ex_id.id
+    })
+
+    const sc_sc = open(st0.statements)
+
+    const b_ex = binding({
+        state: sc_sc.state,
+        name: n_ex.name,
+        type_expr: in.usize_t,
+        value: diff_usize.id,
+        mutable: false
+    })
+
+    const lp2_sc = open(b_ex)
+
+    const lp2_set = assignment({
+        state: lp2_sc.state,
+        target: in.acc,
+        value: in.mul10
+    })
+
+    const lp2 = forLoop({
+        scope: {
+            ...lp2_sc,
+            state: lp2_set
+        },
+        columns: st0.loops,
+        iterable: iter2.id,
+        capture: [95]
+    })
+
+    const after_scale = branch({
+        scope: {
+            ...sc_sc,
+            state: lp2.state
+        },
+        condition: need_scale.id
+    })
+
+    const st_scaled = {
+        ...st0,
+        context: iter2.state,
+        statements: after_scale,
+        loops: lp2.columns
+    }
+
+    if (!in.is_signed) {
+        const neg_nz = binary({
+            state: st_scaled.context,
+            operator: B.LogicalAnd,
+            left: in.neg,
+            right: acc_nz.id
+        })
+
+        const checked = failIf({
+            state: {
+                ...st_scaled,
+                context: neg_nz.state
+            },
+            condition: neg_nz.id,
+            error: err_overflow
+        })
+
+        return assignCast({
+            state: checked,
+            type_expr: in.type_expr,
+            val: in.acc,
+            result: in.result
+        })
+    }
+
+    const min_mag = integer({
+        state: st_scaled.context,
+        value: 9223372036854775808
+    })
+
+    const max_pos = integer({
+        state: min_mag.state,
+        value: 9223372036854775807
+    })
+
+    const is_min = binary({
+        state: max_pos.state,
+        operator: B.Equal,
+        left: in.acc,
+        right: min_mag.id
+    })
+
+    const gt_max = binary({
+        state: is_min.state,
+        operator: B.Greater,
+        left: in.acc,
+        right: max_pos.id
+    })
+
+    const min_fn = standardField({
+        state: gt_max.state,
+        path: [
+            math_name,
+            "minInt"
+        ]
+    })
+
+    const min_i64 = call({
+        state: min_fn.state,
+        callee: min_fn.id,
+        arguments: [in.i64_t],
+        fallible: false
+    })
+
+    const acc_i64 = builtin({
+        state: min_i64.state,
+        name: Builtin.IntCast,
+        arguments: [in.acc]
+    })
+
+    const acc_as_i64 = builtin({
+        state: acc_i64.state,
+        name: Builtin.As,
+        arguments: [
+            in.i64_t,
+            acc_i64.id
+        ]
+    })
+
+    const neg_val = unary({
+        state: acc_as_i64.state,
+        operator: U.Negate,
+        operand: acc_as_i64.id
+    })
+
+    const neg_sc = open(st_scaled.statements)
+    const min_sc = open(neg_sc.state)
+
+    const min_cast = assignCast({
+        state: {
+            ...st_scaled,
+            context: neg_val.state,
+            statements: min_sc.state
+        },
+        type_expr: in.type_expr,
+        val: min_i64.id,
+        result: in.result
+    })
+
+    const min_cl = close(min_cast.statements)
+    const gt_sc = open(min_cl.state)
+
+    const gt_fl = fail({
+        state: {
+            ...min_cast,
+            statements: gt_sc.state
+        },
+        error: err_overflow
+    })
+
+    const gt_cl = close(gt_fl.statements)
+
+    const neg_norm = assignCast({
+        state: {
+            ...gt_fl,
+            statements: gt_cl.state
+        },
+        type_expr: in.type_expr,
+        val: neg_val.id,
+        result: in.result
+    })
+
+    const gt_br = elseBranch({
+        scope: {
+            ...gt_sc,
+            state: neg_norm.statements
+        },
+        condition: gt_max.id,
+        yes_first: gt_cl.first,
+        yes_count: gt_cl.count
+    })
+
+    const min_br = elseBranch({
+        scope: {
+            ...min_sc,
+            state: gt_br
+        },
+        condition: is_min.id,
+        yes_first: min_cl.first,
+        yes_count: min_cl.count
+    })
+
+    const neg_cl = close(min_br)
+
+    const pos_cast = assignCast({
+        state: {
+            ...neg_norm,
+            statements: neg_cl.state
+        },
+        type_expr: in.type_expr,
+        val: in.acc,
+        result: in.result
+    })
+
+    return {
+        ...pos_cast,
+        statements: elseBranch({
+            scope: {
+                ...neg_sc,
+                state: pos_cast.statements
+            },
+            condition: in.neg,
+            yes_first: neg_cl.first,
+            yes_count: neg_cl.count
+        })
+    }
+}

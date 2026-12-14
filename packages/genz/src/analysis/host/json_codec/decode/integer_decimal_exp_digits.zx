@@ -1,0 +1,206 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import identifier from "@/ast/context/identifier"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import breakValue from "@/ast/statements/builder/break_value"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { err_number, loop_prefix, var_prefix } from "./const"
+import closeLabeledLoop from "./util/close_labeled_loop"
+import failIf from "./util/fail_if"
+import fresh from "./util/fresh"
+import inRange from "./util/in_range"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl_len: u32,
+    idx: u32,
+    idx_plus1: u32,
+    has_more: u32,
+    cur_ch: u32,
+    exp: u32,
+    usize_t: u32,
+    i64_t: u32,
+    zero: u32,
+    ten: u32,
+    lim: u32,
+    d0: u32,
+    d9: u32,
+    void_val: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_e0 = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_elp = fresh({
+        state: n_e0.state,
+        prefix: loop_prefix
+    })
+
+    const st0 = n_elp.state
+
+    const e0_id = identifier({
+        state: st0.context,
+        name: n_e0.name
+    })
+
+    const iter = range({
+        state: e0_id.state,
+        start: in.zero,
+        end: in.sl_len
+    })
+
+    const is_ed = inRange({
+        state: iter.state,
+        value: in.cur_ch,
+        min: in.d0,
+        max: in.d9
+    })
+
+    const ed_ok = binary({
+        state: is_ed.state,
+        operator: B.LogicalAnd,
+        left: in.has_more,
+        right: is_ed.id
+    })
+
+    const exp_lt = binary({
+        state: ed_ok.state,
+        operator: B.Less,
+        left: in.exp,
+        right: in.lim
+    })
+
+    const dig_sub = binary({
+        state: exp_lt.state,
+        operator: B.Subtract,
+        left: in.cur_ch,
+        right: in.d0
+    })
+
+    const dig_i64 = builtin({
+        state: dig_sub.state,
+        name: Builtin.As,
+        arguments: [
+            in.i64_t,
+            dig_sub.id
+        ]
+    })
+
+    const exp_mul = binary({
+        state: dig_i64.state,
+        operator: B.Multiply,
+        left: in.exp,
+        right: in.ten
+    })
+
+    const exp_add = binary({
+        state: exp_mul.state,
+        operator: B.Add,
+        left: exp_mul.id,
+        right: dig_i64.id
+    })
+
+    const b_e0 = binding({
+        state: st0.statements,
+        name: n_e0.name,
+        type_expr: in.usize_t,
+        value: in.idx,
+        mutable: false
+    })
+
+    const e_outer = open(b_e0)
+    const elp_sc = open(e_outer.state)
+    const ed_sc = open(elp_sc.state)
+    const cl_sc = open(ed_sc.state)
+
+    const cl_set = assignment({
+        state: cl_sc.state,
+        target: in.exp,
+        value: exp_add.id
+    })
+
+    const s_cl = branch({
+        scope: {
+            ...cl_sc,
+            state: cl_set
+        },
+        condition: exp_lt.id
+    })
+
+    const ed_adv = assignment({
+        state: s_cl,
+        target: in.idx,
+        value: in.idx_plus1
+    })
+
+    const ed_cl = close(ed_adv)
+
+    const ed_brk = breakValue({
+        state: ed_cl.state,
+        columns: st0.breaks,
+        label: n_elp.name,
+        value: in.void_val
+    })
+
+    const ed_br = elseBranch({
+        scope: {
+            ...ed_sc,
+            state: ed_brk.state
+        },
+        condition: ed_ok.id,
+        yes_first: ed_cl.first,
+        yes_count: ed_cl.count
+    })
+
+    const after_elp = closeLabeledLoop({
+        state: {
+            ...st0,
+            context: exp_add.state,
+            statements: ed_br,
+            breaks: ed_brk.columns
+        },
+        outer: {
+            parent_tags: e_outer.parent_tags,
+            parent_offsets: e_outer.parent_offsets
+        },
+        lp_sc: {
+            parent_tags: elp_sc.parent_tags,
+            parent_offsets: elp_sc.parent_offsets
+        },
+        label: n_elp.name,
+        iterable: iter.id
+    })
+
+    const no_ed = binary({
+        state: after_elp.context,
+        operator: B.Equal,
+        left: in.idx,
+        right: e0_id.id
+    })
+
+    return failIf({
+        state: {
+            ...after_elp,
+            context: no_ed.state
+        },
+        condition: no_ed.id,
+        error: err_number
+    })
+}

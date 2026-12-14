@@ -1,0 +1,243 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import conditional from "@/ast/context/conditional"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import forLoop from "@/ast/statements/builder/for_loop"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import { byte_zero, err_number, err_overflow, var_prefix } from "./const"
+import catchBreak from "./util/catch_break"
+import failIf from "./util/fail_if"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl: u32,
+    i0: u32,
+    f0: u32,
+    acc: u32,
+    ilen: u32,
+    tot: u32,
+    ip: u32,
+    mul10: u32,
+    add_fn: u32,
+    u64_t: u32,
+    i64_t: u32,
+    zero: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const label = in.state.source.label
+
+    const n_k = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_d = fresh({
+        state: n_k.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_d.state
+
+    const d0 = integer({
+        state: st0.context,
+        value: byte_zero
+    })
+
+    const k_id = identifier({
+        state: d0.state,
+        name: n_k.name
+    })
+
+    const d_id = identifier({
+        state: k_id.state,
+        name: n_d.name
+    })
+
+    const iter1 = range({
+        state: d_id.state,
+        start: in.zero,
+        end: in.tot
+    })
+
+    const in_int = binary({
+        state: iter1.state,
+        operator: B.Less,
+        left: k_id.id,
+        right: in.ilen
+    })
+
+    const idx_int = binary({
+        state: in_int.state,
+        operator: B.Add,
+        left: in.i0,
+        right: k_id.id
+    })
+
+    const k_sub = binary({
+        state: idx_int.state,
+        operator: B.Subtract,
+        left: k_id.id,
+        right: in.ilen
+    })
+
+    const idx_frac = binary({
+        state: k_sub.state,
+        operator: B.Add,
+        left: in.f0,
+        right: k_sub.id
+    })
+
+    const ch_int = subscript({
+        state: idx_frac.state,
+        target: in.sl,
+        index: idx_int.id
+    })
+
+    const ch_frac = subscript({
+        state: ch_int.state,
+        target: in.sl,
+        index: idx_frac.id
+    })
+
+    const ch = conditional({
+        state: ch_frac.state,
+        condition: in_int.id,
+        yes: ch_int.id,
+        no: ch_frac.id
+    })
+
+    const d_expr = binary({
+        state: ch.state,
+        operator: B.Subtract,
+        left: ch.id,
+        right: d0.id
+    })
+
+    const k_i64 = builtin({
+        state: d_expr.state,
+        name: Builtin.IntCast,
+        arguments: [k_id.id]
+    })
+
+    const k_as = builtin({
+        state: k_i64.state,
+        name: Builtin.As,
+        arguments: [
+            in.i64_t,
+            k_i64.id
+        ]
+    })
+
+    const is_int_pos = binary({
+        state: k_as.state,
+        operator: B.Less,
+        left: k_as.id,
+        right: in.ip
+    })
+
+    const d_nz = binary({
+        state: is_int_pos.state,
+        operator: B.NotEqual,
+        left: d_id.id,
+        right: in.zero
+    })
+
+    const add_d_raw = call({
+        state: d_nz.state,
+        callee: in.add_fn,
+        arguments: [
+            in.u64_t,
+            in.acc,
+            d_id.id
+        ],
+        fallible: false
+    })
+
+    const add_d = catchBreak({
+        state: add_d_raw.state,
+        value: add_d_raw.id,
+        label,
+        error: err_overflow
+    })
+
+    const lp1_sc = open(st0.statements)
+
+    const s_d = binding({
+        state: lp1_sc.state,
+        name: n_d.name,
+        type_expr: in.u64_t,
+        value: d_expr.id,
+        mutable: false
+    })
+
+    const ip_sc = open(s_d)
+
+    const s_m10 = assignment({
+        state: ip_sc.state,
+        target: in.acc,
+        value: in.mul10
+    })
+
+    const s_ad = assignment({
+        state: s_m10,
+        target: in.acc,
+        value: add_d.id
+    })
+
+    const ip_cl = close(s_ad)
+
+    const fr_done = failIf({
+        state: {
+            ...st0,
+            context: add_d.state,
+            statements: ip_cl.state
+        },
+        condition: d_nz.id,
+        error: err_number
+    })
+
+    const s_ip = elseBranch({
+        scope: {
+            ...ip_sc,
+            state: fr_done.statements
+        },
+        condition: is_int_pos.id,
+        yes_first: ip_cl.first,
+        yes_count: ip_cl.count
+    })
+
+    const lp1 = forLoop({
+        scope: {
+            ...lp1_sc,
+            state: s_ip
+        },
+        columns: fr_done.loops,
+        iterable: iter1.id,
+        capture: n_k.name
+    })
+
+    return {
+        ...fr_done,
+        statements: lp1.state,
+        loops: lp1.columns
+    }
+}

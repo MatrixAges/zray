@@ -8,7 +8,6 @@ import subscript from "@/ast/context/subscript"
 import undefinedValue from "@/ast/context/undefined"
 import unit from "@/ast/context/unit"
 import binding from "@/ast/statements/builder/binding"
-import branch from "@/ast/statements/builder/branch"
 import close from "@/ast/statements/builder/close"
 import open from "@/ast/statements/builder/open"
 import {
@@ -31,8 +30,8 @@ import expectByte from "./expect_byte"
 import decodeString from "./string"
 import advancePos from "./util/advance_pos"
 import expectEof from "./util/expect_eof"
-import fail from "./util/fail"
-import failStarter from "./util/fail_starter"
+import expectStarter from "./util/expect_starter"
+import failIf from "./util/fail_if"
 import fieldType from "./util/field_type"
 import fresh from "./util/fresh"
 import range from "./util/range"
@@ -77,22 +76,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const ws0 = skipWs(in.state)
-    const eof0 = expectEof(ws0)
-
-    const ch0 = subscript({
-        state: eof0.context,
-        target: eof0.source.src,
-        index: eof0.source.pos
-    })
-
-    const ob = integer({
-        state: ch0.state,
-        value: byte_open_brace
+    const opened = expectStarter({
+        state: in.state,
+        byte: byte_open_brace
     })
 
     const cb = integer({
-        state: ob.state,
+        state: opened.state.context,
         value: byte_close_brace
     })
 
@@ -101,36 +91,10 @@ export default function (in: Input): Output {
         value: byte_comma
     })
 
-    const not_ob = binary({
-        state: cm.state,
-        operator: B.NotEqual,
-        left: ch0.id,
-        right: ob.id
-    })
-
-    const ob_sc = open(eof0.statements)
-
-    const ob_fl = failStarter({
-        ...eof0,
-        context: not_ob.state,
-        statements: ob_sc.state
-    })
-
-    const s_ob = branch({
-        scope: {
-            ...ob_sc,
-            state: ob_fl.statements
-        },
-        condition: not_ob.id
-    })
-
-    const st_open = expectEof(skipWs(advancePos({
-        state: {
-            ...ob_fl,
-            statements: s_ob
-        },
-        delta: 1
-    })))
+    const st_open = expectEof(skipWs({
+        ...opened.state,
+        context: cm.state
+    }))
 
     const u8_t = primitive({
         state: st_open.context,
@@ -312,29 +276,16 @@ export default function (in: Input): Output {
         right: kqt.id
     })
 
-    const k_sc = open(kw.statements)
-
-    const k_fl = fail({
+    const k_fl = failIf({
         state: {
             ...kw,
-            context: not_kqt.state,
-            statements: k_sc.state
+            context: not_kqt.state
         },
+        condition: not_kqt.id,
         error: err_syntax
     })
 
-    const k_chk = branch({
-        scope: {
-            ...k_sc,
-            state: k_fl.statements
-        },
-        condition: not_kqt.id
-    })
-
-    const key_res = decodeString({
-        ...k_fl,
-        statements: k_chk
-    })
+    const key_res = decodeString(k_fl)
 
     const after_colon = expectByte({
         state: key_res.state,

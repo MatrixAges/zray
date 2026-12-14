@@ -1,0 +1,78 @@
+import binary from "@/ast/context/binary"
+import integer from "@/ast/context/integer"
+import { ExpressionsBinaryOperator as B } from "@/printer/model/expressions"
+
+import { byte_backslash, byte_quote } from "./const"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    state: Context,
+    ch: u32
+}
+
+export type Output = {
+    state: Context,
+    is_qt: u32,
+    is_bs: u32,
+    is_ctrl: u32,
+    is_hi: u32
+}
+
+export default function (in: Input): Output {
+    const qt = integer({
+        state: in.state,
+        value: byte_quote
+    })
+
+    const bs = integer({
+        state: qt.state,
+        value: byte_backslash
+    })
+
+    const ctrl = integer({
+        state: bs.state,
+        value: 32
+    })
+
+    const hi_lim = integer({
+        state: ctrl.state,
+        value: 128
+    })
+
+    const is_qt = binary({
+        state: hi_lim.state,
+        operator: B.Equal,
+        left: in.ch,
+        right: qt.id
+    })
+
+    const is_bs = binary({
+        state: is_qt.state,
+        operator: B.Equal,
+        left: in.ch,
+        right: bs.id
+    })
+
+    const is_ctrl = binary({
+        state: is_bs.state,
+        operator: B.Less,
+        left: in.ch,
+        right: ctrl.id
+    })
+
+    const is_hi = binary({
+        state: is_ctrl.state,
+        operator: B.GreaterEqual,
+        left: in.ch,
+        right: hi_lim.id
+    })
+
+    return {
+        state: is_hi.state,
+        is_qt: is_qt.id,
+        is_bs: is_bs.id,
+        is_ctrl: is_ctrl.id,
+        is_hi: is_hi.id
+    }
+}

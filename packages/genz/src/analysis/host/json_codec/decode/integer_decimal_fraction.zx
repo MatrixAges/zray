@@ -1,0 +1,149 @@
+import binary from "@/ast/context/binary"
+import identifier from "@/ast/context/identifier"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "@/printer/model/expressions"
+
+import { err_number, var_prefix } from "./const"
+import scanDigits from "./integer_decimal_digits"
+import failIf from "./util/fail_if"
+import fresh from "./util/fresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl: u32,
+    sl_len: u32,
+    idx: u32,
+    idx_plus1: u32,
+    has_more: u32,
+    cur_ch: u32,
+    dt: u32,
+    usize_t: u32
+}
+
+export type Output = {
+    state: State,
+    f0: u32,
+    f1: u32
+}
+
+export default function (in: Input): Output {
+    const n_f0 = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_f1 = fresh({
+        state: n_f0.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_f1.state
+
+    const f0_id = identifier({
+        state: st0.context,
+        name: n_f0.name
+    })
+
+    const f1_id = identifier({
+        state: f0_id.state,
+        name: n_f1.name
+    })
+
+    const is_dt = binary({
+        state: f1_id.state,
+        operator: B.Equal,
+        left: in.cur_ch,
+        right: in.dt
+    })
+
+    const has_dt = binary({
+        state: is_dt.state,
+        operator: B.LogicalAnd,
+        left: in.has_more,
+        right: is_dt.id
+    })
+
+    const b_f0 = binding({
+        state: st0.statements,
+        name: n_f0.name,
+        type_expr: in.usize_t,
+        value: in.idx,
+        mutable: true
+    })
+
+    const b_f1 = binding({
+        state: b_f0,
+        name: n_f1.name,
+        type_expr: in.usize_t,
+        value: in.idx,
+        mutable: true
+    })
+
+    const dt_sc = open(b_f1)
+
+    const dt_adv = assignment({
+        state: dt_sc.state,
+        target: in.idx,
+        value: in.idx_plus1
+    })
+
+    const dt_f0 = assignment({
+        state: dt_adv,
+        target: f0_id.id,
+        value: in.idx
+    })
+
+    const st_frac = scanDigits({
+        state: {
+            ...st0,
+            context: has_dt.state,
+            statements: dt_f0
+        },
+        sl: in.sl,
+        sl_len: in.sl_len,
+        idx: in.idx
+    })
+
+    const dt_f1 = assignment({
+        state: st_frac.statements,
+        target: f1_id.id,
+        value: in.idx
+    })
+
+    const no_fr = binary({
+        state: st_frac.context,
+        operator: B.Equal,
+        left: f1_id.id,
+        right: f0_id.id
+    })
+
+    const dt_chk = failIf({
+        state: {
+            ...st_frac,
+            context: no_fr.state,
+            statements: dt_f1
+        },
+        condition: no_fr.id,
+        error: err_number
+    })
+
+    return {
+        state: {
+            ...dt_chk,
+            statements: branch({
+                scope: {
+                    ...dt_sc,
+                    state: dt_chk.statements
+                },
+                condition: has_dt.id
+            })
+        },
+        f0: f0_id.id,
+        f1: f1_id.id
+    }
+}

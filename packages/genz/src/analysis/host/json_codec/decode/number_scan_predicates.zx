@@ -1,0 +1,171 @@
+import binary from "@/ast/context/binary"
+import integer from "@/ast/context/integer"
+import { ExpressionsBinaryOperator as B } from "@/printer/model/expressions"
+
+import {
+    byte_dot,
+    byte_lower_e,
+    byte_minus,
+    byte_nine,
+    byte_plus,
+    byte_upper_e,
+    byte_zero
+} from "./const"
+import inRange from "./util/in_range"
+
+import type { State as Context } from "@/ast/context/model"
+
+export type Input = {
+    state: Context,
+    ch0: u32,
+    c: u32
+}
+
+export type Output = {
+    state: Context,
+    is_start: u32,
+    is_float_or_exp: u32,
+    is_continue: u32
+}
+
+export default function (in: Input): Output {
+    const mn = integer({
+        state: in.state,
+        value: byte_minus
+    })
+
+    const pl = integer({
+        state: mn.state,
+        value: byte_plus
+    })
+
+    const dt = integer({
+        state: pl.state,
+        value: byte_dot
+    })
+
+    const le = integer({
+        state: dt.state,
+        value: byte_lower_e
+    })
+
+    const ue = integer({
+        state: le.state,
+        value: byte_upper_e
+    })
+
+    const d0 = integer({
+        state: ue.state,
+        value: byte_zero
+    })
+
+    const d9 = integer({
+        state: d0.state,
+        value: byte_nine
+    })
+
+    const is_mn = binary({
+        state: d9.state,
+        operator: B.Equal,
+        left: in.ch0,
+        right: mn.id
+    })
+
+    const is_d0 = inRange({
+        state: is_mn.state,
+        value: in.ch0,
+        min: d0.id,
+        max: d9.id
+    })
+
+    const is_start = binary({
+        state: is_d0.state,
+        operator: B.LogicalOr,
+        left: is_mn.id,
+        right: is_d0.id
+    })
+
+    const c_dig = inRange({
+        state: is_start.state,
+        value: in.c,
+        min: d0.id,
+        max: d9.id
+    })
+
+    const c_mn = binary({
+        state: c_dig.state,
+        operator: B.Equal,
+        left: in.c,
+        right: mn.id
+    })
+
+    const c_pl = binary({
+        state: c_mn.state,
+        operator: B.Equal,
+        left: in.c,
+        right: pl.id
+    })
+
+    const c_dt = binary({
+        state: c_pl.state,
+        operator: B.Equal,
+        left: in.c,
+        right: dt.id
+    })
+
+    const c_le = binary({
+        state: c_dt.state,
+        operator: B.Equal,
+        left: in.c,
+        right: le.id
+    })
+
+    const c_ue = binary({
+        state: c_le.state,
+        operator: B.Equal,
+        left: in.c,
+        right: ue.id
+    })
+
+    const c_exp = binary({
+        state: c_ue.state,
+        operator: B.LogicalOr,
+        left: c_le.id,
+        right: c_ue.id
+    })
+
+    const c_fe = binary({
+        state: c_exp.state,
+        operator: B.LogicalOr,
+        left: c_dt.id,
+        right: c_exp.id
+    })
+
+    const c_sgn = binary({
+        state: c_fe.state,
+        operator: B.LogicalOr,
+        left: c_mn.id,
+        right: c_pl.id
+    })
+
+    const c_ok1 = binary({
+        state: c_sgn.state,
+        operator: B.LogicalOr,
+        left: c_dig.id,
+        right: c_fe.id
+    })
+
+    const c_ok = binary({
+        state: c_ok1.state,
+        operator: B.LogicalOr,
+        left: c_ok1.id,
+        right: c_sgn.id
+    })
+
+    return {
+        state: c_ok.state,
+        is_start: is_start.id,
+        is_float_or_exp: c_fe.id,
+        is_continue: c_ok.id
+    }
+}

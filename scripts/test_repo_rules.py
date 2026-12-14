@@ -785,6 +785,30 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
             self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
 
+    def test_core_zx_line_limit_gate(self) -> None:
+        import check_repo_rules
+
+        def lines_text(n: int) -> str:
+            return "".join(f"const v{i}: u64 = {i}\n" for i in range(n))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            samples = {
+                "packages/genz/src/over.zx": lines_text(361),
+                "packages/genz/src/exact.zx": lines_text(360),
+                "packages/std/interfaces/long.d.zx": lines_text(400),
+                "packages/cli/src/long.rx": lines_text(400),
+                "packages/test/tests/long.zx": lines_text(400),
+            }
+            for rel, content in samples.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            errs = check_repo_rules.check_core_zx_line_limit(root, list(samples.keys()))
+            self.assertEqual(len(errs), 1, f"unexpected gate errors: {errs}")
+            self.assertIn("packages/genz/src/over.zx: length: 361 lines", errs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

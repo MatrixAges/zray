@@ -1,0 +1,70 @@
+import block from "@/ast/expressions/block"
+import close from "@/ast/statements/builder/close"
+import evaluate from "@/ast/statements/builder/evaluate"
+import forLoop from "@/ast/statements/builder/for_loop"
+
+import { discard_name } from "../const"
+
+import type { Scope } from "@/ast/statements/builder/model"
+import type { State } from "../model"
+
+export type SavedScope = Scope.Omit("state")
+
+export type Input = {
+    state: State,
+    outer: SavedScope,
+    lp_sc: SavedScope,
+    label: u8[],
+    iterable: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ctx0 = in.state.context
+
+    const looped = forLoop({
+        scope: {
+            parent_tags: in.lp_sc.parent_tags,
+            parent_offsets: in.lp_sc.parent_offsets,
+            state: in.state.statements
+        },
+        columns: in.state.loops,
+        iterable: in.iterable,
+        capture: discard_name.bytes
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: ctx0.expressions,
+        base: ctx0.source.expression_base,
+        label: in.label,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: in.outer.parent_tags,
+        root_offsets: in.outer.parent_offsets
+    }
+
+    return {
+        source: in.state.source,
+        context: {
+            ...ctx0,
+            expressions: blk.table,
+            valid: ctx0.valid && blk.valid
+        },
+        statements: evaluate({
+            state: restored,
+            value: blk.id,
+            discard: false
+        }),
+        loops: looped.columns,
+        breaks: in.state.breaks,
+        fields: in.state.fields,
+        sequence: in.state.sequence
+    }
+}

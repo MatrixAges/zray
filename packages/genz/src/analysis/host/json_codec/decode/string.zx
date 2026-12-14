@@ -1,26 +1,15 @@
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
-import call from "@/ast/context/call"
 import constSlice from "@/ast/context/const_slice"
-import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
 import slice from "@/ast/context/slice"
-import standardField from "@/ast/context/standard_field"
-import subscript from "@/ast/context/subscript"
 import unary from "@/ast/context/unary"
 import undefinedValue from "@/ast/context/undefined"
-import unit from "@/ast/context/unit"
-import block from "@/ast/expressions/block"
 import assignment from "@/ast/statements/builder/assignment"
 import binding from "@/ast/statements/builder/binding"
-import branch from "@/ast/statements/builder/branch"
-import breakValue from "@/ast/statements/builder/break_value"
 import close from "@/ast/statements/builder/close"
 import elseBranch from "@/ast/statements/builder/else_branch"
-import evaluate from "@/ast/statements/builder/evaluate"
-import forLoop from "@/ast/statements/builder/for_loop"
 import open from "@/ast/statements/builder/open"
 import {
     ExpressionsBinaryOperator as B,
@@ -28,81 +17,27 @@ import {
     ExpressionsUnaryOperator as U
 } from "@/printer/model/expressions"
 
-import {
-    byte_backslash,
-    byte_quote,
-    discard_name,
-    err_eof,
-    err_syntax,
-    len_name,
-    loop_prefix,
-    unicode_name,
-    utf8_validate_name,
-    var_prefix
-} from "./const"
+import { byte_quote, var_prefix } from "./const"
 import stringEscape from "./string_escape"
-import advancePos from "./util/advance_pos"
-import expectEof from "./util/expect_eof"
-import fail from "./util/fail"
-import failStarter from "./util/fail_starter"
+import stringScan from "./string_scan"
+import expectStarter from "./util/expect_starter"
 import fresh from "./util/fresh"
-import range from "./util/range"
-import skipWs from "./util/skip_ws"
+import validateUtf8 from "./util/validate_utf8"
 
-import type { State, Result } from "./model"
+import type { Result, State } from "./model"
 
 export type Input = State
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const ws = skipWs(in)
-    const eof_ok = expectEof(ws)
-
-    const ch0 = subscript({
-        state: eof_ok.context,
-        target: eof_ok.source.src,
-        index: eof_ok.source.pos
-    })
-
-    const qt = integer({
-        state: ch0.state,
-        value: byte_quote
-    })
-
-    const not_qt = binary({
-        state: qt.state,
-        operator: B.NotEqual,
-        left: ch0.id,
-        right: qt.id
-    })
-
-    const not_qt_sc = open(eof_ok.statements)
-
-    const not_qt_fl = failStarter({
-        ...eof_ok,
-        context: not_qt.state,
-        statements: not_qt_sc.state
-    })
-
-    const after_qt = {
-        ...not_qt_fl,
-        statements: branch({
-            scope: {
-                ...not_qt_sc,
-                state: not_qt_fl.statements
-            },
-            condition: not_qt.id
-        })
-    }
-
-    const st_open = advancePos({
-        state: after_qt,
-        delta: 1
+    const st_open = expectStarter({
+        state: in,
+        byte: byte_quote
     })
 
     const n_start = fresh({
-        state: st_open,
+        state: st_open.state,
         prefix: var_prefix
     })
 
@@ -121,18 +56,8 @@ export default function (in: Input): Output {
         prefix: var_prefix
     })
 
-    const n_lp = fresh({
-        state: n_he.state,
-        prefix: loop_prefix
-    })
-
-    const n_b = fresh({
-        state: n_lp.state,
-        prefix: var_prefix
-    })
-
     const n_res = fresh({
-        state: n_b.state,
+        state: n_he.state,
         prefix: var_prefix
     })
 
@@ -225,255 +150,30 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const len = field({
-        state: res_id.state,
-        target: st0.source.src,
-        name: len_name.bytes
-    })
-
-    const zero = integer({
-        state: len.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const iter = range({
-        state: one.state,
-        start: zero.id,
-        end: len.id
-    })
-
-    const void_val = unit(iter.state)
-
-    const at_eof = binary({
-        state: void_val.state,
-        operator: B.GreaterEqual,
-        left: p_id.id,
-        right: len.id
-    })
-
-    const b_expr = subscript({
-        state: at_eof.state,
-        target: st0.source.src,
-        index: p_id.id
-    })
-
-    const b_id = identifier({
-        state: b_expr.state,
-        name: n_b.name
-    })
-
-    const bs = integer({
-        state: b_id.state,
-        value: byte_backslash
-    })
-
-    const ctrl = integer({
-        state: bs.state,
-        value: 32
-    })
-
-    const hi_lim = integer({
-        state: ctrl.state,
-        value: 128
-    })
-
-    const is_qt = binary({
-        state: hi_lim.state,
-        operator: B.Equal,
-        left: b_id.id,
-        right: qt.id
-    })
-
-    const is_bs = binary({
-        state: is_qt.state,
-        operator: B.Equal,
-        left: b_id.id,
-        right: bs.id
-    })
-
-    const is_ctrl = binary({
-        state: is_bs.state,
-        operator: B.Less,
-        left: b_id.id,
-        right: ctrl.id
-    })
-
-    const is_hi = binary({
-        state: is_ctrl.state,
-        operator: B.GreaterEqual,
-        left: b_id.id,
-        right: hi_lim.id
-    })
-
-    const p_plus1 = binary({
-        state: is_hi.state,
-        operator: B.Add,
-        left: p_id.id,
-        right: one.id
-    })
-
-    const outer = open(b4)
-    const lp_sc = open(outer.state)
-    const eof_sc = open(lp_sc.state)
-
-    const eof_fl = fail({
+    const scanned = stringScan({
         state: {
             ...st0,
-            context: p_plus1.state,
-            statements: eof_sc.state
+            context: res_id.state,
+            statements: b4
         },
-        error: err_eof
-    })
-
-    const s_eof = branch({
-        scope: {
-            ...eof_sc,
-            state: eof_fl.statements
-        },
-        condition: at_eof.id
-    })
-
-    const s_b = binding({
-        state: s_eof,
-        name: n_b.name,
-        value: b_expr.id,
-        mutable: false
-    })
-
-    const qt_sc = open(s_b)
-
-    const qt_brk = breakValue({
-        state: qt_sc.state,
-        columns: eof_fl.breaks,
-        label: n_lp.name,
-        value: void_val.id
-    })
-
-    const s_qt = branch({
-        scope: {
-            ...qt_sc,
-            state: qt_brk.state
-        },
-        condition: is_qt.id
-    })
-
-    const bs_sc = open(s_qt)
-
-    const bs_set = assignment({
-        state: bs_sc.state,
-        target: he_id.id,
-        value: true_lit.id
-    })
-
-    const bs_brk = breakValue({
-        state: bs_set,
-        columns: qt_brk.columns,
-        label: n_lp.name,
-        value: void_val.id
-    })
-
-    const s_bs = branch({
-        scope: {
-            ...bs_sc,
-            state: bs_brk.state
-        },
-        condition: is_bs.id
-    })
-
-    const ctrl_sc = open(s_bs)
-
-    const ctrl_fl = fail({
-        state: {
-            ...eof_fl,
-            statements: ctrl_sc.state,
-            breaks: bs_brk.columns
-        },
-        error: err_syntax
-    })
-
-    const s_ctrl = branch({
-        scope: {
-            ...ctrl_sc,
-            state: ctrl_fl.statements
-        },
-        condition: is_ctrl.id
-    })
-
-    const hi_sc = open(s_ctrl)
-
-    const hi_set = assignment({
-        state: hi_sc.state,
-        target: na_id.id,
-        value: true_lit.id
-    })
-
-    const s_hi = branch({
-        scope: {
-            ...hi_sc,
-            state: hi_set
-        },
-        condition: is_hi.id
-    })
-
-    const s_adv = assignment({
-        state: s_hi,
-        target: p_id.id,
-        value: p_plus1.id
-    })
-
-    const looped = forLoop({
-        scope: {
-            ...lp_sc,
-            state: s_adv
-        },
-        columns: ctrl_fl.loops,
-        iterable: iter.id,
-        capture: discard_name.bytes
-    })
-
-    const body = close(looped.state)
-
-    const blk = block({
-        table: ctrl_fl.context.expressions,
-        base: ctrl_fl.context.source.expression_base,
-        label: n_lp.name,
-        start: body.first,
-        count: body.count
-    })
-
-    const restored = {
-        ...body.state,
-        root_tags: outer.parent_tags,
-        root_offsets: outer.parent_offsets
-    }
-
-    const after_scan = evaluate({
-        state: restored,
-        value: blk.id,
-        discard: false
+        p: p_id.id,
+        non_ascii: na_id.id,
+        has_escape: he_id.id,
+        true_lit: true_lit.id
     })
 
     const b_res = binding({
-        state: after_scan,
+        state: scanned.state.statements,
         name: n_res.name,
         type_expr: str_t.id,
         value: undef.id,
         mutable: true
     })
 
-    const ctx1 = {
-        ...ctrl_fl.context,
-        expressions: blk.table,
-        valid: ctrl_fl.context.valid && blk.valid
-    }
+    const p_plus1 = scanned.p_plus1
 
     const not_he = unary({
-        state: ctx1,
+        state: scanned.state.context,
         operator: U.Not,
         operand: he_id.id
     })
@@ -490,34 +190,6 @@ export default function (in: Input): Output {
         name: n_raw.name
     })
 
-    const val_fn = standardField({
-        state: raw_id.state,
-        path: [
-            unicode_name,
-            utf8_validate_name
-        ]
-    })
-
-    const is_valid = call({
-        state: val_fn.state,
-        callee: val_fn.id,
-        arguments: [raw_id.id],
-        fallible: false
-    })
-
-    const not_valid = unary({
-        state: is_valid.state,
-        operator: U.Not,
-        operand: is_valid.id
-    })
-
-    const bad_utf8 = binary({
-        state: not_valid.state,
-        operator: B.LogicalAnd,
-        left: na_id.id,
-        right: not_valid.id
-    })
-
     const fast_sc = open(b_res)
 
     const f_raw = binding({
@@ -527,30 +199,20 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const u8_sc = open(f_raw)
-
-    const u8_fl = fail({
+    const u8_checked = validateUtf8({
         state: {
-            ...ctrl_fl,
-            context: bad_utf8.state,
-            statements: u8_sc.state,
-            loops: looped.columns
+            ...scanned.state,
+            context: raw_id.state,
+            statements: f_raw
         },
-        error: err_syntax
-    })
-
-    const f_u8 = branch({
-        scope: {
-            ...u8_sc,
-            state: u8_fl.statements
-        },
-        condition: bad_utf8.id
+        non_ascii: na_id.id,
+        value: raw_id.id
     })
 
     const f_pos = assignment({
-        state: f_u8,
+        state: u8_checked.statements,
         target: st0.source.pos,
-        value: p_plus1.id
+        value: p_plus1
     })
 
     const f_res = assignment({
@@ -563,7 +225,7 @@ export default function (in: Input): Output {
 
     const esc_done = stringEscape({
         state: {
-            ...u8_fl,
+            ...u8_checked,
             statements: fast_cl.state
         },
         start: start_id.id,

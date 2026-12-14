@@ -43,6 +43,7 @@ CORE_NO_COMMENT_PREFIXES = (
     "packages/pkgs/",
     "packages/std/",
 )
+CORE_MAX_ZX_LINES = 360
 
 SNAKE_SRC_RE = re.compile(r"^[a-z0-9_]+(\.(d|store|gateway|entry))?\.(zig|rx|zx)$")
 INLINE_TEST_RE = re.compile(r'^\s*test\s+"', re.M)
@@ -603,6 +604,33 @@ def check_core_no_byte_strings(workdir: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def count_physical_lines(txt: str) -> int:
+    if not txt:
+        return 0
+    trailing = 0 if txt.endswith("\n") else 1
+    return txt.count("\n") + trailing
+
+
+def check_core_zx_line_limit(workdir: Path, files: list[str]) -> list[str]:
+    """Enforces <= 360 physical lines for non-.d.zx .zx files across core packages."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
+            continue
+        if not rel.endswith(".zx") or rel.endswith(".d.zx"):
+            continue
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        count = count_physical_lines(fp.read_text(encoding="utf-8", errors="replace"))
+        if count > CORE_MAX_ZX_LINES:
+            errors.append(
+                f"{rel}: length: {count} lines exceed the {CORE_MAX_ZX_LINES}-line limit "
+                "(split by responsibility; never pass --max-lines)"
+            )
+    return errors
+
+
 def check_core_no_comments(workdir: Path, files: list[str]) -> list[str]:
     """Enforces zero comments across core ZX/D.ZX/RX packages."""
     errors: list[str] = []
@@ -882,6 +910,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_compiler_source_templates(workdir, files))
         errors.extend(check_core_no_comments(workdir, files))
         errors.extend(check_core_no_byte_strings(workdir, files))
+        errors.extend(check_core_zx_line_limit(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))

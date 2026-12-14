@@ -1,0 +1,222 @@
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import subscript from "@/ast/context/subscript"
+import unit from "@/ast/context/unit"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import breakValue from "@/ast/statements/builder/break_value"
+import open from "@/ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "@/printer/model/expressions"
+
+import {
+    err_eof,
+    err_syntax,
+    len_name,
+    loop_prefix,
+    var_prefix
+} from "./const"
+import stringByteChecks from "./string_byte_checks"
+import closeLabeledLoop from "./util/close_labeled_loop"
+import failIf from "./util/fail_if"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    p: u32,
+    non_ascii: u32,
+    has_escape: u32,
+    true_lit: u32
+}
+
+export type Output = {
+    state: State,
+    p_plus1: u32
+}
+
+export default function (in: Input): Output {
+    const n_lp = fresh({
+        state: in.state,
+        prefix: loop_prefix
+    })
+
+    const n_b = fresh({
+        state: n_lp.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_b.state
+
+    const len = field({
+        state: st0.context,
+        target: st0.source.src,
+        name: len_name.bytes
+    })
+
+    const zero = integer({
+        state: len.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const iter = range({
+        state: one.state,
+        start: zero.id,
+        end: len.id
+    })
+
+    const void_val = unit(iter.state)
+
+    const at_eof = binary({
+        state: void_val.state,
+        operator: B.GreaterEqual,
+        left: in.p,
+        right: len.id
+    })
+
+    const b_expr = subscript({
+        state: at_eof.state,
+        target: st0.source.src,
+        index: in.p
+    })
+
+    const b_id = identifier({
+        state: b_expr.state,
+        name: n_b.name
+    })
+
+    const chks = stringByteChecks({
+        state: b_id.state,
+        ch: b_id.id
+    })
+
+    const p_plus1 = binary({
+        state: chks.state,
+        operator: B.Add,
+        left: in.p,
+        right: one.id
+    })
+
+    const outer = open(st0.statements)
+    const lp_sc = open(outer.state)
+
+    const s_eof = failIf({
+        state: {
+            ...st0,
+            context: p_plus1.state,
+            statements: lp_sc.state
+        },
+        condition: at_eof.id,
+        error: err_eof
+    })
+
+    const s_b = binding({
+        state: s_eof.statements,
+        name: n_b.name,
+        value: b_expr.id,
+        mutable: false
+    })
+
+    const qt_sc = open(s_b)
+
+    const qt_brk = breakValue({
+        state: qt_sc.state,
+        columns: s_eof.breaks,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const s_qt = branch({
+        scope: {
+            ...qt_sc,
+            state: qt_brk.state
+        },
+        condition: chks.is_qt
+    })
+
+    const bs_sc = open(s_qt)
+
+    const bs_set = assignment({
+        state: bs_sc.state,
+        target: in.has_escape,
+        value: in.true_lit
+    })
+
+    const bs_brk = breakValue({
+        state: bs_set,
+        columns: qt_brk.columns,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const s_bs = branch({
+        scope: {
+            ...bs_sc,
+            state: bs_brk.state
+        },
+        condition: chks.is_bs
+    })
+
+    const s_ctrl = failIf({
+        state: {
+            ...s_eof,
+            statements: s_bs,
+            breaks: bs_brk.columns
+        },
+        condition: chks.is_ctrl,
+        error: err_syntax
+    })
+
+    const hi_sc = open(s_ctrl.statements)
+
+    const hi_set = assignment({
+        state: hi_sc.state,
+        target: in.non_ascii,
+        value: in.true_lit
+    })
+
+    const s_hi = branch({
+        scope: {
+            ...hi_sc,
+            state: hi_set
+        },
+        condition: chks.is_hi
+    })
+
+    const s_adv = assignment({
+        state: s_hi,
+        target: in.p,
+        value: p_plus1.id
+    })
+
+    const after_scan = closeLabeledLoop({
+        state: {
+            ...s_ctrl,
+            statements: s_adv
+        },
+        outer: {
+            parent_tags: outer.parent_tags,
+            parent_offsets: outer.parent_offsets
+        },
+        lp_sc: {
+            parent_tags: lp_sc.parent_tags,
+            parent_offsets: lp_sc.parent_offsets
+        },
+        label: n_lp.name,
+        iterable: iter.id
+    })
+
+    return {
+        state: after_scan,
+        p_plus1: p_plus1.id
+    }
+}

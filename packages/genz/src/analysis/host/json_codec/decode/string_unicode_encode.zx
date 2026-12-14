@@ -1,0 +1,170 @@
+import address from "@/ast/context/address"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import field from "@/ast/context/field"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import slice from "@/ast/context/slice"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model/expressions"
+
+import {
+    append_slice_name,
+    err_oom,
+    err_syntax,
+    unicode_name,
+    utf8_encode_name,
+    var_prefix
+} from "./const"
+import catchBreak from "./util/catch_break"
+import fresh from "./util/fresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    cp: u32,
+    buf: u32,
+    u8_t: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const label = in.state.source.label
+
+    const n_enc = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_elen = fresh({
+        state: n_enc.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_elen.state
+
+    const four = integer({
+        state: st0.context,
+        value: 4
+    })
+
+    const arr4 = fixedArray({
+        state: four.state,
+        length: four.id,
+        element: in.u8_t
+    })
+
+    const undef = undefinedValue(arr4.state)
+
+    const enc_id = identifier({
+        state: undef.state,
+        name: n_enc.name
+    })
+
+    const enc_ptr = address({
+        state: enc_id.state,
+        value: enc_id.id
+    })
+
+    const cp_cast = builtin({
+        state: enc_ptr.state,
+        name: Builtin.IntCast,
+        arguments: [in.cp]
+    })
+
+    const enc_fn = standardField({
+        state: cp_cast.state,
+        path: [
+            unicode_name,
+            utf8_encode_name
+        ]
+    })
+
+    const enc_raw = call({
+        state: enc_fn.state,
+        callee: enc_fn.id,
+        arguments: [
+            cp_cast.id,
+            enc_ptr.id
+        ],
+        fallible: false
+    })
+
+    const enc_res = catchBreak({
+        state: enc_raw.state,
+        value: enc_raw.id,
+        label,
+        error: err_syntax
+    })
+
+    const elen_id = identifier({
+        state: enc_res.state,
+        name: n_elen.name
+    })
+
+    const zero = integer({
+        state: elen_id.state,
+        value: 0
+    })
+
+    const enc_slice = slice({
+        state: zero.state,
+        target: enc_id.id,
+        start: zero.id,
+        end: elen_id.id
+    })
+
+    const app_fn = field({
+        state: enc_slice.state,
+        target: in.buf,
+        name: append_slice_name.bytes
+    })
+
+    const app_raw = call({
+        state: app_fn.state,
+        callee: app_fn.id,
+        arguments: [
+            st0.source.allocator,
+            enc_slice.id
+        ],
+        fallible: false
+    })
+
+    const app_ok = catchBreak({
+        state: app_raw.state,
+        value: app_raw.id,
+        label,
+        error: err_oom
+    })
+
+    const b_enc = binding({
+        state: st0.statements,
+        name: n_enc.name,
+        type_expr: arr4.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const b_elen = binding({
+        state: b_enc,
+        name: n_elen.name,
+        value: enc_res.id,
+        mutable: false
+    })
+
+    return {
+        ...st0,
+        context: app_ok.state,
+        statements: evaluate({
+            state: b_elen,
+            value: app_ok.id,
+            discard: false
+        })
+    }
+}
