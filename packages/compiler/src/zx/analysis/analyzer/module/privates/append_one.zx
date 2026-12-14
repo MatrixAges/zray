@@ -2,6 +2,9 @@ import integers from "std:integer"
 import strings from "std:string"
 import { StoreMode } from "core/function_table/complete"
 
+import hasEffect from "../../capability/has_effect"
+import isHookName from "../../capability/is_hook_name"
+
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Ownership } from "core/symbol_table/model"
@@ -20,19 +23,46 @@ export type Output = Traversal
 export default function (in: Input): Output {
     const { loop_state, state, root, ownership } = in
 
-    if (state.diagnostic.message.isNotEmpty) {
+    const idx = loop_state.order[loop_state.pos]
+    const sig = loop_state.signatures[idx]
+
+    const impure_private =
+        state.diagnostic.message.isEmpty &&
+        !isHookName(sig.name) &&
+        hasEffect({
+            functions: loop_state.base_functions,
+            extra: loop_state.privates,
+            tables: {
+                base: state.types.context.base,
+                delta: state.types.delta
+            },
+            initial_fn: null,
+            body: state.local.expressions,
+            body_stores: state.local.stores,
+            self_fn: loop_state.base_count + loop_state.privates.files.length
+        })
+
+    const fail_diag = match {
+        state.diagnostic.message.isNotEmpty => state.diagnostic,
+        impure_private => {
+            code: "contract",
+            message: "private pure functions cannot perform capability effects",
+            start: sig.name_span.start,
+            end: sig.name_span.end
+        },
+        _ => state.diagnostic
+    }
+
+    if (fail_diag.message.isNotEmpty) {
         return {
             state: {
                 ...loop_state,
                 state.types: state.types,
-                state.diagnostic: state.diagnostic
+                state.diagnostic: fail_diag
             },
             running: false
         }
     }
-
-    const idx = loop_state.order[loop_state.pos]
-    const sig = loop_state.signatures[idx]
 
     const fn_id =
         integers.narrow(loop_state.base_count + loop_state.privates.files.length)
@@ -54,47 +84,22 @@ export default function (in: Input): Output {
 
     const ext_null: u32? = null
 
-    const row_privates: Complete = {
-        files: [unique_file],
-        input_types: [sig.input_type],
-        output_types: [sig.output_type],
-        ownership: [ownership],
-        store_modes: [StoreMode.transaction],
-        contracts: [empty_contracts],
-        externals: [ext_null],
-        external: loop_state.privates.external,
-        symbols: [state.local.symbols],
-        expressions: [state.local.expressions],
-        control: [state.local.control],
-        roots: [root],
-        stores: [state.local.stores]
-    }
-
     const privates: Complete = {
-        files: loop_state.privates.files.concat(row_privates.files).value,
-        input_types:
-            loop_state.privates.input_types.concat(row_privates.input_types).value,
-        output_types:
-            loop_state.privates.output_types.concat(
-                row_privates.output_types
-            ).value,
-        ownership:
-            loop_state.privates.ownership.concat(row_privates.ownership).value,
+        files: loop_state.privates.files.push(unique_file).value,
+        input_types: loop_state.privates.input_types.push(sig.input_type).value,
+        output_types: loop_state.privates.output_types.push(sig.output_type).value,
+        ownership: loop_state.privates.ownership.push(ownership).value,
         store_modes:
-            loop_state.privates.store_modes.concat(
-                row_privates.store_modes
-            ).value,
-        contracts:
-            loop_state.privates.contracts.concat(row_privates.contracts).value,
-        externals:
-            loop_state.privates.externals.concat(row_privates.externals).value,
+            loop_state.privates.store_modes.push(StoreMode.transaction).value,
+        contracts: loop_state.privates.contracts.push(empty_contracts).value,
+        externals: loop_state.privates.externals.push(ext_null).value,
         external: loop_state.privates.external,
-        symbols: loop_state.privates.symbols.concat(row_privates.symbols).value,
+        symbols: loop_state.privates.symbols.push(state.local.symbols).value,
         expressions:
-            loop_state.privates.expressions.concat(row_privates.expressions).value,
-        control: loop_state.privates.control.concat(row_privates.control).value,
-        roots: loop_state.privates.roots.concat(row_privates.roots).value,
-        stores: loop_state.privates.stores.concat(row_privates.stores).value
+            loop_state.privates.expressions.push(state.local.expressions).value,
+        control: loop_state.privates.control.push(state.local.control).value,
+        roots: loop_state.privates.roots.push(root).value,
+        stores: loop_state.privates.stores.push(state.local.stores).value
     }
 
     const bindings = loop_state.bindings.push({

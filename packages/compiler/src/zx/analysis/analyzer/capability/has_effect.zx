@@ -1,0 +1,221 @@
+import strings from "std:string"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
+
+import isCapability from "./is_capability"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type { Tables } from "core/type_table/model"
+import type { Functions } from "../functions"
+
+export type DfsState = {
+    hit: bool,
+    worklist: u64[],
+    seen: u64[]
+}
+
+export type Input = {
+    functions: Functions,
+    extra?: Complete,
+    tables: Tables,
+    initial_fn?: u64,
+    body?: Expressions,
+    body_stores?: Stores,
+    self_fn?: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const body_stores = in.body_stores
+
+    if (body_stores.isNotNull && body_stores.paths.isNotEmpty) {
+        return true
+    }
+
+    const empty_u: u64[] = []
+    const initial_fn = in.initial_fn
+    const self_fn = in.self_fn
+
+    const seed_ok =
+        initial_fn.isNotNull && (self_fn.isNull || initial_fn != self_fn)
+
+    const init_work: u64[] = match {
+        seed_ok => [initial_fn],
+        _ => empty_u
+    }
+
+    const init_seen: u64[] = match {
+        seed_ok => [initial_fn],
+        _ => empty_u
+    }
+
+    const body = in.body
+
+    const after_body = match {
+        body.isNotNull => scanExprs(body, in.tables, {
+            hit: false,
+            worklist: init_work,
+            seen: init_seen,
+            self_fn
+        }),
+        _ => {
+            hit: false,
+            worklist: init_work,
+            seen: init_seen
+        }
+    }
+
+    if (after_body.hit || after_body.worklist.isEmpty) {
+        return after_body.hit
+    }
+
+    const base_len = in.functions.externals.length
+    const extra = in.extra
+
+    return loop({
+        hit: false,
+        worklist: after_body.worklist,
+        seen: after_body.seen
+    }, {
+        while: st => !st.hit && st.worklist.isNotEmpty,
+        next: st => {
+            const [rest, fn_opt] = st.worklist.pop()
+
+            st.worklist = rest
+
+            if (fn_opt.isNotNull) {
+                const fn_id: u64 = fn_opt
+                const none_ext: u32? = null
+                const ext =
+                    fn_id < base_len ? in.functions.externals[fn_id] : none_ext
+
+                if (ext.isNotNull) {
+                    const ext_idx: u64 = ext
+                    const ext_info = in.functions.external
+                    const exp = ext_info.exports[ext_idx]
+                    const io_or_proc = (
+                        - ext_info.io[ext_idx]
+                        - or ext_info.process[ext_idx]
+                    )
+                    const cap_exp =
+                        exp.isNotNull &&
+                        strings.startsWith(exp, capability_method_prefix)
+
+                    if (io_or_proc || cap_exp) {
+                        st.hit = true
+                    }
+                } else if (fn_id < base_len) {
+                    if (in.functions.stores[fn_id].paths.isNotEmpty) {
+                        st.hit = true
+                    } else {
+                        const scanned = scanExprs(
+                            in.functions.expressions[fn_id],
+                            in.tables,
+                            {
+                                hit: false,
+                                worklist: st.worklist,
+                                seen: st.seen,
+                                self_fn: fn_id
+                            }
+                        )
+
+                        st.hit = scanned.hit
+                        st.worklist = scanned.worklist
+                        st.seen = scanned.seen
+                    }
+                } else if (extra.isNotNull) {
+                    const rel = fn_id - base_len
+
+                    if (rel < extra.stores.length) {
+                        if (extra.stores[rel].paths.isNotEmpty) {
+                            st.hit = true
+                        } else {
+                            const scanned = scanExprs(
+                                extra.expressions[rel],
+                                in.tables,
+                                {
+                                    hit: false,
+                                    worklist: st.worklist,
+                                    seen: st.seen,
+                                    self_fn: fn_id
+                                }
+                            )
+
+                            st.hit = scanned.hit
+                            st.worklist = scanned.worklist
+                            st.seen = scanned.seen
+                        }
+                    }
+                }
+            }
+        },
+        return: st => st.hit
+    })
+}
+
+function scanExprs(
+    exprs: Expressions,
+    tables: Tables,
+    init: DfsState & { self_fn?: u64 }
+): DfsState {
+    const self_fn = init.self_fn
+
+    return loop({
+        pos: 0,
+        hit: init.hit,
+        worklist: init.worklist,
+        seen: init.seen
+    }, {
+        while: cur => !cur.hit && cur.pos < exprs.kinds.length,
+        next: cur => {
+            const k = exprs.kinds[cur.pos]
+
+            if (k == ExpressionKind.StoreGet) {
+                cur.hit = true
+            } else if (k == ExpressionKind.EnumValue) {
+                if (isCapability({ tables, id: exprs.types[cur.pos] })) {
+                    cur.hit = true
+                }
+            } else if (k == ExpressionKind.Call || k == ExpressionKind.Parallel) {
+                const first: u64 = exprs.lhs[cur.pos]
+                const count: u64 =
+                    k == ExpressionKind.Parallel ? exprs.rhs[cur.pos] : 1
+
+                const inner = loop({
+                    j: 0,
+                    worklist: cur.worklist,
+                    seen: cur.seen
+                }, {
+                    while: p => p.j < count,
+                    next: p => {
+                        const target: u64 = exprs.extra[first + p.j]
+                        const is_new =
+                            (self_fn.isNull || target != self_fn) &&
+                            !p.seen.includes(target)
+
+                        if (is_new) {
+                            p.worklist = p.worklist.push(target).value
+                            p.seen = p.seen.push(target).value
+                        }
+
+                        p.j += 1
+                    }
+                })
+
+                cur.worklist = inner.worklist
+                cur.seen = inner.seen
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            hit: cur.hit,
+            worklist: cur.worklist,
+            seen: cur.seen
+        })
+    })
+}

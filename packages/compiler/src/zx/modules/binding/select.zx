@@ -1,9 +1,15 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
 import strings from "std:string"
 import readRowId from "core/named_rows/id"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import memory from "memory"
 
-import { capability_method_prefix } from "@/zx/modules/intrinsic/const"
+import {
+    capability_hook_intrinsic,
+    capability_method_prefix
+} from "@/zx/modules/intrinsic/const"
 
 import { ImportKind } from "../../frontend/parser/imports/model"
 import {
@@ -19,9 +25,10 @@ import exportPosition from "./export_position"
 import invalidHookAlias from "./invalid_hook_alias"
 import { Target } from "./model"
 import readName from "./name"
+import publicName from "./public_name"
 import position from "./public_position"
 
-import type { Request, Result } from "./model"
+import type { PublicNames, Request, Result } from "./model"
 
 export type Input = {
     request: Request,
@@ -63,121 +70,276 @@ export default function (in: Input): Output {
             })
 
             if (!wildcard || original.isNotEmpty) {
-                const cap_method = strings.startsWith(original, capability_method_prefix)
-                const skip_cap = cap_method && (namespace || wildcard)
+                const cap_method = strings.startsWith(
+                    original,
+                    capability_method_prefix
+                )
+                const cap_ns_or_wildcard =
+                    cap_method && (namespace || wildcard)
+                const skip_ns_hook = namespace && isCapHook(request, index)
+                const direct_cap_method =
+                    cap_method && !namespace && !wildcard
 
-                if (cap_method && !skip_cap) {
-                    current.message = capability_method_direct
-                    current.start = start
-                    current.end = end
-                } else if (!skip_cap) {
-                    const name =
-                        match {
-                            request.kind == ImportKind.Function ||
-                                original == default_export =>
-                                "",
-                            _ => original
-                        }
-
-                    const callable: u64? =
-                        match {
-                            namespace => index,
-                            request.kind == ImportKind.TypeOnly => null,
-                            _ => position({
-                                names: members,
-                                name: name
-                            })
-                        }
-                    const constant: u64? =
-                        match {
-                            callable.isNull && request.kind == ImportKind.Enumeration =>
-                                position({
-                                    names: request.constants,
-                                    name: original
-                                }),
-                            _ => null
-                        }
-                    const alias_index: u64? = match {
-                        callable.isNull && constant.isNull => exportPosition({
-                            exports: request.exports,
-                            name: original
-                        }),
-                        _ => null
-                    }
-
-                    const forwarding_default = request.reexport && local == default_export
-                    const public_name = forwarding_default ? "" : local
-
-                    if (callable.isNotNull && request.kind != ImportKind.TypeOnly) {
-                        const bad_hook = invalidHookAlias({
-                            intrinsics: request.member_intrinsics,
-                            has_default: request.members.default_name.isNotNull,
-                            callable,
-                            namespace,
-                            wildcard,
-                            local: public_name
-                        })
-
-                        if (bad_hook) {
-                            current.message = hook_alias_required
-                            current.start = start
-                            current.end = end
-                        } else {
-                            current.function_names =
-                                current.function_names.push(public_name).value
-                            current.function_indices =
-                                current.function_indices.push(callable).value
-                        }
-                    } else if (
-                        constant.isNotNull && request.kind == ImportKind.Enumeration
-                    ) {
-                        current.constant_names = current.constant_names.push(local).value
-                        current.constant_indices =
-                            current.constant_indices.push(constant).value
-                    } else if (alias_index.isNotNull) {
-                        const type_id = readRowId({
-                            rows: request.exports.rows,
-                            index: alias_index
-                        })
-                        const target_kind = kind(
-                            request.type_kinds[type_id]
-                        )
-
-                        const type_only = request.kind == ImportKind.TypeOnly
-
-                        const enum_or_union =
-                            target_kind == Kind.Enumeration ||
-                            target_kind == Kind.TaggedUnion
-
-                        const allowed = (
-                            - request.reexport
-                            - or (type_only)
-                            - or (enum_or_union)
-                        )
-
-                        if (allowed) {
-                            current.alias_names = current.alias_names.push(local).value
-                            current.alias_indices =
-                                current.alias_indices.push(alias_index).value
-                        } else {
-                            current.message = match request.target {
-                                Target.Native => native_enum_required,
-                                _ => enum_required
-                            }
-                            current.start = start
-                            current.end = end
-                        }
-                    } else {
-                        current.message = match request.target {
-                            Target.Native => missing_native,
-                            _ => missing_export
-                        }
+                if (!skip_ns_hook) {
+                    if (direct_cap_method) {
+                        current.message = capability_method_direct
                         current.start = start
                         current.end = end
+                    } else {
+                        const stripped: string? =
+                            cap_ns_or_wildcard ? stripCapMethod(original) : null
+                        const skip_unknown_cap =
+                            cap_ns_or_wildcard && stripped.isNull
+
+                        if (!skip_unknown_cap) {
+                            const name =
+                                match {
+                                    request.kind == ImportKind.Function ||
+                                        original == default_export =>
+                                        "",
+                                    _ => original
+                                }
+
+                            const value_import =
+                                request.kind != ImportKind.TypeOnly
+
+                            const exact_callable: u64? =
+                                match {
+                                    cap_ns_or_wildcard => match {
+                                        !value_import => null,
+                                        namespace => index,
+                                        _ =>
+                                            index -
+                                            (
+                                                request.exports.length +
+                                                    request.constants.length
+                                            )
+                                    },
+                                    namespace => index,
+                                    !value_import => null,
+                                    _ => position({
+                                        names: members,
+                                        name: name
+                                    })
+                                }
+
+                            const try_cap = (
+                                - !namespace
+                                - and !wildcard
+                                - and exact_callable.isNull
+                                - and value_import
+                                - and name.isNotEmpty
+                            )
+
+                            const cap_lookup = match {
+                                try_cap => findCapMethod(members, name),
+                                _ => { found: exact_callable, ambiguous: false }
+                            }
+
+                            if (cap_lookup.ambiguous) {
+                                current.message =
+                                    "ambiguous capability method import"
+                                current.start = start
+                                current.end = end
+                            } else {
+                                const callable: u64? = cap_lookup.found
+                                const constant: u64? =
+                                    match {
+                                        !cap_ns_or_wildcard &&
+                                            callable.isNull &&
+                                            request.kind == ImportKind.Enumeration =>
+                                            position({
+                                                names: request.constants,
+                                                name: original
+                                            }),
+                                        _ => null
+                                    }
+                                const alias_index: u64? = match {
+                                    !cap_ns_or_wildcard &&
+                                        callable.isNull &&
+                                        constant.isNull =>
+                                        exportPosition({
+                                            exports: request.exports,
+                                            name: original
+                                        }),
+                                    _ => null
+                                }
+
+                                const forwarding_default =
+                                    request.reexport && local == default_export
+                                const raw_public =
+                                    forwarding_default ? "" : local
+                                const public_name = stripped ?? raw_public
+
+                                if (callable.isNotNull && value_import) {
+                                    const bad_hook = invalidHookAlias({
+                                        intrinsics: request.member_intrinsics,
+                                        has_default:
+                                            request.members.default_name.isNotNull,
+                                        callable,
+                                        namespace,
+                                        wildcard,
+                                        local: public_name
+                                    })
+
+                                    if (bad_hook) {
+                                        current.message = hook_alias_required
+                                        current.start = start
+                                        current.end = end
+                                    } else {
+                                        current.function_names =
+                                            current.function_names.push(
+                                                public_name
+                                            ).value
+                                        current.function_indices =
+                                            current.function_indices.push(
+                                                callable
+                                            ).value
+                                    }
+                                } else {
+                                    const enum_ok =
+                                        constant.isNotNull &&
+                                        request.kind == ImportKind.Enumeration
+
+                                    if (enum_ok) {
+                                        current.constant_names =
+                                            current.constant_names.push(local).value
+                                        current.constant_indices =
+                                            current.constant_indices.push(
+                                                constant
+                                            ).value
+                                    } else {
+                                        const type_id = match {
+                                            alias_index.isNotNull => readRowId({
+                                                rows: request.exports.rows,
+                                                index: alias_index
+                                            }),
+                                            _ => 0
+                                        }
+                                        const target_kind = match {
+                                            alias_index.isNotNull => kind(
+                                                request.type_kinds[type_id]
+                                            ),
+                                            _ => Kind.Scalar
+                                        }
+                                        const enum_or_union =
+                                            target_kind == Kind.Enumeration ||
+                                            target_kind == Kind.TaggedUnion
+                                        const type_only = !value_import
+                                        const allowed = (
+                                            - request.reexport
+                                            - or type_only
+                                            - or enum_or_union
+                                        )
+
+                                        if (alias_index.isNotNull && allowed) {
+                                            current.alias_names =
+                                                current.alias_names.push(
+                                                    local
+                                                ).value
+                                            current.alias_indices =
+                                                current.alias_indices.push(
+                                                    alias_index
+                                                ).value
+                                        } else {
+                                            current.message = match {
+                                                alias_index.isNotNull =>
+                                                    match request.target {
+                                                        Target.Native =>
+                                                            native_enum_required,
+                                                        _ => enum_required
+                                                    },
+                                                _ => match request.target {
+                                                    Target.Native => missing_native,
+                                                    _ => missing_export
+                                                }
+                                            }
+                                            current.start = start
+                                            current.end = end
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         },
         return: state => state.omit("index")
+    })
+}
+
+function isCapHook(request: Request, callable: u64): bool {
+    const intrinsics = request.member_intrinsics
+
+    if (intrinsics.isNull) {
+        return false
+    }
+
+    const first_named: u64 = request.members.default_name.isNotNull ? 1 : 0
+
+    if (callable < first_named) {
+        return false
+    }
+
+    const op = memory.readColumnOptionalU8(intrinsics, callable - first_named)
+
+    return op.isNotNull && op == capability_hook_intrinsic
+}
+
+function stripCapMethod(raw: string): string? {
+    if (!strings.startsWith(raw, capability_method_prefix)) {
+        return null
+    }
+
+    const prefix_len = capability_method_prefix.length
+    const sep = bytes.indexOfText(raw.bytes, prefix_len, "__")
+
+    if (sep.isNull) {
+        return null
+    }
+
+    const bad_sep = sep <= prefix_len || sep + 2 >= raw.length
+
+    if (bad_sep) {
+        return null
+    }
+
+    return encoding.sliceBytes(raw, sep + 2, raw.length)
+}
+
+function findCapMethod(names: PublicNames, target: string): {
+    found?: u64,
+    ambiguous: bool
+} {
+    const none_u: u64? = null
+
+    return loop({
+        index: 0,
+        found: none_u,
+        ambiguous: false
+    }, {
+        while: cur => !cur.ambiguous && cur.index < names.length,
+        next: cur => {
+            const raw = publicName({
+                names,
+                index: cur.index
+            })
+            const stripped = stripCapMethod(raw)
+
+            if (stripped.isNotNull && stripped == target) {
+                if (cur.found.isNotNull) {
+                    cur.ambiguous = true
+                } else {
+                    cur.found = cur.index
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => ({
+            found: cur.found,
+            ambiguous: cur.ambiguous
+        })
     })
 }

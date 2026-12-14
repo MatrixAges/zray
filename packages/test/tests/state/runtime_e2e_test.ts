@@ -4012,3 +4012,212 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S2-rev Wave 1 E2E: direct Effect Modules, ordinary helper in if/loop, partial fs + clock Provider, and createRef direct init', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s2rev-w1-e2e-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'pkg.yaml': `name: s2rev_e2e
+version: 0.0.0
+native_interfaces:
+  - specifier: zig:db
+    path: db.d.zx
+    module: db
+native_modules:
+  - name: db
+    path: db.zig
+`,
+            'db.d.zx': `export declare ref Conn {
+    ownership: owned,
+    dispose: close,
+    sync: false
+}
+
+export declare capability Db {
+    connect(url: string): Conn
+}
+
+export declare function close(c: Conn): void
+export declare function tagOf(c: Conn, n: u64): u64
+`,
+            'db.zig': `const abi = @import("zxc_abi");
+
+var slot: u64 = 700;
+
+pub fn connect(_: []const u8) abi.native.@"zig:db".Conn {
+    return @ptrCast(&slot);
+}
+
+pub fn close(_: abi.native.@"zig:db".Conn) void {}
+
+pub fn tagOf(_: abi.native.@"zig:db".Conn, n: u64) u64 {
+    return slot + n;
+}
+`,
+            'db.state.zx': `import { createRef, createState } from "std:state"
+import dbApi from "zig:db"
+import { close } from "zig:db"
+
+export const db = createRef({
+    init: () => dbApi.connect("pg://local"),
+    dispose: close
+})
+
+export const counter = createState({
+    name: "counter",
+    initialState: { hits: 1 }
+})
+`,
+            'mock_mono.zx': `export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return 42
+}
+`,
+            'mock_unix.zx': `export type Input = void
+
+export type Output = i64
+
+export default function (in: Input): Output {
+    return 100
+}
+`,
+            'mock_sleep.zx': `export type Input = u64
+
+export type Output = void
+
+export default function (in: Input): Output {}
+`,
+            'mock_clock.zx': `export { default as monotonicNs } from "./mock_mono"
+export { default as sleepMs } from "./mock_sleep"
+export { default as nowUnixNs } from "./mock_unix"
+`,
+            'mock_read_text.zx': `export type Input = { path: string, max_bytes: u64 }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return "mock-read-text"
+}
+`,
+            'mock_write_text.zx': `export type Input = { path: string, text: string }
+
+export type Output = void
+
+export default function (in: Input): Output {}
+`,
+            'mock_fs.zx': `export { default as readText } from "./mock_read_text"
+export { default as writeText } from "./mock_write_text"
+`,
+            'helper.zx': `import { blake3FinalHex, blake3Init, blake3UpdateFile } from "std:crypto/blake3"
+import fs from "std:fs"
+import log from "std:log"
+import { useRef, useState } from "std:state"
+import clock from "std:time"
+import { tagOf } from "zig:db"
+
+import { counter, db } from "./db.state"
+
+export type Input = {
+    use_mock: bool,
+    path: string
+}
+
+export type Output = {
+    mono: u64,
+    text: string,
+    hash_len: u64,
+    ref_tag: u64
+}
+
+export default function (in: Input): Output {
+    const [st, set_st] = useState(counter)
+
+    const conn = useRef(db)
+
+    if (!in.use_mock) {
+        fs.writeText({ path: in.path, text: "real-fs" })
+    }
+
+    const mono = loop({ pos: 0, sum: 0 }, {
+        while: s => s.pos < 2,
+        next: s => {
+            s.sum += clock.monotonicNs()
+            s.pos += 1
+        },
+        return: s => s.sum
+    })
+
+    log.info("s2rev-e2e")
+
+    const text = fs.readText({ path: in.path, max_bytes: 64 })
+    const b0 = blake3Init([])
+
+    const b1 = match in.use_mock {
+        true => b0,
+        _ => blake3UpdateFile({ state: b0, path: in.path, size: text.bytes.length })
+    }
+
+    const hex = blake3FinalHex(b1)
+    const ref_tag = tagOf(conn.current, st.hits)
+
+    set_st(d => { d.hits += 1 })
+
+    return {
+        mono,
+        text,
+        hash_len: hex.length,
+        ref_tag
+    }
+}
+`,
+            'main.rx': `<Module>
+    <Args in={{ use_mock: bool, path: string }} out={{ mono: u64, text: string, hash_len: u64, ref_tag: u64 }} />
+    <State from="db" as="d" />
+    <If on={$in.use_mock}>
+        <Provider capability="clock" with="mock_clock" />
+        <Provider capability="fs" with="mock_fs" />
+        <Call fn="helper" in={$in} />
+        <Return value={$ctx.helper} />
+        <Else>
+            <Call fn="helper" in={$in} />
+            <Return value={$ctx.helper} />
+        </Else>
+    </If>
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', application], project)
+
+        const real_path = join(execution, 'probe.txt')
+        const mocked = JSON.parse(
+            runCommand(application, [JSON.stringify({ use_mock: true, path: real_path })], execution)
+        )
+        assert.deepEqual(mocked, {
+            mono: 84,
+            text: 'mock-read-text',
+            hash_len: 64,
+            ref_tag: 701
+        })
+
+        const real = JSON.parse(
+            runCommand(application, [JSON.stringify({ use_mock: false, path: real_path })], execution)
+        )
+        assert.ok(real.mono > 0)
+        assert.equal(real.text, 'real-fs')
+        assert.equal(real.hash_len, 64)
+        assert.equal(real.ref_tag, 701)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

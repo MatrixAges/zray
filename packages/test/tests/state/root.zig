@@ -14,4 +14,5 @@ comptime {
     _ = @import("ref_declaration_test.zig");
     _ = @import("create_ref_test.zig");
     _ = @import("use_ref_test.zig");
+    _ = @import("effect_module_direct_test.zig");
 }

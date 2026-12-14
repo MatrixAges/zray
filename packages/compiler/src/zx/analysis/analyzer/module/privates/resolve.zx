@@ -78,36 +78,21 @@ export default function (in: Input): Output {
 
             const duplicate = cur.signatures.some(item => item.name == fn_text)
 
-            if (reserved) {
-                cur.state = {
-                    ...cur.state,
-                    diagnostic: {
-                        code: "name",
-                        message: "invalid private function name",
-                        start: pf.name.start,
-                        end: pf.name.end
-                    }
+            const name_bad = reserved || matches_default || duplicate
+
+            if (name_bad) {
+                const name_err = match {
+                    reserved => "invalid private function name",
+                    matches_default =>
+                        "private function name cannot match default export function",
+                    _ => "duplicate private function name"
                 }
-            } else if (matches_default) {
-                cur.state = {
-                    ...cur.state,
-                    diagnostic: {
-                        code: "name",
-                        message:
-                            "private function name cannot match default export function",
-                        start: pf.name.start,
-                        end: pf.name.end
-                    }
-                }
-            } else if (duplicate) {
-                cur.state = {
-                    ...cur.state,
-                    diagnostic: {
-                        code: "name",
-                        message: "duplicate private function name",
-                        start: pf.name.start,
-                        end: pf.name.end
-                    }
+
+                cur.state.diagnostic = {
+                    code: "name",
+                    message: name_err,
+                    start: pf.name.start,
+                    end: pf.name.end
                 }
             } else {
                 const param_res = resolveParams({
@@ -180,29 +165,42 @@ export default function (in: Input): Output {
                             })
                             const is_hook = !pf.generator && isHookName(fn_text)
 
-                            if (
-                                in_cap.invalid_container || out_cap.invalid_container
-                            ) {
-                                cur.state = {
-                                    ...cur.state,
-                                    diagnostic: {
+                            const bad_in_cap = !is_hook && in_cap.has_capability
+                            const bad_out_cap =
+                                !is_hook && out_cap.has_capability
+                            const cap_bad = (
+                                - in_cap.invalid_container
+                                - or out_cap.invalid_container
+                                - or bad_in_cap
+                                - or bad_out_cap
+                            )
+
+                            if (cap_bad) {
+                                const cap_err = match {
+                                    in_cap.invalid_container ||
+                                        out_cap.invalid_container =>
+                                        {
+                                            code: "capability",
+                                            msg:
+                                                "capability handles cannot be stored in collections, optionals, or tagged unions"
+                                        },
+                                    in_cap.has_capability => {
+                                        code: "contract",
+                                        msg:
+                                            "private pure functions cannot perform capability effects"
+                                    },
+                                    _ => {
                                         code: "capability",
-                                        message:
-                                            "capability handles cannot be stored in collections, optionals, or tagged unions",
-                                        start: pf.name.start,
-                                        end: pf.name.end
+                                        msg:
+                                            "capability handles are second-class and cannot escape via function Output"
                                     }
                                 }
-                            } else if (!is_hook && out_cap.has_capability) {
-                                cur.state = {
-                                    ...cur.state,
-                                    diagnostic: {
-                                        code: "capability",
-                                        message:
-                                            "capability handles are second-class and cannot escape via function Output",
-                                        start: pf.name.start,
-                                        end: pf.name.end
-                                    }
+
+                                cur.state.diagnostic = {
+                                    code: cap_err.code,
+                                    message: cap_err.msg,
+                                    start: pf.name.start,
+                                    end: pf.name.end
                                 }
                             } else {
                                 cur.signatures = cur.signatures.push({

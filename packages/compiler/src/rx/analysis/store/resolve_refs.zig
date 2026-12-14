@@ -41,12 +41,20 @@ pub fn resolve(backing: std.mem.Allocator, source_path: []const u8, refs: []@imp
     return null;
 }
 
+const ref_init_imports = @import("ref_init_imports.zig");
+
 fn findDisposeFn(natives: zx.ir.NativeModuleTable, functions: zx.ir.FunctionTable, spec: []const u8, exp: []const u8) ?usize {
     for (0..functions.count()) |i| if (functions.readExternal(i)) |ext| {
         const m = @backingInt(ext.module);
 
         if (!(std.mem.eql(u8, natives.specifiers[m], spec) or (natives.identities[m] != null and std.mem.eql(u8, natives.identities[m].?, spec)))) continue;
-        if (if (ext.export_name) |en| std.mem.eql(u8, en, exp) else (ext.member.len == 1 and std.mem.eql(u8, ext.member[0], exp))) return i;
+
+        if (ext.export_name) |en| {
+            if (std.mem.eql(u8, en, exp)) return i;
+            if (ref_init_imports.stripCapMethodName(en)) |clean| if (std.mem.eql(u8, clean, exp)) return i;
+        } else if (ext.member.len == 1 and std.mem.eql(u8, ext.member[0], exp)) {
+            return i;
+        }
     };
 
     return null;

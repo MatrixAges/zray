@@ -3,6 +3,7 @@ import row from "core/type_table/row"
 
 import checkHookContext from "@/zx/analysis/analyzer/capability/check_hook_context"
 import containsCapability from "@/zx/analysis/analyzer/capability/contains"
+import hasEffect from "@/zx/analysis/analyzer/capability/has_effect"
 import isHookName from "@/zx/analysis/analyzer/capability/is_hook_name"
 import readBinding from "@/zx/analysis/analyzer/imports/read"
 
@@ -12,6 +13,7 @@ import { native_arity_message, tuple_arity_message, input_arity_message } from "
 import invalid from "./invalid"
 import next from "./next"
 
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving/model"
 import type { Work, Imported } from "../model"
 
 export type Input = {
@@ -57,16 +59,13 @@ export default function (in: Input): Output {
     }
 
     if (stores.types.isNotEmpty) {
-        return {
-            ...work,
-            state.diagnostic: {
-                code: "capability",
-                message:
-                    "Store functions require an explicitly authorized orchestration Call",
-                start: node.span.start,
-                end: node.span.end
-            }
-        }
+        return fail(work, {
+            code: "capability",
+            message:
+                "Store functions require an explicitly authorized orchestration Call",
+            start: node.span.start,
+            end: node.span.end
+        })
     }
 
     const external_slot = match {
@@ -107,15 +106,12 @@ export default function (in: Input): Output {
         }).has_capability
 
     if (returns_capability && !isHookName(imported.name)) {
-        return {
-            ...work,
-            state.diagnostic: {
-                code: "contract",
-                message: "hook imports must use a name starting with 'use'",
-                start: node.span.start,
-                end: node.span.end
-            }
-        }
+        return fail(work, {
+            code: "contract",
+            message: "hook imports must use a name starting with 'use'",
+            start: node.span.start,
+            end: node.span.end
+        })
     }
 
     const is_hook_call = returns_capability || isHookName(imported.name)
@@ -127,10 +123,41 @@ export default function (in: Input): Output {
         })
 
         if (hook_diag.message.isNotEmpty) {
-            return {
-                ...work,
-                state.diagnostic: hook_diag
-            }
+            return fail(work, hook_diag)
+        }
+    }
+
+    const in_draft =
+        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+
+    if (in_draft && !is_hook_call) {
+        const raw_self = work.state.local.self_function
+        const self_none: u64? = null
+        const self_u64: u64? = raw_self.isNull ? self_none : raw_self
+
+        const has_eff =
+            !self_call &&
+            hasEffect({
+                functions: work.functions,
+                extra: work.extra_functions,
+                tables: {
+                    base: work.state.types.context.base,
+                    delta: work.state.types.delta
+                },
+                initial_fn: fn_row,
+                body: null,
+                body_stores: null,
+                self_fn: self_u64
+            })
+
+        if (has_eff) {
+            return fail(work, {
+                code: "contract",
+                message:
+                    "reducers and updaters must be pure and cannot perform capability effects",
+                start: node.span.start,
+                end: node.span.end
+            })
         }
     }
 
@@ -155,15 +182,12 @@ export default function (in: Input): Output {
             _ => input_arity_message
         }
 
-        return {
-            ...work,
-            state.diagnostic: {
-                code: "type_mismatch",
-                message: message,
-                start: node.span.start,
-                end: node.span.end
-            }
-        }
+        return fail(work, {
+            code: "type_mismatch",
+            message: message,
+            start: node.span.start,
+            end: node.span.end
+        })
     }
 
     const frame: Imported = {
@@ -184,4 +208,11 @@ export default function (in: Input): Output {
         ...work,
         frames.imported: work.frames.imported.push(frame).value
     })
+}
+
+function fail(work: Work, diag: Diagnostic): Work {
+    return {
+        ...work,
+        state.diagnostic: diag
+    }
 }

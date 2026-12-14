@@ -14,7 +14,9 @@ export type Input = {
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_externals: u32?[],
-    ext_exports: string?[]
+    ext_exports: string?[],
+    call_fn_ids: u32[],
+    fn_callee_ids: u32[]
 }
 
 export type Output = {
@@ -56,7 +58,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return buildPairs(in.decl, norm_cap, matched)
+    return buildPairs(in, norm_cap, matched)
 }
 
 function fail(norm_cap: string, code: string, message: string): Output {
@@ -80,7 +82,7 @@ function isKnownCapability(norm_cap: string): bool {
         "env" => true,
         "child_process" => true,
         "random" => true,
-        "logger" => true,
+        "log" => true,
         "blake3" => true,
         _ => false
     }
@@ -109,11 +111,12 @@ function findMember(
 }
 
 function buildPairs(
-    decl: CapProviderDecl,
+    req: Input,
     norm_cap: string,
     matched: MatchSpec[]
 ): Output {
     const empty_pairs: FnRemap[] = []
+    const decl = req.decl
 
     const res = loop({
         pos: 0,
@@ -127,32 +130,41 @@ function buildPairs(
             const spec = matched[c.pos]
             const member = findMember(decl.members, spec.method)
 
-            if (member.isNull || member.fn_id.isNull) {
-                c.ok = false
-                c.error_code = "capability"
-                c.error_message =
-                    `Provider module for '${decl.capability}' is missing method '${spec.method}'`
-            } else if (member.has_stores) {
-                c.ok = false
-                c.error_code = "capability"
-                c.error_message =
-                    `Provider capability method '${spec.method}' cannot directly use useState`
-            } else {
-                const sig_match =
-                    member.input_type == spec.input_type &&
-                    member.output_type == spec.output_type
+            const fail_pair: { code: string, msg: string }? = match {
+                member.isNull || member.fn_id.isNull => match {
+                    req.fn_callee_ids.includes(spec.fn_id) ||
+                        req.call_fn_ids.includes(spec.fn_id) =>
+                        {
+                            code: "capability",
+                            msg:
+                                `Provider module for '${decl.capability}' is missing method '${spec.method}'`
+                        },
+                    _ => null
+                },
+                member.has_stores => {
+                    code: "capability",
+                    msg:
+                        `Provider capability method '${spec.method}' cannot directly use useState`
+                },
+                member.input_type != spec.input_type ||
+                    member.output_type != spec.output_type =>
+                    {
+                        code: "type_mismatch",
+                        msg:
+                            `Provider capability method '${spec.method}' has incompatible type signature`
+                    },
+                _ => null
+            }
 
-                if (!sig_match) {
-                    c.ok = false
-                    c.error_code = "type_mismatch"
-                    c.error_message =
-                        `Provider capability method '${spec.method}' has incompatible type signature`
-                } else {
-                    c.pairs = c.pairs.push({
-                        old_fn_id: spec.fn_id,
-                        new_fn_id: member.fn_id
-                    }).value
-                }
+            if (fail_pair.isNotNull) {
+                c.ok = false
+                c.error_code = fail_pair.code
+                c.error_message = fail_pair.msg
+            } else if (member.isNotNull && member.fn_id.isNotNull) {
+                c.pairs = c.pairs.push({
+                    old_fn_id: spec.fn_id,
+                    new_fn_id: member.fn_id
+                }).value
             }
 
             c.pos += 1
