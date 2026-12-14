@@ -1,0 +1,177 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    child_id: u32,
+    val_len: u32,
+    copied_id: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, base, child_id, val_len, copied_id } = in
+
+    const np_fn = identifier({
+        state: state.context,
+        name: "needsPromotion"
+    })
+
+    const np_child = call({
+        state: np_fn.state,
+        callee: np_fn.id,
+        arguments: [child_id],
+        fallible: false
+    })
+
+    const ct_np_child = comptime({
+        state: np_child.state,
+        value: np_child.id
+    })
+
+    const idx_id = identifier({
+        state: ct_np_child.state,
+        name: "idx"
+    })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: val_len
+    })
+
+    const copied_at = subscript({
+        state: idx_lt.state,
+        target: copied_id,
+        index: idx_id.id
+    })
+
+    const val_at = subscript({
+        state: copied_at.state,
+        target: base.val_id,
+        index: idx_id.id
+    })
+
+    const promote_fn = identifier({
+        state: val_at.state,
+        name: "promote"
+    })
+
+    const promote_elem = checked(call({
+        state: promote_fn.state,
+        callee: promote_fn.id,
+        arguments: [
+            child_id,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            val_at.id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const idx_next = binary({
+        state: promote_elem.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: base.one
+    })
+
+    const memcpy_call = builtin({
+        state: idx_next.state,
+        name: Builtin.Memcpy,
+        arguments: [
+            copied_id,
+            base.val_id
+        ]
+    })
+
+    const copy_scope = open(state.statements)
+
+    const cp_b1 = binding({
+        state: copy_scope.state,
+        name: "idx",
+        type_expr: base.usize_t,
+        value: base.zero,
+        mutable: true
+    })
+
+    const cp_w_scope = open(cp_b1)
+
+    const cp_w1 = assignment({
+        state: cp_w_scope.state,
+        target: copied_at.id,
+        value: promote_elem.id
+    })
+
+    const cp_w2 = assignment({
+        state: cp_w1,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const cp_loop = whileLoop({
+        scope: {
+            ...cp_w_scope,
+            state: cp_w2
+        },
+        columns: state.loops,
+        condition: idx_lt.id
+    })
+
+    const cp_yes = close(cp_loop.state)
+
+    const cp_no = evaluate({
+        state: cp_yes.state,
+        value: memcpy_call.id,
+        discard: false
+    })
+
+    const s14 = elseBranch({
+        scope: {
+            ...copy_scope,
+            state: cp_no
+        },
+        condition: ct_np_child.id,
+        yes_first: cp_yes.first,
+        yes_count: cp_yes.count
+    })
+
+    const s15 = result({
+        state: s14,
+        value: copied_id
+    })
+
+    return {
+        ...state,
+        context: memcpy_call.state,
+        statements: s15,
+        loops: cp_loop.columns
+    }
+}

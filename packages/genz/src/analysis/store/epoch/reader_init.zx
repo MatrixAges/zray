@@ -1,0 +1,289 @@
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import emptyObject from "@/ast/context/empty_object"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import { arena_name, self_name } from "../lifecycle/const"
+import { child_allocator_name } from "../regions/const"
+import {
+    arena_allocator_name,
+    box_value_name,
+    heap_name,
+    init_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+import type { ReaderIds } from "./reader_common"
+
+export type Input = {
+    state: State,
+    ids: ReaderIds
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, ids } = in
+
+    const reg_idx_param = identifier({
+        state: state.context,
+        name: "index"
+    })
+
+    const reg_at_idx = subscript({
+        state: reg_idx_param.state,
+        target: ids.regions_field,
+        index: reg_idx_param.id
+    })
+
+    const reg_reset_free = invoke({
+        state: reg_at_idx.state,
+        target: reg_at_idx.id,
+        path: ["reset"],
+        arguments: [ids.free_all_lit]
+    })
+
+    const rrf_done = evaluate({
+        state: state.statements,
+        value: reg_reset_free.id,
+        discard: true
+    })
+
+    const state5 = addFunction({
+        state: {
+            ...state,
+            context: reg_reset_free.state,
+            statements: rrf_done
+        },
+        name: "resetRegionFree",
+        names: [
+            self_name.bytes,
+            "index"
+        ],
+        types: [
+            state.self_type,
+            ids.usize_t
+        ],
+        return_type: state.unit,
+        exported: false,
+        root: true
+    })
+
+    const arena_type = standardField({
+        state: state5.context,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const self_arena = field({
+        state: arena_type.state,
+        target: state.self,
+        name: arena_name.bytes
+    })
+
+    const self_backing = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: child_allocator_name.bytes
+    })
+
+    const arena_init_call = invoke({
+        state: self_backing.state,
+        target: arena_type.id,
+        path: [init_name],
+        arguments: [self_backing.id]
+    })
+
+    const reg0 = subscript({
+        state: arena_init_call.state,
+        target: ids.regions_field,
+        index: ids.zero
+    })
+
+    const reg1 = subscript({
+        state: reg0.state,
+        target: ids.regions_field,
+        index: ids.one
+    })
+
+    const empty_slot = emptyObject(reg1.state)
+
+    const ir_s0 = assignment({
+        state: state5.statements,
+        target: reg0.id,
+        value: arena_init_call.id
+    })
+
+    const ir_s1 = assignment({
+        state: ir_s0,
+        target: reg1.id,
+        value: arena_init_call.id
+    })
+
+    const ir_s2 = assignment({
+        state: ir_s1,
+        target: ids.reg_init,
+        value: ids.yes
+    })
+
+    const ir_s3 = binding({
+        state: ir_s2,
+        name: "idx",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const ir_w = open(ir_s3)
+
+    const ir_w1 = assignment({
+        state: ir_w.state,
+        target: ids.slot_at,
+        value: empty_slot.id
+    })
+
+    const ir_w2 = assignment({
+        state: ir_w1,
+        target: ids.idx_id,
+        value: ids.idx_next
+    })
+
+    const ir_loop = whileLoop({
+        scope: {
+            ...ir_w,
+            state: ir_w2
+        },
+        columns: state5.loops,
+        condition: ids.idx_lt
+    })
+
+    const state6 = addFunction({
+        state: {
+            ...state5,
+            context: empty_slot.state,
+            statements: ir_loop.state,
+            loops: ir_loop.columns
+        },
+        name: "initRegions",
+        names: [self_name.bytes],
+        types: [state.self_type],
+        return_type: state.unit,
+        exported: false,
+        root: true
+    })
+
+    const type_t = primitive({
+        state: state6.context,
+        value: P.Type
+    })
+
+    const t_id = identifier({
+        state: type_t.state,
+        name: "T"
+    })
+
+    const t_ptr = pointer({
+        state: t_id.state,
+        value: t_id.id
+    })
+
+    const s_box_ret = fallibleType({
+        state: {
+            ...state6,
+            context: t_ptr.state
+        },
+        payload: t_ptr.id
+    })
+
+    const val_param = identifier({
+        state: s_box_ret.state.context,
+        name: "value"
+    })
+
+    const is_alloc = invoke({
+        state: val_param.state,
+        target: self_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const box_create = checked(invoke({
+        state: is_alloc.state,
+        target: is_alloc.id,
+        path: ["create"],
+        arguments: [t_id.id]
+    }))
+
+    const box_id = identifier({
+        state: box_create.state,
+        name: "box"
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const is_s0 = binding({
+        state: s_box_ret.state.statements,
+        name: "box",
+        type_expr: null,
+        value: box_create.id,
+        mutable: false
+    })
+
+    const is_s1 = assignment({
+        state: is_s0,
+        target: box_deref.id,
+        value: val_param.id
+    })
+
+    const is_s2 = result({
+        state: is_s1,
+        value: box_id.id
+    })
+
+    return addFunction({
+        state: {
+            ...s_box_ret.state,
+            context: box_deref.state,
+            statements: is_s2
+        },
+        name: box_value_name.bytes,
+        names: [
+            "T",
+            self_name.bytes,
+            "value"
+        ],
+        types: [
+            type_t.id,
+            state.self_type,
+            t_id.id
+        ],
+        comptime_flags: [
+            true,
+            false,
+            false
+        ],
+        return_type: s_box_ret.id,
+        exported: false,
+        root: true
+    })
+}

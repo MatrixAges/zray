@@ -1,0 +1,323 @@
+import integers from "std:integer"
+
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import constSlice from "@/ast/context/const_slice"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import object from "@/ast/context/object"
+import slice from "@/ast/context/slice"
+import standard from "@/ast/context/standard"
+import text from "@/ast/context/text"
+import appendFields from "@/ast/fields/append_values"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    lit_ptr: u32,
+    ps_fn: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, base, lit_ptr, ps_fn } = in
+
+    const s_ptr = text({
+        state: state.context,
+        kind: K.String,
+        value: "ptr"
+    })
+
+    const s_len = text({
+        state: s_ptr.state,
+        kind: K.String,
+        value: "len"
+    })
+
+    const s_cap = text({
+        state: s_len.state,
+        kind: K.String,
+        value: "cap"
+    })
+
+    const has_ptr = builtin({
+        state: s_cap.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_ptr.id
+        ]
+    })
+
+    const has_len = builtin({
+        state: has_ptr.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_len.id
+        ]
+    })
+
+    const has_cap = builtin({
+        state: has_len.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_cap.id
+        ]
+    })
+
+    const has_pl = binary({
+        state: has_cap.state,
+        operator: Op.LogicalAnd,
+        left: has_ptr.id,
+        right: has_len.id
+    })
+
+    const has_plc = binary({
+        state: has_pl.state,
+        operator: Op.LogicalAnd,
+        left: has_pl.id,
+        right: has_cap.id
+    })
+
+    const ct_has_plc = comptime({
+        state: has_plc.state,
+        value: has_plc.id
+    })
+
+    const ptr_ft = builtin({
+        state: ct_has_plc.state,
+        name: Builtin.FieldType,
+        arguments: [
+            base.t_id,
+            s_ptr.id
+        ]
+    })
+
+    const ptr_ft_ti = builtin({
+        state: ptr_ft.state,
+        name: Builtin.TypeInfo,
+        arguments: [ptr_ft.id]
+    })
+
+    const ptr_ft_is_ptr = binary({
+        state: ptr_ft_ti.state,
+        operator: Op.Equal,
+        left: ptr_ft_ti.id,
+        right: lit_ptr
+    })
+
+    const ct_ptr_ft_is_ptr = comptime({
+        state: ptr_ft_is_ptr.state,
+        value: ptr_ft_is_ptr.id
+    })
+
+    const val_ptr = field({
+        state: ct_ptr_ft_is_ptr.state,
+        target: base.val_id,
+        name: "ptr"
+    })
+
+    const val_len = field({
+        state: val_ptr.state,
+        target: base.val_id,
+        name: "len"
+    })
+
+    const val_len_zero = binary({
+        state: val_len.state,
+        operator: Op.Equal,
+        left: val_len.id,
+        right: base.zero
+    })
+
+    const zxs_empty_start =
+        state.source.bases.field_base + integers.narrow(state.fields.name.length)
+
+    const fields2 = appendFields({
+        table: state.fields,
+        names: [
+            "ptr",
+            "len",
+            "cap"
+        ],
+        values: [
+            val_ptr.id,
+            base.zero,
+            base.zero
+        ]
+    })
+
+    const zxs_empty_obj = object({
+        state: val_len_zero.state,
+        type_expr: null,
+        first: zxs_empty_start,
+        count: 3
+    })
+
+    const elem_t = standard({
+        state: zxs_empty_obj.state,
+        path: [
+            "meta",
+            "Elem"
+        ],
+        arguments: [ptr_ft.id],
+        fallible: false
+    })
+
+    const ct_elem_t = comptime({
+        state: elem_t.state,
+        value: elem_t.id
+    })
+
+    const elem_id = identifier({
+        state: ct_elem_t.state,
+        name: "Elem"
+    })
+
+    const const_slice_elem = constSlice({
+        state: elem_id.state,
+        value: elem_id.id
+    })
+
+    const val_raw_slice = slice({
+        state: const_slice_elem.state,
+        target: val_ptr.id,
+        start: base.zero,
+        end: val_len.id
+    })
+
+    const call_ps_zxs = checked(call({
+        state: val_raw_slice.state,
+        callee: ps_fn,
+        arguments: [
+            const_slice_elem.id,
+            elem_id.id,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            val_raw_slice.id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const ps_res_id = identifier({
+        state: call_ps_zxs.state,
+        name: "promoted_slice"
+    })
+
+    const ps_res_ptr = field({
+        state: ps_res_id.state,
+        target: ps_res_id.id,
+        name: "ptr"
+    })
+
+    const ps_res_mut_ptr = builtin({
+        state: ps_res_ptr.state,
+        name: Builtin.ConstCast,
+        arguments: [ps_res_ptr.id]
+    })
+
+    const zxs_res_start =
+        state.source.bases.field_base + integers.narrow(fields2.name.length)
+
+    const fields3 = appendFields({
+        table: fields2,
+        names: [
+            "ptr",
+            "len",
+            "cap"
+        ],
+        values: [
+            ps_res_mut_ptr.id,
+            val_len.id,
+            base.zero
+        ]
+    })
+
+    const zxs_res_obj = object({
+        state: ps_res_mut_ptr.state,
+        type_expr: null,
+        first: zxs_res_start,
+        count: 3
+    })
+
+    const zxs_outer = open(state.statements)
+    const zxs_inner = open(zxs_outer.state)
+    const zxs_zero_scope = open(zxs_inner.state)
+
+    const zxs_b0 = branch({
+        scope: {
+            ...zxs_zero_scope,
+            state: result({
+                state: zxs_zero_scope.state,
+                value: zxs_empty_obj.id
+            })
+        },
+        condition: val_len_zero.id
+    })
+
+    const zxs_b1 = binding({
+        state: zxs_b0,
+        name: "Elem",
+        type_expr: null,
+        value: ct_elem_t.id,
+        mutable: false
+    })
+
+    const zxs_b2 = binding({
+        state: zxs_b1,
+        name: "promoted_slice",
+        type_expr: null,
+        value: call_ps_zxs.id,
+        mutable: false
+    })
+
+    const zxs_b3 = result({
+        state: zxs_b2,
+        value: zxs_res_obj.id
+    })
+
+    const zxs_after_inner = branch({
+        scope: {
+            ...zxs_inner,
+            state: zxs_b3
+        },
+        condition: ct_ptr_ft_is_ptr.id
+    })
+
+    const str_b0 = branch({
+        scope: {
+            ...zxs_outer,
+            state: zxs_after_inner
+        },
+        condition: ct_has_plc.id
+    })
+
+    return {
+        ...state,
+        context: zxs_res_obj.state,
+        statements: str_b0,
+        fields: fields3
+    }
+}

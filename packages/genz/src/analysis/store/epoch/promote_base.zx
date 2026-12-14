@@ -1,0 +1,193 @@
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import { ExpressionsPrimitive as P } from "@/printer/model/expressions"
+
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type BaseIds = {
+    type_t: u32,
+    usize_t: u32,
+    any_t: u32,
+    alloc_t: u32,
+    map_ptr: u32,
+    stats_ptr: u32,
+    t_id: u32,
+    s_arena_ptr: u32,
+    s_ret: u32,
+    dst_id: u32,
+    src_id: u32,
+    map_id: u32,
+    map_alloc_id: u32,
+    val_id: u32,
+    stats_id: u32,
+    claim_id: u32,
+    zero: u32,
+    one: u32,
+    nil: u32
+}
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    ids: BaseIds
+}
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const any_t = primitive({
+        state: usize_t.state,
+        value: P.Anytype
+    })
+
+    const alloc_t = standardField({
+        state: any_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const map_t = identifier({
+        state: arena_t.state,
+        name: ptr_forward_map_name.bytes
+    })
+
+    const map_ptr = pointer({
+        state: map_t.state,
+        value: map_t.id
+    })
+
+    const stats_t = identifier({
+        state: map_ptr.state,
+        name: promote_stats_name.bytes
+    })
+
+    const stats_ptr = pointer({
+        state: stats_t.state,
+        value: stats_t.id
+    })
+
+    const t_id = identifier({
+        state: stats_ptr.state,
+        name: "T"
+    })
+
+    const s_arena_ptr = constPointer({
+        state: {
+            ...in,
+            context: t_id.state
+        },
+        value: arena_t.id
+    })
+
+    const s_ret = fallibleType({
+        state: s_arena_ptr.state,
+        payload: t_id.id
+    })
+
+    const dst_id = identifier({
+        state: s_ret.state.context,
+        name: "dst"
+    })
+
+    const src_id = identifier({
+        state: dst_id.state,
+        name: "src_arena"
+    })
+
+    const map_id = identifier({
+        state: src_id.state,
+        name: "map"
+    })
+
+    const map_alloc_id = identifier({
+        state: map_id.state,
+        name: "map_alloc"
+    })
+
+    const val_id = identifier({
+        state: map_alloc_id.state,
+        name: "value"
+    })
+
+    const stats_id = identifier({
+        state: val_id.state,
+        name: "stats"
+    })
+
+    const claim_id = identifier({
+        state: stats_id.state,
+        name: "claim"
+    })
+
+    const zero = integer({
+        state: claim_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const nil = nullValue(one.state)
+
+    return {
+        state: {
+            ...s_ret.state,
+            context: nil.state
+        },
+        ids: {
+            type_t: type_t.id,
+            usize_t: usize_t.id,
+            any_t: any_t.id,
+            alloc_t: alloc_t.id,
+            map_ptr: map_ptr.id,
+            stats_ptr: stats_ptr.id,
+            t_id: t_id.id,
+            s_arena_ptr: s_arena_ptr.id,
+            s_ret: s_ret.id,
+            dst_id: dst_id.id,
+            src_id: src_id.id,
+            map_id: map_id.id,
+            map_alloc_id: map_alloc_id.id,
+            val_id: val_id.id,
+            stats_id: stats_id.id,
+            claim_id: claim_id.id,
+            zero: zero.id,
+            one: one.id,
+            nil: nil.id
+        }
+    }
+}

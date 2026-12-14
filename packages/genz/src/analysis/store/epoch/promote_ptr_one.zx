@@ -1,0 +1,313 @@
+import integers from "std:integer"
+
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import pointer from "@/ast/context/pointer"
+import unary from "@/ast/context/unary"
+import appendFields from "@/ast/fields/append_values"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model/expressions"
+
+import { ptr_forward_key_name } from "../storage/const"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    info_child: u32,
+    ct_one: u32,
+    ac_fn: u32,
+    promote_fn: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, base, info_child, ct_one, ac_fn, promote_fn } = in
+
+    const addr_one = builtin({
+        state: state.context,
+        name: Builtin.IntFromPtr,
+        arguments: [base.val_id]
+    })
+
+    const addr_id = identifier({
+        state: addr_one.state,
+        name: "addr"
+    })
+
+    const in_arena = call({
+        state: addr_id.state,
+        callee: ac_fn,
+        arguments: [
+            base.src_id,
+            addr_id.id
+        ],
+        fallible: false
+    })
+
+    const not_in_arena = unary({
+        state: in_arena.state,
+        operator: UOp.Not,
+        operand: in_arena.id
+    })
+
+    const pfk_t = identifier({
+        state: not_in_arena.state,
+        name: ptr_forward_key_name.bytes
+    })
+
+    const key1_start =
+        state.source.bases.field_base + integers.narrow(state.fields.name.length)
+
+    const fields1 = appendFields({
+        table: state.fields,
+        names: [
+            "ptr",
+            "len"
+        ],
+        values: [
+            addr_id.id,
+            base.one
+        ]
+    })
+
+    const key1_obj = object({
+        state: pfk_t.state,
+        type_expr: pfk_t.id,
+        first: key1_start,
+        count: 2
+    })
+
+    const key_id = identifier({
+        state: key1_obj.state,
+        name: "key"
+    })
+
+    const map_get = invoke({
+        state: key_id.state,
+        target: base.map_id,
+        path: ["get"],
+        arguments: [key_id.id]
+    })
+
+    const cached_id = identifier({
+        state: map_get.state,
+        name: "cached"
+    })
+
+    const align_cached = builtin({
+        state: cached_id.state,
+        name: Builtin.AlignCast,
+        arguments: [cached_id.id]
+    })
+
+    const ptr_cached = builtin({
+        state: align_cached.state,
+        name: Builtin.PtrCast,
+        arguments: [align_cached.id]
+    })
+
+    const one_ptr_t = pointer({
+        state: ptr_cached.state,
+        value: info_child
+    })
+
+    const ptr_id = identifier({
+        state: one_ptr_t.state,
+        name: "ptr"
+    })
+
+    const create_call = checked(invoke({
+        state: ptr_id.state,
+        target: base.dst_id,
+        path: ["create"],
+        arguments: [info_child]
+    }))
+
+    const copied_id = identifier({
+        state: create_call.state,
+        name: "copied"
+    })
+
+    const child_size = builtin({
+        state: copied_id.state,
+        name: Builtin.SizeOf,
+        arguments: [info_child]
+    })
+
+    const stats_bytes = field({
+        state: child_size.state,
+        target: base.stats_id,
+        name: "bytes"
+    })
+
+    const new_stats_bytes = binary({
+        state: stats_bytes.state,
+        operator: Op.Add,
+        left: stats_bytes.id,
+        right: child_size.id
+    })
+
+    const copied_any = builtin({
+        state: new_stats_bytes.state,
+        name: Builtin.PtrCast,
+        arguments: [copied_id.id]
+    })
+
+    const map_put = checked(invoke({
+        state: copied_any.state,
+        target: base.map_id,
+        path: ["put"],
+        arguments: [
+            base.map_alloc_id,
+            key_id.id,
+            copied_any.id
+        ]
+    }))
+
+    const copied_deref = dereference({
+        state: map_put.state,
+        value: copied_id.id
+    })
+
+    const val_deref = dereference({
+        state: copied_deref.state,
+        value: base.val_id
+    })
+
+    const promote_one = checked(call({
+        state: val_deref.state,
+        callee: promote_fn,
+        arguments: [
+            info_child,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            val_deref.id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const p_one_scope = open(state.statements)
+
+    const po1 = binding({
+        state: p_one_scope.state,
+        name: "addr",
+        type_expr: null,
+        value: addr_one.id,
+        mutable: false
+    })
+
+    const po2_scope = open(po1)
+
+    const po2 = branch({
+        scope: {
+            ...po2_scope,
+            state: result({
+                state: po2_scope.state,
+                value: base.val_id
+            })
+        },
+        condition: not_in_arena.id
+    })
+
+    const po3 = binding({
+        state: po2,
+        name: "key",
+        type_expr: null,
+        value: key1_obj.id,
+        mutable: false
+    })
+
+    const po_hit = open(po3)
+
+    const po_h1 = binding({
+        state: po_hit.state,
+        name: "ptr",
+        type_expr: one_ptr_t.id,
+        value: ptr_cached.id,
+        mutable: false
+    })
+
+    const po_h2 = result({
+        state: po_h1,
+        value: ptr_id.id
+    })
+
+    const po4 = branch({
+        scope: {
+            ...po_hit,
+            state: po_h2
+        },
+        condition: map_get.id,
+        capture: "cached"
+    })
+
+    const po5 = binding({
+        state: po4,
+        name: "copied",
+        type_expr: null,
+        value: create_call.id,
+        mutable: false
+    })
+
+    const po6 = assignment({
+        state: po5,
+        target: stats_bytes.id,
+        value: new_stats_bytes.id
+    })
+
+    const po7 = evaluate({
+        state: po6,
+        value: map_put.id,
+        discard: false
+    })
+
+    const po8 = assignment({
+        state: po7,
+        target: copied_deref.id,
+        value: promote_one.id
+    })
+
+    const po9 = result({
+        state: po8,
+        value: copied_id.id
+    })
+
+    const p_b2 = branch({
+        scope: {
+            ...p_one_scope,
+            state: po9
+        },
+        condition: ct_one
+    })
+
+    return {
+        ...state,
+        context: promote_one.state,
+        statements: p_b2,
+        fields: fields1
+    }
+}

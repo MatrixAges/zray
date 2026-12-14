@@ -1,0 +1,301 @@
+import integers from "std:integer"
+
+import binary from "@/ast/context/binary"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import subscript from "@/ast/context/subscript"
+import appendFields from "@/ast/fields/append_values"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import { active_name, pending_reset_epoch_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+import type { ReaderIds } from "./reader_common"
+
+export type Input = {
+    state: State,
+    ids: ReaderIds
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, ids } = in
+
+    const target_param = identifier({
+        state: state.context,
+        name: "target"
+    })
+
+    const load_slot_e = invoke({
+        state: target_param.state,
+        target: ids.slot_at,
+        path: [
+            "epoch",
+            "load"
+        ],
+        arguments: [ids.acq]
+    })
+
+    const e_id = identifier({
+        state: load_slot_e.state,
+        name: "e"
+    })
+
+    const e_ne_unp = binary({
+        state: e_id.state,
+        operator: Op.NotEqual,
+        left: e_id.id,
+        right: ids.unpinned
+    })
+
+    const e_le_tgt = binary({
+        state: e_ne_unp.state,
+        operator: Op.LessEqual,
+        left: e_id.id,
+        right: target_param.id
+    })
+
+    const blocking = binary({
+        state: e_le_tgt.state,
+        operator: Op.LogicalAnd,
+        left: e_ne_unp.id,
+        right: e_le_tgt.id
+    })
+
+    const cd_s0 = binding({
+        state: state.statements,
+        name: "idx",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const cd_w = open(cd_s0)
+
+    const cd_w1 = binding({
+        state: cd_w.state,
+        name: "e",
+        type_expr: null,
+        value: load_slot_e.id,
+        mutable: false
+    })
+
+    const cd_if = open(cd_w1)
+
+    const cd_w2 = branch({
+        scope: {
+            ...cd_if,
+            state: result({
+                state: cd_if.state,
+                value: ids.no
+            })
+        },
+        condition: blocking.id
+    })
+
+    const cd_w3 = assignment({
+        state: cd_w2,
+        target: ids.idx_id,
+        value: ids.idx_next
+    })
+
+    const cd_loop = whileLoop({
+        scope: {
+            ...cd_w,
+            state: cd_w3
+        },
+        columns: state.loops,
+        condition: ids.idx_lt
+    })
+
+    const cd_done = result({
+        state: cd_loop.state,
+        value: ids.yes
+    })
+
+    const state3 = addFunction({
+        state: {
+            ...state,
+            context: blocking.state,
+            statements: cd_done,
+            loops: cd_loop.columns
+        },
+        name: "canDrainEpoch",
+        names: [
+            self_name.bytes,
+            "target"
+        ],
+        types: [
+            state.const_self_type,
+            ids.usize_t
+        ],
+        return_type: ids.bool_t,
+        exported: false,
+        root: true
+    })
+
+    const free_all_param = identifier({
+        state: state3.context,
+        name: "free_all"
+    })
+
+    const pend_field = field({
+        state: free_all_param.state,
+        target: state.self,
+        name: pending_reset_epoch_name.bytes
+    })
+
+    const can_drain_call = invoke({
+        state: pend_field.state,
+        target: state.self,
+        path: ["canDrainEpoch"],
+        arguments: [target_param.id]
+    })
+
+    const active_field = field({
+        state: can_drain_call.state,
+        target: state.self,
+        name: active_name.bytes
+    })
+
+    const standby_expr = binary({
+        state: active_field.state,
+        operator: Op.Subtract,
+        left: ids.one,
+        right: active_field.id
+    })
+
+    const standby_id = identifier({
+        state: standby_expr.state,
+        name: "standby"
+    })
+
+    const region_standby = subscript({
+        state: standby_id.state,
+        target: ids.regions_field,
+        index: standby_id.id
+    })
+
+    const reset_free = invoke({
+        state: region_standby.state,
+        target: region_standby.id,
+        path: ["reset"],
+        arguments: [ids.free_all_lit]
+    })
+
+    const retain_fields_start =
+        state.source.bases.field_base + integers.narrow(state3.fields.name.length)
+
+    const fields_with_retain = appendFields({
+        table: state3.fields,
+        names: ["retain_with_limit"],
+        values: [ids.limit_val]
+    })
+
+    const retain_mode = object({
+        state: reset_free.state,
+        type_expr: null,
+        first: retain_fields_start,
+        count: 1
+    })
+
+    const reset_retain = invoke({
+        state: retain_mode.state,
+        target: region_standby.id,
+        path: ["reset"],
+        arguments: [retain_mode.id]
+    })
+
+    const dp_outer = open(state3.statements)
+    const dp_inner = open(dp_outer.state)
+
+    const dp_b0 = binding({
+        state: dp_inner.state,
+        name: "standby",
+        type_expr: null,
+        value: standby_expr.id,
+        mutable: false
+    })
+
+    const dp_if = open(dp_b0)
+
+    const dp_yes = close(evaluate({
+        state: dp_if.state,
+        value: reset_free.id,
+        discard: true
+    }))
+
+    const dp_no = evaluate({
+        state: dp_yes.state,
+        value: reset_retain.id,
+        discard: true
+    })
+
+    const dp_b1 = elseBranch({
+        scope: {
+            ...dp_if,
+            state: dp_no
+        },
+        condition: free_all_param.id,
+        yes_first: dp_yes.first,
+        yes_count: dp_yes.count
+    })
+
+    const dp_b2 = assignment({
+        state: dp_b1,
+        target: pend_field.id,
+        value: ids.nil
+    })
+
+    const dp_after_inner = branch({
+        scope: {
+            ...dp_inner,
+            state: dp_b2
+        },
+        condition: can_drain_call.id
+    })
+
+    const dp_done = branch({
+        scope: {
+            ...dp_outer,
+            state: dp_after_inner
+        },
+        condition: pend_field.id,
+        capture: "target"
+    })
+
+    return addFunction({
+        state: {
+            ...state3,
+            context: reset_retain.state,
+            statements: dp_done,
+            fields: fields_with_retain
+        },
+        name: "drainPending",
+        names: [
+            self_name.bytes,
+            "free_all"
+        ],
+        types: [
+            state.self_type,
+            ids.bool_t
+        ],
+        return_type: state.unit,
+        exported: false,
+        root: true
+    })
+}

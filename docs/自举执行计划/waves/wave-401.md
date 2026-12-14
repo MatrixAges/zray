@@ -1,0 +1,13 @@
+# Wave 401: H-L3b 清零 store/epoch 最后 3 个超 360 行 `.zx` 模块
+
+**结论**：完成 `H-L` 批次 3b，将 `packages/genz/src/analysis/store/epoch/` 最后 3 个超长文件（`reader.zx` 880L、`promote_slice.zx` 1001L、`promote.zx` 1427L）按职责拆分，并将 `promote_fields_common.zx` 与 `reader*.zx` 统一复用公共前言（全部 15 个改创 `.zx` 文件 `≤ 354L` 通过无 `--max-lines` `zxc lint --no-comments`）；`store/` 超 360 行文件正式清零为 **`0`**（全仓 `10 -> 7`，余项全部位于 `host/json_codec/decode/`），`bootstrap-stage` 与全套门禁通过。
+
+- **Smoke**: `bin=12.99 MB`（`13,620,432 B`，`bootstrap-stage Segment __TEXT=13,416,650 B`，较 W400 `-304 B`），`wall=8.38s`，`max_rss=279MB`
+- **Verify**: `Tier 1 12/12 PASS (295.6s)`, `test-stores` / `test-state` / `test-state-runtime 21/21` PASS, 4 manifest `ownership total=0`, `unref=0`, `REPO_RULES=PASS`, `AUDIT=PASS`
+
+## 核心改动
+
+- **Shared Epoch Prologues**：抽取 [promote_base.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_base.zx)（193L）供 `promote` / `promote_slice` / [promote_fields_common.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_fields_common.zx)（348L→226L）复用，并抽取 [reader_common.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/reader_common.zx)（207L）供 Reader 系列复用，回收约 3 KB `__TEXT`。
+- **Reader 模块拆分**：保留 `reader.zx`（880L→214L）负责 `pinReader`/`unpinReader` 与串接，拆出 [reader_drain.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/reader_drain.zx)（301L）与 [reader_init.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/reader_init.zx)（289L）。
+- **切片与全类型晋升拆分**：`promote_slice.zx`（1001L→311L）拆出 [promote_slice_claim.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_slice_claim.zx)（326L）、[promote_slice_alloc.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_slice_alloc.zx)（248L）与 [promote_slice_copy.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_slice_copy.zx)（177L）；`promote.zx`（1427L→354L）拆出 [promote_ptr_one.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_ptr_one.zx)（313L）、[promote_opt_array.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_opt_array.zx)（286L）、[promote_struct_slice.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_struct_slice.zx)（323L）与 [promote_struct.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_struct.zx)（256L）。
+- **Diff**: 4 文件精简并新拆 11 个职责模块（`new_files=11`, `EFF_RX_ZX +193`, `raw +3157/-2789 net +368`, `micro_wrap=0`），生产 `.zig` `+0 -0`，`SEED_NET=+0`。

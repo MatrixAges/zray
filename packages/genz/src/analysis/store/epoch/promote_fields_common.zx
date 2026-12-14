@@ -5,25 +5,13 @@ import checked from "@/ast/context/checked"
 import comptime from "@/ast/context/comptime"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
-import pointer from "@/ast/context/pointer"
-import primitive from "@/ast/context/primitive"
-import standardField from "@/ast/context/standard_field"
 import subscript from "@/ast/context/subscript"
 import {
     ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName as Builtin,
-    ExpressionsPrimitive as P
+    ExpressionsBuiltinName as Builtin
 } from "@/printer/model/expressions"
 
-import {
-    arena_allocator_name,
-    heap_name,
-    promote_stats_name,
-    ptr_forward_map_name
-} from "../storage/const"
-import constPointer from "./ast/const_pointer"
-import fallibleType from "./ast/fallible_type"
+import promoteBase from "./promote_base"
 
 import type { State } from "./model"
 
@@ -65,134 +53,24 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const type_t = primitive({
-        state: in.context,
-        value: P.Type
-    })
+    const prog = promoteBase(in)
 
-    const usize_t = primitive({
-        state: type_t.state,
-        value: P.Usize
-    })
-
-    const any_t = primitive({
-        state: usize_t.state,
-        value: P.Anytype
-    })
-
-    const alloc_t = standardField({
-        state: any_t.state,
-        path: [
-            "mem",
-            "Allocator"
-        ]
-    })
-
-    const arena_t = standardField({
-        state: alloc_t.state,
-        path: [
-            heap_name,
-            arena_allocator_name
-        ]
-    })
-
-    const map_t = identifier({
-        state: arena_t.state,
-        name: ptr_forward_map_name.bytes
-    })
-
-    const map_ptr = pointer({
-        state: map_t.state,
-        value: map_t.id
-    })
-
-    const stats_t = identifier({
-        state: map_ptr.state,
-        name: promote_stats_name.bytes
-    })
-
-    const stats_ptr = pointer({
-        state: stats_t.state,
-        value: stats_t.id
-    })
-
-    const t_id = identifier({
-        state: stats_ptr.state,
-        name: "T"
-    })
-
-    const s_arena_ptr = constPointer({
-        state: {
-            ...in,
-            context: t_id.state
-        },
-        value: arena_t.id
-    })
-
-    const s_t_ret = fallibleType({
-        state: s_arena_ptr.state,
-        payload: t_id.id
-    })
+    const { state, ids } = prog
 
     const idx_id = identifier({
-        state: s_t_ret.state.context,
+        state: state.context,
         name: "index"
     })
 
-    const dst_id = identifier({
-        state: idx_id.state,
-        name: "dst"
-    })
-
-    const src_id = identifier({
-        state: dst_id.state,
-        name: "src_arena"
-    })
-
-    const map_id = identifier({
-        state: src_id.state,
-        name: "map"
-    })
-
-    const map_alloc_id = identifier({
-        state: map_id.state,
-        name: "map_alloc"
-    })
-
     const out_id = identifier({
-        state: map_alloc_id.state,
+        state: idx_id.state,
         name: "out"
     })
 
-    const val_id = identifier({
-        state: out_id.state,
-        name: "value"
-    })
-
-    const stats_id = identifier({
-        state: val_id.state,
-        name: "stats"
-    })
-
-    const claim_id = identifier({
-        state: stats_id.state,
-        name: "claim"
-    })
-
-    const zero = integer({
-        state: claim_id.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
     const ti = builtin({
-        state: one.state,
+        state: out_id.state,
         name: Builtin.TypeInfo,
-        arguments: [t_id.id]
+        arguments: [ids.t_id]
     })
 
     const ti_union = field({
@@ -277,7 +155,7 @@ export default function (in: Input): Output {
         state: f_type.state,
         name: Builtin.Field,
         arguments: [
-            val_id.id,
+            ids.val_id,
             f_name.id
         ]
     })
@@ -292,13 +170,13 @@ export default function (in: Input): Output {
         callee: promote_fn.id,
         arguments: [
             f_type.id,
-            dst_id.id,
-            src_id.id,
-            map_id.id,
-            map_alloc_id.id,
+            ids.dst_id,
+            ids.src_id,
+            ids.map_id,
+            ids.map_alloc_id,
             val_field.id,
-            stats_id.id,
-            claim_id.id
+            ids.stats_id,
+            ids.claim_id
         ],
         fallible: false
     }))
@@ -307,33 +185,33 @@ export default function (in: Input): Output {
         state: promoted_field.state,
         operator: Op.Add,
         left: idx_id.id,
-        right: one.id
+        right: ids.one
     })
 
     return {
         state: {
-            ...s_t_ret.state,
+            ...state,
             context: next_idx.state
         },
         ids: {
-            type_t: type_t.id,
-            usize_t: usize_t.id,
-            any_t: any_t.id,
-            alloc_t: alloc_t.id,
-            map_ptr: map_ptr.id,
-            stats_ptr: stats_ptr.id,
-            t_id: t_id.id,
-            s_arena_ptr: s_arena_ptr.id,
-            s_t_ret: s_t_ret.id,
-            dst_id: dst_id.id,
-            src_id: src_id.id,
-            map_id: map_id.id,
-            map_alloc_id: map_alloc_id.id,
+            type_t: ids.type_t,
+            usize_t: ids.usize_t,
+            any_t: ids.any_t,
+            alloc_t: ids.alloc_t,
+            map_ptr: ids.map_ptr,
+            stats_ptr: ids.stats_ptr,
+            t_id: ids.t_id,
+            s_arena_ptr: ids.s_arena_ptr,
+            s_t_ret: ids.s_ret,
+            dst_id: ids.dst_id,
+            src_id: ids.src_id,
+            map_id: ids.map_id,
+            map_alloc_id: ids.map_alloc_id,
             out_id: out_id.id,
-            val_id: val_id.id,
-            stats_id: stats_id.id,
-            claim_id: claim_id.id,
-            zero: zero.id,
+            val_id: ids.val_id,
+            stats_id: ids.stats_id,
+            claim_id: ids.claim_id,
+            zero: ids.zero,
             ti: ti.id,
             ct_info_union: ct_info_union.id,
             ct_lt: ct_lt.id,

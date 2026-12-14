@@ -1,0 +1,207 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import nullValue from "@/ast/context/null_value"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    max_reader_slots_name,
+    reader_slots_name,
+    regions_initialized_name,
+    regions_name,
+    unpinned_name
+} from "../storage/const"
+import optionalType from "./ast/optional_type"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State } from "./model"
+
+export type ReaderIds = {
+    usize_t: u32,
+    bool_t: u32,
+    s_opt_usize: u32,
+    zero: u32,
+    one: u32,
+    limit_val: u32,
+    yes: u32,
+    no: u32,
+    nil: u32,
+    mono: u32,
+    seq_cst: u32,
+    acq: u32,
+    rel: u32,
+    free_all_lit: u32,
+    max_slots: u32,
+    unpinned: u32,
+    reg_init: u32,
+    idx_id: u32,
+    idx_lt: u32,
+    idx_next: u32,
+    slots_field: u32,
+    slot_at: u32,
+    regions_field: u32
+}
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    ids: ReaderIds
+}
+
+export default function (in: Input): Output {
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const s_opt_usize = optionalType({
+        state: {
+            ...in,
+            context: bool_t.state
+        },
+        value: usize_t.id
+    })
+
+    const zero = integer({
+        state: s_opt_usize.state.context,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const limit_val = integer({
+        state: one.state,
+        value: 16384
+    })
+
+    const yes = boolean({
+        state: limit_val.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+    const mono = enumLit(nil.state, "monotonic")
+    const seq_cst = enumLit(mono.state, "seq_cst")
+    const acq = enumLit(seq_cst.state, "acquire")
+    const rel = enumLit(acq.state, "release")
+    const free_all_lit = enumLit(rel.state, "free_all")
+
+    const max_slots = identifier({
+        state: free_all_lit.state,
+        name: max_reader_slots_name.bytes
+    })
+
+    const unpinned = identifier({
+        state: max_slots.state,
+        name: unpinned_name.bytes
+    })
+
+    const reg_init = field({
+        state: unpinned.state,
+        target: in.self,
+        name: regions_initialized_name.bytes
+    })
+
+    const idx_id = identifier({
+        state: reg_init.state,
+        name: "idx"
+    })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: max_slots.id
+    })
+
+    const idx_next = binary({
+        state: idx_lt.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const slots_field = field({
+        state: idx_next.state,
+        target: in.self,
+        name: reader_slots_name.bytes
+    })
+
+    const slot_at = subscript({
+        state: slots_field.state,
+        target: slots_field.id,
+        index: idx_id.id
+    })
+
+    const regions_field = field({
+        state: slot_at.state,
+        target: in.self,
+        name: regions_name.bytes
+    })
+
+    return {
+        state: {
+            ...s_opt_usize.state,
+            context: regions_field.state
+        },
+        ids: {
+            usize_t: usize_t.id,
+            bool_t: bool_t.id,
+            s_opt_usize: s_opt_usize.id,
+            zero: zero.id,
+            one: one.id,
+            limit_val: limit_val.id,
+            yes: yes.id,
+            no: no.id,
+            nil: nil.id,
+            mono: mono.id,
+            seq_cst: seq_cst.id,
+            acq: acq.id,
+            rel: rel.id,
+            free_all_lit: free_all_lit.id,
+            max_slots: max_slots.id,
+            unpinned: unpinned.id,
+            reg_init: reg_init.id,
+            idx_id: idx_id.id,
+            idx_lt: idx_lt.id,
+            idx_next: idx_next.id,
+            slots_field: slots_field.id,
+            slot_at: slot_at.id,
+            regions_field: regions_field.id
+        }
+    }
+}
+
+function enumLit(state: Context, value: string): {
+    state: Context,
+    id: u32
+} {
+    return text({
+        state,
+        kind: K.EnumLiteral,
+        value: value.bytes
+    })
+}

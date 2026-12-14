@@ -1,0 +1,286 @@
+import binary from "@/ast/context/binary"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    ti: u32,
+    info_id: u32,
+    info_child: u32,
+    promote_fn: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const {
+        state,
+        base,
+        ti,
+        info_id,
+        info_child,
+        promote_fn
+    } = in
+
+    const lit_opt = text({
+        state: state.context,
+        kind: K.EnumLiteral,
+        value: "optional"
+    })
+
+    const lit_arr = text({
+        state: lit_opt.state,
+        kind: K.EnumLiteral,
+        value: "array"
+    })
+
+    const info_len = field({
+        state: lit_arr.state,
+        target: info_id,
+        name: "len"
+    })
+
+    const eq_opt = binary({
+        state: info_len.state,
+        operator: Op.Equal,
+        left: ti,
+        right: lit_opt.id
+    })
+
+    const ct_opt = comptime({
+        state: eq_opt.state,
+        value: eq_opt.id
+    })
+
+    const ti_opt = field({
+        state: ct_opt.state,
+        target: ti,
+        name: "optional"
+    })
+
+    const ct_ti_opt = comptime({
+        state: ti_opt.state,
+        value: ti_opt.id
+    })
+
+    const inner_id = identifier({
+        state: ct_ti_opt.state,
+        name: "inner"
+    })
+
+    const promote_opt = checked(call({
+        state: inner_id.state,
+        callee: promote_fn,
+        arguments: [
+            info_child,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            inner_id.id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const eq_arr = binary({
+        state: promote_opt.state,
+        operator: Op.Equal,
+        left: ti,
+        right: lit_arr.id
+    })
+
+    const ct_arr = comptime({
+        state: eq_arr.state,
+        value: eq_arr.id
+    })
+
+    const ti_arr = field({
+        state: ct_arr.state,
+        target: ti,
+        name: "array"
+    })
+
+    const ct_ti_arr = comptime({
+        state: ti_arr.state,
+        value: ti_arr.id
+    })
+
+    const out_id = identifier({
+        state: ct_ti_arr.state,
+        name: "out"
+    })
+
+    const idx_id = identifier({
+        state: out_id.state,
+        name: "idx"
+    })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: info_len.id
+    })
+
+    const out_at = subscript({
+        state: idx_lt.state,
+        target: out_id.id,
+        index: idx_id.id
+    })
+
+    const val_at = subscript({
+        state: out_at.state,
+        target: base.val_id,
+        index: idx_id.id
+    })
+
+    const promote_arr = checked(call({
+        state: val_at.state,
+        callee: promote_fn,
+        arguments: [
+            info_child,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            val_at.id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const idx_next = binary({
+        state: promote_arr.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: base.one
+    })
+
+    const opt_scope = open(state.statements)
+
+    const opt_b0 = binding({
+        state: opt_scope.state,
+        name: "info",
+        type_expr: null,
+        value: ct_ti_opt.id,
+        mutable: false
+    })
+
+    const opt_if = open(opt_b0)
+
+    const opt_b1 = branch({
+        scope: {
+            ...opt_if,
+            state: result({
+                state: opt_if.state,
+                value: promote_opt.id
+            })
+        },
+        condition: base.val_id,
+        capture: "inner"
+    })
+
+    const opt_b2 = result({
+        state: opt_b1,
+        value: base.nil
+    })
+
+    const s2 = branch({
+        scope: {
+            ...opt_scope,
+            state: opt_b2
+        },
+        condition: ct_opt.id
+    })
+
+    const arr_scope = open(s2)
+
+    const arr_b0 = binding({
+        state: arr_scope.state,
+        name: "info",
+        type_expr: null,
+        value: ct_ti_arr.id,
+        mutable: false
+    })
+
+    const arr_b1 = binding({
+        state: arr_b0,
+        name: "out",
+        type_expr: base.t_id,
+        value: base.val_id,
+        mutable: true
+    })
+
+    const arr_b2 = binding({
+        state: arr_b1,
+        name: "idx",
+        type_expr: base.usize_t,
+        value: base.zero,
+        mutable: true
+    })
+
+    const arr_w = open(arr_b2)
+
+    const arr_w1 = assignment({
+        state: arr_w.state,
+        target: out_at.id,
+        value: promote_arr.id
+    })
+
+    const arr_w2 = assignment({
+        state: arr_w1,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const arr_loop = whileLoop({
+        scope: {
+            ...arr_w,
+            state: arr_w2
+        },
+        columns: state.loops,
+        condition: idx_lt.id
+    })
+
+    const arr_b3 = result({
+        state: arr_loop.state,
+        value: out_id.id
+    })
+
+    const s3 = branch({
+        scope: {
+            ...arr_scope,
+            state: arr_b3
+        },
+        condition: ct_arr.id
+    })
+
+    return {
+        ...state,
+        context: idx_next.state,
+        statements: s3,
+        loops: arr_loop.columns
+    }
+}

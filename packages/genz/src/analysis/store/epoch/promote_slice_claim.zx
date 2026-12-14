@@ -1,0 +1,326 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import builtin from "@/ast/context/builtin"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import close from "@/ast/statements/builder/close"
+import elseBranch from "@/ast/statements/builder/else_branch"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    val_len: u32,
+    addr_id: u32
+}
+
+export type Output = {
+    state: State,
+    ct_has_claim_t: u32,
+    zx_claim_id: u32,
+    alloc_len_id: u32,
+    claim_slot_id: u32,
+    has_claim_id: u32
+}
+
+export default function (in: Input): Output {
+    const { state, base, val_len, addr_id } = in
+
+    const yes = boolean({
+        state: state.context,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const claim_typeof = builtin({
+        state: no.state,
+        name: Builtin.TypeOf,
+        arguments: [base.claim_id]
+    })
+
+    const null_typeof = builtin({
+        state: claim_typeof.state,
+        name: Builtin.TypeOf,
+        arguments: [base.nil]
+    })
+
+    const claim_not_null_t = binary({
+        state: null_typeof.state,
+        operator: Op.NotEqual,
+        left: claim_typeof.id,
+        right: null_typeof.id
+    })
+
+    const ct_has_claim_t = comptime({
+        state: claim_not_null_t.state,
+        value: claim_not_null_t.id
+    })
+
+    const zx_claim_id = identifier({
+        state: ct_has_claim_t.state,
+        name: "zx_claim"
+    })
+
+    const keys_call = invoke({
+        state: zx_claim_id.state,
+        target: zx_claim_id.id,
+        path: ["keys"],
+        arguments: []
+    })
+
+    const vals_call = invoke({
+        state: keys_call.state,
+        target: zx_claim_id.id,
+        path: ["values"],
+        arguments: []
+    })
+
+    const keys_id = identifier({
+        state: vals_call.state,
+        name: "keys"
+    })
+
+    const vals_id = identifier({
+        state: keys_id.state,
+        name: "vals"
+    })
+
+    const keys_len = field({
+        state: vals_id.state,
+        target: keys_id.id,
+        name: "len"
+    })
+
+    const ci_id = identifier({
+        state: keys_len.state,
+        name: "ci"
+    })
+
+    const ci_lt = binary({
+        state: ci_id.state,
+        operator: Op.Less,
+        left: ci_id.id,
+        right: keys_len.id
+    })
+
+    const key_ci = subscript({
+        state: ci_lt.state,
+        target: keys_id.id,
+        index: ci_id.id
+    })
+
+    const key_ci_0 = subscript({
+        state: key_ci.state,
+        target: key_ci.id,
+        index: base.zero
+    })
+
+    const key_ci_1 = subscript({
+        state: key_ci_0.state,
+        target: key_ci.id,
+        index: base.one
+    })
+
+    const val_ci = subscript({
+        state: key_ci_1.state,
+        target: vals_id.id,
+        index: ci_id.id
+    })
+
+    const match_ptr = binary({
+        state: val_ci.state,
+        operator: Op.Equal,
+        left: key_ci_1.id,
+        right: addr_id
+    })
+
+    const match_cap = binary({
+        state: match_ptr.state,
+        operator: Op.GreaterEqual,
+        left: val_ci.id,
+        right: val_len
+    })
+
+    const match_claim = binary({
+        state: match_cap.state,
+        operator: Op.LogicalAnd,
+        left: match_ptr.id,
+        right: match_cap.id
+    })
+
+    const ci_next = binary({
+        state: match_claim.state,
+        operator: Op.Add,
+        left: ci_id.id,
+        right: base.one
+    })
+
+    const alloc_len_id = identifier({
+        state: ci_next.state,
+        name: "alloc_len"
+    })
+
+    const claim_slot_id = identifier({
+        state: alloc_len_id.state,
+        name: "claim_slot"
+    })
+
+    const has_claim_id = identifier({
+        state: claim_slot_id.state,
+        name: "has_claim"
+    })
+
+    const s5 = binding({
+        state: state.statements,
+        name: "alloc_len",
+        type_expr: base.usize_t,
+        value: val_len,
+        mutable: true
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: "claim_slot",
+        type_expr: base.usize_t,
+        value: base.zero,
+        mutable: true
+    })
+
+    const s7 = binding({
+        state: s6,
+        name: "has_claim",
+        type_expr: null,
+        value: no.id,
+        mutable: true
+    })
+
+    const ct_claim_scope = open(s7)
+    const claim_if_scope = open(ct_claim_scope.state)
+
+    const cs1 = binding({
+        state: claim_if_scope.state,
+        name: "keys",
+        type_expr: null,
+        value: keys_call.id,
+        mutable: false
+    })
+
+    const cs2 = binding({
+        state: cs1,
+        name: "vals",
+        type_expr: null,
+        value: vals_call.id,
+        mutable: false
+    })
+
+    const cs3 = binding({
+        state: cs2,
+        name: "ci",
+        type_expr: base.usize_t,
+        value: base.zero,
+        mutable: true
+    })
+
+    const cw_scope = open(cs3)
+    const cm_scope = open(cw_scope.state)
+
+    const cm1 = assignment({
+        state: cm_scope.state,
+        target: alloc_len_id.id,
+        value: val_ci.id
+    })
+
+    const cm2 = assignment({
+        state: cm1,
+        target: claim_slot_id.id,
+        value: key_ci_0.id
+    })
+
+    const cm3 = assignment({
+        state: cm2,
+        target: has_claim_id.id,
+        value: yes.id
+    })
+
+    const cm4 = assignment({
+        state: cm3,
+        target: ci_id.id,
+        value: keys_len.id
+    })
+
+    const cm_yes = close(cm4)
+
+    const cm_no = assignment({
+        state: cm_yes.state,
+        target: ci_id.id,
+        value: ci_next.id
+    })
+
+    const cm_done = elseBranch({
+        scope: {
+            ...cm_scope,
+            state: cm_no
+        },
+        condition: match_claim.id,
+        yes_first: cm_yes.first,
+        yes_count: cm_yes.count
+    })
+
+    const cw_loop = whileLoop({
+        scope: {
+            ...cw_scope,
+            state: cm_done
+        },
+        columns: state.loops,
+        condition: ci_lt.id
+    })
+
+    const claim_if_done = branch({
+        scope: {
+            ...claim_if_scope,
+            state: cw_loop.state
+        },
+        condition: base.claim_id,
+        capture: "zx_claim"
+    })
+
+    const s8 = branch({
+        scope: {
+            ...ct_claim_scope,
+            state: claim_if_done
+        },
+        condition: ct_has_claim_t.id
+    })
+
+    return {
+        state: {
+            ...state,
+            context: has_claim_id.state,
+            statements: s8,
+            loops: cw_loop.columns
+        },
+        ct_has_claim_t: ct_has_claim_t.id,
+        zx_claim_id: zx_claim_id.id,
+        alloc_len_id: alloc_len_id.id,
+        claim_slot_id: claim_slot_id.id,
+        has_claim_id: has_claim_id.id
+    }
+}

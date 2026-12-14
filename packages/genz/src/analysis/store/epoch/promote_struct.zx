@@ -1,0 +1,256 @@
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import text from "@/ast/context/text"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import promoteStructSlice from "./promote_struct_slice"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    ti: u32,
+    lit_ptr: u32,
+    lit_str: u32,
+    ps_fn: u32,
+    ac_fn: u32,
+    promote_fn: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const {
+        state,
+        base,
+        ti,
+        lit_ptr,
+        lit_str,
+        ps_fn,
+        ac_fn,
+        promote_fn
+    } = in
+
+    const eq_str = binary({
+        state: state.context,
+        operator: Op.Equal,
+        left: ti,
+        right: lit_str
+    })
+
+    const ct_str = comptime({
+        state: eq_str.state,
+        value: eq_str.id
+    })
+
+    const str_scope = open(state.statements)
+
+    const after_slice = promoteStructSlice({
+        state: {
+            ...state,
+            context: ct_str.state,
+            statements: str_scope.state
+        },
+        base,
+        lit_ptr,
+        ps_fn
+    })
+
+    const out_id = identifier({
+        state: after_slice.context,
+        name: "out"
+    })
+
+    const out_addr = address({
+        state: out_id.state,
+        value: out_id.id
+    })
+
+    const psf_fn = identifier({
+        state: out_addr.state,
+        name: "promoteStructFields"
+    })
+
+    const call_psf = checked(call({
+        state: psf_fn.state,
+        callee: psf_fn.id,
+        arguments: [
+            base.t_id,
+            base.zero,
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            out_addr.id,
+            base.val_id,
+            base.stats_id,
+            base.claim_id
+        ],
+        fallible: false
+    }))
+
+    const s_entries = text({
+        state: call_psf.state,
+        kind: K.String,
+        value: "entries"
+    })
+
+    const s_ctrl = text({
+        state: s_entries.state,
+        kind: K.String,
+        value: "ctrl"
+    })
+
+    const s_slots = text({
+        state: s_ctrl.state,
+        kind: K.String,
+        value: "slots"
+    })
+
+    const s_bmask = text({
+        state: s_slots.state,
+        kind: K.String,
+        value: "bucket_mask"
+    })
+
+    const has_entries = builtin({
+        state: s_bmask.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_entries.id
+        ]
+    })
+
+    const has_ctrl = builtin({
+        state: has_entries.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_ctrl.id
+        ]
+    })
+
+    const has_slots = builtin({
+        state: has_ctrl.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_slots.id
+        ]
+    })
+
+    const has_bmask = builtin({
+        state: has_slots.state,
+        name: Builtin.HasField,
+        arguments: [
+            base.t_id,
+            s_bmask.id
+        ]
+    })
+
+    const has_ec = binary({
+        state: has_bmask.state,
+        operator: Op.LogicalAnd,
+        left: has_entries.id,
+        right: has_ctrl.id
+    })
+
+    const has_sb = binary({
+        state: has_ec.state,
+        operator: Op.LogicalAnd,
+        left: has_slots.id,
+        right: has_bmask.id
+    })
+
+    const has_map_fields = binary({
+        state: has_sb.state,
+        operator: Op.LogicalAnd,
+        left: has_ec.id,
+        right: has_sb.id
+    })
+
+    const ct_has_map = comptime({
+        state: has_map_fields.state,
+        value: has_map_fields.id
+    })
+
+    const call_promote_map = checked(invoke({
+        state: ct_has_map.state,
+        target: base.val_id,
+        path: ["promoteEpoch"],
+        arguments: [
+            base.dst_id,
+            base.src_id,
+            base.map_id,
+            base.map_alloc_id,
+            base.stats_id,
+            base.claim_id,
+            promote_fn,
+            ac_fn
+        ]
+    }))
+
+    const zxm_outer = open(after_slice.statements)
+
+    const str_b0_map = branch({
+        scope: {
+            ...zxm_outer,
+            state: result({
+                state: zxm_outer.state,
+                value: call_promote_map.id
+            })
+        },
+        condition: ct_has_map.id
+    })
+
+    const str_b1 = binding({
+        state: str_b0_map,
+        name: "out",
+        type_expr: base.t_id,
+        value: base.val_id,
+        mutable: true
+    })
+
+    const str_b2 = evaluate({
+        state: str_b1,
+        value: call_psf.id,
+        discard: false
+    })
+
+    const str_b3 = result({
+        state: str_b2,
+        value: out_id.id
+    })
+
+    const s4 = branch({
+        scope: {
+            ...str_scope,
+            state: str_b3
+        },
+        condition: ct_str.id
+    })
+
+    return {
+        ...after_slice,
+        context: call_promote_map.state,
+        statements: s4
+    }
+}

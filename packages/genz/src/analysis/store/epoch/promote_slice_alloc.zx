@@ -1,0 +1,248 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import slice from "@/ast/context/slice"
+import tuple from "@/ast/context/tuple"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import type { State } from "./model"
+import type { BaseIds } from "./promote_base"
+
+export type Input = {
+    state: State,
+    base: BaseIds,
+    child_id: u32,
+    val_len: u32,
+    addr_id: u32,
+    key_id: u32,
+    ct_has_claim_t: u32,
+    zx_claim_id: u32,
+    alloc_len_id: u32,
+    claim_slot_id: u32,
+    has_claim_id: u32
+}
+
+export type Output = {
+    state: State,
+    copied_id: u32
+}
+
+export default function (in: Input): Output {
+    const {
+        state,
+        base,
+        child_id,
+        val_len,
+        addr_id,
+        key_id,
+        ct_has_claim_t,
+        zx_claim_id,
+        alloc_len_id,
+        claim_slot_id,
+        has_claim_id
+    } = in
+
+    const alloc_call = checked(invoke({
+        state: state.context,
+        target: base.dst_id,
+        path: ["alloc"],
+        arguments: [
+            child_id,
+            alloc_len_id
+        ]
+    }))
+
+    const full_id = identifier({
+        state: alloc_call.state,
+        name: "full"
+    })
+
+    const copied_expr = slice({
+        state: full_id.state,
+        target: full_id.id,
+        start: base.zero,
+        end: val_len
+    })
+
+    const copied_id = identifier({
+        state: copied_expr.state,
+        name: "copied"
+    })
+
+    const copied_ptr = field({
+        state: copied_id.state,
+        target: copied_id.id,
+        name: "ptr"
+    })
+
+    const child_size = builtin({
+        state: copied_ptr.state,
+        name: Builtin.SizeOf,
+        arguments: [child_id]
+    })
+
+    const added_bytes = binary({
+        state: child_size.state,
+        operator: Op.Multiply,
+        left: alloc_len_id,
+        right: child_size.id
+    })
+
+    const stats_bytes = field({
+        state: added_bytes.state,
+        target: base.stats_id,
+        name: "bytes"
+    })
+
+    const new_stats_bytes = binary({
+        state: stats_bytes.state,
+        operator: Op.Add,
+        left: stats_bytes.id,
+        right: added_bytes.id
+    })
+
+    const copied_any = builtin({
+        state: new_stats_bytes.state,
+        name: Builtin.PtrCast,
+        arguments: [copied_ptr.id]
+    })
+
+    const map_put = checked(invoke({
+        state: copied_any.state,
+        target: base.map_id,
+        path: ["put"],
+        arguments: [
+            base.map_alloc_id,
+            key_id,
+            copied_any.id
+        ]
+    }))
+
+    const old_claim_key = tuple({
+        state: map_put.state,
+        values: [
+            claim_slot_id,
+            addr_id
+        ]
+    })
+
+    const swap_rm = invoke({
+        state: old_claim_key.state,
+        target: zx_claim_id,
+        path: ["swapRemove"],
+        arguments: [old_claim_key.id]
+    })
+
+    const new_addr = builtin({
+        state: swap_rm.state,
+        name: Builtin.IntFromPtr,
+        arguments: [copied_ptr.id]
+    })
+
+    const new_claim_key = tuple({
+        state: new_addr.state,
+        values: [
+            claim_slot_id,
+            new_addr.id
+        ]
+    })
+
+    const claim_put = invoke({
+        state: new_claim_key.state,
+        target: zx_claim_id,
+        path: ["putAssumeCapacity"],
+        arguments: [
+            new_claim_key.id,
+            alloc_len_id
+        ]
+    })
+
+    const s9 = binding({
+        state: state.statements,
+        name: "full",
+        type_expr: null,
+        value: alloc_call.id,
+        mutable: false
+    })
+
+    const s10 = binding({
+        state: s9,
+        name: "copied",
+        type_expr: null,
+        value: copied_expr.id,
+        mutable: false
+    })
+
+    const s11 = assignment({
+        state: s10,
+        target: stats_bytes.id,
+        value: new_stats_bytes.id
+    })
+
+    const s12 = evaluate({
+        state: s11,
+        value: map_put.id,
+        discard: false
+    })
+
+    const upd_ct_scope = open(s12)
+    const upd_hc_scope = open(upd_ct_scope.state)
+    const upd_cl_scope = open(upd_hc_scope.state)
+
+    const u1 = evaluate({
+        state: upd_cl_scope.state,
+        value: swap_rm.id,
+        discard: true
+    })
+
+    const u2 = evaluate({
+        state: u1,
+        value: claim_put.id,
+        discard: false
+    })
+
+    const upd_cl_done = branch({
+        scope: {
+            ...upd_cl_scope,
+            state: u2
+        },
+        condition: base.claim_id,
+        capture: "zx_claim"
+    })
+
+    const upd_hc_done = branch({
+        scope: {
+            ...upd_hc_scope,
+            state: upd_cl_done
+        },
+        condition: has_claim_id
+    })
+
+    const s13 = branch({
+        scope: {
+            ...upd_ct_scope,
+            state: upd_hc_done
+        },
+        condition: ct_has_claim_t
+    })
+
+    return {
+        state: {
+            ...state,
+            context: claim_put.state,
+            statements: s13
+        },
+        copied_id: copied_id.id
+    }
+}
