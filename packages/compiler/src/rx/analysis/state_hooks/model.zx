@@ -6,6 +6,7 @@ import type {
     RawContextCallee,
     RawContextImport
 } from "./context_model"
+import type { RefHook, RefImportMeta } from "./ref_model"
 
 export type SliceMeta = {
     identity: string,
@@ -47,6 +48,7 @@ export type Input = {
     use_selector_names: string[],
     use_dispatch_names: string[],
     use_context_names: string[],
+    use_ref_names: string[],
     orig_input_void: bool,
     all_slices: SliceMeta[],
     all_reducers: ReducerMeta[],
@@ -54,7 +56,8 @@ export type Input = {
     selector_imports: SelectorImportMeta[],
     action_imports: ActionImportMeta[],
     context_imports: ContextImportMeta[],
-    context_callees: ContextCalleeMeta[]
+    context_callees: ContextCalleeMeta[],
+    ref_imports: RefImportMeta[]
 }
 
 export type UsedSliceOut = {
@@ -79,6 +82,7 @@ export type Output = {
     lowered_source: string,
     used_slices: UsedSliceOut[],
     used_context_identities: string[],
+    used_refs: u64[],
     entry_wrapper_source: string,
     helpers: HelperOut[],
     apply_source: string,
@@ -138,10 +142,12 @@ export type WriteCall = {
 export type Extracted = {
     used: UsedSlice[],
     used_contexts: u64[],
+    used_refs: u64[],
     helpers: HelperOut[],
     hooks: Hook[],
     selector_hooks: SelectorHook[],
     context_hooks: ContextHook[],
+    ref_hooks: RefHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
     omitted_stmts: u64[],
@@ -218,11 +224,6 @@ export enum EmitTaskKind {
 export type ExtraTarget = {
     slice_index: u64,
     reducer_idx: u64
-}
-
-export type FlowVisit = {
-    is_stmt: bool,
-    index: u64
 }
 
 export type EmitTask = {

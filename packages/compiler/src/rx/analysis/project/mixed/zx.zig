@@ -288,6 +288,12 @@ pub const ContextImport = struct {
     location: rx.ast.Location,
 };
 
+pub const RefImport = struct {
+    local_name: []const u8,
+    ref: *const @import("../../app_state.zig").StateRef,
+    location: rx.ast.Location,
+};
+
 pub const ContextCalleeImport = struct {
     local_name: []const u8,
     orig_input_void: bool,
@@ -302,16 +308,18 @@ pub const Imports = struct {
     selector_imports: []const SelectorImport = &.{},
     action_imports: []const ActionImport = &.{},
     context_imports: []const ContextImport = &.{},
+    ref_imports: []const RefImport = &.{},
     context_callees: []const ContextCalleeImport = &.{},
     use_state_names: []const []const u8 = &.{},
     use_selector_names: []const []const u8 = &.{},
     use_dispatch_names: []const []const u8 = &.{},
     use_context_names: []const []const u8 = &.{},
+    use_ref_names: []const []const u8 = &.{},
     pub fn hasStateHooks(self: @This()) bool {
         return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
-            self.context_imports.len != 0 or self.context_callees.len != 0 or
+            self.context_imports.len != 0 or self.ref_imports.len != 0 or self.context_callees.len != 0 or
             self.use_state_names.len != 0 or self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0 or
-            self.use_context_names.len != 0;
+            self.use_context_names.len != 0 or self.use_ref_names.len != 0;
     }
 };
 
@@ -343,11 +351,13 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
     var action_imports: std.ArrayList(ActionImport) = .empty;
     var context_imports: std.ArrayList(ContextImport) = .empty;
+    var ref_imports: std.ArrayList(RefImport) = .empty;
     var context_callees: std.ArrayList(ContextCalleeImport) = .empty;
     var use_state_names: std.ArrayList([]const u8) = .empty;
     var use_selector_names: std.ArrayList([]const u8) = .empty;
     var use_dispatch_names: std.ArrayList([]const u8) = .empty;
     var use_context_names: std.ArrayList([]const u8) = .empty;
+    var use_ref_names: std.ArrayList([]const u8) = .empty;
 
     for (sig.function_imports) |imp| {
         if (imp.intrinsic == .useState) {
@@ -358,6 +368,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             try use_dispatch_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useContext) {
             try use_context_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useRef) {
+            try use_ref_names.append(allocator, try allocator.dupe(u8, imp.name));
         }
     }
 
@@ -378,7 +390,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 const def_idx = edge.target.source - state.graph.sources.rx_end;
 
-                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0)) {
+                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0 and state.definitions[def_idx].refs.len == 0)) {
                     return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
                 }
 
@@ -408,6 +420,14 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                                 .context = dctx,
                                 .location = edge.locate(source_text),
                             });
+
+                            continue;
+                        }
+
+                        if (for (def.refs) |*rf| {
+                            if (rf.is_default) break rf;
+                        } else null) |drf| {
+                            try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, source[tok.start..tok.end]), .ref = drf, .location = edge.locate(source_text) });
 
                             continue;
                         }
@@ -486,6 +506,16 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                                 .context = ctx,
                                 .location = edge.locate(source_text),
                             });
+
+                            continue;
+                        }
+
+                        if (for (def.refs) |*rf| {
+                            if (rf.export_name) |en| {
+                                if (std.mem.eql(u8, en, orig_name)) break rf;
+                            }
+                        } else null) |rf| {
+                            try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .ref = rf, .location = edge.locate(source_text) });
 
                             continue;
                         }
@@ -616,11 +646,13 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .selector_imports = try selector_imports.toOwnedSlice(allocator),
         .action_imports = try action_imports.toOwnedSlice(allocator),
         .context_imports = try context_imports.toOwnedSlice(allocator),
+        .ref_imports = try ref_imports.toOwnedSlice(allocator),
         .context_callees = try context_callees.toOwnedSlice(allocator),
         .use_state_names = try use_state_names.toOwnedSlice(allocator),
         .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
         .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
         .use_context_names = try use_context_names.toOwnedSlice(allocator),
+        .use_ref_names = try use_ref_names.toOwnedSlice(allocator),
     };
 }
 

@@ -194,7 +194,10 @@ test "S3b-1 createRef parses and resolves owned and borrowed refs in state.zx" {
     try std.testing.expectEqualStrings("db", def.refs[0].export_name.?);
     try std.testing.expect(!def.refs[0].is_default);
     try std.testing.expect(def.refs[0].owned);
-    try std.testing.expect(def.refs[0].value_type == null);
+    try std.testing.expect(!def.refs[0].sync);
+    try std.testing.expect(def.refs[0].value_type != null);
+    try std.testing.expectEqual(def.refs[1].value_type, def.refs[0].value_type);
+    try std.testing.expect(def.refs[0].dispose_fn_id != null);
     try std.testing.expectEqualStrings("api", def.refs[0].init_param.?);
     try std.testing.expect(!def.refs[0].init_is_block);
     try std.testing.expectEqualStrings("api.connect(\"postgres://localhost/app\")", def.refs[0].init_body_source.?);

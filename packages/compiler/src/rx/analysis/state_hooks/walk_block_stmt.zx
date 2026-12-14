@@ -1,6 +1,7 @@
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import { WorkKind } from "./model"
+import refTargetName from "./ref_target_name"
 import walkBranch from "./walk_branch"
 import walkEvaluate from "./walk_evaluate"
 import walkShadows from "./walk_shadows"
@@ -74,6 +75,12 @@ export default function (in: Input): Output {
             }
         }
 
+        const ref_hook = extracted.ref_hooks.find(rh => rh.stmt_idx == item.index)
+
+        if (ref_hook.isNotNull) {
+            return state
+        }
+
         if (extracted.omitted_stmts.includes(item.index)) {
             return state
         }
@@ -132,6 +139,30 @@ export default function (in: Input): Output {
     }
 
     if (stmt.kind == StatementKind.StateUpdate) {
+        const target_name = refTargetName({
+            source: hooks.source,
+            nodes: program.expressions.nodes,
+            idx: stmt.first
+        })
+
+        const bad_ref =
+            target_name.isNotNull &&
+            !state.shadows.includes(target_name) &&
+            extracted.ref_hooks.some(
+                rh => rh.value_name.isNotNull && rh.value_name == target_name
+            )
+
+        if (bad_ref) {
+            return {
+                ...state,
+                diagnostic: {
+                    code: "contract",
+                    offset: stmt.span.start,
+                    message: "Cannot reassign '.current' on an app-level createRef handle"
+                }
+            }
+        }
+
         const w1 = pushExpr({
             work: state.work,
             index: stmt.second,

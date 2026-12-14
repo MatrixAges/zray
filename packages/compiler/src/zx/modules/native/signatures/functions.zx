@@ -15,7 +15,8 @@ export type Input = {
     resolution: State,
     functions: Function[],
     parameters: Parameter[],
-    owned_ref_ids: u64[]
+    owned_ref_ids: u64[],
+    sync_ref_ids: u64[]
 }
 
 export type Output = Signatures
@@ -28,6 +29,7 @@ export default function (in: Input): Output {
         functions: in.functions,
         parameters: in.parameters,
         owned_ref_ids: in.owned_ref_ids,
+        sync_ref_ids: in.sync_ref_ids,
         index: 0,
         signatures
     }, {
@@ -53,7 +55,8 @@ export default function (in: Input): Output {
                 state: output,
                 declaration,
                 input: inputs.result,
-                owned_ref_ids: current.owned_ref_ids
+                owned_ref_ids: current.owned_ref_ids,
+                sync_ref_ids: current.sync_ref_ids
             })
 
             current.resolution = checked

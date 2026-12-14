@@ -1,3 +1,4 @@
+import strings from "std:string"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -41,12 +42,16 @@ export default function (in: Input): Output {
         next: current => {
             const type_id = current.slot_types[current.index]
             const index: u64 = type_id
+            const in_range = index < current.table.kinds.length
+            const raw_path = current.paths[current.index]
+            const is_ref = strings.startsWith(raw_path, "$ref.")
 
-            const not_length_2 = index < current.table.kinds.length
+            const expected_kind =
+                is_ref ? Kind.NativeReference : Kind.Object
 
             const valid_path = match {
-                !not_length_2 => false,
-                kind(current.table.kinds[index]) != Kind.Object => false,
+                !in_range => false,
+                kind(current.table.kinds[index]) != expected_kind => false,
                 _ => path({
                     paths: current.paths,
                     index: current.index
@@ -54,12 +59,13 @@ export default function (in: Input): Output {
             }
 
             current.valid = match {
-                valid_path => !contains({
+                !valid_path => false,
+                is_ref => true,
+                _ => !contains({
                     table: current.table,
                     id: type_id,
                     native_references: true
-                }),
-                _ => false
+                })
             }
 
             current.index += 1

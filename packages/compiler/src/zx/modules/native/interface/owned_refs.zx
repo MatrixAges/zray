@@ -9,20 +9,25 @@ export type Input = {
     exports: Export[]
 }
 
-export type Output = u64[]
+export type Output = {
+    owned: u64[],
+    sync: u64[]
+}
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
+    const empty_owned: u64[] = []
+    const empty_sync: u64[] = []
 
     return loop({
         index: 0,
-        ids: empty
+        owned: empty_owned,
+        sync: empty_sync
     }, {
         while: cur => cur.index < in.refs.length,
         next: cur => {
             const item = in.refs[cur.index]
 
-            if (item.ownership_owned) {
+            if (item.ownership_owned || item.sync) {
                 const name = text({
                     source: in.source,
                     span: item.name
@@ -33,12 +38,21 @@ export default function (in: Input): Output {
                 if (found.isNotNull) {
                     const widened: u64 = in.exports[found].type_id
 
-                    cur.ids = cur.ids.push(widened).value
+                    if (item.ownership_owned) {
+                        cur.owned = cur.owned.push(widened).value
+                    }
+
+                    if (item.sync) {
+                        cur.sync = cur.sync.push(widened).value
+                    }
                 }
             }
 
             cur.index += 1
         },
-        return: cur => cur.ids
+        return: cur => ({
+            owned: cur.owned,
+            sync: cur.sync
+        })
     })
 }

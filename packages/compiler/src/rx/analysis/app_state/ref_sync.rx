@@ -1,0 +1,18 @@
+<Module>
+    <Type from="ref_sync_model" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call module="@/zx/frontend/parser/native" in={$in.source} />
+
+    <Call
+        fn="ref_sync_check"
+        in={{
+            source: $in.source,
+            refs: $ctx.native.refs,
+            name: $in.name
+        }}
+    />
+
+    <Return value={$ctx.ref_sync_check} />
+</Module>

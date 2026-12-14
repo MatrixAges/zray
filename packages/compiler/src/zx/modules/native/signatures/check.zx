@@ -10,7 +10,8 @@ export type Input = {
     state: State,
     declaration: Function,
     input: u32,
-    owned_ref_ids: u64[]
+    owned_ref_ids: u64[],
+    sync_ref_ids: u64[]
 }
 
 export type Output = State
@@ -43,11 +44,25 @@ export default function (in: Input): Output {
         end: in.declaration.name.end
     }
 
-    const valid_input_reference = input_reference || output_reference
+    const unsync_in =
+        input_reference &&
+        hasUnownedRef({
+            tables,
+            id: in.input,
+            owned_ref_ids: in.sync_ref_ids
+        })
+
+    const unsync_out =
+        output_reference &&
+        hasUnownedRef({
+            tables,
+            id: in.state.result,
+            owned_ref_ids: in.sync_ref_ids
+        })
 
     const condition = (
         - in.declaration.concurrent
-        - and (valid_input_reference)
+        - and (unsync_in || unsync_out)
     )
 
     if (condition) {

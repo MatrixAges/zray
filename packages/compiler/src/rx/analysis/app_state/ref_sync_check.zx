@@ -1,0 +1,33 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import type { Ref } from "@/zx/frontend/parser/native/model"
+
+export type Input = {
+    source: u8[],
+    refs: Ref[],
+    name: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        matched: false,
+        sync: false
+    }, {
+        while: cur => !cur.matched && cur.pos < in.refs.length,
+        next: cur => {
+            const item = in.refs[cur.pos]
+            const ref_name = text({ source: in.source, span: item.name }).text
+
+            if (ref_name == in.name) {
+                cur.matched = true
+                cur.sync = item.sync
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.sync
+    })
+}

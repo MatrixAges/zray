@@ -114,12 +114,16 @@ export default function (in: Input): Output {
             "useDispatch must be called at the top level of the function",
         hooks.use_context_names.includes(cname) =>
             "useContext must be called at the top level of the function",
+        hooks.use_ref_names.includes(cname) =>
+            "useRef must be called at the top level of the function",
         hooks.selector_imports.some(s => s.local_name == cname) =>
             "State selector cannot be called directly; pass it to useSelector",
         hooks.action_imports.some(a => a.local_name == cname) =>
             "State action cannot be called directly; dispatch it via useDispatch",
         hooks.context_imports.some(c => c.local_name == cname) =>
             "Context definition cannot be called directly; read it via useContext",
+        hooks.ref_imports.some(r => r.local_name == cname) =>
+            "Ref definition cannot be called directly; access it via useRef",
         _ => ""
     }
 

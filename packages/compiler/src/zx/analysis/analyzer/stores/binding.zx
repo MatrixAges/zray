@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import memory from "memory"
@@ -105,6 +106,29 @@ export default function (in: Input): Output {
         delta: in.types.delta
     }
 
+    const is_ref_path = strings.startsWith(path, "$ref.")
+
+    const selected_kind = row({
+        tables,
+        id: selected.id
+    }).kind
+
+    if (is_ref_path) {
+        if (selected_kind != Kind.NativeReference) {
+            return {
+                code: "capability",
+                message: "a Ref handle must refer to a ref type",
+                id: 0
+            }
+        }
+
+        return {
+            code: "",
+            message: "",
+            id: selected.id
+        }
+    }
+
     if (contains({
         tables,
         id: selected.id,
@@ -117,10 +141,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (row({
-        tables,
-        id: selected.id
-    }).kind != Kind.Object) {
+    if (selected_kind != Kind.Object) {
         return {
             code: "capability",
             message: "a Store handle must refer to a complete Object type",

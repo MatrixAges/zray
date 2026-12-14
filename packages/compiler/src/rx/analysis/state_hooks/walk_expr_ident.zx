@@ -57,6 +57,8 @@ export default function (in: Input): Output {
             "useDispatch must be called directly at the top level of the function",
         hooks.use_context_names.includes(name) =>
             "useContext must be called directly at the top level of the function",
+        hooks.use_ref_names.includes(name) =>
+            "useRef must be called directly at the top level of the function",
         has_setter => "State setter cannot be used as a value or escaped",
         has_disp => "State dispatcher cannot be used as a value or escaped",
         hooks.state_imports.some(s => s.local_name == name) =>
@@ -67,6 +69,8 @@ export default function (in: Input): Output {
             "State action cannot be used directly as a value; dispatch it via useDispatch",
         hooks.context_imports.some(c => c.local_name == name) =>
             "Context definition cannot be used directly as a value; read it via useContext",
+        hooks.ref_imports.some(r => r.local_name == name) =>
+            "Ref definition cannot be used directly as a value; access it via useRef",
         _ => ""
     }
 

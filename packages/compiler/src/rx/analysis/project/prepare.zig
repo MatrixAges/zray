@@ -258,7 +258,10 @@ const ModulePreparation = struct {
             }
 
             for (loader.references.edges) |edge| if (edge.reference == .store and edge.target == .source and edge.target.source >= loader.signatures.graph.sources.rx_end) {
-                for (self.definitions[edge.target.source - loader.signatures.graph.sources.rx_end].roots) |rt| try state_ids.appendSlice(loader.allocator, rt.slice_identities);
+                const state_def = self.definitions[edge.target.source - loader.signatures.graph.sources.rx_end];
+
+                for (state_def.roots) |rt| try state_ids.appendSlice(loader.allocator, rt.slice_identities);
+                for (state_def.refs) |rf| try state_ids.append(loader.allocator, rf.identity);
             };
 
             plan.state_identities = state_ids.items;

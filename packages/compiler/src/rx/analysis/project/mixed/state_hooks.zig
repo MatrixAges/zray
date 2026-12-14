@@ -19,6 +19,7 @@ const SelectorImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "sele
 const ActionImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "action_imports"));
 const RawContextImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_imports"));
 const RawContextCalleeMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "raw_context_callees"));
+const RefImportMeta = std.meta.Elem(@FieldType(lower_rule.ValueInput, "ref_imports"));
 
 const SynthImport = struct {
     alias: []const u8,
@@ -141,6 +142,12 @@ pub fn compile(
         };
     }
 
+    const ref_imports = try temp.alloc(RefImportMeta, prepared.bindings.ref_imports.len);
+
+    for (prepared.bindings.ref_imports, ref_imports) |imp, *slot| {
+        slot.* = .{ .local_name = imp.local_name, .identity = imp.ref.identity };
+    }
+
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_type = prepared.signature.signature.ports.input_type;
     const orig_input_void = @backingInt(orig_input_type) == void_id;
@@ -153,6 +160,7 @@ pub fn compile(
         .use_selector_names = prepared.bindings.use_selector_names,
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
+        .use_ref_names = prepared.bindings.use_ref_names,
         .orig_input_void = orig_input_void,
         .orig_output_void = @backingInt(prepared.signature.signature.ports.output_type) == void_id,
         .is_entry = index == state.graph.entry,
@@ -163,6 +171,7 @@ pub fn compile(
         .action_imports = action_imports,
         .raw_context_imports = raw_context_imports,
         .raw_context_callees = raw_context_callees,
+        .ref_imports = ref_imports,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
@@ -184,7 +193,7 @@ pub fn compile(
 
     const path = state.graph.modules.items(.path)[index];
     const synths = try registerHelpers(temp, state, prepared.bindings.selector_imports, flat_reducers, res.helpers);
-    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices);
+    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices, prepared.bindings.ref_imports, res.used_refs);
     var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
     var lowered_src = res.lowered_source;
     var filtered_prepared = prepared;
@@ -379,14 +388,14 @@ fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: any
     return out;
 }
 
-fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
+fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     var active_count: usize = 0;
 
     for (used_slices) |u| if (u.has_read or u.has_write) {
         active_count += 1;
     };
 
-    const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count);
+    const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count + used_refs.len);
     var slot: usize = 0;
 
     for (used_slices, 0..) |u, u_idx| {
@@ -395,6 +404,13 @@ fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppSt
         const sl = flat_slices[@intCast(u.slice_index)];
 
         store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}), .path = sl.identity, .type_id = sl.state_type, .readable = u.has_read, .writable = u.has_write };
+        slot += 1;
+    }
+
+    for (used_refs, 0..) |ref_idx, r_slot| {
+        const rf = ref_imports[@intCast(ref_idx)].ref;
+
+        store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__ref_{d}", .{r_slot}), .path = rf.identity, .type_id = rf.value_type.?, .readable = true, .writable = !rf.sync };
         slot += 1;
     }
 
@@ -454,6 +470,12 @@ fn compileEntryContextWrapper(
     try Zx.link(state, inner_analyzed, .{ .value = inner_loaded.destination() });
 
     const orig_output_type = prepared.signature.signature.ports.output_type;
+    const ref_imports = try temp.alloc(RefImportMeta, prepared.bindings.ref_imports.len);
+
+    for (prepared.bindings.ref_imports, ref_imports) |imp, *slot| {
+        slot.* = .{ .local_name = imp.local_name, .identity = imp.ref.identity };
+    }
+
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_void = @backingInt(orig_input_type) == void_id;
     const orig_output_void = @backingInt(orig_output_type) == void_id;
@@ -496,5 +518,5 @@ fn compileEntryContextWrapper(
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
     const tag = intrinsic orelse return false;
 
-    return tag == .useState or tag == .useSelector or tag == .useDispatch or tag == .useContext;
+    return tag == .useState or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
 }

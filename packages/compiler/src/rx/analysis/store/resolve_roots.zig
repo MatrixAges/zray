@@ -26,7 +26,7 @@ pub fn resolve(alloc: std.mem.Allocator, backing: std.mem.Allocator, defs: []Sto
     var s_i, var r_i = .{ @as(usize, 0), @as(usize, 0) };
 
     for (defs, di, ds, 0..) |d, *dst_d, *dst_s, d_i| {
-        dst_d.*, dst_s.* = .{ .{ .name = d.name, .source_path = d.source_path, .non_empty = d.slices.len != 0 or d.contexts.len != 0 or d.roots.len != 0 }, d.default_slice };
+        dst_d.*, dst_s.* = .{ .{ .name = d.name, .source_path = d.source_path, .non_empty = d.slices.len != 0 or d.contexts.len != 0 or d.roots.len != 0 or d.refs.len != 0 }, d.default_slice };
 
         for (d.slices) |sl| {
             si[s_i] = .{ .def_idx = d_i, .owner = d.source_path, .default_slice = d.default_slice, .name = sl.name, .export_name = sl.export_name, .is_default = d.default_slice, .identity = sl.identity };

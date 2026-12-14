@@ -4,6 +4,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import extractContext from "./extract_context"
 import extractDispatch from "./extract_dispatch"
+import extractRef from "./extract_ref"
 import extractUseState from "./extract_use_state"
 import patternShadows from "./pattern_shadows"
 
@@ -28,23 +29,13 @@ export default function (in: Input): Output {
     const callee = program.expressions.nodes[init_node.first]
 
     if (init_node.kind != ExprKind.Call || callee.kind != ExprKind.Identifier) {
-        return pushShadows({
-            cur,
-            source: hooks.source,
-            program,
-            stmt
-        })
+        return pushShadows(in, cur)
     }
 
     const cname = encoding.sliceBytes(hooks.source, callee.span.start, callee.span.end)
 
     if (cur.shadows.includes(cname)) {
-        return pushShadows({
-            cur,
-            source: hooks.source,
-            program,
-            stmt
-        })
+        return pushShadows(in, cur)
     }
 
     if (hooks.use_selector_names.includes(cname)) {
@@ -118,12 +109,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const with_sh = pushShadows({
-            cur,
-            source: hooks.source,
-            program,
-            stmt
-        })
+        const with_sh = pushShadows(in, cur)
 
         return {
             ...with_sh,
@@ -133,13 +119,39 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!hooks.use_state_names.includes(cname)) {
-        return pushShadows({
-            cur,
+    if (hooks.use_ref_names.includes(cname)) {
+        const ref_res = extractRef({
             source: hooks.source,
             program,
-            stmt
+            stmt_idx,
+            stmt,
+            init_node,
+            shadows: cur.shadows,
+            ref_imports: hooks.ref_imports,
+            used_refs: cur.used_refs,
+            is_destructure: true
         })
+
+        if (ref_res.hook.isNull) {
+            return {
+                ...cur,
+                used_refs: ref_res.used_refs,
+                diagnostic: ref_res.diagnostic
+            }
+        }
+
+        const with_sh = pushShadows(in, cur)
+
+        return {
+            ...with_sh,
+            used_refs: ref_res.used_refs,
+            ref_hooks: copy(cur.ref_hooks).push(ref_res.hook).value,
+            diagnostic: ref_res.diagnostic
+        }
+    }
+
+    if (!hooks.use_state_names.includes(cname)) {
+        return pushShadows(in, cur)
     }
 
     const st_res = extractUseState({
@@ -183,21 +195,16 @@ export default function (in: Input): Output {
     }
 }
 
-function pushShadows(req: {
-    cur: ExtractCursor,
-    source: string,
-    program: Program,
-    stmt: Statement
-}): ExtractCursor {
+function pushShadows(req: Input, cur: ExtractCursor): ExtractCursor {
     const names = patternShadows({
-        source: req.source,
+        source: req.hooks.source,
         blocks: req.program.blocks,
-        stmt: req.stmt
+        stmt: req.program.blocks.statements[req.stmt_idx]
     })
 
     const next_sh = loop({
         idx: 0,
-        sh: copy(req.cur.shadows)
+        sh: copy(cur.shadows)
     }, {
         while: s => s.idx < names.length,
         next: s => {
@@ -208,7 +215,7 @@ function pushShadows(req: {
     })
 
     return {
-        ...req.cur,
+        ...cur,
         shadows: next_sh
     }
 }

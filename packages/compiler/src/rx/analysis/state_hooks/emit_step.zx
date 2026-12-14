@@ -1,6 +1,7 @@
 import encoding from "std:encoding"
 import strings from "std:string"
 
+import emitBindingLine from "./emit_binding_line"
 import emitCondStmt from "./emit_cond_stmt"
 import emitStepWrites from "./emit_step_writes"
 import rewriteCtxCalls from "./rewrite_ctx_calls"
@@ -99,31 +100,31 @@ export default function (in: Input): Output {
         const ch = analyzed.context_hooks.find(c => c.stmt_idx == stmt_idx)
 
         if (ch.isNotNull) {
-            const line = match {
-                ch.value_name.isNotNull =>
-                    `    const ${ch.value_name}${ch.annotation} = __zx_ctx_val_${ch.used_ctx_slot}\n`,
-                ch.destructure_lhs.isNotNull =>
-                    `    const ${ch.destructure_lhs} = __zx_ctx_val_${ch.used_ctx_slot}\n`,
-                _ => ""
-            }
+            const line = emitBindingLine({
+                value_name: ch.value_name,
+                annotation: ch.annotation,
+                destructure_lhs: ch.destructure_lhs,
+                rhs: `__zx_ctx_val_${ch.used_ctx_slot}`
+            })
 
-            const next_chunks = match {
-                line.isNotEmpty => copy(st.chunks).push(line).value,
-                _ => st.chunks
-            }
+            return pushOptLine(st, next_task, line)
+        }
 
-            return {
-                ...st,
-                chunks: next_chunks,
-                stack: copy(st.stack).push(next_task).value
-            }
+        const rh = analyzed.ref_hooks.find(r => r.stmt_idx == stmt_idx)
+
+        if (rh.isNotNull) {
+            const line = emitBindingLine({
+                value_name: rh.value_name,
+                annotation: rh.annotation,
+                destructure_lhs: rh.destructure_lhs,
+                rhs: `{ current: $__ref_${rh.used_ref_slot}.value }`
+            })
+
+            return pushOptLine(st, next_task, line)
         }
 
         if (analyzed.omitted_stmts.includes(stmt_idx)) {
-            return {
-                ...st,
-                stack: copy(st.stack).push(next_task).value
-            }
+            return pushOptLine(st, next_task, "")
         }
     }
 
@@ -216,4 +217,17 @@ function collectStmtCalls(calls: WriteCall[], stmt_idx: u64): WriteCall[] {
         },
         return: it => it.out
     })
+}
+
+function pushOptLine(st: EmitState, next_task: EmitTask, line: string): EmitState {
+    const next_chunks = match {
+        line.isNotEmpty => copy(st.chunks).push(line).value,
+        _ => st.chunks
+    }
+
+    return {
+        ...st,
+        chunks: next_chunks,
+        stack: copy(st.stack).push(next_task).value
+    }
 }

@@ -848,7 +848,7 @@ pub const Derivation = struct {
         const registry = @import("store/registry.zig");
         const dependencies = &self.dependencies.?;
         const edges = dependencies.modules.items(.dependencies)[dependencies.sources.rx_end..];
-        const result = try registry.loadSignaturesWithStates(self.allocator, self.backing, self.options.stores, self.app_states, self.project_options.context, edges, self.indexed.?);
+        const result = try registry.loadSignaturesWithStates(self.allocator, self.backing, self.options.stores, self.app_states, self.project_options.context, edges, self.indexed.?, self.signatures_data.?.functions, self.project_options);
 
         if (result == .diagnostic) {
             self.issue.* = result.diagnostic;

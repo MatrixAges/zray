@@ -13,11 +13,11 @@ pub const Data = struct { definitions: []Store.Definition, context: frontend.Con
 pub const Value = union(enum) { data: Data, diagnostic: target.Diagnostic };
 
 pub fn loadSignatures(allocator: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
-    return loadSignaturesWithStates(allocator, allocator, sources, &.{}, context, edges, signatures);
+    return loadSignaturesWithStates(allocator, allocator, sources, &.{}, context, edges, signatures, .{}, .{ .entry = "" });
 }
 
 pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, sources: []const rx.ModuleSource, context: frontend.Context, edges: []const []const Graph.Edge, signatures: Signatures) rx.HostError!Value {
-    return loadSignaturesWithStates(allocator, backing, sources, &.{}, context, edges, signatures);
+    return loadSignaturesWithStates(allocator, backing, sources, &.{}, context, edges, signatures, .{}, .{ .entry = "" });
 }
 
 pub fn loadSignaturesWithStates(
@@ -28,6 +28,8 @@ pub fn loadSignaturesWithStates(
     context: frontend.Context,
     edges: []const []const Graph.Edge,
     signatures: Signatures,
+    functions: zx.ir.FunctionTable,
+    project_options: frontend.project.Options,
 ) rx.HostError!Value {
     const total = sources.len + app_states.len;
 
@@ -89,6 +91,10 @@ pub fn loadSignaturesWithStates(
         data.definitions[row].contexts = result.analyzed.contexts;
         data.definitions[row].roots = result.analyzed.roots;
         data.context.types = result.analyzed.definition.types;
+
+        if (try @import("resolve_refs.zig").resolve(backing, doc.path, result.analyzed.refs, data.context.types, data.context.native_modules, functions, project_options)) |diag| return .{ .diagnostic = diag };
+
+        data.definitions[row].refs = result.analyzed.refs;
         _ = values.reset(.retain_capacity);
     }
 

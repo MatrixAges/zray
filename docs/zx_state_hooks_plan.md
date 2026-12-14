@@ -2,33 +2,33 @@
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
-> **状态**：**已定案，待实现**。所有特性均未落地；实现前仓库继续按现行 Store 规则执行，自举源码在对应阶段的新 `stage0` 晋升前严禁使用新语法。
+> **状态**：**已定案，待实现**（2026-12-13 修订方案 A：无状态环境能力改由 Effect Module 直调）。S0–S2 已按初版落地；自举源码在对应阶段的新 `stage0` 晋升前严禁使用未晋升语法。
 > **性质**：语言与架构重设计。将替代 [Store 设计](2026-10-05/Store设计.md)，并修订 AGENTS.md 的几条红线（见 §14；红线已加注“待实现”，落地时再正式改写）。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控按 §15 分阶段排期。
-> **用户定案（2026-12-10）**：API 命名为 `createState`（不用 `createSlice`）、`createAdapter`（不用 `createEntityAdapter`）、RX `<Provider>`（不用 `Provide`）；State 定义采用 `*.state.zx` + `createState`；有副作用的 std 库**全部**改为通过 `use*` hooks 获取，一次性替换，不保留直接 import 的过渡期；**所有 hooks 与 State API 都通过 `import … from` 导入，不做内置全局名**（§7.0）；位置局部状态身份按 RX `<Call>` 位置；排期实现，接在已登记的语言能力方案之后。
+> **用户定案（2026-12-10；2026-12-13 修订）**：API 命名为 `createState`（不用 `createSlice`）、`createAdapter`（不用 `createEntityAdapter`）、RX `<Provider>`（不用 `Provide`）；State 定义采用 `*.state.zx` + `createState`；`use*` hooks 收敛于 State（`useState`/`useReducer`/`useSelector`/`useDispatch`/`useMemo`）、生命周期（`useEffect`/`useEmit`）、上下文与资源实例（`useContext`/`useRef`）、每请求动态上下文（`useRequest`/`useSignal`/`useDeadline`）及自定义有状态 `use*` hooks；**无状态环境能力（`std:fs`、`std:http`、`std:process`、`std:child_process`、`std:time`、`std:random`、`std:log`、`std:crypto/blake3` `blake3UpdateFile` 及自定义 `export declare capability`）改由 Effect Module 直接导入调用**（`import fs from "std:fs"` / `import { readFile } from "std:fs"`），取消 `const fs = useFs()` 等无参能力 hooks，保留 `std:random` 与 `std:log`；**所有 hooks 与 State API 都通过 `import … from` 导入，不做内置全局名**（§7.0）；位置局部状态身份按 RX `<Call>` 位置；排期实现，接在已登记的语言能力方案之后。
 > **决策来源（用户 2026-12-10 原话）**：Store 改名为 State；参考 React Redux 的单向数据流，设计和 API 都与 Redux 对齐；要属于业界前沿实践，同时追求最佳性能和最佳表达；能推算的部分交给编译器；用 `useState`/`setState` 使用 State，不再传递 getter；把尚未实现的特性补齐；zray 中没有指针，但提供 `ref`/`useRef` 对接外部指针；提供类似 React 的 use hooks，让 ZX 函数通过 hooks 调用 zray 提供的能力，并允许编写自定义 hooks。
 
 ---
 
 ## 0. 一页摘要
 
-| 维度     | 旧 Store                                                                                                                                                                                                        | 新 State                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 定义     | `*.store.rx`：`<Store><Object><Field>`                                                                                                                                                                          | `*.state.zx`：`createState({ name, initialState, reducers })`，参数与 Redux Toolkit 的 `createSlice` 对齐                                      |
-| 读取     | RX 把 `$store.a.b` 当作 `in` 传进 ZX                                                                                                                                                                            | ZX 内 `useState(slice)` / `useSelector(selector)`；RX 也可直接读 `$state.a.b`                                                                  |
-| 写入     | RX `setter={[$store.a.b]}` 授权，ZX 赋值 `$store.a.b = …`                                                                                                                                                       | `setState(next \| draft => …)` 或 `dispatch(action)`；**读写集合由编译器推断**                                                                 |
-| 授权     | 每个 Call 都要手写 setter                                                                                                                                                                                       | Module 上写一次 `<State from as>` 作为能力边界，函数内的读写由编译器推断并校验                                                                 |
-| 原子性   | 一个 Call 最多写一个 Object（genz `lifecycle/const.zx` 的 `maximum_store_changes = 1`，超出报 `MultipleStoreObjects`）                                                                                          | 一个 Call 是一个事务，可以原子更新多个 slice；可选 `<Transaction>` 把多个 Call 合成一个事务                                                    |
-| 回收     | **已实现**（Carbon 诊断 S3-A1）：请求 arena 每次结束即清零；提交时把请求内新分配的数据按类型增量晋升（`promote_T`）到 Store 双缓冲区域，废弃字节超过 2×live 时双缓冲疏散压缩（`evacuate_T`），内存上限约 3×live | **沿用**这套机制；新增：提交时求值的 reducer 直接在 State 区域分配（减少 promote 复制）、按 slice 独立记账、位置状态 LRU 上界                  |
-| 并发     | **已实现**一半：三纪元无锁快照读（`ReaderSlot`，`MAX_READER_SLOTS = 128`），写者 `commit_mutex` 串行；`Parallel` 只允许只读 `$store`，禁止 setter                                                               | 保留无锁读；提交改为“在提交区对最新状态求值纯 reducer/updater”，不丢更新；`Parallel` 按 effect 行判定冲突，不相交或可交换的写入放行            |
-| 外部指针 | `mutable_opaque` / 宿主自行保证存活                                                                                                                                                                             | `ref` 类型 + `useRef` / `createRef`，区分 owned/borrowed，由编译器插入 dispose                                                                 |
-| 能力调用 | 直接 `import fs from "std:fs"`，隐式线程化 allocator/io                                                                                                                                                         | `import { useFs } from "std:fs"` 等能力 hooks + `<Provider>` 注入；有副作用模块不再导出裸函数，只导出 hook、类型和纯函数；纯函数由编译器保证纯 |
-| 复用     | 无                                                                                                                                                                                                              | 自定义 hooks（`use*` 函数），零成本内联                                                                                                        |
+| 维度     | 旧 Store                                                                                                                                                                                                        | 新 State                                                                                                                                                                                                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 定义     | `*.store.rx`：`<Store><Object><Field>`                                                                                                                                                                          | `*.state.zx`：`createState({ name, initialState, reducers })`，参数与 Redux Toolkit 的 `createSlice` 对齐                                                                                                                                                                       |
+| 读取     | RX 把 `$store.a.b` 当作 `in` 传进 ZX                                                                                                                                                                            | ZX 内 `useState(slice)` / `useSelector(selector)`；RX 也可直接读 `$state.a.b`                                                                                                                                                                                                   |
+| 写入     | RX `setter={[$store.a.b]}` 授权，ZX 赋值 `$store.a.b = …`                                                                                                                                                       | `setState(next \| draft => …)` 或 `dispatch(action)`；**读写集合由编译器推断**                                                                                                                                                                                                  |
+| 授权     | 每个 Call 都要手写 setter                                                                                                                                                                                       | Module 上写一次 `<State from as>` 作为能力边界，函数内的读写由编译器推断并校验                                                                                                                                                                                                  |
+| 原子性   | 一个 Call 最多写一个 Object（genz `lifecycle/const.zx` 的 `maximum_store_changes = 1`，超出报 `MultipleStoreObjects`）                                                                                          | 一个 Call 是一个事务，可以原子更新多个 slice；可选 `<Transaction>` 把多个 Call 合成一个事务                                                                                                                                                                                     |
+| 回收     | **已实现**（Carbon 诊断 S3-A1）：请求 arena 每次结束即清零；提交时把请求内新分配的数据按类型增量晋升（`promote_T`）到 Store 双缓冲区域，废弃字节超过 2×live 时双缓冲疏散压缩（`evacuate_T`），内存上限约 3×live | **沿用**这套机制；新增：提交时求值的 reducer 直接在 State 区域分配（减少 promote 复制）、按 slice 独立记账、位置状态 LRU 上界                                                                                                                                                   |
+| 并发     | **已实现**一半：三纪元无锁快照读（`ReaderSlot`，`MAX_READER_SLOTS = 128`），写者 `commit_mutex` 串行；`Parallel` 只允许只读 `$store`，禁止 setter                                                               | 保留无锁读；提交改为“在提交区对最新状态求值纯 reducer/updater”，不丢更新；`Parallel` 按 effect 行判定冲突，不相交或可交换的写入放行                                                                                                                                             |
+| 外部指针 | `mutable_opaque` / 宿主自行保证存活                                                                                                                                                                             | `ref` 类型 + `useRef` / `createRef`，区分 owned/borrowed，由编译器插入 dispose                                                                                                                                                                                                  |
+| 能力调用 | 直接 `import fs from "std:fs"`，隐式线程化 allocator/io                                                                                                                                                         | `import fs from "std:fs"` / `import { readFile } from "std:fs"` 直接调用 `export declare capability` 效应模块操作 + RX `<Provider capability=… with=…>` 静态替换；编译器自动推导 effect 行；纯函数由编译器保证纯；`use*` hooks 收敛至 State/生命周期/上下文/资源实例/请求上下文 |
+| 复用     | 无                                                                                                                                                                                                              | 自定义 hooks（`use*` 函数），零成本内联                                                                                                                                                                                                                                         |
 
 核心思想有三条：
 
 1. **Redux 三原则 + 可多 Root 组合**：各 `*.state.zx` 通过 `configureState` 按需随意创建多个独立状态根 `Root`（未显式归属的 slice 自动归入默认隐式 Root），每个 Root 内部保持单一根指针、只读快照与纯函数变更。
-2. **Hooks 即能力（Effects as Capabilities）**：hook 是二等（second-class）能力句柄，编译期做证据传递（evidence passing），降成普通 Zig 参数。没有运行时、没有注册表、没有动态分派。
+2. **Hooks + 效应模块（Effects as Capabilities）**：State / 生命周期 / 上下文 / 资源实例走 `use*` hooks（二等操作句柄），无状态环境能力以 `export declare capability` 效应模块直调；两者统一由编译器做 effect 行推导与证据传递（evidence passing），降成普通 Zig 参数。没有运行时、没有注册表、没有动态分派。
 3. **编译器推算一切可推算之物**：读集合、写集合、effect 行、依赖数组、原地或复制、分配区域、action 去函数化、提交批处理、并行安全，全部由编译器推断。
 
 ---
@@ -48,42 +48,47 @@
 - **Zero runtime**：所有 hook、slice、selector、事务都降为普通 Zig 结构体、函数和参数，不新增运行库、解释器或动态注册表。
 - **Zero copy**：快照是借用；更新复用未改动的部分（结构共享），可证明独占时原地更新；复制必须有回收或所有权依据，而且在源码中可见（`retain`）。
 - **RX 编排 / ZX 原子逻辑**：RX 仍负责阶段、顺序、分支和事务边界；ZX 负责计算。hook 不是隐藏状态，而是**编译器可见、类型化的 effect**。
-- **不落盘**：State 仍然只是应用生命周期内的内存状态。需要持久化时，在 `useEffect` 里显式调用 `useFs()`（见 §12）。
+- **不落盘**：State 仍然只是应用生命周期内的内存状态。需要持久化时，在 `useEffect` 里显式调用 `fs.writeFile(...)`（见 §12）。
 
-### 1.3 为什么副作用要通过 `use*` hooks 获取
+### 1.3 为什么 State/上下文用 `use*` hooks，而无状态环境能力采用 Effect Module 直调
 
-先说明一个事实：只看 `.d.zx` 中哪些函数需要 `io` / `process` 隐式参数（`core/src/external_table` 已有 `io`、`process` 列），编译器对直接 `import fs from "std:fs"` 的调用**也能推断出 effect**。所以“让编译器知道哪里有副作用”不是使用 hooks 的理由。真正的理由是下面六条，直接 import 做不到：
+> **2026-12-13 修订说明（方案 A）**：初版曾把 `std:fs`、`std:time` 等无状态环境能力也设计为 `const fs = useFs()` 形式；在 S2 落地实践后发现，无参能力 hook 不绑定位置槽、也不绑定调用快照，纯属对顶层 `import` 的重复绑定，且被迫把普通辅助函数改名为 `use*` 或通过 `Input = { fs: Fs, ... }` 手工透传句柄。修订后按“**是否有状态/实例/动态上下文**”划清界线：State、生命周期、资源实例与请求动态上下文保留 `use*` hooks，无状态环境能力回归 **Effect Module 直调**（仍基于 `export declare capability`、effect 行推导与 `<Provider>` 静态单态化）。
 
-1. **可以替换实现**：import 时绑死的全局函数，在测试、确定性故障注入、沙箱和多平台适配时只能靠改代码或特殊编译开关。能力从 hook 取得后，实际实现由所在 RX 子树最近的 `<Provider capability=…>` 决定，在编译期静态替换，运行时零成本。
-2. **最小权限（object-capability）**：直接 import 意味着任何 ZX 文件、任何第三方包里的纯工具函数都能悄悄读写文件、启动子进程。用 hook 之后，只有处理函数和自定义 `use*` hook 能取得能力句柄，句柄只能显式向下传递，不能存进数据或 State。没有收到 `fs` 句柄的函数**一定**碰不到文件系统；分离编译的库由编译器把自动推导的 effect 行写入 `.zxcir` 元数据，不在 `.zx` / `.d.zx` 中手写 `uses { ... }` 语法。
-3. **事务正确性**：Call 失败时 State 写入会被丢弃，但如果中途已经直接发出 HTTP 请求或写了文件，就会出现“状态回滚了，外部却已经改了”。能力统一从 hook 取得后，编译器能确定外部动作在事务中的位置，需要“提交成功后才执行”的动作放进 `useEffect`。直接调用可能分散在任意深度的函数中，很难做到这一点。
-4. **副作用位置集中、可读**：hook 只能写在处理函数顶层，一个处理函数用到哪些外部能力，看开头几行和 import 就知道。审计、lint 和门禁脚本可以直接统计，不必扫描整个调用链。
-5. **纯函数由编译器保证，可以放心优化**：不调用 hook、也不接收能力句柄的函数一定是纯函数。编译器可以做记忆化、公共子表达式消除、重排、删除未使用的调用，自动判断 `Parallel` 能否并行；reducer、selector、updater 也能被证明为纯，因此可以在提交时重新求值而不会丢失更新。
-6. **与 State 统一，且没有额外开销**：凡是“跨调用的状态”或“外部世界的效果”，一律通过 `use*` 获取，只需要记一套规则。现在 `.d.zx` 中隐式传递的 `allocator`、`io`、`process` 参数是看不见的魔法参数，改成类型化的能力句柄后，生成的代码与现在直接调用相同。
+先说明边界划分：
 
-**代价**：每个处理函数多写一行（例如 `const fs = useFs()`）；一次性迁移约 160 个文件（§15.3 S2）。
+- **保留 `use*` hooks 的场景（有快照、位置槽、资源实例或每请求动态值）**：`useState` / `useReducer` / `useSelector` / `useDispatch` / `useMemo`（绑定快照、写集或位置槽）、`useEffect` / `useEmit`（事务后生命周期）、`useContext(ctx)`（按树读取注入值）、`useRef(db)`（选择或持有具体资源实例）以及 `useRequest` / `useSignal` / `useDeadline`（每请求动态运行时上下文）。多实例或带配置句柄（例如 `primaryDb` 与 `replicaDb`）同样因为携带实例参数，走 `useRef(primaryDb)` 或 `useContext(apiClient)` 表达“选哪个实例”，语义自然而不冗余。
+- **采用 Effect Module 直调的场景（无状态环境能力）**：`std:fs`、`std:time`、`std:http`、`std:process`、`std:child_process`、`std:random`、`std:log`、`std:crypto/blake3` 的 `blake3UpdateFile` 及用户 `export declare capability`。它们没有位置槽、也没有局部状态，直接 `import fs from "std:fs"` 并调用 `fs.readText(...)` 即触发该能力、由编译器自动记录到 effect 行。
 
-**考虑过但没有采用的方案**：(A) 只对直接 import 做 effect 推断：能保证纯函数，但拿不到第 1、2 条；(B) 像旧设计的 `Db` 那样把能力放进 `in` 层层传递：太啰嗦。hooks + `<Provider>` 是两者的折中。
+相比初版的“全面 `useFs()`”以及“裸函数直接 import 且无效应系统”，**Effect Module 直调 + `export declare capability`** 更好地达成了全部六项目标：
+
+1. **可以静态替换实现**：真正让 `<Provider capability=… with=…>` 生效的是编译器推导出的 **effect 行 + 证据传递（evidence passing）**，而不是 `const fs = useFs()` 这一行语法。`std:fs` 等模块仍以 `export declare capability Fs { ... }` 声明操作，编译器在子树内遇到 `<Provider capability="fs" with=... />` 时按 effect 行精准单态化替换，运行时零成本。
+2. **更强的最小权限（object-capability）**：没有手写 `useFs()` 的形式约束后，最小权限直接由 RX `<Module>` / 包边界根据**编译器全自动推导出的 effect 行**把关（分离编译库经 `.zxcir` 传递 effect 行，不在 `.zx` / `.d.zx` 手写 `uses { ... }`）。任何深层第三方工具函数暗中调用 `fs.readFile` 都会把 `fs` 写进 effect 行并在未授权边界被编译期拦下。
+3. **事务正确性**：`useEffect` / `createListener`、`<Transaction>` 以及失败丢弃规则同样依据函数推导出的 effect 行判定外部副作用位置，不依赖 `useFs()` 绑定语法。
+4. **副作用位置清晰、告别重复样板**：一个文件用到了哪些环境能力看 `import` 与编译器推导出的 effect 行即可，无需在每个处理函数开头复读一遍 `const fs = useFs()` / `const env = useEnv()` / `const log = useLogger()`。
+5. **纯函数由编译器严格担保**：effect 行为空的函数一定是纯函数（`reducer`、`selector`、`updater` 与文件内私有纯函数内禁止出现任何 hook 或非空 capability effect）。编译器仍可放心做记忆化、公共子表达式消除、重排与 `Parallel` 冲突判定。
+6. **消除辅助函数染色与伪能力**：普通导出辅助函数可以直接 `import fs from "std:fs"` 并把 effect 自动向上传播，既不需要强行改名成 `use*`，也不需要把 `Input` 改造成 `{ fs: Fs, path: string }` 来手动层层透传；同时消除“单函数模块被迫造 `useBlake3()`”以及“拿完 `useRef(db)` 还要再写一行 `const api = useDb()`”等伪抽象。
+
+**考虑过但没有采用的方案**：(A) 对裸函数做普通推断但不支持 `<Provider capability>`：拿不到第 1、2 条的可替换与沙箱拦截；(B) 强迫所有能力写成 `const fs = useFs()`（初版 S2）或放进 `Input` 层层传：无状态能力多出大量复读样板；(C) 函数签名手写 `uses (fs: Fs)`：与取消源码级 `uses`、交由编译器推算的原则冲突。Effect Module 直调（Koka / Unison / Effect-TS Service Accessors 路线）+ `<Provider>` 兼得表达简洁与全部能力保障。
 
 ### 1.4 与代数效应、ZIO、Effect-TS 的关系
 
 本方案属于**代数效应（algebraic effects）**家族。代数效应把副作用看作函数发起的“请求”，由外层 handler 决定如何处理，并且在类型中可见；代表有 OCaml 5、Koka、Effekt，以及 Scala 的 ZIO（`ZIO[R, E, A]` + `ZLayer`）和它在 TypeScript 中的移植 Effect-TS（`Effect<A, E, R>` + `Layer`）。
 
-| Effect-TS / ZIO                 | 本方案                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------- |
-| `R`（需要的服务）               | 编译器全自动推断的内部 effect 行（如 `{ fs, clock, state.cart }`，无源码 `uses` 语法） |
-| `E`（类型化错误）               | ZX 已有的 `throws { … }`                                                               |
-| `Context.Tag` + `yield*` 取服务 | `useFs()`、`useContext(ctx)`                                                           |
-| `Layer` / `Effect.provide`      | RX `<Provider capability=… with=…>` 按子树注入                                         |
-| `Scope` / `acquireRelease`      | `createRef` + `dispose`，按获取顺序的逆序释放                                          |
-| `Ref` / STM                     | State（快照 + 事务提交）                                                               |
-| 中断（interruption）            | `useSignal` / `useDeadline`                                                            |
+| Effect-TS / ZIO                 | 本方案                                                                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `R`（需要的服务）               | 编译器全自动推断的内部 effect 行（如 `{ fs, clock, state.cart }`，无源码 `uses` 语法）                                 |
+| `E`（类型化错误）               | ZX 已有的 `throws { … }`                                                                                               |
+| `Context.Tag` + `yield*` 取服务 | `import fs from "std:fs"` 效应直调（对标 Koka / Unison / Effect-TS Service Accessors）、`useContext(ctx)` 取动态上下文 |
+| `Layer` / `Effect.provide`      | RX `<Provider capability=… with=…>` 按子树注入                                                                         |
+| `Scope` / `acquireRelease`      | `createRef` + `dispose`，按获取顺序的逆序释放                                                                          |
+| `Ref` / STM                     | State（快照 + 事务提交）                                                                                               |
+| 中断（interruption）            | `useSignal` / `useDeadline`                                                                                            |
 
 **关键差别**：
 
 1. **没有运行时**：Effect-TS/ZIO 的效应是惰性值，由 fiber 运行时解释执行；zray 在编译期做证据传递（evidence passing）并单态化，降成普通 Zig 参数，成本等于直接调用。
 2. **直接风格**：不需要 `Effect.gen` / `yield*` / `flatMap`，处理函数照常写、返回普通值，函数不会被“染色”。
-3. **能力是二等值**：不能存储、不能逃逸，因此不需要闭包和堆分配，也没有悬垂引用。
+3. **Hook 句柄是二等值、环境能力走编译期证据传递**：`setState`、`dispatch` 与自定义有状态 hook 返回值不能存储或逃逸；无状态环境能力作为编译期效应操作按证据传递降级，不需要闭包、堆分配或悬垂引用。
 4. **`R` 由编译器按 RX 树静态检查**：子树中每个用到的能力都必须有提供者，缺失即编译错误。
 5. **只取“能力”这一半，不做可恢复的 handler**：可恢复执行需要捕获续延（continuation），要么需要运行时，要么需要复杂的状态机变换，与零运行时冲突，当前也没有明确收益。
 
@@ -368,52 +373,48 @@ fn commit_add_item(next: *RootDraft, txn: *const Txn_add_item) !void {
 
 所有 hooks 和 State API 都和 React / Redux 一样**显式导入**，不做内置全局函数。这样不需要记一张内置名单，IDE 可以补全和跳转，一个文件用了哪些能力看 import 就知道，审计和 lint 也能直接检查。只有 `loop`、`walk`、`copy` 等语言原语保持内置。
 
-| 来源模块                     | 导出                                                                                                                                                                                                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `std:state`                  | `createState`、`createSelector`、`createAction`、`createAdapter`、`createListener`、`createRef`、`createContext`、`configureState`；`useState`、`useReducer`、`useSelector`、`useDispatch`、`useMemo`、`useRef`、`useEffect`、`useContext`、`useEmit` |
-| `std:fs`                     | `useFs`（`fs/{files,directories,metadata,paths}` 中全部需要 `io` 的函数）、`Fs` 能力类型；不需要 `io` 的函数照旧直接导入                                                                                                                              |
-| `std:http`                   | `useHttp`（`request`）、`useRequest`（Gateway 请求上下文）                                                                                                                                                                                            |
-| `std:process`                | `useProcess`（`argv`、`cwd`、标准输入输出）、`useEnv`（`getEnv` 等环境变量读取）、`useSignal`（取消：CLI 为中断信号，Gateway 为客户端断开）                                                                                                           |
-| `std:child_process`          | `useChildProcess`（`spawnSync*`）                                                                                                                                                                                                                     |
-| `std:time`                   | `useClock`（`monotonicNs`、`nowUnixNs`、`sleepMs`）、`useDeadline`                                                                                                                                                                                    |
-| `std:random`（**新增模块**） | `useRandom`（承接 `std:crypto` 的 `randomBytes`、`randomUuidV4`）；`std:crypto` 从此只保留哈希、HMAC、AEAD 等纯函数                                                                                                                                   |
-| `std:log`（**新增模块**）    | `useLogger`（分级日志 `debug`/`info`/`warn`/`error`，底层写标准错误输出；可由 `<Provider>` 替换为收集型或静默实现）                                                                                                                                   |
-| `std:crypto/blake3`          | `useBlake3`（只含 `blake3UpdateFile`）；其余 blake3 函数照旧直接导入                                                                                                                                                                                  |
-| 用户模块 / 包                | 自定义 `use*` hook，按普通命名导出和导入；`.d.zx` 中可用 `export declare hook` / `export declare capability` 声明原生能力                                                                                                                             |
+| 来源模块                     | 导出                                                                                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `std:state`                  | `createState`、`createSelector`、`createAction`、`createAdapter`、`createListener`、`createRef`、`createContext`、`configureState`；`useState`、`useReducer`、`useSelector`、`useDispatch`、`useMemo`、`useRef`、`useEffect`、`useContext`、`useEmit`          |
+| `std:fs`                     | `export declare capability Fs` 操作直接以模块成员/具名导出调用（`import fs from "std:fs"` 或 `import { readFile } from "std:fs"`）；纯函数照旧直接导入；不再导出 `useFs`                                                                                       |
+| `std:http`                   | `export declare capability Http` 操作（`request`）直接导入调用；`useRequest`（Gateway 请求上下文）保留为 hook                                                                                                                                                  |
+| `std:process`                | `export declare capability Process`（`argv`、`cwd`、标准输入输出）与 `Env`（`getEnv` 等环境变量读取）操作直接导入调用（effect 行分别归属 `process` / `env`，可由 `<Provider>` 独立替换）；`useSignal`（取消：CLI 为中断信号，Gateway 为客户端断开）保留为 hook |
+| `std:child_process`          | `export declare capability ChildProcess` 操作（`spawnSync*`）直接导入调用；不再导出 `useChildProcess`                                                                                                                                                          |
+| `std:time`                   | `export declare capability Clock` 操作（`monotonicNs`、`nowUnixNs`、`sleepMs`）直接导入调用；`useDeadline`（超时上下文）保留为 hook                                                                                                                            |
+| `std:random`（**新增模块**） | `export declare capability Random` 操作（`randomBytes`、`randomUuidV4`，从 `std:crypto` 迁入）直接导入调用；`std:crypto` 从此只保留哈希、HMAC、AEAD 等纯函数                                                                                                   |
+| `std:log`（**新增模块**）    | `export declare capability Logger` 操作（分级日志 `debug`/`info`/`warn`/`error`，底层写标准错误输出，可由 `<Provider capability="logger" …>` 替换为收集型或静默实现）直接导入调用                                                                              |
+| `std:crypto/blake3`          | `blake3UpdateFile` 属于 `export declare capability Blake3`（直接导入调用，不再导出 `useBlake3`）；其余 blake3 函数照旧直接导入为纯函数                                                                                                                         |
+| 用户模块 / 包                | 自定义有状态 `use*` hook（按普通命名导出和导入）；`.d.zx` 中用 `export declare capability` 声明直调原生能力，仅对真正带位置状态或动态请求值的原生 hook 使用 `export declare hook`                                                                              |
 
-- **新增两个 std 模块**：`std:random`（随机数能力从 `std:crypto` 迁入，使 `std:crypto` 成为纯模块）与 `std:log`（日志能力）。其余 hook 放在对应函数原本所在的模块里；`std:os`（`arch`/`platform`/`endianness`）没有 `io` 参数，保持纯模块。
-- **识别方式**：编译器按声明类别识别 hook（std 和 `.d.zx` 中的 `export declare hook`，以及函数体内调用了 hook 的用户函数），**不靠名字**；`use` 前缀是强制命名约定，缺少时报错。别名导入（`import { useFs as useFileSystem }`）同样合法，但别名也必须以 `use` 开头。
-- **一次性替换落在导出面**：有副作用的 std 模块只导出 hook、能力类型和纯函数，不再导出 `readFile`、`spawnSync` 这类裸函数，旧写法自然无法编译。
-- **零开销**：import 只用于名字解析和 effect 推断；hook 调用照样在编译期降为能力参数，不会多出运行时查找。
+- **新增两个 std 模块**：`std:random`（随机数能力从 `std:crypto` 迁入，使 `std:crypto` 成为纯模块）与 `std:log`（日志能力）。其余能力放在对应函数原本所在的模块里；`std:os`（`arch`/`platform`/`endianness`）没有 `io` 参数，保持纯模块。
+- **识别方式**：编译器按声明类别识别 hook（std 和 `.d.zx` 中的 `export declare hook`，以及函数体内调用了 hook 的用户函数）与效应模块操作（`export declare capability` 内部方法），**不靠名字**；仅真实使用 hook 的函数适用 `use*` 前缀约定（别名导入也需以 `use` 开头），调用无状态 `capability` 操作的普通函数无需 `use*` 前缀。
+- **一次性替换落在导出面**：有副作用的 std 模块将需要 `io`/`process` 的操作归入 `export declare capability` 并作为效应模块操作直接导出，取消 S2 初版的无参能力 `use*` hooks（`useFs` / `useHttp` / `useProcess` / `useEnv` / `useChildProcess` / `useClock` / `useRandom` / `useLogger` / `useBlake3`）。
+- **零开销**：import 只用于名字解析和 effect 推断；效应操作调用由编译器静态绑定到默认原生实现或 `<Provider capability=…>` 替换实现，不产生运行时查找或多余句柄绑定。
 
 ### 7.1 分类
 
-| 类别              | Hooks                                                                                                                       | 是否有位置状态 | 说明                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------- |
-| 全局 State        | `useState(slice)`、`useSelector`、`useDispatch`                                                                             | 否             | 绑定所属 Root 状态树（多 Root 彼此隔离，`<Provider>` 可覆写作用域） |
-| 局部 State        | `useState(initial)`、`useReducer`、`useMemo`、`useRef(init)`                                                                | **是**         | 位置身份，见 §7.4                                                   |
-| 生命周期          | `useEffect`                                                                                                                 | 否             | 提交成功后执行                                                      |
-| 上下文            | `useContext(ctx)`                                                                                                           | 否             | 由 RX `<Provider>` 注入                                             |
-| 能力（zray 提供） | `useFs`、`useHttp`、`useProcess`、`useEnv`、`useChildProcess`、`useClock`、`useRandom`、`useLogger`、`useBlake3`、`useEmit` | 否             | 从各自 std 模块导入（§7.0），取代直接调用有副作用的 std 函数        |
-| 请求              | `useRequest`、`useSignal`（取消）、`useDeadline`（超时）                                                                    | 否             | 请求上下文与取消、超时                                              |
-| 外部资源          | `useRef(createdRef)`、`useResource`                                                                                         | 依声明而定     | 见 §8                                                               |
+| 类别                               | Hooks / 效应模块                                                                                                                        | 是否有位置状态 | 说明                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------- |
+| 全局 State                         | `useState(slice)`、`useSelector`、`useDispatch`                                                                                         | 否             | 绑定所属 Root 状态树（多 Root 彼此隔离，`<Provider>` 可覆写作用域）                   |
+| 局部 State                         | `useState(initial)`、`useReducer`、`useMemo`、`useRef(init)`                                                                            | **是**         | 位置身份，见 §7.4                                                                     |
+| 生命周期                           | `useEffect`、`useEmit`                                                                                                                  | 否             | 提交成功后执行                                                                        |
+| 上下文                             | `useContext(ctx)`                                                                                                                       | 否             | 由 RX `<Provider>` 注入                                                               |
+| 请求上下文                         | `useRequest`、`useSignal`（取消）、`useDeadline`（超时）                                                                                | 否             | 每请求动态上下文、取消与超时，保留为 `use*` hook                                      |
+| 外部资源                           | `useRef(createdRef)`                                                                                                                    | 依声明而定     | 共享外部句柄实例，见 §8                                                               |
+| 环境能力（Effect Module，非 hook） | `std:fs`、`std:http`、`std:process`、`std:child_process`、`std:time`、`std:random`、`std:log`、`std:crypto/blake3` (`blake3UpdateFile`) | 否             | `export declare capability` 操作直接 `import` 调用，不走 `use*`，由 `<Provider>` 替换 |
 
-纯 std 模块（`std:integer`、`std:bytes`、`std:string`、`std:json`、`std:path`、`std:url`、`std:crypto` 的哈希与编解码等）的纯函数**继续直接 import**，保持零开销。带外部效果的能力（`fs`、`http`、`process`、环境变量、`child_process`、`time`、随机数、日志、`crypto/blake3` 的文件哈希）**全部**改为通过从各自模块导入的 hook 获取。现在 `.d.zx` 中隐式传递的 `allocator`、`io` 参数，会正式成为这些能力句柄的一部分，调用方不再看到 `io`。
+纯 std 模块（`std:integer`、`std:bytes`、`std:string`、`std:json`、`std:path`、`std:url`、`std:crypto` 的哈希与编解码等）的纯函数**继续直接 import**，保持零开销。带外部效果的 std 模块（`fs`、`http`、`process`/环境变量、`child_process`、`time`、随机数、日志、`crypto/blake3` 的文件哈希）同样直接 `import` 并调用其 `export declare capability` 暴露的操作，无需再写 `const fs = useFs()`。编译器根据 `.d.zx` 中的 `capability` 声明与 `io`/`process` 列自动追踪 effect 行；调用方不再看到 `io`。
 
-**判定规则（编译器可机械检查）**：`.d.zx` 声明中需要 `io` 或 `process` 隐式参数的函数（即 `external_table` 的 `io` / `process` 列为真）就是有副作用的能力，2026-12-10 盘点共 45 个，只能作为能力句柄的方法、由对应 hook 返回；只需要 `allocator` 或不需要隐式参数的函数视为纯函数（分配不算可观察效果）。落地后**一次性全部替换**，不保留过渡期：有副作用的模块不再导出 `readFile` 这类裸函数，只导出 hook、类型和纯函数，所以旧写法自然无法通过编译。存量约 87 个文件用 `std:fs`、47 个用 `std:process`、19 个用 `std:child_process`、8 个用 `std:http`（2026-12-10 盘点，含测试），由 S2 统一迁移。
+**判定规则（编译器可机械检查）**：`.d.zx` 声明中需要 `io` 或 `process` 隐式参数的函数（即 `external_table` 的 `io` / `process` 列为真）必须归入 `export declare capability`（2026-12-10 盘点共 45 个），可直接在模块命名空间或具名导出上调用并进入 effect 行；只需要 `allocator` 或不需要隐式参数的函数视为纯函数（分配不算可观察效果）。`<Provider capability=… with=…>` 根据推导出的 effect 行对直接与传递调用做静态单态化替换。
 
 ```zx
 import { useEffect } from "std:state"
-import { useFs } from "std:fs"
-import { useClock } from "std:time"
-import { useLogger } from "std:log"
+import fs from "std:fs"
+import clock from "std:time"
+import log from "std:log"
 
 export default function (in: Input): Output {
-    const fs = useFs()
-    const clock = useClock()
-    const log = useLogger()
-
-    const text = try fs.readText(in.path)
+    const text = try fs.readText({ path: in.path, max_bytes: in.max_bytes })
 
     useEffect(() => {
         log.info("loaded", clock.nowUnixNs())    // 只在提交成功后执行
@@ -423,24 +424,21 @@ export default function (in: Input): Output {
 }
 ```
 
-### 7.2 Hooks 规则（编译期硬错误，不靠 lint）
+### 7.2 Hooks 与 Effect 规则（编译期硬错误，不靠 lint）
 
-1. hook 只能在三处调用：**处理函数**（被 RX `Call.fn` 调用的 ZX 默认函数）、**自定义 hook**（函数体内调用了 hook 的 ZX 函数，必须以 `use` 开头命名）、`createListener` 的处理体。编译器按**声明类别**识别 hook（std 中的 `export declare hook`、以及调用了 hook 的用户函数），不靠名字；`use` 前缀是强制命名约定，缺少时报错。
-2. hook 只能写在函数体顶层：不能放进条件、`loop`、集合回调或嵌套 lambda，调用顺序在编译期固定。
-3. reducer、selector、updater 内禁止调用任何 hook，以保证它们是纯函数。
-4. 普通 ZX 函数（不以 `use` 开头、不是处理函数）**不能**调用 hook。它只有在输入中收到能力句柄时才有 effect（§7.3）；既不调用 hook、也不接收能力句柄的函数由编译器担保为纯函数。
+1. **`use*` hooks 调用位置**：`use*` hooks（State、生命周期、`useRef`、`useContext`、`useRequest`/`useSignal`/`useDeadline` 以及调用了 hook 的自定义 `use*` 函数）只能在三处调用：**处理函数**（被 RX `Call.fn` 调用的 ZX 默认函数）、**自定义 `use*` hook**（必须以 `use` 开头命名）、`createListener` 的处理体。编译器按**声明类别**识别 hook，不靠名字；`use` 前缀是强制命名约定，缺少时报错。
+2. **Hooks 顶层顺序固定**：`use*` hooks 只能写在函数体顶层，不能放进条件、`loop`、集合回调或嵌套 lambda，位置槽调用顺序在编译期固定。
+3. **无状态环境能力（Effect Module）无位置限制**：`fs.readText`、`clock.nowUnixNs`、`log.info` 等 `export declare capability` 操作没有位置槽，可在处理函数、`useEffect`/Listener、普通导出 ZX 辅助函数及条件/`loop` 内部直接调用；其 effect 自动向上并入调用方的推断 effect 行（并随 `.zxcir` 跨包传播），普通辅助函数**无需**改名为 `use*`。
+4. **纯上下文禁令**：`reducer`、`selector`、`updater` 与文件内私有纯函数内**既禁止调用任何 hook，也禁止出现任何非空 capability effect**。既不调用 hook、effect 行又为空的函数由编译器担保为纯函数。
 
-### 7.3 二等能力句柄
+### 7.3 二等操作句柄
 
-`setState`、`dispatch`、`useFs()` 等返回的都是**二等值**（参考 Effekt 的 _Effects as Capabilities_）：
+`setState`、`dispatch` 与自定义有状态 `use*` hook 返回的操作句柄仍是**二等值**（参考 Effekt 的 _Effects as Capabilities_）：
 
-- 可以作为自定义 hook 的返回值；
-- 可以向下传给任何被调用的 ZX 函数。ZX 函数只有一个 `in` 参数，所以句柄作为**调用实参对象中的字段**传递，例如 `readConfig({ fs, path: in.path })`；含能力类型字段的 Input 类型被标记为二等记录，只能当场作为实参使用；
-- **不能**存进数据结构、State 或 Ref，不能作为普通返回值，也不能逃逸出当前处理函数的这次激活。
-
-这样做是为了让存量迁移不必把大量做 I/O 的辅助函数改名为 `use*`：处理函数取得能力，辅助函数从输入中接收能力（§15.3 S2）。
-
-因此它们总能静态降成参数或内联代码，不需要闭包和堆分配，也不会出现悬垂句柄。
+- 可以作为自定义 `use*` hook 的返回值；
+- 可以按需要作为调用实参字段向下传递（含二等句柄字段的 Input 类型只能当场作为实参使用）；
+- **不能**存进数据结构、State 或 Ref，不能作为普通返回值，也不能逃逸出当前处理函数的这次激活；
+- **无状态环境能力无需经 `Input` 手工传递**：辅助函数直接 `import fs from "std:fs"` 调用即可，不再需要写成 `Input = { fs: Fs, path: string }`。
 
 ### 7.4 位置局部状态的身份
 
@@ -506,7 +504,7 @@ export default function (in: Input): Output {
 ```
 
 - `useContext(rules)` 读取最近一层 `<Provider>` 注入的值，避免层层传参（prop drilling）。
-- `capability` 注入在编译期静态替换实现（单态化），用于测试、确定性故障注入和多平台适配，运行时零成本。
+- `capability` 注入在编译期按**编译器推导的 effect 行**静态单态化替换子树内的直接调用与跨模块传递调用（不克隆纯兄弟节点），用于测试、确定性故障注入和多平台适配，运行时零成本；后续亦可在 RX `<Module>` / 包边界结合推导的 effect 行做最小权限白名单校验。
 
 ---
 
@@ -530,35 +528,32 @@ export declare capability Db {
     connect(io, url: string): Connection throws { ConnectionRefused },
     query(io, conn: Connection, sql: string): Row[] throws { QueryFailed }
 }
-
-export declare hook useDb(): Db
 ```
 
-需要 `io` 的原生函数只能放在 `capability` 里，由 `hook` 返回；调用方通过 `import { useDb } from "./db"` 使用，看不到 `io`。`close` 这类不需要 `io` 的函数可以是普通声明。
+需要 `io` 的原生函数声明在 `capability` 里，直接通过模块导出调用（例如 `import dbApi from "./db"` → `dbApi.query(...)`），调用方看不到 `io`，且能被 `<Provider capability="db" ...>` 替换；`close` 这类不需要 `io` 的函数可以是普通声明。
 
 ### 8.2 使用
 
 ```zx
 // db.state.zx：应用级共享资源，和 slice 并列
 import { createRef } from "std:state"
-import { close } from "./db"
+import dbApi, { close } from "./db"
 
 export const db = createRef({
-    init: api => api.connect("postgres://…"),  // api 为 Db 能力；第一次使用时惰性创建，并发安全的 once 初始化
+    init: () => dbApi.connect("postgres://…"),  // 第一次使用时惰性创建，并发安全的 once 初始化
     dispose: close                              // 应用结束时按获取顺序的逆序调用
 })
 ```
 
 ```zx
 import { useRef } from "std:state"
-import { useDb } from "./db"
+import dbApi from "./db"
 import { db } from "./db.state"
 
 export default function (in: Input): Output {
     const conn = useRef(db)
-    const api = useDb()
 
-    return try api.query(conn.current, in.sql)
+    return try dbApi.query(conn.current, in.sql)
 }
 ```
 
@@ -639,21 +634,20 @@ sequenceDiagram
 ```zx
 // notify.listener.zx
 import { createListener } from "std:state"
-import { useHttp } from "std:http"
+import http from "std:http"
 import cart from "./cart.state"
 
 export default createListener({
     on: cart.actions.added,
     run: (action, api) => {
-        const http = useHttp()
-        try http.post({ url: "https://hooks/…", body: action.payload.id })
+        try http.request({ ... })
     }
 })
 ```
 
 - `useEffect` 和 Listener 在**提交成功后**才执行，形成事务性 outbox：业务状态和外部通知不会出现“状态回滚了、通知却已经发出”的情况。
 - `Emit` 标签接通 Listener，事件订阅从此可以运行。
-- 持久化（比如快照写盘）由用户在 Listener 中通过 `useFs()` 显式实现，State 自身不落盘。
+- 持久化（比如快照写盘）由用户在 Listener 中通过 `std:fs` 显式实现，State 自身不落盘。
 
 ---
 
@@ -685,7 +679,7 @@ export default createListener({
 | 严禁 `mutable_opaque`；std 严禁导出 `mutable_opaque`                                              | 改为：真实外部句柄用 `ref` 声明（owned/borrowed、dispose、sync），`opaque` / `mutable_opaque` 关键字退役；genz 内部的 `AstSink` / `Lowering` 仍按 SH0-A 迁为纯 ZX，**不得**改换成 `ref` 继续保留 |
 | “不得为只读选项添加 `.d.zx` getter 回调”                                                          | 保留，并补充：读取 State 一律用 `useState` / `useSelector`，禁止 getter                                                                                                                          |
 | 门禁“`packages/{compiler,genz}/` `.store.rx` 净变 ≤ 0”                                            | 同步扩展为把 `.state.zx`、`createState`、位置 hook 也计入（`audit_wave.py`、`check_repo_rules.py`），防止把 compiler/genz 内部状态堆进 State                                                     |
-| 四类越界写法                                                                                      | 新增一类：二等句柄逃逸、在条件中调用 hook、reducer 中调用 hook、绕过 hook 直接调用需要 `io` 的 std 函数，这些已经是编译错误，lint 侧补齐提示                                                     |
+| 四类越界写法                                                                                      | 新增一类：二等句柄逃逸、在条件中调用 hook、在纯上下文（`reducer`/`selector`/`updater`/文件内私有纯函数）或未授权边界中调用含 capability effect 的函数，这些已经是编译错误，lint 侧补齐提示       |
 | “RX 编排与 ZX 原子逻辑”                                                                           | 保留，并补充：处理函数和自定义 hook 不得成为隐藏跨阶段调度的巨型总控；hook 只提供能力，不替代 RX 的阶段编排                                                                                      |
 
 ---
@@ -771,34 +765,27 @@ export default createListener({
 - reducer 在锁内运行，**必须短小**；重计算放在处理函数中提前完成，再以 payload 派发。编译器对 reducer 内的 `loop` 规模给出提示。
 - reducer 中途抛错时，已在 `regions[active]` 分配的字节计入 `dead_bytes`，且本事务不发布任何 slice。
 
-#### S2：effect 推断与能力 hooks
+#### S2：effect 推断与能力基础设施（已落地；无状态能力语法由下方 `S2-rev` 演进为 Effect Module 直调）
 
-**目标**：effect 行、能力 hooks、`<Provider>`、自定义 hook，以及有副作用 std 的一次性替换。
+> **历史落地与 2026-12-13 演进说明**：S2（含多 Root 与 S2 收口）已建成 effect 行全自动推导、`.zxcir` 跨库传播、`export declare capability`、`<Provider capability=… with=…>` 静态单态化替换、`std:random` 与 `std:log` 模块及全仓裸函数清理。初版暂将无状态能力暴露为 `useFs`/`useClock` 等无参 hook；2026-12-13 修订为方案 A（**Effect Module 直调**），保留全部 S2 底层基础设施，并由下方 **`S2-rev`** 在 S3 收口后完成表层直调化与无参能力 hook 清理。
 
-**改动点**
+#### S2-rev：无状态能力改为 Effect Module 直调（2026-12-13 修订，紧接 S3 收口后、早于 S4/S5/S6）
 
-1. **effect 行计算**：以 `external_table` 的 `io`/`process` 列为种子，在 ZX 调用图上传播（调用图除自递归外无环，一趟拓扑序即可），结果写入签名表与语义缓存；分离编译库通过 `.zxcir` 元数据传递自动推导的 effect 行（**取消源码级 `uses { ... }` 语法**，不在 `.zx` 或 `.d.zx` 中解析或要求手写 `uses`）。
-2. **声明语法**：`parser/native` 新增 `export declare hook` 与 `export declare capability`；`contextual_words.json` 新增 `hook`、`capability`（上下文关键字，不影响同名标识符）。
-3. **std 接口改写**：每个有副作用的模块把需要 `io`/`process` 的函数移入 `export declare capability`，再导出一个 `export declare hook useXxx()`。**原生 Zig 实现不变**：能力方法仍映射到原来的原生函数，`io`/`process` 由编译器在调用点注入，能力值本身降为零大小或只含 `io` 的结构。
-4. **降级**：hook 调用降为一个能力绑定；方法调用降为现有的原生调用，复用 genz `uses_io` 透传路径。
-5. **能力在输入中传递**：允许 Input 类型含能力类型字段（二等记录），逃逸检查禁止存储与普通返回。
-6. **Hooks 规则**：在 `zx/analysis` 中实现 §7.2 的四条规则，每条有独立错误码和修复提示。
-7. **`<Provider>` 与多 Root 挂载**：`capability` 注入要求提供模块导出的函数在结构上满足能力接口；只对 effect 行包含该能力的处理函数做单态化，避免整棵子树被复制。`context` 注入降为编译期常量或只读参数；支持 `<Provider state={...} />` 取消全局单一 Root 限制（可随意通过 `configureState` 创建多个独立 `RootCell` 并分别挂载；未显式归属的 slice 归入默认隐式 Root；不同 Root 独立提交锁、`<Parallel>` 并发无竞争、跨 Root `<Transaction>` 按规范 Root ID 序加锁）。
+**目标**：保留 S2 建成的 effect 行推导、`.zxcir` 传播、`<Provider capability=… with=…>` 单态化、`std:random`/`std:log` 与纯函数担保，撤销 `useFs`/`useClock`/`useHttp`/`useProcess`/`useEnv`/`useChildProcess`/`useRandom`/`useLogger`/`useBlake3` 等无参能力 hooks，支持通过 `import fs from "std:fs"` / `import { readFile } from "std:fs"` 直接调用 `export declare capability` 操作。
 
-**一次性替换的执行顺序**（引导窗口，避免新旧 `stage0` 互相读不懂）
+**引导窗口两波执行顺序**：
 
-1. **第一波**：编译器支持 hook/capability 语法，std 在**同一个引导窗口内**同时保留裸函数和 hook，执行 Tier 2 晋升新 `stage0`。
-2. **第二波**：结构化迁移工具（基于语义信息，严禁正则）一次性改写全仓：处理函数顶部插入 `const fs = useFs()` 并改写调用；做 I/O 的辅助函数改为从输入接收能力字段，调用方补传。同一波内删除 std 的裸函数导出，再次晋升 `stage0`。
-3. 双导出只存在于这两波之间的引导窗口，对用户来说没有过渡期。
+1. **第一波（编译器直调支持 + 引导窗口双形态 + Tier 2 晋升 `stage0`）**：
+    - 允许以模块命名空间或具名导出直接导入并调用 `export declare capability <Cap> { ... }` 内声明的操作（例如 `fs.readFile(...)` / `readFile(...)`），解析与代码生成直接复用现有 capability 分发（`io`/`process` 由编译器注入）并把 `<cap>` 自动写入推导的 effect 行；
+    - `<Provider capability=… with=…>` 按推导的 effect 行对直接调用与跨模块传递调用做精准静态单态化替换（纯兄弟节点不克隆）；
+    - 放开普通导出 ZX 辅助模块及 `if`/`loop` 体内直接调用 `capability` 操作（其 effect 自动向上传播），同时保持 `reducer` / `selector` / `updater` / 文件内私有纯函数对任何 hook 与非空 capability effect 的硬报错；
+    - 在本波引导窗口内暂保留 `packages/std` 中的现有 `useFs` 等 hook 声明（自举源码本波暂不改用直调），在 `packages/test/tests/state/` 新增直调正反例、`Provider` 替换（含跨辅助函数与 `blake3UpdateFile`）、纯函数拦截与 E2E 测试，完成后执行 Tier 2 晋升新 `stage0`。
+2. **第二波（全仓迁移 + 删除无参能力 `use*` hooks + Tier 2 晋升 `stage0`）**：
+    - 基于新 `stage0` 结构化迁移 `cli` / `compiler` / `genz` / `test` 中所有 `const fs = useFs()` / `useClock()` / `useChildProcess()` / `useProcess()` / `useEnv()` / `useHttp()` / `useRandom()` / `useLogger()` / `useBlake3()` 调用为直接模块调用（如 `import fs from "std:fs"`），并清理因此成为冗余的 `{ fs: Fs }` 输入字段透传与 `cli/standard/fs/` 等纯转发封装；
+    - 从 `packages/std/interfaces/**` 删除 `export declare hook useFs` / `useHttp` / `useProcess` / `useEnv` / `useChildProcess` / `useClock` / `useRandom` / `useLogger` / `useBlake3`（保留 `export declare capability`、`std:random`、`std:log`，以及 `useRequest`/`useSignal`/`useDeadline`）；
+    - Tier 1 / State 测试全绿且 `smoke_stage1.py` 达标后再次晋升干净 `stage0`。
 
-**验收**：先单链路试点（一个 `std:fs` 调用链 + 一个分离编译库），再全仓替换；`packages/test` 覆盖 Hooks 规则反例、缺少 Provider 反例、Provider 替换为假实现；全仓替换后 Tier 1 全过。
-
-**注意**
-
-- **新增模块**：`std:random` 与 `std:log` 需要新写接口（`interfaces/random.d.zx`、`interfaces/log.d.zx`）、在 `modules.json` 登记并提供静态原生实现；`randomBytes`/`randomUuidV4` 从 `std:crypto` 迁入 `std:random`，原生实现直接复用，不重写算法。
-- `std:crypto/blake3` 是混合模块：只有 `blake3UpdateFile` 走 `useBlake3`，其余仍是纯函数。
-- `std:os` 没有 `io` 参数，保持纯模块。
-- Provider 单态化可能膨胀二进制体积，必须盯住 13 MB 体积红线。
+**验收**：单链路试点（直调 `std:fs` + 跨辅助函数 + `<Provider capability="fs">` + 分离编译 `.zxcir`）先行验证；全仓迁移后移除无参能力 hooks，Tier 2 三阶段不动点晋升新 `stage0` 且 RSS / 墙钟 / 体积满足红线。
 
 #### S3：`ref` 与外部句柄
 
@@ -877,13 +864,13 @@ export default createListener({
 
 ---
 
-## 17. 已定决策（用户 2026-12-10；2026-12-13 增补多 Root）
+## 17. 已定决策（用户 2026-12-10；2026-12-13 增补多 Root 与方案 A）
 
 1. **命名**：`createState`（不用 `createSlice`）、`createAdapter`（不用 `createEntityAdapter`）、RX `<Provider>`（不用 `Provide`）。
 2. **定义载体**：`*.state.zx` + `createState`，不保留 RX XML 的 `<Store><Object><Field>` 定义。
 3. **不强制全局唯一 State Root（2026-12-13 增补）**：不强制整个应用只有一个状态根，可通过多个 `configureState` 与 RX `<Provider state={...} />` 按需随意创建和挂载多个独立 `RootCell`（各自拥有独立 `commit_mutex`、`regions[2]` 与纪元回收池，`<Parallel>` 写不同 Root 零锁竞争，跨 Root `<Transaction>` 按规范 Root ID 序加锁提交；未显式指定的 slice 继续归入默认隐式 Root）。
-4. **有副作用的 std 模块**：全部改为通过 `use*` hooks 获取，一次性全部替换，不设逐步废弃的过渡期。
-5. **导入方式**：所有 hooks 和 State API 都通过 `import … from` 导入（State 类来自 `std:state`，能力类来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名（§7.0）。
+4. **有副作用的 std 模块（2026-12-13 修订为方案 A）**：无状态环境能力（`std:fs`、`std:http`、`std:process`、`std:child_process`、`std:time`、`std:random`、`std:log`、`std:crypto/blake3` `blake3UpdateFile` 等）不再使用 `useFs` 等无参能力 hooks，改为直接通过 `import fs from "std:fs"` 等 Effect Module 形式调用 `export declare capability` 操作；保留 `std:random`、`std:log` 与 `<Provider capability=…>` 静态替换，以及请求上下文 hooks（`useRequest` / `useSignal` / `useDeadline`）。
+5. **导入方式（2026-12-13 同步修订）**：所有 hooks、State API 与效应模块操作均通过 `import … from` 显式导入（State/生命周期/`useRef`/`useContext` 来自 `std:state`，请求上下文 hooks 与无状态能力操作来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名（§7.0）。
 6. **位置局部状态的身份**：按 RX `<Call>` 位置 + hook 序号，等价于 React 的组件实例。
 7. **排期**：登记进 [todos_self_hosted.md](todos_self_hosted.md)，接在已登记的语言能力方案之后，由 `/goal` 主控按 §15 执行。
 

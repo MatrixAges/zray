@@ -1,0 +1,36 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: string,
+    nodes: ExprNode[],
+    idx: u64
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const no_str: string? = null
+
+    return loop({
+        pos: in.idx,
+        out: ""
+    }, {
+        while: cur => cur.pos < in.nodes.length && cur.out.isEmpty,
+        next: cur => {
+            const node = in.nodes[cur.pos]
+
+            if (node.kind == ExprKind.Field) {
+                cur.pos = node.first
+            } else if (node.kind == ExprKind.Identifier) {
+                cur.out = encoding.sliceBytes(in.source, node.span.start, node.span.end)
+            } else {
+                cur.pos = in.nodes.length
+            }
+        },
+        return: cur => cur.out.isEmpty ? no_str : cur.out
+    })
+}

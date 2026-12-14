@@ -34,6 +34,13 @@ export default function (in: Input): Output {
         native_references: true
     })
 
+    const has_borrowed_in =
+        input_native &&
+        hasBorrowedNative({
+            table: in.table,
+            id: input_type
+        })
+
     const has_borrowed_out =
         output_native &&
         hasBorrowedNative({
@@ -42,7 +49,6 @@ export default function (in: Input): Output {
         })
 
     const unowned_native = has_borrowed_out && !input_native
-    const native_boundary = input_native || output_native
     const ext_id = in.functions.externals[in.index]
 
     if (ext_id.isNull) {
@@ -53,7 +59,9 @@ export default function (in: Input): Output {
 
     const condition = match {
         unowned_native => true,
-        _ => in.functions.external.concurrent[ext] && native_boundary
+        _ =>
+            in.functions.external.concurrent[ext] &&
+            (has_borrowed_in || has_borrowed_out)
     }
 
     if (condition) {
