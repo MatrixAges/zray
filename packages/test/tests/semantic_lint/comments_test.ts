@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     const slash: u8 = '/'
     const url = "https://example.com"
     const block = "/* not a comment */"
-    const raw = b"// also bytes"
+    const raw: u8[] = "// also bytes"
     const tmpl = \`prefix // \${in} /* end */\`
     const nested = \`outer \${\`// inner\`} done\`
 

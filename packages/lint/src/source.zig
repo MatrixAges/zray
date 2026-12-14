@@ -7,7 +7,7 @@ const pipeline_op = zx.facade.Operation(@import("lint_facade"), "LintPipeline", 
 const generators_op = zx.facade.Operation(@import("lint_facade"), "LintGenerators", "lint_generators");
 const generator_source_op = zx.facade.Operation(@import("lint_facade"), "LintGeneratorSource", "lint_generator_source");
 const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
-const deep_imports_op = zx.facade.Operation(@import("lint_facade"), "LintDeepImports", "lint_deep_imports");
+const barrel_op = zx.facade.Operation(@import("lint_facade"), "LintBarrel", "lint_barrel");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
@@ -81,11 +81,26 @@ pub fn collectSourceShortcuts(allocator: std.mem.Allocator, text: []const u8) st
 }
 
 pub fn collectDeepRelativeImports(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]ShortcutWarning {
+    return collectBarrelMode(allocator, text, 0);
+}
+
+pub fn collectBarrelIssues(allocator: std.mem.Allocator, text: []const u8, is_index: bool) std.mem.Allocator.Error![]ShortcutWarning {
+    return collectBarrelMode(allocator, text, if (is_index) 3 else 2);
+}
+
+pub fn collectBarrelSyntaxIssues(allocator: std.mem.Allocator, text: []const u8, is_index: bool) std.mem.Allocator.Error![]ShortcutWarning {
+    return collectBarrelMode(allocator, text, if (is_index) 3 else 1);
+}
+
+fn collectBarrelMode(allocator: std.mem.Allocator, text: []const u8, mode: u8) std.mem.Allocator.Error![]ShortcutWarning {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const res = deep_imports_op.executeCanonical(arena.allocator(), .{ .source = text, .header = null, .tree = null }) catch |err| switch (err) {
+    const res = barrel_op.executeCanonical(arena.allocator(), .{
+        .source = text,
+        .mode = mode,
+    }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -219,7 +234,7 @@ pub fn collectGeneratorSourceHints(allocator: std.mem.Allocator, text: []const u
 
     defer arena.deinit();
 
-    const res = generator_source_op.executeCanonical(arena.allocator(), .{ .source = text, .header = null, .tree = null }) catch |err| switch (err) {
+    const res = generator_source_op.executeCanonical(arena.allocator(), .{ .source = text }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

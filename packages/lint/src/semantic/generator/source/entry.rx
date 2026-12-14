@@ -2,9 +2,14 @@
     <Type from="@/syntax/style/shortcut/model" as="Shortcut" />
     <Type from="@/syntax/input" as="Request" />
 
-    <Args in={Request.ViewRequest} out={Shortcut.Output} />
+    <Args in={Request.SourceRequest} out={Shortcut.Output} />
 
-    <Call module="@/syntax/parsed_view" in={$in} />
+    <Call
+        module="@/syntax/parsed_view"
+        in={{
+            source: $in.source
+        }}
+    />
 
     <Call
         fn="@/source/style_input"

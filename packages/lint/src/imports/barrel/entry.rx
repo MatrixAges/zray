@@ -1,0 +1,24 @@
+<Module>
+    <Type from="../../syntax/style/shortcut/model" as="Shortcut" />
+    <Type from="model" as="Barrel" />
+
+    <Args in={Barrel.Request} out={Shortcut.Output} />
+
+    <Call
+        module="../../syntax/parsed_view"
+        in={{
+            source: $in.source
+        }}
+    />
+
+    <Call
+        fn="collect"
+        in={{
+            source: $in.source,
+            header: $ctx.parsed_view.header,
+            mode: $in.mode
+        }}
+    />
+
+    <Return value={$ctx.collect} />
+</Module>

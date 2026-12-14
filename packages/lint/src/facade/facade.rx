@@ -4,84 +4,6 @@
     <Args in={Facade.Request} out={Facade.Response} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Op.LoopPostfix}>
-            <If on={$in.loop_postfix.isNotNull}>
-                <Call module="../loop/postfix" in={$in.loop_postfix} />
-
-                <Return
-                    value={{
-                        loop_postfix: {
-                            value: $ctx.postfix
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ConditionPolicy}>
-            <If on={$in.condition_policy.isNotNull}>
-                <Call module="../condition/policy" in={$in.condition_policy} />
-
-                <Return
-                    value={{
-                        condition_policy: {
-                            value: $ctx.policy
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LintLayout}>
-            <If on={$in.lint_layout.isNotNull}>
-                <Call module="../layout/entry" in={$in.lint_layout} />
-
-                <Return
-                    value={{
-                        lint_layout: $ctx.entry
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LintRx}>
-            <If on={$in.lint_rx.isNotNull}>
-                <Call module="../rx/entry" in={$in.lint_rx} />
-
-                <Return
-                    value={{
-                        lint_rx: $ctx.entry
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.Naming}>
-            <If on={$in.naming.isNotNull}>
-                <Call module="../naming/check" in={$in.naming} />
-
-                <Return
-                    value={{
-                        naming: {
-                            value: $ctx.check
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LintConfig}>
-            <If on={$in.lint_config.isNotNull}>
-                <Call module="../configuration/entry" in={$in.lint_config} />
-
-                <Return
-                    value={{
-                        lint_config: $ctx.entry
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.LintSource}>
             <If on={$in.lint_source.isNotNull}>
                 <Call module="../source/entry" in={$in.lint_source} />
@@ -190,16 +112,16 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.LintDeepImports}>
-            <If on={$in.lint_deep_imports.isNotNull}>
+        <Case value={Facade.Op.LintBarrel}>
+            <If on={$in.lint_barrel.isNotNull}>
                 <Call
-                    module="../imports/deep_relative/entry"
-                    in={$in.lint_deep_imports}
+                    module="../imports/barrel/entry"
+                    in={$in.lint_barrel}
                 />
 
                 <Return
                     value={{
-                        lint_deep_imports: {
+                        lint_barrel: {
                             items: $ctx.entry
                         }
                     }}

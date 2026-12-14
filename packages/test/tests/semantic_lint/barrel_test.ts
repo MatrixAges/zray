@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import createFixture from './fixture.ts'
+
+const executable = resolve(process.argv[2])
+
+function identityFn(body = 'return in'): string {
+    return `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    ${body}
+}
+`
+}
+
+function rxWithRefs(type_from: string, call_attr: 'fn' | 'module', call_target: string, ctx_name: string): string {
+    return `<Module>
+    <Type from="${type_from}" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call ${call_attr}="${call_target}" in={$in} />
+
+    <Return value={$ctx.${ctx_name}} />
+</Module>
+`
+}
+
+test('barrel lint / prefer-barrel-import for relative and @/ groups plus same-file dedup', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: barrel-prefer\nversion: 1.0.0\nentry: src/main.zx\n',
+        'src/main.zx': `import dupA from "@/bag/alpha"
+import dupB from "@/bag/beta"
+import single from "@/single/one"
+
+import first from "./sub/first"
+import second from "./sub/second"
+
+import type { AliasType } from "@/single/one"
+
+export type Input = AliasType
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return first(second(dupA(dupB(single(in)))))
+}
+`,
+        'src/sub/first.zx': identityFn(),
+        'src/sub/second.zx': identityFn(),
+        'src/bag/alpha.zx': identityFn(),
+        'src/bag/beta.zx': identityFn(),
+        'src/single/one.zx': `export type AliasType = u64
+
+${identityFn()}`
+    })
+
+    try {
+        const res = fixture.run(['lint', 'src/main.zx'])
+        assert.equal(res.status, 0, res.stderr)
+        const lines = res.stderr.trim().split('\n').filter(Boolean)
+        assert.equal(lines.length, 2, res.stderr)
+        assert.ok(
+            lines.every(
+                line => line.includes('warning[barrel]: src/main.zx:') && line.includes('prefer-barrel-import')
+            ),
+            res.stderr
+        )
+        assert.ok(
+            lines.some(line => line.includes('src/main.zx:2:')),
+            res.stderr
+        )
+        assert.ok(
+            lines.some(line => line.includes('src/main.zx:6:')),
+            res.stderr
+        )
+
+        const fmt_res = spawnSync(executable, ['fmt', 'src/main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_RESIDENT_GENERATOR: '0' }
+        })
+        assert.equal(fmt_res.status, 0, fmt_res.stderr)
+        assert.equal(fmt_res.stderr, '')
+        assert.ok(fmt_res.stdout.includes('import dupA'))
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('barrel lint / src layout @/ exemptions for ancestor, same-dir, and subdirectory barrels', () => {
+    const fixture = createFixture({
+        'src/model.zx': identityFn(),
+        'src/nested/leaf/main.zx': `import rootAnc from "@/model"
+
+import parentOne from "../one"
+import parentTwo from "../two"
+import subOne from "./groups/one"
+import subTwo from "./groups/two"
+import localA from "./local_a"
+import localB from "./local_b"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return rootAnc(in)
+}
+`,
+        'src/nested/leaf/local_a.zx': identityFn(),
+        'src/nested/leaf/local_b.zx': identityFn(),
+        'src/nested/one.zx': identityFn(),
+        'src/nested/two.zx': identityFn(),
+        'src/nested/leaf/groups/index.zx': `export { default as zero } from "./zero"
+export { default as two } from "./other"
+`,
+        'src/nested/leaf/groups/zero.zx': identityFn(),
+        'src/nested/leaf/groups/other.zx': identityFn(),
+        'src/nested/leaf/groups/one/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'src/nested/leaf/groups/one/a.zx': identityFn(),
+        'src/nested/leaf/groups/one/b.zx': identityFn(),
+        'src/nested/leaf/groups/two/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'src/nested/leaf/groups/two/a.zx': identityFn(),
+        'src/nested/leaf/groups/two/b.zx': identityFn(),
+        'src/nested/leaf/main_anc.zx': `import nestedOne from "@/nested/one"
+import nestedTwo from "@/nested/two"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return nestedOne(nestedTwo(in))
+}
+`
+    })
+
+    try {
+        for (const file of ['src/nested/leaf/main.zx', 'src/nested/leaf/main_anc.zx']) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 0, `${file}: ${res.stderr}`)
+            assert.equal(res.stderr, '', `${file}: expected 0 warnings`)
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('barrel lint / no-barrel-bypass fires on single and multi imports when directory has index.zx', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: barrel-bypass\nversion: 1.0.0\nentry: main.zx\n',
+        'util/index.zx': `export { default as one } from "./one"
+export { default as two } from "./two"
+`,
+        'util/one.zx': identityFn(),
+        'util/two.zx': identityFn(),
+        'single_bypass.zx': `import one from "./util/one"
+
+${identityFn('return one(in)')}`,
+        'multi_bypass.zx': `import one from "./util/one"
+import two from "./util/two"
+
+${identityFn('return one(two(in))')}`,
+        'via_barrel.zx': `import { one, two } from "./util"
+
+${identityFn('return one(two(in))')}`,
+        'util/sibling.zx': `import one from "./one"
+import two from "./two"
+
+${identityFn('return one(two(in))')}`
+    })
+
+    try {
+        const single = fixture.run(['lint', 'single_bypass.zx'])
+        assert.equal(single.status, 0, single.stderr)
+        assert.match(single.stderr, /warning\[barrel\]: single_bypass\.zx:1:17: no-barrel-bypass/)
+
+        const multi = fixture.run(['lint', 'multi_bypass.zx'])
+        assert.equal(multi.status, 0, multi.stderr)
+        const lines = multi.stderr.trim().split('\n').filter(Boolean)
+        assert.equal(lines.length, 2, multi.stderr)
+        assert.ok(
+            lines.every(line => line.includes('no-barrel-bypass')),
+            multi.stderr
+        )
+        assert.ok(!multi.stderr.includes('prefer-barrel-import'), multi.stderr)
+
+        const ok_barrel = fixture.run(['lint', 'via_barrel.zx'])
+        assert.equal(ok_barrel.status, 0, ok_barrel.stderr)
+        assert.equal(ok_barrel.stderr, '')
+
+        const ok_sibling = fixture.run(['lint', 'util/sibling.zx'])
+        assert.equal(ok_sibling.status, 0, ok_sibling.stderr)
+        assert.equal(ok_sibling.stderr, '')
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('barrel lint / index.zx validation, explicit-index, self-import, .d.zx exemption, and .rx checks', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: barrel-rules\nversion: 1.0.0\nentry: main.zx\n',
+        'native.d.zx': `export declare function ping(in: u64): u64 concurrent
+`,
+        'good/a.zx': identityFn(),
+        'good/b.zx': identityFn(),
+        'good/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'bad_min/index.zx': `export { default as a } from "../good/a"
+`,
+        'single_local/index.zx': `export { default as a } from "./a"
+
+export type { Input as InA } from "./a"
+`,
+        'single_local/a.zx': identityFn(),
+        'sub/main.zx': `import explicitIdx from "../good/index"
+import selfDir from "../sub"
+
+${identityFn('return explicitIdx(selfDir(in))')}`,
+        'rx/model.zx': 'export type Input = u64\n\nexport type Output = u64\n',
+        'rx/self_dot.rx': rxWithRefs('model', 'fn', 'index.run', 'run'),
+        'rx/self_bare.rx': rxWithRefs('index', 'fn', 'run', 'run'),
+        'rx/self_rel.rx': rxWithRefs('./index', 'fn', 'run', 'run'),
+        'rx/explicit_type.rx': rxWithRefs('../good/index', 'fn', 'run', 'run'),
+        'rx/explicit_mod.rx': rxWithRefs('model', 'module', '../good/index', 'index'),
+        'rx/explicit_fn.rx': rxWithRefs('model', 'fn', 'sub/index.run', 'run'),
+        'rx/clean.rx': rxWithRefs('../good/bytes/index/model', 'fn', 'index_tokens', 'index_tokens')
+    })
+
+    try {
+        const good_index = fixture.run(['lint', 'good/index.zx'])
+        assert.equal(good_index.status, 0, good_index.stderr)
+        assert.equal(good_index.stderr, '')
+
+        const bad_min = fixture.run(['lint', 'bad_min/index.zx'])
+        assert.equal(bad_min.status, 0, bad_min.stderr)
+        assert.match(bad_min.stderr, /barrel-local-exports-only/)
+        assert.match(bad_min.stderr, /barrel-min-sources/)
+
+        const single_local = fixture.run(['lint', 'single_local/index.zx'])
+        assert.equal(single_local.status, 0, single_local.stderr)
+        assert.match(single_local.stderr, /barrel-min-sources/)
+
+        const sub_main = fixture.run(['lint', 'sub/main.zx'])
+        assert.equal(sub_main.status, 0, sub_main.stderr)
+        assert.match(sub_main.stderr, /warning\[barrel\]: sub\/main\.zx:1:25: barrel-explicit-index/)
+        assert.match(sub_main.stderr, /warning\[barrel\]: sub\/main\.zx:2:21: barrel-self-import/)
+
+        const decl = fixture.run(['lint', 'native.d.zx'])
+        assert.equal(decl.status, 0, decl.stderr)
+        assert.equal(decl.stderr, '')
+
+        for (const file of ['rx/self_dot.rx', 'rx/self_bare.rx', 'rx/self_rel.rx']) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 0, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, /barrel-self-import/, `${file}: ${res.stderr}`)
+        }
+
+        for (const file of ['rx/explicit_type.rx', 'rx/explicit_mod.rx', 'rx/explicit_fn.rx']) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 0, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, /barrel-explicit-index/, `${file}: ${res.stderr}`)
+        }
+
+        const rx_clean = fixture.run(['lint', 'rx/clean.rx'])
+        assert.equal(rx_clean.status, 0, rx_clean.stderr)
+        assert.equal(rx_clean.stderr, '')
+    } finally {
+        fixture.cleanup()
+    }
+})

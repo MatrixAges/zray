@@ -1,21 +1,4 @@
-import type {
-    Input as ConditionPolicyInput,
-    Output as ConditionPolicyOutput
-} from "../condition/check"
-import type {
-    EntryInput as LintConfigInput,
-    EntryOutput as LintConfigOutput
-} from "../configuration/yaml/model"
-import type {
-    EntryInput as LintLayoutInput,
-    EntryOutput as LintLayoutOutput
-} from "../layout/model"
-import type {
-    Input as LoopPostfixInput,
-    Output as LoopPostfixOutput
-} from "../loop/check"
-import type { Input as NamingInput } from "../naming/check"
-import type { EntryInput as LintRxInput, EntryOutput as LintRxOutput } from "../rx/model"
+import type { Request as LintBarrelInput } from "../imports/barrel/model"
 import type {
     Input as LintGeneratorsInput
 } from "../semantic/generator/model"
@@ -31,17 +14,12 @@ import type {
 import type { Output as LintSourceOutput } from "../source/model"
 import type {
     Input as LintSourceInput,
+    SourceRequest as LintSourceOnlyInput,
     ViewRequest as LintShortcutsInput
 } from "../syntax/input"
 import type { ShortcutIssue } from "../syntax/style/shortcut/model"
 
 export enum Op {
-    LoopPostfix,
-    ConditionPolicy,
-    LintLayout,
-    LintRx,
-    Naming,
-    LintConfig,
     LintSource,
     LintShortcuts,
     LintSemanticShortcuts,
@@ -49,40 +27,22 @@ export enum Op {
     LintGenerators,
     LintGeneratorSource,
     LintRedundantWiden,
-    LintDeepImports,
+    LintBarrel,
 }
 
 export type Request = {
     op: Op,
-    loop_postfix?: LoopPostfixInput,
-    condition_policy?: ConditionPolicyInput,
-    lint_layout?: LintLayoutInput,
-    lint_rx?: LintRxInput,
-    naming?: NamingInput,
-    lint_config?: LintConfigInput,
     lint_source?: LintSourceInput,
     lint_shortcuts?: LintShortcutsInput,
     lint_semantic_shortcuts?: LintSemanticShortcutsInput,
     lint_pipeline?: LintPipelineInput,
     lint_generators?: LintGeneratorsInput,
-    lint_generator_source?: LintShortcutsInput,
+    lint_generator_source?: LintSourceOnlyInput,
     lint_redundant_widen?: LintRedundantWidenInput,
-    lint_deep_imports?: LintShortcutsInput,
+    lint_barrel?: LintBarrelInput,
 }
 
 export type Response = {
-    loop_postfix?: {
-        value: LoopPostfixOutput
-    },
-    condition_policy?: {
-        value: ConditionPolicyOutput
-    },
-    lint_layout?: LintLayoutOutput,
-    lint_rx?: LintRxOutput,
-    naming?: {
-        value: string?
-    },
-    lint_config?: LintConfigOutput,
     lint_source?: LintSourceOutput,
     lint_shortcuts?: {
         items: ShortcutIssue[]
@@ -102,7 +62,7 @@ export type Response = {
     lint_redundant_widen?: {
         items: ShortcutIssue[]
     },
-    lint_deep_imports?: {
+    lint_barrel?: {
         items: ShortcutIssue[]
     },
 }

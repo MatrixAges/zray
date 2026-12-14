@@ -891,3 +891,7 @@ test "Part D-2 syntax shortcut lint flags nested object spreads while allowing v
 
     try std.testing.expectEqual(@as(usize, 0), rx_issues.len);
 }
+
+comptime {
+    _ = @import("barrel_lint_test.zig");
+}
