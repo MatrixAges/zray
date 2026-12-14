@@ -169,7 +169,6 @@ export default function (in: Input): Output {
 
     const nil = nullValue(one.state)
 
-    // 0. if (comptime !needsPromotion(T)) return value;
     const np_fn = identifier({
         state: nil.state,
         name: b"needsPromotion"
@@ -193,7 +192,6 @@ export default function (in: Input): Output {
         value: not_np_t.id
     })
 
-    // Type info checks
     const ti = builtin({
         state: ct_not_np.state,
         name: Builtin.TypeInfo,
@@ -334,7 +332,6 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    // Single pointer promotion
     const addr_one = builtin({
         state: call_ps.state,
         name: Builtin.IntFromPtr,
@@ -512,7 +509,6 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    // Optional
     const eq_opt = binary({
         state: promote_one.state,
         operator: Op.Equal,
@@ -557,7 +553,6 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    // Array
     const eq_arr = binary({
         state: promote_opt.state,
         operator: Op.Equal,
@@ -633,7 +628,6 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    // Struct (+ ZxSlice fast path)
     const eq_str = binary({
         state: idx_next.state,
         operator: Op.Equal,
@@ -870,7 +864,6 @@ export default function (in: Input): Output {
         count: 3
     })
 
-    // Regular struct call
     const out_addr = address({
         state: zxs_res_obj.state,
         value: out_id.id
@@ -899,7 +892,6 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    // ZxMap fast path
     const s_entries = text({
         state: call_psf.state,
         kind: K.String,
@@ -1002,7 +994,6 @@ export default function (in: Input): Output {
         ]
     }))
 
-    // Union
     const eq_uni = binary({
         state: call_promote_map.state,
         operator: Op.Equal,
@@ -1037,7 +1028,6 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    // Build statements
     const s0_scope = open(s_ret.state.statements)
 
     const s0 = branch({
@@ -1051,7 +1041,6 @@ export default function (in: Input): Output {
         condition: ct_not_np.id
     })
 
-    // .pointer
     const ptr_scope = open(s0)
 
     const p_b0 = binding({
@@ -1182,7 +1171,6 @@ export default function (in: Input): Output {
         condition: ct_ptr.id
     })
 
-    // .optional
     const opt_scope = open(s1)
 
     const opt_b0 = binding({
@@ -1220,7 +1208,6 @@ export default function (in: Input): Output {
         condition: ct_opt.id
     })
 
-    // .array
     const arr_scope = open(s2)
 
     const arr_b0 = binding({
@@ -1283,7 +1270,6 @@ export default function (in: Input): Output {
         condition: ct_arr.id
     })
 
-    // .struct
     const str_scope = open(s3)
     const zxs_outer = open(str_scope.state)
     const zxs_inner = open(zxs_outer.state)
@@ -1377,7 +1363,6 @@ export default function (in: Input): Output {
         condition: ct_str.id
     })
 
-    // .union
     const uni_scope = open(s4)
 
     const s5 = branch({

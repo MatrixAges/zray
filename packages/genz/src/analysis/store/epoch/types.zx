@@ -51,7 +51,6 @@ import addFunction from "./ast/add_function"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    // 1. pub const ReaderSlot = struct { epoch: std.atomic.Value(u64) = std.atomic.Value(u64).init(UNPINNED), pad: [7]u64 = undefined };
     const u64_t = primitive({
         state: in.context,
         value: P.U64
@@ -151,7 +150,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // 2. const PromoteStats = struct { bytes: usize = 0 };
     const zero = integer({
         state: {
             ...undef.state,
@@ -192,7 +190,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // 3. const PtrForwardKey = struct { ptr: usize, len: usize };
     const pfk_fields_start =
         in.source.bases.field_base + integers.narrow(f3.name.length)
 
@@ -234,7 +231,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // 4. const PtrForwardMap = std.AutoHashMapUnmanaged(PtrForwardKey, *anyopaque);
     const pfk_ref = identifier({
         state: {
             ...zero.state,
@@ -268,7 +264,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // 5. const CommitLock = struct { state: std.atomic.Value(u32) = .init(0), fn lock(...) void { ... }, fn unlock(...) void { ... } };
     const lock_type_ref = identifier({
         state: map_type.state,
         name: commit_lock_name.bytes
@@ -493,7 +488,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // 6. const PublishedRoot = struct { store_0: *initial_0.Output, ... };
     const pr_fields_start =
         in.source.bases.field_base + integers.narrow(lock_fields.name.length)
 

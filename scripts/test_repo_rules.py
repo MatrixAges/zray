@@ -308,6 +308,47 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0, "RX shortcuts must be rejected by default zxc lint")
             self.assertIn("error[shortcut]:", res.stderr)
 
+    def test_no_comments_flag_enforced_by_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            zx_file = root / "commented.zx"
+            zx_file.write_text(
+                "// header comment\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return in\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            rx_file = root / "commented.rx"
+            rx_file.write_text(
+                "<!-- header comment -->\n"
+                "<Module>\n"
+                "    <Args in={u64} out={u64} />\n\n"
+                "    <Return value={$in} />\n"
+                "</Module>\n",
+                encoding="utf-8",
+            )
+            for f in (zx_file, rx_file):
+                ok_res = self._run_zxc(["lint", str(f)], root)
+                self.assertEqual(ok_res.returncode, 0, f"default lint should permit comments: {ok_res.stderr}")
+                bad_res = self._run_zxc(["lint", "--no-comments", str(f)], root)
+                self.assertNotEqual(bad_res.returncode, 0, "--no-comments must reject comments")
+                self.assertIn("style: comments are disallowed", bad_res.stderr)
+
+            clean_zx = root / "strings.zx"
+            clean_zx.write_text(
+                'export type Input = string\n\n'
+                'export type Output = string\n\n'
+                "export default function (in: Input): Output {\n"
+                '    return `https://example.com /* ok */ ${in}`\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            clean_res = self._run_zxc(["lint", "--no-comments", str(clean_zx)], root)
+            self.assertEqual(clean_res.returncode, 0, f"comment-like strings must pass --no-comments: {clean_res.stderr}")
+
     def test_shortcuts_clean_passes_lint_and_fmt_ignores_shortcuts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -673,6 +714,43 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertTrue(any("bad_tpl.zig:2" in e for e in errs))
             self.assertTrue(any("bad_parse.zig:2" in e for e in errs))
             self.assertFalse(any("foo_test.zig" in e or "clean.zx" in e for e in errs))
+
+    def test_core_no_comments_gate(self) -> None:
+        import check_repo_rules
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            samples = {
+                "packages/genz/src/bad_line.zx": "// bad\nexport type X = u64\n",
+                "packages/compiler/src/bad_block.zx": "export type X = /* bad */ u64\n",
+                "packages/std/interfaces/bad.d.zx": "/// doc\nexport type X = u64\n",
+                "packages/cli/src/bad_tpl.zx": "export default function (v: string): string {\n    return `ok ${/* c */ v}`\n}\n",
+                "packages/lint/src/bad.rx": "<!-- rx -->\n<Module><Return value={1} /></Module>\n",
+                "packages/core/src/bad_expr.rx": "<Module><Return value={/* x */ 1} /></Module>\n",
+                "packages/genz/src/clean.zx": (
+                    'import bytes from "std:bytes"\n'
+                    "export default function (v: string): string {\n"
+                    '    const a = "https://example.com /* ok */"\n'
+                    '    const b = b"// bytes"\n'
+                    "    const s: u8 = '/'\n"
+                    "    const t = `// ${v} /* ok */`\n"
+                    "    const n = `outer ${`// inner`} end`\n"
+                    "    return bytes.isEmpty(b) && s == '/' ? t : a\n"
+                    "}\n"
+                ),
+                "packages/cli/src/clean.rx": '<Module><Call fn="x" in={{ u: "<!-- ok -->", s: `// ${1}` }} /></Module>\n',
+                "packages/test/tests/ignored.zx": "// allowed in tests\nexport type X = u64\n",
+            }
+            for rel, content in samples.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            errs = check_repo_rules.check_core_no_comments(root, list(samples.keys()))
+            self.assertEqual(len(errs), 6, f"unexpected gate errors: {errs}")
+            for bad in ("bad_line.zx:1:1:", "bad_block.zx:1:17:", "bad.d.zx:1:1:", "bad_tpl.zx:2:18:", "bad.rx:1:1:", "bad_expr.rx:1:24:"):
+                self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
+            self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
 
 
 if __name__ == "__main__":

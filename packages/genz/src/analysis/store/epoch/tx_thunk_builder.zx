@@ -16,12 +16,10 @@ import buildThunkTypes from "./tx_thunk_types"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `TxApplyThunk(comptime local_apply, comptime mapping, comptime TxnT, comptime ConflictsT) type`.
 export default function (in: Input): Output {
     const tt = buildThunkTypes(in)
     const st0 = tt.state
 
-    // Bundle struct { txn: TxnT, conflicts: ConflictsT } (nested decl 0)
     const decls_first =
         st0.source.declaration_base + integers.narrow(st0.declarations.tags.length)
 
@@ -73,7 +71,6 @@ export default function (in: Input): Output {
         valid: st0.valid && bndl_decl.valid
     }
 
-    // pub fn replay(...) anyerror!void (nested decl 1)
     const rep = emitThunkReplay({
         state: st1,
         alloc_t: tt.alloc_t,

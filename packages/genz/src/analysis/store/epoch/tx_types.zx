@@ -25,7 +25,6 @@ import finishTxType from "./tx_types_ext"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `VersionSnapshot`, `txOpStub`, and `TxOp`.
 export default function (in: Input): Output {
     const count = in.source.objects.count
 
@@ -49,7 +48,6 @@ export default function (in: Input): Output {
         value: 0
     })
 
-    // 1. const VersionSnapshot = struct { version_0: u64 = 0, ... };
     const vs_start = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
     const vs_loop = loop({
@@ -109,7 +107,6 @@ export default function (in: Input): Output {
         valid: in.valid && vs_decl.valid
     }
 
-    // 2. fn txOpStub(...) anyerror!void
     const stub = emitOpStub({
         state: s1,
         bool_t: bool_t.id,
@@ -118,7 +115,6 @@ export default function (in: Input): Output {
 
     const st2 = stub.state
 
-    // 3. const TxOp = struct { replay: *const @TypeOf(txOpStub), payload: *const anyopaque };
     const stub_ref = identifier({
         state: st2.context,
         name: tx_op_stub_name.bytes

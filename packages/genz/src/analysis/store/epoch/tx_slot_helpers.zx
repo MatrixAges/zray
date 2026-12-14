@@ -29,7 +29,6 @@ import emitSlotConflict from "./tx_slot_conflict"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `RootSlotType`, `getRootSlot`, `setRootSlot`, and `versionsConflict` comptime dispatchers.
 export default function (in: Input): Output {
     const count = in.source.objects.count
 
@@ -115,7 +114,6 @@ export default function (in: Input): Output {
 
     const unreach = unreachableValue(rst_ptr.state)
 
-    // 1. RootSlotType(comptime idx: usize) type
     const r0 = loop({
         ctx: unreach.state,
         stmts: s_const_root.state.statements,

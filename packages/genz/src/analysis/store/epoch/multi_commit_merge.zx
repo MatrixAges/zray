@@ -36,7 +36,6 @@ import constPointer from "./ast/const_pointer"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `loadAndDrainRoots` and `assemblePrevMerged` for cross-root staging.
 export default function (in: Input): Output {
     const objects = in.source.objects
     const usize_t = primitive({ state: in.context, value: P.Usize })
@@ -69,7 +68,6 @@ export default function (in: Input): Output {
 
     const undef = undefinedValue(roots_arr_t.state)
 
-    // 1. loadAndDrainRoots(self: *Self, touched: [ROOT_COUNT]bool) [ROOT_COUNT]*const PublishedRoot
     const t_id = identifier({ state: undef.state, name: b"touched" })
     const r_id = identifier({ state: t_id.state, name: b"r" })
     const out_id = identifier({ state: r_id.state, name: b"out" })
@@ -180,7 +178,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 2. assemblePrevMerged(prev_roots: [ROOT_COUNT]*const PublishedRoot) PublishedRoot
     const b0 = binding({
         state: st1.statements,
         name: b"out",

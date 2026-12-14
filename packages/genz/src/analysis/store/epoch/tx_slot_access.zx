@@ -27,12 +27,10 @@ export type Input = {
     unreach_id: u32
 }
 
-/// Emits `getRootSlot` and `setRootSlot` comptime dispatchers.
 export default function (in: Input): Output {
     const st1 = in.state
     const count = st1.source.objects.count
 
-    // 2. getRootSlot(comptime idx: usize, root: *const PublishedRoot) *RootSlotType(idx)
     const r1 = loop({
         ctx: st1.context,
         stmts: st1.statements,
@@ -107,7 +105,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 3. setRootSlot(comptime idx: usize, root: *PublishedRoot, val: *RootSlotType(idx)) void
     const r2 = loop({
         ctx: st2.context,
         stmts: st2.statements,

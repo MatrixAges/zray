@@ -17,7 +17,6 @@ import finishInvoke from "./tx_invoke_fn"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `buildInvokeArg`, `callReducerFn`, and `invokeReducer` for typed reducer calls.
 export default function (in: Input): Output {
     const type_t = primitive({
         state: in.context,
@@ -99,7 +98,6 @@ export default function (in: Input): Output {
 
     const st1 = bia.state
 
-    // 2. callReducerFn(comptime f, alloc_arg, call_arg, comptime is_err, comptime OutT) !OutT
     const out_t_id = identifier({
         state: st1.context,
         name: b"OutT"

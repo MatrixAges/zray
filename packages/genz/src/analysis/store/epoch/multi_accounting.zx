@@ -28,7 +28,6 @@ import constPointer from "./ast/const_pointer"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `accountDeadBytesRoot`, `rollbackCountingsRoot`, and `rollbackAllCountings`.
 export default function (in: Input): Output {
     const usize_t = primitive({ state: in.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
@@ -84,7 +83,6 @@ export default function (in: Input): Output {
         right: bytes_id.id
     })
 
-    // 1. accountDeadBytesRoot(self: *Self, r: usize, bytes: usize) void
     const st1 = addFunction({
         state: {
             ...cnts_cptr.state,
@@ -103,7 +101,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 2. rollbackCountingsRoot(self: *Self, r: usize, cnt: *const usize) void
     const cnt_d = dereference({ state: st1.context, value: cnt_id.id })
 
     const adb_c = invoke({
@@ -133,7 +130,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 3. rollbackAllCountings(self: *Self, touched: [ROOT_COUNT]bool, cnts: *const [ROOT_COUNT]usize) void
     const t_at = subscript(
         { state: st2.context, target: touched_id.id, index: r_id.id }
     )

@@ -28,7 +28,6 @@ import addFunction from "./ast/add_function"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `collectTouchedRoots` and `touchedRoots(comptime mapping: anytype) [ROOT_COUNT]bool`.
 export default function (in: Input): Output {
     const rc = in.source.objects.root_count
     const usize_t = primitive({ state: in.context, value: P.Usize })
@@ -49,7 +48,6 @@ export default function (in: Input): Output {
 
     const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
 
-    // 1. collectTouchedRoots(comptime mapping: anytype, comptime idx: usize, out: *[ROOT_COUNT]bool) void
     const map_id = identifier({ state: bool_arr_ptr.state, name: b"mapping" })
     const idx_id = identifier({ state: map_id.state, name: b"idx" })
     const out_id = identifier({ state: idx_id.state, name: b"out" })
@@ -108,7 +106,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 2. touchedRoots(comptime mapping: anytype) [ROOT_COUNT]bool
     const empty_no: u32[] = []
 
     const no_vals = loop({ arr: empty_no, i: 0 }, {

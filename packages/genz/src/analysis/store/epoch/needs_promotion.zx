@@ -25,15 +25,6 @@ import addFunction from "./ast/add_function"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    // 1. fn needsPromotionFields(comptime field_types: []const type, comptime index: usize) bool {
-    //     if (comptime index < field_types.len) {
-    //         if (comptime needsPromotion(field_types[index])) {
-    //             return true;
-    //         }
-    //         return needsPromotionFields(field_types, index + 1);
-    //     }
-    //     return false;
-    // }
     const type_t = primitive({
         state: in.context,
         value: P.Type
@@ -205,14 +196,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 2. fn needsPromotion(comptime T: type) bool {
-    //     if (comptime @typeInfo(T) == .pointer) { return @typeInfo(@typeInfo(T).pointer.child) != .@"opaque"; }
-    //     if (comptime @typeInfo(T) == .optional) { return needsPromotion(@typeInfo(T).optional.child); }
-    //     if (comptime @typeInfo(T) == .array) { return needsPromotion(@typeInfo(T).array.child); }
-    //     if (comptime @typeInfo(T) == .@"struct") { return needsPromotionFields(@typeInfo(T).@"struct".field_types, 0); }
-    //     if (comptime @typeInfo(T) == .@"union") { return needsPromotionFields(@typeInfo(T).@"union".field_types, 0); }
-    //     return false;
-    // }
     const ti = builtin({
         state: state1.context,
         name: Builtin.TypeInfo,

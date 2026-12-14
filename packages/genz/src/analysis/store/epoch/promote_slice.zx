@@ -239,7 +239,6 @@ export default function (in: Input): Output {
         operand: in_arena.id
     })
 
-    // key: PtrForwardKey = .{ .ptr = addr, .len = value.len }
     const pfk_t = identifier({
         state: not_in_arena.state,
         name: ptr_forward_key_name.bytes
@@ -309,7 +308,6 @@ export default function (in: Input): Output {
         end: val_len.id
     })
 
-    // Claim check expressions
     const claim_typeof = builtin({
         state: cached_slice.state,
         name: Builtin.TypeOf,
@@ -448,7 +446,6 @@ export default function (in: Input): Output {
         name: b"has_claim"
     })
 
-    // Allocate & copy
     const alloc_call = checked(invoke({
         state: has_claim_id.state,
         target: dst_id.id,
@@ -525,7 +522,6 @@ export default function (in: Input): Output {
         ]
     }))
 
-    // Update claim map if has_claim
     const old_claim_key = tuple({
         state: map_put.state,
         values: [
@@ -565,7 +561,6 @@ export default function (in: Input): Output {
         ]
     })
 
-    // Element copy: if (comptime needsPromotion(Child)) { loop } else { @memcpy(copied, value); }
     const np_fn = identifier({
         state: claim_put.state,
         name: b"needsPromotion"
@@ -644,7 +639,6 @@ export default function (in: Input): Output {
         ]
     })
 
-    // Build statements
     const s0_scope = open(s_many_child.state.statements)
 
     const s0 = branch({
@@ -735,7 +729,6 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    // Claim scan block
     const ct_claim_scope = open(s7)
     const claim_if_scope = open(ct_claim_scope.state)
 
@@ -862,7 +855,6 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    // Update claim if has_claim
     const upd_ct_scope = open(s12)
     const upd_hc_scope = open(upd_ct_scope.state)
     const upd_cl_scope = open(upd_hc_scope.state)
@@ -904,7 +896,6 @@ export default function (in: Input): Output {
         condition: ct_has_claim_t.id
     })
 
-    // Copy elements
     const copy_scope = open(s13)
 
     const cp_b1 = binding({

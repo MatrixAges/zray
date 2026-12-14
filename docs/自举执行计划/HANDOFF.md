@@ -8,12 +8,14 @@
 
 ## Latest Completed Wave
 
-- [wave-394.md](waves/wave-394.md)：完成 `H-C1`（新增 `--no-comments` / `--allow-comments`、`pkg.yaml` `lint.no_comments` 继承与 `packages/lint/src/comments/` 词法级 ZX/RX 注释扫描，清空 `cli`/`compiler`/`core`/`lint`/`std/interfaces` 43 个非 `genz` 核心文件注释）；`smoke=9.79s/280MB/12.99MB`、`Tier 1 12/12`、`inspect_test 404/404`、`semantic_lint 6 suites PASS (comments 15/15)`、`unref=0`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-395.md](waves/wave-395.md)：完成 `H-C2` 与 `H-C` 全项收口（清零 `packages/genz/` 361 文件 462 处注释及 `core/interfaces/memory/types.d.zx`，在 `check_repo_rules.py` + `test_repo_rules.py` 启用词法级核心包零注释硬门禁，勾选 `[x] H-C`）；`smoke=8.75s/279MB/12.99MB`、`Tier 1 12/12`、`test_repo_rules 29/29`、7 核心包 12,563 文件 `--no-comments` 全零、`unref=0`、`REPO_RULES=PASS`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **H-C2（紧接收口 `H-C`，见 [zx_code_hygiene_retire_b_comments_lines_plan.md](../../zx_code_hygiene_retire_b_comments_lines_plan.md)）**：语义审查并清零 `packages/genz/` 361 个 `.zx` 文件存量注释（以“代码即注释”保意，注意维持 `zxc-bootstrap <= 12.99 MB`），在 `scripts/check_repo_rules.py` + `test_repo_rules.py` 启用全仓核心包零注释词法门禁，确认 `zxc lint --no-comments --max-lines 0` 与 6 清单等价后勾选 `[x] H-C`。
-2. **H-B1 → H-B2 → H-L**：清零 2,220 处 `b"..."` 与退役 `ByteString`（`H-B2` 晋升 `stage0`）→ 清零超 360 行 `.zx` 文件并启用 360 行门禁（`H-L`）。
+1. **H-B1 → H-B2（退役 `b"..."` 字面量，见 [zx_code_hygiene_retire_b_comments_lines_plan.md](../../zx_code_hygiene_retire_b_comments_lines_plan.md)）**：
+    - **H-B1**：补齐 `string -> u8[]` 零拷贝隐式视图边界并更新 `lint` 规则（移除强制 `b"..."`），全仓结构化清零 `cli`/`pkgs`/`compiler`/`core`/`genz`/`lint`/`test` 约 2,220 处 `b"..."`。
+    - **H-B2**：从编译器（lexer/parser/analyzer/RX）与 `lint` 彻底移除 `ByteString` 语法、同步文档与测试并启用禁 `b"..."` 门禁，Tier 2 晋升干净 `stage0`。
+2. **H-L**：清零全仓超 360 行 `.zx` 文件（按职责拆分，禁机械切片/去空行）并启用 `scripts/check_repo_rules.py` 360 行硬门禁。
 3. **S2-rev（紧接 `H-clean`，早于 `S4/S5/S6`，严格分两波完成）**：
     - **第一波**：编译器支持 `export declare capability` Effect Module 直调、放开普通 ZX 辅助模块与 `if`/`loop` 内调用、`<Provider>` 按 effect 行静态单态化，补正反例与 E2E 并同步恢复 `calc.zx`/`boot_cold` E2E 基线后 Tier 2 晋升 `stage0`。
     - **第二波**：全仓迁移并删除无参能力 `use*` hooks，同时梳理精简 `S3` 新增冗余 `.zig`，再次 Tier 2 晋升 `stage0`。

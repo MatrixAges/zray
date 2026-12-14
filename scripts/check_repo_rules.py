@@ -34,6 +34,16 @@ SELF_HOSTED_PKGS = (
     "packages/pkgs/",
 )
 
+CORE_NO_COMMENT_PREFIXES = (
+    "packages/cli/",
+    "packages/compiler/",
+    "packages/core/",
+    "packages/genz/",
+    "packages/lint/",
+    "packages/pkgs/",
+    "packages/std/",
+)
+
 SNAKE_SRC_RE = re.compile(r"^[a-z0-9_]+(\.(d|store|gateway|entry))?\.(zig|rx|zx)$")
 INLINE_TEST_RE = re.compile(r'^\s*test\s+"', re.M)
 
@@ -345,6 +355,144 @@ def check_compiler_source_templates(workdir: Path, files: list[str]) -> list[str
     return errors
 
 
+def _locate_line_col(source: str, offset: int) -> tuple[int, int]:
+    prefix = source[:offset]
+    line = prefix.count("\n") + 1
+    last_nl = prefix.rfind("\n")
+    return line, offset - last_nl
+
+
+def _scan_zx_code_comment(
+    source: str, start: int = 0, stop_on_closing_brace: bool = False
+) -> tuple[tuple[int, int, str] | None, int]:
+    n = len(source)
+    i = start
+    quote = ""
+    escaped = False
+    in_template = False
+    brace_stack: list[bool] = []
+    while i < n:
+        ch = source[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+            i += 1
+        elif in_template:
+            if escaped:
+                escaped = False
+                i += 1
+            elif ch == "\\":
+                escaped = True
+                i += 1
+            elif ch == "`":
+                in_template = False
+                i += 1
+            elif ch == "$" and i + 1 < n and source[i + 1] == "{":
+                brace_stack.append(True)
+                in_template = False
+                i += 2
+            else:
+                i += 1
+        elif ch == "/" and i + 1 < n and source[i + 1] in ("/", "*"):
+            line, col = _locate_line_col(source, i)
+            kind = "line" if source[i + 1] == "/" else "block"
+            return (line, col, kind), i
+        elif ch in ('"', "'"):
+            quote = ch
+            escaped = False
+            i += 1
+        elif ch == "`":
+            in_template = True
+            escaped = False
+            i += 1
+        elif ch == "{":
+            brace_stack.append(False)
+            i += 1
+        elif ch == "}":
+            if not brace_stack:
+                if stop_on_closing_brace:
+                    return None, i + 1
+                i += 1
+            else:
+                in_template = brace_stack.pop()
+                i += 1
+        else:
+            i += 1
+    return None, n
+
+
+def find_first_zx_comment(source: str) -> tuple[int, int, str] | None:
+    finding, _ = _scan_zx_code_comment(source, 0, False)
+    return finding
+
+
+def find_first_rx_comment(source: str) -> tuple[int, int, str] | None:
+    n = len(source)
+    i = 0
+    in_tag = False
+    quote = ""
+    while i < n:
+        ch = source[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+            i += 1
+        elif in_tag:
+            if ch in ('"', "'"):
+                quote = ch
+                i += 1
+            elif ch == "{":
+                finding, resume = _scan_zx_code_comment(source, i + 1, True)
+                if finding is not None:
+                    return finding
+                i = resume
+            elif ch == ">":
+                in_tag = False
+                i += 1
+            else:
+                i += 1
+        elif source.startswith("<!--", i):
+            line, col = _locate_line_col(source, i)
+            return line, col, "html"
+        elif ch == "<":
+            in_tag = True
+            i += 1
+        elif ch == "{":
+            finding, resume = _scan_zx_code_comment(source, i + 1, True)
+            if finding is not None:
+                return finding
+            i = resume
+        else:
+            i += 1
+    return None
+
+
+def check_core_no_comments(workdir: Path, files: list[str]) -> list[str]:
+    """Enforces zero comments across core ZX/D.ZX/RX packages."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
+            continue
+        if not rel.endswith((".zx", ".rx")):
+            continue
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        txt = fp.read_text(encoding="utf-8", errors="replace")
+        finding = find_first_rx_comment(txt) if rel.endswith(".rx") else find_first_zx_comment(txt)
+        if finding is not None:
+            line, col, kind = finding
+            errors.append(
+                f"{rel}:{line}:{col}: core source must not contain {kind} comments "
+                "(use self-documenting names/structure; enforced by zxc lint --no-comments)"
+            )
+    return errors
+
+
 def check_diff_governance(workdir: Path, base: str) -> list[str]:
     errors: list[str] = []
     diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
@@ -600,6 +748,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_deprecated_zig_reflection(workdir, files))
         errors.extend(check_overflow_to_oom_files(workdir, files))
         errors.extend(check_compiler_source_templates(workdir, files))
+        errors.extend(check_core_no_comments(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))

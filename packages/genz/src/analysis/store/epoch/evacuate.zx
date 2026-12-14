@@ -246,7 +246,6 @@ export default function (in: Input): Output {
         name: b"promote"
     })
 
-    // Prologue statements
     const s0 = binding({
         state: s_ret.state.statements,
         name: b"old_idx",
@@ -320,7 +319,6 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    // Phase 1: promote and box non-ref store slots 0..N-1 into next_root (fallible, before any state mutation)
     const count = in.source.objects.count
     const ref_kinds = in.source.objects.ref_kinds
 
@@ -420,7 +418,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // Phase 2: publish root atomically, then sync cached self.value_i copies infallibly
     const pub_store = invoke({
         state: phase1.context,
         target: root_field.id,
@@ -458,7 +455,6 @@ export default function (in: Input): Output {
         }
     })
 
-    // Phase 3: advance epoch, flip active, reset accounting, drain old region if safe
     const fetch_add = invoke({
         state: phase2.context,
         target: in.self,

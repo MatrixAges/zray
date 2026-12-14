@@ -19,7 +19,6 @@ export default function (in: Input): Output {
     const e = exprs(in)
     const st = e.state
 
-    // 1. Unwrap non-array single-item pointer when Dst is not a single-item pointer.
     const s1_yes_scope = open(st.statements)
 
     const s1_yes = close(result({
@@ -32,14 +31,12 @@ export default function (in: Input): Output {
         state: s1_yes.state
     }
 
-    // 2. Pointer Dst: slice / non-opaque *T / opaque fallback.
     const s2_yes = close(ptrBranch({
         stmts: s1_no_scope.state,
         e
     }))
 
     const s2_no_scope = open(s2_yes.state)
-    // 3. Optional Dst.
     const s3_yes_scope = open(s2_no_scope.state)
     const s3_opt_scope = open(s3_yes_scope.state)
 
@@ -61,7 +58,6 @@ export default function (in: Input): Output {
     }))
 
     const s3_no_scope = open(s3_yes.state)
-    // 4. Struct Dst: ZxSlice / ZxMap / struct & tuple & ZxSet.
     const s4_yes_scope = open(s3_no_scope.state)
 
     const s4_from_yes = close(zsliceBranch({
@@ -117,7 +113,6 @@ export default function (in: Input): Output {
 
     const s4_no_scope = open(s4_yes.state)
 
-    // 5. Tagged union Dst vs 6. Fallback scalar/enum/void.
     const s5_yes = close(result({
         state: open(s4_no_scope.state).state,
         value: e.call_union

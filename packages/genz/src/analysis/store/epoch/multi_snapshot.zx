@@ -33,7 +33,6 @@ import optionalType from "./ast/optional_type"
 
 import type { State as Input, State as Output } from "./model"
 
-/// Emits `snapshotRoots` and `singleTouchedRoot` on `Self`.
 export default function (in: Input): Output {
     const usize_t = primitive({ state: in.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
@@ -148,7 +147,6 @@ export default function (in: Input): Output {
         root: true
     })
 
-    // 2. singleTouchedRoot(touched: [ROOT_COUNT]bool) ?usize
     const t_id = identifier({ state: st1.context, name: b"touched" })
     const f_id = identifier({ state: t_id.state, name: b"found" })
     const t_at = subscript({ state: f_id.state, target: t_id.id, index: r_id.id })
