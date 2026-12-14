@@ -1,13 +1,12 @@
-import address from "@/ast/context/address"
-import path from "@/ast/context/path"
+import { address, path } from "@/ast/context"
 import { close, elseBranch, open } from "@/ast/statements/builder"
 
-import { env_name } from "../../context/const"
+import { env_name } from "../../context"
 import check from "../check"
 import { pending_name, value_name, clear_exception } from "../const"
 import createError from "./create_error"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const pending = path({

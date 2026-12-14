@@ -1,13 +1,11 @@
-import binary from "@/ast/context/binary"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
+import { binary, nullValue, path } from "@/ast/context"
 import { assignment, branch, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import { head_name, tail_name, next_name } from "../../context/const"
+import { head_name, tail_name, next_name } from "../../context"
 import { context_name, next_capture } from "../const"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const head = path({

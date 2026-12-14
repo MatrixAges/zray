@@ -1,9 +1,5 @@
-import errorUnion from "@/analysis/host/tree/error_union"
-import method from "@/analysis/host/tree/method"
-import call from "@/ast/context/call"
-import identifier from "@/ast/context/identifier"
-import path from "@/ast/context/path"
-import pointer from "@/ast/context/pointer"
+import { errorUnion, method } from "@/analysis/host/tree"
+import { call, identifier, path, pointer } from "@/ast/context"
 import { result } from "@/ast/statements/builder"
 
 import {
@@ -13,7 +9,7 @@ import {
     std_name,
     cache_name,
     cache_type
-} from "../../context/const"
+} from "../../context"
 import {
     allocator_name,
     value_name,
@@ -22,13 +18,12 @@ import {
     write_name,
     bridge_name,
     read_bridge_type
-} from "../../task/const"
-import { mem_name, allocator_type, read_prefix, write_prefix } from "../codec/const"
-import name from "../codec/name"
-import { type_prefix } from "../plan/const"
+} from "../../task"
+import { mem_name, allocator_type, read_prefix, write_prefix, name } from "../codec"
+import { type_prefix } from "../plan"
 
-import type { Parameter } from "@/analysis/host/tree/model"
-import type { Selection as Input, State as Output } from "../codec/model"
+import type { Parameter } from "@/analysis/host/tree"
+import type { Selection as Input, State as Output } from "../codec"
 
 export default function (in: Input): Output {
     const env = path({

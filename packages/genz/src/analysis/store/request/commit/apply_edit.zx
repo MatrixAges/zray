@@ -1,13 +1,15 @@
 import { namespace_name } from "@/analysis/runtime/const"
-import binary from "@/ast/context/binary"
-import builtin from "@/ast/context/builtin"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
-import invoke from "@/ast/context/method"
-import primitive from "@/ast/context/primitive"
-import index from "@/ast/context/subscript"
-import tuple from "@/ast/context/tuple"
+import {
+    binary,
+    builtin,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript as index,
+    tuple
+} from "@/ast/context"
 import { assignment, branch, evaluate, guard, open } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
@@ -15,9 +17,8 @@ import {
     ExpressionsPrimitive
 } from "@/printer/model"
 
-import { apply_prepared_name, claim_field, prepared_name } from "../../claim/const"
-import { self_name } from "../../lifecycle/const"
-import { Policy } from "../../lifecycle/model"
+import { apply_prepared_name, claim_field, prepared_name } from "../../claim"
+import { self_name, Policy } from "../../lifecycle"
 import method from "../method"
 
 import type { State as Input, State as Output } from "../model"

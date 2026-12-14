@@ -1,15 +1,12 @@
-import path from "@/ast/context/path"
-import primitive from "@/ast/context/primitive"
+import { path, primitive } from "@/ast/context"
 import { ExpressionsPrimitive as P } from "@/printer/model"
 
-import errorUnion from "../../tree/error_union"
-import method from "../../tree/method"
-import { self_name, env_name } from "../context/const"
-import parameter from "../context/self_parameter"
+import { errorUnion, method } from "../../tree"
+import { self_name, env_name, selfParameter as parameter } from "../context"
 import check from "./check"
 import { context_name, work_name, start_name, add_async } from "./const"
 
-import type { State as Input, State as Output } from "../../tree/model"
+import type { ModelState as Input, ModelState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     const self = parameter(in.ast)

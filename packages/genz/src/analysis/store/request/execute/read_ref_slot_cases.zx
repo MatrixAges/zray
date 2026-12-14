@@ -1,18 +1,20 @@
-import binary from "@/ast/context/binary"
-import boolean from "@/ast/context/boolean"
-import call from "@/ast/context/call"
-import comptimeValue from "@/ast/context/comptime"
-import field from "@/ast/context/field"
-import integer from "@/ast/context/integer"
-import invoke from "@/ast/context/method"
-import unary from "@/ast/context/unary"
+import {
+    binary,
+    boolean,
+    call,
+    comptime as comptimeValue,
+    field,
+    integer,
+    method as invoke,
+    unary
+} from "@/ast/context"
 import { assignment, branch, evaluate, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsUnaryOperator
 } from "@/printer/model"
 
-import name from "../../lifecycle/name"
+import { name } from "../../lifecycle"
 import {
     ensure_ref_prefix,
     ref_io_field_name,
@@ -21,9 +23,9 @@ import {
     ref_sync_lock_name
 } from "../../storage/const"
 
-import type { State as Context } from "@/ast/context/model"
+import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
-import type { Objects } from "../../objects/model"
+import type { Objects } from "../../objects"
 
 export type Input = {
     ctx: Context,

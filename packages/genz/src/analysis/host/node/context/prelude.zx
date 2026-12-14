@@ -1,7 +1,5 @@
-import builtin from "@/ast/context/builtin"
-import imported from "@/ast/context/import_path"
-import primitive from "@/ast/context/primitive"
-import constant from "@/ast/declarations/table/constant"
+import { builtin, importPath as imported, primitive } from "@/ast/context"
+import { constant } from "@/ast/declarations/table"
 import { ExpressionsPrimitive as P, ExpressionsBuiltinName as B } from "@/printer/model"
 
 import {
@@ -17,7 +15,7 @@ import {
     api_import_index
 } from "./const"
 
-import type { State as Input, State as Output } from "../../tree/ast"
+import type { AstState as Input, AstState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     const names = [

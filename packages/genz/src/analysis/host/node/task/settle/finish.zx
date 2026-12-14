@@ -1,14 +1,17 @@
-import errorUnion from "@/analysis/host/tree/error_union"
-import method from "@/analysis/host/tree/method"
-import path from "@/ast/context/path"
-import primitive from "@/ast/context/primitive"
+import { errorUnion, method } from "@/analysis/host/tree"
+import { path, primitive } from "@/ast/context"
 import { ExpressionsPrimitive as P } from "@/printer/model"
 
-import { self_name, env_name, api_name, env_type } from "../../context/const"
-import parameter from "../../context/self_parameter"
+import {
+    self_name,
+    env_name,
+    api_name,
+    env_type,
+    selfParameter as parameter
+} from "../../context"
 import { settle_name } from "../const"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const self = parameter(in.ast)

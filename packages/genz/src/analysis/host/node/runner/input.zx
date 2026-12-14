@@ -1,21 +1,23 @@
 import integers from "std:integer"
 
-import address from "@/ast/context/address"
-import binary from "@/ast/context/binary"
-import call from "@/ast/context/call"
-import conditional from "@/ast/context/conditional"
-import field from "@/ast/context/field"
-import integer from "@/ast/context/integer"
-import nullValue from "@/ast/context/null_value"
-import object from "@/ast/context/object"
-import path from "@/ast/context/path"
-import index from "@/ast/context/subscript"
+import {
+    address,
+    binary,
+    call,
+    conditional,
+    field,
+    integer,
+    nullValue,
+    object,
+    path,
+    subscript as index
+} from "@/ast/context"
 import { append as appendField } from "@/ast/fields"
 import { binding } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import invoke from "../../tree/invoke"
-import { env_name, arena_name, sync_arena_name, cache_name } from "../context/const"
+import { invoke } from "../../tree"
+import { env_name, arena_name, sync_arena_name, cache_name } from "../context"
 import { arguments_name } from "../enqueue/const"
 import {
     napi_name,
@@ -24,7 +26,7 @@ import {
     input_name,
     allocator_name,
     read_name
-} from "../task/const"
+} from "../task"
 import { expected_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"

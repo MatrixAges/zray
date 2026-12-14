@@ -3,21 +3,18 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import builtin from "@/ast/context/builtin"
-import field from "@/ast/context/field"
-import initialize from "@/ast/context/initialize"
-import subscript from "@/ast/context/subscript"
-import effects from "@/ast/rows/effects"
-import readAstOrigin from "@/ast/rows/origin"
-import publishAstRows from "@/ast/rows/publish"
+import { builtin, field, initialize, subscript } from "@/ast/context"
+import { effects, origin as readAstOrigin, publish as publishAstRows } from "@/ast/rows"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import failure from "../../intrinsics/guard/failure"
-import bind from "../../intrinsics/index/bind"
-import check from "../../intrinsics/index/check"
-import { ptr_member } from "../../intrinsics/index/const"
-import finish from "../../intrinsics/index/finish"
-import indexValue from "../../intrinsics/index/value"
+import {
+    bind,
+    check,
+    ptr_member,
+    finish,
+    value as indexValue
+} from "../../intrinsics/index"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"

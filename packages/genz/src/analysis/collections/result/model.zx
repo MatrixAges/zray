@@ -1,6 +1,7 @@
 import type { AstCapture, AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Input as Bases } from "@/ast/context/model"
+import type { Input as Bases } from "@/ast/context"
+import type { Input as ConversionSource } from "../../state/conversion"
 import type {
     Published as ConversionPublication
 } from "../../state/conversion/emit/execute_model"
@@ -9,7 +10,6 @@ import type {
     State as ConversionState,
     Output as Emission
 } from "../../state/conversion/emit/model"
-import type { Input as ConversionSource } from "../../state/conversion/model"
 import type { Input as Resources } from "../../state/resources/resolve"
 
 export type Input = {
@@ -67,7 +67,6 @@ export type PrepareCursor = {
     running: bool
 }
 
-export { default as readAstOrigin } from "@/ast/rows/origin"
-export { astFieldCount } from "@/ast/rows/counts"
+export { origin as readAstOrigin, astFieldCount } from "@/ast/rows"
 
 export type Published = ConversionPublication

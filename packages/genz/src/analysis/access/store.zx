@@ -1,33 +1,30 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import binary from "../../ast/context/binary"
-import dereference from "../../ast/context/dereference"
-import field from "../../ast/context/field"
-import identifier from "../../ast/context/identifier"
-import initialize from "../../ast/context/initialize"
-import integer from "../../ast/context/integer"
-import method from "../../ast/context/method"
-import text from "../../ast/context/text"
-import origin from "../../ast/rows/origin"
+import {
+    binary,
+    dereference,
+    field,
+    identifier,
+    initialize,
+    integer,
+    method,
+    text
+} from "../../ast/context"
+import { origin } from "../../ast/rows"
 import { ExpressionsBinaryOperator, ExpressionsKind } from "../../printer/model"
 import { context_name } from "../comparison/const"
-import { Property } from "../state/queries/model"
-import query from "../state/queries/read"
-import { atomic_ref_method } from "../store/claim/const"
-import refSlotPointer from "../store/claim/ref_slot_pointer"
-import slotPointer from "../store/claim/slot_pointer"
-import { pending_name } from "../store/const"
-import invokeZx from "../store/invoke_zx"
-import retainSlotName from "../store/retain_slot_name"
+import { Property, read as query } from "../state/queries"
+import { pending_name, invokeZx, retainSlotName } from "../store"
+import { atomic_ref_method, refSlotPointer, slotPointer } from "../store/claim"
 import policy from "../store/transaction/policy"
 import { Result } from "./model"
 
 import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
+import type { ModelColumns as Expressions } from "../../ast/expressions"
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
-import type { Columns as Expressions } from "../../ast/expressions/model"
-import type { Query } from "../state/queries/model"
+import type { Query } from "../state/queries"
 
 export type Source = {
     writer: AstWriter,

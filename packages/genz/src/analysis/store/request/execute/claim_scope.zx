@@ -1,19 +1,19 @@
-import { io_name, process_name } from "@/analysis/functions/signature/const"
-import address from "@/ast/context/address"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import invoke from "@/ast/context/method"
-import nullValue from "@/ast/context/null_value"
-import text from "@/ast/context/text"
+import { io_name, process_name } from "@/analysis/functions/signature"
+import {
+    address,
+    field,
+    identifier,
+    method as invoke,
+    nullValue,
+    text
+} from "@/ast/context"
 import { assignment, binding, evaluate, result } from "@/ast/statements/builder"
 import { ExpressionsKind } from "@/printer/model"
 
 import { parent_name } from "../../adapter/const"
-import { claim_field, claim_local } from "../../claim/const"
-import claimType from "../../claim/type"
-import { arena_name } from "../../lifecycle/const"
-import { Policy } from "../../lifecycle/model"
-import refsInfo from "../../objects/refs_info"
+import { claim_field, claim_local, typeValue as claimType } from "../../claim"
+import { arena_name, Policy } from "../../lifecycle"
+import { refsInfo } from "../../objects"
 import { child_allocator_name, deinit_name } from "../../regions/const"
 import {
     abort_tx_name,
@@ -23,7 +23,7 @@ import {
 } from "../../storage/const"
 import loadAndSyncRoots from "../multi_load_roots"
 
-import type { State as Context } from "@/ast/context/model"
+import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
 import type { State as Output } from "../model"
 

@@ -1,17 +1,19 @@
 import integers from "std:integer"
 
-import boolean from "@/ast/context/boolean"
-import integer from "@/ast/context/integer"
-import nullValue from "@/ast/context/null_value"
-import object from "@/ast/context/object"
-import path from "@/ast/context/path"
-import pointer from "@/ast/context/pointer"
-import primitive from "@/ast/context/primitive"
-import undefinedValue from "@/ast/context/undefined"
+import {
+    boolean,
+    integer,
+    nullValue,
+    object,
+    path,
+    pointer,
+    primitive,
+    undefined as undefinedValue
+} from "@/ast/context"
 import { append } from "@/ast/fields"
 import { DeclarationsKind as D, ExpressionsPrimitive as P } from "@/printer/model"
 
-import optional from "../../tree/optional"
+import { optional } from "../../tree"
 import {
     std_name,
     heap_name,
@@ -35,7 +37,7 @@ import {
     tail_name
 } from "./const"
 
-import type { State as Input, State as Output } from "../../tree/ast"
+import type { AstState as Input, AstState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     const arena = path({

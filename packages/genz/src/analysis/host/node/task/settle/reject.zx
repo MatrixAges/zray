@@ -1,9 +1,7 @@
-import address from "@/ast/context/address"
-import boolean from "@/ast/context/boolean"
-import path from "@/ast/context/path"
+import { address, boolean, path } from "@/ast/context"
 import { assignment, binding } from "@/ast/statements/builder"
 
-import { self_name, env_name } from "../../context/const"
+import { self_name, env_name } from "../../context"
 import check from "../check"
 import {
     reference_name,
@@ -14,7 +12,7 @@ import {
 } from "../const"
 import exception from "./exception"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const reference = path({

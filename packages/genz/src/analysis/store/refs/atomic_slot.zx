@@ -1,18 +1,20 @@
 import integers from "std:integer"
 
-import binary from "@/ast/context/binary"
-import builtin from "@/ast/context/builtin"
-import conditional from "@/ast/context/conditional"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import invoke from "@/ast/context/method"
-import object from "@/ast/context/object"
-import pointer from "@/ast/context/pointer"
-import primitive from "@/ast/context/primitive"
-import standard from "@/ast/context/standard"
-import standardField from "@/ast/context/standard_field"
-import text from "@/ast/context/text"
-import container from "@/ast/expressions/container"
+import {
+    binary,
+    builtin,
+    conditional,
+    field,
+    identifier,
+    method as invoke,
+    object,
+    pointer,
+    primitive,
+    standard,
+    standardField,
+    text
+} from "@/ast/context"
+import { container } from "@/ast/expressions"
 import { append as appendField } from "@/ast/fields"
 import { evaluate, result } from "@/ast/statements/builder"
 import {
@@ -22,15 +24,15 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { self_name } from "../lifecycle/const"
-import refsInfo from "../objects/refs_info"
+import { self_name } from "../lifecycle"
+import { refsInfo } from "../objects"
 import {
     atomic_name,
     atomic_slot_type_name,
     atomic_value_name,
     init_name
 } from "../storage/const"
-import addFunction from "./ast/add_function"
+import { addFunction } from "./ast"
 
 import type { State as Input, State as Output } from "./model"
 

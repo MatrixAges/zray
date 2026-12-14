@@ -1,17 +1,8 @@
-import builtin from "@/ast/context/builtin"
-import importPath from "@/ast/context/import_path"
-import path from "@/ast/context/path"
-import primitive from "@/ast/context/primitive"
-import constant from "@/ast/declarations/table/constant"
+import { builtin, importPath, path, primitive } from "@/ast/context"
+import { constant } from "@/ast/declarations/table"
 import { ExpressionsPrimitive as P, ExpressionsBuiltinName as B } from "@/printer/model"
 
-import {
-    std_name,
-    api_name,
-    napi_module,
-    self_type,
-    state_module
-} from "../context/const"
+import { std_name, api_name, napi_module, self_type, state_module } from "../context"
 import {
     application_name,
     napi_name,
@@ -20,7 +11,7 @@ import {
     request_type
 } from "./const"
 
-import type { State as Input, State as Output } from "../../tree/model"
+import type { ModelState as Input, ModelState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     const names = [

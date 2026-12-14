@@ -1,14 +1,11 @@
-import binary from "@/ast/context/binary"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
-import primitive from "@/ast/context/primitive"
+import { binary, nullValue, path, primitive } from "@/ast/context"
 import { binding, branch, open } from "@/ast/statements/builder"
 import {
     ExpressionsPrimitive as P,
     ExpressionsBinaryOperator as B
 } from "@/printer/model"
 
-import method from "../../tree/method"
+import { method } from "../../tree"
 import {
     self_name,
     env_name,
@@ -17,10 +14,10 @@ import {
     deinit_name,
     destroy_name,
     host_allocator_name,
-    release_name
-} from "../context/const"
-import invokeStatement from "../context/invoke"
-import parameter from "../context/self_parameter"
+    release_name,
+    invoke as invokeStatement,
+    selfParameter as parameter
+} from "../context"
 import {
     context_name,
     work_name,
@@ -32,7 +29,7 @@ import {
 } from "./const"
 import destroyRequest from "./destroy_request"
 
-import type { State as Input, State as Output } from "../../tree/model"
+import type { ModelState as Input, ModelState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     const self = parameter(in.ast)

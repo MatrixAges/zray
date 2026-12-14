@@ -1,20 +1,15 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import identifier from "@/ast/context/identifier"
-import initialize from "@/ast/context/initialize"
-import integer from "@/ast/context/integer"
-import method from "@/ast/context/method"
-import text from "@/ast/context/text"
-import origin from "@/ast/rows/origin"
-import publishAstRows from "@/ast/rows/publish"
+import { identifier, initialize, integer, method, text } from "@/ast/context"
+import { origin, publish as publishAstRows } from "@/ast/rows"
 import emptyStatements from "@/ast/statements/empty"
 import publishSpan from "@/ast/statements/publish_span"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import { context_name } from "../../comparison/const"
-import { atomic_ref_method } from "../../store/claim/const"
-import invokeZx from "../../store/invoke_zx"
+import { invokeZx } from "../../store"
+import { atomic_ref_method } from "../../store/claim"
 
 import type { AstWriter } from "ast_rows"
 

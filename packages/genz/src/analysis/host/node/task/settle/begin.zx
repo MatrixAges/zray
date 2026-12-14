@@ -1,18 +1,7 @@
-import address from "@/ast/context/address"
-import boolean from "@/ast/context/boolean"
-import conditional from "@/ast/context/conditional"
-import invoke from "@/ast/context/invoke"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
+import { address, boolean, conditional, invoke, nullValue, path } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 
-import {
-    self_name,
-    closing_name,
-    env_name,
-    api_name,
-    cache_name
-} from "../../context/const"
+import { self_name, closing_name, env_name, api_name, cache_name } from "../../context"
 import {
     context_name,
     output_name,
@@ -27,7 +16,7 @@ import {
     error_capture
 } from "../const"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const closing = path({

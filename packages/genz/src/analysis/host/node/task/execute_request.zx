@@ -1,9 +1,7 @@
-import field from "@/ast/context/field"
-import unwrap from "@/ast/context/optional_unwrap"
-import path from "@/ast/context/path"
+import { field, optionalUnwrap as unwrap, path } from "@/ast/context"
 import { assignment } from "@/ast/statements/builder"
 
-import invoke from "../../tree/invoke"
+import { invoke } from "../../tree"
 import {
     self_name,
     state_field,
@@ -13,10 +11,10 @@ import {
     heap_name,
     host_allocator_name,
     arena_type
-} from "../context/const"
+} from "../context"
 import { request_name, context_name, init_name } from "./const"
 
-import type { State as Input, State as Output } from "../../tree/model"
+import type { ModelState as Input, ModelState as Output } from "../../tree"
 
 export default function (in: Input): Output {
     if (!in.ast.stateful) {

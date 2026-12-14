@@ -1,16 +1,15 @@
-import binary from "@/ast/context/binary"
-import identifier from "@/ast/context/identifier"
-import initialize from "@/ast/context/initialize"
-import integer from "@/ast/context/integer"
-import origin from "@/ast/rows/origin"
+import { binary, identifier, initialize, integer } from "@/ast/context"
+import { origin } from "@/ast/rows"
 import { initialize as statements, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { claim_method, prepared_method, resolve_method } from "../../store/claim/const"
-import { context_name } from "../../store/const"
-import hasMethod from "../../store/has_method"
-import invokeZx from "../../store/invoke_zx"
-import slotName from "../../store/retain_slot_name"
+import {
+    context_name,
+    hasMethod,
+    invokeZx,
+    retainSlotName as slotName
+} from "../../store"
+import { claim_method, prepared_method, resolve_method } from "../../store/claim"
 import bind from "../../store/transaction/sparse_bind"
 import readValues from "./sparse_values"
 

@@ -239,7 +239,18 @@ ${identityFn('return explicitIdx(selfDir(in))')}`,
         'rx/explicit_type.rx': rxWithRefs('../good/index', 'fn', 'run', 'run'),
         'rx/explicit_mod.rx': rxWithRefs('model', 'module', '../good/index', 'index'),
         'rx/explicit_fn.rx': rxWithRefs('model', 'fn', 'sub/index.run', 'run'),
-        'rx/clean.rx': rxWithRefs('../good/bytes/index/model', 'fn', 'index_tokens', 'index_tokens')
+        'rx/clean.rx': rxWithRefs('../good/bytes/index/model', 'fn', 'index_tokens', 'index_tokens'),
+        'bytes/index/a.zx': identityFn(),
+        'bytes/index/b.zx': identityFn(),
+        'bytes/index/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'consumer_ok.zx': `import { a, b } from "./bytes/index"
+
+${identityFn('return a(b(in))')}`,
+        'consumer_bad.zx': `import { a, b } from "./bytes/index/index"
+
+${identityFn('return a(b(in))')}`
     })
 
     try {
@@ -280,6 +291,14 @@ ${identityFn('return explicitIdx(selfDir(in))')}`,
         const rx_clean = fixture.run(['lint', 'rx/clean.rx'])
         assert.equal(rx_clean.status, 0, rx_clean.stderr)
         assert.equal(rx_clean.stderr, '')
+
+        const dir_ok = fixture.run(['lint', 'consumer_ok.zx'])
+        assert.equal(dir_ok.status, 0, dir_ok.stderr)
+        assert.equal(dir_ok.stderr, '')
+
+        const dir_bad = fixture.run(['lint', 'consumer_bad.zx'])
+        assert.equal(dir_bad.status, 0, dir_bad.stderr)
+        assert.match(dir_bad.stderr, /warning\[barrel\]: consumer_bad\.zx:1:22: barrel-explicit-index/)
     } finally {
         fixture.cleanup()
     }

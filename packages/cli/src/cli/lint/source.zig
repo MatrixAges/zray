@@ -100,6 +100,8 @@ fn reportImportWarnings(allocator: std.mem.Allocator, io: std.Io, path: []const 
         const is_index = std.mem.eql(u8, std.fs.path.basename(path), "index.zx");
 
         for (try lint.source.collectBarrelSyntaxIssues(allocator, source, is_index)) |w| {
+            if (try isIndexDirectoryBarrelWarning(allocator, io, path, source, w.span, w.message)) continue;
+
             const loc = zx.source.locate(source, w.span.start);
 
             try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, w.message });
@@ -211,6 +213,49 @@ fn hasBarrelIndex(allocator: std.mem.Allocator, io: std.Io, dir: []const u8) !bo
     const candidate = try std.fs.path.join(allocator, &.{ dir, "index.zx" });
 
     return isRegularFile(io, candidate);
+}
+
+fn isIndexDirectoryBarrelWarning(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, span: zx.Span, message: []const u8) !bool {
+    if (!std.mem.startsWith(u8, message, "barrel-explicit-index:") or span.end <= span.start + 2) return false;
+
+    const raw = source[span.start + 1 .. span.end - 1];
+    const norm = if (raw.len > 3 and std.mem.endsWith(u8, raw, ".zx")) raw[0 .. raw.len - 3] else raw;
+
+    if (std.mem.eql(u8, norm, "./index")) return false;
+
+    const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", allocator);
+    const abs_file = try std.fs.path.resolve(allocator, &.{ cwd, path });
+    const current_dir = std.fs.path.dirname(abs_file) orelse cwd;
+    var roots: ?AliasRoots = null;
+
+    if (try resolveImportTarget(allocator, io, current_dir, &roots, norm)) |target| {
+        if (try hasBarrelIndex(allocator, io, target)) return true;
+    }
+
+    var stripped = norm;
+
+    while (std.mem.startsWith(u8, stripped, "../")) {
+        stripped = stripped[3..];
+    }
+
+    if (std.mem.indexOfScalar(u8, stripped, '/')) |slash| {
+        const pkg_name = stripped[0..slash];
+        const sub_path = stripped[slash + 1 ..];
+
+        if (pkg_name.len > 0 and sub_path.len > 0) {
+            var cursor: []const u8 = current_dir;
+
+            while (true) {
+                const candidate = try std.fs.path.join(allocator, &.{ cursor, "packages", pkg_name, "src", sub_path });
+
+                if (try hasBarrelIndex(allocator, io, candidate)) return true;
+
+                cursor = std.fs.path.dirname(cursor) orelse break;
+            }
+        }
+    }
+
+    return false;
 }
 
 fn directFileExists(allocator: std.mem.Allocator, io: std.Io, base: []const u8) !bool {

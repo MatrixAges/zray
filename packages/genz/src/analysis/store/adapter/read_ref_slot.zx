@@ -1,20 +1,22 @@
 import integers from "std:integer"
 
-import builtin from "@/ast/context/builtin"
-import conditional from "@/ast/context/conditional"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import primitive from "@/ast/context/primitive"
-import result from "@/ast/context/result"
-import index from "@/ast/context/subscript"
-import tuple from "@/ast/context/tuple"
-import declaration from "@/ast/declarations/append_function"
-import errorUnion from "@/ast/expressions/error_union"
+import {
+    builtin,
+    conditional,
+    field,
+    identifier,
+    primitive,
+    result,
+    subscript as index,
+    tuple
+} from "@/ast/context"
+import { appendFunction as declaration } from "@/ast/declarations"
+import { errorUnion } from "@/ast/expressions"
 import { appendValues as appendFields } from "@/ast/fields"
 import { ExpressionsBuiltinName, ExpressionsPrimitive } from "@/printer/model"
 
 import slots from "../begin/array"
-import { read_ref_method, slot_parameter } from "../claim/const"
+import { read_ref_method, slot_parameter } from "../claim"
 import hasMethod from "../has_method"
 import invokeZx from "../invoke_zx"
 import { parent_name, self_name } from "./const"

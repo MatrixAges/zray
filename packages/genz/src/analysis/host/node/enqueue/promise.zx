@@ -1,15 +1,9 @@
-import address from "@/ast/context/address"
-import binary from "@/ast/context/binary"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
-import text from "@/ast/context/text"
+import { address, binary, nullValue, path, text } from "@/ast/context"
 import { binding, branch, evaluate, open, result } from "@/ast/statements/builder"
 import { ExpressionsKind as K, ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import caught from "../../tree/catch"
-import invoke from "../../tree/invoke"
-import method from "../../tree/method"
-import { api_name, env_name, env_type, c_convention } from "../context/const"
+import { catchValue as caught, invoke, method } from "../../tree"
+import { api_name, env_name, env_type, c_convention } from "../context"
 import {
     value_type,
     deferred_name,
@@ -18,7 +12,7 @@ import {
     reject_deferred_error,
     ok_tag,
     error_capture
-} from "../task/const"
+} from "../task"
 import {
     enqueue_name,
     info_name,

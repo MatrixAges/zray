@@ -41,7 +41,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     const genz = b.dependency("genz", .{ .target = target, .optimize = optimize });
     const genz_source = genz.path("src");
 
-    for ([_][]const u8{ "analysis/abi/view", "analysis/host/library", "ast/fields", "ast/snapshot", "ast/statements/builder", "printer" }) |directory| {
+    for ([_][]const u8{ "analysis/abi/view", "analysis/host/library", "ast/context", "ast/declarations", "ast/expressions", "ast/fields", "ast/snapshot", "ast/statements", "printer" }) |directory| {
         _ = files.addCopyDirectory(genz.path(b.fmt("src/{s}", .{directory})), b.fmt("genz/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 
@@ -52,44 +52,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "analysis/host/bindings/declare.zx",
         "analysis/host/bindings/model.zx",
         "analysis/native_namespaces/const.zx",
-        "ast/context/boolean.zx",
-        "ast/context/builtin.zx",
-        "ast/context/call.zx",
-        "ast/context/field.zx",
-        "ast/context/identifier.zx",
-        "ast/context/initialize.zx",
-        "ast/context/method.zx",
-        "ast/context/model.zx",
-        "ast/context/object.zx",
-        "ast/context/path.zx",
-        "ast/context/pointer.zx",
-        "ast/context/primitive.zx",
-        "ast/context/text.zx",
-        "ast/declarations/constants.zx",
-        "ast/declarations/empty.zx",
-        "ast/declarations/function.zx",
-        "ast/declarations/model.zx",
-        "ast/declarations/table/constant.zx",
-        "ast/declarations/table/create.zx",
-        "ast/declarations/table/function.zx",
-        "ast/declarations/table/model.zx",
-        "ast/expressions/builtin.zx",
-        "ast/expressions/call.zx",
-        "ast/expressions/catch.zx",
-        "ast/expressions/empty.zx",
-        "ast/expressions/fallible.zx",
-        "ast/expressions/field.zx",
-        "ast/expressions/forms/empty.zx",
-        "ast/expressions/forms/model.zx",
-        "ast/expressions/header.zx",
-        "ast/expressions/identifier.zx",
-        "ast/expressions/model.zx",
-        "ast/expressions/named.zx",
-        "ast/expressions/namespace.zx",
-        "ast/expressions/object.zx",
-        "ast/expressions/wrapper.zx",
-        "ast/statements/empty.zx",
-        "ast/statements/model.zx",
     }) |file| {
         _ = files.addCopyFile(genz_source.path(b, file), b.fmt("genz/{s}", .{file}));
     }

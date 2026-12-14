@@ -1,11 +1,8 @@
-import address from "@/ast/context/address"
-import binary from "@/ast/context/binary"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
+import { address, binary, nullValue, path } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import { self_name, env_name, api_name } from "../../context/const"
+import { self_name, env_name, api_name } from "../../context"
 import check from "../check"
 import {
     value_type,
@@ -22,7 +19,7 @@ import {
 } from "../const"
 import callCallback from "./call_callback"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const deferred_field = path({

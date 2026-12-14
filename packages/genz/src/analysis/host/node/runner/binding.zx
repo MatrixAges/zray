@@ -1,18 +1,13 @@
-import address from "@/ast/context/address"
-import integer from "@/ast/context/integer"
-import nullValue from "@/ast/context/null_value"
-import path from "@/ast/context/path"
-import text from "@/ast/context/text"
+import { address, integer, nullValue, path, text } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
 import { ExpressionsKind as K } from "@/printer/model"
 
-import invoke from "../../tree/invoke"
-import { api_name, env_name, retain_name } from "../context/const"
-import check from "../task/check"
-import { context_name, value_type } from "../task/const"
+import { invoke } from "../../tree"
+import { api_name, env_name, retain_name } from "../context"
+import { check, context_name, value_type } from "../task"
 import { finalize_name, create_function, add_finalizer, function_name } from "./const"
 
-import type { State, State as Output } from "../../tree/model"
+import type { ModelState as State, ModelState as Output } from "../../tree"
 
 export type Input = {
     state: State,

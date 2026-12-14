@@ -1,13 +1,11 @@
-import binary from "@/ast/context/binary"
-import path from "@/ast/context/path"
-import text from "@/ast/context/text"
+import { binary, path, text } from "@/ast/context"
 import { assignment, branch, open } from "@/ast/statements/builder"
 import { ExpressionsKind as K, ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import { self_name } from "../../context/const"
+import { self_name } from "../../context"
 import { status_name, ok_tag, output_name, cancelled_error } from "../const"
 
-import type { State as Input, State as Output } from "@/analysis/host/tree/model"
+import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
 
 export default function (in: Input): Output {
     const status = path({

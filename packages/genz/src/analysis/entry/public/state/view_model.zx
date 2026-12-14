@@ -1,7 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Wrapper } from "@/analysis/module/workflow/execute/operation"
-import type { Sequence } from "@/analysis/node_headers/block/sequence/model"
+import type { Sequence } from "@/analysis/node_headers/block/sequence"
 
 export type Target = {
     writer: AstWriter,
@@ -24,12 +24,6 @@ export type Publish = Arena & {
     body: u64
 }
 
-export {
-    default as collectReferences,
-    default as collectBody,
-    default as joinBody
-} from "@/ast/rows/collect_spans"
-
 export { AstPayloadOwnership, StateValueMode, convertStateValue } from "ast_rows"
 export {
     StoredType,
@@ -37,10 +31,15 @@ export {
     materializeType as materializeOutput
 } from "lowering_host"
 
-export { default as publishExpressions } from "@/ast/rows/publish"
-export { default as publishFields } from "@/ast/rows/publish"
-export { default as publishStatements } from "@/ast/rows/publish"
-export { default as publishCall } from "@/ast/rows/publish"
+export {
+    collectSpans as collectBody,
+    collectSpans as collectReferences,
+    collectSpans as joinBody,
+    publish as publishCall,
+    publish as publishExpressions,
+    publish as publishFields,
+    publish as publishStatements
+} from "@/ast/rows"
 
 export type Prepared = {
     source: Input,

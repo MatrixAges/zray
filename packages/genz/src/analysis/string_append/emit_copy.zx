@@ -1,19 +1,21 @@
-import assignment from "../../ast/context/assignment"
-import binary from "../../ast/context/binary"
-import binding from "../../ast/context/binding"
-import builtin from "../../ast/context/builtin"
-import call from "../../ast/context/call"
-import expressionStatement from "../../ast/context/expression_statement"
-import field from "../../ast/context/field"
-import identifier from "../../ast/context/identifier"
-import slice from "../../ast/context/slice"
-import fresh from "../../ast/fresh"
+import { fresh } from "../../ast"
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    slice
+} from "../../ast/context"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "../../printer/model"
-import { reserve_exclusive_name } from "../growth/const"
+import { reserve_exclusive_name } from "../growth"
 import runtimeRef from "../runtime/ref"
 import emitPiece from "./emit_piece"
 
-import type { State } from "../../ast/context/model"
+import type { State } from "../../ast/context"
 
 export type SuffixItem = {
     expr_id: u32,

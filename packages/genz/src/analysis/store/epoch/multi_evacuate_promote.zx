@@ -1,23 +1,24 @@
-import binary from "@/ast/context/binary"
-import call from "@/ast/context/call"
-import checked from "@/ast/context/checked"
-import dereference from "@/ast/context/dereference"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
-import invoke from "@/ast/context/method"
-import nullValue from "@/ast/context/null_value"
-import pointer from "@/ast/context/pointer"
-import primitive from "@/ast/context/primitive"
-import standardField from "@/ast/context/standard_field"
+import {
+    binary,
+    call,
+    checked,
+    dereference,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    nullValue,
+    pointer,
+    primitive,
+    standardField
+} from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { initial_prefix, store_prefix } from "../lifecycle/const"
-import name from "../lifecycle/name"
+import { initial_prefix, store_prefix, name } from "../lifecycle"
 import {
     arena_allocator_name,
     heap_name,
@@ -28,9 +29,9 @@ import {
 } from "../storage/const"
 import { addFunction, constPointer, fallibleType } from "./ast"
 
-import type { State as Context } from "@/ast/context/model"
+import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
-import type { Objects } from "../objects/model"
+import type { Objects } from "../objects"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {

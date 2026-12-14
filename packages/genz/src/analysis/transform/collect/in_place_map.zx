@@ -1,21 +1,23 @@
-import binary from "@/ast/context/binary"
-import builtin from "@/ast/context/builtin"
-import call from "@/ast/context/call"
-import conditional from "@/ast/context/conditional"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
+import {
+    binary,
+    builtin,
+    call,
+    conditional,
+    field,
+    identifier,
+    integer
+} from "@/ast/context"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
 
-import resultOwner from "../../allocator/result_owner"
+import { resultOwner } from "../../allocator"
 import { length_member } from "../../iteration/transfer/const"
 import { alloc_member } from "../../simd/emit/const"
-import { cap_field } from "../../types/state/const"
+import { cap_field } from "../../types/state"
 
-import type { Node as Output } from "@/ast/context/model"
+import type { Node as Output } from "@/ast/context"
 import type { Prepared as Input } from "./model"
 
 export default function (in: Input): Output {

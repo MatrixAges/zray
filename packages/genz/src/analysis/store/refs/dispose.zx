@@ -1,12 +1,14 @@
-import binary from "@/ast/context/binary"
-import boolean from "@/ast/context/boolean"
-import field from "@/ast/context/field"
-import identifier from "@/ast/context/identifier"
-import integer from "@/ast/context/integer"
-import invoke from "@/ast/context/method"
-import primitive from "@/ast/context/primitive"
-import subscript from "@/ast/context/subscript"
-import text from "@/ast/context/text"
+import {
+    binary,
+    boolean,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript,
+    text
+} from "@/ast/context"
 import {
     assignment,
     binding,
@@ -21,9 +23,8 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { arena_name, execute_name, self_name, value_prefix } from "../lifecycle/const"
-import name from "../lifecycle/name"
-import refsInfo from "../objects/refs_info"
+import { arena_name, execute_name, self_name, value_prefix, name } from "../lifecycle"
+import { refsInfo } from "../objects"
 import {
     dispose_prefix,
     dispose_refs_name,
@@ -31,10 +32,9 @@ import {
     ref_init_order_name,
     ref_ready_prefix
 } from "../storage/const"
-import addFunction from "./ast/add_function"
-import discardError from "./ast/discard_error"
+import { addFunction, discardError } from "./ast"
 
-import type { State as Context } from "@/ast/context/model"
+import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
 import type { State as Input, State as Output } from "./model"
 
