@@ -1,9 +1,11 @@
-import process from "std:process"
+import { useProcess } from "std:process"
 
 export type Input = string
 
 export type Output = { argv: string[], env?: string, cwd: string }
 
 export default function (in: Input): Output {
-  return {argv: [], env: null, cwd: process.cwd()}
+    const process = useProcess()
+
+    return {argv: [], env: null, cwd: process.cwd()}
 }

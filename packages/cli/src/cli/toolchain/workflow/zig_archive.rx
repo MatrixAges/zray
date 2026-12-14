@@ -35,14 +35,14 @@
         ]}
     />
 
-    <Call fn="index.readFileOptional" />
+    <Call fn="@/standard/fs/read_file_optional" />
 
-    <If on={$ctx.readFileOptional.isNotNull}>
+    <If on={$ctx.read_file_optional.isNotNull}>
         <Call
             module="unpack_zig"
             in={{
                 directory: $in.paths.staging,
-                archive: $ctx.readFileOptional,
+                archive: $ctx.read_file_optional,
                 expected: $in.zig_digest,
                 zip: $in.zip
             }}

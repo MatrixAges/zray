@@ -1,4 +1,4 @@
-import child from "std:child_process"
+import { useChildProcess } from "std:child_process"
 
 import type { InputOptions, Result } from "std:child_process"
 
@@ -7,5 +7,7 @@ export type Input = InputOptions
 export type Output = Result
 
 export default function (in: Input): Output {
-  return child.spawnSyncWithInput(in)
+    const child = useChildProcess()
+
+    return child.spawnSyncWithInput(in)
 }

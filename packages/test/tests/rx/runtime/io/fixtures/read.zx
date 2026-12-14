@@ -1,9 +1,11 @@
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 export type Input = { path: string, max_bytes: u64 }
 
 export type Output = string
 
 export default function (in: Input): Output {
-  return fs.readText(in)
+    const fs = useFs()
+
+    return fs.readText(in)
 }

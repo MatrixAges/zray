@@ -1,4 +1,4 @@
-import { chmod, writeFileAtomic } from "std:fs"
+import { useFs } from "std:fs"
 
 import { digest_width, verified_stamp_file } from "../../const"
 import { Status } from "../model"
@@ -13,6 +13,8 @@ export type Input = {
 export type Output = Status
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     if (in.expected.bytes.length != digest_width || in.failed) {
         return Status.InvalidPackageReceipt
     }
@@ -24,7 +26,7 @@ export default function (in: Input): Output {
     const stamp_path = `${in.root}/${verified_stamp_file}`
     const payload = `${in.expected}\n${in.fingerprint}\n`
 
-    const [write_err, _] = try writeFileAtomic({
+    const [write_err, _] = try fs.writeFileAtomic({
         path: stamp_path.bytes,
         data: payload.bytes,
         make_path: false
@@ -36,7 +38,7 @@ export default function (in: Input): Output {
 
     const stamp_mode: u32 = 292
 
-    const [chmod_err, _] = try chmod({
+    const [chmod_err, _] = try fs.chmod({
         path: stamp_path,
         mode: stamp_mode
     })

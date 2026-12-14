@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { Kind, readdirMetadata } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import {
     lock_file,
@@ -23,6 +23,8 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     if (in.dirs.isEmpty) {
         return in
     }
@@ -30,7 +32,7 @@ export default function (in: Input): Output {
     const dir_path = in.dirs[in.dirs.length - 1]
     const rest_dirs = in.dirs.pop().value
 
-    const [err, entries] = try readdirMetadata(dir_path)
+    const [err, entries] = try fs.readdirMetadata(dir_path)
 
     if (err.isNotNull) {
         return {

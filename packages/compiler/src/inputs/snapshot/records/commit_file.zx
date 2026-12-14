@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 import checksum from "../envelope/checksum"
 import fits from "../envelope/fits"
@@ -14,6 +14,8 @@ export default function (in: Input): Output {
     if (!fits(payload.length)) {
         return false
     }
+
+    const fs = useFs()
 
     const [failure, _] = try fs.writeFileAtomic({
         path: path.bytes,

@@ -1,5 +1,4 @@
-import fs from "std:fs"
-import { Kind } from "std:fs"
+import { Kind, useFs } from "std:fs"
 import path from "std:path"
 
 import resolvePath from "@/zx/modules/path/resolve"
@@ -17,6 +16,8 @@ export default function (in: Input): Output {
     const parent = path.dirname(name)
     const basename = path.basename(name)
     const directory = parent.isEmpty ? "." : parent
+
+    const fs = useFs()
 
     const [failure, entries] = try fs.readdirMetadata(directory)
 

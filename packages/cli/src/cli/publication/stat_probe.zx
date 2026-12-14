@@ -1,4 +1,4 @@
-import { Kind, lstat, stat } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 export type Input = {
     directory: string,
@@ -12,10 +12,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const no_size: u64? = null
 
     if (in.follow_symlinks) {
-        const [dir_err, dir_info] = try stat(in.directory)
+        const [dir_err, dir_info] = try fs.stat(in.directory)
 
         if (dir_err.isNotNull || dir_info.kind != Kind.Directory) {
             return {
@@ -24,7 +25,7 @@ export default function (in: Input): Output {
             }
         }
     } else {
-        const [dir_err, dir_info] = try lstat(in.directory)
+        const [dir_err, dir_info] = try fs.lstat(in.directory)
 
         if (dir_err.isNotNull || dir_info.kind != Kind.Directory) {
             return {
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const [file_err, file_info] = try stat(`${in.directory}/${in.file}`)
+    const [file_err, file_info] = try fs.stat(`${in.directory}/${in.file}`)
 
     if (file_err.isNotNull || file_info.kind != Kind.File) {
         return {

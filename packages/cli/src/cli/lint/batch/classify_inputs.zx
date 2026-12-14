@@ -1,4 +1,4 @@
-import { Kind, stat } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 export type Input = {
     inputs: string[],
@@ -12,6 +12,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const empty_dirs: string[] = []
     const empty_files: string[] = []
 
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
         while: s => s.idx < in.inputs.length,
         next: s => {
             const path = in.inputs[s.idx]
-            const [err, info] = try stat(path)
+            const [err, info] = try fs.stat(path)
 
             if (err.isNull && info.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(path).value

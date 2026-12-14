@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 import join from "../../standard/path/join"
 import { marker_limit, ready_file } from "../const"
@@ -10,6 +10,8 @@ import type { Readiness as Input } from "./model"
 export type Output = Status
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     const path = join([
         in.directory,
         ready_file

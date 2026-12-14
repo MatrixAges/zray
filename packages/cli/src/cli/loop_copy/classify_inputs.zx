@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { Kind, stat } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 export type Input = {
     inputs: string[],
@@ -13,6 +13,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const empty: string[] = []
     const no_reject: string? = null
 
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
                 bytes.startsWithText(raw, raw.length - 3, ".zx")
             const has_rx = raw.length >= 3 &&
                 bytes.startsWithText(raw, raw.length - 3, ".rx")
-            const [err, info] = try stat(path)
+            const [err, info] = try fs.stat(path)
 
             if (err.isNull && info.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(path).value

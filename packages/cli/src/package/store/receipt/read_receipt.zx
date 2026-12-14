@@ -1,5 +1,5 @@
 import encoding from "std:encoding"
-import { Kind, lstat, readFile } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import { maximum_unpacked, receipt_file } from "../const"
 
@@ -13,10 +13,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const no_text: string? = null
 
     if (in.allow_missing) {
-        const [root_err, root_info] = try lstat(in.root)
+        const [root_err, root_info] = try fs.lstat(in.root)
 
         if (root_err.isNotNull) {
             if (root_err == error.FileNotFound) {
@@ -26,7 +27,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            const rethrow = lstat(in.root)
+            const rethrow = fs.lstat(in.root)
 
             return {
                 missing: false,
@@ -36,7 +37,7 @@ export default function (in: Input): Output {
     }
 
     const receipt_path = `${in.root}/${receipt_file}`
-    const file_info = lstat(receipt_path)
+    const file_info = fs.lstat(receipt_path)
 
     if (file_info.kind != Kind.File) {
         return {
@@ -45,7 +46,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const raw = readFile({
+    const raw = fs.readFile({
         path: receipt_path,
         max_bytes: maximum_unpacked
     })

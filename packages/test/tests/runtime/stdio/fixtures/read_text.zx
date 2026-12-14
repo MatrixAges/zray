@@ -1,9 +1,11 @@
-import process from "std:process"
+import { useProcess } from "std:process"
 
 export type Input = u64
 
 export type Output = string
 
 export default function (in: Input): Output {
-  return process.readStdinText(in)
+    const process = useProcess()
+
+    return process.readStdinText(in)
 }

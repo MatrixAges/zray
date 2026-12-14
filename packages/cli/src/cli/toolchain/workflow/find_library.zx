@@ -1,4 +1,4 @@
-import { stat } from "std:fs"
+import { useFs } from "std:fs"
 
 import join from "../../standard/path/join"
 import resolve from "../../standard/path/resolve"
@@ -9,34 +9,39 @@ export type Input = string
 export type Output = string?
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     const candidates = [
         official_lib,
         system_lib,
         sibling_lib
     ]
 
-    const matched = candidates.find(rel => hasLibrary(resolve([
-        in,
-        rel
-    ])))
+    const no_match: string? = null
 
-    if (matched.isNull) {
-        return null
-    }
+    return loop({
+        idx: 0,
+        matched: no_match
+    }, {
+        while: s => s.matched.isNull && s.idx < candidates.length,
+        next: s => {
+            const rel = candidates[s.idx]
+            const candidate = resolve([
+                in,
+                rel
+            ])
+            const path = join([
+                candidate,
+                library_probe
+            ])
+            const [failure, _] = try fs.stat(path)
 
-    return resolve([
-        in,
-        matched
-    ])
-}
+            if (failure.isNull) {
+                s.matched = candidate
+            }
 
-function hasLibrary(candidate: string): bool {
-    const path = join([
-        candidate,
-        library_probe
-    ])
-
-    const [failure, _] = try stat(path)
-
-    return failure.isNull
+            s.idx += 1
+        },
+        return: s => s.matched
+    })
 }

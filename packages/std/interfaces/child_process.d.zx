@@ -45,56 +45,8 @@ export type BatchFailure = {
     stderr: u8[]
 }
 
-// Slots follow argv order. A successful command has a null slot.
-export declare function spawnBatchSync(
-    allocator,
-    io,
-    in: string[][]
-): BatchFailure?[] throws { Canceled, OutOfMemory } concurrent
-
-export declare function spawnSync(allocator, io, in: Options): Result throws {
-  AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
-  ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
-  FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
-  InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
-  InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
-  IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
-  NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
-  PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
-  ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
-  StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
-  UnrecognizedVolume, WouldBlock
-} concurrent
-
-export declare function spawnSyncBytes(allocator, io, in: ByteArguments): Result throws {
-  AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
-  ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
-  FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
-  InvalidBatchScriptArg, InvalidExe, InvalidName,
-  InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidWtf8,
-  IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
-  NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
-  PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
-  ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
-  StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
-  UnrecognizedVolume, WouldBlock
-} concurrent
-
-export declare function spawnSyncWithInput(allocator, io, in: InputOptions): Result throws {
-  AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
-  ConcurrencyUnavailable, ConnectionResetByPeer, DeviceBusy, DiskQuota, EmptyCommand,
-  FileBusy, FileLocksUnsupported, FileNotFound, FileSystem, FileTooBig, InputOutput,
-  InvalidBatchScriptArg, InvalidEnvironmentName, InvalidExe, InvalidName,
-  InvalidProcessArgument, InvalidProcessGroupId, InvalidUserId, InvalidUtf8, InvalidWtf8,
-  IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
-  NotOpenForReading, NotOpenForWriting, OperationUnsupported, OutOfMemory, Overflow,
-  PathAlreadyExists, PermissionDenied, PipeBusy, ProcessAlreadyExec,
-  ProcessFdQuotaExceeded, ReadOnlyFileSystem, ResourceLimitReached, SocketUnconnected,
-  StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Timeout, Unexpected,
-  UnrecognizedVolume, WouldBlock
-} concurrent
-
 export declare capability ChildProcess {
+    // Slots follow argv order. A successful command has a null slot.
     spawnBatchSync(
         allocator,
         io,

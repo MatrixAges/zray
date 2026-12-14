@@ -5,16 +5,16 @@
 
     <Call fn="effects.fromText" in={$in.paths[$in.row]} />
 
-    <Call fn="effects.statBytes" />
+    <Call fn="stat_bytes" />
 
-    <If on={$ctx.statBytes.kind == Cache.Kind.File}>
+    <If on={$ctx.stat_bytes.kind == Cache.Kind.File}>
         <Call
             module="hash_file"
             in={{
                 prefix: $in.prefix,
                 path: $in.paths[$in.row],
                 name: $in.paths[$in.row],
-                size: $ctx.statBytes.size
+                size: $ctx.stat_bytes.size
             }}
         />
 

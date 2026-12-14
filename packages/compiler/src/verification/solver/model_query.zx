@@ -1,4 +1,4 @@
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 import { counterexample_suffix } from "./const"
 
@@ -12,6 +12,8 @@ export default function (in: Input): Output {
     const path = `${in.path}${counterexample_suffix}`
 
     const query = templateFile("./counterexample.tpl")
+
+    const fs = useFs()
 
     fs.writeFileAtomic({
         path: path.bytes,

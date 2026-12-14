@@ -1,4 +1,4 @@
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 export type Input = [string, u64]
 
@@ -8,6 +8,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     const [path, limit] = in
 
     if (limit.isZero) {

@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { Kind, readdirMetadata } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import sortEntries from "./sort_entries"
 
@@ -16,6 +16,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const done = in.pending.isEmpty || in.corrupt || in.failed
 
     if (done) {
@@ -25,7 +26,7 @@ export default function (in: Input): Output {
     const dir_rel = in.pending[in.pending.length - 1]
     const rest = in.pending.pop().value
 
-    const [err, raw_entries] = try readdirMetadata(`${in.root}/${dir_rel}`)
+    const [err, raw_entries] = try fs.readdirMetadata(`${in.root}/${dir_rel}`)
 
     if (err.isNotNull) {
         return {

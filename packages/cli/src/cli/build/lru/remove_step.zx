@@ -1,4 +1,4 @@
-import { Kind, readdirMetadata, rmdir, unlinkIfExists } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 export type State = {
     stack: string[],
@@ -10,6 +10,8 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     if (in.stack.isEmpty) {
         return in
     }
@@ -21,7 +23,7 @@ export default function (in: Input): Output {
     const rest_visited = in.visited.pop().value
 
     if (expanded) {
-        const [rm_err, _] = try rmdir(dir)
+        const [rm_err, _] = try fs.rmdir(dir)
 
         const ok = rm_err.isNull
 
@@ -33,7 +35,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const [rd_err, entries] = try readdirMetadata(dir)
+    const [rd_err, entries] = try fs.readdirMetadata(dir)
 
     if (rd_err.isNotNull) {
         return {
@@ -56,7 +58,7 @@ export default function (in: Input): Output {
             if (entry.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(child).value
             } else {
-                const [ul_err, _] = try unlinkIfExists(child)
+                const [ul_err, _] = try fs.unlinkIfExists(child)
                 const ignored = ul_err.isNull
 
                 if (ignored) {
@@ -70,7 +72,7 @@ export default function (in: Input): Output {
     })
 
     if (scanned.isEmpty) {
-        const [rm_err, _] = try rmdir(dir)
+        const [rm_err, _] = try fs.rmdir(dir)
 
         const ok = rm_err.isNull
 

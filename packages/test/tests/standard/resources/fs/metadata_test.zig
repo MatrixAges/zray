@@ -18,7 +18,7 @@ test "fs stat reports file kind and byte size with independent allocated snapsho
     try std.testing.expectEqual(.File, first.kind);
     try std.testing.expectEqual(@as(u64, 6), first.size);
     try std.testing.expectEqual(@as(u64, 1), second.size);
-    try std.testing.expect(first != second);
+    try std.testing.expect(!std.meta.eql(first, second));
 }
 
 test "fs stat and lstat identify directories" {

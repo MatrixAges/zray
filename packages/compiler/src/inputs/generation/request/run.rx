@@ -8,7 +8,7 @@
             <Call fn="../stamp" in={$in.finalize.digest} />
 
             <Call
-                fn="filesystem.writeText"
+                fn="write_text"
                 in={{
                     path: $in.input.stamp_path,
                     text: $ctx.stamp
@@ -98,7 +98,7 @@
         </If>
 
         <If on={$in.plan.observed.enabled}>
-            <Call fn="filesystem.unlinkIfExists" in={$in.input.stamp_path} />
+            <Call fn="unlink_if_exists" in={$in.input.stamp_path} />
         </If>
 
         <If on={$ctx.binding.registered.failure.isNull}>

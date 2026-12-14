@@ -1,0 +1,15 @@
+import { useFs } from "std:fs"
+
+export type Input = {
+    path: u8[],
+    data: u8[],
+    make_path: bool
+}
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const fs = useFs()
+
+    fs.writeFileAtomic(in)
+}

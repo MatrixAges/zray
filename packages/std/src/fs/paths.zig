@@ -22,7 +22,7 @@ pub fn rename(io: std.Io, input: anytype) !void {
     try std.Io.Dir.cwd().rename(input.from, .cwd(), input.to, io);
 }
 
-pub fn copyFile(io: std.Io, input: api.copyFile.Input) !void {
+pub fn copyFile(io: std.Io, input: api.__zx_cap_Fs__copyFile.Input) !void {
     try path.validate(input.from);
     try path.validate(input.to);
     try std.Io.Dir.cwd().copyFile(input.from, .cwd(), input.to, io, .{ .replace = !input.exclusive });

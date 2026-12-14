@@ -1,9 +1,11 @@
-import fs from "std:fs"
+import { useFs } from "std:fs"
 
 export type Input = { path: string, length: u64 }
 
 export type Output = void
 
 export default function (in: Input): Output {
-  return fs.truncate(in)
+    const fs = useFs()
+
+    return fs.truncate(in)
 }

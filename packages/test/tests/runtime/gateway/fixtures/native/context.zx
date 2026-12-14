@@ -1,9 +1,16 @@
-import process from "std:process"
+import { useEnv, useProcess } from "std:process"
 
 export type Input = void
 
 export type Output = { argv: string[], env?: string, cwd: string }
 
 export default function (in: Input): Output {
-  return {argv: process.argv(), env: process.getEnv("ZXC_GATEWAY_TEST_VALUE"), cwd: process.cwd()}
+    const process = useProcess()
+    const env = useEnv()
+
+    return {
+        argv: process.argv(),
+        env: env.getEnv("ZXC_GATEWAY_TEST_VALUE"),
+        cwd: process.cwd()
+    }
 }

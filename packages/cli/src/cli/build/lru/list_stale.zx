@@ -1,4 +1,4 @@
-import { Kind, readdirMetadata } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import isHexDigest from "./is_hex_digest"
 
@@ -10,7 +10,9 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const [err, dir_entries] = try readdirMetadata(in.build_root)
+    const fs = useFs()
+
+    const [err, dir_entries] = try fs.readdirMetadata(in.build_root)
 
     const empty: string[] = []
 

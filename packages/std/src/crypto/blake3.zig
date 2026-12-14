@@ -42,7 +42,7 @@ pub fn blake3Update(allocator: Allocator, input: api.blake3Update.Input) !api.Bl
     return snapshot(allocator, &hash);
 }
 
-pub fn blake3UpdateFile(allocator: Allocator, io: std.Io, input: api.blake3UpdateFile.Input) !api.Blake3State {
+pub fn blake3UpdateFile(allocator: Allocator, io: std.Io, input: api.__zx_cap_Blake3__blake3UpdateFile.Input) !api.Blake3State {
     var hash = try restore(input.state);
     const prefix = input.prefix orelse &.{};
     const added = std.math.add(u64, input.size, prefix.len) catch return error.InputTooLong;

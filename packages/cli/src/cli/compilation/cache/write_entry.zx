@@ -1,4 +1,4 @@
-import { writeFileAtomic } from "std:fs"
+import { useFs } from "std:fs"
 import { CacheAccess } from "compilation_host"
 
 import keyPath from "./key_path"
@@ -15,13 +15,15 @@ export type Input = {
 export type Output = SemanticCacheRead
 
 export default function (in: Input): Output {
+    const fs = useFs()
+
     const location = keyPath({
         directory: in.directory,
         key: in.key,
         native: in.is_native
     })
 
-    const [failure, _] = try writeFileAtomic({
+    const [failure, _] = try fs.writeFileAtomic({
         path: location.bytes,
         data: in.data,
         make_path: true

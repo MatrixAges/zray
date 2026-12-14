@@ -62,13 +62,13 @@
     <If on={$in.index.isNotNull}>
         <Call fn="fresh/index_request" in={$in.index} />
 
-        <Call fn="effects.readFile" />
+        <Call fn="@/standard/fs/read_file" />
 
         <Call
             module="fresh/install"
             in={{
                 options: $in,
-                source: $ctx.readFile
+                source: $ctx.read_file
             }}
         />
 

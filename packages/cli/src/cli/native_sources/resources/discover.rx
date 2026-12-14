@@ -17,9 +17,9 @@
 
     <Call fn="index.fromText" in={$in.root} />
 
-    <Call fn="index.statBytes" />
+    <Call fn="@/standard/fs/stat_bytes" />
 
-    <If on={$ctx.statBytes.kind == Resource.FileKind.File}>
+    <If on={$ctx.stat_bytes.kind == Resource.FileKind.File}>
         <Return
             value={{
                 supported: true,
@@ -28,7 +28,7 @@
         />
     </If>
 
-    <If on={$ctx.statBytes.kind != Resource.FileKind.Directory}>
+    <If on={$ctx.stat_bytes.kind != Resource.FileKind.Directory}>
         <Return
             value={{
                 supported: false,

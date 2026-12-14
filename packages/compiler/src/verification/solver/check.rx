@@ -13,15 +13,15 @@
         }}
     />
 
-    <Call fn="files.writeFileAtomic" in={$ctx.initialize.correctness} />
-    <Call fn="files.writeFileAtomic" in={$ctx.initialize.feasibility} />
+    <Call fn="write_file_atomic" in={$ctx.initialize.correctness} />
+    <Call fn="write_file_atomic" in={$ctx.initialize.feasibility} />
 
     <If on={$in.evidence.isNotEmpty}>
-        <Call fn="files.writeFileAtomic" in={$ctx.initialize.source} />
+        <Call fn="write_file_atomic" in={$ctx.initialize.source} />
     </If>
 
-    <Call fn="files.writeFileAtomic" in={$ctx.initialize.result} />
-    <Call fn="files.writeFileAtomic" in={$ctx.initialize.model} />
+    <Call fn="write_file_atomic" in={$ctx.initialize.result} />
+    <Call fn="write_file_atomic" in={$ctx.initialize.model} />
     <Call fn="version" in={$in.solver} />
 
     <Call

@@ -54,7 +54,7 @@
 
             <Call fn="read_request" in={$ctx.resolve_reference.path} />
 
-            <Call fn="index.readFile" />
+            <Call fn="@/standard/fs/read_file" />
 
             <If on={$in.registration.isNotNull}>
                 <Call
@@ -62,7 +62,7 @@
                     in={{
                         registration: $in.registration,
                         path: $ctx.resolve_reference.path,
-                        bytes: $ctx.readFile
+                        bytes: $ctx.read_file
                     }}
                 />
             </If>
@@ -73,7 +73,7 @@
                     loaded: $store.seen.loaded,
                     file: {
                         path: $ctx.resolve_reference.path,
-                        source: $ctx.readFile
+                        source: $ctx.read_file
                     }
                 }}
                 setter={[$store.seen.loaded]}

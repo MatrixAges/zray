@@ -63,12 +63,12 @@
     <If on={$in.previous.isNotNull}>
         <Call fn="lock_read" in={$ctx.artifacts.lock.path} />
 
-        <Call fn="../effects.readFile" />
+        <Call fn="@/standard/fs/read_file" />
 
         <Call
             fn="../effects.equals"
             in={[
-                $ctx.readFile,
+                $ctx.read_file,
                 $ctx.artifacts.lock.data
             ]}
         />

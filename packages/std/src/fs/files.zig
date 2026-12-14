@@ -12,7 +12,7 @@ pub fn readFile(allocator: Allocator, io: std.Io, input: anytype) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(io, input.path, allocator, .limited64(max_bytes +| 1));
 }
 
-pub fn readFilePrefix(allocator: Allocator, io: std.Io, input: api.readFilePrefix.Input) !?[]const u8 {
+pub fn readFilePrefix(allocator: Allocator, io: std.Io, input: api.__zx_cap_Fs__readFilePrefix.Input) !?[]const u8 {
     try path.validate(input.path);
 
     const file = std.Io.Dir.cwd().openFile(io, input.path, .{ .allow_directory = false }) catch |err| switch (err) {
@@ -42,7 +42,7 @@ pub fn readFileOptional(allocator: Allocator, io: std.Io, input: []const u8) !?[
     };
 }
 
-pub fn readText(allocator: Allocator, io: std.Io, input: api.readText.Input) ![]const u8 {
+pub fn readText(allocator: Allocator, io: std.Io, input: api.__zx_cap_Fs__readText.Input) ![]const u8 {
     const bytes = try readFile(allocator, io, input);
 
     errdefer allocator.free(bytes);
@@ -52,7 +52,7 @@ pub fn readText(allocator: Allocator, io: std.Io, input: api.readText.Input) ![]
     return bytes;
 }
 
-pub fn writeFile(io: std.Io, input: api.writeFile.Input) !void {
+pub fn writeFile(io: std.Io, input: api.__zx_cap_Fs__writeFile.Input) !void {
     try path.validate(input.path);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = input.path, .data = input.data });
 }
@@ -68,14 +68,14 @@ pub fn writeFileAtomic(io: std.Io, input: anytype) !void {
     try file.replace(io);
 }
 
-pub fn writeText(io: std.Io, input: api.writeText.Input) !void {
+pub fn writeText(io: std.Io, input: api.__zx_cap_Fs__writeText.Input) !void {
     try path.validate(input.path);
     if (!fast.isValidUtf8(input.text)) return error.InvalidUtf8;
 
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = input.path, .data = input.text });
 }
 
-pub fn truncate(io: std.Io, input: api.truncate.Input) !void {
+pub fn truncate(io: std.Io, input: api.__zx_cap_Fs__truncate.Input) !void {
     try path.validate(input.path);
 
     const file = try std.Io.Dir.cwd().openFile(io, input.path, .{ .mode = .write_only, .allow_directory = false });

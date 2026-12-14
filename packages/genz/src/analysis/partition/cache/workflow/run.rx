@@ -53,12 +53,12 @@
         }}
     />
 
-    <Call fn="effects.readFileOptional" />
+    <Call fn="read_file_optional" />
 
     <Call fn="effects.fromText" in={$ctx.append_path} />
 
     <Call
-        fn="effects.mkdir"
+        fn="mkdir"
         in={{
             path: $in.objects,
             recursive: true
@@ -88,7 +88,7 @@
         module="../state/schedule"
         in={{
             state: {
-                previous: $ctx.readFileOptional.orEmpty,
+                previous: $ctx.read_file_optional.orEmpty,
                 digests: $ctx.key_step.digests,
                 present: $ctx.presence_step.present
             },
@@ -121,13 +121,13 @@
         }}
     />
 
-    <Call fn="effects.spawnBatchSync" />
+    <Call fn="spawn_batch_sync" />
 
     <Call
         fn="../state/complete"
         in={{
             pending: $ctx.schedule.pending,
-            failures: $ctx.spawnBatchSync
+            failures: $ctx.spawn_batch_sync
         }}
     />
 
@@ -144,7 +144,7 @@
             module="report_step"
             in={{
                 pending: $ctx.schedule.pending,
-                failures: $ctx.spawnBatchSync,
+                failures: $ctx.spawn_batch_sync,
                 row: 0
             }}
         />

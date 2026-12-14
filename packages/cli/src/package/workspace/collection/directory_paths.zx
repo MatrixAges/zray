@@ -1,4 +1,4 @@
-import { Kind, readdirMetadata } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import join from "@/standard/path/join"
 
@@ -10,7 +10,8 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const entries = readdirMetadata(in.dir_path)
+    const fs = useFs()
+    const entries = fs.readdirMetadata(in.dir_path)
     const paths: string[] = []
 
     return loop({

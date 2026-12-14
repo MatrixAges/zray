@@ -7,7 +7,7 @@ fn run(allocator: std.mem.Allocator, environment: bool) !void {
 
     if (environment) input.env = &.{ .{ .name = "A", .value = "one" }, .{ .name = "A", .value = "two" }, .{ .name = "B", .value = "three" } };
 
-    const result = try f.child.spawnSync(allocator, f.io, &input);
+    const result = try f.child.spawnSync(allocator, f.io, input);
 
     defer f.free(allocator, result);
 
@@ -27,7 +27,7 @@ fn invalid(allocator: std.mem.Allocator) !void {
     var input = f.options(&.{"bytes"});
     input.env = &.{ .{ .name = "VALID", .value = "allocated" }, .{ .name = "INVALID=KEY", .value = "rejected" } };
 
-    const result = f.child.spawnSync(allocator, f.io, &input) catch |err| {
+    const result = f.child.spawnSync(allocator, f.io, input) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         try std.testing.expectEqual(error.InvalidEnvironmentName, err);
@@ -49,7 +49,7 @@ fn overflow(allocator: std.mem.Allocator) !void {
 
     input.max_stderr_bytes = 2;
 
-    const result = f.child.spawnSync(allocator, f.io, &input) catch |err| {
+    const result = f.child.spawnSync(allocator, f.io, input) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         try std.testing.expectEqual(error.StreamTooLong, err);

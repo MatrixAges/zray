@@ -66,9 +66,9 @@
     <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Symlink}>
         <Call fn="index.fromText" in={$ctx.append_child} />
 
-        <Call fn="index.statBytes" />
+        <Call fn="@/standard/fs/stat_bytes" />
 
-        <If on={$ctx.statBytes.kind == Resource.FileKind.File}>
+        <If on={$ctx.stat_bytes.kind == Resource.FileKind.File}>
             <Call
                 fn="keep_path"
                 in={{

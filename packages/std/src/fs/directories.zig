@@ -7,7 +7,7 @@ const path = @import("path.zig");
 const metadata = @import("metadata.zig");
 const Allocator = std.mem.Allocator;
 
-pub fn mkdir(io: std.Io, input: api.mkdir.Input) !void {
+pub fn mkdir(io: std.Io, input: api.__zx_cap_Fs__mkdir.Input) !void {
     try path.validate(input.path);
 
     if (input.recursive) {

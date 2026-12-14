@@ -448,36 +448,40 @@ test "S2b automatic effect inference: capability Input records, transitive priva
         ,
     }}, &.{}, &.{"clock"});
 
-    // Bare std:fs -> ["io"], std:process -> ["process"]
+    // useProcess() -> ["process"], useEnv() -> ["env"]
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import fs from "std:fs"
+        \\import { useProcess } from "std:process"
         \\
-        \\export type Input = string
+        \\export type Input = void
         \\
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    return fs.readText({ path: in, max_bytes: 64 })
+        \\    const process = useProcess()
+        \\
+        \\    return process.cwd()
         \\}
         ,
-    }}, &.{}, &.{"io"});
+    }}, &.{}, &.{"process"});
 
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import process from "std:process"
+        \\import { useEnv } from "std:process"
         \\
         \\export type Input = string
         \\
         \\export type Output = string?
         \\
         \\export default function (in: Input): Output {
-        \\    return process.getEnv(in)
+        \\    const env = useEnv()
+        \\
+        \\    return env.getEnv(in)
         \\}
         ,
-    }}, &.{}, &.{"process"});
+    }}, &.{}, &.{"env"});
 
     // .d.zx capability + bare io + pure function -> ["io", "db"]
     try expectInferredEffects(allocator, &.{.{

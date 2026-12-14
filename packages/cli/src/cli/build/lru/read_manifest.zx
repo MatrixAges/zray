@@ -1,4 +1,4 @@
-import { readFileOptional } from "std:fs"
+import { useFs } from "std:fs"
 
 import { manifest_name } from "./const"
 
@@ -7,7 +7,9 @@ export type Input = string
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    const [err, data] = try readFileOptional(`${in}/${manifest_name}`)
+    const fs = useFs()
+
+    const [err, data] = try fs.readFileOptional(`${in}/${manifest_name}`)
 
     if (err.isNotNull) {
         return null

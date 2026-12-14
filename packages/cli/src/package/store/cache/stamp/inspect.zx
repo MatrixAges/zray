@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { Kind, readdirMetadata, readFile } from "std:fs"
+import { Kind, useFs } from "std:fs"
 
 import {
     digest_width,
@@ -24,12 +24,13 @@ export type Input = string
 export type Output = Result
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const empty_chunks: u8[][] = []
     const empty_pending: string[] = []
     const zero_u64: u64 = 0
     const stamp_len = digest_width + 1 + 64 + 1
 
-    const [dir_err, root_entries] = try readdirMetadata(in)
+    const [dir_err, root_entries] = try fs.readdirMetadata(in)
 
     if (dir_err.isNotNull) {
         return {
@@ -89,7 +90,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const [read_err, receipt_bytes] = try readFile({
+    const [read_err, receipt_bytes] = try fs.readFile({
         path: `${in}/${receipt_file}`,
         max_bytes: maximum_unpacked
     })

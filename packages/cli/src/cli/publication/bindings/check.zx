@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { readFilePrefix } from "std:fs"
+import { useFs } from "std:fs"
 
 import resolvePathParts from "../../standard/path/resolve"
 import { binding_marker } from "../const"
@@ -19,6 +19,7 @@ export enum Status {
 export type Output = Status
 
 export default function (in: Input): Output {
+    const fs = useFs()
     const requested = in.assembly
 
     const assembly: string? = match {
@@ -43,7 +44,7 @@ export default function (in: Input): Output {
             if (assembly.isNotNull && resolvePathParts([path]) == assembly) {
                 state.status = Status.ConflictingPaths
             } else {
-                const prefix = readFilePrefix({
+                const prefix = fs.readFilePrefix({
                     path,
                     max_bytes: marker.length
                 })

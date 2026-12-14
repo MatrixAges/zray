@@ -1,0 +1,13 @@
+import { useFs } from "std:fs"
+
+import type { Stat } from "std:fs"
+
+export type Input = u8[]
+
+export type Output = Stat
+
+export default function (in: Input): Output {
+    const fs = useFs()
+
+    return fs.statBytes(in)
+}

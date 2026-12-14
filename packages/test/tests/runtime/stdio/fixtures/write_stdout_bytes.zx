@@ -1,9 +1,11 @@
-import process from "std:process"
+import { useProcess } from "std:process"
 
 export type Input = u8[]
 
 export type Output = void
 
 export default function (in: Input): Output {
-  return process.writeStdout(in)
+    const process = useProcess()
+
+    return process.writeStdout(in)
 }
