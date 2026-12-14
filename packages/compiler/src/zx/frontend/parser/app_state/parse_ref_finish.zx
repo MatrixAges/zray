@@ -1,0 +1,93 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { RefDecl } from "./model"
+
+export type FinishSrc = {
+    prepared: PreparedInput,
+    opening: u64,
+    is_default: bool,
+    export_name?: Span
+}
+
+export type Input = {
+    src: FinishSrc,
+    types: TypeTree,
+    callee: Span,
+    value_type?: u64,
+    has_options: bool,
+    init_param?: Span,
+    init_param_type?: u64,
+    init_body_span?: Span,
+    init_is_block: bool,
+    dispose_span?: Span,
+    close_index: u64,
+    close_paren: Token
+}
+
+export type Output = {
+    ref_decl?: RefDecl,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.src.prepared.lexical.lexed.tokens
+    const end_index = in.close_index + 1
+    const next_tok = tokens[end_index < tokens.length ? end_index : tokens.length - 1]
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return failFinish(in.types, end_index, {
+            code: "syntax",
+            start: next_tok.span.start,
+            end: next_tok.span.end,
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return failFinish(in.types, end_index, {
+            code: "syntax",
+            start: next_tok.span.start,
+            end: next_tok.span.end,
+            message: "expected a newline or end of source"
+        })
+    }
+
+    return {
+        ref_decl: {
+            span: { start: in.src.opening, end: in.close_paren.span.end },
+            is_default: in.src.is_default,
+            export_name: in.src.export_name,
+            callee: in.callee,
+            value_type: in.value_type,
+            has_options: in.has_options,
+            init_param: in.init_param,
+            init_param_type: in.init_param_type,
+            init_body_span: in.init_body_span,
+            init_is_block: in.init_is_block,
+            dispose_span: in.dispose_span
+        },
+        types: in.types,
+        index: end_index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function failFinish(types: TypeTree, index: u64, diag: Diagnostic): Output {
+    return {
+        ref_decl: null,
+        types,
+        index,
+        diagnostic: diag
+    }
+}

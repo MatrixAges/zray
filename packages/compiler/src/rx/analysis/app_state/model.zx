@@ -100,6 +100,23 @@ export type PreparedRoot = {
     span: Span
 }
 
+export type PreparedRef = {
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    identity: string,
+    value_type?: u32,
+    owned: bool,
+    init_param?: string,
+    init_param_type?: u32,
+    init_body_span?: Span,
+    init_is_block: bool,
+    dispose_local?: string,
+    dispose_source?: string,
+    dispose_export?: string,
+    span: Span
+}
+
 export type ResolvedAdapter = {
     name: string,
     id_field: string,
@@ -122,6 +139,7 @@ export type Output = {
     actions: PreparedAction[],
     contexts: PreparedContext[],
     roots: PreparedRoot[],
+    refs: PreparedRef[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

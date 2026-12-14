@@ -12,4 +12,5 @@ comptime {
     _ = @import("capability_provider_test.zig");
     _ = @import("multi_root_test.zig");
     _ = @import("ref_declaration_test.zig");
+    _ = @import("create_ref_test.zig");
 }

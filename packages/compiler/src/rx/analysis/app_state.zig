@@ -67,6 +67,7 @@ pub const Context = struct {
 
 pub const RootSliceRef = struct { local_name: []const u8, import_source: ?[]const u8 = null, import_export: ?[]const u8 = null, import_is_default: bool = false, location: rx.ast.Location };
 pub const StateRoot = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, slice_refs: []const RootSliceRef = &.{}, slice_identities: [][]const u8 = &.{}, location: rx.ast.Location };
+pub const StateRef = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, value_type: ?zx.ir.TypeId = null, owned: bool, init_param: ?[]const u8 = null, init_param_type: ?zx.ir.TypeId = null, init_body_source: ?[]const u8 = null, init_is_block: bool = false, dispose_local: ?[]const u8 = null, dispose_source: ?[]const u8 = null, dispose_export: ?[]const u8 = null, location: rx.ast.Location };
 
 pub const Analyzed = struct {
     definition: Store.Definition,
@@ -76,6 +77,7 @@ pub const Analyzed = struct {
     actions: []SliceAction,
     contexts: []Context = &.{},
     roots: []StateRoot = &.{},
+    refs: []StateRef = &.{},
 };
 
 pub const Value = union(enum) {
@@ -508,6 +510,29 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         rt_slot.* = .{ .name = try allocator.dupe(u8, rt.name), .export_name = if (rt.export_name) |e| try allocator.dupe(u8, e) else null, .is_default = rt.is_default, .identity = try allocator.dupe(u8, rt.identity), .slice_refs = refs, .location = locate(options.source, rt.span.start) };
     }
 
+    const refs_out = try allocator.alloc(StateRef, prepared.refs.len);
+
+    for (prepared.refs, refs_out) |rf, *rf_slot| {
+        const body_src: ?[]const u8 = if (rf.init_body_span) |bs| try allocator.dupe(u8, options.source[@intCast(bs.start)..@intCast(bs.end)]) else null;
+
+        rf_slot.* = .{
+            .name = try allocator.dupe(u8, rf.name),
+            .export_name = if (rf.export_name) |e| try allocator.dupe(u8, e) else null,
+            .is_default = rf.is_default,
+            .identity = try allocator.dupe(u8, rf.identity),
+            .value_type = if (rf.value_type) |vt| @fromBackingInt(vt) else null,
+            .owned = rf.owned,
+            .init_param = if (rf.init_param) |ip| try allocator.dupe(u8, ip) else null,
+            .init_param_type = if (rf.init_param_type) |ipt| @fromBackingInt(ipt) else null,
+            .init_body_source = body_src,
+            .init_is_block = rf.init_is_block,
+            .dispose_local = if (rf.dispose_local) |dl| try allocator.dupe(u8, dl) else null,
+            .dispose_source = if (rf.dispose_source) |ds| try allocator.dupe(u8, ds) else null,
+            .dispose_export = if (rf.dispose_export) |de| try allocator.dupe(u8, de) else null,
+            .location = locate(options.source, rf.span.start),
+        };
+    }
+
     return .{ .analyzed = .{
         .definition = .{
             .source_path = path,
@@ -518,6 +543,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .default_slice = slices.len == 1 and slices[0].export_name == null,
             .contexts = contexts,
             .roots = roots,
+            .refs = refs_out,
         },
         .exports = exports,
         .slices = slices,
@@ -525,6 +551,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         .actions = actions,
         .contexts = contexts,
         .roots = roots,
+        .refs = refs_out,
     } };
 }
 

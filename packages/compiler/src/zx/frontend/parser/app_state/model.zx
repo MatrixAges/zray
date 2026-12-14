@@ -20,8 +20,10 @@ export type Cursor = {
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
     roots: RootDecl[],
+    refs: RefDecl[],
     context_callees: Span[],
     root_callees: Span[],
+    ref_callees: Span[],
     has_default: bool,
     has_named_slice: bool,
     index: u64,
@@ -116,6 +118,20 @@ export type RootDecl = {
     slice_refs: Span[]
 }
 
+export type RefDecl = {
+    span: Span,
+    is_default: bool,
+    export_name?: Span,
+    callee: Span,
+    value_type?: u64,
+    has_options: bool,
+    init_param?: Span,
+    init_param_type?: u64,
+    init_body_span?: Span,
+    init_is_block: bool,
+    dispose_span?: Span
+}
+
 export type ParseResult = {
     types: TypeTree,
     imports: Import[],
@@ -133,6 +149,7 @@ export type ParseResult = {
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
     roots: RootDecl[],
+    refs: RefDecl[],
     diagnostic: Diagnostic
 }
 
@@ -153,5 +170,6 @@ export type Output = {
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
     roots: RootDecl[],
+    refs: RefDecl[],
     diagnostic?: Diagnostic
 }

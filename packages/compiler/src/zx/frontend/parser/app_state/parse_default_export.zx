@@ -3,6 +3,7 @@ import bytes from "std:bytes"
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 
 import parseContext from "./parse_context"
+import parseRef from "./parse_ref"
 import parseRoot from "./parse_root"
 import parseSlice from "./parse_slice"
 
@@ -100,6 +101,36 @@ export default function (in: Input): Output {
             has_default: cur.has_default || parsed_root.root.isNotNull,
             index: parsed_root.index,
             diagnostic: parsed_root.diagnostic
+        }
+    }
+
+    const is_ref = cur.ref_callees.some(item =>
+        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    ) || bytes.equals(next_bytes, b"createRef")
+
+    if (is_ref) {
+        const parsed_ref = parseRef({
+            prepared: cur.prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: true,
+            export_name: no_name,
+            index: cur.index + 2
+        })
+
+        const refs = match {
+            parsed_ref.ref_decl.isNotNull =>
+                copy(cur.refs).push(parsed_ref.ref_decl).value,
+            _ => cur.refs
+        }
+
+        return {
+            ...cur,
+            types: parsed_ref.types,
+            refs,
+            has_default: cur.has_default || parsed_ref.ref_decl.isNotNull,
+            index: parsed_ref.index,
+            diagnostic: parsed_ref.diagnostic
         }
     }
 

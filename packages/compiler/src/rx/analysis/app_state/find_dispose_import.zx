@@ -1,0 +1,78 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+import { ImportKind } from "@/zx/frontend/parser/imports/model"
+import { state_specifier } from "@/zx/modules/intrinsic/const"
+
+import unquote from "./unquote"
+
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+
+export type Input = {
+    source: u8[],
+    parsed: Parsed,
+    local_name: string
+}
+
+export type Output = {
+    found: bool,
+    source: string,
+    export_name: string
+}
+
+export default function (in: Input): Output {
+    const { source, parsed, local_name } = in
+
+    return loop({
+        pos: 0,
+        found: false,
+        imp_source: "",
+        export_name: ""
+    }, {
+        while: c => c.pos < parsed.imports.length && !c.found,
+        next: c => {
+            const imp = parsed.imports[c.pos]
+            const spec = unquote({ source, span: imp.path })
+
+            if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
+                if (spec != state_specifier) {
+                    const hit = loop({
+                        idx: 0,
+                        found: false,
+                        export_name: ""
+                    }, {
+                        while: inner => inner.idx < imp.count && !inner.found,
+                        next: inner => {
+                            const slot = imp.first + inner.idx
+                            const lname = text({
+                                source,
+                                span: parsed.import_names[slot]
+                            }).text
+
+                            if (lname == local_name) {
+                                inner.found = true
+                                inner.export_name = text({
+                                    source,
+                                    span: parsed.import_sources[slot]
+                                }).text
+                            }
+
+                            inner.idx += 1
+                        }
+                    })
+
+                    if (hit.found) {
+                        c.found = true
+                        c.imp_source = spec
+                        c.export_name = hit.export_name
+                    }
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => ({
+            found: c.found,
+            source: c.imp_source,
+            export_name: c.export_name
+        })
+    })
+}

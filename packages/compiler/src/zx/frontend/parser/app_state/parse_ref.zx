@@ -1,0 +1,209 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import finish from "./parse_ref_finish"
+import parseRefOptions from "./parse_ref_options"
+import parseRefType from "./parse_ref_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { RefDecl } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    opening: u64,
+    is_default: bool,
+    export_name?: Span,
+    index: u64
+}
+
+export type Output = {
+    ref_decl?: RefDecl,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail(in.types, {
+            index: in.index,
+            code: "syntax",
+            span: callee_tok.span,
+            message: "expected createRef(...) call"
+        })
+    }
+
+    const no_type: u64? = null
+    const after_callee = in.index + 1
+    const maybe_angle = tokenAt(tokens, after_callee)
+
+    const type_res = match {
+        maybe_angle.symbol == Symbol.Less => parseRefType({
+            tokens,
+            types: in.types,
+            less_idx: after_callee
+        }),
+        _ => {
+            types: in.types,
+            value_type: no_type,
+            next_index: after_callee,
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
+    }
+
+    if (type_res.diagnostic.message.isNotEmpty) {
+        return {
+            ref_decl: null,
+            types: type_res.types,
+            index: type_res.next_index,
+            diagnostic: type_res.diagnostic
+        }
+    }
+
+    const open_paren_index = type_res.next_index
+    const open_paren = tokenAt(tokens, open_paren_index)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail(type_res.types, {
+            index: open_paren_index,
+            code: "syntax",
+            span: open_paren.span,
+            message: "expected ("
+        })
+    }
+
+    const arg_index = open_paren_index + 1
+    const arg_tok = tokenAt(tokens, arg_index)
+    const no_span: Span? = null
+
+    if (arg_tok.symbol == Symbol.CloseParen) {
+        if (type_res.value_type.isNull) {
+            return fail(type_res.types, {
+                index: arg_index,
+                code: "contract",
+                span: arg_tok.span,
+                message:
+                    "createRef() without options requires an explicit borrowed ref type argument <T>"
+            })
+        }
+
+        return finish({
+            src: in.pick(
+                "prepared",
+                "opening",
+                "is_default",
+                "export_name"
+            ),
+            types: type_res.types,
+            callee: callee_tok.span,
+            value_type: type_res.value_type,
+            has_options: false,
+            init_param: no_span,
+            init_param_type: no_type,
+            init_body_span: no_span,
+            init_is_block: false,
+            dispose_span: no_span,
+            close_index: arg_index,
+            close_paren: arg_tok
+        })
+    }
+
+    if (arg_tok.symbol != Symbol.OpenBrace) {
+        return fail(type_res.types, {
+            index: arg_index,
+            code: "contract",
+            span: arg_tok.span,
+            message:
+                "createRef accepts an options object { init, dispose } or no arguments"
+        })
+    }
+
+    const opts = parseRefOptions({
+        prepared: in.prepared,
+        types: type_res.types,
+        index: arg_index
+    })
+
+    if (opts.diagnostic.message.isNotEmpty) {
+        return {
+            ref_decl: null,
+            types: opts.types,
+            index: opts.index,
+            diagnostic: opts.diagnostic
+        }
+    }
+
+    const after_opts = tokenAt(tokens, opts.index)
+
+    if (after_opts.symbol != Symbol.CloseParen) {
+        const msg = match {
+            after_opts.symbol == Symbol.Comma =>
+                "createRef accepts an options object { init, dispose } or no arguments",
+            _ => "expected )"
+        }
+
+        return fail(opts.types, {
+            index: opts.index,
+            code: "syntax",
+            span: after_opts.span,
+            message: msg
+        })
+    }
+
+    return finish({
+        src: in.pick(
+            "prepared",
+            "opening",
+            "is_default",
+            "export_name"
+        ),
+        types: opts.types,
+        callee: callee_tok.span,
+        value_type: type_res.value_type,
+        has_options: true,
+        init_param: opts.init_param,
+        init_param_type: opts.init_param_type,
+        init_body_span: opts.init_body_span,
+        init_is_block: opts.init_is_block,
+        dispose_span: opts.dispose_span,
+        close_index: opts.index,
+        close_paren: after_opts
+    })
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(
+    types: TypeTree,
+    info: {
+        index: u64,
+        code: string,
+        span: Span,
+        message: string
+    }
+): Output {
+    return {
+        ref_decl: null,
+        types,
+        index: info.index,
+        diagnostic: {
+            code: info.code,
+            start: info.span.start,
+            end: info.span.end,
+            message: info.message
+        }
+    }
+}

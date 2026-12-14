@@ -1,14 +1,10 @@
-import containsCapability from "@/zx/analysis/analyzer/capability/contains"
-import frame from "@/zx/analysis/semantic/resolving/frame"
-import { Operation } from "@/zx/analysis/semantic/resolving/model"
-import run from "@/zx/analysis/semantic/resolving/run"
-import text from "@/zx/analysis/semantic/resolving/source/text"
-
 import resolveActions from "./resolve_actions"
 import resolveAdapterSelectors from "./resolve_adapter_selectors"
 import resolveAdapters from "./resolve_adapters"
+import resolveConstants from "./resolve_constants"
 import resolveContexts from "./resolve_contexts"
 import resolveReducers from "./resolve_reducers"
+import resolveRefs from "./resolve_refs"
 import resolveSlices from "./resolve_slices"
 
 import type { Table } from "core/type_table/model"
@@ -21,6 +17,7 @@ import type {
     PreparedConstant,
     PreparedContext,
     PreparedReducer,
+    PreparedRef,
     PreparedSelector,
     PreparedSlice
 } from "./model"
@@ -47,61 +44,17 @@ export type Output = {
     selectors: PreparedSelector[],
     actions: PreparedAction[],
     contexts: PreparedContext[],
+    refs: PreparedRef[],
     diagnostic?: Diagnostic
 }
 
 export default function (in: Input): Output {
     const { owner, source, parsed } = in
 
-    const empty_consts: PreparedConstant[] = []
-    const empty_slices: PreparedSlice[] = []
-    const empty_reducers: PreparedReducer[] = []
-    const empty_selectors: PreparedSelector[] = []
-    const empty_actions: PreparedAction[] = []
-    const empty_contexts: PreparedContext[] = []
-
-    const const_res = loop({
-        state: copy(in.resolution),
-        pos: 0,
-        constants: empty_consts
-    }, {
-        while: cur =>
-            cur.pos < parsed.constants.length && cur.state.diagnostic.message.isEmpty,
-        next: cur => {
-            const item = parsed.constants[cur.pos]
-            const resolved = resolveNode(cur.state, item.annotation)
-
-            cur.state = resolved
-
-            if (resolved.diagnostic.message.isEmpty) {
-                if (containsCapability({
-                    tables: {
-                        base: resolved.context.base,
-                        delta: resolved.delta
-                    },
-                    id: resolved.result
-                }).has_capability) {
-                    cur.state = {
-                        ...resolved,
-                        diagnostic: {
-                            code: "capability",
-                            start: item.name.start,
-                            end: item.name.end,
-                            message: "capability handles cannot be stored in State"
-                        }
-                    }
-                } else {
-                    cur.constants = cur.constants.push({
-                        name: text({ source, span: item.name }).text,
-                        exported: item.exported,
-                        type_id: resolved.result,
-                        value_span: item.value_span
-                    }).value
-                }
-            }
-
-            cur.pos += 1
-        }
+    const const_res = resolveConstants({
+        source,
+        constants: parsed.constants,
+        state: in.resolution
     })
 
     if (const_res.state.diagnostic.message.isNotEmpty) {
@@ -188,11 +141,26 @@ export default function (in: Input): Output {
         state: act_res.state
     })
 
+    if (ctx_res.state.diagnostic.message.isNotEmpty) {
+        return failOutput(ctx_res.state.delta, in.exports, ctx_res.state.diagnostic)
+    }
+
+    const ref_res = resolveRefs({
+        owner,
+        source,
+        parsed,
+        slices: in.slices,
+        raw_selectors: in.raw_selectors,
+        raw_actions: in.raw_actions,
+        contexts: ctx_res.contexts,
+        state: ctx_res.state
+    })
+
     const final_diag: Diagnostic? =
-        ctx_res.state.diagnostic.message.isNotEmpty ? ctx_res.state.diagnostic : null
+        ref_res.state.diagnostic.message.isNotEmpty ? ref_res.state.diagnostic : null
 
     return {
-        delta: ctx_res.state.delta,
+        delta: ref_res.state.delta,
         exports: in.exports,
         constants: const_res.constants,
         slices: slice_res.slices,
@@ -200,6 +168,7 @@ export default function (in: Input): Output {
         selectors: sel_res.selectors,
         actions: act_res.actions,
         contexts: ctx_res.contexts,
+        refs: ref_res.refs,
         diagnostic: final_diag
     }
 }
@@ -211,6 +180,7 @@ function failOutput(delta: Table, exports: Export[], diagnostic: Diagnostic): Ou
     const empty_selectors: PreparedSelector[] = []
     const empty_actions: PreparedAction[] = []
     const empty_contexts: PreparedContext[] = []
+    const empty_refs: PreparedRef[] = []
 
     return {
         delta,
@@ -221,19 +191,7 @@ function failOutput(delta: Table, exports: Export[], diagnostic: Diagnostic): Ou
         selectors: empty_selectors,
         actions: empty_actions,
         contexts: empty_contexts,
+        refs: empty_refs,
         diagnostic
     }
-}
-
-function resolveNode(state: State, node_index: u64): State {
-    const entry = frame({
-        operation: Operation.Node,
-        name: { text: "", start: 0, end: 0 },
-        reference: { enumeration: false, index: node_index }
-    })
-
-    return run({
-        ...state,
-        frames: copy(state.frames).push(entry).value
-    })
 }

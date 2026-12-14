@@ -58,6 +58,7 @@ pub const Definition = struct {
     selectors: []const @import("app_state.zig").SliceSelector = &.{},
     actions: []const @import("app_state.zig").SliceAction = &.{},
     contexts: []const @import("app_state.zig").Context = &.{},
+    refs: []const @import("app_state.zig").StateRef = &.{},
     roots: []@import("app_state.zig").StateRoot = &.{},
 };
 

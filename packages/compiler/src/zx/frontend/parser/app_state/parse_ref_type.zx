@@ -1,0 +1,68 @@
+import { Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Token } from "@/zx/frontend/lexer/token_model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type Input = {
+    tokens: Token[],
+    types: TypeTree,
+    less_idx: u64
+}
+
+export type Output = {
+    types: TypeTree,
+    value_type?: u64,
+    next_index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const no_type: u64? = null
+
+    const parsed = parseType(
+        { tokens: in.tokens, types: in.types, index: in.less_idx + 1 }
+    )
+
+    if (parsed.diagnostic.message.isNotEmpty) {
+        return {
+            types: parsed.types,
+            value_type: no_type,
+            next_index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    const gt =
+        in.tokens[parsed.index < in.tokens.length ? parsed.index : in.tokens.length - 1]
+
+    if (gt.symbol != Symbol.Greater) {
+        return {
+            types: parsed.types,
+            value_type: no_type,
+            next_index: parsed.index,
+            diagnostic: {
+                code: "syntax",
+                start: gt.span.start,
+                end: gt.span.end,
+                message: "expected >"
+            }
+        }
+    }
+
+    const tid: u64? = parsed.type_id
+
+    return {
+        types: parsed.types,
+        value_type: tid,
+        next_index: parsed.index + 1,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}

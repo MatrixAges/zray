@@ -1,0 +1,215 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+
+import parseBlockSpan from "./parse_block_span"
+import parseExprSpan from "./parse_expr_span"
+import parseType from "./parse_type"
+
+import type { Diagnostic } from "@/zx/frontend/lexer/model"
+import type { Span, Token } from "@/zx/frontend/lexer/token_model"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
+import type { TypeTree } from "@/zx/frontend/parser/types/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    index: u64
+}
+
+export type InitState = {
+    types: TypeTree,
+    index: u64,
+    init_param?: Span,
+    init_param_type?: u64,
+    init_body_span?: Span,
+    init_is_block: bool,
+    diagnostic: Diagnostic
+}
+
+export type Output = InitState
+
+export type FinishArgs = {
+    types: TypeTree,
+    arrow_idx: u64,
+    param?: Span,
+    param_type?: u64
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const tok0 = tokenAt(tokens, in.index)
+    const no_span: Span? = null
+    const no_u64: u64? = null
+
+    if (tok0.kind == Kind.Identifier) {
+        return finishInit(in.prepared, {
+            types: in.types,
+            arrow_idx: in.index + 1,
+            param: tok0.span,
+            param_type: no_u64
+        })
+    }
+
+    if (tok0.symbol != Symbol.OpenParen) {
+        return failInit(in.types, {
+            index: in.index,
+            span: tok0.span,
+            msg: "createRef init must be an arrow function"
+        })
+    }
+
+    const tok1 = tokenAt(tokens, in.index + 1)
+
+    if (tok1.symbol == Symbol.CloseParen) {
+        return finishInit(in.prepared, {
+            types: in.types,
+            arrow_idx: in.index + 2,
+            param: no_span,
+            param_type: no_u64
+        })
+    }
+
+    if (tok1.kind != Kind.Identifier) {
+        return failInit(in.types, {
+            index: in.index + 1,
+            span: tok1.span,
+            msg: "expected init parameter identifier or )"
+        })
+    }
+
+    const tok2 = tokenAt(tokens, in.index + 2)
+
+    if (tok2.symbol == Symbol.CloseParen) {
+        return finishInit(in.prepared, {
+            types: in.types,
+            arrow_idx: in.index + 3,
+            param: tok1.span,
+            param_type: no_u64
+        })
+    }
+
+    if (tok2.symbol != Symbol.Colon) {
+        return failInit(in.types, {
+            index: in.index + 2,
+            span: tok2.span,
+            msg: "expected : or )"
+        })
+    }
+
+    const typed = parseType({
+        tokens,
+        types: in.types,
+        index: in.index + 3
+    })
+
+    if (typed.diagnostic.message.isNotEmpty) {
+        return {
+            types: typed.types,
+            index: typed.index,
+            init_param: no_span,
+            init_param_type: no_u64,
+            init_body_span: no_span,
+            init_is_block: false,
+            diagnostic: typed.diagnostic
+        }
+    }
+
+    const close = tokenAt(tokens, typed.index)
+
+    if (close.symbol != Symbol.CloseParen) {
+        return failInit(typed.types, {
+            index: typed.index,
+            span: close.span,
+            msg: "expected )"
+        })
+    }
+
+    const ptype: u64? = typed.type_id
+
+    return finishInit(in.prepared, {
+        types: typed.types,
+        arrow_idx: typed.index + 1,
+        param: tok1.span,
+        param_type: ptype
+    })
+}
+
+function finishInit(prepared: PreparedInput, args: FinishArgs): InitState {
+    const tokens = prepared.lexical.lexed.tokens
+    const arrow = tokenAt(tokens, args.arrow_idx)
+    const body_span: Span? = null
+
+    if (arrow.symbol != Symbol.Arrow) {
+        return {
+            types: args.types,
+            index: args.arrow_idx,
+            init_param: args.param,
+            init_param_type: args.param_type,
+            init_body_span: body_span,
+            init_is_block: false,
+            diagnostic: {
+                code: "syntax",
+                start: arrow.span.start,
+                end: arrow.span.end,
+                message: "createRef init must be an arrow function"
+            }
+        }
+    }
+
+    const body_idx = args.arrow_idx + 1
+    const body_tok = tokenAt(tokens, body_idx)
+
+    if (body_tok.symbol == Symbol.OpenBrace) {
+        const blk = parseBlockSpan({ prepared, brace_idx: body_idx })
+        const opt_blk: Span? = blk.span
+
+        return {
+            types: args.types,
+            index: blk.index,
+            init_param: args.param,
+            init_param_type: args.param_type,
+            init_body_span: opt_blk,
+            init_is_block: true,
+            diagnostic: blk.diagnostic
+        }
+    }
+
+    const expr = parseExprSpan({ prepared, start: body_idx })
+    const opt_expr: Span? = expr.span
+
+    return {
+        types: args.types,
+        index: expr.index,
+        init_param: args.param,
+        init_param_type: args.param_type,
+        init_body_span: opt_expr,
+        init_is_block: false,
+        diagnostic: expr.diagnostic
+    }
+}
+
+function failInit(
+    types: TypeTree,
+    info: { index: u64, span: Span, msg: string }
+): InitState {
+    const no_span: Span? = null
+    const no_u64: u64? = null
+
+    return {
+        types,
+        index: info.index,
+        init_param: no_span,
+        init_param_type: no_u64,
+        init_body_span: no_span,
+        init_is_block: false,
+        diagnostic: {
+            code: "syntax",
+            start: info.span.start,
+            end: info.span.end,
+            message: info.msg
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}

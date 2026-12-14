@@ -6,6 +6,7 @@ import type {
     AdapterDecl,
     AdapterSelectorDecl,
     ContextDecl,
+    RefDecl,
     RootDecl,
     Selector,
     Slice
@@ -20,7 +21,8 @@ export type Input = {
     adapters: AdapterDecl[],
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
-    roots: RootDecl[]
+    roots: RootDecl[],
+    refs: RefDecl[]
 }
 
 export type Output = bool
@@ -35,7 +37,8 @@ export default function (in: Input): Output {
         adapters,
         adapter_selectors,
         contexts,
-        roots
+        roots,
+        refs
     } = in
 
     const target = source.slice(name_span.start, name_span.end)
@@ -64,8 +67,11 @@ export default function (in: Input): Output {
         return true
     }
 
-    return contexts.some(item => matchOpt(source, item.export_name, target)) ||
+    const matched_ctx =
+        contexts.some(item => matchOpt(source, item.export_name, target)) ||
         roots.some(item => matchOpt(source, item.export_name, target))
+
+    return matched_ctx || refs.some(item => matchOpt(source, item.export_name, target))
 }
 
 function matchOpt(source: u8[], span: Span?, target: u8[]): bool {

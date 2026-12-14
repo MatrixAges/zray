@@ -1,0 +1,161 @@
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import resolveRefItem from "./resolve_ref_item"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type {
+    PreparedContext,
+    PreparedRef,
+    PreparedSelector
+} from "./model"
+import type { RawAction } from "./validate_extras"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    contexts: PreparedContext[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    refs: PreparedRef[]
+}
+
+export default function (in: Input): Output {
+    const { owner, source, parsed, slices, raw_selectors, raw_actions, contexts } = in
+
+    const empty_refs: PreparedRef[] = []
+
+    return loop({
+        state: copy(in.state),
+        pos: 0,
+        refs: empty_refs
+    }, {
+        while: cur =>
+            cur.pos < parsed.refs.length && cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const r = parsed.refs[cur.pos]
+            const no_name: string? = null
+
+            const export_name: string? = match {
+                r.export_name.isNull => no_name,
+                _ => text({ source, span: r.export_name }).text
+            }
+
+            const name = export_name ?? "default"
+
+            if (hasCollision({
+                source,
+                parsed,
+                slices,
+                raw_selectors,
+                raw_actions,
+                contexts,
+                refs: cur.refs,
+                is_default: r.is_default,
+                name
+            })) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        start: r.span.start,
+                        end: r.span.end,
+                        message: "duplicate state module export name"
+                    }
+                }
+            } else {
+                const resolved = resolveRefItem({
+                    owner,
+                    source,
+                    parsed,
+                    state: cur.state,
+                    decl: r,
+                    export_name,
+                    name
+                })
+
+                cur.state = resolved.state
+
+                if (resolved.item.isNotNull) {
+                    cur.refs = cur.refs.push(resolved.item).value
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({ state: cur.state, refs: cur.refs })
+    })
+}
+
+function hasCollision(req: {
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    contexts: PreparedContext[],
+    refs: PreparedRef[],
+    is_default: bool,
+    name: string
+}): bool {
+    const {
+        source,
+        parsed,
+        slices,
+        raw_selectors,
+        raw_actions,
+        contexts,
+        refs,
+        is_default,
+        name
+    } = req
+
+    if (is_default) {
+        return refs.some(prev => prev.is_default)
+    }
+
+    if (refs.some(prev => !prev.is_default && prev.name == name)) {
+        return true
+    }
+
+    if (contexts.some(prev => !prev.is_default && prev.name == name)) {
+        return true
+    }
+
+    if (slices.some(sl => sl.name == name || sl.export_name.orEmpty == name)) {
+        return true
+    }
+
+    if (raw_selectors.some(sel => sel.name == name)) {
+        return true
+    }
+
+    if (raw_actions.some(act => act.name == name)) {
+        return true
+    }
+
+    if (parsed.adapters.some(ad => text({ source, span: ad.name }).text == name)) {
+        return true
+    }
+
+    const root_hit = parsed.roots.some(rt =>
+        rt.export_name.isNotNull &&
+        text({ source, span: rt.export_name }).text == name
+    )
+
+    if (root_hit) {
+        return true
+    }
+
+    return parsed.adapter_selectors.some(asel =>
+        text({ source, span: asel.export_name }).text == name
+    )
+}

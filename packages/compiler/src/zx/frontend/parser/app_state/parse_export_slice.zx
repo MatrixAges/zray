@@ -70,8 +70,10 @@ export default function (in: Input): Output {
         adapter_selectors: cur.adapter_selectors,
         contexts: cur.contexts,
         roots: cur.roots,
+        refs: cur.refs,
         context_callees: cur.context_callees,
-        root_callees: cur.root_callees
+        root_callees: cur.root_callees,
+        ref_callees: cur.ref_callees
     })
 
     if (classified.duplicate) {
@@ -154,7 +156,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (classified.kind == 4 || classified.kind == 5) {
+    if (classified.kind >= 4) {
         return parseNamedMeta({
             cur,
             tok,

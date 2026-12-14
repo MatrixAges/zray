@@ -34,15 +34,13 @@ export default function (in: Input): Output {
         adapters: empty_spans,
         contexts: empty_spans,
         roots: empty_spans,
+        refs: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
         next: cur => {
             const imp = parsed.imports[cur.pos]
-            const spec = unquote({
-                source,
-                span: imp.path
-            })
+            const spec = unquote({ source, span: imp.path })
 
             if (spec == state_specifier) {
                 if (imp.kind == ImportKind.Function) {
@@ -62,6 +60,7 @@ export default function (in: Input): Output {
                         adapters: cur.adapters,
                         contexts: cur.contexts,
                         roots: cur.roots,
+                        refs: cur.refs,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -70,11 +69,7 @@ export default function (in: Input): Output {
                             const slot = imp.first + inner.idx
                             const src_span = parsed.import_sources[slot]
                             const local_span = parsed.import_names[slot]
-
-                            const src_name = text({
-                                source,
-                                span: src_span
-                            }).text
+                            const src_name = text({ source, span: src_span }).text
 
                             const intrinsic = lookupState({
                                 specifier: state_specifier,
@@ -91,19 +86,17 @@ export default function (in: Input): Output {
                             } else if (src_name == "createState") {
                                 inner.states = inner.states.push(local_span).value
                             } else if (src_name == "createSelector") {
-                                inner.selectors =
-                                    inner.selectors.push(local_span).value
+                                inner.selectors = inner.selectors.push(local_span).value
                             } else if (src_name == "createAction") {
                                 inner.actions = inner.actions.push(local_span).value
                             } else if (src_name == "createAdapter") {
-                                inner.adapters =
-                                    inner.adapters.push(local_span).value
+                                inner.adapters = inner.adapters.push(local_span).value
                             } else if (src_name == "createContext") {
-                                inner.contexts =
-                                    inner.contexts.push(local_span).value
+                                inner.contexts = inner.contexts.push(local_span).value
                             } else if (src_name == "configureState") {
-                                inner.roots =
-                                    inner.roots.push(local_span).value
+                                inner.roots = inner.roots.push(local_span).value
+                            } else if (src_name == "createRef") {
+                                inner.refs = inner.refs.push(local_span).value
                             }
 
                             inner.idx += 1
@@ -116,6 +109,7 @@ export default function (in: Input): Output {
                     cur.adapters = checked.adapters
                     cur.contexts = checked.contexts
                     cur.roots = checked.roots
+                    cur.refs = checked.refs
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -125,107 +119,93 @@ export default function (in: Input): Output {
     })
 
     if (scan.diagnostic.isNotNull) {
-        return {
-            diagnostic: scan.diagnostic
-        }
+        return { diagnostic: scan.diagnostic }
     }
 
-    const bad_slice = parsed.slices.find(
-        item => !isCalleeBound(source, scan.states, item.callee)
-    )
+    const slice_diag = checkList(source, scan.states, {
+        callees: parsed.slices.map(s => s.callee).value,
+        msg: "createState must be imported from \"std:state\""
+    })
 
-    if (bad_slice.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_slice.callee,
-                "createState must be imported from \"std:state\""
-            )
-        }
+    if (slice_diag.isNotNull) {
+        return { diagnostic: slice_diag }
     }
 
-    const bad_sel = parsed.selectors.find(
-        item => !isCalleeBound(source, scan.selectors, item.callee)
-    )
+    const sel_diag = checkList(source, scan.selectors, {
+        callees: parsed.selectors.map(s => s.callee).value,
+        msg: "createSelector must be imported from \"std:state\""
+    })
 
-    if (bad_sel.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_sel.callee,
-                "createSelector must be imported from \"std:state\""
-            )
-        }
+    if (sel_diag.isNotNull) {
+        return { diagnostic: sel_diag }
     }
 
-    const bad_act = parsed.actions.find(
-        item => !isCalleeBound(source, scan.actions, item.callee)
-    )
+    const act_diag = checkList(source, scan.actions, {
+        callees: parsed.actions.map(s => s.callee).value,
+        msg: "createAction must be imported from \"std:state\""
+    })
 
-    if (bad_act.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_act.callee,
-                "createAction must be imported from \"std:state\""
-            )
-        }
+    if (act_diag.isNotNull) {
+        return { diagnostic: act_diag }
     }
 
-    const bad_adap = parsed.adapters.find(
-        item => !isCalleeBound(source, scan.adapters, item.callee)
-    )
+    const adap_diag = checkList(source, scan.adapters, {
+        callees: parsed.adapters.map(s => s.callee).value,
+        msg: "createAdapter must be imported from \"std:state\""
+    })
 
-    if (bad_adap.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_adap.callee,
-                "createAdapter must be imported from \"std:state\""
-            )
-        }
+    if (adap_diag.isNotNull) {
+        return { diagnostic: adap_diag }
     }
 
-    const bad_ctx = parsed.contexts.find(
-        item => !isCalleeBound(source, scan.contexts, item.callee)
-    )
+    const ctx_diag = checkList(source, scan.contexts, {
+        callees: parsed.contexts.map(s => s.callee).value,
+        msg: "createContext must be imported from \"std:state\""
+    })
 
-    if (bad_ctx.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_ctx.callee,
-                "createContext must be imported from \"std:state\""
-            )
-        }
+    if (ctx_diag.isNotNull) {
+        return { diagnostic: ctx_diag }
     }
 
-    const bad_root = parsed.roots.find(
-        item => !isCalleeBound(source, scan.roots, item.callee)
-    )
+    const root_diag = checkList(source, scan.roots, {
+        callees: parsed.roots.map(s => s.callee).value,
+        msg: "configureState must be imported from \"std:state\""
+    })
 
-    if (bad_root.isNotNull) {
-        return {
-            diagnostic: contractDiag(
-                bad_root.callee,
-                "configureState must be imported from \"std:state\""
-            )
-        }
+    if (root_diag.isNotNull) {
+        return { diagnostic: root_diag }
     }
 
-    return {
-        diagnostic: no_diag
-    }
+    const ref_diag = checkList(source, scan.refs, {
+        callees: parsed.refs.map(s => s.callee).value,
+        msg: "createRef must be imported from \"std:state\""
+    })
+
+    return { diagnostic: ref_diag }
 }
 
-function contractDiag(span: Span, message: string): Diagnostic {
+function checkList(
+    source: u8[],
+    bindings: Span[],
+    req: { callees: Span[], msg: string }
+): Diagnostic? {
+    const bad = req.callees.find(
+        c => !bindings.some(
+            b => bytes.equals(
+                source.slice(b.start, b.end),
+                source.slice(c.start, c.end)
+            )
+        )
+    )
+
+    if (bad.isNull) {
+        return null
+    }
+
     return {
         code: "contract",
-        start: span.start,
-        end: span.end,
-        message
+        start: bad.start,
+        end: bad.end,
+        message: req.msg
     }
-}
-
-function isCalleeBound(source: u8[], bindings: Span[], callee: Span): bool {
-    const callee_bytes = source.slice(callee.start, callee.end)
-
-    return bindings.some(item =>
-        bytes.equals(source.slice(item.start, item.end), callee_bytes)
-    )
 }

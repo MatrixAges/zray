@@ -12,6 +12,7 @@ import type {
     AdapterDecl,
     AdapterSelectorDecl,
     ContextDecl,
+    RefDecl,
     RootDecl,
     Selector,
     Slice
@@ -30,8 +31,10 @@ export type Input = {
     adapter_selectors: AdapterSelectorDecl[],
     contexts: ContextDecl[],
     roots: RootDecl[],
+    refs: RefDecl[],
     context_callees: Span[],
-    root_callees: Span[]
+    root_callees: Span[],
+    ref_callees: Span[]
 }
 
 export type Output = {
@@ -49,7 +52,8 @@ export default function (in: Input): Output {
         adapters: in.adapters,
         adapter_selectors: in.adapter_selectors,
         contexts: in.contexts,
-        roots: in.roots
+        roots: in.roots,
+        refs: in.refs
     })
 
     if (duplicate) {
@@ -81,6 +85,17 @@ export default function (in: Input): Output {
         return {
             duplicate: false,
             kind: 5
+        }
+    }
+
+    const is_ref = in.ref_callees.some(item =>
+        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    ) || bytes.equals(callee_bytes, b"createRef")
+
+    if (is_ref) {
+        return {
+            duplicate: false,
+            kind: 6
         }
     }
 

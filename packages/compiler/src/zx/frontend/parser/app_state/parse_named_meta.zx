@@ -1,4 +1,5 @@
 import parseContext from "./parse_context"
+import parseRef from "./parse_ref"
 import parseRoot from "./parse_root"
 
 import type { Span, Token } from "@/zx/frontend/lexer/token_model"
@@ -37,6 +38,30 @@ export default function (in: Input): Output {
             ...cur,
             types: parsed.types,
             contexts,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    if (kind == 6) {
+        const parsed = parseRef({
+            prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: false,
+            export_name: name_span,
+            index: cur.index + 4
+        })
+
+        const refs = match {
+            parsed.ref_decl.isNotNull => copy(cur.refs).push(parsed.ref_decl).value,
+            _ => cur.refs
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            refs,
             index: parsed.index,
             diagnostic: parsed.diagnostic
         }

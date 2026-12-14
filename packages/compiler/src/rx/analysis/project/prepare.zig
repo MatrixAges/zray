@@ -782,7 +782,7 @@ const InvocationPreparation = struct {
         var decls: std.ArrayList(DeclInfo) = .empty;
 
         for (loader.definitions, defs, 0..) |def, *dst, def_idx| {
-            dst.* = .{ .name = def.name, .source_path = def.source_path, .non_empty = def.contexts.len != 0 or def.slices.len != 0 or def.roots.len != 0 };
+            dst.* = .{ .name = def.name, .source_path = def.source_path, .non_empty = def.contexts.len != 0 or def.slices.len != 0 or def.roots.len != 0 or def.refs.len != 0 };
 
             switch (kind) {
                 .contexts => for (def.contexts) |ctx| try items.append(a, .{ .def_idx = def_idx, .identity = ctx.identity, .export_name = ctx.export_name, .is_default = ctx.is_default, .value_type = @backingInt(ctx.value_type) }),

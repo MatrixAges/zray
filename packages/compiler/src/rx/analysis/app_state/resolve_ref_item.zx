@@ -1,0 +1,185 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import slotName from "@/rx/analysis/store/slot_name"
+import frame from "@/zx/analysis/semantic/resolving/frame"
+import { Operation } from "@/zx/analysis/semantic/resolving/model"
+import run from "@/zx/analysis/semantic/resolving/run"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
+import findDisposeImport from "./find_dispose_import"
+
+import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Output as Parsed, RefDecl } from "@/zx/frontend/parser/app_state/model"
+import type { PreparedRef } from "./model"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed,
+    state: State,
+    decl: RefDecl,
+    export_name?: string,
+    name: string
+}
+
+export type Output = {
+    state: State,
+    item?: PreparedRef
+}
+
+export default function (in: Input): Output {
+    const { owner, source, parsed, decl, export_name, name } = in
+
+    const no_item: PreparedRef? = null
+    const no_u32: u32? = null
+    const no_str: string? = null
+
+    const st0 = match {
+        decl.value_type.isNull => in.state,
+        _ => resolveNode(in.state, decl.value_type)
+    }
+
+    if (st0.diagnostic.message.isNotEmpty) {
+        return { state: st0, item: no_item }
+    }
+
+    const value_type: u32? = decl.value_type.isNotNull ? st0.result : no_u32
+
+    if (value_type.isNotNull) {
+        const info = row({
+            tables: { base: st0.context.base, delta: st0.delta },
+            id: value_type
+        })
+
+        if (info.kind != Kind.NativeReference) {
+            return {
+                state: errState(st0, {
+                    code: "contract",
+                    start: decl.span.start,
+                    end: decl.span.end,
+                    message: "createRef type argument must be a ref type"
+                }),
+                item: no_item
+            }
+        }
+
+        if (!decl.has_options && !info.first.isZero) {
+            return {
+                state: errState(st0, {
+                    code: "contract",
+                    start: decl.span.start,
+                    end: decl.span.end,
+                    message: "owned ref requires init and dispose options in createRef"
+                }),
+                item: no_item
+            }
+        }
+
+        if (decl.has_options && info.first.isZero) {
+            return {
+                state: errState(st0, {
+                    code: "contract",
+                    start: decl.span.start,
+                    end: decl.span.end,
+                    message: "borrowed ref cannot specify init or dispose in createRef"
+                }),
+                item: no_item
+            }
+        }
+    }
+
+    const st1 = match {
+        decl.init_param_type.isNull => st0,
+        _ => resolveNode(st0, decl.init_param_type)
+    }
+
+    if (st1.diagnostic.message.isNotEmpty) {
+        return { state: st1, item: no_item }
+    }
+
+    const init_param_type: u32? = decl.init_param_type.isNotNull ? st1.result : no_u32
+
+    const init_param: string? = match {
+        decl.init_param.isNull => no_str,
+        _ => text({ source, span: decl.init_param }).text
+    }
+
+    const dispose_local: string? = match {
+        decl.dispose_span.isNull => no_str,
+        _ => text({ source, span: decl.dispose_span }).text
+    }
+
+    const imp = match {
+        dispose_local.isNull => { found: false, source: "", export_name: "" },
+        _ => findDisposeImport({ source, parsed, local_name: dispose_local })
+    }
+
+    if (decl.has_options && !imp.found) {
+        const dspan = decl.dispose_span ?? decl.span
+
+        return {
+            state: errState(st1, {
+                code: "contract",
+                start: dspan.start,
+                end: dspan.end,
+                message:
+                    "createRef dispose must reference an imported native dispose function"
+            }),
+            item: no_item
+        }
+    }
+
+    const opt_src: string? = imp.found ? imp.source : no_str
+    const opt_exp: string? = imp.found ? imp.export_name : no_str
+
+    return {
+        state: st1,
+        item: {
+            name,
+            export_name,
+            is_default: decl.is_default,
+            identity: slotName({ scope: owner, object: name, identity: true }),
+            value_type,
+            owned: decl.has_options,
+            init_param,
+            init_param_type,
+            init_body_span: decl.init_body_span,
+            init_is_block: decl.init_is_block,
+            dispose_local,
+            dispose_source: opt_src,
+            dispose_export: opt_exp,
+            span: decl.span
+        }
+    }
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index: node_index }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}
+
+function errState(state: State, diag: {
+    code: string,
+    start: u64,
+    end: u64,
+    message: string
+}): State {
+    return {
+        ...state,
+        diagnostic: {
+            code: diag.code,
+            start: diag.start,
+            end: diag.end,
+            message: diag.message
+        }
+    }
+}

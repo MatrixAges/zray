@@ -18,6 +18,7 @@ import type {
     ContextDecl,
     ParseResult,
     Reducer,
+    RefDecl,
     RootDecl,
     Selector,
     Slice
@@ -53,6 +54,7 @@ export default function (in: Input): Output {
     const empty_adapter_selectors: AdapterSelectorDecl[] = []
     const empty_contexts: ContextDecl[] = []
     const empty_roots: RootDecl[] = []
+    const empty_refs: RefDecl[] = []
 
     if (prior_diag.message.isNotEmpty) {
         return {
@@ -72,6 +74,7 @@ export default function (in: Input): Output {
             adapter_selectors: empty_adapter_selectors,
             contexts: empty_contexts,
             roots: empty_roots,
+            refs: empty_refs,
             diagnostic: prior_diag
         }
     }
@@ -81,6 +84,9 @@ export default function (in: Input): Output {
 
     const root_callees =
         collectStateCallees(prepared.source, in.imports, b"configureState")
+
+    const ref_callees =
+        collectStateCallees(prepared.source, in.imports, b"createRef")
 
     const result = loop({
         prepared,
@@ -97,8 +103,10 @@ export default function (in: Input): Output {
         adapter_selectors: empty_adapter_selectors,
         contexts: empty_contexts,
         roots: empty_roots,
+        refs: empty_refs,
         context_callees,
         root_callees,
+        ref_callees,
         has_default: false,
         has_named_slice: false,
         index: in.imports.control.index,
@@ -116,7 +124,8 @@ export default function (in: Input): Output {
 
     const empty_slices_acts = result.slices.isEmpty && result.actions.isEmpty
     const empty_ctx_roots = result.contexts.isEmpty && result.roots.isEmpty
-    const empty_mod = empty_slices_acts && empty_ctx_roots
+    const empty_ctx_roots_refs = empty_ctx_roots && result.refs.isEmpty
+    const empty_mod = empty_slices_acts && empty_ctx_roots_refs
 
     const final_diag: Diagnostic = match {
         result.diagnostic.message.isNotEmpty => result.diagnostic,
@@ -125,7 +134,7 @@ export default function (in: Input): Output {
             start: eof_tok.span.start,
             end: eof_tok.span.end,
             message:
-                "*.state.zx must export at least one createState, createAction, createContext, or configureState definition"
+                "*.state.zx must export at least one createState, createAction, createContext, createRef, or configureState definition"
         },
         _ => result.diagnostic
     }
@@ -147,6 +156,7 @@ export default function (in: Input): Output {
         adapter_selectors: result.adapter_selectors,
         contexts: result.contexts,
         roots: result.roots,
+        refs: result.refs,
         diagnostic: final_diag
     }
 }

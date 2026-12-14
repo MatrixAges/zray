@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-387.md](waves/wave-387.md)：S3a 完成 `export declare ref` 解析、`dispose` 语义校验、`owned` 构造输出放行（含 IR 校验）及 `createState`/`createAdapter` 禁存 `ref` 门禁（`smoke=8.14–8.56s/276MB`、`Tier 1 12/12`、`test-state`/`test-state-runtime`/`test-native-*` 全过、`ownership total=0`）。
+- [wave-388.md](waves/wave-388.md)：S3b-1 完成 `*.state.zx` 中的 `createRef` 解析、`std:state` 导入与重名检测、owned/borrowed 与 `dispose` 语义校验及 `create_ref_test.zig` 回归（`smoke=8.15–8.60s/276–278MB`、`Tier 1 12/12`、`test-state`/`test-state-runtime`/`test-native-declarations` 全过、`ownership total=0`）。
 
 ## Next Queue
 
-1. **S3b 收口**：实现 `createRef` / `useRef`（`.state.zx` 解析与初始化、`once` 并发安全创建、应用退出按获取逆序调用 `dispose`、同模块/跨模块禁止多写或静态可判定双写隔离）及宿主注入 `borrowed` ref，并退役非 `std` 的 `opaque` / `mutable_opaque` 关键字，验收后勾选 `[x] S3`。
+1. **S3b-2 收口**：实现 `useRef`（shared `createRef` + 局部原子 cell `useRef<T>(init)`）、Zig 运行时并发安全 once 初始化与退出逆序 `dispose`、宿主注入 `borrowed` ref、`sync: false` `<Parallel>` 冲突检测及 E2E 运行时测试，退役非 `std` 的 `opaque` / `mutable_opaque` 关键字后勾选 `[x] S3`。
 2. **S4 推进**：在三纪元回收基础上按 slice 独立记账疏散，并实现位置局部状态 `useState(initial)` / `useReducer` / `useMemo`。
