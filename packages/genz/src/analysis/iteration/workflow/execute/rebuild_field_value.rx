@@ -4,7 +4,7 @@
 
     <Args in={Loop.FieldValue} out={Loop.FieldResult} />
 
-    <Call fn="index.astExpressionCount" in={$in.writer} />
+    <Call fn="@/analysis/statements/rows.astExpressionCount" in={$in.writer} />
 
     <Call
         module="../../fields/ownership/build"
@@ -24,7 +24,7 @@
     />
 
     <If on={$ctx.build.isNotNull}>
-        <Call fn="index.requireAllocation" in={$ctx.build.valid} />
+        <Call fn="@/analysis/statements/rows.requireAllocation" in={$ctx.build.valid} />
 
         <Call
             module="../../fields/ownership/execute"

@@ -3,8 +3,8 @@
 
     <Args in={Loop.Projection} out={u32} />
 
-    <Call fn="index.astExpressionCount" in={$in.writer} />
-    <Call fn="index.astFieldCount" in={$in.writer} />
+    <Call fn="@/analysis/statements/rows.astExpressionCount" in={$in.writer} />
+    <Call fn="@/analysis/statements/rows.astFieldCount" in={$in.writer} />
 
     <Call
         module="../../fields/projection/build"
@@ -29,7 +29,7 @@
         }}
     />
 
-    <Call fn="index.requireAllocation" in={$ctx.build.isNotNull} />
+    <Call fn="@/analysis/statements/rows.requireAllocation" in={$ctx.build.isNotNull} />
 
     <Return value={$ctx.build.orZero} />
 </Module>

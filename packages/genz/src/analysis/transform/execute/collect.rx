@@ -23,9 +23,9 @@
         in={$in.pick("ast", "kind", "result_type")}
     />
 
-    <Call fn="index.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="rows.readAstOrigin" in={$in.ast.writer} />
 
-    <Call fn="index.initialBases" />
+    <Call fn="rows.initialBases" />
 
     <Call
         module="../collect/prepare"
@@ -39,10 +39,10 @@
         }}
     />
 
-    <Call fn="index.requireAllocation" in={$ctx.prepare.state.valid} />
+    <Call fn="rows.requireAllocation" in={$ctx.prepare.state.valid} />
 
     <Call
-        fn="../publication/index.appendExpressionRows"
+        fn="../publication/rows.appendExpressionRows"
         in={[
             $in.ast.writer,
             {

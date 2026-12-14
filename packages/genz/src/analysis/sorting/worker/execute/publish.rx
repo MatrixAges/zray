@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Worker" />
-    <Type from="index" as="AST" />
+    <Type from="rows" as="AST" />
 
     <Args in={Worker.Publication} out={void} />
 
@@ -37,7 +37,7 @@
     />
 
     <Call
-        fn="index.appendPrefix"
+        fn="rows.appendPrefix"
         in={[
             $in.writer,
             {
@@ -50,7 +50,7 @@
     />
 
     <Call
-        fn="index.appendBindings"
+        fn="rows.appendBindings"
         in={[
             $in.writer,
             {
@@ -63,7 +63,7 @@
     />
 
     <Call
-        fn="index.appendEnding"
+        fn="rows.appendEnding"
         in={[
             $in.writer,
             {
@@ -76,7 +76,7 @@
     />
 
     <Call
-        fn="index.collectAstSpans"
+        fn="rows.collectAstSpans"
         in={[
             $in.writer,
             $in.fragment.body.starts,

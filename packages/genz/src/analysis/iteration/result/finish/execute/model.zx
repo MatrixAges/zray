@@ -1,15 +1,15 @@
 import type { AstWriter, StateConversion } from "ast_rows"
 import type { LoopConsumer, Lowering } from "lowering_host"
-import type { Guard } from "@/analysis/aggregate/binding"
 import type { State as Cache } from "@/analysis/expressions/cache"
 import type { State as History } from "@/analysis/iteration/transfer/history/model"
-import type { Conversion } from "@/analysis/iteration/workflow/execute/model"
 import type {
-    Source as Projection
-} from "@/analysis/iteration/workflow/execute/project_input"
-import type { Snapshot, Target } from "@/analysis/iteration/workflow/execute/spans"
+    Conversion,
+    Projection,
+    Snapshot,
+    Target
+} from "@/analysis/iteration/workflow/execute"
 import type { Applied, Resources } from "../../apply/model"
-import type { Completion, Input as Facts, Output as Plan } from "../model"
+import type { Completion, Input as Facts, Output as Plan, Value } from "../model"
 
 export type Input = {
     result: Resources,
@@ -29,11 +29,6 @@ export type Input = {
     frame_span: u64,
     facts: Facts,
     history: History
-}
-
-export type Value = {
-    root: u32,
-    guard?: Guard
 }
 
 export type Complete = [Input, Completion, StateConversion]

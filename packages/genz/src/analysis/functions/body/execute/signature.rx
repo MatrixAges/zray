@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Function" />
-    <Type from="index" as="AST" />
+    <Type from="@/analysis/statements/rows" as="AST" />
 
     <Args in={Function.SignatureRequest} out={Function.Signature} />
 
@@ -19,7 +19,7 @@
         )}
     />
 
-    <Call fn="index.readAstOrigin" in={$in.source.writer} />
+    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$in.source.writer} />
 
     <Call
         fn="signature_request"
@@ -33,19 +33,19 @@
 
     <Call module="../../signature/build" />
 
-    <Call fn="index.requireAllocation" in={$ctx.build.valid} />
-    <Call fn="index.emptyForms" in={{}} />
+    <Call fn="@/analysis/statements/rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="@/ast/expressions/forms/empty" in={{}} />
     <Call fn="@/ast/expressions/empty_extensions" in={{}} />
 
     <Call
-        fn="index.appendExpressionRows"
+        fn="@/analysis/statements/rows.appendExpressionRows"
         in={[
             $in.source.writer,
             {
                 expression: {
                     source: $ctx.build.expressions,
                     forms: {
-                        ...$ctx.emptyForms,
+                        ...$ctx.empty,
                         ...$ctx.build.forms
                     },
                     ownership: AST.AstPayloadOwnership.BorrowingText,

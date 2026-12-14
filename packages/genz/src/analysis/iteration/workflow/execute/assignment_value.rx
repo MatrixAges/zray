@@ -32,7 +32,7 @@
 
     <If on={$in.assignment == Step.Assignment.State}>
         <Call
-            fn="index.projectStateOwnership"
+            fn="@/ast/rows/project_ownership"
             in={[
                 $in.writer,
                 $in.body,
@@ -42,13 +42,13 @@
             ]}
         />
 
-        <If on={$ctx.projectStateOwnership.binding.isZero}>
+        <If on={$ctx.project_ownership.binding.isZero}>
             <Return
                 value={{
-                    value: $ctx.projectStateOwnership.root,
+                    value: $ctx.project_ownership.root,
                     spans: {
                         parts: [],
-                        last: $ctx.projectStateOwnership.body
+                        last: $ctx.project_ownership.body
                     }
                 }}
             />
@@ -56,10 +56,10 @@
 
         <Return
             value={{
-                value: $ctx.projectStateOwnership.root,
+                value: $ctx.project_ownership.root,
                 spans: {
-                    parts: [$ctx.projectStateOwnership.binding],
-                    last: $ctx.projectStateOwnership.body
+                    parts: [$ctx.project_ownership.binding],
+                    last: $ctx.project_ownership.body
                 }
             }}
         />

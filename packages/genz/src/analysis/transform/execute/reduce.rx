@@ -4,7 +4,7 @@
     <Args in={Transform.Reduce} out={u32} />
 
     <Call
-        fn="index.convertInitial"
+        fn="rows.convertInitial"
         in={{
             writer: $in.ast.writer,
             result_type: $in.result_type,
@@ -28,7 +28,7 @@
     />
 
     <Call
-        fn="index.convertCallback"
+        fn="rows.convertCallback"
         in={{
             writer: $in.ast.writer,
             result_type: $in.result_type,
@@ -55,7 +55,7 @@
     />
 
     <Call
-        fn="index.outerBlock"
+        fn="rows.outerBlock"
         in={[
             $in.ast.writer,
             [],
@@ -71,7 +71,7 @@
     />
 
     <Call
-        fn="index.callbackBlock"
+        fn="rows.callbackBlock"
         in={[
             $in.ast.writer,
             [],
@@ -84,7 +84,7 @@
     />
 
     <Call
-        fn="index.elementBlock"
+        fn="rows.elementBlock"
         in={[
             $in.ast.writer,
             [],
@@ -96,12 +96,12 @@
         ]}
     />
 
-    <Call fn="index.reduceElementRange" />
+    <Call fn="rows.reduceElementRange" />
 
-    <Call fn="index.reduceCallbackRange" in={$ctx.callbackBlock} />
+    <Call fn="rows.reduceCallbackRange" in={$ctx.callbackBlock} />
 
     <Call
-        fn="index.collectAstSpans"
+        fn="rows.collectAstSpans"
         in={[
             $in.ast.writer,
             [
@@ -130,9 +130,9 @@
         }}
     />
 
-    <Call fn="index.outerRange" in={$ctx.outerBlock} />
-    <Call fn="index.enteredRange" in={$ctx.renewal} />
-    <Call fn="index.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="rows.outerRange" in={$ctx.outerBlock} />
+    <Call fn="rows.enteredRange" in={$ctx.renewal} />
+    <Call fn="rows.readAstOrigin" in={$in.ast.writer} />
 
     <Call
         fn="reduce_input"

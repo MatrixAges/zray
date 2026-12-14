@@ -5,7 +5,7 @@
     <Args in={Step.Body} out={Worker.Output} />
 
     <Call
-        fn="index.lowerType"
+        fn="@/analysis/statements/rows.lowerType"
         in={[
             $in.prepared.source.lower,
             $in.prepared.source.result_type,
@@ -26,7 +26,7 @@
     />
 
     <Call
-        fn="index.collectReferenceSpans"
+        fn="@/ast/rows/collect_spans"
         in={[
             $in.prepared.source.writer,
             [],
@@ -59,7 +59,7 @@
         ]}
     />
 
-    <Call fn="index.joinedRange" />
+    <Call fn="rows.joinedRange" />
 
     <Call
         fn="finish_input"
