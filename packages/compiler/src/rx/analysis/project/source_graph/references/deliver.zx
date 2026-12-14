@@ -1,21 +1,20 @@
 import strings from "std:string"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
-import { module_extension } from "@/zx/modules/path/const"
+import { module_extension } from "@/zx/modules/path"
 import classify from "@/zx/modules/project/target/classify"
 import { Route as ImportRoute } from "@/zx/modules/project/target/model"
 
 import { invalid_reference, missing_reference, role_call } from "./const"
 import publishImport from "./import"
 import member from "./member"
-import register from "./registered/deliver"
-import { Kind } from "./route/model"
-import resolve from "./route/resolve"
+import { deliver as register } from "./registered"
+import { Kind, resolve } from "./route"
 import { Kind as DeliveryKind } from "./send"
 import send from "./send"
 
 import type { Scan } from "./model"
-import type { Input as Route } from "./route/model"
+import type { Input as Route } from "./route"
 import type { ReferenceDelivery, Site } from "./send"
 
 export type Input = Route.Omit("packages", "package_prefixes", "reference") & {

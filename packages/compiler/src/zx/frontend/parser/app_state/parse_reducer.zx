@@ -1,18 +1,17 @@
-import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
-import { Phase as BodyPhase } from "@/zx/frontend/parser/body/model"
-import emptyBody from "@/zx/frontend/parser/body/state/empty_tree"
-import bodyInitial from "@/zx/frontend/parser/body/state/initial"
-import bodyStep from "@/zx/frontend/parser/body/step"
-import emptyTree from "@/zx/frontend/parser/expressions/state/empty_tree"
-import exprStart from "@/zx/frontend/parser/expressions/state/start"
-import typeInitial from "@/zx/frontend/parser/types/initial"
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Phase as BodyPhase, step as bodyStep } from "@/zx/frontend/parser/body"
+import {
+    emptyTree as emptyBody,
+    initial as bodyInitial
+} from "@/zx/frontend/parser/body/state"
+import { emptyTree, start as exprStart } from "@/zx/frontend/parser/expressions/state"
+import { initial as typeInitial } from "@/zx/frontend/parser/types"
 
 import parseHeader from "./parse_reducer_header"
 
-import type { Diagnostic } from "@/zx/frontend/lexer/model"
-import type { Span, Token } from "@/zx/frontend/lexer/token_model"
-import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare/model"
-import type { TypeTree } from "@/zx/frontend/parser/types/model"
+import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+import type { TypeTree } from "@/zx/frontend/parser/types"
 import type { Reducer } from "./model"
 
 export type Input = {

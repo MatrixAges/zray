@@ -1,22 +1,20 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
-import addCont from "../../graph/add_cont"
-import appendNode from "../../graph/add_node"
-import numberNode from "../../graph/number"
-import syncSpans from "../../graph/sync_spans"
+import {
+    addCont,
+    addNode as appendNode,
+    number as numberNode,
+    syncSpans
+} from "../../graph"
 import { SpanSource } from "../../solve/span_site"
-import { Kind } from "../../unification/model"
+import { Kind } from "../../unification"
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
 
-import type {
-    ExprNode,
-    ExprTree
-} from "@/zx/frontend/parser/expressions/state/model"
-import type { State } from "../../graph/model"
-import type { CollectSpans, Span } from "../../graph/span_model"
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { State, CollectSpans, Span } from "../../graph"
 import type { ExprEnv, Frame } from "../model"
 
 export type Input = [

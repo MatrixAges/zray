@@ -69,6 +69,8 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         _ = files.addCopyFile(compiler.path(b.fmt("src/inputs/{s}", .{file})), b.fmt("compiler_rules/inputs/{s}", .{file}));
 
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_rules/path", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(compiler.path("src/zx/modules/project/target/scope"), "compiler_rules/project/target/scope", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
 
@@ -90,15 +92,8 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "compiled/identity/scope.zx",
         "compiled/identity/standard.zx",
         "compiled/loading/selection/locate.zx",
-        "path/const.zx",
-        "path/directory.zx",
-        "path/directory_entry.zx",
-        "path/trim_directory.zx",
         "project/target/model.zx",
         "project/target/select.zx",
-        "project/target/scope/check.zx",
-        "project/target/scope/contains.zx",
-        "project/target/scope/owner.zx",
         "specifier/check.zx",
         "specifier/model.zx",
     }) |file| {

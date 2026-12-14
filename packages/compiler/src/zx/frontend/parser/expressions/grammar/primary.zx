@@ -1,13 +1,9 @@
 import { max_nesting_depth } from "core/const"
 
-import { Keyword } from "@/zx/frontend/lexer/keyword_model"
-import { Kind, Symbol } from "@/zx/frontend/lexer/token_model"
+import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
 
-import isLambda from "../prepare/lambda"
-import consume from "../state/consume"
-import fail from "../state/fail"
-import frame from "../state/frame"
-import { Phase, FrameKind } from "../state/model"
+import { lambda as isLambda } from "../prepare"
+import { consume, fail, frame, Phase, FrameKind } from "../state"
 import startCondition from "./condition/start"
 import keywordPrefix from "./keyword_prefix"
 import literal from "./literal"
@@ -15,7 +11,7 @@ import startLambda from "./start_lambda"
 import startMap from "./start_map"
 import startTemplate from "./start_template"
 
-import type { ExprState, ExprControl } from "../state/model"
+import type { ExprState, ExprControl } from "../state"
 
 export type Input = ExprState
 

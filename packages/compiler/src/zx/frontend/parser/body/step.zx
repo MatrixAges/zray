@@ -1,27 +1,23 @@
-import { Keyword } from "../../lexer/keyword_model"
-import { Symbol } from "../../lexer/token_model"
-import current from "../expressions/state/current"
-import { ExprKind } from "../expressions/state/model"
-import makeNode from "../expressions/state/node"
-import block from "./grammar/block"
-import branch from "./grammar/branch"
-import caseEnd from "./grammar/case_end"
-import constant from "./grammar/constant"
-import end from "./grammar/end"
-import advanceExpression from "./grammar/expression"
+import { Keyword, Symbol } from "../../lexer"
+import { current, ExprKind, node as makeNode } from "../expressions/state"
+import {
+    block,
+    branch,
+    caseEnd,
+    constant,
+    end,
+    expression as advanceExpression,
+    result,
+    selection,
+    statement,
+    typed,
+    update,
+    value,
+    yieldValue as yieldGrammar
+} from "./grammar"
 import pattern from "./grammar/pattern/step"
-import result from "./grammar/result"
-import selection from "./grammar/selection"
-import statement from "./grammar/statement"
-import typed from "./grammar/typed"
-import update from "./grammar/update"
-import value from "./grammar/value"
-import yieldGrammar from "./grammar/yield"
 import { FrameKind, Phase } from "./model"
-import consume from "./state/consume"
-import expression from "./state/expression"
-import publish from "./state/publish"
-import resume from "./state/resume"
+import { consume, expression, publish, resume } from "./state"
 
 import type { State } from "./model"
 

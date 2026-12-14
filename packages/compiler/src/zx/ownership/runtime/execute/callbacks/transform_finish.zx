@@ -4,20 +4,15 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
-import summary from "@/zx/ownership/facts/summary"
-import uniform from "@/zx/ownership/facts/uniform"
-import referenceType from "@/zx/ownership/ir/reference_type"
-import optionalId from "@/zx/ownership/ir/widen_optional"
+import { summary, uniform } from "@/zx/ownership/facts"
+import { referenceType, widenOptional as optionalId } from "@/zx/ownership/ir"
 import { State } from "@/zx/ownership/places/model"
 
 import borrow from "../../borrowing/execute"
 import apply from "../../snapshots/apply"
 import drop from "../../snapshots/drop"
 import { Action } from "../../snapshots/model"
-import { WorkAction } from "../../work/model"
-import pop from "../../work/pop"
-import push from "../../work/push"
-import top from "../../work/top"
+import { WorkAction, pop, push, top } from "../../work"
 
 import type { Machine } from "../model"
 

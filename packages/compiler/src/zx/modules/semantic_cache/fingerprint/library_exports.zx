@@ -4,18 +4,19 @@ import { readU32 as readListU32 } from "core/column_view/list"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import { Kind } from "../../artifact/remapping/model"
-import ownedConstants from "../../artifact/surface/constants"
+import { Kind } from "../../artifact/remapping"
+import { constants as ownedConstants } from "../../artifact/surface"
 import constantView from "../../compiled/constant_view"
-import encodeSurfaceSide from "../binary/encode_surface_side"
-import writeStrings from "../binary/write_strings"
+import { encodeSurfaceSide, writeStrings } from "../binary"
 import libraryMembers from "./library_members"
 
-import type { Mapping } from "../../artifact/remapping/model"
-import type { Output as OwnedConstants } from "../../artifact/surface/constants"
-import type { Output as OwnedTypes } from "../../artifact/surface/owned_types"
+import type { Mapping } from "../../artifact/remapping"
+import type {
+    ConstantsOutput as OwnedConstants,
+    OwnedTypesOutput as OwnedTypes
+} from "../../artifact/surface"
 import type { Exports, Initializers } from "../../compiled/model"
-import type { Chunk } from "../binary/model"
+import type { Chunk } from "../binary"
 
 export type Input = {
     into: Chunk,

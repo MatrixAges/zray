@@ -2,17 +2,19 @@ import integers from "std:integer"
 import { walk_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
-import row from "../entries/row"
-import appendShell from "../merging/append_shell"
-import backfill from "../merging/backfill_recursive"
-import matchObject from "../merging/match_recursive_object"
-import rowHasForward from "../merging/row_has_forward"
-import findIdentity from "../types/nominal/find_identity"
+import { row } from "../entries"
+import {
+    appendShell,
+    backfillRecursive as backfill,
+    matchRecursiveObject as matchObject,
+    rowHasForward
+} from "../merging"
+import { findIdentity } from "../types/nominal"
 import stepAcyclic from "./step_acyclic"
 
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
-import type { Deferred } from "../merging/backfill_recursive"
+import type { Deferred } from "../merging"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
