@@ -142,11 +142,15 @@ export type Output = u64
 export default function (in: Input): Output {
     return nestedOne(nestedTwo(in))
 }
-`
+`,
+        'src/nested/list.zx': identityFn(),
+        'src/nested/list/item.zx': `import listFn from "../list"
+
+${identityFn('return listFn(in)')}`
     })
 
     try {
-        for (const file of ['src/nested/leaf/main.zx', 'src/nested/leaf/main_anc.zx']) {
+        for (const file of ['src/nested/leaf/main.zx', 'src/nested/leaf/main_anc.zx', 'src/nested/list/item.zx']) {
             const res = fixture.run(['lint', file])
             assert.equal(res.status, 0, `${file}: ${res.stderr}`)
             assert.equal(res.stderr, '', `${file}: expected 0 warnings`)

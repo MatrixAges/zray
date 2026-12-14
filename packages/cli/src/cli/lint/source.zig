@@ -213,10 +213,14 @@ fn hasBarrelIndex(allocator: std.mem.Allocator, io: std.Io, dir: []const u8) !bo
     return isRegularFile(io, candidate);
 }
 
-fn moduleExists(allocator: std.mem.Allocator, io: std.Io, base: []const u8) !bool {
+fn directFileExists(allocator: std.mem.Allocator, io: std.Io, base: []const u8) !bool {
     const direct = try std.fmt.allocPrint(allocator, "{s}.zx", .{base});
 
-    if (isRegularFile(io, direct)) return true;
+    return isRegularFile(io, direct);
+}
+
+fn moduleExists(allocator: std.mem.Allocator, io: std.Io, base: []const u8) !bool {
+    if (try directFileExists(allocator, io, base)) return true;
 
     return hasBarrelIndex(allocator, io, base);
 }
@@ -277,8 +281,9 @@ fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path
 
         const target = try resolveImportTarget(allocator, io, current_dir, &roots, norm) orelse continue;
         const loc = zx.source.locate(source, item.path.start);
+        const is_direct_file = try directFileExists(allocator, io, target);
 
-        if (std.mem.eql(u8, target, current_dir)) {
+        if (std.mem.eql(u8, target, current_dir) and !is_direct_file) {
             try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_self_message });
 
             continue;
@@ -287,7 +292,7 @@ fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path
         const target_dir = std.fs.path.dirname(target) orelse continue;
 
         if (isAncestorOrEqual(target_dir, current_dir)) continue;
-        if (try hasBarrelIndex(allocator, io, target)) continue;
+        if (!is_direct_file and try hasBarrelIndex(allocator, io, target)) continue;
 
         if (try hasBarrelIndex(allocator, io, target_dir)) {
             try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_bypass_message });

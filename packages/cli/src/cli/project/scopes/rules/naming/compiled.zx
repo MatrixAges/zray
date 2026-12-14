@@ -2,10 +2,10 @@ import find from "compiler_rules/compiled/identity/declaration"
 import own from "compiler_rules/compiled/identity/own_declaration"
 import { Admission } from "native_scope_host"
 
-import type { Binding } from "../../workflow"
+import type { Compiled } from "compiler_rules/compiled/identity/aliases/model"
 
 export type Input = {
-    binding: Binding,
+    library?: Compiled,
     requested: string
 }
 
@@ -15,8 +15,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { binding, requested } = in
-    const { library } = binding
+    const { library, requested } = in
 
     if (library.isNull) {
         return {

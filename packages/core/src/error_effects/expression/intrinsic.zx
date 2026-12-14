@@ -1,17 +1,18 @@
 import integers from "std:integer"
 
 import { type_id_string } from "../../const"
-import decodeCollectionKind from "../../expression_table/decode/collection_kind"
-import decodeTransformKind from "../../expression_table/decode/transform_kind"
-import decodeUnaryOperator from "../../expression_table/decode/unary_operator"
 import {
     ExpressionKind,
     CollectionKind,
     TransformKind,
     UnaryOperator
-} from "../../expression_table/kinds"
-import { Kind } from "../../type_table/model"
-import row from "../../type_table/row"
+} from "../../expression_table"
+import {
+    collectionKind as decodeCollectionKind,
+    transformKind as decodeTransformKind,
+    unaryOperator as decodeUnaryOperator
+} from "../../expression_table/decode"
+import { Kind, row } from "../../type_table"
 import {
     bit_concurrency_unavailable,
     bit_index_out_of_bounds,
@@ -23,8 +24,8 @@ import {
 } from "../const"
 import taskErrors from "./task_errors"
 
-import type { Expressions } from "../../expression_table/model"
-import type { Tables } from "../../type_table/model"
+import type { Expressions } from "../../expression_table"
+import type { Tables } from "../../type_table"
 
 export type Input = {
     tables: Tables,
