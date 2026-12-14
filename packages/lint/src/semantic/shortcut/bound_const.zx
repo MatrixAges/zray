@@ -1,0 +1,135 @@
+import type { Span } from "@/source/model"
+
+export type Input = {
+    source: u8[],
+    call_start: u64
+}
+
+export type Output = Span?
+
+export default function (in: Input): Output {
+    const { source, call_start } = in
+
+    const before_call = loop(call_start, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (before_call.isZero || source[before_call - 1] != '=') {
+        return null
+    }
+
+    if (before_call >= 2) {
+        const prev = source[before_call - 2]
+        const cmp_eq = prev == '=' || prev == '!'
+        const rel_eq = prev == '<' || prev == '>'
+
+        if (cmp_eq || rel_eq) {
+            return null
+        }
+    }
+
+    const before_eq = loop(before_call - 1, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (before_eq.isZero) {
+        return null
+    }
+
+    const colon = loop({
+        pos: before_eq,
+        stop: false
+    }, {
+        while: s => !s.stop && s.pos.isPositive,
+        next: s => {
+            const ch = source[s.pos - 1]
+            const delim_a = ch == ':' || ch == '\n' || ch == ';'
+            const delim_b = ch == '=' || ch == '(' || ch == '{'
+            const delim_c = ch == ','
+            const stop_scan = delim_a || delim_b || delim_c
+
+            if (stop_scan) {
+                s.stop = true
+            } else {
+                s.pos -= 1
+            }
+        },
+        return: s => s.pos
+    })
+
+    const has_colon = colon.isPositive && source[colon - 1] == ':'
+
+    const ident_end = match has_colon {
+        true => loop(colon - 1, {
+            while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+            next: pos => { pos -= 1 }
+        }),
+        _ => before_eq
+    }
+
+    const ident_start = loop({
+        pos: ident_end,
+        stop: false
+    }, {
+        while: s => !s.stop && s.pos.isPositive,
+        next: s => {
+            const b = source[s.pos - 1]
+            const low = b >= 'a' && b <= 'z'
+            const up = b >= 'A' && b <= 'Z'
+            const letter = low || up
+            const digit = b >= '0' && b <= '9'
+            const ident = letter || digit || b == '_'
+
+            if (ident) {
+                s.pos -= 1
+            } else {
+                s.stop = true
+            }
+        },
+        return: s => s.pos
+    })
+
+    if (ident_start == ident_end) {
+        return null
+    }
+
+    const kw_end = loop(ident_start, {
+        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
+        next: pos => { pos -= 1 }
+    })
+
+    if (kw_end < 5) {
+        return null
+    }
+
+    const kw = kw_end - 5
+
+    const kw_a =
+        source[kw] == 'c' && source[kw + 1] == 'o' && source[kw + 2] == 'n'
+
+    const kw_b = source[kw + 3] == 's' && source[kw + 4] == 't'
+
+    if (!(kw_a && kw_b)) {
+        return null
+    }
+
+    if (kw.isPositive) {
+        const b = source[kw - 1]
+        const low = b >= 'a' && b <= 'z'
+        const up = b >= 'A' && b <= 'Z'
+        const letter = low || up
+        const digit = b >= '0' && b <= '9'
+        const prev_ident = letter || digit || b == '_'
+
+        if (prev_ident) {
+            return null
+        }
+    }
+
+    return {
+        start: ident_start,
+        end: ident_end
+    }
+}

@@ -13,6 +13,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import symbolAppend from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 
+import extraFallback from "./extra_fallback"
 import finish from "./finish"
 
 import type { Control } from "core/control_table/model"
@@ -110,11 +111,32 @@ function buildWithExtra(data: Input, ex: ExtraInitial): Output {
         })
     }
 
-    return buildExtraFallback(data, ex, {
-        seed,
-        extra_root,
+    const fallback = extraFallback({
+        data,
+        ex,
+        syms: seed.syms,
+        exprs: seed.exprs,
+        ids_id: seed.ids_id,
+        ent_id: seed.ent_id,
         root_type
     })
+
+    const ctrl = buildExtraCtrl(ex, {
+        result_id: fallback.result_id,
+        add_sym: true,
+        sym_id: fallback.extra_sym_id,
+        sym_val: extra_root
+    })
+
+    const ctrl_root = ctrl.root
+
+    return {
+        symbols: fallback.symbols,
+        expressions: fallback.expressions,
+        control: ctrl.table,
+        root: ctrl_root,
+        output_type: data.state_type
+    }
 }
 
 function seedEmptyAdapter(
@@ -253,121 +275,6 @@ function buildExtraObject(
 
     return {
         symbols: syms,
-        expressions: obj.table,
-        control: ctrl.table,
-        root: ctrl_root,
-        output_type: data.state_type
-    }
-}
-
-function buildExtraFallback(
-    data: Input,
-    ex: ExtraInitial,
-    spec: {
-        seed: {
-            syms: Symbols,
-            exprs: Expressions,
-            ids_id: u32,
-            ent_id: u32
-        },
-        extra_root: u32,
-        root_type: u32
-    }
-): Output {
-    const { syms, exprs, ids_id, ent_id } = spec.seed
-
-    const empty_u: u32[] = []
-
-    const extra_sym = symbolAppend({
-        table: syms,
-        name: "__zx_extra",
-        type_id: spec.root_type,
-        span_start: 0,
-        span_end: 0,
-        ownership: Ownership.Copy
-    })
-
-    const extra_sym_id = extra_sym.id
-
-    const fields = loop({
-        pos: 0,
-        exprs,
-        indices: empty_u,
-        values: empty_u
-    }, {
-        while: c => c.pos < data.state_field_names.length,
-        next: c => {
-            const fname = data.state_field_names[c.pos]
-
-            c.indices = c.indices.push(integers.narrow(c.pos)).value
-
-            if (c.pos == data.ids_field_idx) {
-                c.values = c.values.push(ids_id).value
-            } else if (c.pos == data.entities_field_idx) {
-                c.values = c.values.push(ent_id).value
-            } else {
-                const idx = ex.field_names.findIndex(n => n == fname).orZero
-
-                const ref_ex = valueExpr({
-                    table: c.exprs,
-                    metadata: {
-                        type_id: spec.root_type,
-                        span_start: 0,
-                        span_end: 0
-                    },
-                    kind: ValueKind.Reference,
-                    value: extra_sym_id
-                })
-
-                const ref_id = ref_ex.id
-
-                const fld = projection({
-                    table: ref_ex.table,
-                    metadata: {
-                        type_id: data.state_field_types[c.pos],
-                        span_start: 0,
-                        span_end: 0
-                    },
-                    target: ref_id,
-                    index: integers.narrow(idx),
-                    tuple: false
-                })
-
-                const fld_id = fld.id
-
-                c.exprs = fld.table
-                c.values = c.values.push(fld_id).value
-            }
-
-            c.pos += 1
-        },
-        return: c => c
-    })
-
-    const fin_indices = fields.indices
-    const fin_values = fields.values
-
-    const obj = objectExpr({
-        table: fields.exprs,
-        metadata: { type_id: data.state_type, span_start: 0, span_end: 0 },
-        indices: fin_indices,
-        values: fin_values,
-        evaluation: empty_u
-    })
-
-    const obj_id = obj.id
-
-    const ctrl = buildExtraCtrl(ex, {
-        result_id: obj_id,
-        add_sym: true,
-        sym_id: extra_sym_id,
-        sym_val: spec.extra_root
-    })
-
-    const ctrl_root = ctrl.root
-
-    return {
-        symbols: extra_sym.table,
         expressions: obj.table,
         control: ctrl.table,
         root: ctrl_root,

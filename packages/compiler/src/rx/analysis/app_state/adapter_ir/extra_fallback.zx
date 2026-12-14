@@ -1,0 +1,118 @@
+import integers from "std:integer"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { ExtraInitial, ResolvedInput } from "./model"
+
+export type Input = {
+    data: ResolvedInput,
+    ex: ExtraInitial,
+    syms: Symbols,
+    exprs: Expressions,
+    ids_id: u32,
+    ent_id: u32,
+    root_type: u32
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    result_id: u32,
+    extra_sym_id: u32
+}
+
+export default function (in: Input): Output {
+    const { data, ex, syms, exprs, ids_id, ent_id, root_type } = in
+
+    const empty_u: u32[] = []
+
+    const extra_sym = symbolAppend({
+        table: syms,
+        name: "__zx_extra",
+        type_id: root_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const extra_sym_id = extra_sym.id
+
+    const fields = loop({
+        pos: 0,
+        exprs,
+        indices: empty_u,
+        values: empty_u
+    }, {
+        while: c => c.pos < data.state_field_names.length,
+        next: c => {
+            const fname = data.state_field_names[c.pos]
+
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+
+            if (c.pos == data.ids_field_idx) {
+                c.values = c.values.push(ids_id).value
+            } else if (c.pos == data.entities_field_idx) {
+                c.values = c.values.push(ent_id).value
+            } else {
+                const idx = ex.field_names.findIndex(n => n == fname).orZero
+
+                const ref_ex = valueExpr({
+                    table: c.exprs,
+                    metadata: {
+                        type_id: root_type,
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    kind: ValueKind.Reference,
+                    value: extra_sym_id
+                })
+
+                const ref_id = ref_ex.id
+
+                const fld = projection({
+                    table: ref_ex.table,
+                    metadata: {
+                        type_id: data.state_field_types[c.pos],
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    target: ref_id,
+                    index: integers.narrow(idx),
+                    tuple: false
+                })
+
+                const fld_id = fld.id
+
+                c.exprs = fld.table
+                c.values = c.values.push(fld_id).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const fin_indices = fields.indices
+    const fin_values = fields.values
+
+    const obj = objectExpr({
+        table: fields.exprs,
+        metadata: { type_id: data.state_type, span_start: 0, span_end: 0 },
+        indices: fin_indices,
+        values: fin_values,
+        evaluation: empty_u
+    })
+
+    return {
+        symbols: extra_sym.table,
+        expressions: obj.table,
+        result_id: obj.id,
+        extra_sym_id
+    }
+}

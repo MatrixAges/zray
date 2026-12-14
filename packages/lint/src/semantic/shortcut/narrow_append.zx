@@ -2,6 +2,9 @@ import bytes from "std:bytes"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
+import boundConst from "./bound_const"
+import exprText from "./expr_text"
+
 import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 import type { Input, PushSite, SelfPushCheck } from "./model"
@@ -85,20 +88,20 @@ function collectPushSites(req: Input): PushSite[] {
                     }
 
                     if (item_row.isNotNull) {
-                        const target_text = normalizedExprText(req, target)
+                        const target_expr = exprText({ req, row: target })
                         const item_span = validSpan(req, item_row)
 
-                        if (target_text.isNotEmpty && item_span.isNotNull) {
+                        if (target_expr.text.isNotEmpty && item_span.isNotNull) {
                             const exists = state.sites.some(
                                 item =>
                                     item.item_start == item_span.start &&
                                     item.item_end == item_span.end &&
-                                    bytes.equals(item.target, target_text)
+                                    bytes.equals(item.target, target_expr.text)
                             )
 
                             if (!exists) {
                                 state.sites = state.sites.push({
-                                    target: target_text,
+                                    target: target_expr.text,
                                     item_start: item_span.start,
                                     item_end: item_span.end
                                 }).value
@@ -146,17 +149,20 @@ function inspectCall(req: Input, row: u64, push_sites: PushSite[]): Span? {
         return null
     }
 
-    const recv_text = normalizedExprText(req, req.expr_lhs[arg])
+    const recv_expr = exprText({ req, row: req.expr_lhs[arg] })
 
-    if (recv_text.isEmpty) {
+    if (recv_expr.text.isEmpty) {
         return null
     }
 
-    const bound = boundConstSpan(req.source, call_span.start)
+    const bound = boundConst({
+        source: req.source,
+        call_start: call_span.start
+    })
 
     const has_independent = push_sites.some(
         site =>
-            bytes.equals(site.target, recv_text) &&
+            bytes.equals(site.target, recv_expr.text) &&
             !isSelfPush({
                 req,
                 site,
@@ -166,132 +172,6 @@ function inspectCall(req: Input, row: u64, push_sites: PushSite[]): Span? {
     )
 
     return has_independent ? call_span : null
-}
-
-function boundConstSpan(source: u8[], call_start: u64): Span? {
-    const before_call = loop(call_start, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
-        next: pos => { pos -= 1 }
-    })
-
-    if (before_call.isZero || source[before_call - 1] != '=') {
-        return null
-    }
-
-    if (before_call >= 2) {
-        const prev = source[before_call - 2]
-        const cmp_eq = prev == '=' || prev == '!'
-        const rel_eq = prev == '<' || prev == '>'
-
-        if (cmp_eq || rel_eq) {
-            return null
-        }
-    }
-
-    const before_eq = loop(before_call - 1, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
-        next: pos => { pos -= 1 }
-    })
-
-    if (before_eq.isZero) {
-        return null
-    }
-
-    const colon = loop({
-        pos: before_eq,
-        stop: false
-    }, {
-        while: s => !s.stop && s.pos.isPositive,
-        next: s => {
-            const ch = source[s.pos - 1]
-            const delim_a = ch == ':' || ch == '\n' || ch == ';'
-            const delim_b = ch == '=' || ch == '(' || ch == '{'
-            const delim_c = ch == ','
-
-            const stop_scan = delim_a || delim_b || delim_c
-
-            if (stop_scan) {
-                s.stop = true
-            } else {
-                s.pos -= 1
-            }
-        },
-        return: s => s.pos
-    })
-
-    const has_colon = colon.isPositive && source[colon - 1] == ':'
-
-    const ident_end = match has_colon {
-        true => loop(colon - 1, {
-            while: pos => pos.isPositive && source[pos - 1].isWhitespace,
-            next: pos => { pos -= 1 }
-        }),
-        _ => before_eq
-    }
-
-    const ident_start = loop({
-        pos: ident_end,
-        stop: false
-    }, {
-        while: s => !s.stop && s.pos.isPositive,
-        next: s => {
-            const b = source[s.pos - 1]
-            const low = b >= 'a' && b <= 'z'
-            const up = b >= 'A' && b <= 'Z'
-            const letter = low || up
-            const digit = b >= '0' && b <= '9'
-            const ident = letter || digit || b == '_'
-
-            if (ident) {
-                s.pos -= 1
-            } else {
-                s.stop = true
-            }
-        },
-        return: s => s.pos
-    })
-
-    if (ident_start == ident_end) {
-        return null
-    }
-
-    const kw_end = loop(ident_start, {
-        while: pos => pos.isPositive && source[pos - 1].isWhitespace,
-        next: pos => { pos -= 1 }
-    })
-
-    if (kw_end < 5) {
-        return null
-    }
-
-    const kw = kw_end - 5
-
-    const kw_a =
-        source[kw] == 'c' && source[kw + 1] == 'o' && source[kw + 2] == 'n'
-
-    const kw_b = source[kw + 3] == 's' && source[kw + 4] == 't'
-
-    if (!(kw_a && kw_b)) {
-        return null
-    }
-
-    if (kw.isPositive) {
-        const b = source[kw - 1]
-        const low = b >= 'a' && b <= 'z'
-        const up = b >= 'A' && b <= 'Z'
-        const letter = low || up
-        const digit = b >= '0' && b <= '9'
-        const prev_ident = letter || digit || b == '_'
-
-        if (prev_ident) {
-            return null
-        }
-    }
-
-    return {
-        start: ident_start,
-        end: ident_end
-    }
 }
 
 function isSelfPush(check: SelfPushCheck): bool {
@@ -350,35 +230,6 @@ function isSelfPush(check: SelfPushCheck): bool {
             s.row += 1
         },
         return: s => s.matched
-    })
-}
-
-function normalizedExprText(req: Input, row: u64): u8[] {
-    const span = validSpan(req, row)
-
-    if (span.isNull) {
-        return []
-    }
-
-    const empty: u8[] = []
-
-    return loop({
-        pos: span.start,
-        out: empty
-    }, {
-        while: state => state.pos < span.end,
-        next: state => {
-            const b = req.source[state.pos]
-            const blank = b == ' ' || b == '\t' || b == '\n'
-            const is_ws = blank || b == '\r'
-
-            if (!is_ws) {
-                state.out = state.out.push(b).value
-            }
-
-            state.pos += 1
-        },
-        return: state => state.out
     })
 }
 

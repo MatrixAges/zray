@@ -1,0 +1,55 @@
+import type { Span } from "@/source/model"
+import type { Input as LintInput } from "./model"
+
+export type Input = {
+    req: LintInput,
+    row: u64
+}
+
+export type Output = {
+    span?: Span,
+    text: u8[]
+}
+
+export default function (in: Input): Output {
+    const { req, row } = in
+
+    const span_index = row * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return { span: null, text: [] }
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return { span: null, text: [] }
+    }
+
+    const empty: u8[] = []
+
+    const text = loop({
+        pos: start,
+        out: empty
+    }, {
+        while: state => state.pos < end,
+        next: state => {
+            const b = req.source[state.pos]
+            const blank = b == ' ' || b == '\t' || b == '\n'
+            const is_ws = blank || b == '\r'
+
+            if (!is_ws) {
+                state.out = state.out.push(b).value
+            }
+
+            state.pos += 1
+        },
+        return: state => state.out
+    })
+
+    return {
+        span: { start, end },
+        text
+    }
+}

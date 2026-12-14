@@ -1,0 +1,218 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import integerLit from "core/expression_table/append/integer"
+import iteration from "core/expression_table/append/iteration"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import scopeExpr from "core/expression_table/append/scope"
+import sequence from "core/expression_table/append/sequence"
+import valueExpr from "core/expression_table/append/value"
+import { BinaryOperator } from "core/expression_table/kinds"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import filterBody from "./filter_body"
+import rebuildState from "./rebuild_state"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { ResolvedInput } from "./model"
+
+export type Input = {
+    data: ResolvedInput,
+    syms: Symbols,
+    exprs: Expressions,
+    map_expr: u32
+}
+
+export type Output = {
+    syms: Symbols,
+    exprs: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const adp = in.data.adapter
+    const empty_u: u32[] = []
+
+    const empty_out = sequence({
+        table: in.exprs,
+        metadata: { type_id: adp.ids_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.List,
+        values: empty_u
+    })
+
+    const empty_out_id = empty_out.id
+
+    const zero = integerLit({
+        table: empty_out.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value: 0,
+        negative: false
+    })
+
+    const zero_id = zero.id
+
+    const init_obj = objectExpr({
+        table: zero.table,
+        metadata: { type_id: adp.filter_loop_type, span_start: 0, span_end: 0 },
+        indices: [0, 1, 2],
+        values: [empty_out_id, in.map_expr, zero_id],
+        evaluation: empty_u
+    })
+
+    const init_id = init_obj.id
+    const c_cond = sym(in.syms, "__fc_cond", adp.filter_loop_type)
+    const c_body = sym(c_cond.table, "__fc_body", adp.filter_loop_type)
+    const c_cond_id = c_cond.id
+    const c_body_id = c_body.id
+
+    const cond_ref = refNode(init_obj.table, c_cond_id, adp.filter_loop_type)
+    const cond_ref_id = cond_ref.id
+
+    const cond_pos = fldNode(cond_ref.table, {
+        target: cond_ref_id,
+        index: 2,
+        type_id: type_id_u64,
+        tuple: false
+    })
+
+    const cond_pos_id = cond_pos.id
+    const st_c = refNode(cond_pos.table, 1, in.data.state_type)
+    const st_c_id = st_c.id
+
+    const ids_c = fldNode(st_c.table, {
+        target: st_c_id,
+        index: in.data.ids_field_idx,
+        type_id: adp.ids_type,
+        tuple: false
+    })
+
+    const ids_c_id = ids_c.id
+
+    const ids_len = valueExpr({
+        table: ids_c.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: ids_c_id
+    })
+
+    const ids_len_id = ids_len.id
+
+    const cond = binary({
+        table: ids_len.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Less,
+        left: cond_pos_id,
+        right: ids_len_id
+    })
+
+    const cond_id = cond.id
+
+    const built = filterBody({
+        data: in.data,
+        syms: c_body.table,
+        exprs: cond.table,
+        body_sym: c_body_id
+    })
+
+    const body_id = built.body_id
+    const env_sym: u32? = 1
+
+    const it = iteration({
+        table: built.exprs,
+        metadata: { type_id: adp.filter_loop_type, span_start: 0, span_end: 0 },
+        initial: init_id,
+        condition_parameter: c_cond_id,
+        parameter: c_body_id,
+        environment_symbol: env_sym,
+        condition: cond_id,
+        body: body_id,
+        postcondition: false
+    })
+
+    const it_id = it.id
+    const res_sym = sym(built.syms, "__flt", adp.filter_loop_type)
+    const res_sym_id = res_sym.id
+    const res_ref = refNode(it.table, res_sym_id, adp.filter_loop_type)
+    const res_ref_id = res_ref.id
+
+    const fin_ids = fldNode(res_ref.table, {
+        target: res_ref_id,
+        index: 0,
+        type_id: adp.ids_type,
+        tuple: false
+    })
+
+    const fin_ids_id = fin_ids.id
+
+    const fin_ent = fldNode(fin_ids.table, {
+        target: res_ref_id,
+        index: 1,
+        type_id: adp.entities_map_type,
+        tuple: false
+    })
+
+    const fin_ent_id = fin_ent.id
+
+    const rebuilt = rebuildState({
+        exprs: fin_ent.table,
+        spec: in.data,
+        next_ids: fin_ids_id,
+        next_ent: fin_ent_id
+    })
+
+    const r_opt: u32? = res_sym_id
+
+    const scoped = scopeExpr({
+        table: rebuilt.exprs,
+        metadata: { type_id: in.data.state_type, span_start: 0, span_end: 0 },
+        result: rebuilt.id,
+        symbols: [r_opt],
+        values: [it_id],
+        borrows: [false]
+    })
+
+    const scoped_id = scoped.id
+
+    return { syms: res_sym.table, exprs: scoped.table, id: scoped_id }
+}
+
+function sym(table: Symbols, name: string, type_id: u32): { table: Symbols, id: u32 } {
+    return symbolAppend({
+        table,
+        name,
+        type_id,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+}
+
+function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+    table: Expressions,
+    id: u32
+} {
+    return valueExpr({
+        table,
+        metadata: { type_id, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+}
+
+function fldNode(table: Expressions, spec: {
+    target: u32,
+    index: u32,
+    type_id: u32,
+    tuple: bool
+}): { table: Expressions, id: u32 } {
+    return projection({
+        table,
+        metadata: { type_id: spec.type_id, span_start: 0, span_end: 0 },
+        target: spec.target,
+        index: spec.index,
+        tuple: spec.tuple
+    })
+}

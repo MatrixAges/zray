@@ -11,12 +11,8 @@ import {
 import appendUnary from "core/expression_table/append/unary"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 
-import { Operation } from "@/zx/modules/intrinsic/model"
-
 import binary from "../../operators/binary"
-import bindings from "../../utilities/bindings"
 import optional from "../../utilities/building/optional"
-import finish from "../../utilities/finish"
 import {
     byteswap_only_message,
     narrow_try_message,
@@ -24,6 +20,7 @@ import {
     type_code,
     unsigned_only_message
 } from "./const"
+import floatBuiltin from "./float_builtin"
 import literalInt from "./literal_int"
 import reject from "./reject"
 import unaryEmit from "./unary_emit"
@@ -273,188 +270,5 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name.text == "isFinite" || in.name.text == "isInfinite") {
-        return unaryEmit({
-            state: in.state,
-            target: in.target,
-            type_id: type_id_bool,
-            operator: match {
-                in.name.text == "isFinite" => UnaryOperator.FloatIsFinite,
-                _ => UnaryOperator.FloatIsInfinite
-            },
-            span: in.span
-        })
-    }
-
-    if (in.name.text == "isInteger") {
-        const bound = bindings({
-            state: in.state,
-            operation: Operation.Head,
-            values: [in.target],
-            span: in.span
-        })
-
-        const source = bound.values[0]
-
-        const finite = appendUnary({
-            table: bound.state.local.expressions,
-            metadata: {
-                type_id: type_id_bool,
-                span_start: in.span.start,
-                span_end: in.span.end
-            },
-            operator: UnaryOperator.FloatIsFinite,
-            operand: source
-        })
-
-        const trunc = appendUnary({
-            table: finite.table,
-            metadata: {
-                type_id: in.type_id,
-                span_start: in.span.start,
-                span_end: in.span.end
-            },
-            operator: UnaryOperator.FloatTrunc,
-            operand: source
-        })
-
-        const trunc_state = {
-            ...bound.state,
-            local.expressions: trunc.table
-        }
-
-        const eq = binary({
-            state: trunc_state,
-            operator: BinaryOperator.Equal,
-            left: trunc.id,
-            right: source,
-            span: in.span
-        })
-
-        const combined = binary({
-            state: eq.state,
-            operator: BinaryOperator.LogicalAnd,
-            left: finite.id,
-            right: eq.value,
-            span: in.span
-        })
-
-        return {
-            handled: true,
-            result: finish({
-                result: combined,
-                bindings: bound.bindings,
-                span: in.span
-            })
-        }
-    }
-
-    if (in.name.text == "fract") {
-        const bound = bindings({
-            state: in.state,
-            operation: Operation.Head,
-            values: [in.target],
-            span: in.span
-        })
-
-        const source = bound.values[0]
-
-        const trunc = appendUnary({
-            table: bound.state.local.expressions,
-            metadata: {
-                type_id: in.type_id,
-                span_start: in.span.start,
-                span_end: in.span.end
-            },
-            operator: UnaryOperator.FloatTrunc,
-            operand: source
-        })
-
-        const trunc_state = {
-            ...bound.state,
-            local.expressions: trunc.table
-        }
-
-        const sub = binary({
-            state: trunc_state,
-            operator: BinaryOperator.Subtract,
-            left: source,
-            right: trunc.id,
-            span: in.span
-        })
-
-        return {
-            handled: true,
-            result: finish({
-                result: sub,
-                bindings: bound.bindings,
-                span: in.span
-            })
-        }
-    }
-
-    const float_same = match in.name.text {
-        "abs" => true,
-        "floor" => true,
-        "ceil" => true,
-        "round" => true,
-        "trunc" => true,
-        "sqrt" => true,
-        _ => false
-    }
-
-    if (float_same) {
-        return unaryEmit({
-            state: in.state,
-            target: in.target,
-            type_id: in.type_id,
-            operator: match in.name.text {
-                "abs" => UnaryOperator.Abs,
-                "floor" => UnaryOperator.FloatFloor,
-                "ceil" => UnaryOperator.FloatCeil,
-                "round" => UnaryOperator.FloatRound,
-                "trunc" => UnaryOperator.FloatTrunc,
-                _ => UnaryOperator.FloatSqrt
-            },
-            span: in.span
-        })
-    }
-
-    if (in.name.text == "toF64") {
-        return unaryEmit({
-            state: in.state,
-            target: in.target,
-            type_id: type_id_f64,
-            operator: UnaryOperator.FloatWiden,
-            span: in.span
-        })
-    }
-
-    if (in.name.text == "toF32") {
-        return unaryEmit({
-            state: in.state,
-            target: in.target,
-            type_id: type_id_f32,
-            operator: UnaryOperator.FloatNarrow,
-            span: in.span
-        })
-    }
-
-    if (in.name.text == "bits") {
-        return unaryEmit({
-            state: in.state,
-            target: in.target,
-            type_id: in.type_id == type_id_f32 ? type_id_u32 : type_id_u64,
-            operator: UnaryOperator.FloatBits,
-            span: in.span
-        })
-    }
-
-    return {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
+    return floatBuiltin(in)
 }

@@ -1,17 +1,8 @@
 import { type_id_string, type_id_u8, type_id_u64 } from "core/const"
-import appendCollection from "core/expression_table/append/collection"
-import { SequenceKind, ValueKind } from "core/expression_table/append/model"
-import appendSequence from "core/expression_table/append/sequence"
-import appendString from "core/expression_table/append/string"
-import appendUnary from "core/expression_table/append/unary"
-import {
-    BinaryOperator,
-    CollectionKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
+import { ValueKind } from "core/expression_table/append/model"
+import { BinaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
-import construct from "@/zx/analysis/analyzer/types/construct"
 import { Operation } from "@/zx/modules/intrinsic/model"
 
 import binary from "../../operators/binary"
@@ -23,7 +14,8 @@ import value from "../../utilities/building/value"
 import finish from "../../utilities/finish"
 import literalInt from "./literal_int"
 import sequenceAt from "./sequence_at"
-import unaryEmit from "./unary_emit"
+import sequenceSlice from "./sequence_slice"
+import stringBuiltin from "./string_builtin"
 
 import type { Outcome, Request } from "./model"
 
@@ -247,233 +239,11 @@ export default function (in: Input): Output {
     }
 
     if (in.name.text == "tail" || in.name.text == "init") {
-        const bound = bindings({
-            state: in.state,
-            operation: Operation.Head,
-            values: [in.target],
-            span: in.span
-        })
-
-        const source = bound.values[0]
-
-        const length = value({
-            state: bound.state,
-            span: in.span,
-            type_id: type_id_u64,
-            kind: ValueKind.Length,
-            value: source
-        })
-
-        const zero = literalInt({
-            state: length.state,
-            type_id: type_id_u64,
-            value: 0,
-            negative: false,
-            span: in.span
-        })
-
-        const one = literalInt({
-            state: zero.state,
-            type_id: type_id_u64,
-            value: 1,
-            negative: false,
-            span: in.span
-        })
-
-        const cond = binary({
-            state: one.state,
-            operator: BinaryOperator.Greater,
-            left: length.value,
-            right: zero.value,
-            span: in.span
-        })
-
-        const end_bound = match {
-            in.name.text == "tail" => {
-                state: cond.state,
-                value: length.value
-            },
-            _ => binary({
-                state: cond.state,
-                operator: BinaryOperator.Subtract,
-                left: length.value,
-                right: one.value,
-                span: in.span
-            })
-        }
-
-        const start_bound = in.name.text == "tail" ? one.value : zero.value
-
-        const sliced = appendCollection({
-            table: end_bound.state.local.expressions,
-            metadata: {
-                type_id: in.type_id,
-                span_start: in.span.start,
-                span_end: in.span.end
-            },
-            kind: CollectionKind.Slice,
-            target: source,
-            arguments: [
-                start_bound,
-                end_bound.value
-            ]
-        })
-
-        const sliced_state = {
-            ...end_bound.state,
-            local.expressions: sliced.table
-        }
-
-        const empty = match {
-            in.type_id == type_id_string => appendString({
-                table: sliced_state.local.expressions,
-                metadata: {
-                    type_id: type_id_string,
-                    span_start: in.span.start,
-                    span_end: in.span.end
-                },
-                value: ""
-            }),
-            _ => appendSequence({
-                table: sliced_state.local.expressions,
-                metadata: {
-                    type_id: in.type_id,
-                    span_start: in.span.start,
-                    span_end: in.span.end
-                },
-                kind: SequenceKind.List,
-                values: []
-            })
-        }
-
-        const empty_state = {
-            ...sliced_state,
-            local.expressions: empty.table
-        }
-
-        const chosen = choice({
-            state: empty_state,
-            span: in.span,
-            condition: cond.value,
-            yes: sliced.id,
-            no: empty.id
-        })
-
-        return {
-            handled: true,
-            result: finish({
-                result: chosen,
-                bindings: bound.bindings,
-                span: in.span
-            })
-        }
+        return sequenceSlice(in)
     }
 
     if (in.type_id == type_id_string) {
-        if (in.name.text == "bytes") {
-            const list_type = construct({
-                state: in.state,
-                span: in.span,
-                candidate: {
-                    kind: Kind.List,
-                    first: type_id_u8,
-                    second: 0,
-                    label: "",
-                    children: [],
-                    fields: {
-                        names: [],
-                        types: []
-                    },
-                    names: []
-                }
-            })
-
-            if (list_type.state.diagnostic.message.isNotEmpty) {
-                return {
-                    handled: true,
-                    result: {
-                        state: list_type.state,
-                        value: 0
-                    }
-                }
-            }
-
-            return unaryEmit({
-                state: list_type.state,
-                target: in.target,
-                type_id: list_type.id,
-                operator: UnaryOperator.StringBytes,
-                span: in.span
-            })
-        }
-
-        const is_trim = (
-            - in.name.text == "trimmed"
-            - or in.name.text == "trimmedStart"
-            - or in.name.text == "trimmedEnd"
-        )
-
-        if (is_trim) {
-            return unaryEmit({
-                state: in.state,
-                target: in.target,
-                type_id: type_id_string,
-                operator: match in.name.text {
-                    "trimmed" => UnaryOperator.StringTrim,
-                    "trimmedStart" => UnaryOperator.StringTrimStart,
-                    _ => UnaryOperator.StringTrimEnd
-                },
-                span: in.span
-            })
-        }
-
-        if (in.name.text == "isBlank" || in.name.text == "isNotBlank") {
-            const trimmed = appendUnary({
-                table: in.state.local.expressions,
-                metadata: {
-                    type_id: type_id_string,
-                    span_start: in.span.start,
-                    span_end: in.span.end
-                },
-                operator: UnaryOperator.StringTrim,
-                operand: in.target
-            })
-
-            const trimmed_state = {
-                ...in.state,
-                local.expressions: trimmed.table
-            }
-
-            const length = value({
-                state: trimmed_state,
-                span: in.span,
-                type_id: type_id_u64,
-                kind: ValueKind.Length,
-                value: trimmed.id
-            })
-
-            const zero = literalInt({
-                state: length.state,
-                type_id: type_id_u64,
-                value: 0,
-                negative: false,
-                span: in.span
-            })
-
-            return {
-                handled: true,
-                result: binary({
-                    state: zero.state,
-                    operator: match {
-                        in.name.text == "isBlank" => BinaryOperator.Equal,
-                        _ => BinaryOperator.Greater
-                    },
-                    left: length.value,
-                    right: zero.value,
-                    span: in.span
-                })
-            }
-        }
+        return stringBuiltin(in)
     }
 
     return unhandled
