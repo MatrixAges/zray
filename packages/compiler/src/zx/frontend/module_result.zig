@@ -287,7 +287,6 @@ pub const IndexedSyntax = struct {
                     number: []const u8,
                     string: []const u8,
                     char: []const u8,
-                    byte_string: []const u8,
                     boolean: bool,
                     null_value,
                     capture: Expression,

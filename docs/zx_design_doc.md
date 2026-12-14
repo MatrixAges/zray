@@ -357,8 +357,7 @@ import crypto from 'lib:crypto'
 - 整数和浮点数字面量；
 - ASCII 字符字面量 `'a'`（仅单引号 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`，固定类型 `u8`，可按整数 Lattice 无损隐式拓宽）；
 - `true`、`false`；
-- 双引号字符串（支持零拷贝隐式视图转换为只读 `u8[]`，禁止反向 `u8[] -> string`）；
-- 双引号字节串字面量 `b"..."`（UTF-8 校验，`u8[]` 静态零拷贝字面量）；
+- 双引号字符串（支持零拷贝隐式视图转换为只读 `u8[]`，无目标类型处可用显式 `: u8[]` 或 `.bytes`，禁止反向 `u8[] -> string`）；
 - 模板字符串；
 - `null`；
 - 对象字面量；
@@ -367,7 +366,7 @@ import crypto from 'lib:crypto'
 ```ts
 const active = true;
 const ch: u8 = 'a';
-const header = b"GET ";
+const header: u8[] = "GET ";
 const label = `ORDER-${in.order_id}`;
 const result = { id: in.order_id, active: active };
 const ids = [1, 2, 3];

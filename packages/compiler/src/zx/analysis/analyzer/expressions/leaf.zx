@@ -9,7 +9,6 @@ import literal from "../source/literal"
 import { NameKind } from "../source/model"
 import readName from "../source/name"
 import boolean from "./boolean"
-import byteString from "./byte_string"
 import identifier from "./identifier"
 import injected from "./injected/lookup"
 import none from "./none"
@@ -128,21 +127,6 @@ export default function (in: Input): Output {
                     template: false
                 }),
                 template: false,
-                span: node.span
-            })
-        }
-    }
-
-    if (node.kind == ExprKind.ByteString) {
-        return {
-            handled: true,
-            result: byteString({
-                state: in.state,
-                source: literal({
-                    source: in.source,
-                    index: in.node,
-                    template: false
-                }),
                 span: node.span
             })
         }

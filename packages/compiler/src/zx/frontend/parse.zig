@@ -268,7 +268,6 @@ pub const NativeTree = struct {
             .Number => .number,
             .String => .string,
             .Char => .char,
-            .ByteString => .byte_string,
             .Template => .template,
             .Punctuation => .punctuation,
             .Eof => .eof,

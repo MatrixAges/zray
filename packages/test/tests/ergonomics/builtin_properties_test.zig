@@ -1844,11 +1844,12 @@ test "Wave 276: StringBytes wraps literal, byte-string, string .bytes and coerci
         \\        return: st => st.xs
         \\    })
         \\
+        \\    const world_bytes: u8[] = "world"
         \\    const lit_push = copy("hello".bytes).push(33).value
-        \\    const bstr_push = copy(b"world").push(33).value
+        \\    const bstr_push = copy(world_bytes).push(33).value
         \\    const str_push = copy(in.s.bytes).push(63).value
         \\    const rb_lit = "hello".bytes
-        \\    const rb_bstr = b"world"
+        \\    const rb_bstr: u8[] = "world"
         \\    const rb_str = in.s.bytes
         \\    const read_bytes = rb_lit.length + rb_bstr.length + rb_str.length
         \\    const c_lit: u8[] = "abc"

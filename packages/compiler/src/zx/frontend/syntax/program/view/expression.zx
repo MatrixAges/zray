@@ -9,7 +9,6 @@ export enum Kind {
     number,
     string,
     char,
-    byte_string,
     boolean,
     null_value,
     capture,
@@ -108,10 +107,6 @@ export default function (in: Input): Output {
         },
         ExprKind.Char => {
             kind: Kind.char,
-            text: encoding.sliceBytes(source, name.start, name.end)
-        },
-        ExprKind.ByteString => {
-            kind: Kind.byte_string,
             text: encoding.sliceBytes(source, name.start, name.end)
         },
         ExprKind.Boolean => {

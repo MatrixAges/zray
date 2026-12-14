@@ -66,19 +66,6 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.byte == 'b' && in.has_next) {
-        if (in.next == ascii_double_quote) {
-            const next_skip_until = offset + 2
-
-            return {
-                ...in.state,
-                skip_until: next_skip_until,
-                mode: Mode.ByteString,
-                start: offset
-            }
-        }
-    }
-
     const condition_2 = (
         - isLetter(in.byte)
         - or in.byte == ascii_underscore

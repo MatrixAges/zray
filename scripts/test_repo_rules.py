@@ -752,6 +752,39 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
             self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
 
+    def test_core_no_byte_strings_gate(self) -> None:
+        import check_repo_rules
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            samples = {
+                "packages/genz/src/bad.zx": 'export default function (): u8[] {\n    return b"GET "\n}\n',
+                "packages/cli/src/bad.rx": '<Module><Call fn="x" in={{ bs: b"ok" }} /></Module>\n',
+                "packages/compiler/src/bad_tpl.zx": 'export default function (s: string): u8[] {\n    return `x ${b"ok"}` .bytes\n}\n',
+                "packages/genz/src/clean.zx": (
+                    "export default function (): u8[] {\n"
+                    '    const label = "b\\"quoted\\""\n'
+                    '    const ch: u8 = \'"\'\n'
+                    '    const sub_id = label.bytes\n'
+                    "    const t = `ok ${sub_id.length}`\n"
+                    '    const xs: u8[] = "hello"\n'
+                    "    return xs.length.isPositive && t.isNotEmpty && ch != 0 ? xs : label.bytes\n"
+                    "}\n"
+                ),
+                "packages/cli/src/clean.rx": '<Module><Call fn="x" in={{ s: "b\\"ok\\"", xs: "hello".bytes }} /></Module>\n',
+                "packages/test/tests/ignored.zx": 'export default function (): u8[] {\n    return b"allowed_in_tests"\n}\n',
+            }
+            for rel, content in samples.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            errs = check_repo_rules.check_core_no_byte_strings(root, list(samples.keys()))
+            self.assertEqual(len(errs), 3, f"unexpected gate errors: {errs}")
+            for bad in ("bad.zx:2:12:", "bad.rx:1:32:", "bad_tpl.zx:2:17:"):
+                self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
+            self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
+
 
 if __name__ == "__main__":
     unittest.main()

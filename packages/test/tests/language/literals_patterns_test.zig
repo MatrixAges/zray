@@ -286,7 +286,7 @@ test "char literals: escapes, u8 arithmetic, widening, exports, and template bra
     try runGeneratedRunner(allocator, code, runner);
 }
 
-test "byte string literals and string -> u8[] zero-copy coercion across call sites" {
+test "string -> u8[] zero-copy coercion across call sites" {
     const allocator = std.testing.allocator;
 
     const helper_zx =
@@ -310,25 +310,25 @@ test "byte string literals and string -> u8[] zero-copy coercion across call sit
         \\export type Output = u8[]
         \\
         \\export default function (in: Input): Output {
-        \\    const bs = b"GET "
-        \\    const crlf: u8[] = b"\r\n\x7f"
-        \\    const empty_bs = b""
+        \\    const bs: u8[] = "GET "
+        \\    const crlf: u8[] = "\r\n"
+        \\    const empty_bs: u8[] = ""
         \\    const as_bytes: u8[] = in.text
         \\    const opt_bytes: u8[]? = in.text
         \\    const maybe_none: u8[]? = null
         \\    const box: { data: u8[] } = { data: in.text }
-        \\    const items: u8[][] = [b"a", "bc"]
+        \\    const items: u8[][] = ["a", "bc"]
         \\    const typed_list: u8[][] = ["a", "bc"]
         \\    const mixed_list = [as_bytes, "bc"]
         \\    const local_txt = "GET "
-        \\    const tern = in.cond ? b"yes" : "no"
+        \\    const tern = in.cond ? bs : "no"
         \\    const tern_left = in.cond ? "yes" : as_bytes
         \\    const tern_right = in.cond ? as_bytes : "no"
         \\    const tern_opt_left = in.cond ? "yes" : opt_bytes
         \\    const coalesced_lit = maybe_none ?? ""
         \\    const coalesced_str = opt_bytes ?? in.text
         \\    const a = helper(bs) + helper("GET ") + helper(local_txt) + helper(crlf) + helper(empty_bs)
-        \\    const b = helper(as_bytes) + helper(box.data) + items[1].length + typed_list[0].length + mixed_list[1].length + tern.length + tern_left.length + tern_right.length + (tern_opt_left ?? "").length + (opt_bytes ?? b"").length + coalesced_lit.length + coalesced_str.length
+        \\    const b = helper(as_bytes) + helper(box.data) + items[1].length + typed_list[0].length + mixed_list[1].length + tern.length + tern_left.length + tern_right.length + (tern_opt_left ?? "").length + (opt_bytes ?? "").length + coalesced_lit.length + coalesced_str.length
         \\
         \\    if (a + b > 1000) {
         \\        return bs
@@ -609,7 +609,7 @@ test "switch case constants and inclusive range patterns across match, statement
     try runGeneratedRunner(allocator, code3, runner3);
 }
 
-test "char and byte string literals in RX attributes" {
+test "char literals and string .bytes in RX attributes" {
     const allocator = std.testing.allocator;
 
     const classify_zx =
@@ -626,7 +626,7 @@ test "char and byte string literals in RX attributes" {
         \\<Module>
         \\    <Args in={u64} out={u64} />
         \\
-        \\    <Call fn="classify" in={{ ch: 'a', bs: b"GET " }} />
+        \\    <Call fn="classify" in={{ ch: 'a', bs: "GET ".bytes }} />
         \\
         \\    <Return value={$ctx.classify + $in} />
         \\</Module>
@@ -663,10 +663,10 @@ test "negative diagnostics for C2 literals, coercion, and range patterns" {
     try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return '\\q' }\n", null, "escape");
     try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return 'a }", null, "unterminated character");
     try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { const x = -'a'\n\n return 'a' }\n", "type_mismatch", "negation requires a signed integer or float");
-    // 2. Byte string errors
-    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\q\" }\n", null, "escape");
-    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\xzz\" }\n", null, "escape");
-    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\xff\" }\n", null, "UTF-8");
+    // 2. Retired byte string literal syntax rejected
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"hello\" }\n", "syntax", "");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\" }\n", "syntax", "");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { const s = b\"GET \"\n\n return s }\n", "syntax", "");
     // 3. Reverse u8[] -> string coercion forbidden
     try expectCompileError(allocator, "export type Input = u8[]\n\nexport type Output = string\n\nexport default function (in: Input): Output { return in }\n", "type_mismatch", "");
     try expectCompileError(allocator, "export type Input = u8[]\n\nexport type Output = string\n\nexport default function (in: Input): Output { const s: string = in\n\n return s }\n", "type_mismatch", "");

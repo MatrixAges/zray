@@ -432,7 +432,7 @@ test "H5 semantic lint flags redundant non-optional bool comparisons and preserv
     try std.testing.expectEqual(@as(usize, 0), optional_preserved.len);
 }
 
-test "C2 byte string literal deprecation lint catches b\"...\" and bytes.fromText while allowing string->u8[] and .bytes" {
+test "C2 shortcut lint catches bytes.fromText while allowing string->u8[] and .bytes" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();
@@ -446,16 +446,14 @@ test "C2 byte string literal deprecation lint catches b\"...\" and bytes.fromTex
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    const a = b"hello"
         \\    const b = bytes.fromText("world")
         \\    const c = bytes.fromText(in)
         \\
-        \\    return bytes.equals(a, b) && c.isNotEmpty
+        \\    return bytes.equals(b, c) && c.isNotEmpty
         \\}
     );
 
-    try std.testing.expectEqual(@as(usize, 3), dirty.len);
-    try expectHasMessage(dirty, "b\"...\" byte string literals are deprecated; use \"...\" with u8[] target type, explicit : u8[] annotation, or .bytes");
+    try std.testing.expectEqual(@as(usize, 2), dirty.len);
     try expectHasMessage(dirty, "use \"...\" with u8[] target type or .bytes instead of bytes.fromText");
     try expectHasMessage(dirty, "use .bytes instead of bytes.fromText");
 

@@ -471,6 +471,138 @@ def find_first_rx_comment(source: str) -> tuple[int, int, str] | None:
     return None
 
 
+def _scan_zx_byte_string(
+    source: str, start: int = 0, stop_on_closing_brace: bool = False
+) -> tuple[tuple[int, int] | None, int]:
+    n = len(source)
+    i = start
+    quote = ""
+    escaped = False
+    in_template = False
+    brace_stack: list[bool] = []
+    while i < n:
+        ch = source[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+            i += 1
+        elif in_template:
+            if escaped:
+                escaped = False
+                i += 1
+            elif ch == "\\":
+                escaped = True
+                i += 1
+            elif ch == "`":
+                in_template = False
+                i += 1
+            elif ch == "$" and i + 1 < n and source[i + 1] == "{":
+                brace_stack.append(True)
+                in_template = False
+                i += 2
+            else:
+                i += 1
+        elif ch == "b" and i + 1 < n and source[i + 1] == '"' and (
+            i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")
+        ):
+            return _locate_line_col(source, i), i
+        elif ch in ('"', "'"):
+            quote = ch
+            escaped = False
+            i += 1
+        elif ch == "`":
+            in_template = True
+            escaped = False
+            i += 1
+        elif ch == "{":
+            brace_stack.append(False)
+            i += 1
+        elif ch == "}":
+            if not brace_stack:
+                if stop_on_closing_brace:
+                    return None, i + 1
+                i += 1
+            else:
+                in_template = brace_stack.pop()
+                i += 1
+        else:
+            i += 1
+    return None, n
+
+
+def find_first_zx_byte_string(source: str) -> tuple[int, int] | None:
+    finding, _ = _scan_zx_byte_string(source, 0, False)
+    return finding
+
+
+def find_first_rx_byte_string(source: str) -> tuple[int, int] | None:
+    n = len(source)
+    i = 0
+    in_tag = False
+    quote = ""
+    while i < n:
+        ch = source[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+            i += 1
+        elif in_tag:
+            if ch in ('"', "'"):
+                quote = ch
+                i += 1
+            elif ch == "{":
+                finding, resume = _scan_zx_byte_string(source, i + 1, True)
+                if finding is not None:
+                    return finding
+                i = resume
+            elif ch == ">":
+                in_tag = False
+                i += 1
+            else:
+                i += 1
+        elif ch == "<":
+            in_tag = True
+            i += 1
+        elif ch == "{":
+            finding, resume = _scan_zx_byte_string(source, i + 1, True)
+            if finding is not None:
+                return finding
+            i = resume
+        else:
+            i += 1
+    return None
+
+
+def check_core_no_byte_strings(workdir: Path, files: list[str]) -> list[str]:
+    """Enforces zero retired b\"...\" literals across core ZX/D.ZX/RX packages."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
+            continue
+        if not rel.endswith((".zx", ".rx")):
+            continue
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        txt = fp.read_text(encoding="utf-8", errors="replace")
+        finding = (
+            find_first_rx_byte_string(txt)
+            if rel.endswith(".rx")
+            else find_first_zx_byte_string(txt)
+        )
+        if finding is not None:
+            line, col = finding
+            errors.append(
+                f"{rel}:{line}:{col}: core source must not use retired b\"...\" byte string literals "
+                '(use "..." with u8[] target type, explicit : u8[], or .bytes)'
+            )
+    return errors
+
+
 def check_core_no_comments(workdir: Path, files: list[str]) -> list[str]:
     """Enforces zero comments across core ZX/D.ZX/RX packages."""
     errors: list[str] = []
@@ -749,6 +881,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_overflow_to_oom_files(workdir, files))
         errors.extend(check_compiler_source_templates(workdir, files))
         errors.extend(check_core_no_comments(workdir, files))
+        errors.extend(check_core_no_byte_strings(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))

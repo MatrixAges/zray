@@ -2,8 +2,6 @@ import { scalar_string, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
-
 import payload from "../../types/payload"
 import known from "./known"
 import literal from "./literal"
@@ -58,14 +56,6 @@ export default function (in: Input): Output {
         }
 
         return yes
-    }
-
-    if (
-        no == scalar_string &&
-            in.context.source.tree.nodes[node.second].kind ==
-            ExprKind.ByteString
-    ) {
-        return null
     }
 
     return match {

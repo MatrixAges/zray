@@ -4,13 +4,10 @@ import {
     ascii_lower_n,
     ascii_lower_r,
     ascii_lower_t,
-    ascii_lower_x,
-    ascii_single_quote,
     ascii_space
 } from "core/ascii/const"
 
 import {
-    kind_byte_string,
     kind_string,
     lexical_code,
     unescaped_control,
@@ -27,24 +24,12 @@ export type Input = AdvanceInput
 export type Output = LexerState
 
 export default function (in: Input): Output {
-    const is_byte_escape = in.state.mode == Mode.ByteStringEscape
-
-    if (in.state.mode == Mode.StringEscape || is_byte_escape) {
-        if (is_byte_escape && in.byte == ascii_lower_x) {
-            return {
-                ...in.state,
-                mode: Mode.ByteStringHex1
-            }
-        }
-
+    if (in.state.mode == Mode.StringEscape) {
         const is_quote_or_slash =
             in.byte == ascii_double_quote || in.byte == ascii_backslash
 
-        const byte_quote = is_byte_escape && in.byte == ascii_single_quote
-
         const condition = (
             - is_quote_or_slash
-            - or byte_quote
             - or in.byte == ascii_lower_n
             - or in.byte == ascii_lower_r
             - or in.byte == ascii_lower_t
@@ -62,44 +47,13 @@ export default function (in: Input): Output {
 
         return {
             ...in.state,
-            mode: is_byte_escape ? Mode.ByteString : Mode.String
+            mode: Mode.String
         }
     }
-
-    if (
-        in.state.mode == Mode.ByteStringHex1 ||
-            in.state.mode == Mode.ByteStringHex2
-    ) {
-        const is_digit = in.byte >= '0' && in.byte <= '9'
-        const is_upper = in.byte >= 'A' && in.byte <= 'F'
-        const is_lower = in.byte >= 'a' && in.byte <= 'f'
-        const hex_alpha = is_upper || is_lower
-        const is_hex = is_digit || hex_alpha
-
-        if (!is_hex) {
-            return fail({
-                code: lexical_code,
-                start: in.state.start,
-                end: in.state.offset + 1,
-                message: unsupported_string_escape,
-                state: in.state
-            })
-        }
-
-        return {
-            ...in.state,
-            mode: match in.state.mode {
-                Mode.ByteStringHex1 => Mode.ByteStringHex2,
-                _ => Mode.ByteString
-            }
-        }
-    }
-
-    const is_bytes = in.state.mode == Mode.ByteString
 
     if (in.byte == ascii_double_quote) {
         return emit({
-            kind: is_bytes ? kind_byte_string : kind_string,
+            kind: kind_string,
             start: in.state.start,
             end: in.state.offset + 1,
             comment: false,
@@ -120,10 +74,8 @@ export default function (in: Input): Output {
         })
     }
 
-    const next_escape = is_bytes ? Mode.ByteStringEscape : Mode.StringEscape
-
     return {
         ...in.state,
-        mode: in.byte == ascii_backslash ? next_escape : in.state.mode
+        mode: in.byte == ascii_backslash ? Mode.StringEscape : in.state.mode
     }
 }
