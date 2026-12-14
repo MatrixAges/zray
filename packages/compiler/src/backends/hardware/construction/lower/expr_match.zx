@@ -1,0 +1,234 @@
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import select from "../dag/select"
+import equalValues from "./equal"
+import { none_id } from "./model"
+import muxValues from "./mux"
+
+import type { Program } from "../workflow/model"
+import type { ExprFrame, ExprWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: ExprWalk,
+    c_val: u32,
+    c_safe: u32
+}
+
+export type Output = ExprWalk
+
+export default function (in: Input): Output {
+    const { program, c_val, c_safe } = in
+    const { st, stack, res_vals, res_safes } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const idx: u64 = f.expr_id
+    const lhs = program.expressions.lhs[idx]
+    const rhs = program.expressions.rhs[idx]
+
+    const origin = {
+        file: program.file_name,
+        span: {
+            start: program.expressions.spans[idx * 2],
+            end: program.expressions.spans[idx * 2 + 1]
+        }
+    }
+
+    const first: u64 = lhs
+    const count: u64 = rhs
+    const subj_id = program.expressions.extra[first]
+
+    if (f.stage == 1) {
+        const fb_id = program.expressions.extra[first + 1]
+
+        return {
+            st,
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 2,
+                    val_a: c_val,
+                    safe_a: c_safe
+                })
+                .value
+                .push(childFrame(fb_id))
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    if (f.stage == 2) {
+        if (count.isZero) {
+            const total = binary({
+                builder: st.builder,
+                op: Operator.logical_and,
+                left: f.safe_a,
+                right: c_safe,
+                origin
+            })
+
+            return {
+                st: {
+                    ...st,
+                    builder: total.builder
+                },
+                stack: rest_stack,
+                res_vals: res_vals.push(c_val).value,
+                res_safes: res_safes.push(total.id).value
+            }
+        }
+
+        const arm_idx = count - 1
+        const cond_expr = program.expressions.extra[first + 2 + arm_idx]
+
+        return {
+            st,
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 3,
+                    val_b: c_val,
+                    safe_b: c_safe
+                })
+                .value
+                .push(childFrame(cond_expr))
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const stage_u64: u64 = f.stage
+    const rel = stage_u64 - 3
+    const is_cond = rel.isEven
+    const step = rel / 2
+    const arm_idx = count - 1 - step
+
+    if (is_cond) {
+        const cond_node = match subj_id != none_id {
+            true => equalValues({
+                state: st,
+                left_id: f.val_a,
+                right_id: c_val,
+                origin
+            }),
+            _ => {
+                state: st,
+                node: st.values[c_val].node
+            }
+        }
+
+        const res_expr = program.expressions.extra[first + 2 + count + arm_idx]
+
+        return {
+            st: cond_node.state,
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: f.stage + 1,
+                    items: [
+                        cond_node.node,
+                        c_safe
+                    ]
+                })
+                .value
+                .push(childFrame(res_expr))
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const cond_n = f.items[0]
+    const cond_s = f.items[1]
+
+    const mv = muxValues({
+        state: st,
+        cond: cond_n,
+        yes_id: c_val,
+        no_id: f.val_b,
+        origin
+    })
+
+    const bs = select({
+        builder: mv.state.builder,
+        condition: cond_n,
+        yes: c_safe,
+        no: f.safe_b,
+        origin
+    })
+
+    const cs = binary({
+        builder: bs.builder,
+        op: Operator.logical_and,
+        left: cond_s,
+        right: bs.id,
+        origin
+    })
+
+    if (arm_idx.isZero) {
+        const total = binary({
+            builder: cs.builder,
+            op: Operator.logical_and,
+            left: f.safe_a,
+            right: cs.id,
+            origin
+        })
+
+        return {
+            st: {
+                ...mv.state,
+                builder: total.builder
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(mv.value).value,
+            res_safes: res_safes.push(total.id).value
+        }
+    }
+
+    const next_cond = program.expressions.extra[first + 2 + arm_idx - 1]
+
+    return {
+        st: {
+            ...mv.state,
+            builder: cs.builder
+        },
+        stack: rest_stack
+            .push({
+                ...f,
+                stage: f.stage + 1,
+                val_b: mv.value,
+                safe_b: cs.id
+            })
+            .value
+            .push(childFrame(next_cond))
+            .value,
+        res_vals,
+        res_safes
+    }
+}
+
+function childFrame(expr_id: u32): ExprFrame {
+    const empty_u32: u32[] = []
+
+    return {
+        expr_id,
+        stage: 0,
+        val_a: 0,
+        safe_a: 0,
+        val_b: 0,
+        safe_b: 0,
+        items: empty_u32,
+        saved_env: empty_u32
+    }
+}

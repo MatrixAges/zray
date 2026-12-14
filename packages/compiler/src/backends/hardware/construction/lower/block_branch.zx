@@ -1,0 +1,351 @@
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import select from "../dag/select"
+import lowerExpr from "./expr"
+import muxValues from "./mux"
+
+import type { Builder, EmitResult } from "../dag/model"
+import type { Program } from "../workflow/model"
+import type { BlockFrame, BlockRes, BlockWalk, State } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: BlockWalk
+}
+
+export type Output = BlockWalk
+
+export type MuxArg = {
+    st: State,
+    cond_node: u32,
+    guard_safe: u32,
+    yes_val: u32,
+    yes_safe: u32,
+    no_val: u32,
+    no_safe: u32,
+    saved_env: u32[],
+    rest_stack: BlockFrame[],
+    rest_res: BlockRes[]
+}
+
+export default function (in: Input): Output {
+    const { program } = in
+    const { st, stack, results } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            results
+        }
+    }
+
+    const ctrl = program.control
+
+    if (f.stage.isZero) {
+        const b_idx: u64 = f.block_id
+        const slot = ctrl.block_first[b_idx] + f.stmt
+        const payload: u64 = ctrl.statement_payloads[slot]
+
+        const c_res = lowerExpr({
+            program,
+            state: st,
+            expr_id: ctrl.branch_conditions[payload]
+        })
+
+        if (!c_res.state.valid) {
+            return {
+                st: c_res.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const cv = c_res.state.values[c_res.value]
+
+        const g_safe = binary({
+            builder: c_res.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: c_res.safe,
+            origin: null
+        })
+
+        const t = trueConst(g_safe.builder)
+        const saved = copy(c_res.state.env)
+
+        return {
+            st: {
+                ...c_res.state,
+                builder: t.builder
+            },
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 1,
+                    cond_node: cv.node,
+                    guard_safe: g_safe.id,
+                    saved_env: saved,
+                    sw_payload: payload
+                })
+                .value
+                .push(
+                    childFrame(
+                        ctrl.branch_yes[payload],
+                        0,
+                        t.id
+                    )
+                )
+                .value,
+            results
+        }
+    }
+
+    const [rest_res, top_res] = results.pop()
+
+    if (top_res.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            results: rest_res
+        }
+    }
+
+    if (f.stage == 1) {
+        const t = trueConst(st.builder)
+
+        return {
+            st: {
+                ...st,
+                builder: t.builder,
+                env: f.saved_env
+            },
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 2,
+                    yes_ret: top_res.returned,
+                    yes_val: top_res.value,
+                    yes_safe: top_res.safe,
+                    yes_env: top_res.env
+                })
+                .value
+                .push(
+                    childFrame(
+                        ctrl.branch_no[f.sw_payload],
+                        0,
+                        t.id
+                    )
+                )
+                .value,
+            results: rest_res
+        }
+    }
+
+    if (f.stage == 2) {
+        if (f.yes_ret && top_res.returned) {
+            return muxReturned({
+                st,
+                cond_node: f.cond_node,
+                guard_safe: f.guard_safe,
+                yes_val: f.yes_val,
+                yes_safe: f.yes_safe,
+                no_val: top_res.value,
+                no_safe: top_res.safe,
+                saved_env: f.saved_env,
+                rest_stack,
+                rest_res
+            })
+        }
+
+        if (f.yes_ret && !top_res.returned) {
+            return {
+                st: {
+                    ...st,
+                    env: top_res.env
+                },
+                stack: rest_stack
+                    .push({
+                        ...f,
+                        stage: 3
+                    })
+                    .value
+                    .push(
+                        childFrame(
+                            f.block_id,
+                            f.stmt + 1,
+                            top_res.safe
+                        )
+                    )
+                    .value,
+                results: rest_res
+            }
+        }
+
+        if (!f.yes_ret && top_res.returned) {
+            return {
+                st: {
+                    ...st,
+                    env: f.yes_env
+                },
+                stack: rest_stack
+                    .push({
+                        ...f,
+                        stage: 4,
+                        yes_val: top_res.value,
+                        yes_safe: top_res.safe
+                    })
+                    .value
+                    .push(
+                        childFrame(
+                            f.block_id,
+                            f.stmt + 1,
+                            f.yes_safe
+                        )
+                    )
+                    .value,
+                results: rest_res
+            }
+        }
+
+        const bs = select({
+            builder: st.builder,
+            condition: f.cond_node,
+            yes: f.yes_safe,
+            no: top_res.safe,
+            origin: null
+        })
+
+        const total = binary({
+            builder: bs.builder,
+            op: Operator.logical_and,
+            left: f.guard_safe,
+            right: bs.id,
+            origin: null
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: total.builder,
+                env: f.saved_env
+            },
+            stack: rest_stack.push({
+                ...f,
+                stmt: f.stmt + 1,
+                safe: total.id,
+                stage: 0
+            }).value,
+            results: rest_res
+        }
+    }
+
+    if (!top_res.returned) {
+        return {
+            st: {
+                ...st,
+                valid: false,
+                message: "missing return on branch continuation"
+            },
+            stack: rest_stack,
+            results: rest_res
+        }
+    }
+
+    const yv = f.stage == 3 ? f.yes_val : top_res.value
+    const nv = f.stage == 3 ? top_res.value : f.yes_val
+    const ys = f.stage == 3 ? f.yes_safe : top_res.safe
+    const ns = f.stage == 3 ? top_res.safe : f.yes_safe
+
+    return muxReturned({
+        st,
+        cond_node: f.cond_node,
+        guard_safe: f.guard_safe,
+        yes_val: yv,
+        yes_safe: ys,
+        no_val: nv,
+        no_safe: ns,
+        saved_env: f.saved_env,
+        rest_stack,
+        rest_res
+    })
+}
+
+function trueConst(builder: Builder): EmitResult {
+    return constant({
+        builder,
+        width: 1,
+        boolean: true,
+        value: {
+            width: 1,
+            l0: 1,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    })
+}
+
+function childFrame(block_id: u32, stmt: u64, safe: u32): BlockFrame {
+    const empty_u32: u32[] = []
+
+    return {
+        block_id,
+        stmt,
+        safe,
+        stage: 0,
+        cond_node: 0,
+        guard_safe: 0,
+        yes_ret: false,
+        yes_val: 0,
+        yes_safe: 0,
+        yes_env: empty_u32,
+        saved_env: empty_u32,
+        sw_payload: 0,
+        sw_idx: 0,
+        sw_subj: 0
+    }
+}
+
+function muxReturned(a: MuxArg): BlockWalk {
+    const mv = muxValues({
+        state: a.st,
+        cond: a.cond_node,
+        yes_id: a.yes_val,
+        no_id: a.no_val,
+        origin: null
+    })
+
+    const bs = select({
+        builder: mv.state.builder,
+        condition: a.cond_node,
+        yes: a.yes_safe,
+        no: a.no_safe,
+        origin: null
+    })
+
+    const total = binary({
+        builder: bs.builder,
+        op: Operator.logical_and,
+        left: a.guard_safe,
+        right: bs.id,
+        origin: null
+    })
+
+    return {
+        st: {
+            ...mv.state,
+            builder: total.builder,
+            env: a.saved_env
+        },
+        stack: a.rest_stack,
+        results: a.rest_res.push({
+            returned: true,
+            value: mv.value,
+            safe: total.id,
+            env: a.saved_env
+        }).value
+    }
+}

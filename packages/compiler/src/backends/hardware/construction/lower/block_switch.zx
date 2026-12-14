@@ -1,0 +1,355 @@
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import select from "../dag/select"
+import equalValues from "./equal"
+import lowerExpr from "./expr"
+import muxValues from "./mux"
+
+import type { Builder, EmitResult } from "../dag/model"
+import type { Program } from "../workflow/model"
+import type { BlockFrame, BlockWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: BlockWalk
+}
+
+export type Output = BlockWalk
+
+export default function (in: Input): Output {
+    const { program } = in
+    const { st, stack, results } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            results
+        }
+    }
+
+    const ctrl = program.control
+
+    if (f.stage.isZero) {
+        const b_idx: u64 = f.block_id
+        const slot = ctrl.block_first[b_idx] + f.stmt
+        const payload: u64 = ctrl.statement_payloads[slot]
+
+        const subj = lowerExpr({
+            program,
+            state: st,
+            expr_id: ctrl.selection_subjects[payload]
+        })
+
+        if (!subj.state.valid) {
+            return {
+                st: subj.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const g_safe = binary({
+            builder: subj.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: subj.safe,
+            origin: null
+        })
+
+        const saved = copy(subj.state.env)
+
+        return {
+            st: {
+                ...subj.state,
+                builder: g_safe.builder
+            },
+            stack: rest_stack.push({
+                ...f,
+                stage: 10,
+                guard_safe: g_safe.id,
+                saved_env: saved,
+                sw_payload: payload,
+                sw_idx: 0,
+                sw_subj: subj.value
+            }).value,
+            results
+        }
+    }
+
+    if (f.stage == 10) {
+        const first: u64 = ctrl.selection_first[f.sw_payload]
+        const count: u64 = ctrl.selection_count[f.sw_payload]
+
+        if (f.sw_idx >= count) {
+            return {
+                st: {
+                    ...st,
+                    env: f.saved_env
+                },
+                stack: rest_stack.push({
+                    ...f,
+                    stmt: f.stmt + 1,
+                    safe: f.guard_safe,
+                    stage: 0
+                }).value,
+                results
+            }
+        }
+
+        const slot = first + f.sw_idx
+        const c_val = ctrl.case_values[slot]
+        const c_body = ctrl.case_bodies[slot]
+        const t = trueConst(st.builder)
+
+        if (c_val.isNull) {
+            return {
+                st: {
+                    ...st,
+                    builder: t.builder,
+                    env: f.saved_env
+                },
+                stack: rest_stack
+                    .push({
+                        ...f,
+                        stage: 11
+                    })
+                    .value
+                    .push(childFrame(c_body, t.id))
+                    .value,
+                results
+            }
+        }
+
+        const pat = lowerExpr({
+            program,
+            state: {
+                ...st,
+                builder: t.builder,
+                env: f.saved_env
+            },
+            expr_id: c_val
+        })
+
+        if (!pat.state.valid) {
+            return {
+                st: pat.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const eq = equalValues({
+            state: pat.state,
+            left_id: f.sw_subj,
+            right_id: pat.value,
+            origin: null
+        })
+
+        if (!eq.state.valid) {
+            return {
+                st: eq.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const step_safe = binary({
+            builder: eq.state.builder,
+            op: Operator.logical_and,
+            left: f.guard_safe,
+            right: pat.safe,
+            origin: null
+        })
+
+        return {
+            st: {
+                ...eq.state,
+                builder: step_safe.builder,
+                env: f.saved_env
+            },
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 12,
+                    cond_node: eq.node,
+                    guard_safe: step_safe.id
+                })
+                .value
+                .push(childFrame(c_body, t.id))
+                .value,
+            results
+        }
+    }
+
+    const [rest_res, top_res] = results.pop()
+
+    if (top_res.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            results: rest_res
+        }
+    }
+
+    if (f.stage == 11) {
+        const comb = binary({
+            builder: st.builder,
+            op: Operator.logical_and,
+            left: f.guard_safe,
+            right: top_res.safe,
+            origin: null
+        })
+
+        const next_st = {
+            ...st,
+            builder: comb.builder
+        }
+
+        if (top_res.returned) {
+            return {
+                st: next_st,
+                stack: rest_stack,
+                results: rest_res.push({
+                    returned: true,
+                    value: top_res.value,
+                    safe: comb.id,
+                    env: f.saved_env
+                }).value
+            }
+        }
+
+        return {
+            st: next_st,
+            stack: rest_stack.push({
+                ...f,
+                stmt: f.stmt + 1,
+                safe: comb.id,
+                stage: 0
+            }).value,
+            results: rest_res
+        }
+    }
+
+    if (f.stage == 12) {
+        const t = trueConst(st.builder)
+
+        return {
+            st: {
+                ...st,
+                builder: t.builder,
+                env: f.saved_env
+            },
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 13,
+                    yes_ret: top_res.returned,
+                    yes_val: top_res.value,
+                    yes_safe: top_res.safe
+                })
+                .value
+                .push({
+                    ...childFrame(f.block_id, t.id),
+                    stmt: f.stmt,
+                    stage: 10,
+                    guard_safe: t.id,
+                    saved_env: f.saved_env,
+                    sw_payload: f.sw_payload,
+                    sw_idx: f.sw_idx + 1,
+                    sw_subj: f.sw_subj
+                })
+                .value,
+            results: rest_res
+        }
+    }
+
+    if (!f.yes_ret || !top_res.returned) {
+        return {
+            st: {
+                ...st,
+                valid: false,
+                message: "switch statement must return consistently"
+            },
+            stack: rest_stack,
+            results: rest_res
+        }
+    }
+
+    const mv = muxValues({
+        state: st,
+        cond: f.cond_node,
+        yes_id: f.yes_val,
+        no_id: top_res.value,
+        origin: null
+    })
+
+    const bs = select({
+        builder: mv.state.builder,
+        condition: f.cond_node,
+        yes: f.yes_safe,
+        no: top_res.safe,
+        origin: null
+    })
+
+    const total = binary({
+        builder: bs.builder,
+        op: Operator.logical_and,
+        left: f.guard_safe,
+        right: bs.id,
+        origin: null
+    })
+
+    return {
+        st: {
+            ...mv.state,
+            builder: total.builder,
+            env: f.saved_env
+        },
+        stack: rest_stack,
+        results: rest_res.push({
+            returned: true,
+            value: mv.value,
+            safe: total.id,
+            env: f.saved_env
+        }).value
+    }
+}
+
+function trueConst(builder: Builder): EmitResult {
+    return constant({
+        builder,
+        width: 1,
+        boolean: true,
+        value: {
+            width: 1,
+            l0: 1,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    })
+}
+
+function childFrame(block_id: u32, safe: u32): BlockFrame {
+    const empty_u32: u32[] = []
+
+    return {
+        block_id,
+        stmt: 0,
+        safe,
+        stage: 0,
+        cond_node: 0,
+        guard_safe: 0,
+        yes_ret: false,
+        yes_val: 0,
+        yes_safe: 0,
+        yes_env: empty_u32,
+        saved_env: empty_u32,
+        sw_payload: 0,
+        sw_idx: 0,
+        sw_subj: 0
+    }
+}

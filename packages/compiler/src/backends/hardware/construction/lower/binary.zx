@@ -7,9 +7,8 @@ import constant from "../dag/constant"
 import { UnaryKind } from "../dag/model"
 import select from "../dag/select"
 import unary from "../dag/unary"
-import mask from "../wide/mask"
-import minSigned from "../wide/min_signed"
-import { full_word } from "../wide/model"
+import binaryArith from "./binary_arith"
+import binaryDiv from "./binary_div"
 import equalValues from "./equal"
 import { ValueKind } from "./model"
 import scalarInfo from "./scalar_info"
@@ -237,6 +236,15 @@ export default function (in: Input): Output {
             origin
         })
 
+        const next_state = {
+            builder: base_safe.builder,
+            values,
+            children,
+            env,
+            valid,
+            message
+        }
+
         const is_arith = match op {
             BinaryOperator.Add => true,
             BinaryOperator.Subtract => true,
@@ -245,250 +253,27 @@ export default function (in: Input): Output {
         }
 
         if (is_arith) {
-            const hw_op = match op {
-                BinaryOperator.Add => Operator.add,
-                BinaryOperator.Subtract => Operator.subtract,
-                _ => Operator.multiply
-            }
-
-            const extra: u16 = op == BinaryOperator.Multiply ? info.width : 1
-
-            const res = binary({
-                builder: base_safe.builder,
-                op: hw_op,
-                left: lv.node,
-                right: rv.node,
+            return binaryArith({
+                state: next_state,
+                op,
+                info,
+                lv_node: lv.node,
+                rv_node: rv.node,
+                base_safe: base_safe.id,
                 origin
             })
-
-            const el = unary({
-                builder: res.builder,
-                kind: UnaryKind.Extend,
-                operand: lv.node,
-                signed: info.signed,
-                extra,
-                origin
-            })
-
-            const er = unary({
-                builder: el.builder,
-                kind: UnaryKind.Extend,
-                operand: rv.node,
-                signed: info.signed,
-                extra,
-                origin
-            })
-
-            const eres = unary({
-                builder: er.builder,
-                kind: UnaryKind.Extend,
-                operand: res.id,
-                signed: info.signed,
-                extra,
-                origin
-            })
-
-            const wide = binary({
-                builder: eres.builder,
-                op: hw_op,
-                left: el.id,
-                right: er.id,
-                origin
-            })
-
-            const fits = binary({
-                builder: wide.builder,
-                op: Operator.equal,
-                left: wide.id,
-                right: eres.id,
-                origin
-            })
-
-            const safe = binary({
-                builder: fits.builder,
-                op: Operator.logical_and,
-                left: base_safe.id,
-                right: fits.id,
-                origin
-            })
-
-            const [next_values, vid] = values.append({
-                kind: ValueKind.Scalar,
-                node: res.id,
-                first: 0,
-                count: 0
-            })
-
-            return {
-                state: {
-                    builder: safe.builder,
-                    values: next_values,
-                    children,
-                    env,
-                    valid,
-                    message
-                },
-                value: vid,
-                safe: safe.id
-            }
         }
 
         if (op == BinaryOperator.Divide || op == BinaryOperator.Remainder) {
-            const hw_op = match {
-                op == BinaryOperator.Divide && info.signed => Operator.signed_divide,
-                op == BinaryOperator.Divide => Operator.unsigned_divide,
-                info.signed => Operator.signed_remainder,
-                _ => Operator.unsigned_remainder
-            }
-
-            const res = binary({
-                builder: base_safe.builder,
-                op: hw_op,
-                left: lv.node,
-                right: rv.node,
+            return binaryDiv({
+                state: next_state,
+                op,
+                info,
+                lv_node: lv.node,
+                rv_node: rv.node,
+                base_safe: base_safe.id,
                 origin
             })
-
-            const z = constant({
-                builder: res.builder,
-                width: info.width,
-                boolean: false,
-                value: {
-                    width: info.width,
-                    l0: 0,
-                    l1: 0,
-                    l2: 0,
-                    l3: 0
-                }
-            })
-
-            const is_z = binary({
-                builder: z.builder,
-                op: Operator.equal,
-                left: rv.node,
-                right: z.id,
-                origin
-            })
-
-            const nonzero = unary({
-                builder: is_z.builder,
-                kind: UnaryKind.Invert,
-                operand: is_z.id,
-                signed: false,
-                extra: 0,
-                origin
-            })
-
-            const s1 = binary({
-                builder: nonzero.builder,
-                op: Operator.logical_and,
-                left: base_safe.id,
-                right: nonzero.id,
-                origin
-            })
-
-            if (!info.signed || op != BinaryOperator.Divide) {
-                const [next_values, vid] = values.append({
-                    kind: ValueKind.Scalar,
-                    node: res.id,
-                    first: 0,
-                    count: 0
-                })
-
-                return {
-                    state: {
-                        builder: s1.builder,
-                        values: next_values,
-                        children,
-                        env,
-                        valid,
-                        message
-                    },
-                    value: vid,
-                    safe: s1.id
-                }
-            }
-
-            const min_c = constant({
-                builder: s1.builder,
-                width: info.width,
-                boolean: false,
-                value: minSigned(info.width)
-            })
-
-            const neg1 = constant({
-                builder: min_c.builder,
-                width: info.width,
-                boolean: false,
-                value: mask({
-                    width: info.width,
-                    l0: full_word,
-                    l1: full_word,
-                    l2: full_word,
-                    l3: full_word
-                })
-            })
-
-            const is_min = binary({
-                builder: neg1.builder,
-                op: Operator.equal,
-                left: lv.node,
-                right: min_c.id,
-                origin
-            })
-
-            const is_neg1 = binary({
-                builder: is_min.builder,
-                op: Operator.equal,
-                left: rv.node,
-                right: neg1.id,
-                origin
-            })
-
-            const ovf = binary({
-                builder: is_neg1.builder,
-                op: Operator.logical_and,
-                left: is_min.id,
-                right: is_neg1.id,
-                origin
-            })
-
-            const no_ovf = unary({
-                builder: ovf.builder,
-                kind: UnaryKind.Invert,
-                operand: ovf.id,
-                signed: false,
-                extra: 0,
-                origin
-            })
-
-            const s2 = binary({
-                builder: no_ovf.builder,
-                op: Operator.logical_and,
-                left: s1.id,
-                right: no_ovf.id,
-                origin
-            })
-
-            const [next_values, vid] = values.append({
-                kind: ValueKind.Scalar,
-                node: res.id,
-                first: 0,
-                count: 0
-            })
-
-            return {
-                state: {
-                    builder: s2.builder,
-                    values: next_values,
-                    children,
-                    env,
-                    valid,
-                    message
-                },
-                value: vid,
-                safe: s2.id
-            }
         }
 
         const cmp_op = match {

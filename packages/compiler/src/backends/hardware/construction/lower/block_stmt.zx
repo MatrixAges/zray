@@ -1,0 +1,294 @@
+import { StatementKind } from "core/control_table/model"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import lowerExpr from "./expr"
+import { ValueKind } from "./model"
+
+import type { Program } from "../workflow/model"
+import type { BlockWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: BlockWalk
+}
+
+export type Output = BlockWalk
+
+export default function (in: Input): Output {
+    const { program } = in
+    const { st, stack, results } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            results
+        }
+    }
+
+    const ctrl = program.control
+    const empty_u32: u32[] = []
+    const b_idx: u64 = f.block_id
+    const first: u64 = ctrl.block_first[b_idx]
+    const count: u64 = ctrl.block_count[b_idx]
+
+    if (f.stmt >= count) {
+        return {
+            st,
+            stack: rest_stack,
+            results: results.push({
+                returned: false,
+                value: 0,
+                safe: f.safe,
+                env: st.env
+            }).value
+        }
+    }
+
+    const slot = first + f.stmt
+    const kind = ctrl.statement_kinds[slot]
+    const payload: u64 = ctrl.statement_payloads[slot]
+
+    if (kind == StatementKind.Evaluate) {
+        const res = lowerExpr({
+            program,
+            state: st,
+            expr_id: ctrl.evaluations[payload]
+        })
+
+        if (!res.state.valid) {
+            return {
+                st: res.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const comb = binary({
+            builder: res.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: res.safe,
+            origin: null
+        })
+
+        return {
+            st: {
+                ...res.state,
+                builder: comb.builder
+            },
+            stack: rest_stack.push({
+                ...f,
+                stmt: f.stmt + 1,
+                safe: comb.id
+            }).value,
+            results
+        }
+    }
+
+    if (kind == StatementKind.Constant) {
+        const res = lowerExpr({
+            program,
+            state: st,
+            expr_id: ctrl.constant_values[payload]
+        })
+
+        if (!res.state.valid) {
+            return {
+                st: res.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const comb = binary({
+            builder: res.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: res.safe,
+            origin: null
+        })
+
+        const sym: u64 = ctrl.constant_symbols[payload]
+
+        const next_env = loop({
+            i: 0,
+            arr: empty_u32
+        }, {
+            while: p => p.i < res.state.env.length,
+            next: p => {
+                const entry = match p.i == sym {
+                    true => res.value,
+                    _ => res.state.env[p.i]
+                }
+
+                p.arr = p.arr.push(entry).value
+                p.i += 1
+            },
+            return: p => p.arr
+        })
+
+        return {
+            st: {
+                ...res.state,
+                builder: comb.builder,
+                env: next_env
+            },
+            stack: rest_stack.push({
+                ...f,
+                stmt: f.stmt + 1,
+                safe: comb.id
+            }).value,
+            results
+        }
+    }
+
+    if (kind == StatementKind.Destructure) {
+        const res = lowerExpr({
+            program,
+            state: st,
+            expr_id: ctrl.destructure_values[payload]
+        })
+
+        if (!res.state.valid) {
+            return {
+                st: res.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const agg = res.state.values[res.value]
+
+        if (agg.kind != ValueKind.Aggregate) {
+            return {
+                st: {
+                    ...res.state,
+                    valid: false,
+                    message: "destructure requires aggregate value"
+                },
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const d_first: u64 = ctrl.destructure_first[payload]
+        const d_count: u64 = ctrl.destructure_count[payload]
+
+        const next_env = loop({
+            i: 0,
+            env: copy(res.state.env)
+        }, {
+            while: p => p.i < d_count,
+            next: p => {
+                const sym = ctrl.destructure_symbols[d_first + p.i]
+
+                if (sym.isNotNull) {
+                    p.env[sym] = res.state.children[agg.first + p.i]
+                }
+
+                p.i += 1
+            },
+            return: p => p.env
+        })
+
+        const comb = binary({
+            builder: res.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: res.safe,
+            origin: null
+        })
+
+        return {
+            st: {
+                ...res.state,
+                builder: comb.builder,
+                env: next_env
+            },
+            stack: rest_stack.push({
+                ...f,
+                stmt: f.stmt + 1,
+                safe: comb.id
+            }).value,
+            results
+        }
+    }
+
+    if (kind == StatementKind.Result) {
+        const opt_expr = ctrl.results[payload]
+
+        if (opt_expr.isNull) {
+            const [values, vid] = st.values.append({
+                kind: ValueKind.Unit,
+                node: 0,
+                first: 0,
+                count: 0
+            })
+
+            return {
+                st: {
+                    ...st,
+                    values
+                },
+                stack: rest_stack,
+                results: results.push({
+                    returned: true,
+                    value: vid,
+                    safe: f.safe,
+                    env: st.env
+                }).value
+            }
+        }
+
+        const res = lowerExpr({
+            program,
+            state: st,
+            expr_id: opt_expr
+        })
+
+        if (!res.state.valid) {
+            return {
+                st: res.state,
+                stack: rest_stack,
+                results
+            }
+        }
+
+        const comb = binary({
+            builder: res.state.builder,
+            op: Operator.logical_and,
+            left: f.safe,
+            right: res.safe,
+            origin: null
+        })
+
+        const next_st = {
+            ...res.state,
+            builder: comb.builder
+        }
+
+        return {
+            st: next_st,
+            stack: rest_stack,
+            results: results.push({
+                returned: true,
+                value: res.value,
+                safe: comb.id,
+                env: next_st.env
+            }).value
+        }
+    }
+
+    return {
+        st: {
+            ...st,
+            valid: false,
+            message: "unsupported hardware statement"
+        },
+        stack: rest_stack,
+        results
+    }
+}

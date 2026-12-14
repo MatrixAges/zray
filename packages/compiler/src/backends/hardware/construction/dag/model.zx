@@ -1,4 +1,5 @@
 import type { Node } from "hardware_graph_host"
+import type { Operator } from "../../binary/model"
 import type { WideInt } from "../wide/model"
 import type { NodeOrigin, Port } from "../workflow/model"
 
@@ -23,6 +24,18 @@ export type Builder = {
 export type EmitResult = {
     builder: Builder,
     id: u32
+}
+
+export type SimplifyRewrite = {
+    op: Operator,
+    left: u32,
+    right: u32
+}
+
+export type SimplifyOutput = {
+    hit: bool,
+    result: EmitResult,
+    rewrite?: SimplifyRewrite
 }
 
 export enum UnaryKind {

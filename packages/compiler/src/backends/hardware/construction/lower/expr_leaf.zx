@@ -1,0 +1,254 @@
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import constant from "../dag/constant"
+import addOp from "../wide/add"
+import mask from "../wide/mask"
+import { ArithOp } from "../wide/model"
+import { ValueKind, unset_binding } from "./model"
+import scalarInfo from "./scalar_info"
+
+import type { Builder, EmitResult } from "../dag/model"
+import type { Program } from "../workflow/model"
+import type { ExprWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: ExprWalk
+}
+
+export type Output = ExprWalk
+
+export default function (in: Input): Output {
+    const { program } = in
+    const { st, stack, res_vals, res_safes } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const idx: u64 = f.expr_id
+    const kind = program.expressions.kinds[idx]
+    const type_id = program.expressions.types[idx]
+    const lhs = program.expressions.lhs[idx]
+    const rhs = program.expressions.rhs[idx]
+
+    if (kind == ExpressionKind.Unit) {
+        const t = trueConst(st.builder)
+
+        const [values, vid] = st.values.append({
+            kind: ValueKind.Unit,
+            node: 0,
+            first: 0,
+            count: 0
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: t.builder,
+                values
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(vid).value,
+            res_safes: res_safes.push(t.id).value
+        }
+    }
+
+    if (kind == ExpressionKind.Boolean) {
+        const t = trueConst(st.builder)
+
+        const b = constant({
+            builder: t.builder,
+            width: 1,
+            boolean: true,
+            value: {
+                width: 1,
+                l0: lhs.isNotZero ? 1 : 0,
+                l1: 0,
+                l2: 0,
+                l3: 0
+            }
+        })
+
+        const [values, vid] = st.values.append({
+            kind: ValueKind.Scalar,
+            node: b.id,
+            first: 0,
+            count: 0
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: b.builder,
+                values
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(vid).value,
+            res_safes: res_safes.push(t.id).value
+        }
+    }
+
+    if (
+        kind == ExpressionKind.Integer ||
+            kind == ExpressionKind.NegativeInteger
+    ) {
+        const info = scalarInfo({
+            types: program.types,
+            type_id,
+            allow_enum: true
+        })
+
+        if (!info.valid || info.is_void) {
+            return {
+                st: {
+                    ...st,
+                    valid: false,
+                    message: "invalid integer literal type"
+                },
+                stack: rest_stack,
+                res_vals,
+                res_safes
+            }
+        }
+
+        const t = trueConst(st.builder)
+
+        const mag = decodeU64({
+            lo: lhs,
+            hi: rhs
+        })
+
+        const raw = mask({
+            width: info.width,
+            l0: mag,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        })
+
+        const wval = match kind == ExpressionKind.NegativeInteger {
+            true => addOp({
+                op: ArithOp.Neg,
+                left: raw,
+                right: raw
+            }),
+            _ => raw
+        }
+
+        const c = constant({
+            builder: t.builder,
+            width: info.width,
+            boolean: false,
+            value: wval
+        })
+
+        const [values, vid] = st.values.append({
+            kind: ValueKind.Scalar,
+            node: c.id,
+            first: 0,
+            count: 0
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: c.builder,
+                values
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(vid).value,
+            res_safes: res_safes.push(t.id).value
+        }
+    }
+
+    if (kind == ExpressionKind.EnumValue) {
+        const info = scalarInfo({
+            types: program.types,
+            type_id,
+            allow_enum: true
+        })
+
+        const t = trueConst(st.builder)
+
+        const c = constant({
+            builder: t.builder,
+            width: info.width,
+            boolean: false,
+            value: {
+                width: info.width,
+                l0: lhs,
+                l1: 0,
+                l2: 0,
+                l3: 0
+            }
+        })
+
+        const [values, vid] = st.values.append({
+            kind: ValueKind.Scalar,
+            node: c.id,
+            first: 0,
+            count: 0
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: c.builder,
+                values
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(vid).value,
+            res_safes: res_safes.push(t.id).value
+        }
+    }
+
+    const val = st.env[lhs]
+
+    if (val == unset_binding) {
+        return {
+            st: {
+                ...st,
+                valid: false,
+                message: "unbound hardware symbol"
+            },
+            stack: rest_stack,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const t = trueConst(st.builder)
+
+    return {
+        st: {
+            ...st,
+            builder: t.builder
+        },
+        stack: rest_stack,
+        res_vals: res_vals.push(val).value,
+        res_safes: res_safes.push(t.id).value
+    }
+}
+
+function trueConst(builder: Builder): EmitResult {
+    return constant({
+        builder,
+        width: 1,
+        boolean: true,
+        value: {
+            width: 1,
+            l0: 1,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    })
+}

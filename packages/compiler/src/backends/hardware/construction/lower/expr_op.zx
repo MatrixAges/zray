@@ -1,0 +1,240 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import select from "../dag/select"
+import lowerBinary from "./binary"
+import { ValueKind } from "./model"
+import muxValues from "./mux"
+import lowerUnary from "./unary"
+
+import type { Program } from "../workflow/model"
+import type { ExprFrame, ExprWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: ExprWalk,
+    c_val: u32,
+    c_safe: u32
+}
+
+export type Output = ExprWalk
+
+export default function (in: Input): Output {
+    const { program, c_val, c_safe } = in
+    const { st, stack, res_vals, res_safes } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const idx: u64 = f.expr_id
+    const kind = program.expressions.kinds[idx]
+    const type_id = program.expressions.types[idx]
+    const lhs = program.expressions.lhs[idx]
+    const rhs = program.expressions.rhs[idx]
+
+    const origin = {
+        file: program.file_name,
+        span: {
+            start: program.expressions.spans[idx * 2],
+            end: program.expressions.spans[idx * 2 + 1]
+        }
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const tv = st.values[c_val]
+
+        if (tv.kind != ValueKind.Aggregate) {
+            return {
+                st: {
+                    ...st,
+                    valid: false,
+                    message: "projection on non-aggregate"
+                },
+                stack: rest_stack,
+                res_vals,
+                res_safes
+            }
+        }
+
+        const tv_first: u64 = tv.first
+        const rhs_u64: u64 = rhs
+        const field_val = st.children[tv_first + rhs_u64]
+
+        return {
+            st,
+            stack: rest_stack,
+            res_vals: res_vals.push(field_val).value,
+            res_safes: res_safes.push(c_safe).value
+        }
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        const res = lowerUnary({
+            state: st,
+            types: program.types,
+            op_code: rhs,
+            operand_val: c_val,
+            operand_safe: c_safe,
+            operand_type: program.expressions.types[lhs],
+            target_type: type_id,
+            origin
+        })
+
+        return {
+            st: res.state,
+            stack: rest_stack,
+            res_vals: res_vals.push(res.value).value,
+            res_safes: res_safes.push(res.safe).value
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const first: u64 = lhs
+
+        if (f.stage == 1) {
+            return {
+                st,
+                stack: rest_stack
+                    .push({
+                        ...f,
+                        stage: 2,
+                        val_a: c_val,
+                        safe_a: c_safe
+                    })
+                    .value
+                    .push(
+                        childFrame(
+                            program.expressions.extra[first + 1]
+                        )
+                    )
+                    .value,
+                res_vals,
+                res_safes
+            }
+        }
+
+        const left_expr = program.expressions.extra[first]
+
+        const res = lowerBinary({
+            types: program.types,
+            state: st,
+            op_code: rhs,
+            left_type: program.expressions.types[left_expr],
+            left_val: f.val_a,
+            left_safe: f.safe_a,
+            right_val: c_val,
+            right_safe: c_safe,
+            origin
+        })
+
+        return {
+            st: res.state,
+            stack: rest_stack,
+            res_vals: res_vals.push(res.value).value,
+            res_safes: res_safes.push(res.safe).value
+        }
+    }
+
+    const first: u64 = lhs
+
+    if (f.stage == 1) {
+        return {
+            st,
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 2,
+                    val_a: c_val,
+                    safe_a: c_safe
+                })
+                .value
+                .push(childFrame(
+                    program.expressions.extra[first]
+                ))
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    if (f.stage == 2) {
+        return {
+            st,
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: 3,
+                    val_b: c_val,
+                    safe_b: c_safe
+                })
+                .value
+                .push(
+                    childFrame(
+                        program.expressions.extra[first + 1]
+                    )
+                )
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const cv = st.values[f.val_a]
+
+    const mv = muxValues({
+        state: st,
+        cond: cv.node,
+        yes_id: f.val_b,
+        no_id: c_val,
+        origin
+    })
+
+    const bs = select({
+        builder: mv.state.builder,
+        condition: cv.node,
+        yes: f.safe_b,
+        no: c_safe,
+        origin
+    })
+
+    const total = binary({
+        builder: bs.builder,
+        op: Operator.logical_and,
+        left: f.safe_a,
+        right: bs.id,
+        origin
+    })
+
+    return {
+        st: {
+            ...mv.state,
+            builder: total.builder
+        },
+        stack: rest_stack,
+        res_vals: res_vals.push(mv.value).value,
+        res_safes: res_safes.push(total.id).value
+    }
+}
+
+function childFrame(expr_id: u32): ExprFrame {
+    const empty_u32: u32[] = []
+
+    return {
+        expr_id,
+        stage: 0,
+        val_a: 0,
+        safe_a: 0,
+        val_b: 0,
+        safe_b: 0,
+        items: empty_u32,
+        saved_env: empty_u32
+    }
+}

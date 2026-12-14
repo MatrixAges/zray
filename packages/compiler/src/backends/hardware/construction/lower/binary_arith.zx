@@ -1,0 +1,114 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import { UnaryKind } from "../dag/model"
+import unary from "../dag/unary"
+import { ValueKind } from "./model"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { ScalarInfo, State, ExprResult } from "./model"
+
+export type Input = {
+    state: State,
+    op: BinaryOperator,
+    info: ScalarInfo,
+    lv_node: u32,
+    rv_node: u32,
+    base_safe: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = ExprResult
+
+export default function (in: Input): Output {
+    const { state, op, info, lv_node, rv_node, base_safe, origin } = in
+    const { builder, values, children, env, valid, message } = state
+
+    const hw_op = match op {
+        BinaryOperator.Add => Operator.add,
+        BinaryOperator.Subtract => Operator.subtract,
+        _ => Operator.multiply
+    }
+
+    const extra: u16 = op == BinaryOperator.Multiply ? info.width : 1
+
+    const res = binary({
+        builder,
+        op: hw_op,
+        left: lv_node,
+        right: rv_node,
+        origin
+    })
+
+    const el = unary({
+        builder: res.builder,
+        kind: UnaryKind.Extend,
+        operand: lv_node,
+        signed: info.signed,
+        extra,
+        origin
+    })
+
+    const er = unary({
+        builder: el.builder,
+        kind: UnaryKind.Extend,
+        operand: rv_node,
+        signed: info.signed,
+        extra,
+        origin
+    })
+
+    const eres = unary({
+        builder: er.builder,
+        kind: UnaryKind.Extend,
+        operand: res.id,
+        signed: info.signed,
+        extra,
+        origin
+    })
+
+    const wide = binary({
+        builder: eres.builder,
+        op: hw_op,
+        left: el.id,
+        right: er.id,
+        origin
+    })
+
+    const fits = binary({
+        builder: wide.builder,
+        op: Operator.equal,
+        left: wide.id,
+        right: eres.id,
+        origin
+    })
+
+    const safe = binary({
+        builder: fits.builder,
+        op: Operator.logical_and,
+        left: base_safe,
+        right: fits.id,
+        origin
+    })
+
+    const [next_values, vid] = values.append({
+        kind: ValueKind.Scalar,
+        node: res.id,
+        first: 0,
+        count: 0
+    })
+
+    return {
+        state: {
+            builder: safe.builder,
+            values: next_values,
+            children,
+            env,
+            valid,
+            message
+        },
+        value: vid,
+        safe: safe.id
+    }
+}

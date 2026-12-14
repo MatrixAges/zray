@@ -1,0 +1,147 @@
+import { Operator } from "../../binary/model"
+import traits from "../wide/traits"
+import constant from "./constant"
+
+import type { WideInt } from "../wide/model"
+import type { Builder, SimplifyOutput } from "./model"
+
+export type Input = {
+    builder: Builder,
+    op: Operator,
+    left: u32,
+    right: u32,
+    res_width: u16,
+    zero_w: WideInt,
+    all_w: WideInt,
+    l_wide?: WideInt,
+    r_wide?: WideInt
+}
+
+export type Output = SimplifyOutput
+
+export default function (in: Input): Output {
+    const {
+        builder,
+        op,
+        left,
+        right,
+        res_width,
+        zero_w,
+        all_w,
+        l_wide,
+        r_wide
+    } = in
+
+    if (op == Operator.bit_and) {
+        const l_zero = l_wide.isNotNull && traits(l_wide).is_zero
+        const r_zero = r_wide.isNotNull && traits(r_wide).is_zero
+
+        if (l_zero || r_zero) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: zero_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (l_wide.isNotNull && traits(l_wide).is_all_ones) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (r_wide.isNotNull && traits(r_wide).is_all_ones) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.bit_or) {
+        const l_ones = l_wide.isNotNull && traits(l_wide).is_all_ones
+        const r_ones = r_wide.isNotNull && traits(r_wide).is_all_ones
+
+        if (l_ones || r_ones) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: all_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (l_wide.isNotNull && traits(l_wide).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (r_wide.isNotNull && traits(r_wide).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.bit_xor) {
+        if (l_wide.isNotNull && traits(l_wide).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (r_wide.isNotNull && traits(r_wide).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    return {
+        hit: false,
+        result: {
+            builder,
+            id: 0
+        },
+        rewrite: null
+    }
+}

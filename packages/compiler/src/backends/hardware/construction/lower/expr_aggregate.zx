@@ -1,0 +1,227 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import { ValueKind, none_id } from "./model"
+
+import type { Program } from "../workflow/model"
+import type { ExprFrame, ExprWalk } from "./model"
+
+export type Input = {
+    program: Program,
+    walk: ExprWalk,
+    c_val: u32,
+    c_safe: u32
+}
+
+export type Output = ExprWalk
+
+export default function (in: Input): Output {
+    const { program, c_val, c_safe } = in
+    const { st, stack, res_vals, res_safes } = in.walk
+    const [rest_stack, f] = stack.pop()
+
+    if (f.isNull) {
+        return {
+            st,
+            stack: rest_stack,
+            res_vals,
+            res_safes
+        }
+    }
+
+    const empty_u32: u32[] = []
+    const idx: u64 = f.expr_id
+    const kind = program.expressions.kinds[idx]
+    const lhs = program.expressions.lhs[idx]
+    const rhs = program.expressions.rhs[idx]
+
+    const origin = {
+        file: program.file_name,
+        span: {
+            start: program.expressions.spans[idx * 2],
+            end: program.expressions.spans[idx * 2 + 1]
+        }
+    }
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const first: u64 = lhs
+        const count: u64 = rhs
+        const is_obj = kind == ExpressionKind.Object
+        const stage_u64: u64 = f.stage
+        const prev_i = stage_u64 - 1
+
+        const target_slot: u64 = match is_obj {
+            true => program.expressions.extra[first + 1 + prev_i],
+            _ => prev_i
+        }
+
+        const comb = binary({
+            builder: st.builder,
+            op: Operator.logical_and,
+            left: f.safe_a,
+            right: c_safe,
+            origin
+        })
+
+        const next_items = loop({
+            i: 0,
+            arr: empty_u32
+        }, {
+            while: p => p.i < f.items.length,
+            next: p => {
+                p.arr = p.arr.push(
+                    p.i == target_slot ? c_val : f.items[p.i]
+                ).value
+                p.i += 1
+            },
+            return: p => p.arr
+        })
+
+        const next_i = prev_i + 1
+
+        if (next_i < count) {
+            const c_expr = match is_obj {
+                true => program.expressions.extra[first + 1 + count + next_i],
+                _ => program.expressions.extra[first + next_i]
+            }
+
+            return {
+                st: {
+                    ...st,
+                    builder: comb.builder
+                },
+                stack: rest_stack
+                    .push({
+                        ...f,
+                        stage: f.stage + 1,
+                        safe_a: comb.id,
+                        items: next_items
+                    })
+                    .value
+                    .push(childFrame(c_expr))
+                    .value,
+                res_vals,
+                res_safes
+            }
+        }
+
+        const c_first = integers.narrow(st.children.length)
+
+        const children = loop({
+            i: 0,
+            arr: st.children
+        }, {
+            while: p => p.i < next_items.length,
+            next: p => {
+                p.arr = p.arr.push(next_items[p.i]).value
+                p.i += 1
+            },
+            return: p => p.arr
+        })
+
+        const [values, vid] = st.values.append({
+            kind: ValueKind.Aggregate,
+            node: 0,
+            first: c_first,
+            count: integers.narrow(next_items.length)
+        })
+
+        return {
+            st: {
+                ...st,
+                builder: comb.builder,
+                children,
+                values
+            },
+            stack: rest_stack,
+            res_vals: res_vals.push(vid).value,
+            res_safes: res_safes.push(comb.id).value
+        }
+    }
+
+    const first: u64 = lhs
+    const count: u64 = rhs
+
+    const comb = binary({
+        builder: st.builder,
+        op: Operator.logical_and,
+        left: f.safe_a,
+        right: c_safe,
+        origin
+    })
+
+    const stage_u64: u64 = f.stage
+    const step = stage_u64 - 1
+
+    if (step < count) {
+        const sym = program.expressions.extra[first + 1 + step]
+
+        const next_env = loop({
+            i: 0,
+            arr: empty_u32
+        }, {
+            while: p => p.i < st.env.length,
+            next: p => {
+                const hit = sym != none_id && p.i == sym
+
+                p.arr = p.arr.push(hit ? c_val : st.env[p.i]).value
+                p.i += 1
+            },
+            return: p => p.arr
+        })
+
+        const next_step = step + 1
+
+        const next_expr = match next_step < count {
+            true => program.expressions.extra[first + 1 + count + next_step],
+            _ => program.expressions.extra[first]
+        }
+
+        return {
+            st: {
+                ...st,
+                builder: comb.builder,
+                env: next_env
+            },
+            stack: rest_stack
+                .push({
+                    ...f,
+                    stage: f.stage + 1,
+                    safe_a: comb.id
+                })
+                .value
+                .push(childFrame(next_expr))
+                .value,
+            res_vals,
+            res_safes
+        }
+    }
+
+    return {
+        st: {
+            ...st,
+            builder: comb.builder,
+            env: f.saved_env
+        },
+        stack: rest_stack,
+        res_vals: res_vals.push(c_val).value,
+        res_safes: res_safes.push(comb.id).value
+    }
+}
+
+function childFrame(expr_id: u32): ExprFrame {
+    const empty_u32: u32[] = []
+
+    return {
+        expr_id,
+        stage: 0,
+        val_a: 0,
+        safe_a: 0,
+        val_b: 0,
+        safe_b: 0,
+        items: empty_u32,
+        saved_env: empty_u32
+    }
+}
