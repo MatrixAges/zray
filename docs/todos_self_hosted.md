@@ -194,6 +194,7 @@ flowchart TD
         - [x] `H-L`：保持 `.zx` 360 行默认硬上限，按职责拆分清零全仓超 360 行 `.zx` 文件（基线 30 个，禁止机械切片与删空行压缩）；禁止常规验收传 `--max-lines` 绕过，并在 `scripts/check_repo_rules.py` 启用 `.zx ≤ 360` 行硬门禁
     - [ ] `H-barrel`（Barrel 导入导出规范与全仓整改，紧接 `H-clean` 之后、`S2-rev` 之前执行，[方案](zx_barrel_lint_and_remediation_plan.md)）：
         - [x] `H-barrel-1`：在 `zxc lint` 落地 6 条 `warning[barrel]` 规则（非当前非祖先同目录 `≥ 2` 项分散导入触发 `prefer-barrel-import`、绕过已有 `index.zx` 报 `no-barrel-bypass`、禁 `/index` 与 `./index`/`index.*` 自引、禁 `index.zx` 重导出非 `./` 外部路径且至少 `≥ 2` 个来源；豁免 `./` 同目录、祖先上溯 `../` 与子目录 barrel），补齐 Zig 单测与 CLI E2E 测试，并在 `genz/src/analysis/{host/json_codec/decode/util,map_runtime/declarations/ast,store/epoch/ast}` 3 个目录试点实测耗时、峰值 RSS 与 `≤ 13.00 MB` 二进制红线
+        - [ ] `H-barrel-opt`（前置阻塞消除，早于 `H-barrel-2` 剩余目录扩面）：在 `genz` 与编译器后端修复跨清单 barrel 未调用重导出泄漏——在 `uniqueness/topology/active.zx` 与 `TypeDefinitions.build`（`abi_00`）前按入口可达性裁剪未被引用的 barrel 导出成员，防止死结构体膨胀 `Segment __TEXT`（`13.00 MB` 红线）与不可达路径触发多余 `reserve`，完成后 Tier 2 晋升新 `stage0`
         - [ ] `H-barrel-2`：扩面清零 `core` / `lint` / `pkgs` / `cli` 与 `genz` 其余目录的 `prefer-barrel-import`、`no-barrel-bypass` 及 ZX `/index`/`./index`（并在完成 `ast/statements/builder` 与 `ast/context` 后分别复测冷构建耗时、峰值 RSS 与增量重建）
         - [ ] `H-barrel-3`：清零 `compiler`（240 个目录）导入侧分散导入与绕过问题，并拆解/消除全仓 20 个存在成员反向可达消费者风险目录的循环依赖边
         - [ ] `H-barrel-4`：整改现存 42 个重导出外部模块的历史 RX 别名跳板 `index.zx`、清理 20 个 `< 2` 来源 `index.zx` 空壳，并清零 76 处 RX `/index` 与 187 处 RX `index.*` 自引

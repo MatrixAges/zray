@@ -4,15 +4,11 @@ import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
 import block from "@/ast/expressions/block"
-import binding from "@/ast/statements/builder/binding"
-import branch from "@/ast/statements/builder/branch"
-import breakValue from "@/ast/statements/builder/break_value"
-import close from "@/ast/statements/builder/close"
-import open from "@/ast/statements/builder/open"
+import { binding, branch, breakValue, close, open } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsPrimitive as P
-} from "@/printer/model/expressions"
+} from "@/printer/model"
 
 import {
     decode_label,
@@ -26,10 +22,12 @@ import decodeValue from "./decode/value"
 
 import type { Table } from "core/type_table/model"
 import type { State as Context } from "@/ast/context/model"
-import type { Columns as Fields } from "@/ast/fields/model"
-import type { Columns as Breaks } from "@/ast/statements/builder/break_value"
-import type { Columns as Loops } from "@/ast/statements/builder/for_loop"
-import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Columns as Fields } from "@/ast/fields"
+import type {
+    BreakValueColumns as Breaks,
+    ForLoopColumns as Loops,
+    State as Statements
+} from "@/ast/statements/builder"
 
 export type Input = {
     types: Table,

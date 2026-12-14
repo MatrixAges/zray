@@ -41,7 +41,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     const genz = b.dependency("genz", .{ .target = target, .optimize = optimize });
     const genz_source = genz.path("src");
 
-    for ([_][]const u8{ "analysis/abi/view", "analysis/host/library", "printer" }) |directory| {
+    for ([_][]const u8{ "analysis/abi/view", "analysis/host/library", "ast/fields", "ast/snapshot", "ast/statements/builder", "printer" }) |directory| {
         _ = files.addCopyDirectory(genz.path(b.fmt("src/{s}", .{directory})), b.fmt("genz/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 
@@ -88,20 +88,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "ast/expressions/namespace.zx",
         "ast/expressions/object.zx",
         "ast/expressions/wrapper.zx",
-        "ast/fields/append.zx",
-        "ast/fields/empty.zx",
-        "ast/fields/model.zx",
-        "ast/snapshot/empty_declarations.zx",
-        "ast/snapshot/empty_expressions.zx",
-        "ast/snapshot/empty_statements.zx",
-        "ast/snapshot/expressions.zx",
-        "ast/statements/builder/binding.zx",
-        "ast/statements/builder/close.zx",
-        "ast/statements/builder/evaluate.zx",
-        "ast/statements/builder/header.zx",
-        "ast/statements/builder/initialize.zx",
-        "ast/statements/builder/model.zx",
-        "ast/statements/builder/publish.zx",
         "ast/statements/empty.zx",
         "ast/statements/model.zx",
     }) |file| {

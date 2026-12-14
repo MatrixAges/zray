@@ -7,17 +7,19 @@ import invoke from "@/ast/context/method"
 import primitive from "@/ast/context/primitive"
 import subscript from "@/ast/context/subscript"
 import text from "@/ast/context/text"
-import assignment from "@/ast/statements/builder/assignment"
-import binding from "@/ast/statements/builder/binding"
-import branch from "@/ast/statements/builder/branch"
-import evaluate from "@/ast/statements/builder/evaluate"
-import open from "@/ast/statements/builder/open"
-import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
     ExpressionsPrimitive as P
-} from "@/printer/model/expressions"
+} from "@/printer/model"
 
 import { arena_name, execute_name, self_name, value_prefix } from "../lifecycle/const"
 import name from "../lifecycle/name"
@@ -33,7 +35,7 @@ import addFunction from "./ast/add_function"
 import discardError from "./ast/discard_error"
 
 import type { State as Context } from "@/ast/context/model"
-import type { State as Statements } from "@/ast/statements/builder/model"
+import type { State as Statements } from "@/ast/statements/builder"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
