@@ -303,3 +303,26 @@ ${identityFn('return a(b(in))')}`
         fixture.cleanup()
     }
 })
+
+test('barrel lint / cross-package workspace sub-barrel alongside sibling file is exempt', () => {
+    const fixture = createFixture({
+        'packages/core/src/column_view/bool.zx': identityFn(),
+        'packages/core/src/column_view/list/index.zx': `export { default as first } from "./first"
+export { default as second } from "./second"
+`,
+        'packages/core/src/column_view/list/first.zx': identityFn(),
+        'packages/core/src/column_view/list/second.zx': identityFn(),
+        'packages/app/src/consumer.zx': `import readBool from "../../core/column_view/bool"
+import { first } from "../../core/column_view/list"
+
+${identityFn('return first(readBool(in))')}`
+    })
+
+    try {
+        const res = fixture.run(['lint', 'packages/app/src/consumer.zx'])
+        assert.equal(res.status, 0, res.stderr)
+        assert.equal(res.stderr, '', res.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})

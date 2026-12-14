@@ -12,12 +12,9 @@ import { assignment as assign, evaluate } from "@/ast/statements/builder"
 import { ExpressionsBuiltinName as Builtin, ExpressionsKind } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
-import bind from "../../store/transaction/sparse_bind"
+import { sparseBind as bind } from "../../store/transaction"
 
-import type {
-    Buffer as Input,
-    Emit as Output
-} from "../../store/transaction/sparse_model"
+import type { Buffer as Input, Emit as Output } from "../../store/transaction"
 
 export default function (in: Input): Output {
     const list = builtin({

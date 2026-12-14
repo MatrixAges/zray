@@ -2,11 +2,11 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { effects, publish as publishAstRows } from "@/ast/rows"
-import publishSpan from "@/ast/statements/publish_span"
+import { publishSpan } from "@/ast/statements/publish"
 
-import type { PublishAst as Input, Published as Output } from "./execute_model"
+import type { PublishAst as Input, Published as Output } from "./lowering/execute_model"
 
-export type { Published as Output } from "./execute_model"
+export type { Published as Output } from "./lowering/execute_model"
 
 export default function (in: Input): Output {
     const { writer, output } = in

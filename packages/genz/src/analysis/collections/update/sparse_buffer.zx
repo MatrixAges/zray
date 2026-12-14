@@ -12,14 +12,11 @@ import {
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
 
-import bind from "../../store/transaction/sparse_bind"
+import { sparseBind as bind } from "../../store/transaction"
 import capacity from "./sparse_capacity"
 import detach from "./sparse_detach"
 
-import type {
-    Operands as Input,
-    Buffer as Output
-} from "../../store/transaction/sparse_model"
+import type { Operands as Input, Buffer as Output } from "../../store/transaction"
 
 export default function (in: Input): Output {
     const available = capacity(in)
