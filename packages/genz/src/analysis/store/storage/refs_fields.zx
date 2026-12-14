@@ -1,0 +1,193 @@
+import emptyObject from "@/ast/context/empty_object"
+import fixedArray from "@/ast/context/fixed_array"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import undefinedValue from "@/ast/context/undefined"
+import field from "@/ast/declarations/builder/field"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
+
+import refsInfo from "../objects/refs_info"
+import {
+    ref_init_count_name,
+    ref_init_order_name,
+    ref_lock_field_name,
+    ref_lock_type_name,
+    ref_sync_lock_name,
+    refs_field_name,
+    refs_type_name
+} from "./const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Builder } from "@/ast/declarations/builder/model"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    if (!info.has_refs) {
+        return in
+    }
+
+    const s1 = addOwned({
+        acc: {
+            context: in.context,
+            declarations: in.declarations
+        },
+        owned_count: info.owned_count
+    })
+
+    const s2 = addUnsync({
+        acc: s1,
+        has_unsync: info.has_unsync
+    })
+
+    const s3 = addBorrowed({
+        acc: s2,
+        has_borrowed: info.borrowed_count.isPositive
+    })
+
+    return {
+        ...in,
+        context: s3.context,
+        declarations: s3.declarations
+    }
+}
+
+function addOwned(req: {
+    acc: {
+        context: Context,
+        declarations: Builder
+    },
+    owned_count: u64
+}): {
+    context: Context,
+    declarations: Builder
+} {
+    if (req.owned_count.isZero) {
+        return req.acc
+    }
+
+    const lock_t = identifier({
+        state: req.acc.context,
+        name: ref_lock_type_name.bytes
+    })
+
+    const lock_def = emptyObject(lock_t.state)
+
+    const usize_t = primitive({
+        state: lock_def.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const owned_lit = integer({
+        state: usize_t.state,
+        value: req.owned_count
+    })
+
+    const order_t = fixedArray({
+        state: owned_lit.state,
+        length: owned_lit.id,
+        element: usize_t.id
+    })
+
+    const undef = undefinedValue(order_t.state)
+
+    const zero = integer({
+        state: undef.state,
+        value: 0
+    })
+
+    const d1 = field({
+        state: req.acc.declarations,
+        name: ref_lock_field_name.bytes,
+        value: lock_t.id,
+        default_value: lock_def.id,
+        comptime_parameter: false
+    })
+
+    const d2 = field({
+        state: d1,
+        name: ref_init_order_name.bytes,
+        value: order_t.id,
+        default_value: undef.id,
+        comptime_parameter: false
+    })
+
+    const d3 = field({
+        state: d2,
+        name: ref_init_count_name.bytes,
+        value: usize_t.id,
+        default_value: zero.id,
+        comptime_parameter: false
+    })
+
+    return {
+        context: zero.state,
+        declarations: d3
+    }
+}
+
+function addUnsync(req: {
+    acc: {
+        context: Context,
+        declarations: Builder
+    },
+    has_unsync: bool
+}): {
+    context: Context,
+    declarations: Builder
+} {
+    if (!req.has_unsync) {
+        return req.acc
+    }
+
+    const lock_t = identifier({
+        state: req.acc.context,
+        name: ref_lock_type_name.bytes
+    })
+
+    const lock_def = emptyObject(lock_t.state)
+
+    return {
+        context: lock_def.state,
+        declarations: field({
+            state: req.acc.declarations,
+            name: ref_sync_lock_name.bytes,
+            value: lock_t.id,
+            default_value: lock_def.id,
+            comptime_parameter: false
+        })
+    }
+}
+
+function addBorrowed(req: {
+    acc: {
+        context: Context,
+        declarations: Builder
+    },
+    has_borrowed: bool
+}): {
+    context: Context,
+    declarations: Builder
+} {
+    if (!req.has_borrowed) {
+        return req.acc
+    }
+
+    const refs_t = identifier({
+        state: req.acc.context,
+        name: refs_type_name.bytes
+    })
+
+    return {
+        context: refs_t.state,
+        declarations: field({
+            state: req.acc.declarations,
+            name: refs_field_name.bytes,
+            value: refs_t.id,
+            default_value: null,
+            comptime_parameter: false
+        })
+    }
+}

@@ -279,3 +279,4 @@ state应该不强制全局只有一个，可以随意创建多个root
 取消 uses { ... } 语法（含 .zx 主函数、私有函数与 .d.zx），effect 行完全由编译器自动推导（含分离编译库 .zxcir 元数据），不在源码中手写 uses
 简化一下文档 现在每次commit 文档行数太多了 太罗嗦 一个wave md能说清楚 同时多个地方重复记录且罗列非关键信息；我说的是波次相关的文档 之前说不要持续追加的 实际上还在持续追加而不是按文件来
 State/Hooks 修订（选方案A）：无状态环境能力（std:fs/std:time/std:http/std:process/std:child_process/std:random/std:log/blake3UpdateFile）取消 useFs 等无参能力 hooks，改为直接 import Effect Module 调用（保留 export declare capability、编译器自动推导 effect 行、RX Provider 静态单态化替换、纯函数校验与 std:random/std:log）；use* hooks 收敛到 State、生命周期、ref 资源实例、useContext 与请求上下文（useRequest/useSignal/useDeadline）及自定义有状态 hooks
+构建 packages/simd 基于 zig simd 模块设计数据结构加速构建，目标冷构建（zig->bin）控制在 10s 以内；开发阶段优先借力 zig 自研后端（-fno-llvm），方案 3（双层原生自研后端，终极 <10s 解法）安排在完全自举之后，现阶段可做事项写入待办列表并用独立方案文档详细记录执行方案（docs/zx_cold_build_10s_simd_backend_plan.md）

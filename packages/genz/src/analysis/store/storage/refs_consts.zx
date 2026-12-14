@@ -1,0 +1,63 @@
+import boolean from "@/ast/context/boolean"
+import path from "@/ast/context/path"
+import constant from "@/ast/declarations/builder/constant"
+
+import { application_name } from "../lifecycle/const"
+import refsInfo from "../objects/refs_info"
+import { requires_io_name, requires_process_name } from "./const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    const io_val = match {
+        info.has_init_io => boolean({
+            state: in.context,
+            value: true
+        }),
+        _ => path({
+            state: in.context,
+            path: [
+                application_name,
+                requires_io_name
+            ]
+        })
+    }
+
+    const proc_val = match {
+        info.has_init_process => boolean({
+            state: io_val.state,
+            value: true
+        }),
+        _ => path({
+            state: io_val.state,
+            path: [
+                application_name,
+                requires_process_name
+            ]
+        })
+    }
+
+    const decl_io = constant({
+        state: in.declarations,
+        name: requires_io_name.bytes,
+        value: io_val.id,
+        type_expr: null,
+        exported: true
+    })
+
+    const decl_proc = constant({
+        state: decl_io,
+        name: requires_process_name.bytes,
+        value: proc_val.id,
+        type_expr: null,
+        exported: true
+    })
+
+    return {
+        ...in,
+        context: proc_val.state,
+        declarations: decl_proc
+    }
+}

@@ -1,0 +1,69 @@
+import type { Objects } from "./model"
+
+export type RefsInfo = {
+    has_refs: bool,
+    owned_count: u64,
+    borrowed_count: u64,
+    has_unsync: bool,
+    has_init_io: bool,
+    has_init_process: bool
+}
+
+export type Input = Objects
+
+export type Output = RefsInfo
+
+export default function (in: Input): Output {
+    const empty: RefsInfo = {
+        has_refs: false,
+        owned_count: 0,
+        borrowed_count: 0,
+        has_unsync: false,
+        has_init_io: false,
+        has_init_process: false
+    }
+
+    if (in.ref_kinds.isEmpty) {
+        return empty
+    }
+
+    return loop({
+        info: empty,
+        index: 0
+    }, {
+        while: cur => cur.index < in.count && cur.index < in.ref_kinds.length,
+        next: cur => {
+            const k = in.ref_kinds[cur.index]
+
+            if (k == 1) {
+                cur.info.has_refs = true
+                cur.info.owned_count += 1
+
+                if (cur.index < in.ref_init_io.length &&
+                    in.ref_init_io[cur.index]) {
+                        cur.info.has_init_io = true
+                    }
+
+                if (cur.index < in.ref_init_process.length &&
+                    in.ref_init_process[cur.index]) {
+                        cur.info.has_init_process = true
+                    }
+            } else if (k == 2) {
+                cur.info.has_refs = true
+                cur.info.borrowed_count += 1
+            }
+
+            if (k.isNotZero) {
+                const is_unsync =
+                    cur.index < in.ref_sync.length && !in.ref_sync[cur.index]
+
+                if (is_unsync) {
+                    cur.info.has_unsync = true
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => cur.info
+    })
+}

@@ -1,0 +1,228 @@
+import integers from "std:integer"
+
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import object from "@/ast/context/object"
+import pointer from "@/ast/context/pointer"
+import standardField from "@/ast/context/standard_field"
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendField from "@/ast/fields/append"
+import result from "@/ast/statements/builder/result"
+import { ExpressionsKind as K } from "@/printer/model/expressions"
+
+import { arena_name, initial_prefix, self_type_name } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import refsInfo from "../objects/refs_info"
+import {
+    arena_allocator_name,
+    heap_name,
+    init_name,
+    output_name,
+    refs_field_name,
+    refs_type_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Context } from "@/ast/context/model"
+import type { Columns as Fields } from "@/ast/fields/model"
+import type { Objects } from "../objects/model"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    if (info.borrowed_count.isZero) {
+        return in
+    }
+
+    const objects = in.source.objects
+
+    const fields_start =
+        in.source.bases.field_base + integers.narrow(in.fields.name.length)
+
+    const built = loop({
+        ctx: in.context,
+        fields: in.fields,
+        count: 0,
+        i: 0
+    }, {
+        while: c => c.i < objects.count && c.i < objects.ref_kinds.length,
+        next: c => {
+            const step = appendBorrowedField({
+                ctx: c.ctx,
+                fields: c.fields,
+                count: c.count,
+                objects,
+                index: c.i
+            })
+
+            c.ctx = step.ctx
+            c.fields = step.fields
+            c.count = step.count
+            c.i += 1
+        }
+    })
+
+    const refs_hdr = header({
+        ...built.ctx.expressions.pick("tags", "offsets"),
+        base: in.source.bases.expression_base,
+        kind: K.StructType,
+        offset: in.extra.struct_type_start.length
+    })
+
+    const refs_decl_id =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const refs_decl = constant({
+        state: in.declarations,
+        value: {
+            name: refs_type_name.bytes,
+            value: refs_hdr.id,
+            type_expr: null,
+            exported: true
+        }
+    })
+
+    const arena_t = standardField({
+        state: {
+            ...built.ctx,
+            expressions.tags: refs_hdr.tags,
+            expressions.offsets: refs_hdr.offsets,
+            valid: built.ctx.valid && refs_hdr.valid
+        },
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const arena_ptr = pointer({
+        state: arena_t.state,
+        value: arena_t.id
+    })
+
+    const refs_id = identifier({
+        state: arena_ptr.state,
+        name: refs_type_name.bytes
+    })
+
+    const self_t = identifier({
+        state: refs_id.state,
+        name: self_type_name.bytes
+    })
+
+    const arena_param = identifier({
+        state: self_t.state,
+        name: arena_name.bytes
+    })
+
+    const refs_param = identifier({
+        state: arena_param.state,
+        name: refs_field_name.bytes
+    })
+
+    const obj_fields_start =
+        in.source.bases.field_base + integers.narrow(built.fields.name.length)
+
+    const f1 = appendField({
+        table: built.fields,
+        name: arena_name.bytes,
+        value: arena_param.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const f2 = appendField({
+        table: f1,
+        name: refs_field_name.bytes,
+        value: refs_param.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const init_obj = object({
+        state: refs_param.state,
+        type_expr: null,
+        first: obj_fields_start,
+        count: 2
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: init_obj.state,
+            statements: result({
+                state: in.statements,
+                value: init_obj.id
+            }),
+            fields: f2,
+            declarations: refs_decl.state,
+            roots: in.roots.push(refs_decl_id).value,
+            extra.struct_type_start: in.extra.struct_type_start.push(fields_start).value,
+            extra.struct_type_len:
+                in.extra.struct_type_len.push(integers.narrow(
+                    built.count
+                )).value,
+            valid: in.valid && refs_decl.valid
+        },
+        name: init_name.bytes,
+        names: [
+            arena_name.bytes,
+            refs_field_name.bytes
+        ],
+        types: [
+            arena_ptr.id,
+            refs_id.id
+        ],
+        return_type: self_t.id,
+        exported: true,
+        root: true
+    })
+}
+
+function appendBorrowedField(req: {
+    ctx: Context,
+    fields: Fields,
+    count: u64,
+    objects: Objects,
+    index: u64
+}): {
+    ctx: Context,
+    fields: Fields,
+    count: u64
+} {
+    if (req.objects.ref_kinds[req.index] != 2) {
+        return {
+            ctx: req.ctx,
+            fields: req.fields,
+            count: req.count
+        }
+    }
+
+    const init_mod = identifier({
+        state: req.ctx,
+        name: name({
+            prefix: initial_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const out_t = field({
+        state: init_mod.state,
+        target: init_mod.id,
+        name: output_name.bytes
+    })
+
+    return {
+        ctx: out_t.state,
+        fields: appendField({
+            table: req.fields,
+            name: req.objects.ref_names[req.index].bytes,
+            value: out_t.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        count: req.count + 1
+    }
+}

@@ -1,0 +1,447 @@
+import {
+    io_name,
+    io_type_name,
+    process_init_name,
+    process_minimal_name,
+    process_name
+} from "@/analysis/functions/signature/const"
+import address from "@/ast/context/address"
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import checked from "@/ast/context/checked"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import pointer from "@/ast/context/pointer"
+import standardField from "@/ast/context/standard_field"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import unit from "@/ast/context/unit"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K
+} from "@/printer/model/expressions"
+
+import {
+    arena_name,
+    execute_name,
+    initial_prefix,
+    self_name,
+    value_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    ensure_ref_prefix,
+    output_name,
+    ref_init_count_name,
+    ref_init_order_name,
+    ref_lock_field_name,
+    ref_ready_prefix
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const objects = in.source.objects
+
+    return loop({
+        state: in,
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < objects.count && cur.index < objects.ref_kinds.length,
+        next: cur => {
+            cur.state = emitOne({
+                state: cur.state,
+                index: cur.index
+            })
+
+            cur.index += 1
+        },
+        return: cur => cur.state
+    })
+}
+
+function emitOne(req: {
+    state: Input,
+    index: u64
+}): Output {
+    const objects = req.state.source.objects
+
+    if (objects.ref_kinds[req.index] != 1) {
+        return req.state
+    }
+
+    const has_io =
+        req.index < objects.ref_init_io.length && objects.ref_init_io[req.index]
+
+    const has_proc =
+        req.index < objects.ref_init_process.length &&
+        objects.ref_init_process[req.index]
+
+    const init_mod = identifier({
+        state: req.state.context,
+        name: name({
+            prefix: initial_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const out_t = field({
+        state: init_mod.state,
+        target: init_mod.id,
+        name: output_name.bytes
+    })
+
+    const out_ptr = pointer({
+        state: out_t.state,
+        value: out_t.id
+    })
+
+    const ret_t = fallibleType({
+        state: {
+            ...req.state,
+            context: out_ptr.state
+        },
+        payload: out_ptr.id
+    })
+
+    const acq = text({
+        state: ret_t.state.context,
+        kind: K.EnumLiteral,
+        value: b"acquire"
+    })
+
+    const rel = text({
+        state: acq.state,
+        kind: K.EnumLiteral,
+        value: b"release"
+    })
+
+    const yes = boolean({
+        state: rel.state,
+        value: true
+    })
+
+    const one = integer({
+        state: yes.state,
+        value: 1
+    })
+
+    const slot_lit = integer({
+        state: one.state,
+        value: req.index
+    })
+
+    const val_field = field({
+        state: slot_lit.state,
+        target: req.state.self,
+        name: name({
+            prefix: value_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const val_addr = address({
+        state: val_field.state,
+        value: val_field.id
+    })
+
+    const ready_field = field({
+        state: val_addr.state,
+        target: req.state.self,
+        name: name({
+            prefix: ref_ready_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const load_ready = invoke({
+        state: ready_field.state,
+        target: ready_field.id,
+        path: ["load"],
+        arguments: [acq.id]
+    })
+
+    const lock_call = invoke({
+        state: load_ready.state,
+        target: req.state.self,
+        path: [
+            ref_lock_field_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const unlock_call = invoke({
+        state: lock_call.state,
+        target: req.state.self,
+        path: [
+            ref_lock_field_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const arena = field({
+        state: unlock_call.state,
+        target: req.state.self,
+        name: arena_name.bytes
+    })
+
+    const arg_unit = unit(arena.state)
+
+    const p_io_t = standardField({
+        state: arg_unit.state,
+        path: [io_type_name]
+    })
+
+    const p_io_id = identifier({
+        state: p_io_t.state,
+        name: io_name.bytes
+    })
+
+    const p_proc_t = standardField({
+        state: p_io_id.state,
+        path: [
+            process_name,
+            process_init_name,
+            process_minimal_name
+        ]
+    })
+
+    const p_proc_id = identifier({
+        state: p_proc_t.state,
+        name: process_name.bytes
+    })
+
+    const exec_args: u32[] = match {
+        has_io && has_proc => [
+            arena.id,
+            arg_unit.id,
+            p_io_id.id,
+            p_proc_id.id
+        ],
+        has_io => [
+            arena.id,
+            arg_unit.id,
+            p_io_id.id
+        ],
+        has_proc => [
+            arena.id,
+            arg_unit.id,
+            p_proc_id.id
+        ],
+        _ => [
+            arena.id,
+            arg_unit.id
+        ]
+    }
+
+    const exec_call = checked(invoke({
+        state: p_proc_id.state,
+        target: init_mod.id,
+        path: [execute_name],
+        arguments: exec_args
+    }))
+
+    const count_field = field({
+        state: exec_call.state,
+        target: req.state.self,
+        name: ref_init_count_name.bytes
+    })
+
+    const order_field = field({
+        state: count_field.state,
+        target: req.state.self,
+        name: ref_init_order_name.bytes
+    })
+
+    const inc_count = binary({
+        state: order_field.state,
+        operator: Op.Add,
+        left: count_field.id,
+        right: one.id
+    })
+
+    const store_ready = invoke({
+        state: inc_count.state,
+        target: ready_field.id,
+        path: ["store"],
+        arguments: [
+            yes.id,
+            rel.id
+        ]
+    })
+
+    const sc1 = open(ret_t.state.statements)
+
+    const br1 = branch({
+        scope: {
+            ...sc1,
+            state: result({
+                state: sc1.state,
+                value: val_addr.id
+            })
+        },
+        condition: load_ready.id
+    })
+
+    const locked = evaluate({
+        state: br1,
+        value: lock_call.id,
+        discard: false
+    })
+
+    const with_defer = deferExpr({
+        state: {
+            ...ret_t.state,
+            context: store_ready.state,
+            statements: locked
+        },
+        value: unlock_call.id
+    })
+
+    const sc2 = open(with_defer.statements)
+
+    const br2 = branch({
+        scope: {
+            ...sc2,
+            state: result({
+                state: sc2.state,
+                value: val_addr.id
+            })
+        },
+        condition: load_ready.id
+    })
+
+    const s_val = assignment({
+        state: br2,
+        target: val_field.id,
+        value: exec_call.id
+    })
+
+    return emitRest({
+        state: with_defer,
+        statements: s_val,
+        in_index: req.index,
+        order_field: order_field.id,
+        count_field: count_field.id,
+        slot_lit: slot_lit.id,
+        inc_count: inc_count.id,
+        store_ready: store_ready.id,
+        val_addr: val_addr.id,
+        ret_t: ret_t.id,
+        has_io,
+        has_proc,
+        p_io_t: p_io_t.id,
+        p_proc_t: p_proc_t.id
+    })
+}
+
+function emitRest(req: {
+    state: Input,
+    statements: Statements,
+    in_index: u64,
+    order_field: u32,
+    count_field: u32,
+    slot_lit: u32,
+    inc_count: u32,
+    store_ready: u32,
+    val_addr: u32,
+    ret_t: u32,
+    has_io: bool,
+    has_proc: bool,
+    p_io_t: u32,
+    p_proc_t: u32
+}): Output {
+    const order_at = subscript({
+        state: req.state.context,
+        target: req.order_field,
+        index: req.count_field
+    })
+
+    const s_ord = assignment({
+        state: req.statements,
+        target: order_at.id,
+        value: req.slot_lit
+    })
+
+    const s_cnt = assignment({
+        state: s_ord,
+        target: req.count_field,
+        value: req.inc_count
+    })
+
+    const s_rdy = evaluate({
+        state: s_cnt,
+        value: req.store_ready,
+        discard: false
+    })
+
+    const s_ret = result({
+        state: s_rdy,
+        value: req.val_addr
+    })
+
+    const p_names: u8[][] = match {
+        req.has_io && req.has_proc => [
+            self_name.bytes,
+            io_name.bytes,
+            process_name.bytes
+        ],
+        req.has_io => [
+            self_name.bytes,
+            io_name.bytes
+        ],
+        req.has_proc => [
+            self_name.bytes,
+            process_name.bytes
+        ],
+        _ => [self_name.bytes]
+    }
+
+    const p_types: u32[] = match {
+        req.has_io && req.has_proc => [
+            req.state.self_type,
+            req.p_io_t,
+            req.p_proc_t
+        ],
+        req.has_io => [
+            req.state.self_type,
+            req.p_io_t
+        ],
+        req.has_proc => [
+            req.state.self_type,
+            req.p_proc_t
+        ],
+        _ => [req.state.self_type]
+    }
+
+    return addFunction({
+        state: {
+            ...req.state,
+            context: order_at.state,
+            statements: s_ret
+        },
+        name: name({
+            prefix: ensure_ref_prefix.bytes,
+            index: req.in_index
+        }),
+        names: p_names,
+        types: p_types,
+        return_type: req.ret_t,
+        exported: false,
+        root: true
+    })
+}

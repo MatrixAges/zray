@@ -1,0 +1,211 @@
+import integers from "std:integer"
+
+import builtin from "@/ast/context/builtin"
+import conditional from "@/ast/context/conditional"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import result from "@/ast/context/result"
+import index from "@/ast/context/subscript"
+import tuple from "@/ast/context/tuple"
+import declaration from "@/ast/declarations/append_function"
+import errorUnion from "@/ast/expressions/error_union"
+import appendFields from "@/ast/fields/append_values"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model/expressions"
+
+import slots from "../begin/array"
+import { read_ref_method, slot_parameter } from "../claim/const"
+import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
+import { parent_name, self_name } from "./const"
+import collectSlots from "./read_ref_slot_slots"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const has_readable = state.source.readable.some(flag => flag)
+
+    if (!has_readable || state.source.mapping.isEmpty) {
+        return in
+    }
+
+    const self = identifier({
+        state: state.context,
+        name: self_name.bytes
+    })
+
+    const parent = field({
+        state: self.state,
+        target: self.id,
+        name: parent_name.bytes
+    })
+
+    const slot = identifier({
+        state: parent.state,
+        name: slot_parameter.bytes
+    })
+
+    const word = primitive({
+        state: slot.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const collected = collectSlots({
+        context: word.state,
+        writer: state.source.writer,
+        self: self.id,
+        parent: parent.id,
+        readable: state.source.readable,
+        mapping: state.source.mapping
+    })
+
+    const self_tuple = tuple({
+        state: collected.context,
+        values: collected.self_slots
+    })
+
+    const parent_tuple = tuple({
+        state: self_tuple.state,
+        values: collected.parent_slots
+    })
+
+    const selected = index({
+        state: parent_tuple.state,
+        target: self_tuple.id,
+        index: slot.id
+    })
+
+    const payload_type = builtin({
+        state: selected.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [selected.id]
+    })
+
+    const mapping = slots({
+        state: payload_type.state,
+        slots: state.source.mapping
+    })
+
+    const mapped = index({
+        state: mapping.state,
+        target: mapping.id,
+        index: slot.id
+    })
+
+    const forwarded = invokeZx({
+        state: mapped.state,
+        target: parent.id,
+        method: read_ref_method,
+        arguments: [mapped.id],
+        fallible: true
+    })
+
+    const fallback = index({
+        state: forwarded.state,
+        target: parent_tuple.id,
+        index: slot.id
+    })
+
+    const supported = hasMethod({
+        state: fallback.state,
+        context: parent.id,
+        method: read_ref_method
+    })
+
+    const resolved = conditional({
+        state: supported.state,
+        condition: supported.id,
+        yes: forwarded.id,
+        no: fallback.id
+    })
+
+    const self_type = primitive({
+        state: resolved.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const ret_union = errorUnion({
+        table: {
+            ...self_type.state.expressions.pick("tags", "offsets"),
+            ...state.extra.pick(
+                "error_union_payload",
+                "error_union_errors",
+                "error_union_inferred"
+            )
+        },
+        base: state.source.bases.expression_base,
+        payload: payload_type.id,
+        errors: null,
+        inferred: true
+    })
+
+    const with_union = {
+        ...self_type.state,
+        expressions: {
+            ...self_type.state.expressions,
+            ...ret_union.table.pick("tags", "offsets")
+        },
+        valid: self_type.state.valid && ret_union.valid
+    }
+
+    const body_start =
+        state.source.bases.statement_base +
+        integers.narrow(with_union.statements.tags.length)
+
+    const context = result({
+        state: with_union,
+        value: resolved.id
+    })
+
+    const declared = declaration({
+        table: state.declarations,
+        value: {
+            base: state.source.declaration_base +
+                integers.narrow(state.declarations.tags.length),
+            name: read_ref_method.bytes,
+            parameters_start: state.source.bases.field_base +
+                integers.narrow(state.fields.name.length),
+            parameters_count: 2,
+            return_type: ret_union.id,
+            body_start,
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state,
+            extra: {
+                ...state.extra,
+                ...ret_union.table.omit("tags", "offsets")
+            },
+            context: {
+                ...context,
+                valid: context.valid && declared.valid
+            },
+            declarations: declared.table,
+            fields: appendFields({
+                table: state.fields,
+                names: [
+                    self_name.bytes,
+                    slot_parameter.bytes
+                ],
+                values: [
+                    self_type.id,
+                    word.id
+                ],
+                comptime_parameter: 1
+            })
+        }
+    }
+}

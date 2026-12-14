@@ -1,0 +1,109 @@
+import {
+    io_type_name,
+    process_init_name,
+    process_minimal_name,
+    process_name
+} from "@/analysis/functions/signature/const"
+import boolean from "@/ast/context/boolean"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import undefinedValue from "@/ast/context/undefined"
+import append from "@/ast/fields/append"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
+
+import refsInfo from "../../objects/refs_info"
+import {
+    ref_io_field_name,
+    ref_process_field_name,
+    ref_sync_held_name
+} from "../../storage/const"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    const needed = info.has_unsync || info.has_init_io || info.has_init_process
+
+    if (!needed) {
+        return in
+    }
+
+    const s1 = addField({
+        state: in,
+        enabled: info.has_unsync,
+        name: ref_sync_held_name.bytes,
+        kind: 0
+    })
+
+    const s2 = addField({
+        state: s1,
+        enabled: info.has_init_io,
+        name: ref_io_field_name.bytes,
+        kind: 1
+    })
+
+    return addField({
+        state: s2,
+        enabled: info.has_init_process,
+        name: ref_process_field_name.bytes,
+        kind: 2
+    })
+}
+
+function addField(req: {
+    state: Input,
+    enabled: bool,
+    name: u8[],
+    kind: u8
+}): Output {
+    if (!req.enabled) {
+        return req.state
+    }
+
+    const type_node = match {
+        req.kind.isZero => primitive({
+            state: req.state.context,
+            value: ExpressionsPrimitive.Bool
+        }),
+        req.kind == 1 => standardField({
+            state: req.state.context,
+            path: [io_type_name]
+        }),
+        _ => standardField({
+            state: req.state.context,
+            path: [
+                process_name,
+                process_init_name,
+                process_minimal_name
+            ]
+        })
+    }
+
+    const init_node = match {
+        req.kind.isZero => boolean({
+            state: type_node.state,
+            value: false
+        }),
+        _ => undefinedValue(type_node.state)
+    }
+
+    return {
+        ...req.state,
+        context: init_node.state,
+        initial: append({
+            table: req.state.initial,
+            name: req.name,
+            value: init_node.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
+        members: append({
+            table: req.state.members,
+            name: req.name,
+            value: type_node.id,
+            default_value: null,
+            comptime_parameter: false
+        })
+    }
+}

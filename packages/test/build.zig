@@ -1181,11 +1181,28 @@ pub fn build(b: *std.Build) void {
     state_app_step.dependOn(&state_app.step);
     cli_step.dependOn(state_app_step);
 
+    const ref_host_gen = b.addExecutable(.{
+        .name = "ref-host-gen",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/state/ref_host_gen.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
+            .imports = &.{
+                .{ .name = "compiler", .module = compiler_mod },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            },
+        }),
+    });
+
     const state_runtime_step = b.step("test-state-runtime", "Execute compiled State & Hooks native apps, failure rollback, and watch tracking");
     const state_runtime = b.addSystemCommand(&.{"node"});
 
     state_runtime.addFileArg(b.path("tests/state/runtime_e2e_test.ts"));
     state_runtime.addArtifactArg(cli_dependency.artifact("zxc"));
+    state_runtime.addArg(b.graph.zig_exe);
+    state_runtime.addArtifactArg(ref_host_gen);
     state_runtime_step.dependOn(&state_runtime.step);
     cli_step.dependOn(state_runtime_step);
 

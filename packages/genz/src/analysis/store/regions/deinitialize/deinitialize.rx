@@ -5,13 +5,32 @@
 
     <Args in={Regions.State} out={Regions.State} />
 
+    <Call fn="dispose_refs" in={$in} />
+
+    <Call
+        fn="../../objects/refs_info"
+        in={$in.source.objects}
+    />
+
     <If on={$in.policy == Lifecycle.Policy.ReadOnly}>
-        <Call fn="../discard" in={$in} />
+        <If on={$ctx.refs_info.owned_count.isZero}>
+            <Call fn="../discard" in={$ctx.dispose_refs} />
+
+            <Call
+                fn="../method"
+                in={{
+                    state: $ctx.discard,
+                    method: Methods.Method.Deinitialize
+                }}
+            />
+
+            <Return value={$ctx.method} />
+        </If>
 
         <Call
             fn="../method"
             in={{
-                state: $ctx.discard,
+                state: $ctx.dispose_refs,
                 method: Methods.Method.Deinitialize
             }}
         />
@@ -20,7 +39,7 @@
     </If>
 
     <If on={$in.source.objects.root_count > 1}>
-        <Call fn="multi_walk" in={$in} />
+        <Call fn="multi_walk" in={$ctx.dispose_refs} />
 
         <Call
             fn="../method"
@@ -33,7 +52,7 @@
         <Return value={$ctx.method} />
     </If>
 
-    <Call fn="walk" in={$in} />
+    <Call fn="walk" in={$ctx.dispose_refs} />
 
     <Call
         fn="../method"

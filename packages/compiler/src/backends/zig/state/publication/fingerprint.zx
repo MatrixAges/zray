@@ -17,7 +17,7 @@ import {
 } from "./const"
 import jsonParts from "./json_parts"
 
-import type { Input } from "./model"
+import type { Input, Key } from "./model"
 
 export type Output = u8[]?
 
@@ -83,9 +83,37 @@ export default function (in: Input): Output {
         _ => with_process
     }
 
-    const parts = with_roots.push(fingerprint_close.bytes).value
+    const with_refs = match {
+        in.key.ref_kinds.some(k => !k.isZero) =>
+            appendRefsPart(with_roots, in.key),
+        _ => with_roots
+    }
+
+    const parts = with_refs.push(fingerprint_close.bytes).value
 
     return crypto.sha256Parts(parts)
+}
+
+function appendRefsPart(parts: u8[][], key: Key): u8[][] {
+    const start = parts.push(b",\"refs\":[").value
+
+    return loop({
+        pos: 0,
+        out: start
+    }, {
+        while: cur => cur.pos < key.ref_kinds.length,
+        next: cur => {
+            const i = cur.pos
+            const sep = i.isPositive ? "," : ""
+
+            const entry =
+                `${sep}${key.ref_kinds[i]}:${key.ref_sync[i]}:${key.ref_names[i]}:${key.dispose_modules[i]}:${key.ref_init_io[i]}:${key.ref_init_process[i]}`
+
+            cur.out = cur.out.push(entry.bytes).value
+            cur.pos += 1
+        },
+        return: cur => cur.out.push(b"]").value
+    })
 }
 
 function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {

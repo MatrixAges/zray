@@ -1,0 +1,86 @@
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import invoke from "@/ast/context/method"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+
+import { parent_name } from "../../adapter/const"
+import { self_name } from "../../lifecycle/const"
+import refsInfo from "../../objects/refs_info"
+import {
+    ref_sync_held_name,
+    ref_sync_lock_name,
+    release_ref_sync_name
+} from "../../storage/const"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (!refsInfo(in.source.objects).has_unsync) {
+        return in
+    }
+
+    const held = field({
+        state: in.context,
+        target: in.self,
+        name: ref_sync_held_name.bytes
+    })
+
+    const no = boolean({
+        state: held.state,
+        value: false
+    })
+
+    const parent = field({
+        state: no.state,
+        target: in.self,
+        name: parent_name.bytes
+    })
+
+    const unlock = invoke({
+        state: parent.state,
+        target: parent.id,
+        path: [
+            ref_sync_lock_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const sc = open(in.statements)
+
+    const s1 = assignment({
+        state: sc.state,
+        target: held.id,
+        value: no.id
+    })
+
+    const s2 = evaluate({
+        state: s1,
+        value: unlock.id,
+        discard: false
+    })
+
+    const br = branch({
+        scope: {
+            ...sc,
+            state: s2
+        },
+        condition: held.id
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: unlock.state,
+            statements: br
+        },
+        name: release_ref_sync_name.bytes,
+        names: [self_name.bytes],
+        types: [in.request_pointer],
+        return_type: in.unit
+    })
+}

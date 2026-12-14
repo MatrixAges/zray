@@ -1,0 +1,124 @@
+import builtin from "@/ast/context/builtin"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import index from "@/ast/context/subscript"
+import tuple from "@/ast/context/tuple"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model/expressions"
+
+import { parent_name } from "../../adapter/const"
+import { read_ref_method, slot_parameter } from "../../claim/const"
+import { self_name } from "../../lifecycle/const"
+import refsInfo from "../../objects/refs_info"
+import slotName from "../../slot_name"
+import fallible from "../fallible"
+import method from "../method"
+import readCases from "./read_ref_slot_cases"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const objects = in.source.objects
+
+    if (!refsInfo(objects).has_refs || objects.count.isZero) {
+        return in
+    }
+
+    const slot = identifier({
+        state: in.context,
+        name: slot_parameter.bytes
+    })
+
+    const word = primitive({
+        state: slot.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const empty_values: u32[] = []
+
+    const collected = loop({
+        ctx: word.state,
+        values: empty_values,
+        row: 0
+    }, {
+        while: c => c.row < objects.count,
+        next: c => {
+            const sf = field({
+                state: c.ctx,
+                target: in.self,
+                name: slotName(c.row)
+            })
+
+            c.ctx = sf.state
+            c.values = c.values.push(sf.id).value
+            c.row += 1
+        }
+    })
+
+    const table = tuple({
+        state: collected.ctx,
+        values: collected.values
+    })
+
+    const indexed = index({
+        state: table.state,
+        target: table.id,
+        index: slot.id
+    })
+
+    const payload = builtin({
+        state: indexed.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [indexed.id]
+    })
+
+    const ret_t = fallible({
+        state: {
+            ...in,
+            context: payload.state
+        },
+        payload: payload.id
+    })
+
+    const parent = field({
+        state: ret_t.state.context,
+        target: in.self,
+        name: parent_name.bytes
+    })
+
+    const cases = readCases({
+        ctx: parent.state,
+        stmts: ret_t.state.statements,
+        objects,
+        self: in.self,
+        parent: parent.id,
+        slot: slot.id,
+        slot_ptrs: collected.values
+    })
+
+    return method({
+        state: {
+            ...ret_t.state,
+            context: cases.ctx,
+            statements: result({
+                state: cases.stmts,
+                value: indexed.id
+            })
+        },
+        name: read_ref_method.bytes,
+        names: [
+            self_name.bytes,
+            slot_parameter.bytes
+        ],
+        types: [
+            in.request_pointer,
+            word.id
+        ],
+        return_type: ret_t.id,
+        comptime_parameter: 1
+    })
+}

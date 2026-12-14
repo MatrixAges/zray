@@ -10,6 +10,8 @@ import { test } from 'node:test'
 import { setTimeout } from 'node:timers/promises'
 
 const compiler = resolve(process.argv[2])
+const zig_exe = process.argv[3]
+const ref_host_gen = process.argv[4] ? resolve(process.argv[4]) : null
 const require = createRequire(import.meta.url)
 
 function snapshotDirHashes(directory: string): Record<string, string> {
@@ -3057,6 +3059,648 @@ export default function (in: Input): Output {
                 m: 100n
             })
         }
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+function runWithOutput(command: string, argv: Array<string>, cwd: string) {
+    return spawnSync(command, argv, { cwd, encoding: 'utf8', timeout: 180_000 })
+}
+
+test('S3b-2b CLI runtime E2E: lazy owned refs, capability io init, dynamic reverse dispose, init error, and ReadOnly Parallel Pool', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s3b2b-cli-'))
+    const project = join(directory, 'project')
+    const fail_project = join(directory, 'fail_project')
+    const ro_project = join(directory, 'ro_project')
+    const bin = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+    const fail_bin = join(directory, process.platform === 'win32' ? 'fail.exe' : 'fail')
+    const ro_bin = join(directory, process.platform === 'win32' ? 'ro.exe' : 'ro')
+
+    const db_d_zx = `export enum Error {
+    InitFailed
+}
+
+export declare ref ConnA {
+    ownership: owned,
+    dispose: closeA,
+    sync: false
+}
+
+export declare ref ConnB {
+    ownership: owned,
+    dispose: closeB,
+    sync: false
+}
+
+export declare ref Pool {
+    ownership: owned,
+    dispose: closePool,
+    sync: true
+}
+
+export declare function openA(tag: string): ConnA
+export declare function closeA(c: ConnA): void
+export declare function useA(c: ConnA, x: u64): u64
+
+export declare capability Db {
+    connectB(io, url: string): ConnB throws { InitFailed }
+}
+export declare function closeB(c: ConnB): void
+export declare function useB(c: ConnB, x: u64): u64
+
+export declare function openPool(tag: string): Pool
+export declare function closePool(p: Pool): void
+export declare function readPool(p: Pool, x: u64): u64 concurrent
+`
+
+    const db_zig = `const std = @import("std");
+const abi = @import("zxc_abi");
+
+var a_state: u64 = 100;
+var b_state: u64 = 200;
+var pool_state: u64 = 300;
+
+pub fn openA(tag: []const u8) abi.native.@"zig:db".ConnA {
+    std.debug.print("INIT:a:{s}\\n", .{tag});
+    return @ptrCast(&a_state);
+}
+pub fn closeA(_: abi.native.@"zig:db".ConnA) void {
+    std.debug.print("DISPOSE:a\\n", .{});
+}
+pub fn useA(_: abi.native.@"zig:db".ConnA, x: u64) u64 {
+    return a_state + x;
+}
+
+pub fn connectB(_: std.Io, url: []const u8) error{InitFailed}!abi.native.@"zig:db".ConnB {
+    std.debug.print("INIT:b:{s}\\n", .{url});
+    if (std.mem.eql(u8, url, "fail://bad")) return error.InitFailed;
+    return @ptrCast(&b_state);
+}
+pub fn closeB(_: abi.native.@"zig:db".ConnB) void {
+    std.debug.print("DISPOSE:b\\n", .{});
+}
+pub fn useB(_: abi.native.@"zig:db".ConnB, x: u64) u64 {
+    return b_state + x;
+}
+
+pub fn openPool(tag: []const u8) abi.native.@"zig:db".Pool {
+    std.debug.print("INIT:pool:{s}\\n", .{tag});
+    return @ptrCast(&pool_state);
+}
+pub fn closePool(_: abi.native.@"zig:db".Pool) void {
+    std.debug.print("DISPOSE:pool\\n", .{});
+}
+pub fn readPool(_: abi.native.@"zig:db".Pool, x: u64) u64 {
+    return pool_state + x;
+}
+`
+
+    try {
+        mkdirSync(project)
+        mkdirSync(fail_project)
+        mkdirSync(ro_project)
+
+        writeProjectFiles(project, {
+            'pkg.yaml': `name: ref_cli
+version: 0.0.0
+native_interfaces:
+  - specifier: zig:db
+    path: db.d.zx
+    module: db
+native_modules:
+  - name: db
+    path: db.zig
+`,
+            'db.d.zx': db_d_zx,
+            'db.zig': db_zig,
+            'refs.state.zx': `import { createRef, createState } from "std:state"
+import { closeA, closeB, openA } from "zig:db"
+
+export const counter = createState({
+    name: "counter",
+    initialState: { count: 1 }
+})
+
+export const ref_a = createRef({
+    init: () => openA("main"),
+    dispose: closeA
+})
+
+export const ref_b = createRef({
+    init: api => api.connectB("pg://ok"),
+    dispose: closeB
+})
+`,
+            'use_a.zx': `import { useRef, useState } from "std:state"
+import { useA } from "zig:db"
+
+import { counter, ref_a } from "./refs.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [st, set_st] = useState(counter)
+
+    const a = useRef(ref_a)
+
+    set_st(d => {
+        d.count += 1
+    })
+
+    return useA(a.current, st.count + in)
+}
+`,
+            'use_b.zx': `import { useRef } from "std:state"
+import { useB } from "zig:db"
+
+import { ref_b } from "./refs.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const b = useRef(ref_b)
+
+    return useB(b.current, in)
+}
+`,
+            'main.rx': `<Module>
+    <Args in={{ order: string }} out={{ a: u64, b: u64 }} />
+    <State from="refs" as="s" />
+    <If on={$in.order == "ab"}>
+        <Task name="a1" out={$ctx.use_a}>
+            <Call fn="use_a" in={5} />
+        </Task>
+        <Call fn="use_b" in={6} />
+        <Task name="a2" out={$ctx.use_a}>
+            <Call fn="use_a" in={7} />
+        </Task>
+        <Return value={{ a: $ctx.task.a2, b: $ctx.use_b }} />
+    </If>
+    <If on={$in.order == "ba"}>
+        <Call fn="use_b" in={6} />
+        <Call fn="use_a" in={5} />
+        <Return value={{ a: $ctx.use_a, b: $ctx.use_b }} />
+    </If>
+    <Call fn="use_a" in={5} />
+    <Return value={{ a: $ctx.use_a, b: 0 }} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', bin], project)
+
+        const ab = runWithOutput(bin, [JSON.stringify({ order: 'ab' })], project)
+        assert.equal(ab.status, 0, ab.stderr)
+        assert.deepEqual(JSON.parse(ab.stdout), { a: 109, b: 206 })
+        assert.deepEqual(ab.stderr.trim().split('\n'), ['INIT:a:main', 'INIT:b:pg://ok', 'DISPOSE:b', 'DISPOSE:a'])
+
+        const ba = runWithOutput(bin, [JSON.stringify({ order: 'ba' })], project)
+        assert.equal(ba.status, 0, ba.stderr)
+        assert.deepEqual(JSON.parse(ba.stdout), { a: 106, b: 206 })
+        assert.deepEqual(ba.stderr.trim().split('\n'), ['INIT:b:pg://ok', 'INIT:a:main', 'DISPOSE:a', 'DISPOSE:b'])
+
+        const a_only = runWithOutput(bin, [JSON.stringify({ order: 'a_only' })], project)
+        assert.equal(a_only.status, 0, a_only.stderr)
+        assert.deepEqual(JSON.parse(a_only.stdout), { a: 106, b: 0 })
+        assert.deepEqual(a_only.stderr.trim().split('\n'), ['INIT:a:main', 'DISPOSE:a'])
+
+        // Init error path: ref_a succeeds and is disposed; ref_b fails and is NOT disposed.
+        writeProjectFiles(fail_project, {
+            'pkg.yaml': `name: ref_fail
+version: 0.0.0
+native_interfaces:
+  - specifier: zig:db
+    path: db.d.zx
+    module: db
+native_modules:
+  - name: db
+    path: db.zig
+`,
+            'db.d.zx': db_d_zx,
+            'db.zig': db_zig,
+            'refs.state.zx': `import { createRef } from "std:state"
+import { closeA, closeB, openA } from "zig:db"
+
+export const ref_a = createRef({
+    init: () => openA("ok"),
+    dispose: closeA
+})
+
+export const ref_b = createRef({
+    init: api => api.connectB("fail://bad"),
+    dispose: closeB
+})
+`,
+            'use_a.zx': `import { useRef } from "std:state"
+import { useA } from "zig:db"
+
+import { ref_a } from "./refs.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const a = useRef(ref_a)
+
+    return useA(a.current, in)
+}
+`,
+            'use_b.zx': `import { useRef } from "std:state"
+import { useB } from "zig:db"
+
+import { ref_b } from "./refs.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const b = useRef(ref_b)
+
+    return useB(b.current, in)
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="refs" as="s" />
+    <Call fn="use_a" in={$in} />
+    <Call fn="use_b" in={$ctx.use_a} />
+    <Return value={$ctx.use_b} />
+</Module>
+`
+        })
+        runCommand(compiler, ['build', 'main.rx', '--out', fail_bin], fail_project)
+        const fail_run = runWithOutput(fail_bin, ['1'], fail_project)
+        assert.notEqual(fail_run.status, 0)
+        assert.deepEqual(fail_run.stderr.trim().split('\n'), [
+            'INIT:a:ok',
+            'INIT:b:fail://bad',
+            'DISPOSE:a',
+            'error: InitFailed'
+        ])
+
+        // Policy.ReadOnly-only sync Pool in <Parallel>
+        writeProjectFiles(ro_project, {
+            'pkg.yaml': `name: ref_ro
+version: 0.0.0
+native_interfaces:
+  - specifier: zig:db
+    path: db.d.zx
+    module: db
+native_modules:
+  - name: db
+    path: db.zig
+`,
+            'db.d.zx': db_d_zx,
+            'db.zig': db_zig,
+            'pool.state.zx': `import { createRef } from "std:state"
+import { closePool, openPool } from "zig:db"
+
+export const pool = createRef({
+    init: () => openPool("shared"),
+    dispose: closePool
+})
+`,
+            'read_pool.zx': `import { useRef } from "std:state"
+import { readPool } from "zig:db"
+
+import { pool } from "./pool.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const p = useRef(pool)
+
+    return readPool(p.current, in)
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="pool" as="p" />
+    <Parallel>
+        <Task name="p1" out={$ctx.read_pool}>
+            <Call fn="read_pool" in={$in} />
+        </Task>
+        <Task name="p2" out={$ctx.read_pool}>
+            <Call fn="read_pool" in={$in + 10} />
+        </Task>
+    </Parallel>
+    <Return value={$ctx.task.p1 + $ctx.task.p2} />
+</Module>
+`
+        })
+        runCommand(compiler, ['build', 'main.rx', '--out', ro_bin], ro_project)
+        const ro_run = runWithOutput(ro_bin, ['5'], ro_project)
+        assert.equal(ro_run.status, 0, ro_run.stderr)
+        assert.equal(Number(JSON.parse(ro_run.stdout)), 620)
+        assert.deepEqual(ro_run.stderr.trim().split('\n'), ['INIT:pool:shared', 'DISPOSE:pool'])
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S3b-2b Node addon runtime E2E: owned ref initializes once and persists handle across requests', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s3b2b-node-'))
+    const project = join(directory, 'project')
+    const addon = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+        writeProjectFiles(project, {
+            'pkg.yaml': `name: ref_node
+version: 0.0.0
+native_interfaces:
+  - specifier: zig:cache
+    path: cache.d.zx
+    module: cache
+native_modules:
+  - name: cache
+    path: cache.zig
+`,
+            'cache.d.zx': `export type HandleStats = {
+    id: u64,
+    total: u64
+}
+
+export declare ref Handle {
+    ownership: owned,
+    dispose: closeHandle,
+    sync: false
+}
+
+export declare function openHandle(): Handle
+export declare function closeHandle(h: Handle): void
+export declare function bump(h: Handle, delta: u64): HandleStats
+`,
+            'cache.zig': `const abi = @import("zxc_abi");
+
+const Entry = struct { id: u64, total: u64 };
+var init_count: u64 = 0;
+var slot: Entry = .{ .id = 0, .total = 0 };
+
+pub fn openHandle() abi.native.@"zig:cache".Handle {
+    init_count += 1;
+    slot = .{ .id = init_count, .total = 0 };
+    return @ptrCast(&slot);
+}
+
+pub fn closeHandle(_: abi.native.@"zig:cache".Handle) void {}
+
+pub fn bump(h: abi.native.@"zig:cache".Handle, delta: u64) abi.native.@"zig:cache".HandleStats {
+    const ptr: *Entry = @ptrCast(@alignCast(@constCast(h)));
+    ptr.total += delta;
+    return .{ .id = ptr.id, .total = ptr.total };
+}
+`,
+            'cache.state.zx': `import { createRef } from "std:state"
+import { closeHandle, openHandle } from "zig:cache"
+
+export const handle = createRef({
+    init: () => openHandle(),
+    dispose: closeHandle
+})
+`,
+            'use.zx': `import { useRef } from "std:state"
+import { bump } from "zig:cache"
+
+import { handle } from "./cache.state"
+
+export type Input = u64
+
+export type Output = {
+    id: u64,
+    total: u64
+}
+
+export default function (in: Input): Output {
+    const h = useRef(handle)
+
+    return bump(h.current, in)
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={{ id: u64, total: u64 }} />
+    <State from="cache" as="c" />
+    <Call fn="use" in={$in} />
+    <Return value={$ctx.use} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon], project)
+
+        const loaded = require(addon) as {
+            execute: (input: bigint) => { id: bigint; total: bigint }
+        }
+
+        assert.deepEqual(loaded.execute(10n), { id: 1n, total: 10n })
+        assert.deepEqual(loaded.execute(5n), { id: 1n, total: 15n })
+        assert.deepEqual(loaded.execute(1n), { id: 1n, total: 16n })
+        assert.deepEqual(loaded.execute(4n), { id: 1n, total: 20n })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S3b-2b Zig host E2E: State.init borrowed Refs, owned lazy lifecycle, and missing-Refs compile error', () => {
+    if (!zig_exe || !ref_host_gen) return
+
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s3b2b-host-'))
+    const project = join(directory, 'project')
+    const gen = join(directory, 'gen')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(gen)
+
+        writeProjectFiles(project, {
+            'db.d.zx': `export declare ref Conn {
+    ownership: owned,
+    dispose: close,
+    sync: false
+}
+
+export declare function open(): Conn
+export declare function close(c: Conn): void
+export declare function readConn(c: Conn, x: u64): u64
+`,
+            'ui.d.zx': `export declare ref Window {
+    ownership: borrowed
+}
+
+export declare function winMagic(w: Window): u64
+`,
+            'db.state.zx': `import { createRef, createState } from "std:state"
+import { close, open } from "zig:db"
+
+import type { Window } from "zig:ui"
+
+export const counter = createState({
+    name: "counter",
+    initialState: { count: 1 }
+})
+
+export const db = createRef({
+    init: () => open(),
+    dispose: close
+})
+
+export const host_win = createRef<Window>()
+`,
+            'use.zx': `import { useRef, useState } from "std:state"
+import { readConn } from "zig:db"
+import { winMagic } from "zig:ui"
+
+import { counter, db, host_win } from "./db.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [st, set_st] = useState(counter)
+
+    const conn = useRef(db)
+    const win = useRef(host_win)
+    const next = readConn(conn.current, st.count + winMagic(win.current) + in)
+
+    set_st(d => {
+        d.count = next
+    })
+
+    return next
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="db" as="s" />
+    <Call fn="use" in={$in} />
+    <Return value={$ctx.use} />
+</Module>
+`
+        })
+
+        runCommand(ref_host_gen, [gen], project)
+
+        writeProjectFiles(gen, {
+            'db.zig': `const abi = @import("zxc_abi");
+pub var open_count: u64 = 0;
+pub var dispose_count: u64 = 0;
+var conn_val: u64 = 100;
+
+pub fn open() abi.native.@"zig:db".Conn {
+    open_count += 1;
+    return @ptrCast(&conn_val);
+}
+pub fn close(_: abi.native.@"zig:db".Conn) void {
+    dispose_count += 1;
+}
+pub fn readConn(_: abi.native.@"zig:db".Conn, x: u64) u64 {
+    return conn_val + x;
+}
+`,
+            'ui.zig': `const abi = @import("zxc_abi");
+pub const HostWin = struct { magic: u64 };
+pub fn winMagic(w: abi.native.@"zig:ui".Window) u64 {
+    const ptr: *const HostWin = @ptrCast(@alignCast(w));
+    return ptr.magic;
+}
+`,
+            'host_ok_test.zig': `const std = @import("std");
+const State = @import("zxc_state");
+const db = @import("db");
+const ui = @import("ui");
+
+test "borrowed Refs via State.init and lazy owned dispose" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var win = ui.HostWin{ .magic = 40 };
+    db.open_count = 0;
+    db.dispose_count = 0;
+
+    var state = State.init(&arena, .{ .host_win = @ptrCast(&win) });
+    {
+        defer state.deinit();
+        try state.initialize();
+        try std.testing.expectEqual(@as(u64, 0), db.open_count);
+
+        var r1 = state.request();
+        defer r1.deinit();
+        const o1 = try r1.execute(1);
+        try std.testing.expectEqual(@as(u64, 142), o1);
+        try std.testing.expectEqual(@as(u64, 1), db.open_count);
+
+        var r2 = state.request();
+        defer r2.deinit();
+        const o2 = try r2.execute(2);
+        try std.testing.expectEqual(@as(u64, 284), o2);
+        try std.testing.expectEqual(@as(u64, 1), db.open_count);
+        try std.testing.expectEqual(@as(u64, 0), db.dispose_count);
+    }
+    try std.testing.expectEqual(@as(u64, 1), db.dispose_count);
+}
+`,
+            'host_missing_test.zig': `const std = @import("std");
+const State = @import("zxc_state");
+
+test "missing refs field must fail compilation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var state = State{ .arena = &arena };
+    try state.initialize();
+}
+`
+        })
+
+        const manifest_lines = readFileSync(join(gen, 'manifest.tsv'), 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map(l => l.split('\t'))
+
+        const mods: string[] = []
+        const mod_deps = new Map<string, string[]>()
+        for (const [owner, target] of manifest_lines) {
+            if (owner === 'mod') {
+                mods.push(target)
+            } else {
+                const list = mod_deps.get(owner) ?? []
+                list.push(target)
+                mod_deps.set(owner, list)
+            }
+        }
+
+        const buildZigTestArgs = (root_file: string, root_deps: string[]): string[] => {
+            const args = ['test', '-OReleaseSmall']
+            for (const d of root_deps) args.push('--dep', d)
+            args.push(`-Mroot=${root_file}`)
+            for (const m of mods) {
+                args.push('--dep', 'zxc_abi')
+                for (const d of mod_deps.get(m) ?? []) args.push('--dep', d)
+                args.push(`-M${m}=${m}.zig`)
+            }
+            args.push('--dep', 'zxc_abi')
+            for (const d of mod_deps.get('entry') ?? []) args.push('--dep', d)
+            args.push('-Mapplication=application.zig', '-Mzxc_abi=types.zig')
+            args.push('--dep', 'zxc_abi', '-Mdb=db.zig')
+            args.push('--dep', 'zxc_abi', '-Mui=ui.zig')
+            return args
+        }
+
+        runCommand(zig_exe, buildZigTestArgs('host_ok_test.zig', ['zxc_state', 'db', 'ui']), gen)
+
+        const missing = runWithOutput(zig_exe, buildZigTestArgs('host_missing_test.zig', ['zxc_state']), gen)
+        assert.notEqual(missing.status, 0, 'omitting .refs in State literal must fail Zig compilation')
+        assert.ok(missing.stderr.includes('missing struct field: refs'), missing.stderr)
     } finally {
         rmSync(directory, { recursive: true, force: true })
     }

@@ -3,6 +3,22 @@
 
     <Args in={IR.Program} out={bool} />
 
+    <Call fn="is_ref_check" in={$in} />
+
+    <If on={$ctx.is_ref_check.is_ref}>
+        <If on={!$ctx.is_ref_check.valid}>
+            <Return value={false} />
+        </If>
+
+        <If on={!$ctx.is_ref_check.needs_ir_check}>
+            <Return value={true} />
+        </If>
+
+        <Call module="@/zx/ir/canonical/validation/validate" in={$in} />
+
+        <Return value={$ctx.validate.isNotNull} />
+    </If>
+
     <Call
         fn="eligible"
         in={{

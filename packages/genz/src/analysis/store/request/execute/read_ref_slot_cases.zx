@@ -1,0 +1,323 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import call from "@/ast/context/call"
+import comptimeValue from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import unary from "@/ast/context/unary"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsUnaryOperator
+} from "@/printer/model/expressions"
+
+import name from "../../lifecycle/name"
+import {
+    ensure_ref_prefix,
+    ref_io_field_name,
+    ref_process_field_name,
+    ref_sync_held_name,
+    ref_sync_lock_name
+} from "../../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../../objects/model"
+
+export type Input = {
+    ctx: Context,
+    stmts: Statements,
+    objects: Objects,
+    self: u32,
+    parent: u32,
+    slot: u32,
+    slot_ptrs: u32[]
+}
+
+export type Output = {
+    ctx: Context,
+    stmts: Statements
+}
+
+export default function (in: Input): Output {
+    const yes = boolean({
+        state: in.ctx,
+        value: true
+    })
+
+    return loop({
+        ctx: yes.state,
+        stmts: in.stmts,
+        i: 0
+    }, {
+        while: c =>
+            c.i < in.objects.count && c.i < in.objects.ref_kinds.length,
+        next: c => {
+            const step = emitSlotCase({
+                ctx: c.ctx,
+                stmts: c.stmts,
+                objects: in.objects,
+                index: c.i,
+                self: in.self,
+                parent: in.parent,
+                slot: in.slot,
+                slot_ptr: in.slot_ptrs[c.i],
+                yes: yes.id
+            })
+
+            c.ctx = step.ctx
+            c.stmts = step.stmts
+            c.i += 1
+        },
+        return: c => ({
+            ctx: c.ctx,
+            stmts: c.stmts
+        })
+    })
+}
+
+function emitSlotCase(req: {
+    ctx: Context,
+    stmts: Statements,
+    objects: Objects,
+    index: u64,
+    self: u32,
+    parent: u32,
+    slot: u32,
+    slot_ptr: u32,
+    yes: u32
+}): Output {
+    const rk = req.objects.ref_kinds[req.index]
+
+    if (rk.isZero) {
+        return {
+            ctx: req.ctx,
+            stmts: req.stmts
+        }
+    }
+
+    const slot_lit = integer({
+        state: req.ctx,
+        value: req.index
+    })
+
+    const eq_slot = binary({
+        state: slot_lit.state,
+        operator: Op.Equal,
+        left: req.slot,
+        right: slot_lit.id
+    })
+
+    const ct_slot = comptimeValue({
+        state: eq_slot.state,
+        value: eq_slot.id
+    })
+
+    const sc_slot = open(req.stmts)
+
+    const sync =
+        req.index < req.objects.ref_sync.length && req.objects.ref_sync[req.index]
+
+    const locked = acquireUnsync({
+        ctx: ct_slot.state,
+        stmts: sc_slot.state,
+        unsync: !sync,
+        self: req.self,
+        parent: req.parent,
+        yes: req.yes
+    })
+
+    const has_io =
+        req.index < req.objects.ref_init_io.length &&
+        req.objects.ref_init_io[req.index]
+
+    const has_proc =
+        req.index < req.objects.ref_init_process.length &&
+        req.objects.ref_init_process[req.index]
+
+    const ret_expr = refValue({
+        ctx: locked.ctx,
+        owned: rk == 1,
+        index: req.index,
+        self: req.self,
+        parent: req.parent,
+        slot_ptr: req.slot_ptr,
+        has_io,
+        has_proc
+    })
+
+    const s_ret = result({
+        state: locked.stmts,
+        value: ret_expr.id
+    })
+
+    return {
+        ctx: ret_expr.ctx,
+        stmts: branch({
+            scope: {
+                ...sc_slot,
+                state: s_ret
+            },
+            condition: ct_slot.id
+        })
+    }
+}
+
+function acquireUnsync(req: {
+    ctx: Context,
+    stmts: Statements,
+    unsync: bool,
+    self: u32,
+    parent: u32,
+    yes: u32
+}): Output {
+    if (!req.unsync) {
+        return {
+            ctx: req.ctx,
+            stmts: req.stmts
+        }
+    }
+
+    const held = field({
+        state: req.ctx,
+        target: req.self,
+        name: ref_sync_held_name.bytes
+    })
+
+    const not_held = unary({
+        state: held.state,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: held.id
+    })
+
+    const lock_call = invoke({
+        state: not_held.state,
+        target: req.parent,
+        path: [
+            ref_sync_lock_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const sc = open(req.stmts)
+
+    const s1 = evaluate({
+        state: sc.state,
+        value: lock_call.id,
+        discard: false
+    })
+
+    const s2 = assignment({
+        state: s1,
+        target: held.id,
+        value: req.yes
+    })
+
+    return {
+        ctx: lock_call.state,
+        stmts: branch({
+            scope: {
+                ...sc,
+                state: s2
+            },
+            condition: not_held.id
+        })
+    }
+}
+
+function refValue(req: {
+    ctx: Context,
+    owned: bool,
+    index: u64,
+    self: u32,
+    parent: u32,
+    slot_ptr: u32,
+    has_io: bool,
+    has_proc: bool
+}): {
+    ctx: Context,
+    id: u32
+} {
+    if (!req.owned) {
+        return {
+            ctx: req.ctx,
+            id: req.slot_ptr
+        }
+    }
+
+    const io_step = maybeField({
+        ctx: req.ctx,
+        enabled: req.has_io,
+        target: req.self,
+        name: ref_io_field_name.bytes
+    })
+
+    const proc_step = maybeField({
+        ctx: io_step.ctx,
+        enabled: req.has_proc,
+        target: req.self,
+        name: ref_process_field_name.bytes
+    })
+
+    const empty_args: u32[] = []
+
+    const args1 =
+        io_step.id.isNotNull ? empty_args.push(io_step.id).value : empty_args
+
+    const args = proc_step.id.isNotNull ? args1.push(proc_step.id).value : args1
+
+    const callee = field({
+        state: proc_step.ctx,
+        target: req.parent,
+        name: name({
+            prefix: ensure_ref_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const ensured = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: args,
+        fallible: true
+    })
+
+    return {
+        ctx: ensured.state,
+        id: ensured.id
+    }
+}
+
+function maybeField(req: {
+    ctx: Context,
+    enabled: bool,
+    target: u32,
+    name: u8[]
+}): {
+    ctx: Context,
+    id: u32?
+} {
+    if (!req.enabled) {
+        return {
+            ctx: req.ctx,
+            id: null
+        }
+    }
+
+    const f = field({
+        state: req.ctx,
+        target: req.target,
+        name: req.name
+    })
+
+    return {
+        ctx: f.state,
+        id: f.id
+    }
+}

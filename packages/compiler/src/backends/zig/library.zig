@@ -293,7 +293,7 @@ fn auditOwnershipFromAnalysis(io: std.Io, program: zx.ir.Program, analyzed: @imp
     var buf: std.Io.Writer.Allocating = .init(alloc);
 
     for (conflicts) |c| {
-        counts[@intFromEnum(c.reason)] += 1;
+        counts[@backingInt(c.reason)] += 1;
 
         const path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
         const text = if (path.len != 0 and path[0] != '<') std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(8 * 1024 * 1024)) catch "" else "";
@@ -819,6 +819,10 @@ pub const store_initializers = struct {
             .Ready => {},
             .Overflow => return error.OutOfMemory,
             inline else => |code| return @field(store_initializers.Error, @tagName(code)),
+        }
+
+        if (@import("ref_initializer.zig").hasRefs(sources)) {
+            return @import("ref_initializer.zig").publishAll(bundle, owned, backing, application, options.analysis.nominal_types, sources, expected, options.cache);
         }
 
         const files = try owned.alloc(modules.File, @intCast(selected.file_count));

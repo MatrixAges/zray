@@ -1,14 +1,23 @@
 import {
-    process_name,
     process_init_name,
-    process_minimal_name
+    process_minimal_name,
+    process_name
 } from "@/analysis/functions/signature/const"
 import identifier from "@/ast/context/identifier"
 import standardField from "@/ast/context/standard_field"
 
+import refsInfo from "../../objects/refs_info"
+
 import type { Execution as Input, Execution as Output } from "../model"
 
 export default function (in: Input): Output {
+    const info = refsInfo(in.state.source.objects)
+    const app_proc = in.state.source.process
+
+    if (!app_proc && !info.has_init_process) {
+        return in
+    }
+
     const type_value = standardField({
         state: in.state.context,
         path: [
@@ -30,6 +39,6 @@ export default function (in: Input): Output {
         },
         names: in.names.push(process_name.bytes).value,
         types: in.types.push(type_value.id).value,
-        arguments: in.arguments.push(value.id).value
+        arguments: app_proc ? in.arguments.push(value.id).value : in.arguments
     }
 }

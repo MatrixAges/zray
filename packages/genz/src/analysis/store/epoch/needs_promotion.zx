@@ -206,7 +206,7 @@ export default function (in: Input): Output {
     })
 
     // 2. fn needsPromotion(comptime T: type) bool {
-    //     if (comptime @typeInfo(T) == .pointer) { return true; }
+    //     if (comptime @typeInfo(T) == .pointer) { return @typeInfo(@typeInfo(T).pointer.child) != .@"opaque"; }
     //     if (comptime @typeInfo(T) == .optional) { return needsPromotion(@typeInfo(T).optional.child); }
     //     if (comptime @typeInfo(T) == .array) { return needsPromotion(@typeInfo(T).array.child); }
     //     if (comptime @typeInfo(T) == .@"struct") { return needsPromotionFields(@typeInfo(T).@"struct".field_types, 0); }
@@ -230,8 +230,39 @@ export default function (in: Input): Output {
         value: b"pointer"
     })
 
-    const lit_opt = text({
+    const lit_opaque = text({
         state: lit_ptr.state,
+        kind: K.EnumLiteral,
+        value: b"opaque"
+    })
+
+    const ti_ptr = field({
+        state: lit_opaque.state,
+        target: ti.id,
+        name: b"pointer"
+    })
+
+    const ptr_child = field({
+        state: ti_ptr.state,
+        target: ti_ptr.id,
+        name: b"child"
+    })
+
+    const child_ti = builtin({
+        state: ptr_child.state,
+        name: Builtin.TypeInfo,
+        arguments: [ptr_child.id]
+    })
+
+    const ptr_non_opaque = binary({
+        state: child_ti.state,
+        operator: Op.NotEqual,
+        left: child_ti.id,
+        right: lit_opaque.id
+    })
+
+    const lit_opt = text({
+        state: ptr_non_opaque.state,
         kind: K.EnumLiteral,
         value: b"optional"
     })
@@ -403,7 +434,7 @@ export default function (in: Input): Output {
             ...b1_scope,
             state: result({
                 state: b1_scope.state,
-                value: yes.id
+                value: ptr_non_opaque.id
             })
         },
         condition: ct_ptr.id

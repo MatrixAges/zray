@@ -5,25 +5,32 @@
     <Args in={Initializer.Input} out={Initializer.Plan} />
 
     <Call
-        fn="@/backends/zig/store_initializers/validation/eligible"
-        in={{
-            type_only: $in.program.unit.type_only,
-            function_count: $in.program.context.functions.files.length,
-            native_count: $in.program.context.modules.specifiers.length,
-            forbid_native: true,
-            store_count: $in.program.unit.body.stores.paths.length,
-            contract_count: $in.program.unit.contracts.kinds.length
-        }}
+        fn="@/backends/zig/store_initializers/validation/is_ref_check"
+        in={$in.program}
     />
 
-    <If on={!$ctx.eligible}>
-        <Return
-            value={{
-                status: Initializer.Status.InvalidInitializer,
-                function: 0,
-                slot: 0
+    <If on={!$ctx.is_ref_check.is_ref}>
+        <Call
+            fn="@/backends/zig/store_initializers/validation/eligible"
+            in={{
+                type_only: $in.program.unit.type_only,
+                function_count: $in.program.context.functions.files.length,
+                native_count: $in.program.context.modules.specifiers.length,
+                forbid_native: true,
+                store_count: $in.program.unit.body.stores.paths.length,
+                contract_count: $in.program.unit.contracts.kinds.length
             }}
         />
+
+        <If on={!$ctx.eligible}>
+            <Return
+                value={{
+                    status: Initializer.Status.InvalidInitializer,
+                    function: 0,
+                    slot: 0
+                }}
+            />
+        </If>
     </If>
 
     <Call

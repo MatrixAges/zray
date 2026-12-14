@@ -1,12 +1,23 @@
+import boolean from "@/ast/context/boolean"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
+import method from "@/ast/context/method"
 import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
 import undefinedValue from "@/ast/context/undefined"
 import declaration from "@/ast/declarations/builder/field"
+import { ExpressionsPrimitive } from "@/printer/model/expressions"
 
 import { initial_prefix, store_prefix, value_prefix } from "../lifecycle/const"
 import name from "../lifecycle/name"
-import { output_name } from "./const"
+import {
+    atomic_name,
+    atomic_value_name,
+    init_name,
+    output_name,
+    ref_ready_prefix
+} from "./const"
 
 import type { State } from "./model"
 
@@ -61,9 +72,58 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
+    const ref_kinds = in.state.source.objects.ref_kinds
+    const is_owned = in.index < ref_kinds.length && ref_kinds[in.index] == 1
+
+    if (!is_owned) {
+        return {
+            ...in.state,
+            context: address.state,
+            declarations: store_decl
+        }
+    }
+
+    const bool_t = primitive({
+        state: address.state,
+        value: ExpressionsPrimitive.Bool
+    })
+
+    const false_lit = boolean({
+        state: bool_t.state,
+        value: false
+    })
+
+    const atomic_bool = standard({
+        state: false_lit.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [bool_t.id],
+        fallible: false
+    })
+
+    const ready_init = method({
+        state: atomic_bool.state,
+        target: atomic_bool.id,
+        path: [init_name],
+        arguments: [false_lit.id]
+    })
+
+    const with_ready = declaration({
+        state: store_decl,
+        name: name({
+            prefix: ref_ready_prefix.bytes,
+            index: in.index
+        }),
+        value: atomic_bool.id,
+        default_value: ready_init.id,
+        comptime_parameter: false
+    })
+
     return {
         ...in.state,
-        context: address.state,
-        declarations: store_decl
+        context: ready_init.state,
+        declarations: with_ready
     }
 }

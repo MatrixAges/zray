@@ -109,6 +109,10 @@ pub const SourceStoreInitializer = struct {
         identity: []const u8,
         schema_version: u32,
         program: *const ir.Program,
+        ref_kind: u8 = 0,
+        ref_sync: bool = false,
+        ref_name: []const u8 = "",
+        dispose_program: ?*const ir.Program = null,
     };
     pub fn borrow(self: *const SourceStoreInitializer) Borrowed {
         return .{ .identity = self.identity, .schema_version = self.schema_version, .program = &self.program };

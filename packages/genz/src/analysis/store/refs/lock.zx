@@ -1,0 +1,264 @@
+import integers from "std:integer"
+
+import binary from "@/ast/context/binary"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import nullValue from "@/ast/context/null_value"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import text from "@/ast/context/text"
+import constant from "@/ast/declarations/table/constant"
+import container from "@/ast/expressions/container"
+import appendField from "@/ast/fields/append"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import refsInfo from "../objects/refs_info"
+import {
+    atomic_name,
+    atomic_value_name,
+    init_name,
+    ref_lock_type_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    if (info.owned_count.isZero && !info.has_unsync) {
+        return in
+    }
+
+    const u32_t = primitive({
+        state: in.context,
+        value: P.U32
+    })
+
+    const lock_t = identifier({
+        state: u32_t.state,
+        name: ref_lock_type_name.bytes
+    })
+
+    const lock_ptr = pointer({
+        state: lock_t.state,
+        value: lock_t.id
+    })
+
+    const zero = integer({
+        state: lock_ptr.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const nil = nullValue(one.state)
+
+    const acq = text({
+        state: nil.state,
+        kind: K.EnumLiteral,
+        value: b"acquire"
+    })
+
+    const mono = text({
+        state: acq.state,
+        kind: K.EnumLiteral,
+        value: b"monotonic"
+    })
+
+    const rel = text({
+        state: mono.state,
+        kind: K.EnumLiteral,
+        value: b"release"
+    })
+
+    const cmpxchg = invoke({
+        state: rel.state,
+        target: in.self,
+        path: [
+            "state",
+            "cmpxchgWeak"
+        ],
+        arguments: [
+            zero.id,
+            one.id,
+            acq.id,
+            mono.id
+        ]
+    })
+
+    const contended = binary({
+        state: cmpxchg.state,
+        operator: Op.NotEqual,
+        left: cmpxchg.id,
+        right: nil.id
+    })
+
+    const spin = standard({
+        state: contended.state,
+        path: [
+            atomic_name,
+            "spinLoopHint"
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const methods_first =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const spin_scope = open(in.statements)
+
+    const spin_body = evaluate({
+        state: spin_scope.state,
+        value: spin.id,
+        discard: false
+    })
+
+    const spin_loop = whileLoop({
+        scope: {
+            ...spin_scope,
+            state: spin_body
+        },
+        columns: in.loops,
+        condition: contended.id
+    })
+
+    const after_lock = addFunction({
+        state: {
+            ...in,
+            context: spin.state,
+            statements: spin_loop.state,
+            loops: spin_loop.columns
+        },
+        name: b"lock",
+        names: [self_name.bytes],
+        types: [lock_ptr.id],
+        return_type: in.unit,
+        exported: false,
+        root: false
+    })
+
+    const store_zero = invoke({
+        state: after_lock.context,
+        target: in.self,
+        path: [
+            "state",
+            "store"
+        ],
+        arguments: [
+            zero.id,
+            rel.id
+        ]
+    })
+
+    const after_unlock = addFunction({
+        state: {
+            ...after_lock,
+            context: store_zero.state,
+            statements: evaluate({
+                state: after_lock.statements,
+                value: store_zero.id,
+                discard: false
+            })
+        },
+        name: b"unlock",
+        names: [self_name.bytes],
+        types: [lock_ptr.id],
+        return_type: in.unit,
+        exported: false,
+        root: false
+    })
+
+    const atomic_u32 = standard({
+        state: after_unlock.context,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [u32_t.id],
+        fallible: false
+    })
+
+    const atomic_init = invoke({
+        state: atomic_u32.state,
+        target: atomic_u32.id,
+        path: [init_name],
+        arguments: [zero.id]
+    })
+
+    const fields_start =
+        in.source.bases.field_base + integers.narrow(after_unlock.fields.name.length)
+
+    const lock_fields = appendField({
+        table: after_unlock.fields,
+        name: b"state",
+        value: atomic_u32.id,
+        default_value: atomic_init.id,
+        comptime_parameter: false
+    })
+
+    const lock_container = container({
+        table: {
+            ...atomic_init.state.expressions.pick("tags", "offsets"),
+            ...after_unlock.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: in.source.bases.expression_base,
+        fields_first: fields_start,
+        fields_count: 1,
+        declarations_first: methods_first,
+        declarations_count: 2
+    })
+
+    const lock_decl_id =
+        in.source.declaration_base +
+        integers.narrow(after_unlock.declarations.tags.length)
+
+    const lock_decl = constant({
+        state: after_unlock.declarations,
+        value: {
+            name: ref_lock_type_name.bytes,
+            value: lock_container.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...after_unlock,
+        context: {
+            ...atomic_init.state,
+            expressions: {
+                ...atomic_init.state.expressions,
+                ...lock_container.table.pick("tags", "offsets")
+            },
+            valid: atomic_init.state.valid && lock_container.valid
+        },
+        fields: lock_fields,
+        declarations: lock_decl.state,
+        roots: after_unlock.roots.push(lock_decl_id).value,
+        extra: {
+            ...after_unlock.extra,
+            ...lock_container.table.omit("tags", "offsets")
+        },
+        valid: after_unlock.valid && lock_decl.valid
+    }
+}

@@ -93,7 +93,9 @@ pub fn loadSignaturesWithStates(
         data.context.types = result.analyzed.definition.types;
 
         if (try @import("resolve_refs.zig").resolve(backing, doc.path, result.analyzed.refs, data.context.types, data.context.native_modules, functions, project_options)) |diag| return .{ .diagnostic = diag };
+        if (try @import("compile_ref_init.zig").compile(allocator, backing, doc, edges[row], aliases, result.analyzed.refs, &data.context, functions)) |diag| return .{ .diagnostic = diag };
 
+        data.definitions[row].types = data.context.types;
         data.definitions[row].refs = result.analyzed.refs;
         _ = values.reset(.retain_capacity);
     }
@@ -210,13 +212,29 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
 
     for (published) |*definition| {
         const objects = if (retained) try allocator.dupe(Store.Object, definition.objects) else definition.objects;
+        const refs = if (retained) try allocator.dupe(@import("../app_state.zig").StateRef, definition.refs) else @constCast(definition.refs);
 
         definition.types = contract.types;
         definition.objects = objects;
+        definition.refs = refs;
 
         for (objects) |*object| {
             object.initial.types = contract.types;
             object.initial.native_modules = contract.native_modules;
+        }
+
+        for (refs) |*rf| {
+            if (rf.init_program) |*p| {
+                p.types = contract.types;
+                p.native_modules = contract.native_modules;
+                p.functions = contract.program.functions;
+            }
+
+            if (rf.dispose_program) |*p| {
+                p.types = contract.types;
+                p.native_modules = contract.native_modules;
+                p.functions = contract.program.functions;
+            }
         }
     }
 

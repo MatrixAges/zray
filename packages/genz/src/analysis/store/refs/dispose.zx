@@ -1,0 +1,345 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import invoke from "@/ast/context/method"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import whileLoop from "@/ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { arena_name, execute_name, self_name, value_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import refsInfo from "../objects/refs_info"
+import {
+    dispose_prefix,
+    dispose_refs_name,
+    ref_init_count_name,
+    ref_init_order_name,
+    ref_ready_prefix
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import discardError from "./ast/discard_error"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const info = refsInfo(in.source.objects)
+
+    if (info.owned_count.isZero) {
+        return in
+    }
+
+    const objects = in.source.objects
+
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const zero = integer({
+        state: usize_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const no = boolean({
+        state: one.state,
+        value: false
+    })
+
+    const mono = text({
+        state: no.state,
+        kind: K.EnumLiteral,
+        value: b"monotonic"
+    })
+
+    const count_field = field({
+        state: mono.state,
+        target: in.self,
+        name: ref_init_count_name.bytes
+    })
+
+    const order_field = field({
+        state: count_field.state,
+        target: in.self,
+        name: ref_init_order_name.bytes
+    })
+
+    const arena = field({
+        state: order_field.state,
+        target: in.self,
+        name: arena_name.bytes
+    })
+
+    const idx_id = identifier({
+        state: arena.state,
+        name: b"idx"
+    })
+
+    const slot_id_node = identifier({
+        state: idx_id.state,
+        name: b"slot_id"
+    })
+
+    const gt_zero = binary({
+        state: slot_id_node.state,
+        operator: Op.Greater,
+        left: idx_id.id,
+        right: zero.id
+    })
+
+    const dec_idx = binary({
+        state: gt_zero.state,
+        operator: Op.Subtract,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const ord_at = subscript({
+        state: dec_idx.state,
+        target: order_field.id,
+        index: idx_id.id
+    })
+
+    // var idx: usize = self.ref_init_count;
+    const b_idx = binding({
+        state: in.statements,
+        name: b"idx",
+        type_expr: usize_t.id,
+        value: count_field.id,
+        mutable: true
+    })
+
+    const wh_scope = open(b_idx)
+
+    const s_dec = assignment({
+        state: wh_scope.state,
+        target: idx_id.id,
+        value: dec_idx.id
+    })
+
+    const s_slot = binding({
+        state: s_dec,
+        name: b"slot_id",
+        type_expr: null,
+        value: ord_at.id,
+        mutable: false
+    })
+
+    const cases = loop({
+        state: {
+            ...in,
+            context: ord_at.state,
+            statements: s_slot
+        },
+        i: 0
+    }, {
+        while: c => c.i < objects.count && c.i < objects.ref_kinds.length,
+        next: c => {
+            c.state = emitDisposeCase({
+                state: c.state,
+                index: c.i,
+                slot_id: slot_id_node.id,
+                mono: mono.id,
+                no: no.id,
+                arena: arena.id,
+                self: in.self
+            })
+
+            c.i += 1
+        },
+        return: c => c.state
+    })
+
+    const wh = whileLoop({
+        scope: {
+            ...wh_scope,
+            state: cases.statements
+        },
+        columns: cases.loops,
+        condition: gt_zero.id
+    })
+
+    const reset_cnt = assignment({
+        state: wh.state,
+        target: count_field.id,
+        value: zero.id
+    })
+
+    return addFunction({
+        state: {
+            ...cases,
+            loops: wh.columns,
+            statements: reset_cnt
+        },
+        name: dispose_refs_name.bytes,
+        names: [self_name.bytes],
+        types: [in.self_type],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}
+
+function emitDisposeCase(req: {
+    state: Input,
+    index: u64,
+    slot_id: u32,
+    mono: u32,
+    no: u32,
+    arena: u32,
+    self: u32
+}): Output {
+    const objects = req.state.source.objects
+
+    if (objects.ref_kinds[req.index] != 1) {
+        return req.state
+    }
+
+    const slot_lit = integer({
+        state: req.state.context,
+        value: req.index
+    })
+
+    const is_slot = binary({
+        state: slot_lit.state,
+        operator: Op.Equal,
+        left: req.slot_id,
+        right: slot_lit.id
+    })
+
+    const rdy_field = field({
+        state: is_slot.state,
+        target: req.self,
+        name: name({
+            prefix: ref_ready_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const load_rdy = invoke({
+        state: rdy_field.state,
+        target: rdy_field.id,
+        path: ["load"],
+        arguments: [req.mono]
+    })
+
+    const store_false = invoke({
+        state: load_rdy.state,
+        target: rdy_field.id,
+        path: ["store"],
+        arguments: [
+            req.no,
+            req.mono
+        ]
+    })
+
+    const sc_slot = open(req.state.statements)
+    const sc_rdy = open(sc_slot.state)
+
+    const has_disp =
+        req.index < objects.dispose_modules.length &&
+        objects.dispose_modules[req.index].isNotEmpty
+
+    const after_disp = emitMaybeDispose({
+        state: {
+            ...req.state,
+            context: store_false.state,
+            statements: sc_rdy.state
+        },
+        has_disp,
+        index: req.index,
+        arena: req.arena,
+        self: req.self
+    })
+
+    const rdy_false = evaluate({
+        state: after_disp.statements,
+        value: store_false.id,
+        discard: false
+    })
+
+    const br_rdy = branch({
+        scope: {
+            ...sc_rdy,
+            state: rdy_false
+        },
+        condition: load_rdy.id
+    })
+
+    return {
+        ...after_disp,
+        statements: branch({
+            scope: {
+                ...sc_slot,
+                state: br_rdy
+            },
+            condition: is_slot.id
+        })
+    }
+}
+
+function emitMaybeDispose(req: {
+    state: Input,
+    has_disp: bool,
+    index: u64,
+    arena: u32,
+    self: u32
+}): Output {
+    if (!req.has_disp) {
+        return req.state
+    }
+
+    const disp_mod = identifier({
+        state: req.state.context,
+        name: name({
+            prefix: dispose_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const val_field = field({
+        state: disp_mod.state,
+        target: req.self,
+        name: name({
+            prefix: value_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const disp_call = invoke({
+        state: val_field.state,
+        target: disp_mod.id,
+        path: [execute_name],
+        arguments: [
+            req.arena,
+            val_field.id
+        ]
+    })
+
+    return discardError({
+        state: {
+            ...req.state,
+            context: disp_call.state
+        },
+        value: disp_call.id
+    })
+}

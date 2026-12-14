@@ -1,3 +1,7 @@
+import readBool from "core/column_view/bool"
+import readByte from "core/column_view/byte"
+import memory from "memory"
+
 import { zig_suffix } from "../output/assembly/const"
 import find from "../store_initializers/find"
 import { Status as Initializer } from "../store_initializers/model"
@@ -6,16 +10,19 @@ import { Status } from "./model"
 import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const initializers = in.state.source.initializers
+
     const initial = find({
-        initializers: in.state.source.initializers,
+        initializers,
         path: in.state.source.stores.paths[in.index],
         type_id: in.state.source.stores.types[in.index],
         type_names: in.state.source.type_names
     })
 
     const module_name = initial.module_name
+    const row = initial.row
 
-    if (module_name.isNull) {
+    if (module_name.isNull || row.isNull) {
         return {
             ...in.state,
             result.status: match initial.status {
@@ -25,13 +32,39 @@ export default function (in: Input): Output {
         }
     }
 
+    const app_suffix = in.state.source.application.isNotNull
+
     const path = match {
-        in.state.source.application.isNotNull => `${module_name}${zig_suffix}`,
+        app_suffix => `${module_name}${zig_suffix}`,
         _ => module_name
     }
 
+    const ref_kind = readByte({ column: initializers.ref_kinds, row })
+    const ref_sync = readBool({ column: initializers.ref_sync, row })
+    const ref_name = memory.readTextColumn(initializers.ref_names, row, false).orEmpty
+
+    const raw_disp =
+        memory.readTextColumn(initializers.dispose_modules, row, false).orEmpty
+
+    const dispose_module = match {
+        raw_disp.isEmpty => "",
+        app_suffix => `${raw_disp}${zig_suffix}`,
+        _ => raw_disp
+    }
+
+    const init_io = readBool({ column: initializers.init_io, row })
+    const init_process = readBool({ column: initializers.init_process, row })
+
     return {
         ...in.state,
-        result.imports: in.state.result.imports.push(path).value
+        result.imports: in.state.result.imports.push(path).value,
+        result.ref_kinds: in.state.result.ref_kinds.push(ref_kind).value,
+        result.ref_sync: in.state.result.ref_sync.push(ref_sync).value,
+        result.ref_names: in.state.result.ref_names.push(ref_name).value,
+        result.dispose_modules:
+            in.state.result.dispose_modules.push(dispose_module).value,
+        result.ref_init_io: in.state.result.ref_init_io.push(init_io).value,
+        result.ref_init_process:
+            in.state.result.ref_init_process.push(init_process).value
     }
 }

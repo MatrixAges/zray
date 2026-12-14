@@ -1,4 +1,5 @@
 const std = @import("std");
+const compiler = @import("compiler");
 const rx = @import("rx");
 const rx_analysis = @import("rx_analysis");
 const ProjectSource = std.meta.Elem(@FieldType(rx_analysis.project.Options, "sources"));
@@ -241,6 +242,10 @@ test "S3b-2a app-level useRef lowers owned/borrowed/sync refs and enforces capab
             "unexpected useRef diagnostic ({s}): {s}\n",
             .{ res.value.diagnostic.code, res.value.diagnostic.message },
         );
+    }
+
+    if (res.value == .diagnostic) {
+        std.debug.print("S3b-2b codegen unexpected diag ({s}): {s}\n", .{ res.value.diagnostic.code, res.value.diagnostic.message });
     }
 
     try std.testing.expect(res.value == .contract);
@@ -677,4 +682,107 @@ test "S3b-2a rejects unsafe Parallel, missing State, reassignment, nested call, 
         "contract",
         "useRef expects one imported createRef argument",
     );
+}
+
+test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_sync_lock, and requires_io" {
+    const allocator = std.testing.allocator;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="./db.state" as="db" />
+        \\    <Call fn="use_all" in={$in} />
+        \\    <Return value={$ctx.use_all} />
+        \\</Module>
+    ;
+
+    const use_all_zx =
+        \\import { useRef, useState } from "std:state"
+        \\import { poolCount, queryCount } from "zig:db"
+        \\import { ping } from "zig:ui"
+        \\
+        \\import { counter, db, host_win, pool } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [state_val, set_state] = useState(counter)
+        \\
+        \\    const conn = useRef(db)
+        \\    const p = useRef(pool)
+        \\    const win = useRef(host_win)
+        \\    const next = queryCount(conn.current, state_val.count + in) + poolCount(p.current, in)
+        \\
+        \\    set_state(draft => {
+        \\        draft.count = next
+        \\    })
+        \\
+        \\    return ping(win.current) ? next + 1 : next
+        \\}
+    ;
+
+    var res = try inferProject(allocator, main_rx, &.{
+        .{ .path = "db.state.zx", .source = db_state_zx },
+        .{ .path = "use_all.zx", .source = use_all_zx },
+    });
+
+    defer res.deinit();
+
+    if (res.value == .diagnostic) {
+        std.debug.print("S3b-2b codegen unexpected diag ({s}): {s}\n", .{ res.value.diagnostic.code, res.value.diagnostic.message });
+    }
+
+    try std.testing.expect(res.value == .contract);
+
+    const contract = res.value.contract;
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
+
+    defer allocator.free(initializers);
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    var state_src: ?[]const u8 = null;
+    var dispose_count: usize = 0;
+
+    for (bundle.modules) |mod| {
+        if (std.mem.eql(u8, mod.name, "zxc_state")) state_src = mod.source;
+        if (std.mem.startsWith(u8, mod.name, "ini_") and std.mem.indexOf(u8, mod.source, "fn execute(") != null) dispose_count += 1;
+    }
+
+    const src = state_src orelse return error.MissingState;
+
+    for ([_][]const u8{
+        "pub const Refs = struct",
+        "pub fn init(",
+        "fn ensureRef_",
+        "fn disposeRefs(",
+        "const dispose_",
+        "pub fn readRefSlot(",
+        "ref_sync_lock",
+        "pub const requires_io = true",
+    }) |needle| {
+        if (std.mem.indexOf(u8, src, needle) == null) {
+            std.debug.print("missing '{s}' in generated zxc_state.zig:\n{s}\n", .{ needle, src });
+
+            return error.MissingRefRuntimeSymbol;
+        }
+    }
+
+    try std.testing.expect(dispose_count >= 4);
 }

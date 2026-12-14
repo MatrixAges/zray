@@ -1,0 +1,39 @@
+import header from "@/ast/expressions/header"
+import { ExpressionsKind } from "@/printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    payload: u32
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const hdr = header({
+        ...in.state.context.expressions.pick("tags", "offsets"),
+        base: in.state.source.bases.expression_base,
+        kind: ExpressionsKind.ErrorUnion,
+        offset: in.state.extra.error_union_payload.length
+    })
+
+    return {
+        id: hdr.id,
+        state: {
+            ...in.state,
+            context.expressions.tags: hdr.tags,
+            context.expressions.offsets: hdr.offsets,
+            context.valid: in.state.context.valid && hdr.valid,
+            extra.error_union_payload:
+                in.state.extra.error_union_payload.push(in.payload).value,
+            extra.error_union_errors:
+                in.state.extra.error_union_errors.push(null).value,
+            extra.error_union_inferred:
+                in.state.extra.error_union_inferred.push(true).value
+        }
+    }
+}

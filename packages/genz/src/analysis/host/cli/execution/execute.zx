@@ -2,7 +2,12 @@ import conditional from "@/ast/context/conditional"
 import path from "@/ast/context/path"
 import binding from "@/ast/statements/builder/binding"
 
-import { application_name, requires_process_name, output_name } from "../const"
+import {
+    application_name,
+    requires_process_name,
+    output_name,
+    state_type
+} from "../const"
 import io from "./io"
 
 import type { State as Input, State as Output } from "../model"
@@ -11,7 +16,7 @@ export default function (in: Input): Output {
     const condition = path({
         state: in.context,
         path: [
-            application_name,
+            in.stateful ? state_type : application_name,
             requires_process_name
         ]
     })

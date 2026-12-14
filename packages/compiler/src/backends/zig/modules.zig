@@ -21,8 +21,30 @@ pub const File = struct {
     }
 };
 
-pub const StoreInitializer = struct { identity: []const u8, schema_version: u32, module_name: []const u8, type_name: []const u8 };
-const initializer_fields = .{ .keys = "identity", .modules = "module_name", .types = "type_name" };
+pub const StoreInitializer = struct {
+    identity: []const u8,
+    schema_version: u32,
+    module_name: []const u8,
+    type_name: []const u8,
+    ref_kind: u8 = 0,
+    ref_sync: bool = false,
+    ref_name: []const u8 = "",
+    dispose_module: []const u8 = "",
+    init_io: bool = false,
+    init_process: bool = false,
+};
+
+const initializer_fields = .{
+    .keys = "identity",
+    .modules = "module_name",
+    .types = "type_name",
+    .ref_kinds = "ref_kind",
+    .ref_sync = "ref_sync",
+    .ref_names = "ref_name",
+    .dispose_modules = "dispose_module",
+    .init_io = "init_io",
+    .init_process = "init_process",
+};
 
 pub fn borrowInitializers(rows: []const StoreInitializer) @import("zx").memory.ReadFields(initializer_fields) {
     return @import("zx").memory.borrowReadFields(initializer_fields, rows);

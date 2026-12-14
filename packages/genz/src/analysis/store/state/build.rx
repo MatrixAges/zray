@@ -110,13 +110,36 @@
         <Return value={null} />
     </If>
 
+    <Task name="refs" out={$ctx.render_part}>
+        <Call
+            module="../refs/build"
+            in={{
+                objects: $in.objects,
+                bases: $ctx.initialize.bases,
+                declaration_base: 0
+            }}
+        />
+
+        <Call
+            module="render_part"
+            in={{
+                snapshot: $ctx.build
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.refs.isNull}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={[
             ($ctx.task.storage.orEmpty),
             ($ctx.task.epoch.orEmpty),
             ($ctx.task.lifecycle.orEmpty),
             ($ctx.task.regions.orEmpty),
-            ($ctx.task.request.orEmpty)
+            ($ctx.task.request.orEmpty),
+            ($ctx.task.refs.orEmpty)
         ]}
     />
 </Module>

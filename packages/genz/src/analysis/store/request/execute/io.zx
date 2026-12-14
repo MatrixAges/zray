@@ -2,9 +2,18 @@ import { io_name, io_type_name } from "@/analysis/functions/signature/const"
 import identifier from "@/ast/context/identifier"
 import standardField from "@/ast/context/standard_field"
 
+import refsInfo from "../../objects/refs_info"
+
 import type { Execution as Input, Execution as Output } from "../model"
 
 export default function (in: Input): Output {
+    const info = refsInfo(in.state.source.objects)
+    const app_io = in.state.source.io
+
+    if (!app_io && !info.has_init_io) {
+        return in
+    }
+
     const type_value = standardField({
         state: in.state.context,
         path: [io_type_name]
@@ -22,6 +31,6 @@ export default function (in: Input): Output {
         },
         names: in.names.push(io_name.bytes).value,
         types: in.types.push(type_value.id).value,
-        arguments: in.arguments.push(value.id).value
+        arguments: app_io ? in.arguments.push(value.id).value : in.arguments
     }
 }

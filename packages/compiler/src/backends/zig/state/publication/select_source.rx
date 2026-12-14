@@ -6,6 +6,14 @@
     <Call fn="fingerprint" in={$in} />
     <Call fn="render_imports" in={$in.key.imports} />
 
+    <Call
+        fn="all_imports"
+        in={{
+            imports: $in.key.imports,
+            dispose_modules: $in.key.dispose_modules
+        }}
+    />
+
     <If on={!$in.cached}>
         <Call
             module="render_state"
@@ -20,7 +28,7 @@
             value={{
                 cache_key: $ctx.fingerprint,
                 name: $in.name,
-                imports: $in.key.imports,
+                imports: $ctx.all_imports,
                 source: $ctx.render_state
             }}
         />
@@ -30,7 +38,7 @@
         value={{
             cache_key: $ctx.fingerprint,
             name: $in.name,
-            imports: $in.key.imports,
+            imports: $ctx.all_imports,
             render: {
                 ...$in.key,
                 application: $in.key.imports[0],

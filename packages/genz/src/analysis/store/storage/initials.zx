@@ -1,5 +1,6 @@
 import { initial_prefix } from "../lifecycle/const"
 import name from "../lifecycle/name"
+import { dispose_prefix } from "./const"
 import importModule from "./import_module"
 
 import type { State as Input, State as Output } from "./model"
@@ -13,16 +14,49 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < objects.count && current.state.context.valid,
         next: current => {
-            current.state = importModule({
+            current.state = importSlotModules({
                 state: current.state,
-                name: name({
-                    prefix: initial_prefix.bytes,
-                    index: current.index
-                }),
-                module_name: objects.modules[current.index].bytes
+                index: current.index
             })
+
             current.index += 1
         },
         return: current => current.state
+    })
+}
+
+function importSlotModules(req: {
+    state: Input,
+    index: u64
+}): Output {
+    const objects = req.state.source.objects
+
+    const with_init = importModule({
+        state: req.state,
+        name: name({
+            prefix: initial_prefix.bytes,
+            index: req.index
+        }),
+        module_name: objects.modules[req.index].bytes
+    })
+
+    const is_owned =
+        req.index < objects.ref_kinds.length && objects.ref_kinds[req.index] == 1
+
+    const has_dispose =
+        req.index < objects.dispose_modules.length &&
+        objects.dispose_modules[req.index].isNotEmpty
+
+    if (!is_owned || !has_dispose) {
+        return with_init
+    }
+
+    return importModule({
+        state: with_init,
+        name: name({
+            prefix: dispose_prefix.bytes,
+            index: req.index
+        }),
+        module_name: objects.dispose_modules[req.index].bytes
     })
 }

@@ -14,7 +14,8 @@ export type Input = {
 
 export type Output = {
     status: Status,
-    module_name?: string
+    module_name?: string,
+    row?: u64
 }
 
 export default function (in: Input): Output {
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
         status: Status.Found,
         module_name: (
             memory.readTextColumn(initializers.modules, row, false).orEmpty
-        )
+        ),
+        row
     }
 }

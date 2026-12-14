@@ -33,6 +33,9 @@ import addFunction from "./ast/add_function"
 import constPointer from "./ast/const_pointer"
 import fallibleType from "./ast/fallible_type"
 
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
 import type { State as Input, State as Output } from "./model"
 
 /// Emits `evacuatePromoteSlots` promoting only slots owned by root `r`.
@@ -81,74 +84,25 @@ export default function (in: Input): Output {
     const work = loop({ ctx: nil.state, stmts: s_ret.state.statements, i: 0 }, {
         while: c => c.i < objects.count,
         next: c => {
-            const root_lit = integer({ state: c.ctx, value: objects.roots[c.i] })
-            const is_r = binary({
-                state: root_lit.state,
-                operator: Op.Equal,
-                left: r_id.id,
-                right: root_lit.id
+            const step = promoteOneSlot({
+                ctx: c.ctx,
+                stmts: c.stmts,
+                objects,
+                index: c.i,
+                r_id: r_id.id,
+                dst_id: dst_id.id,
+                src_id: src_id.id,
+                map_id: map_id.id,
+                bak_id: bak_id.id,
+                stats_id: stats_id.id,
+                next_id: next_id.id,
+                cur_id: cur_id.id,
+                prom_fn: prom_fn.id,
+                nil: nil.id
             })
-            const sn = name({ prefix: store_prefix.bytes, index: c.i })
-            const init_m = identifier(
-                {
-                    state: is_r.state,
-                    name: name({ prefix: initial_prefix.bytes, index: c.i })
-                }
-            )
-            const out_t = field(
-                {
-                    state: init_m.state,
-                    target: init_m.id,
-                    name: output_name.bytes
-                }
-            )
-            const cur_p = field({ state: out_t.state, target: cur_id.id, name: sn })
-            const cur_v = dereference({ state: cur_p.state, value: cur_p.id })
-            const prom_c = checked(call({
-                state: cur_v.state,
-                callee: prom_fn.id,
-                arguments: [
-                    out_t.id,
-                    dst_id.id,
-                    src_id.id,
-                    map_id.id,
-                    bak_id.id,
-                    cur_v.id,
-                    stats_id.id,
-                    nil.id
-                ],
-                fallible: false
-            }))
-            const box_c = checked(invoke({
-                state: prom_c.state,
-                target: dst_id.id,
-                path: ["create"],
-                arguments: [out_t.id]
-            }))
-            const prom_id = identifier({ state: box_c.state, name: b"promoted" })
-            const box_id = identifier({ state: prom_id.state, name: b"created" })
-            const box_d = dereference({ state: box_id.state, value: box_id.id })
-            const nr_f = field({ state: box_d.state, target: next_id.id, name: sn })
 
-            const sc = open(c.stmts)
-            const s1 = binding({
-                state: sc.state,
-                name: b"promoted",
-                type_expr: null,
-                value: prom_c.id,
-                mutable: false
-            })
-            const s2 = binding({
-                state: s1,
-                name: b"created",
-                type_expr: null,
-                value: box_c.id,
-                mutable: false
-            })
-            const s3 = assignment({ state: s2, target: box_d.id, value: prom_id.id })
-            const s4 = assignment({ state: s3, target: nr_f.id, value: box_id.id })
-            c.ctx = nr_f.state
-            c.stmts = branch({ scope: { ...sc, state: s4 }, condition: is_r.id })
+            c.ctx = step.ctx
+            c.stmts = step.stmts
             c.i += 1
         }
     })
@@ -180,4 +134,110 @@ export default function (in: Input): Output {
         exported: false,
         root: true
     })
+}
+
+function promoteOneSlot(req: {
+    ctx: Context,
+    stmts: Statements,
+    objects: Objects,
+    index: u64,
+    r_id: u32,
+    dst_id: u32,
+    src_id: u32,
+    map_id: u32,
+    bak_id: u32,
+    stats_id: u32,
+    next_id: u32,
+    cur_id: u32,
+    prom_fn: u32,
+    nil: u32
+}): {
+    ctx: Context,
+    stmts: Statements
+} {
+    if (
+        req.index < req.objects.ref_kinds.length &&
+            !req.objects.ref_kinds[req.index].isZero
+    ) {
+        return { ctx: req.ctx, stmts: req.stmts }
+    }
+
+    const root_lit = integer({ state: req.ctx, value: req.objects.roots[req.index] })
+
+    const is_r = binary({
+        state: root_lit.state,
+        operator: Op.Equal,
+        left: req.r_id,
+        right: root_lit.id
+    })
+
+    const sn = name({ prefix: store_prefix.bytes, index: req.index })
+
+    const init_m = identifier({
+        state: is_r.state,
+        name: name({ prefix: initial_prefix.bytes, index: req.index })
+    })
+
+    const out_t = field({
+        state: init_m.state,
+        target: init_m.id,
+        name: output_name.bytes
+    })
+
+    const cur_p = field({ state: out_t.state, target: req.cur_id, name: sn })
+    const cur_v = dereference({ state: cur_p.state, value: cur_p.id })
+
+    const prom_c = checked(call({
+        state: cur_v.state,
+        callee: req.prom_fn,
+        arguments: [
+            out_t.id,
+            req.dst_id,
+            req.src_id,
+            req.map_id,
+            req.bak_id,
+            cur_v.id,
+            req.stats_id,
+            req.nil
+        ],
+        fallible: false
+    }))
+
+    const box_c = checked(invoke({
+        state: prom_c.state,
+        target: req.dst_id,
+        path: ["create"],
+        arguments: [out_t.id]
+    }))
+
+    const prom_id = identifier({ state: box_c.state, name: b"promoted" })
+    const box_id = identifier({ state: prom_id.state, name: b"created" })
+    const box_d = dereference({ state: box_id.state, value: box_id.id })
+    const nr_f = field({ state: box_d.state, target: req.next_id, name: sn })
+
+    const sc = open(req.stmts)
+
+    const s1 = binding({
+        state: sc.state,
+        name: b"promoted",
+        type_expr: null,
+        value: prom_c.id,
+        mutable: false
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: b"created",
+        type_expr: null,
+        value: box_c.id,
+        mutable: false
+    })
+
+    const s3 = assignment({ state: s2, target: box_d.id, value: prom_id.id })
+    const s4 = assignment({ state: s3, target: nr_f.id, value: box_id.id })
+
+    return {
+        ctx: nr_f.state,
+        stmts: branch({ scope: { ...sc, state: s4 }, condition: is_r.id })
+    }
 }

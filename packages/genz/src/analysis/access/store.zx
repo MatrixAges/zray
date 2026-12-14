@@ -11,6 +11,7 @@ import { ExpressionsBinaryOperator } from "../../printer/model/expressions"
 import { context_name } from "../comparison/const"
 import { Property } from "../state/queries/model"
 import query from "../state/queries/read"
+import refSlotPointer from "../store/claim/ref_slot_pointer"
 import slotPointer from "../store/claim/slot_pointer"
 import { pending_name } from "../store/const"
 import retainSlotName from "../store/retain_slot_name"
@@ -65,19 +66,29 @@ export default function (in: Input): Output {
         name: context_name.bytes
     })
 
-    const pointer = slotPointer({
-        state: context.state,
-        writer: in.writer,
-        context: context.id,
-        slot: in.slot
-    })
+    const is_ref = kind(in.type_kind) == Kind.NativeReference
+
+    const pointer = match {
+        is_ref => refSlotPointer({
+            state: context.state,
+            writer: in.writer,
+            context: context.id,
+            slot: in.slot
+        }),
+        _ => slotPointer({
+            state: context.state,
+            writer: in.writer,
+            context: context.id,
+            slot: in.slot
+        })
+    }
 
     const value = dereference({
         state: pointer.state,
         value: pointer.id
     })
 
-    if (!transaction) {
+    if (!transaction || is_ref) {
         return {
             nodes: value.state.expressions,
             forms: value.state.forms,

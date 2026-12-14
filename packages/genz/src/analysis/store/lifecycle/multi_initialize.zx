@@ -88,7 +88,12 @@ export default function (in: Input): Output {
     const populated = loop(w0, {
         while: cur =>
             cur.index < objects.count && cur.context.valid && cur.statements.valid,
-        next: cur => { cur = item({ work: cur, self, writable: true }) }
+        next: cur => { cur = item({
+            work: cur,
+            self,
+            writable: true,
+            objects
+        }) }
     })
 
     const cells = field({

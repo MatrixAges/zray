@@ -176,9 +176,10 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
 
     if (!result.valid) return error.InvalidAnalysis;
 
-    const initializers = try allocator.alloc(Initializer, result.items.len);
+    const ref_count = countRefInitializers(program, definitions);
+    const initializers = try allocator.alloc(Initializer, result.items.len + ref_count);
 
-    for (result.items, initializers) |item, *slot| {
+    for (result.items, initializers[0..result.items.len]) |item, *slot| {
         const definition = &definitions[@intCast(item.definition)];
         const object = &definition.objects[@intCast(item.object)];
 
@@ -191,7 +192,48 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
         slot.* = .{ .identity = owned_id, .schema_version = definition.version, .program = &object.initial };
     }
 
+    appendRefInitializers(program, definitions, initializers[result.items.len..]);
+
     return initializers;
+}
+
+fn findStateRef(definitions: []const Definition, path: []const u8) ?struct { *const @import("app_state.zig").StateRef, u32 } {
+    for (definitions) |*def| for (def.refs) |*rf| if (std.mem.eql(u8, rf.identity, path)) return .{ rf, def.version };
+
+    return null;
+}
+
+fn countRefInitializers(program: *const zx.ir.Program, definitions: []const Definition) usize {
+    var count: usize = 0;
+
+    for (program.stores.paths, 0..) |path, i| {
+        if (!std.mem.startsWith(u8, path, "$ref.")) continue;
+
+        if (for (program.stores.paths[0..i]) |p| {
+            if (std.mem.eql(u8, p, path)) break true;
+        } else false) continue;
+
+        if (findStateRef(definitions, path) != null) count += 1;
+    }
+
+    return count;
+}
+
+fn appendRefInitializers(program: *const zx.ir.Program, definitions: []const Definition, dst: []Initializer) void {
+    var pos: usize = 0;
+
+    for (program.stores.paths, 0..) |path, i| {
+        if (!std.mem.startsWith(u8, path, "$ref.")) continue;
+
+        if (for (program.stores.paths[0..i]) |p| {
+            if (std.mem.eql(u8, p, path)) break true;
+        } else false) continue;
+
+        const hit = findStateRef(definitions, path) orelse continue;
+        const rf, const ver = hit;
+        dst[pos] = .{ .identity = rf.identity, .schema_version = ver, .program = &rf.init_program.?, .ref_kind = if (rf.owned) 1 else 2, .ref_sync = rf.sync, .ref_name = rf.name, .dispose_program = if (rf.dispose_program) |*dp| dp else null };
+        pos += 1;
+    }
 }
 
 fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) rx.HostError!Value {

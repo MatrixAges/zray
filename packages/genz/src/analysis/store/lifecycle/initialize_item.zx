@@ -6,7 +6,12 @@ import integer from "@/ast/context/integer"
 import unit from "@/ast/context/unit"
 import assignment from "@/ast/statements/builder/assignment"
 
-import { box_value_name, output_name, version_prefix } from "../storage/const"
+import {
+    box_value_name,
+    output_name,
+    refs_field_name,
+    version_prefix
+} from "../storage/const"
 import {
     arena_name,
     execute_name,
@@ -16,18 +21,24 @@ import {
 } from "./const"
 import name from "./name"
 
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+import type { Objects } from "../objects/model"
 import type { Work } from "./model"
 
 export type Input = {
     work: Work,
     self: u32,
-    writable: bool
+    writable: bool,
+    objects: Objects
 }
 
 export type Output = Work
 
 export default function (in: Input): Output {
     const index = in.work.index
+    const ref_kinds = in.objects.ref_kinds
+    const ref_kind: u8 = index < ref_kinds.length ? ref_kinds[index] : 0
 
     const target = field({
         state: in.work.context,
@@ -46,8 +57,92 @@ export default function (in: Input): Output {
         })
     })
 
-    const execute = field({
+    const slot_name = name({
+        prefix: store_prefix.bytes,
+        index
+    })
+
+    const slot = field({
         state: module.state,
+        target: in.self,
+        name: slot_name
+    })
+
+    const pointer = address({
+        state: slot.state,
+        value: target.id
+    })
+
+    if (!ref_kind.isZero) {
+        const ref_val = assignBorrowed({
+            context: pointer.state,
+            statements: in.work.statements,
+            self: in.self,
+            target: target.id,
+            borrowed: ref_kind == 2,
+            ref_name: in.objects.ref_names[index].bytes
+        })
+
+        const linked_ref = assignment({
+            state: ref_val.stmts,
+            target: slot.id,
+            value: pointer.id
+        })
+
+        if (!in.writable) {
+            return {
+                context: ref_val.ctx,
+                statements: linked_ref,
+                index: index + 1
+            }
+        }
+
+        const root_id = identifier({
+            state: ref_val.ctx,
+            name: b"zx_root"
+        })
+
+        const root_slot = field({
+            state: root_id.state,
+            target: root_id.id,
+            name: slot_name
+        })
+
+        const root_ver = field({
+            state: root_slot.state,
+            target: root_id.id,
+            name: name({
+                prefix: version_prefix.bytes,
+                index
+            })
+        })
+
+        const zero_ver = integer({
+            state: root_ver.state,
+            value: 0
+        })
+
+        const assigned_slot = assignment({
+            state: linked_ref,
+            target: root_slot.id,
+            value: pointer.id
+        })
+
+        const assigned_ver = assignment({
+            state: assigned_slot,
+            target: root_ver.id,
+            value: zero_ver.id
+        })
+
+        return {
+            context: zero_ver.state,
+            statements: assigned_ver,
+            index: index + 1
+        }
+    }
+
+    const execute = field({
+        state: pointer.state,
         target: module.id,
         name: execute_name.bytes
     })
@@ -76,22 +171,6 @@ export default function (in: Input): Output {
         value: value.id
     })
 
-    const slot_name = name({
-        prefix: store_prefix.bytes,
-        index
-    })
-
-    const slot = field({
-        state: value.state,
-        target: in.self,
-        name: slot_name
-    })
-
-    const pointer = address({
-        state: slot.state,
-        value: target.id
-    })
-
     const linked = assignment({
         state: initialized,
         target: slot.id,
@@ -100,14 +179,14 @@ export default function (in: Input): Output {
 
     if (!in.writable) {
         return {
-            context: pointer.state,
+            context: value.state,
             statements: linked,
             index: index + 1
         }
     }
 
     const out_type = field({
-        state: pointer.state,
+        state: value.state,
         target: module.id,
         name: output_name.bytes
     })
@@ -169,5 +248,45 @@ export default function (in: Input): Output {
         context: zero_ver.state,
         statements: assigned,
         index: index + 1
+    }
+}
+
+function assignBorrowed(req: {
+    context: Context,
+    statements: Statements,
+    self: u32,
+    target: u32,
+    borrowed: bool,
+    ref_name: u8[]
+}): {
+    ctx: Context,
+    stmts: Statements
+} {
+    if (!req.borrowed) {
+        return {
+            ctx: req.context,
+            stmts: req.statements
+        }
+    }
+
+    const refs_f = field({
+        state: req.context,
+        target: req.self,
+        name: refs_field_name.bytes
+    })
+
+    const ref_f = field({
+        state: refs_f.state,
+        target: refs_f.id,
+        name: req.ref_name
+    })
+
+    return {
+        ctx: ref_f.state,
+        stmts: assignment({
+            state: req.statements,
+            target: req.target,
+            value: ref_f.id
+        })
     }
 }

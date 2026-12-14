@@ -1,3 +1,6 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
@@ -41,14 +44,17 @@ export default function (in: Input): Output {
     const slot = expressions.lhs[row]
     const type_index: u64 = in.type_id
     const getters = context.ephemeral_getters
+    const type_kind = types.kinds[type_index]
 
     return {
         slot,
-        ephemeral: getters.isNotEmpty && getters[row],
+        ephemeral:
+            (getters.isNotEmpty && getters[row]) ||
+            kind(type_kind) == Kind.NativeReference,
         access: {
             writer: in.writer,
             slot: slot,
-            type_kind: types.kinds[type_index],
+            type_kind,
             query: context.queries[type_index],
             active: context.active,
             store_count: context.count,

@@ -34,6 +34,8 @@ export type Output = {
 
 /// Emits per-slot staging statements boxing each pending store value into `self.store_i`.
 export default function (in: Input): Output {
+    const ref_kinds = in.state.source.objects.ref_kinds
+
     const staged = loop({
         context: in.context,
         statements: in.statements,
@@ -41,98 +43,18 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.index < in.state.source.objects.count,
         next: cur => {
-            const slot_name = name({
-                prefix: store_prefix.bytes,
+            const step = stageOneSlot({
+                state: in.state,
+                context: cur.context,
+                statements: cur.statements,
+                changes: in.changes,
+                arena_alloc: in.arena_alloc,
+                ref_kinds,
                 index: cur.index
             })
 
-            const ch_slot = field({
-                state: cur.context,
-                target: in.changes,
-                name: slot_name
-            })
-
-            const init_mod = identifier({
-                state: ch_slot.state,
-                name: name({
-                    prefix: initial_prefix.bytes,
-                    index: cur.index
-                })
-            })
-
-            const out_t = field({
-                state: init_mod.state,
-                target: init_mod.id,
-                name: output_name.bytes
-            })
-
-            const create_call = checked(invoke({
-                state: out_t.state,
-                target: in.arena_alloc,
-                path: ["create"],
-                arguments: [out_t.id]
-            }))
-
-            const box_id = identifier({
-                state: create_call.state,
-                name: b"zx_boxed"
-            })
-
-            const box_deref = dereference({
-                state: box_id.state,
-                value: box_id.id
-            })
-
-            const val_id = identifier({
-                state: box_deref.state,
-                name: b"zx_v"
-            })
-
-            const req_slot = field({
-                state: val_id.state,
-                target: in.state.self,
-                name: slot_name
-            })
-
-            const scope = open(cur.statements)
-
-            const s0 = binding({
-                state: scope.state,
-                name: b"zx_boxed",
-                type_expr: null,
-                value: create_call.id,
-                mutable: false
-            })
-
-            const s1 = assignment({
-                state: s0,
-                target: box_deref.id,
-                value: val_id.id
-            })
-
-            const s2 = assignment({
-                state: s1,
-                target: req_slot.id,
-                value: box_id.id
-            })
-
-            const next_ctx = markSlotTouched({
-                context: req_slot.state,
-                statements: s2,
-                index: cur.index,
-                roots: in.state.source.objects.roots,
-                root_count: in.state.source.objects.root_count
-            })
-
-            cur.context = next_ctx.ctx
-            cur.statements = branch({
-                scope: {
-                    ...scope,
-                    state: next_ctx.stmts
-                },
-                condition: ch_slot.id,
-                capture: b"zx_v"
-            })
+            cur.context = step.context
+            cur.statements = step.statements
             cur.index += 1
         }
     })
@@ -140,6 +62,118 @@ export default function (in: Input): Output {
     return {
         context: staged.context,
         statements: staged.statements
+    }
+}
+
+function stageOneSlot(req: {
+    state: State,
+    context: Context,
+    statements: Statements,
+    changes: u32,
+    arena_alloc: u32,
+    ref_kinds: u8[],
+    index: u64
+}): Output {
+    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
+        return {
+            context: req.context,
+            statements: req.statements
+        }
+    }
+
+    const slot_name = name({
+        prefix: store_prefix.bytes,
+        index: req.index
+    })
+
+    const ch_slot = field({
+        state: req.context,
+        target: req.changes,
+        name: slot_name
+    })
+
+    const init_mod = identifier({
+        state: ch_slot.state,
+        name: name({
+            prefix: initial_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const out_t = field({
+        state: init_mod.state,
+        target: init_mod.id,
+        name: output_name.bytes
+    })
+
+    const create_call = checked(invoke({
+        state: out_t.state,
+        target: req.arena_alloc,
+        path: ["create"],
+        arguments: [out_t.id]
+    }))
+
+    const box_id = identifier({
+        state: create_call.state,
+        name: b"zx_boxed"
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const val_id = identifier({
+        state: box_deref.state,
+        name: b"zx_v"
+    })
+
+    const req_slot = field({
+        state: val_id.state,
+        target: req.state.self,
+        name: slot_name
+    })
+
+    const scope = open(req.statements)
+
+    const s0 = binding({
+        state: scope.state,
+        name: b"zx_boxed",
+        type_expr: null,
+        value: create_call.id,
+        mutable: false
+    })
+
+    const s1 = assignment({
+        state: s0,
+        target: box_deref.id,
+        value: val_id.id
+    })
+
+    const s2 = assignment({
+        state: s1,
+        target: req_slot.id,
+        value: box_id.id
+    })
+
+    const next_ctx = markSlotTouched({
+        context: req_slot.state,
+        statements: s2,
+        index: req.index,
+        roots: req.state.source.objects.roots,
+        root_count: req.state.source.objects.root_count
+    })
+
+    return {
+        context: next_ctx.ctx,
+        statements: branch({
+            scope: {
+                ...scope,
+                state: next_ctx.stmts
+            },
+            condition: ch_slot.id,
+            capture: b"zx_v"
+        })
     }
 }
 

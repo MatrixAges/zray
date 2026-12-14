@@ -1,3 +1,4 @@
+import { io_name, process_name } from "@/analysis/functions/signature/const"
 import address from "@/ast/context/address"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -13,13 +14,20 @@ import { ExpressionsKind } from "@/printer/model/expressions"
 import { parent_name } from "../../adapter/const"
 import { claim_field, claim_local } from "../../claim/const"
 import claimType from "../../claim/type"
-import { arena_name, store_prefix } from "../../lifecycle/const"
+import { arena_name } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
-import name from "../../lifecycle/name"
+import refsInfo from "../../objects/refs_info"
 import { child_allocator_name, deinit_name } from "../../regions/const"
-import { abort_tx_name } from "../../storage/const"
+import {
+    abort_tx_name,
+    ref_io_field_name,
+    ref_process_field_name,
+    release_ref_sync_name
+} from "../../storage/const"
 import loadAndSyncRoots from "../multi_load_roots"
 
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
 import type { State as Output } from "../model"
 
 export type Input = {
@@ -30,18 +38,67 @@ export type Input = {
 export default function (in: Input): Output {
     const { state, invoked } = in
 
+    const info = refsInfo(state.source.objects)
+
+    const prep = saveCapabilities({
+        context: state.context,
+        statements: state.statements,
+        self: state.self,
+        has_io: info.has_init_io,
+        has_proc: info.has_init_process
+    })
+
     if (state.policy == Policy.ReadOnly) {
+        if (!info.has_unsync) {
+            return {
+                ...state,
+                context: prep.context,
+                statements: result({
+                    state: prep.statements,
+                    value: invoked
+                })
+            }
+        }
+
+        const answer_name = b"zx_execute_result"
+
+        const answer = identifier({
+            state: prep.context,
+            name: answer_name
+        })
+
+        const saved = binding({
+            state: prep.statements,
+            name: answer_name,
+            value: invoked,
+            mutable: false
+        })
+
+        const rel_call = invoke({
+            state: answer.state,
+            target: state.self,
+            path: [release_ref_sync_name],
+            arguments: []
+        })
+
+        const released = evaluate({
+            state: saved,
+            value: rel_call.id,
+            discard: false
+        })
+
         return {
             ...state,
+            context: rel_call.state,
             statements: result({
-                state: state.statements,
-                value: invoked
+                state: released,
+                value: answer.id
             })
         }
     }
 
     const type_node = claimType({
-        state: state.context,
+        state: prep.context,
         types: [],
         address: false
     })
@@ -71,7 +128,7 @@ export default function (in: Input): Output {
     })
 
     const declared = binding({
-        state: state.statements,
+        state: prep.statements,
         name: local_name,
         type_expr: type_node.id,
         value: empty.id,
@@ -132,10 +189,17 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const nil = nullValue(abort.state)
+    const after_ref = releaseUnsync({
+        context: abort.state,
+        statements: aborted,
+        self: state.self,
+        enabled: info.has_unsync
+    })
+
+    const nil = nullValue(after_ref.context)
 
     const cleared = assignment({
-        state: aborted,
+        state: after_ref.statements,
         target: claim.id,
         value: nil.id
     })
@@ -169,6 +233,107 @@ export default function (in: Input): Output {
                 discard: false
             }),
             value: answer.id
+        })
+    }
+}
+
+function saveCapabilities(req: {
+    context: Context,
+    statements: Statements,
+    self: u32,
+    has_io: bool,
+    has_proc: bool
+}): {
+    context: Context,
+    statements: Statements
+} {
+    const after_io = saveOne({
+        context: req.context,
+        statements: req.statements,
+        self: req.self,
+        enabled: req.has_io,
+        field_name: ref_io_field_name.bytes,
+        param_name: io_name.bytes
+    })
+
+    return saveOne({
+        context: after_io.context,
+        statements: after_io.statements,
+        self: req.self,
+        enabled: req.has_proc,
+        field_name: ref_process_field_name.bytes,
+        param_name: process_name.bytes
+    })
+}
+
+function saveOne(req: {
+    context: Context,
+    statements: Statements,
+    self: u32,
+    enabled: bool,
+    field_name: u8[],
+    param_name: u8[]
+}): {
+    context: Context,
+    statements: Statements
+} {
+    if (!req.enabled) {
+        return {
+            context: req.context,
+            statements: req.statements
+        }
+    }
+
+    const dst = field({
+        state: req.context,
+        target: req.self,
+        name: req.field_name
+    })
+
+    const src = identifier({
+        state: dst.state,
+        name: req.param_name
+    })
+
+    return {
+        context: src.state,
+        statements: assignment({
+            state: req.statements,
+            target: dst.id,
+            value: src.id
+        })
+    }
+}
+
+function releaseUnsync(req: {
+    context: Context,
+    statements: Statements,
+    self: u32,
+    enabled: bool
+}): {
+    context: Context,
+    statements: Statements
+} {
+    if (!req.enabled) {
+        return {
+            context: req.context,
+            statements: req.statements
+        }
+    }
+
+    const rel_call = invoke({
+        state: req.context,
+        target: req.self,
+        path: [release_ref_sync_name],
+        arguments: []
+    })
+
+    return {
+        context: rel_call.state,
+        statements: evaluate({
+            state: req.statements,
+            value: rel_call.id,
+            discard: false
         })
     }
 }

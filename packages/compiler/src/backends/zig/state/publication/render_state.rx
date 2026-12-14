@@ -4,15 +4,29 @@
     <Args in={Publish.Render} out={u8[]?} />
 
     <Call
+        fn="slice_writable"
+        in={{
+            writable: $in.writable,
+            ref_kinds: $in.ref_kinds
+        }}
+    />
+
+    <Call
         module="../../../../genz/analysis/store/state/build"
         in={{
             objects: {
                 modules: $in.imports,
-                writable: $in.writable,
+                writable: $ctx.slice_writable,
                 uniform_independent: $in.independent,
                 count: $in.imports.length,
                 roots: $in.roots,
-                root_count: $in.root_count
+                root_count: $in.root_count,
+                ref_kinds: $in.ref_kinds,
+                ref_sync: $in.ref_sync,
+                ref_names: $in.ref_names,
+                dispose_modules: $in.dispose_modules,
+                ref_init_io: $in.ref_init_io,
+                ref_init_process: $in.ref_init_process
             },
             application: $in.application,
             execute: true,

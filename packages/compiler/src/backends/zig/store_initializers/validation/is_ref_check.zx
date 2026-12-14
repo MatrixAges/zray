@@ -1,0 +1,68 @@
+import {
+    kind_native_reference,
+    kind_scalar,
+    scalar_void
+} from "core/type_table/const"
+
+import type { Program as Input } from "@/zx/ir/canonical/validation/model"
+
+export type Output = {
+    is_ref: bool,
+    valid: bool,
+    needs_ir_check: bool
+}
+
+export default function (in: Input): Output {
+    const out_idx: u64 = in.unit.output_type
+    const table = in.context.table
+
+    if (
+        out_idx >= table.kinds.length ||
+            table.kinds[out_idx] != kind_native_reference
+    ) {
+        return {
+            is_ref: false,
+            valid: false,
+            needs_ir_check: false
+        }
+    }
+
+    const in_idx: u64 = in.unit.input_type
+
+    const has_in = in_idx < table.kinds.length
+    const is_scalar = has_in && table.kinds[in_idx] == kind_scalar
+    const valid_input = is_scalar && table.first[in_idx] == scalar_void
+
+    const no_store_contract =
+        in.unit.body.stores.paths.isEmpty && in.unit.contracts.kinds.isEmpty
+
+    if (!valid_input || !no_store_contract) {
+        return {
+            is_ref: true,
+            valid: false,
+            needs_ir_check: false
+        }
+    }
+
+    const owned = table.first[out_idx].isNotZero
+
+    if (!owned) {
+        const empty_expr = in.unit.body.expressions.kinds.isEmpty
+        const empty_sym = in.unit.body.symbols.names.isEmpty
+
+        const empty_ir = empty_expr && empty_sym && in.unit.body.root.isNull
+        const valid_empty = in.unit.type_only && empty_ir
+
+        return {
+            is_ref: true,
+            valid: valid_empty,
+            needs_ir_check: false
+        }
+    }
+
+    return {
+        is_ref: true,
+        valid: !in.unit.type_only,
+        needs_ir_check: !in.unit.type_only
+    }
+}

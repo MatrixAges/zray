@@ -1,4 +1,9 @@
-import { kind_scalar, kind_object, scalar_void } from "core/type_table/const"
+import {
+    kind_native_reference,
+    kind_object,
+    kind_scalar,
+    scalar_void
+} from "core/type_table/const"
 
 import type { Program as Input } from "@/zx/ir/canonical/validation/model"
 
@@ -17,5 +22,6 @@ export default function (in: Input): Output {
         return false
     }
 
-    return table.kinds[output_index] == kind_object
+    return table.kinds[output_index] == kind_object ||
+        table.kinds[output_index] == kind_native_reference
 }

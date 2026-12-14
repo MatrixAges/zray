@@ -1,0 +1,27 @@
+<Module>
+    <Type from="model" as="Refs" />
+
+    <Args in={Refs.Input} out={Refs.Output} />
+
+    <Call
+        fn="../objects/refs_info"
+        in={$in.objects}
+    />
+
+    <Call fn="prepare" in={$in} />
+
+    <If on={!$ctx.refs_info.has_refs}>
+        <Call fn="publish" in={$ctx.prepare} />
+
+        <Return value={$ctx.publish} />
+    </If>
+
+    <Call fn="lock" in={$ctx.prepare} />
+
+    <Call fn="borrowed" />
+    <Call fn="ensure" />
+    <Call fn="dispose" />
+    <Call fn="publish" />
+
+    <Return value={$ctx.publish} />
+</Module>
