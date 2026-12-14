@@ -1,0 +1,189 @@
+import binary from "@/ast/context/binary"
+import boolean from "@/ast/context/boolean"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import constSlice from "@/ast/context/const_slice"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import primitive from "@/ast/context/primitive"
+import subscript from "@/ast/context/subscript"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const type_slice_t = constSlice({
+        state: bool_t.state,
+        value: type_t.id
+    })
+
+    const ft_id = identifier({
+        state: type_slice_t.state,
+        name: "field_types"
+    })
+
+    const idx_id = identifier({
+        state: ft_id.state,
+        name: "index"
+    })
+
+    const np_id = identifier({
+        state: idx_id.state,
+        name: "needsPromotion"
+    })
+
+    const npf_id = identifier({
+        state: np_id.state,
+        name: "needsPromotionFields"
+    })
+
+    const ft_len = field({
+        state: npf_id.state,
+        target: ft_id.id,
+        name: "len"
+    })
+
+    const lt_len = binary({
+        state: ft_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: ft_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const f_type = subscript({
+        state: ct_lt.state,
+        target: ft_id.id,
+        index: idx_id.id
+    })
+
+    const call_np = call({
+        state: f_type.state,
+        callee: np_id.id,
+        arguments: [f_type.id],
+        fallible: false
+    })
+
+    const ct_call_np = comptime({
+        state: call_np.state,
+        value: call_np.id
+    })
+
+    const yes = boolean({
+        state: ct_call_np.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const one = integer({
+        state: no.state,
+        value: 1
+    })
+
+    const next_idx = binary({
+        state: one.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const call_next = call({
+        state: next_idx.state,
+        callee: npf_id.id,
+        arguments: [
+            ft_id.id,
+            next_idx.id
+        ],
+        fallible: false
+    })
+
+    const outer_scope = open(in.statements)
+    const inner_scope = open(outer_scope.state)
+
+    const inner_body = result({
+        state: inner_scope.state,
+        value: yes.id
+    })
+
+    const after_inner = branch({
+        scope: {
+            ...inner_scope,
+            state: inner_body
+        },
+        condition: ct_call_np.id
+    })
+
+    const outer_body = result({
+        state: after_inner,
+        value: call_next.id
+    })
+
+    const after_outer = branch({
+        scope: {
+            ...outer_scope,
+            state: outer_body
+        },
+        condition: ct_lt.id
+    })
+
+    const npf_done = result({
+        state: after_outer,
+        value: no.id
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: call_next.state,
+            statements: npf_done
+        },
+        name: "needsPromotionFields",
+        names: [
+            "field_types",
+            "index"
+        ],
+        types: [
+            type_slice_t.id,
+            usize_t.id
+        ],
+        comptime_flags: [
+            true,
+            true
+        ],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+}

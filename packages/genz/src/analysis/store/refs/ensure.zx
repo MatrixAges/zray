@@ -15,14 +15,8 @@ import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
 import pointer from "@/ast/context/pointer"
 import standardField from "@/ast/context/standard_field"
-import subscript from "@/ast/context/subscript"
 import text from "@/ast/context/text"
 import unit from "@/ast/context/unit"
-import assignment from "@/ast/statements/builder/assignment"
-import branch from "@/ast/statements/builder/branch"
-import evaluate from "@/ast/statements/builder/evaluate"
-import open from "@/ast/statements/builder/open"
-import result from "@/ast/statements/builder/result"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K
@@ -32,23 +26,19 @@ import {
     arena_name,
     execute_name,
     initial_prefix,
-    self_name,
     value_prefix
 } from "../lifecycle/const"
 import name from "../lifecycle/name"
 import {
-    ensure_ref_prefix,
     output_name,
     ref_init_count_name,
     ref_init_order_name,
     ref_lock_field_name,
     ref_ready_prefix
 } from "../storage/const"
-import addFunction from "./ast/add_function"
-import deferExpr from "./ast/defer_expr"
 import fallibleType from "./ast/fallible_type"
+import ensureEmit from "./ensure_emit"
 
-import type { State as Statements } from "@/ast/statements/builder/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -284,164 +274,27 @@ function emitOne(req: {
         ]
     })
 
-    const sc1 = open(ret_t.state.statements)
-
-    const br1 = branch({
-        scope: {
-            ...sc1,
-            state: result({
-                state: sc1.state,
-                value: val_addr.id
-            })
-        },
-        condition: load_ready.id
-    })
-
-    const locked = evaluate({
-        state: br1,
-        value: lock_call.id,
-        discard: false
-    })
-
-    const with_defer = deferExpr({
+    return ensureEmit({
         state: {
             ...ret_t.state,
-            context: store_ready.state,
-            statements: locked
+            context: store_ready.state
         },
-        value: unlock_call.id
-    })
-
-    const sc2 = open(with_defer.statements)
-
-    const br2 = branch({
-        scope: {
-            ...sc2,
-            state: result({
-                state: sc2.state,
-                value: val_addr.id
-            })
-        },
-        condition: load_ready.id
-    })
-
-    const s_val = assignment({
-        state: br2,
-        target: val_field.id,
-        value: exec_call.id
-    })
-
-    return emitRest({
-        state: with_defer,
-        statements: s_val,
-        in_index: req.index,
+        index: req.index,
+        has_io,
+        has_proc,
+        ret_t: ret_t.id,
+        p_io_t: p_io_t.id,
+        p_proc_t: p_proc_t.id,
+        load_ready: load_ready.id,
+        lock_call: lock_call.id,
+        unlock_call: unlock_call.id,
+        val_field: val_field.id,
+        val_addr: val_addr.id,
+        exec_call: exec_call.id,
         order_field: order_field.id,
         count_field: count_field.id,
         slot_lit: slot_lit.id,
         inc_count: inc_count.id,
-        store_ready: store_ready.id,
-        val_addr: val_addr.id,
-        ret_t: ret_t.id,
-        has_io,
-        has_proc,
-        p_io_t: p_io_t.id,
-        p_proc_t: p_proc_t.id
-    })
-}
-
-function emitRest(req: {
-    state: Input,
-    statements: Statements,
-    in_index: u64,
-    order_field: u32,
-    count_field: u32,
-    slot_lit: u32,
-    inc_count: u32,
-    store_ready: u32,
-    val_addr: u32,
-    ret_t: u32,
-    has_io: bool,
-    has_proc: bool,
-    p_io_t: u32,
-    p_proc_t: u32
-}): Output {
-    const order_at = subscript({
-        state: req.state.context,
-        target: req.order_field,
-        index: req.count_field
-    })
-
-    const s_ord = assignment({
-        state: req.statements,
-        target: order_at.id,
-        value: req.slot_lit
-    })
-
-    const s_cnt = assignment({
-        state: s_ord,
-        target: req.count_field,
-        value: req.inc_count
-    })
-
-    const s_rdy = evaluate({
-        state: s_cnt,
-        value: req.store_ready,
-        discard: false
-    })
-
-    const s_ret = result({
-        state: s_rdy,
-        value: req.val_addr
-    })
-
-    const p_names: u8[][] = match {
-        req.has_io && req.has_proc => [
-            self_name.bytes,
-            io_name.bytes,
-            process_name.bytes
-        ],
-        req.has_io => [
-            self_name.bytes,
-            io_name.bytes
-        ],
-        req.has_proc => [
-            self_name.bytes,
-            process_name.bytes
-        ],
-        _ => [self_name.bytes]
-    }
-
-    const p_types: u32[] = match {
-        req.has_io && req.has_proc => [
-            req.state.self_type,
-            req.p_io_t,
-            req.p_proc_t
-        ],
-        req.has_io => [
-            req.state.self_type,
-            req.p_io_t
-        ],
-        req.has_proc => [
-            req.state.self_type,
-            req.p_proc_t
-        ],
-        _ => [req.state.self_type]
-    }
-
-    return addFunction({
-        state: {
-            ...req.state,
-            context: order_at.state,
-            statements: s_ret
-        },
-        name: name({
-            prefix: ensure_ref_prefix.bytes,
-            index: req.in_index
-        }),
-        names: p_names,
-        types: p_types,
-        return_type: req.ret_t,
-        exported: false,
-        root: true
+        store_ready: store_ready.id
     })
 }

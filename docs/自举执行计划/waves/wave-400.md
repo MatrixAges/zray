@@ -1,0 +1,13 @@
+# Wave 400: H-L3a 拆分 genz 任务模型与 store epoch/lifecycle/refs 超 360 行模块
+
+**结论**：完成 `H-L` 批次 3a，处理 `packages/genz/src/analysis/` 下 `tasks/parallel/execute/model.zx`、`store/lifecycle/initialize_item.zx`、`store/refs/ensure.zx` 与 `store/epoch/`（`needs_promotion`/`types`/`promote_fields`/`evacuate`）共 7 个超 360 行 `.zx` 文件（含 9 个新拆模块，全部 16 个改创文件 `≤ 353L`），全仓超 360 行非 `.d.zx` 文件由 `17` 降至 **`10`**；全部验证与门禁通过且 `__TEXT` 净减 `-336 B`。
+
+- **Smoke**: `bin=12.99 MB`（`13,620,432 B`，`Segment __TEXT=13,416,954 B`，`-336 B` vs W399），`wall=8.35s`，`max_rss=279MB`
+- **Verify**: `Tier 1 12/12 PASS (326.9s)`, `test-stores PASS`, `test-state PASS`, `test-state-runtime 21/21 PASS`, 4 manifest `ownership total=0`, `unref=0`, `REPO_RULES=PASS`, `AUDIT=PASS`
+
+## 核心改动
+
+- **`tasks/parallel/execute/` 与 `store/{lifecycle,refs}/`**：拆出 [stage_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/tasks/parallel/execute/stage_model.zx)（96L）并收敛 `model.zx`（379L→306L）；在 [initialize_item.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/lifecycle/initialize_item.zx) 去重 `assignRoot`/`callExecute`/`borrowedRef`（436L→353L）；拆出 [ensure_emit.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/refs/ensure_emit.zx)（166L）并收敛 `ensure.zx`（447L→300L）。
+- **`store/epoch/` 类型与晋升判定流水线**：在 [build.rx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/build.rx) 串接 [types_lock.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/types_lock.zx)（257L）、[types_root.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/types_root.zx)（134L）与 [needs_promotion_fields.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/needs_promotion_fields.zx)（189L），收敛 `types.zx`（608L→270L）与 `needs_promotion.zx`（497L→311L）。
+- **`store/epoch/` 字段晋升与疏散**：拆出 [promote_fields_common.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_fields_common.zx)（348L）、[promote_union_field.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/promote_union_field.zx)（251L）与 [evacuate_setup.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/evacuate_setup.zx)（345L）、[evacuate_slots.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/store/epoch/evacuate_slots.zx)（291L），收敛 `promote_fields.zx`（655L→187L）与 `evacuate.zx`（774L→251L）。
+- **Diff**: 7 个超长 `.zx` 模块收敛至 16 个 `≤ 353L` 文件（`new_files=9`, `EFF_RX_ZX +150`, `raw +2361/-2094 net +267`, `micro_wrap=0`），生产 `.zig` `+0 -0`，`SEED_NET=+0`。

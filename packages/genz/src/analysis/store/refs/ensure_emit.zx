@@ -1,0 +1,166 @@
+import { io_name, process_name } from "@/analysis/functions/signature/const"
+import subscript from "@/ast/context/subscript"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+
+import { self_name } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { ensure_ref_prefix } from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpr from "./ast/defer_expr"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    index: u64,
+    has_io: bool,
+    has_proc: bool,
+    ret_t: u32,
+    p_io_t: u32,
+    p_proc_t: u32,
+    load_ready: u32,
+    lock_call: u32,
+    unlock_call: u32,
+    val_field: u32,
+    val_addr: u32,
+    exec_call: u32,
+    order_field: u32,
+    count_field: u32,
+    slot_lit: u32,
+    inc_count: u32,
+    store_ready: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const sc1 = open(in.state.statements)
+
+    const br1 = branch({
+        scope: {
+            ...sc1,
+            state: result({
+                state: sc1.state,
+                value: in.val_addr
+            })
+        },
+        condition: in.load_ready
+    })
+
+    const locked = evaluate({
+        state: br1,
+        value: in.lock_call,
+        discard: false
+    })
+
+    const with_defer = deferExpr({
+        state: {
+            ...in.state,
+            statements: locked
+        },
+        value: in.unlock_call
+    })
+
+    const sc2 = open(with_defer.statements)
+
+    const br2 = branch({
+        scope: {
+            ...sc2,
+            state: result({
+                state: sc2.state,
+                value: in.val_addr
+            })
+        },
+        condition: in.load_ready
+    })
+
+    const s_val = assignment({
+        state: br2,
+        target: in.val_field,
+        value: in.exec_call
+    })
+
+    const order_at = subscript({
+        state: with_defer.context,
+        target: in.order_field,
+        index: in.count_field
+    })
+
+    const s_ord = assignment({
+        state: s_val,
+        target: order_at.id,
+        value: in.slot_lit
+    })
+
+    const s_cnt = assignment({
+        state: s_ord,
+        target: in.count_field,
+        value: in.inc_count
+    })
+
+    const s_rdy = evaluate({
+        state: s_cnt,
+        value: in.store_ready,
+        discard: false
+    })
+
+    const s_ret = result({
+        state: s_rdy,
+        value: in.val_addr
+    })
+
+    const p_names: u8[][] = match {
+        in.has_io && in.has_proc => [
+            self_name.bytes,
+            io_name.bytes,
+            process_name.bytes
+        ],
+        in.has_io => [
+            self_name.bytes,
+            io_name.bytes
+        ],
+        in.has_proc => [
+            self_name.bytes,
+            process_name.bytes
+        ],
+        _ => [self_name.bytes]
+    }
+
+    const p_types: u32[] = match {
+        in.has_io && in.has_proc => [
+            in.state.self_type,
+            in.p_io_t,
+            in.p_proc_t
+        ],
+        in.has_io => [
+            in.state.self_type,
+            in.p_io_t
+        ],
+        in.has_proc => [
+            in.state.self_type,
+            in.p_proc_t
+        ],
+        _ => [in.state.self_type]
+    }
+
+    return addFunction({
+        state: {
+            ...with_defer,
+            context: order_at.state,
+            statements: s_ret
+        },
+        name: name({
+            prefix: ensure_ref_prefix.bytes,
+            index: in.index
+        }),
+        names: p_names,
+        types: p_types,
+        return_type: in.ret_t,
+        exported: false,
+        root: true
+    })
+}

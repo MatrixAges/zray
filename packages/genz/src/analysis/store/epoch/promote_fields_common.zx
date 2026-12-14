@@ -1,0 +1,348 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import comptime from "@/ast/context/comptime"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import integer from "@/ast/context/integer"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standardField from "@/ast/context/standard_field"
+import subscript from "@/ast/context/subscript"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name
+} from "../storage/const"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State } from "./model"
+
+export type Ids = {
+    type_t: u32,
+    usize_t: u32,
+    any_t: u32,
+    alloc_t: u32,
+    map_ptr: u32,
+    stats_ptr: u32,
+    t_id: u32,
+    s_arena_ptr: u32,
+    s_t_ret: u32,
+    dst_id: u32,
+    src_id: u32,
+    map_id: u32,
+    map_alloc_id: u32,
+    out_id: u32,
+    val_id: u32,
+    stats_id: u32,
+    claim_id: u32,
+    zero: u32,
+    ti: u32,
+    ct_info_union: u32,
+    ct_lt: u32,
+    ct_f_name: u32,
+    ct_f_type: u32,
+    f_name: u32,
+    f_type: u32,
+    promoted_field: u32,
+    next_idx: u32
+}
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    ids: Ids
+}
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const any_t = primitive({
+        state: usize_t.state,
+        value: P.Anytype
+    })
+
+    const alloc_t = standardField({
+        state: any_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const map_t = identifier({
+        state: arena_t.state,
+        name: ptr_forward_map_name.bytes
+    })
+
+    const map_ptr = pointer({
+        state: map_t.state,
+        value: map_t.id
+    })
+
+    const stats_t = identifier({
+        state: map_ptr.state,
+        name: promote_stats_name.bytes
+    })
+
+    const stats_ptr = pointer({
+        state: stats_t.state,
+        value: stats_t.id
+    })
+
+    const t_id = identifier({
+        state: stats_ptr.state,
+        name: "T"
+    })
+
+    const s_arena_ptr = constPointer({
+        state: {
+            ...in,
+            context: t_id.state
+        },
+        value: arena_t.id
+    })
+
+    const s_t_ret = fallibleType({
+        state: s_arena_ptr.state,
+        payload: t_id.id
+    })
+
+    const idx_id = identifier({
+        state: s_t_ret.state.context,
+        name: "index"
+    })
+
+    const dst_id = identifier({
+        state: idx_id.state,
+        name: "dst"
+    })
+
+    const src_id = identifier({
+        state: dst_id.state,
+        name: "src_arena"
+    })
+
+    const map_id = identifier({
+        state: src_id.state,
+        name: "map"
+    })
+
+    const map_alloc_id = identifier({
+        state: map_id.state,
+        name: "map_alloc"
+    })
+
+    const out_id = identifier({
+        state: map_alloc_id.state,
+        name: "out"
+    })
+
+    const val_id = identifier({
+        state: out_id.state,
+        name: "value"
+    })
+
+    const stats_id = identifier({
+        state: val_id.state,
+        name: "stats"
+    })
+
+    const claim_id = identifier({
+        state: stats_id.state,
+        name: "claim"
+    })
+
+    const zero = integer({
+        state: claim_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const ti = builtin({
+        state: one.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const ti_union = field({
+        state: ti.state,
+        target: ti.id,
+        name: "union"
+    })
+
+    const ct_info_union = comptime({
+        state: ti_union.state,
+        value: ti_union.id
+    })
+
+    const info_id = identifier({
+        state: ct_info_union.state,
+        name: "info"
+    })
+
+    const info_names = field({
+        state: info_id.state,
+        target: info_id.id,
+        name: "field_names"
+    })
+
+    const info_types = field({
+        state: info_names.state,
+        target: info_id.id,
+        name: "field_types"
+    })
+
+    const info_len = field({
+        state: info_types.state,
+        target: info_names.id,
+        name: "len"
+    })
+
+    const lt_len = binary({
+        state: info_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: info_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const f_name_at = subscript({
+        state: ct_lt.state,
+        target: info_names.id,
+        index: idx_id.id
+    })
+
+    const ct_f_name = comptime({
+        state: f_name_at.state,
+        value: f_name_at.id
+    })
+
+    const f_type_at = subscript({
+        state: ct_f_name.state,
+        target: info_types.id,
+        index: idx_id.id
+    })
+
+    const ct_f_type = comptime({
+        state: f_type_at.state,
+        value: f_type_at.id
+    })
+
+    const f_name = identifier({
+        state: ct_f_type.state,
+        name: "f_name"
+    })
+
+    const f_type = identifier({
+        state: f_name.state,
+        name: "f_type"
+    })
+
+    const val_field = builtin({
+        state: f_type.state,
+        name: Builtin.Field,
+        arguments: [
+            val_id.id,
+            f_name.id
+        ]
+    })
+
+    const promote_fn = identifier({
+        state: val_field.state,
+        name: "promote"
+    })
+
+    const promoted_field = checked(call({
+        state: promote_fn.state,
+        callee: promote_fn.id,
+        arguments: [
+            f_type.id,
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            val_field.id,
+            stats_id.id,
+            claim_id.id
+        ],
+        fallible: false
+    }))
+
+    const next_idx = binary({
+        state: promoted_field.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    return {
+        state: {
+            ...s_t_ret.state,
+            context: next_idx.state
+        },
+        ids: {
+            type_t: type_t.id,
+            usize_t: usize_t.id,
+            any_t: any_t.id,
+            alloc_t: alloc_t.id,
+            map_ptr: map_ptr.id,
+            stats_ptr: stats_ptr.id,
+            t_id: t_id.id,
+            s_arena_ptr: s_arena_ptr.id,
+            s_t_ret: s_t_ret.id,
+            dst_id: dst_id.id,
+            src_id: src_id.id,
+            map_id: map_id.id,
+            map_alloc_id: map_alloc_id.id,
+            out_id: out_id.id,
+            val_id: val_id.id,
+            stats_id: stats_id.id,
+            claim_id: claim_id.id,
+            zero: zero.id,
+            ti: ti.id,
+            ct_info_union: ct_info_union.id,
+            ct_lt: ct_lt.id,
+            ct_f_name: ct_f_name.id,
+            ct_f_type: ct_f_type.id,
+            f_name: f_name.id,
+            f_type: f_type.id,
+            promoted_field: promoted_field.id,
+            next_idx: next_idx.id
+        }
+    }
+}

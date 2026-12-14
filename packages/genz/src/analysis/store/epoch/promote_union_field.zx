@@ -1,0 +1,251 @@
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import call from "@/ast/context/call"
+import comptime from "@/ast/context/comptime"
+import identifier from "@/ast/context/identifier"
+import standard from "@/ast/context/standard"
+import unreachableValue from "@/ast/context/unreachable"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import branch from "@/ast/statements/builder/branch"
+import evaluate from "@/ast/statements/builder/evaluate"
+import open from "@/ast/statements/builder/open"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model/expressions"
+
+import addFunction from "./ast/add_function"
+
+import type { State } from "./model"
+import type { Ids } from "./promote_fields_common"
+
+export type Input = {
+    state: State,
+    ids: Ids
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, ids } = in
+
+    const active_tag = standard({
+        state: state.context,
+        path: [
+            "meta",
+            "activeTag"
+        ],
+        arguments: [ids.val_id],
+        fallible: false
+    })
+
+    const tag_type = standard({
+        state: active_tag.state,
+        path: [
+            "meta",
+            "Tag"
+        ],
+        arguments: [ids.t_id],
+        fallible: false
+    })
+
+    const tag_member = builtin({
+        state: tag_type.state,
+        name: Builtin.Field,
+        arguments: [
+            tag_type.id,
+            ids.f_name
+        ]
+    })
+
+    const tag_eq = binary({
+        state: tag_member.state,
+        operator: Op.Equal,
+        left: active_tag.id,
+        right: tag_member.id
+    })
+
+    const f_size = builtin({
+        state: tag_eq.state,
+        name: Builtin.SizeOf,
+        arguments: [ids.f_type]
+    })
+
+    const f_size_zero = binary({
+        state: f_size.state,
+        operator: Op.Equal,
+        left: f_size.id,
+        right: ids.zero
+    })
+
+    const ct_size_zero = comptime({
+        state: f_size_zero.state,
+        value: f_size_zero.id
+    })
+
+    const out_val_field = builtin({
+        state: ct_size_zero.state,
+        name: Builtin.Field,
+        arguments: [
+            ids.out_id,
+            ids.f_name
+        ]
+    })
+
+    const puf_fn = identifier({
+        state: out_val_field.state,
+        name: "promoteUnionField"
+    })
+
+    const rec_puf = call({
+        state: puf_fn.state,
+        callee: puf_fn.id,
+        arguments: [
+            ids.t_id,
+            ids.next_idx,
+            ids.dst_id,
+            ids.src_id,
+            ids.map_id,
+            ids.map_alloc_id,
+            ids.val_id,
+            ids.stats_id,
+            ids.claim_id
+        ],
+        fallible: false
+    })
+
+    const unreach = unreachableValue(rec_puf.state)
+
+    const puf_s0 = binding({
+        state: state.statements,
+        name: "info",
+        type_expr: null,
+        value: ids.ct_info_union,
+        mutable: false
+    })
+
+    const puf_outer = open(puf_s0)
+
+    const puf_b1a = binding({
+        state: puf_outer.state,
+        name: "f_name",
+        type_expr: null,
+        value: ids.ct_f_name,
+        mutable: false
+    })
+
+    const puf_b1 = binding({
+        state: puf_b1a,
+        name: "f_type",
+        type_expr: null,
+        value: ids.ct_f_type,
+        mutable: false
+    })
+
+    const puf_tag = open(puf_b1)
+    const puf_zst = open(puf_tag.state)
+
+    const puf_zst_done = branch({
+        scope: {
+            ...puf_zst,
+            state: result({
+                state: puf_zst.state,
+                value: ids.val_id
+            })
+        },
+        condition: ct_size_zero.id
+    })
+
+    const puf_t1 = binding({
+        state: puf_zst_done,
+        name: "out",
+        type_expr: ids.t_id,
+        value: ids.val_id,
+        mutable: true
+    })
+
+    const puf_t2 = assignment({
+        state: puf_t1,
+        target: out_val_field.id,
+        value: ids.promoted_field
+    })
+
+    const puf_t3 = result({
+        state: puf_t2,
+        value: ids.out_id
+    })
+
+    const puf_after_tag = branch({
+        scope: {
+            ...puf_tag,
+            state: puf_t3
+        },
+        condition: tag_eq.id
+    })
+
+    const puf_rec = result({
+        state: puf_after_tag,
+        value: rec_puf.id
+    })
+
+    const puf_after_outer = branch({
+        scope: {
+            ...puf_outer,
+            state: puf_rec
+        },
+        condition: ids.ct_lt
+    })
+
+    const puf_done = evaluate({
+        state: puf_after_outer,
+        value: unreach.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...state,
+            context: unreach.state,
+            statements: puf_done
+        },
+        name: "promoteUnionField",
+        names: [
+            "T",
+            "index",
+            "dst",
+            "src_arena",
+            "map",
+            "map_alloc",
+            "value",
+            "stats",
+            "claim"
+        ],
+        types: [
+            ids.type_t,
+            ids.usize_t,
+            ids.alloc_t,
+            ids.s_arena_ptr,
+            ids.map_ptr,
+            ids.alloc_t,
+            ids.t_id,
+            ids.stats_ptr,
+            ids.any_t
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: ids.s_t_ret,
+        exported: false,
+        root: true
+    })
+}

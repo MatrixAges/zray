@@ -1,0 +1,134 @@
+import integers from "std:integer"
+
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import constant from "@/ast/declarations/table/constant"
+import header from "@/ast/expressions/header"
+import appendField from "@/ast/fields/append"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import {
+    initial_prefix,
+    store_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import {
+    output_name,
+    published_root_type_name,
+    version_prefix
+} from "../storage/const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const u64_t = primitive({
+        state: in.context,
+        value: P.U64
+    })
+
+    const pr_fields_start =
+        in.source.bases.field_base + integers.narrow(in.fields.name.length)
+
+    const count = in.source.objects.count
+
+    const pr_loop = loop({
+        context: u64_t.state,
+        fields: in.fields,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const init_mod = identifier({
+                state: cur.context,
+                name: name({
+                    prefix: initial_prefix.bytes,
+                    index: cur.index
+                })
+            })
+            const out_t = field({
+                state: init_mod.state,
+                target: init_mod.id,
+                name: output_name.bytes
+            })
+            const out_ptr = pointer({
+                state: out_t.state,
+                value: out_t.id
+            })
+
+            cur.context = out_ptr.state
+            cur.fields = appendField({
+                table: cur.fields,
+                name: name({
+                    prefix: store_prefix.bytes,
+                    index: cur.index
+                }),
+                value: out_ptr.id,
+                default_value: null,
+                comptime_parameter: false
+            })
+            cur.index += 1
+        }
+    })
+
+    const ver_loop = loop({
+        context: pr_loop.context,
+        fields: pr_loop.fields,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            cur.fields = appendField({
+                table: cur.fields,
+                name: name({
+                    prefix: version_prefix.bytes,
+                    index: cur.index
+                }),
+                value: u64_t.id,
+                default_value: null,
+                comptime_parameter: false
+            })
+            cur.index += 1
+        }
+    })
+
+    const pr_hdr = header({
+        ...ver_loop.context.expressions.pick("tags", "offsets"),
+        base: in.source.bases.expression_base,
+        kind: K.StructType,
+        offset: in.extra.struct_type_start.length
+    })
+
+    const pr_decl_id =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const pr_decl = constant({
+        state: in.declarations,
+        value: {
+            name: published_root_type_name.bytes,
+            value: pr_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...in,
+        context: ver_loop.context,
+        context.expressions.tags: pr_hdr.tags,
+        context.expressions.offsets: pr_hdr.offsets,
+        context.valid: ver_loop.context.valid && pr_hdr.valid,
+        fields: ver_loop.fields,
+        declarations: pr_decl.state,
+        roots: in.roots.push(pr_decl_id).value,
+        extra.struct_type_start:
+            in.extra.struct_type_start.push(pr_fields_start).value,
+        extra.struct_type_len:
+            in.extra.struct_type_len.push(integers.narrow(count * 2)).value,
+        valid: in.valid && pr_decl.valid
+    }
+}

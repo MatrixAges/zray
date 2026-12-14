@@ -1,68 +1,37 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
-import binary from "@/ast/context/binary"
-import field from "@/ast/context/field"
 import fixedArray from "@/ast/context/fixed_array"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/method"
-import nullValue from "@/ast/context/null_value"
 import pointer from "@/ast/context/pointer"
 import primitive from "@/ast/context/primitive"
 import standard from "@/ast/context/standard"
-import text from "@/ast/context/text"
 import undefinedValue from "@/ast/context/undefined"
 import constant from "@/ast/declarations/table/constant"
-import container from "@/ast/expressions/container"
 import header from "@/ast/expressions/header"
 import appendField from "@/ast/fields/append"
-import evaluate from "@/ast/statements/builder/evaluate"
-import open from "@/ast/statements/builder/open"
-import whileLoop from "@/ast/statements/builder/while_loop"
 import {
-    ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
     ExpressionsPrimitive as P
 } from "@/printer/model/expressions"
 
 import {
-    initial_prefix,
-    self_name,
-    store_prefix
-} from "../lifecycle/const"
-import name from "../lifecycle/name"
-import {
     atomic_name,
     atomic_value_name,
-    commit_lock_name,
     init_name,
-    output_name,
     promote_stats_name,
     ptr_forward_key_name,
     ptr_forward_map_name,
-    published_root_type_name,
     reader_slot_name,
-    unpinned_name,
-    version_prefix
+    unpinned_name
 } from "../storage/const"
-import addFunction from "./ast/add_function"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const u64_t = primitive({
-        state: in.context,
-        value: P.U64
-    })
-
-    const u32_t = primitive({
-        state: u64_t.state,
-        value: P.U32
-    })
-
     const usize_t = primitive({
-        state: u32_t.state,
+        state: in.context,
         value: P.Usize
     })
 
@@ -264,345 +233,38 @@ export default function (in: Input): Output {
         }
     })
 
-    const lock_type_ref = identifier({
-        state: map_type.state,
-        name: commit_lock_name.bytes
-    })
-
-    const lock_ptr = pointer({
-        state: lock_type_ref.state,
-        value: lock_type_ref.id
-    })
-
-    const one = integer({
-        state: lock_ptr.state,
-        value: 1
-    })
-
-    const nil = nullValue(one.state)
-
-    const acq = text({
-        state: nil.state,
-        kind: K.EnumLiteral,
-        value: "acquire"
-    })
-
-    const mono = text({
-        state: acq.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
-
-    const rel = text({
-        state: mono.state,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
-
-    const cmpxchg = invoke({
-        state: rel.state,
-        target: in.self,
-        path: [
-            "state",
-            "cmpxchgWeak"
-        ],
-        arguments: [
-            zero.id,
-            one.id,
-            acq.id,
-            mono.id
-        ]
-    })
-
-    const contended = binary({
-        state: cmpxchg.state,
-        operator: Op.NotEqual,
-        left: cmpxchg.id,
-        right: nil.id
-    })
-
-    const spin = standard({
-        state: contended.state,
-        path: [
-            atomic_name,
-            "spinLoopHint"
-        ],
-        arguments: [],
-        fallible: false
-    })
-
-    const lock_methods_first =
-        in.source.declaration_base + integers.narrow(map_decl.state.tags.length)
-
-    const spin_scope = open(in.statements)
-
-    const spin_body = evaluate({
-        state: spin_scope.state,
-        value: spin.id,
-        discard: false
-    })
-
-    const spin_loop = whileLoop({
-        scope: {
-            ...spin_scope,
-            state: spin_body
-        },
-        columns: in.loops,
-        condition: contended.id
-    })
-
-    const after_lock = addFunction({
-        state: {
-            ...in,
-            context: spin.state,
-            statements: spin_loop.state,
-            loops: spin_loop.columns,
-            fields: f5,
-            declarations: map_decl.state,
-            roots: in.roots
-                .push(rs_decl_id).value
-                .push(ps_decl_id).value
-                .push(
-                    pfk_decl_id
-                ).value
-                .push(
-                    map_decl_id
-                ).value,
-            extra.struct_type_start: in.extra.struct_type_start
-                .push(rs_fields_start).value
-                .push(
-                    ps_fields_start
-                ).value
-                .push(
-                    pfk_fields_start
-                ).value,
-            extra.struct_type_len: in.extra.struct_type_len
-                .push(2).value
-                .push(1).value
-                .push(
-                    2
-                ).value,
-            valid: [
-                in.valid,
-                rs_decl.valid,
-                ps_decl.valid,
-                pfk_decl.valid,
-                map_decl.valid
-            ].every(item => item)
-        },
-        name: "lock",
-        names: [self_name.bytes],
-        types: [lock_ptr.id],
-        return_type: in.unit,
-        exported: false,
-        root: false
-    })
-
-    const store_zero = invoke({
-        state: after_lock.context,
-        target: in.self,
-        path: [
-            "state",
-            "store"
-        ],
-        arguments: [
-            zero.id,
-            rel.id
-        ]
-    })
-
-    const after_unlock = addFunction({
-        state: {
-            ...after_lock,
-            context: store_zero.state,
-            statements: evaluate({
-                state: after_lock.statements,
-                value: store_zero.id,
-                discard: false
-            })
-        },
-        name: "unlock",
-        names: [self_name.bytes],
-        types: [lock_ptr.id],
-        return_type: in.unit,
-        exported: false,
-        root: false
-    })
-
-    const atomic_u32 = standard({
-        state: after_unlock.context,
-        path: [
-            atomic_name,
-            atomic_value_name
-        ],
-        arguments: [u32_t.id],
-        fallible: false
-    })
-
-    const atomic_u32_init = invoke({
-        state: atomic_u32.state,
-        target: atomic_u32.id,
-        path: [init_name],
-        arguments: [zero.id]
-    })
-
-    const lock_fields_start =
-        in.source.bases.field_base + integers.narrow(after_unlock.fields.name.length)
-
-    const lock_fields = appendField({
-        table: after_unlock.fields,
-        name: "state",
-        value: atomic_u32.id,
-        default_value: atomic_u32_init.id,
-        comptime_parameter: false
-    })
-
-    const lock_container = container({
-        table: {
-            ...atomic_u32_init.state.expressions.pick("tags", "offsets"),
-            ...after_unlock.extra.pick(
-                "container_type_fields_start",
-                "container_type_fields_len",
-                "container_type_declarations_start",
-                "container_type_declarations_len"
-            )
-        },
-        base: in.source.bases.expression_base,
-        fields_first: lock_fields_start,
-        fields_count: 1,
-        declarations_first: lock_methods_first,
-        declarations_count: 2
-    })
-
-    const lock_decl_id =
-        in.source.declaration_base +
-        integers.narrow(after_unlock.declarations.tags.length)
-
-    const lock_decl = constant({
-        state: after_unlock.declarations,
-        value: {
-            name: commit_lock_name.bytes,
-            value: lock_container.id,
-            type_expr: null,
-            exported: false
-        }
-    })
-
-    const pr_fields_start =
-        in.source.bases.field_base + integers.narrow(lock_fields.name.length)
-
-    const count = in.source.objects.count
-
-    const pr_loop = loop({
-        context: {
-            ...atomic_u32_init.state,
-            expressions: {
-                ...atomic_u32_init.state.expressions,
-                ...lock_container.table.pick("tags", "offsets")
-            },
-            valid: atomic_u32_init.state.valid && lock_container.valid
-        },
-        fields: lock_fields,
-        index: 0
-    }, {
-        while: cur => cur.index < count,
-        next: cur => {
-            const init_mod = identifier({
-                state: cur.context,
-                name: name({
-                    prefix: initial_prefix.bytes,
-                    index: cur.index
-                })
-            })
-            const out_t = field({
-                state: init_mod.state,
-                target: init_mod.id,
-                name: output_name.bytes
-            })
-            const out_ptr = pointer({
-                state: out_t.state,
-                value: out_t.id
-            })
-
-            cur.context = out_ptr.state
-            cur.fields = appendField({
-                table: cur.fields,
-                name: name({
-                    prefix: store_prefix.bytes,
-                    index: cur.index
-                }),
-                value: out_ptr.id,
-                default_value: null,
-                comptime_parameter: false
-            })
-            cur.index += 1
-        }
-    })
-
-    const ver_loop = loop({
-        context: pr_loop.context,
-        fields: pr_loop.fields,
-        index: 0
-    }, {
-        while: cur => cur.index < count,
-        next: cur => {
-            cur.fields = appendField({
-                table: cur.fields,
-                name: name({
-                    prefix: version_prefix.bytes,
-                    index: cur.index
-                }),
-                value: u64_t.id,
-                default_value: null,
-                comptime_parameter: false
-            })
-            cur.index += 1
-        }
-    })
-
-    const pr_hdr = header({
-        ...ver_loop.context.expressions.pick("tags", "offsets"),
-        base: in.source.bases.expression_base,
-        kind: K.StructType,
-        offset: in.extra.struct_type_start.length + 3
-    })
-
-    const pr_decl_id =
-        in.source.declaration_base + integers.narrow(lock_decl.state.tags.length)
-
-    const pr_decl = constant({
-        state: lock_decl.state,
-        value: {
-            name: published_root_type_name.bytes,
-            value: pr_hdr.id,
-            type_expr: null,
-            exported: false
-        }
-    })
-
     return {
-        ...after_unlock,
-        context: ver_loop.context,
-        context.expressions.tags: pr_hdr.tags,
-        context.expressions.offsets: pr_hdr.offsets,
-        context.valid: ver_loop.context.valid && pr_hdr.valid,
-        fields: ver_loop.fields,
-        declarations: pr_decl.state,
-        roots: after_unlock.roots
-            .push(lock_decl_id).value
-            .push(pr_decl_id).value,
-        extra: {
-            ...after_unlock.extra,
-            ...lock_container.table.omit("tags", "offsets"),
-            struct_type_start:
-                after_unlock.extra.struct_type_start.push(pr_fields_start).value,
-            struct_type_len:
-                after_unlock.extra.struct_type_len.push(
-                    integers.narrow(
-                        count * 2
-                    )
-                ).value
-        },
-        valid: after_unlock.valid && lock_decl.valid && pr_decl.valid
+        ...in,
+        context: map_type.state,
+        fields: f5,
+        declarations: map_decl.state,
+        roots: in.roots
+            .push(rs_decl_id).value
+            .push(ps_decl_id).value
+            .push(
+                pfk_decl_id
+            ).value
+            .push(
+                map_decl_id
+            ).value,
+        extra.struct_type_start: in.extra.struct_type_start
+            .push(rs_fields_start).value
+            .push(
+                ps_fields_start
+            ).value
+            .push(
+                pfk_fields_start
+            ).value,
+        extra.struct_type_len: in.extra.struct_type_len
+            .push(2).value
+            .push(1).value
+            .push(2).value,
+        valid: [
+            in.valid,
+            rs_decl.valid,
+            ps_decl.valid,
+            pfk_decl.valid,
+            map_decl.valid
+        ].every(item => item)
     }
 }

@@ -1,0 +1,295 @@
+import call from "@/ast/context/call"
+import checked from "@/ast/context/checked"
+import dereference from "@/ast/context/dereference"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import assignment from "@/ast/statements/builder/assignment"
+import binding from "@/ast/statements/builder/binding"
+import evaluate from "@/ast/statements/builder/evaluate"
+
+import {
+    initial_prefix,
+    store_prefix,
+    value_prefix
+} from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { output_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context/model"
+import type { State as Statements } from "@/ast/statements/builder/model"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    count: u64,
+    ref_kinds: u8[],
+    self: u32,
+    cur_root_id: u32,
+    next_root_id: u32,
+    promote_fn: u32,
+    dst_id: u32,
+    src_id: u32,
+    map_addr: u32,
+    backing_id: u32,
+    stats_addr: u32,
+    nil: u32,
+    root_field: u32,
+    rel: u32
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements
+}
+
+export default function (in: Input): Output {
+    const phase1 = loop({
+        context: in.context,
+        statements: in.statements,
+        index: 0
+    }, {
+        while: cur => cur.index < in.count,
+        next: cur => {
+            const step = evacuatePhase1Slot({
+                context: cur.context,
+                statements: cur.statements,
+                index: cur.index,
+                ref_kinds: in.ref_kinds,
+                cur_root_id: in.cur_root_id,
+                next_root_id: in.next_root_id,
+                promote_fn: in.promote_fn,
+                dst_id: in.dst_id,
+                src_id: in.src_id,
+                map_addr: in.map_addr,
+                backing_id: in.backing_id,
+                stats_addr: in.stats_addr,
+                nil: in.nil
+            })
+
+            cur.context = step.context
+            cur.statements = step.statements
+            cur.index += 1
+        }
+    })
+
+    const pub_store = invoke({
+        state: phase1.context,
+        target: in.root_field,
+        path: ["store"],
+        arguments: [
+            in.next_root_id,
+            in.rel
+        ]
+    })
+
+    const pub_eval = evaluate({
+        state: phase1.statements,
+        value: pub_store.id,
+        discard: false
+    })
+
+    return loop({
+        context: pub_store.state,
+        statements: pub_eval,
+        index: 0
+    }, {
+        while: cur => cur.index < in.count,
+        next: cur => {
+            const step = evacuatePhase2Slot({
+                context: cur.context,
+                statements: cur.statements,
+                index: cur.index,
+                ref_kinds: in.ref_kinds,
+                self: in.self
+            })
+
+            cur.context = step.context
+            cur.statements = step.statements
+            cur.index += 1
+        },
+        return: cur => ({
+            context: cur.context,
+            statements: cur.statements
+        })
+    })
+}
+
+function evacuatePhase1Slot(req: {
+    context: Context,
+    statements: Statements,
+    index: u64,
+    ref_kinds: u8[],
+    cur_root_id: u32,
+    next_root_id: u32,
+    promote_fn: u32,
+    dst_id: u32,
+    src_id: u32,
+    map_addr: u32,
+    backing_id: u32,
+    stats_addr: u32,
+    nil: u32
+}): Output {
+    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
+        return {
+            context: req.context,
+            statements: req.statements
+        }
+    }
+
+    const init_mod = identifier({
+        state: req.context,
+        name: name({
+            prefix: initial_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const out_t = field({
+        state: init_mod.state,
+        target: init_mod.id,
+        name: output_name.bytes
+    })
+
+    const slot_name = name({
+        prefix: store_prefix.bytes,
+        index: req.index
+    })
+
+    const cur_ptr = field({
+        state: out_t.state,
+        target: req.cur_root_id,
+        name: slot_name
+    })
+
+    const cur_val = dereference({
+        state: cur_ptr.state,
+        value: cur_ptr.id
+    })
+
+    const prom_call = checked(call({
+        state: cur_val.state,
+        callee: req.promote_fn,
+        arguments: [
+            out_t.id,
+            req.dst_id,
+            req.src_id,
+            req.map_addr,
+            req.backing_id,
+            cur_val.id,
+            req.stats_addr,
+            req.nil
+        ],
+        fallible: false
+    }))
+
+    const next_name = name({
+        prefix: "next_",
+        index: req.index
+    })
+
+    const next_id = identifier({
+        state: prom_call.state,
+        name: next_name
+    })
+
+    const box_call = checked(invoke({
+        state: next_id.state,
+        target: req.dst_id,
+        path: ["create"],
+        arguments: [out_t.id]
+    }))
+
+    const box_name = name({
+        prefix: "box_",
+        index: req.index
+    })
+
+    const box_id = identifier({
+        state: box_call.state,
+        name: box_name
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const next_ptr = field({
+        state: box_deref.state,
+        target: req.next_root_id,
+        name: slot_name
+    })
+
+    const b_next = binding({
+        state: req.statements,
+        name: next_name,
+        type_expr: null,
+        value: prom_call.id,
+        mutable: false
+    })
+
+    const b_box = binding({
+        state: b_next,
+        name: box_name,
+        type_expr: null,
+        value: box_call.id,
+        mutable: false
+    })
+
+    const b_set = assignment({
+        state: b_box,
+        target: box_deref.id,
+        value: next_id.id
+    })
+
+    return {
+        context: next_ptr.state,
+        statements: assignment({
+            state: b_set,
+            target: next_ptr.id,
+            value: box_id.id
+        })
+    }
+}
+
+function evacuatePhase2Slot(req: {
+    context: Context,
+    statements: Statements,
+    index: u64,
+    ref_kinds: u8[],
+    self: u32
+}): Output {
+    if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
+        return {
+            context: req.context,
+            statements: req.statements
+        }
+    }
+
+    const val_field = field({
+        state: req.context,
+        target: req.self,
+        name: name({
+            prefix: value_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const next_id = identifier({
+        state: val_field.state,
+        name: name({
+            prefix: "next_",
+            index: req.index
+        })
+    })
+
+    return {
+        context: next_id.state,
+        statements: assignment({
+            state: req.statements,
+            target: val_field.id,
+            value: next_id.id
+        })
+    }
+}

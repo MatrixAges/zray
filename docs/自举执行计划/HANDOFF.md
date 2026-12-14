@@ -8,12 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-399.md](waves/wave-399.md)：完成 `H-L2`（拆清 `compiler/src/backends/hardware/construction/` 最后 4 个超 360 行 `.zx` 文件，`packages/compiler/src` 超 360 行非 `.d.zx` 清零为 `0`，全仓 `21 -> 17`，余项均在 `genz`；全部 18 个改动/新增文件 `≤ 355L` 无 `--max-lines` 通过 `zxc lint --no-comments`）；`smoke=8.32s/278MB/12.99MB`（`__TEXT=13,417,290 B`）、`test-hardware-resources PASS`、`Tier 1 12/12 PASS (470.6s)`、`4 manifest ownership total=0`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-400.md](waves/wave-400.md)：完成 `H-L3a`（拆清 `genz` `tasks/parallel/execute/model.zx`、`store/lifecycle/initialize_item.zx`、`store/refs/ensure.zx` 与 `store/epoch/{needs_promotion,types,promote_fields,evacuate}.zx` 共 7 个超长 `.zx` 文件，全仓超 360 行非 `.d.zx` 降至 **10**，16 个改创 `.zx` 文件均 `≤ 353L` 无 `--max-lines` 通过 `zxc lint --no-comments`）；`smoke=8.35s/279MB/12.99MB`（`__TEXT=13,416,954 B` `-336 B`）、`test-stores`/`test-state`/`test-state-runtime 21/21` PASS、`Tier 1 12/12 PASS (326.9s)`、`4 manifest ownership total=0`、`REPO_RULES=PASS`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **H-L3→H-L4（清零剩余 17 个 `genz` 超 360 行 `.zx` 文件并封口门禁，见 [zx_code_hygiene_retire_b_comments_lines_plan.md](../../zx_code_hygiene_retire_b_comments_lines_plan.md) §5）**：
-    - `H-L3`：`genz/src/analysis/store/epoch/` 7 文件（`promote.zx` 1427L 等）+ `refs/ensure.zx` + `lifecycle/initialize_item.zx` + `tasks/parallel/execute/model.zx`（`10` 文件）。
+1. **H-L3b→H-L4（清零剩余 10 个 `genz` 超 360 行 `.zx` 文件并封口门禁，见 [zx_code_hygiene_retire_b_comments_lines_plan.md](../../zx_code_hygiene_retire_b_comments_lines_plan.md) §5）**：
+    - `H-L3b`：`genz/src/analysis/store/epoch/{reader,promote_slice,promote}.zx`（3 文件：880L / 1001L / 1427L）。
     - `H-L4`：`genz/src/analysis/host/json_codec/decode/` 7 文件 + 在 `scripts/check_repo_rules.py` 启用核心包非 `.d.zx` `.zx ≤ 360` 行硬门禁并勾选 `[x] H-L` / `[x] H-clean`。
 2. **S2-rev（紧接 `H-clean`，早于 `S4/S5/S6`，严格分两波完成）**：
     - **第一波**：编译器支持 `export declare capability` Effect Module 直调、放开普通 ZX 辅助模块与 `if`/`loop` 内调用、`<Provider>` 按 effect 行静态单态化，补正反例与 E2E 并同步恢复 `calc.zx`/`boot_cold` E2E 基线后 Tier 2 晋升 `stage0`。

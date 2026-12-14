@@ -92,96 +92,45 @@ export default function (in: Input): Output {
     }
 
     if (!ref_kind.isZero) {
-        const ref_val = assignBorrowed({
-            context: pointer.state,
-            statements: in.work.statements,
-            self: in.self,
-            target: target.id,
-            borrowed: ref_kind == 2,
-            ref_name: in.objects.ref_names[index].bytes
-        })
+        const ref_f = match ref_kind == 2 {
+            true =>
+                borrowedRef(
+                    pointer.state,
+                    in.self,
+                    in.objects.ref_names[index].bytes
+                ),
+            _ => {
+                state: pointer.state,
+                id: 0
+            }
+        }
+
+        const assigned_ref = match ref_kind == 2 {
+            true => assignment({
+                state: in.work.statements,
+                target: target.id,
+                value: ref_f.id
+            }),
+            _ => in.work.statements
+        }
 
         const linked_ref = assignment({
-            state: ref_val.stmts,
+            state: assigned_ref,
             target: slot.id,
             value: pointer.id
         })
 
-        if (!in.writable) {
-            return {
-                context: ref_val.ctx,
-                statements: linked_ref,
-                index: index + 1
-            }
-        }
-
-        const root_id = identifier({
-            state: ref_val.ctx,
-            name: "zx_root"
+        return assignRoot({
+            context: ref_f.state,
+            statements: linked_ref,
+            index,
+            slot_name,
+            root_val: pointer.id,
+            writable: in.writable
         })
-
-        const root_slot = field({
-            state: root_id.state,
-            target: root_id.id,
-            name: slot_name
-        })
-
-        const root_ver = field({
-            state: root_slot.state,
-            target: root_id.id,
-            name: name({
-                prefix: version_prefix.bytes,
-                index
-            })
-        })
-
-        const zero_ver = integer({
-            state: root_ver.state,
-            value: 0
-        })
-
-        const assigned_slot = assignment({
-            state: linked_ref,
-            target: root_slot.id,
-            value: pointer.id
-        })
-
-        const assigned_ver = assignment({
-            state: assigned_slot,
-            target: root_ver.id,
-            value: zero_ver.id
-        })
-
-        return {
-            context: zero_ver.state,
-            statements: assigned_ver,
-            index: index + 1
-        }
     }
 
-    const execute = field({
-        state: pointer.state,
-        target: module.id,
-        name: execute_name.bytes
-    })
-
-    const arena = field({
-        state: execute.state,
-        target: in.self,
-        name: arena_name.bytes
-    })
-
-    const argument = unit(arena.state)
-
-    const value = call({
-        state: argument.state,
-        callee: execute.id,
-        arguments: [
-            arena.id,
-            argument.id
-        ],
-        fallible: true
-    })
+    const value = callExecute(pointer.state, in.self, module.id)
 
     const initialized = assignment({
         state: in.work.statements,
@@ -225,15 +174,41 @@ export default function (in: Input): Output {
         fallible: true
     })
 
+    return assignRoot({
+        context: box_call.state,
+        statements: linked,
+        index,
+        slot_name,
+        root_val: box_call.id,
+        writable: true
+    })
+}
+
+function assignRoot(req: {
+    context: Context,
+    statements: Statements,
+    index: u64,
+    slot_name: u8[],
+    root_val: u32,
+    writable: bool
+}): Output {
+    if (!req.writable) {
+        return {
+            context: req.context,
+            statements: req.statements,
+            index: req.index + 1
+        }
+    }
+
     const root_id = identifier({
-        state: box_call.state,
+        state: req.context,
         name: "zx_root"
     })
 
     const root_slot = field({
         state: root_id.state,
         target: root_id.id,
-        name: slot_name
+        name: req.slot_name
     })
 
     const root_ver = field({
@@ -241,7 +216,7 @@ export default function (in: Input): Output {
         target: root_id.id,
         name: name({
             prefix: version_prefix.bytes,
-            index
+            index: req.index
         })
     })
 
@@ -251,9 +226,9 @@ export default function (in: Input): Output {
     })
 
     const assigned_slot = assignment({
-        state: linked,
+        state: req.statements,
         target: root_slot.id,
-        value: box_call.id
+        value: req.root_val
     })
 
     const assigned = assignment({
@@ -265,48 +240,54 @@ export default function (in: Input): Output {
     return {
         context: zero_ver.state,
         statements: assigned,
-        index: index + 1
+        index: req.index + 1
     }
 }
 
-function assignBorrowed(req: {
-    context: Context,
-    statements: Statements,
-    self: u32,
-    target: u32,
-    borrowed: bool,
-    ref_name: u8[]
-}): {
-    ctx: Context,
-    stmts: Statements
+function borrowedRef(context: Context, self: u32, ref_name: u8[]): {
+    state: Context,
+    id: u32
 } {
-    if (!req.borrowed) {
-        return {
-            ctx: req.context,
-            stmts: req.statements
-        }
-    }
-
     const refs_f = field({
-        state: req.context,
-        target: req.self,
+        state: context,
+        target: self,
         name: refs_field_name.bytes
     })
 
-    const ref_f = field({
+    return field({
         state: refs_f.state,
         target: refs_f.id,
-        name: req.ref_name
+        name: ref_name
+    })
+}
+
+function callExecute(context: Context, self: u32, module: u32): {
+    state: Context,
+    id: u32
+} {
+    const execute = field({
+        state: context,
+        target: module,
+        name: execute_name.bytes
     })
 
-    return {
-        ctx: ref_f.state,
-        stmts: assignment({
-            state: req.statements,
-            target: req.target,
-            value: ref_f.id
-        })
-    }
+    const arena = field({
+        state: execute.state,
+        target: self,
+        name: arena_name.bytes
+    })
+
+    const argument = unit(arena.state)
+
+    return call({
+        state: argument.state,
+        callee: execute.id,
+        arguments: [
+            arena.id,
+            argument.id
+        ],
+        fallible: true
+    })
 }
 
 function initializeAtomic(req: {
@@ -320,29 +301,7 @@ function initializeAtomic(req: {
     slot_name: u8[],
     writable: bool
 }): Output {
-    const execute = field({
-        state: req.context,
-        target: req.module,
-        name: execute_name.bytes
-    })
-
-    const arena = field({
-        state: execute.state,
-        target: req.self,
-        name: arena_name.bytes
-    })
-
-    const argument = unit(arena.state)
-
-    const init_val = call({
-        state: argument.state,
-        callee: execute.id,
-        arguments: [
-            arena.id,
-            argument.id
-        ],
-        fallible: true
-    })
+    const init_val = callExecute(req.context, req.self, req.module)
 
     const out_type = field({
         state: init_val.state,
@@ -383,54 +342,12 @@ function initializeAtomic(req: {
         value: undef.id
     })
 
-    if (!req.writable) {
-        return {
-            context: undef.state,
-            statements: s2,
-            index: req.index + 1
-        }
-    }
-
-    const root_id = identifier({
-        state: undef.state,
-        name: "zx_root"
+    return assignRoot({
+        context: undef.state,
+        statements: s2,
+        index: req.index,
+        slot_name: req.slot_name,
+        root_val: undef.id,
+        writable: req.writable
     })
-
-    const root_slot = field({
-        state: root_id.state,
-        target: root_id.id,
-        name: req.slot_name
-    })
-
-    const root_ver = field({
-        state: root_slot.state,
-        target: root_id.id,
-        name: name({
-            prefix: version_prefix.bytes,
-            index: req.index
-        })
-    })
-
-    const zero_ver = integer({
-        state: root_ver.state,
-        value: 0
-    })
-
-    const s3 = assignment({
-        state: s2,
-        target: root_slot.id,
-        value: undef.id
-    })
-
-    const s4 = assignment({
-        state: s3,
-        target: root_ver.id,
-        value: zero_ver.id
-    })
-
-    return {
-        context: zero_ver.state,
-        statements: s4,
-        index: req.index + 1
-    }
 }

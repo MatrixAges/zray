@@ -3,12 +3,10 @@ import boolean from "@/ast/context/boolean"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
 import comptime from "@/ast/context/comptime"
-import constSlice from "@/ast/context/const_slice"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
-import subscript from "@/ast/context/subscript"
 import text from "@/ast/context/text"
 import branch from "@/ast/statements/builder/branch"
 import open from "@/ast/statements/builder/open"
@@ -22,6 +20,7 @@ import {
 
 import addFunction from "./ast/add_function"
 
+import type { State as Statements } from "@/ast/statements/builder/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -30,38 +29,18 @@ export default function (in: Input): Output {
         value: P.Type
     })
 
-    const usize_t = primitive({
-        state: type_t.state,
-        value: P.Usize
-    })
-
     const bool_t = primitive({
-        state: usize_t.state,
+        state: type_t.state,
         value: P.Bool
     })
 
-    const type_slice_t = constSlice({
-        state: bool_t.state,
-        value: type_t.id
-    })
-
     const t_id = identifier({
-        state: type_slice_t.state,
+        state: bool_t.state,
         name: "T"
     })
 
-    const ft_id = identifier({
-        state: t_id.state,
-        name: "field_types"
-    })
-
-    const idx_id = identifier({
-        state: ft_id.state,
-        name: "index"
-    })
-
     const np_id = identifier({
-        state: idx_id.state,
+        state: t_id.state,
         name: "needsPromotion"
     })
 
@@ -70,134 +49,13 @@ export default function (in: Input): Output {
         name: "needsPromotionFields"
     })
 
-    const ft_len = field({
-        state: npf_id.state,
-        target: ft_id.id,
-        name: "len"
-    })
-
-    const lt_len = binary({
-        state: ft_len.state,
-        operator: Op.Less,
-        left: idx_id.id,
-        right: ft_len.id
-    })
-
-    const ct_lt = comptime({
-        state: lt_len.state,
-        value: lt_len.id
-    })
-
-    const f_type = subscript({
-        state: ct_lt.state,
-        target: ft_id.id,
-        index: idx_id.id
-    })
-
-    const call_np = call({
-        state: f_type.state,
-        callee: np_id.id,
-        arguments: [f_type.id],
-        fallible: false
-    })
-
-    const ct_call_np = comptime({
-        state: call_np.state,
-        value: call_np.id
-    })
-
-    const yes = boolean({
-        state: ct_call_np.state,
-        value: true
-    })
-
     const no = boolean({
-        state: yes.state,
+        state: npf_id.state,
         value: false
     })
 
-    const one = integer({
-        state: no.state,
-        value: 1
-    })
-
-    const next_idx = binary({
-        state: one.state,
-        operator: Op.Add,
-        left: idx_id.id,
-        right: one.id
-    })
-
-    const call_next = call({
-        state: next_idx.state,
-        callee: npf_id.id,
-        arguments: [
-            ft_id.id,
-            next_idx.id
-        ],
-        fallible: false
-    })
-
-    const outer_scope = open(in.statements)
-    const inner_scope = open(outer_scope.state)
-
-    const inner_body = result({
-        state: inner_scope.state,
-        value: yes.id
-    })
-
-    const after_inner = branch({
-        scope: {
-            ...inner_scope,
-            state: inner_body
-        },
-        condition: ct_call_np.id
-    })
-
-    const outer_body = result({
-        state: after_inner,
-        value: call_next.id
-    })
-
-    const after_outer = branch({
-        scope: {
-            ...outer_scope,
-            state: outer_body
-        },
-        condition: ct_lt.id
-    })
-
-    const npf_done = result({
-        state: after_outer,
-        value: no.id
-    })
-
-    const state1 = addFunction({
-        state: {
-            ...in,
-            context: call_next.state,
-            statements: npf_done
-        },
-        name: "needsPromotionFields",
-        names: [
-            "field_types",
-            "index"
-        ],
-        types: [
-            type_slice_t.id,
-            usize_t.id
-        ],
-        comptime_flags: [
-            true,
-            true
-        ],
-        return_type: bool_t.id,
-        exported: false,
-        root: true
-    })
-
     const ti = builtin({
-        state: state1.context,
+        state: no.state,
         name: Builtin.TypeInfo,
         arguments: [t_id.id]
     })
@@ -410,70 +268,11 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const b1_scope = open(state1.statements)
-
-    const b1 = branch({
-        scope: {
-            ...b1_scope,
-            state: result({
-                state: b1_scope.state,
-                value: ptr_non_opaque.id
-            })
-        },
-        condition: ct_ptr.id
-    })
-
-    const b2_scope = open(b1)
-
-    const b2 = branch({
-        scope: {
-            ...b2_scope,
-            state: result({
-                state: b2_scope.state,
-                value: np_opt.id
-            })
-        },
-        condition: ct_opt.id
-    })
-
-    const b3_scope = open(b2)
-
-    const b3 = branch({
-        scope: {
-            ...b3_scope,
-            state: result({
-                state: b3_scope.state,
-                value: np_arr.id
-            })
-        },
-        condition: ct_arr.id
-    })
-
-    const b4_scope = open(b3)
-
-    const b4 = branch({
-        scope: {
-            ...b4_scope,
-            state: result({
-                state: b4_scope.state,
-                value: np_str_fields.id
-            })
-        },
-        condition: ct_str.id
-    })
-
-    const b5_scope = open(b4)
-
-    const b5 = branch({
-        scope: {
-            ...b5_scope,
-            state: result({
-                state: b5_scope.state,
-                value: np_uni_fields.id
-            })
-        },
-        condition: ct_uni.id
-    })
+    const b1 = branchReturn(in.statements, ct_ptr.id, ptr_non_opaque.id)
+    const b2 = branchReturn(b1, ct_opt.id, np_opt.id)
+    const b3 = branchReturn(b2, ct_arr.id, np_arr.id)
+    const b4 = branchReturn(b3, ct_str.id, np_str_fields.id)
+    const b5 = branchReturn(b4, ct_uni.id, np_uni_fields.id)
 
     const np_done = result({
         state: b5,
@@ -482,7 +281,7 @@ export default function (in: Input): Output {
 
     return addFunction({
         state: {
-            ...state1,
+            ...in,
             context: np_uni_fields.state,
             statements: np_done
         },
@@ -493,5 +292,20 @@ export default function (in: Input): Output {
         return_type: bool_t.id,
         exported: false,
         root: true
+    })
+}
+
+function branchReturn(stmts: Statements, cond: u32, val: u32): Statements {
+    const sc = open(stmts)
+
+    return branch({
+        scope: {
+            ...sc,
+            state: result({
+                state: sc.state,
+                value: val
+            })
+        },
+        condition: cond
     })
 }
