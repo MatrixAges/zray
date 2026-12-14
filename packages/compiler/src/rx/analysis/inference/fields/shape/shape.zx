@@ -1,0 +1,51 @@
+import view from "../view"
+
+import type { Kind as NodeKind } from "../../unification"
+import type { Mode as ObjectMode, TypeRows } from "../view"
+
+export type Storage = {
+    names: string[],
+    published: u64
+}
+
+export type Columns = {
+    kinds: NodeKind[],
+    arguments: u32[],
+    members: u32[][],
+    types: TypeRows,
+    fields: Storage?[],
+    allowed: u16?[]
+}
+
+export type Input = {
+    columns: Columns,
+    root: u32
+}
+
+export type Output = {
+    mode: ObjectMode,
+    empty: bool,
+    names: string[],
+    values: u32[]
+}
+
+export default function (in: Input): Output {
+    const { columns, root } = in
+
+    const index: u64 = root
+
+    const shape = view({
+        kind: columns.kinds[index],
+        argument: columns.arguments[index],
+        restricted: false,
+        inferred_count: columns.members[index].length,
+        types: columns.types
+    })
+
+    return {
+        mode: shape.mode,
+        empty: shape.count.isZero,
+        names: shape.names,
+        values: shape.values
+    }
+}

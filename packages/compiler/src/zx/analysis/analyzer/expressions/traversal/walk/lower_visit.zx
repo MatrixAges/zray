@@ -1,16 +1,18 @@
 import appendScope from "core/expression_table/append/scope"
 import { Ownership } from "core/symbol_table/model"
 
-import buildObject from "@/zx/analysis/analyzer/collections/building/object"
-import push from "@/zx/analysis/analyzer/collections/building/push"
-import reference from "@/zx/analysis/analyzer/collections/building/reference"
-import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import {
+    object as buildObject,
+    reference,
+    symbol
+} from "@/zx/analysis/analyzer/collections/building"
+import push from "@/zx/analysis/analyzer/collections/building/push/push"
 
 import lowerVisitFrames from "./visit_frames"
 import lowerVisitGuard from "./visit_guard"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { WalkFrame } from "./model"
+import type { WalkFrame } from "./state/model"
 
 export type Input = {
     state: Prepared,

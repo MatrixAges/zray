@@ -5,16 +5,18 @@ import sequence from "core/expression_table/append/sequence"
 import { CollectionKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 
-import integer from "@/zx/analysis/analyzer/collections/building/integer"
-import buildObject from "@/zx/analysis/analyzer/collections/building/object"
-import push from "@/zx/analysis/analyzer/collections/building/push"
-import reference from "@/zx/analysis/analyzer/collections/building/reference"
-import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import {
+    integer,
+    object as buildObject,
+    reference,
+    symbol
+} from "@/zx/analysis/analyzer/collections/building"
+import push from "@/zx/analysis/analyzer/collections/building/push/push"
 
 import { finish as listFinish } from "../../calls/list"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { WalkFrame } from "./model"
+import type { WalkFrame } from "./state/model"
 
 export type Input = {
     state: Prepared,

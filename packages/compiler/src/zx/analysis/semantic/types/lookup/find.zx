@@ -1,0 +1,89 @@
+import integers from "std:integer"
+import { walk_step_label } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { candidate as entry } from "../../entries"
+import { find as indexed, hash } from "../hash_index"
+import scan from "../scan"
+
+import type { Tables } from "core/type_table/model"
+import type { TypeHashIndex } from "../hash_index"
+import type { Candidate, Search } from "../model"
+
+export type Input = {
+    tables: Tables,
+    candidate: Candidate,
+    base_index?: TypeHashIndex,
+    delta_index?: TypeHashIndex,
+    hash?: u64
+}
+
+export type Output = Search
+
+export default function (in: Input): Output {
+    const { tables, candidate, base_index, delta_index } = in
+
+    const is_nominal = match candidate.kind {
+        Kind.Enumeration => true,
+        Kind.NativeReference => true,
+        Kind.TaggedUnion => candidate.label != walk_step_label,
+        _ => false
+    }
+
+    if (is_nominal) {
+        return {
+            found: false,
+            id: 0
+        }
+    }
+
+    const expected = entry(candidate)
+
+    const key = match {
+        base_index.isNull && delta_index.isNull => 0,
+        _ => in.hash ?? hash(expected)
+    }
+
+    const base = match {
+        base_index.isNotNull => indexed({
+            table: tables.base,
+            index: base_index,
+            expected,
+            hash: key
+        }),
+        _ => scan({
+            table: tables.base,
+            expected
+        })
+    }
+
+    if (base.isNotNull) {
+        return {
+            found: true,
+            id: base
+        }
+    }
+
+    const delta = match {
+        delta_index.isNotNull => indexed({
+            table: tables.delta,
+            index: delta_index,
+            expected,
+            hash: key
+        }),
+        _ => scan({
+            table: tables.delta,
+            expected
+        })
+    }
+
+    return {
+        found: delta.isNotNull,
+        id: match {
+            delta.isNull => 0,
+            _ => integers.narrow(
+                tables.base.kinds.length + delta
+            )
+        }
+    }
+}

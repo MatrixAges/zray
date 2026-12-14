@@ -1,0 +1,40 @@
+import { StoreMode } from "core/function_table/complete"
+import { ColumnStoreMode } from "memory/columns"
+
+import { signatureRow as signature } from "@/zx/modules/link/signature/publication"
+
+import type { FunctionRow } from "memory/columns"
+import type { Payload } from "../model"
+
+export type Input = Payload
+
+export type Output = FunctionRow
+
+export default function (in: Input): Output {
+    const fields = signature({
+        signature: in.pick("file", "ports", "external"),
+        flags: in.pick(
+            "ownership",
+            "allocator_argument",
+            "io_argument",
+            "process_argument",
+            "expand_tuple",
+            "fallible",
+            "concurrent"
+        )
+    })
+
+    return {
+        ...fields,
+        store_modes: match in.store_mode {
+            StoreMode.transaction => ColumnStoreMode.transaction,
+            _ => ColumnStoreMode.orchestration
+        },
+        roots: in.root,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        contracts: in.contracts,
+        control: in.control,
+        stores: in.store_table
+    }
+}

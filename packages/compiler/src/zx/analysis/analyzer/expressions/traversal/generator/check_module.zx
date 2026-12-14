@@ -1,21 +1,20 @@
 import { Ownership } from "core/symbol_table/model"
 
-import object from "@/zx/analysis/analyzer/collections/building/object"
-import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
-import enterScope from "@/zx/analysis/analyzer/statements/scopes/enter"
+import { object, symbol } from "@/zx/analysis/analyzer/collections/building"
+import { enter as enterScope } from "@/zx/analysis/analyzer/statements/scopes"
 import { mark } from "@/zx/ir/canonical/refinement/facts"
 
 import traversalInit from "../initial"
 import { Phase, Action } from "../model"
 import initAcc from "./init_acc"
-import { TerminalKind } from "./model"
+import { TerminalKind } from "./state/model"
 
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { FunctionImports } from "@/zx/analysis/analyzer/context"
 import type { Functions } from "@/zx/analysis/analyzer/functions"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes/model"
+import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Source } from "../../request"
 import type { Work } from "../model"
@@ -24,7 +23,7 @@ import type {
     GeneratorInfo,
     GeneratorParam,
     PreparedGenModule
-} from "./model"
+} from "./state/model"
 
 export type Input = {
     state: Prepared,

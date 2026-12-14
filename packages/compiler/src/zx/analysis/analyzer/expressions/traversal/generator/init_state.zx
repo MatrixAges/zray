@@ -1,16 +1,17 @@
 import { max_u32 } from "core/const"
 
-import integer from "@/zx/analysis/analyzer/collections/building/integer"
-import reference from "@/zx/analysis/analyzer/collections/building/reference"
-import bindInternal from "@/zx/analysis/analyzer/statements/scopes/bind_internal"
-import enterScope from "@/zx/analysis/analyzer/statements/scopes/enter"
+import { integer, reference } from "@/zx/analysis/analyzer/collections/building"
+import {
+    bindInternal,
+    enter as enterScope
+} from "@/zx/analysis/analyzer/statements/scopes"
 import { mark } from "@/zx/ir/canonical/refinement/facts"
 
 import { Phase, Action } from "../model"
 import initAcc from "./init_acc"
 import initDone from "./init_done"
 import initEnterBody from "./init_enter_body"
-import { StageKind } from "./model"
+import { StageKind } from "./state/model"
 import switchModule from "./switch_module"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"

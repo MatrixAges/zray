@@ -3,10 +3,10 @@
 
     <Args in={Expressions.Traversal} out={Expressions.Traversal} />
 
-    <Call fn="walk" in={$in.work} />
+    <Call fn="run_walk" in={$in.work} />
 
-    <If on={$ctx.walk.state.diagnostic.message.isNotEmpty}>
-        <Call fn="unwind" in={$ctx.walk} />
+    <If on={$ctx.run_walk.state.diagnostic.message.isNotEmpty}>
+        <Call fn="unwind" in={$ctx.run_walk} />
 
         <Return
             value={{
@@ -16,8 +16,8 @@
         />
     </If>
 
-    <If on={$ctx.walk.phase == Expressions.Phase.Intrinsic}>
-        <Call module="utilities/finish" in={$ctx.walk} />
+    <If on={$ctx.run_walk.phase == Expressions.Phase.Intrinsic}>
+        <Call module="utilities/finish" in={$ctx.run_walk} />
 
         <Return
             value={{
@@ -27,8 +27,8 @@
         />
     </If>
 
-    <If on={$ctx.walk.phase == Expressions.Phase.Transform}>
-        <Call module="transforms/complete" in={$ctx.walk} />
+    <If on={$ctx.run_walk.phase == Expressions.Phase.Transform}>
+        <Call module="transforms/complete" in={$ctx.run_walk} />
 
         <Return
             value={{
@@ -40,7 +40,7 @@
 
     <Return
         value={{
-            work: $ctx.walk,
+            work: $ctx.run_walk,
             running: false
         }}
     />

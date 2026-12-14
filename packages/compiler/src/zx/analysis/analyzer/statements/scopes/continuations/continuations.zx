@@ -1,0 +1,33 @@
+import type { Mark } from "@/zx/ir/canonical/refinement/facts"
+import type { Place } from "../../../iteration/update"
+import type { Interval } from "../../selection"
+
+export type StateUpdate = {
+    statement: u64,
+    places: Place[],
+    target: u32
+}
+
+export type StateBranch = {
+    statement: u64,
+    condition: u32,
+    yes: u32,
+    state_symbol: u32,
+    mark: Mark
+}
+
+export type StateSelection = {
+    statement: u64,
+    cases: u64[],
+    index: u64,
+    subject: u32,
+    state_symbol: u32,
+    has_range: bool,
+    conditions: u32[],
+    results: u32[],
+    range_lo: u32?[],
+    range_hi: u32?[],
+    intervals: Interval[],
+    pending_lo: u32,
+    fallback?: u32
+}

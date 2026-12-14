@@ -1,0 +1,220 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import {
+    contains as containsCapability,
+    hasEffect,
+    isHookName
+} from "@/zx/analysis/analyzer/capability"
+import checkHookContext from "@/zx/analysis/analyzer/capability/hook/check_hook_context"
+import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+
+import items from "../../../items"
+import intrinsic from "../../utilities/enter"
+import { native_arity_message, tuple_arity_message, input_arity_message } from "../const"
+import invalid from "../invalid"
+import next from "../next"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Work, Imported } from "../../model"
+
+export type Input = {
+    work: Work,
+    index: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const node = work.source.tree.nodes[work.node]
+
+    const imported = readBinding({
+        imports: work.imports,
+        index: in.index
+    })
+
+    if (imported.intrinsic.isNotNull) {
+        return intrinsic(in)
+    }
+
+    const id = imported.id
+    const input = imported.input_type
+
+    if (id.isNull || input.isNull) {
+        return invalid({
+            work,
+            node: work.node
+        })
+    }
+
+    const self_call = work.state.local.self_function == id
+    const fn_row: u64 = id
+    const base_len = work.functions.stores.length
+    const in_extra = fn_row >= base_len
+    const extra = work.extra_functions
+
+    const stores = match {
+        self_call => work.state.local.stores,
+        in_extra && extra.isNotNull => extra.stores[fn_row - base_len],
+        _ => work.functions.stores[fn_row]
+    }
+
+    if (stores.types.isNotEmpty) {
+        return fail(work, {
+            code: "capability",
+            message:
+                "Store functions require an explicitly authorized orchestration Call",
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
+
+    const external_slot = match {
+        self_call || in_extra => null,
+        _ => work.functions.externals[fn_row]
+    }
+
+    const native_tuple =
+        external_slot.isNotNull &&
+        work.functions.external.tuples[external_slot]
+
+    const target = row({
+        tables: {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        },
+        id: input
+    })
+
+    const is_local =
+        work.imports.columns.isNull || in.index < work.imports.locals.length
+
+    const local_tuples = work.imports.local_tuples
+
+    const is_local_private =
+        is_local &&
+        local_tuples.isNotNull &&
+        in.index < local_tuples.length
+
+    const returns_capability =
+        imported.output_type.isNotNull &&
+        containsCapability({
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
+            id: imported.output_type
+        }).has_capability
+
+    if (returns_capability && !isHookName(imported.name)) {
+        return fail(work, {
+            code: "contract",
+            message: "hook imports must use a name starting with 'use'",
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
+
+    const is_hook_call = returns_capability || isHookName(imported.name)
+
+    if (is_hook_call) {
+        const hook_diag = checkHookContext({
+            work,
+            span: node.span
+        })
+
+        if (hook_diag.message.isNotEmpty) {
+            return fail(work, hook_diag)
+        }
+    }
+
+    const in_draft =
+        work.frames.drafts.isNotEmpty || work.state.local.draft_symbol.isNotNull
+
+    if (in_draft && !is_hook_call) {
+        const raw_self = work.state.local.self_function
+        const self_none: u64? = null
+        const self_u64: u64? = raw_self.isNull ? self_none : raw_self
+
+        const has_eff =
+            !self_call &&
+            hasEffect({
+                functions: work.functions,
+                extra: work.extra_functions,
+                tables: {
+                    base: work.state.types.context.base,
+                    delta: work.state.types.delta
+                },
+                initial_fn: fn_row,
+                body: null,
+                body_stores: null,
+                self_fn: self_u64
+            })
+
+        if (has_eff) {
+            return fail(work, {
+                code: "contract",
+                message:
+                    "reducers and updaters must be pure and cannot perform capability effects",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
+    }
+
+    const local_tuple = is_local_private && local_tuples[in.index]
+
+    const tuple = match {
+        is_local_private => local_tuple,
+        _ => native_tuple || (target.kind == Kind.Tuple && node.count > 1)
+    }
+
+    const valid = match {
+        tuple => node.count == target.second,
+        _ => node.count == 1 || (
+            input.isZero && node.count.isZero
+        )
+    }
+
+    if (!valid) {
+        const message = match {
+            native_tuple => native_arity_message,
+            tuple => tuple_arity_message,
+            _ => input_arity_message
+        }
+
+        return fail(work, {
+            code: "type_mismatch",
+            message: message,
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
+
+    const frame: Imported = {
+        node: work.node,
+        direct_fn: null,
+        import_index: in.index,
+        tuple,
+        arguments: items({
+            extra_data: work.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
+        index: 0,
+        values: []
+    }
+
+    return next({
+        ...work,
+        frames.imported: work.frames.imported.push(frame).value
+    })
+}
+
+function fail(work: Work, diag: Diagnostic): Work {
+    return {
+        ...work,
+        state.diagnostic: diag
+    }
+}

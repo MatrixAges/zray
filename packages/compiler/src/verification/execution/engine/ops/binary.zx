@@ -3,17 +3,19 @@ import { scalar_bool } from "core/type_table/const"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import applyScalar from "@/verification/scalar/apply"
-import checkedOperation from "@/verification/scalar/checked_operation"
-import scalarConjoin from "@/verification/scalar/conjunction"
-import divideScalar from "@/verification/scalar/divide"
-import equalityScalar from "@/verification/scalar/equality"
-import scalarFamily from "@/verification/scalar/family"
-import numeric from "@/verification/scalar/integer_traits"
-import logicalScalar from "@/verification/scalar/logical"
-import { Family } from "@/verification/scalar/model"
-import scalarOperation from "@/verification/scalar/operation"
-import overflowScalar from "@/verification/scalar/overflow"
+import {
+    apply as applyScalar,
+    checkedOperation,
+    conjunction as scalarConjoin,
+    divide as divideScalar,
+    equality as equalityScalar,
+    family as scalarFamily,
+    integerTraits as numeric,
+    Family,
+    operation as scalarOperation,
+    overflow as overflowScalar
+} from "@/verification/scalar"
+import logicalScalar from "@/verification/scalar/logical/logical"
 
 import { unsupported_message } from "../../expression/const"
 import optionalBinary from "./optional_binary"
@@ -21,7 +23,7 @@ import retainScalar from "./retain"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Types } from "core/type_table/model"
-import type { Binary as ScalarBinary } from "@/verification/scalar/model"
+import type { Binary as ScalarBinary } from "@/verification/scalar"
 import type { Eval, State } from "../model"
 
 export type Input = {

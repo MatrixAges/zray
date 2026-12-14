@@ -8,13 +8,13 @@
 
 ## Latest Completed Wave
 
-- [wave-412.md](waves/wave-412.md)：完成 `H-barrel-3b`——修复 `cli/lint/source.zig` `./index` 子目录 barrel `barrel-self-import` 误报（+ `barrel_test.ts` 第 6 用例），适配 `cli/build/source.zig` 并完成 26 项迁移 + **40 个新 barrel**（20 无环遮蔽 + 14 SCC1/SCC2 + `backends/verilog/layout` + 5 CLI 部分拷贝目录，Tarjan SCC=0），`compiler prefer-barrel-import 300 -> 226`、`barrel-self-import 3 -> 1`、`.zx barrel-explicit-index = 0`；`w412-stage1` `BIN=12.97 MB`（`Segment __TEXT=13,400,603 B < 13,418,496 B`）、`smoke_stage1.py` `wall=9.82s max_rss=281MB`、`4-manifest ownership total=0`、`TIER1_VERIFY=PASS (12/12, 256.8s)`、`test-shortcut-lint`/`test-semantic-lint` 全绿、`REPO_RULES=PASS`、`AUDIT=PASS (unref=0, unref_repo=0f/0e, ptrCast=+0)`。
+- [wave-413.md](waves/wave-413.md)：完成 `H-barrel-3c` 并勾选 `[x] H-barrel-3`——解耦 `compiler` 最后 29 个单目录环（33 项迁移 + `semantic/types/hash_index` 改名 + `core/constant/index.zx` 与 `lint/source` 补齐 + 23 新 `compiler` barrel，Tarjan SCC=0），`compiler prefer-barrel-import 226 -> 0`（`core`/`lint`/`pkgs`/`std`/`genz`/`compiler` 全部清零，7 包 `.zx barrel-explicit-index = 0`）；`w413-stage1` `BIN=12.97 MB`（`Segment __TEXT=13,400,683 B < 13,418,496 B`）、`smoke_stage1.py` `wall=9.95s max_rss=281MB`、`4-manifest ownership total=0`、`TIER1_VERIFY=PASS (12/12, 254.2s)`、`test-shortcut-lint`/`test-semantic-lint` 全绿、`REPO_RULES=PASS`、`AUDIT=PASS (unref=0, unref_repo=0f/0e, ptrCast=+0)`。
 
 ## Next Queue
 
 1. **`H-barrel`（置顶于 `S2-rev` 第二波之前，见 [zx_barrel_lint_and_remediation_plan.md](../zx_barrel_lint_and_remediation_plan.md)）**：
-    - **`H-barrel-3c`（立即开工）**：依托 `w407-stage3` 消环并建桶 `compiler` 剩余 **29 个**单目录环目录（28 无遮蔽 + 1 遮蔽 `traversal/walk`，主要含 `analyzer/source`、`collections/building`、`verification/scalar`、`runtime/snapshots`、`statements/scopes`、`inference/fields`、`schema/tree` 等），将 `compiler prefer-barrel-import` 从 `226` 清零至 `0` 并勾选 `[x] H-barrel-3`。
-    - **`H-barrel-4`–`H-barrel-5`**：清理 42 个历史 RX 别名跳板 `index.zx`、20 个 `< 2` 来源空壳、76 处 RX `/index`、187 处 RX `index.*` 及剩余 `no-barrel-bypass`（`cli` 56 / `genz` 52 / `compiler` 33）与 `cli` 末尾 `prefer-barrel-import`（4 处），7 包 0 警告后升为阻断式 `error[barrel]` 与仓规硬门禁。
+    - **`H-barrel-4`（立即开工）**：清理现存 42 个历史 RX 别名跳板 `index.zx`（`cli`、`genz`、`compiler`）、20 个 `< 2` 来源空壳（`core/row_buffer`、`cli`、`genz`、`compiler`）、76 处 RX `/index`、187 处 RX `index.*` 自引，并清零剩余 `no-barrel-bypass`（`cli` 56 / `genz` 52 / `compiler` 33）与 `cli` 末尾 `4` 处 `prefer-barrel-import`。
+    - **`H-barrel-5`**：确认全仓 7 核心包 0 条 `warning[barrel]` 后升级为阻断式 `error[barrel]`，在 `scripts/check_repo_rules.py` 启用静态硬门禁并同步 `rules/代码规范.md` 与用户文档。
 2. **S2-rev（紧接 `[x] H-barrel` 收口后，分两波完成，见 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md) §15.3）**：
     - **第一波（已完成，见 [wave-403.md](waves/wave-403.md)）**：编译器直调支持、双形态窗口与 Tier 2 晋升。
     - **第二波（紧接 `[x] H-barrel` 收口后执行）**：迁移全仓直调、删 `packages/std` 无参能力 `use*` hooks 并精简 `S3` `.zig`，再次 Tier 2 晋升 `stage0` 并勾选 `[x] S2-rev`。

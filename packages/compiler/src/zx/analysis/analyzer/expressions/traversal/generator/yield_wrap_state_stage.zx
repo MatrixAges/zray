@@ -4,18 +4,16 @@ import { BinaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 import { scalar_bool, scalar_u64 } from "core/type_table/const"
 
-import integer from "@/zx/analysis/analyzer/collections/building/integer"
-import reference from "@/zx/analysis/analyzer/collections/building/reference"
-import symbol from "@/zx/analysis/analyzer/collections/building/symbol"
+import { integer, reference, symbol } from "@/zx/analysis/analyzer/collections/building"
 
-import { StageKind } from "./model"
 import projectField from "./project_field"
+import { StageKind } from "./state/model"
 import updateState from "./update_state"
 import wrapEnumerate from "./yield_wrap_enumerate"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Result } from "../../model"
-import type { StageWrapper } from "./model"
+import type { StageWrapper } from "./state/model"
 
 export type Input = {
     state: Prepared,
