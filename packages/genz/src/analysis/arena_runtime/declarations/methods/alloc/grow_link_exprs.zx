@@ -80,8 +80,8 @@ export default function (in: Input): Output {
             valid: s0.valid && chunk_deref.state.valid
         },
         names: [
-            b"next",
-            b"size"
+            "next",
+            "size"
         ],
         values: [
             sym.null_val,
@@ -92,13 +92,13 @@ export default function (in: Input): Output {
     const tail_next = field({
         state: chunk_init.state.context,
         target: e.unwrap_tail,
-        name: b"next"
+        name: "next"
     })
 
     const self_first = field({
         state: tail_next.state,
         target: sym.self_id,
-        name: b"first"
+        name: "first"
     })
 
     const mem_int = builtin({
@@ -149,13 +149,13 @@ export default function (in: Input): Output {
     const self_cur = field({
         state: new_end.state,
         target: sym.self_id,
-        name: b"current"
+        name: "current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: sym.self_id,
-        name: b"end"
+        name: "end"
     })
 
     const ret_slice = slice({
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
     const ret_ptr = field({
         state: ret_slice.state,
         target: ret_slice.id,
-        name: b"ptr"
+        name: "ptr"
     })
 
     return {

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const zero = integer({ state: bool_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
     const no = boolean({ state: one.state, value: false })
-    const acq = text({ state: no.state, kind: K.EnumLiteral, value: b"acquire" })
+    const acq = text({ state: no.state, kind: K.EnumLiteral, value: "acquire" })
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
 
     const root_t = identifier(
@@ -68,10 +68,10 @@ export default function (in: Input): Output {
 
     const undef = undefinedValue(roots_arr_t.state)
 
-    const t_id = identifier({ state: undef.state, name: b"touched" })
-    const r_id = identifier({ state: t_id.state, name: b"r" })
-    const out_id = identifier({ state: r_id.state, name: b"out" })
-    const prev_roots_id = identifier({ state: out_id.state, name: b"prev_roots" })
+    const t_id = identifier({ state: undef.state, name: "touched" })
+    const r_id = identifier({ state: t_id.state, name: "r" })
+    const out_id = identifier({ state: r_id.state, name: "out" })
+    const prev_roots_id = identifier({ state: out_id.state, name: "prev_roots" })
 
     const t_at = subscript(
         { state: prev_roots_id.state, target: t_id.id, index: r_id.id }
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
 
     const a0 = binding({
         state: rt_cptr.state.statements,
-        name: b"out",
+        name: "out",
         type_expr: roots_arr_t.id,
         value: undef.id,
         mutable: true
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
 
     const a1 = binding({
         state: a0,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -170,8 +170,8 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: out_id.id })
         },
-        name: b"loadAndDrainRoots",
-        names: [b"self", b"touched"],
+        name: "loadAndDrainRoots",
+        names: ["self", "touched"],
         types: [in.self_type, bool_arr_t.id],
         return_type: roots_arr_t.id,
         exported: false,
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
 
     const b0 = binding({
         state: st1.statements,
-        name: b"out",
+        name: "out",
         type_expr: root_t.id,
         value: undef.id,
         mutable: true
@@ -216,8 +216,8 @@ export default function (in: Input): Output {
             context: merged.ctx,
             statements: result({ state: merged.stmts, value: out_id.id })
         },
-        name: b"assemblePrevMerged",
-        names: [b"prev_roots"],
+        name: "assemblePrevMerged",
+        names: ["prev_roots"],
         types: [roots_arr_t.id],
         return_type: root_t.id,
         exported: false,

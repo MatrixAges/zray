@@ -27,37 +27,37 @@ export default function (in: Input): Output {
 
     const ctx_id = identifier({
         state: s.context,
-        name: b"ctx"
+        name: "ctx"
     })
 
     const self_id = identifier({
         state: ctx_id.state,
-        name: b"self"
+        name: "self"
     })
 
     const align_id = identifier({
         state: self_id.state,
-        name: b"alignment"
+        name: "alignment"
     })
 
     const ret_id = identifier({
         state: align_id.state,
-        name: b"ret_addr"
+        name: "ret_addr"
     })
 
     const len_id = identifier({
         state: ret_id.state,
-        name: b"len"
+        name: "len"
     })
 
     const mem_id = identifier({
         state: len_id.state,
-        name: b"memory"
+        name: "memory"
     })
 
     const new_len_id = identifier({
         state: mem_id.state,
-        name: b"new_len"
+        name: "new_len"
     })
 
     const aligned_ctx = builtin({
@@ -75,13 +75,13 @@ export default function (in: Input): Output {
     const bytes_f = field({
         state: self_cast.state,
         target: self_id.id,
-        name: b"bytes"
+        name: "bytes"
     })
 
     const mem_len = field({
         state: bytes_f.state,
         target: mem_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const s_next: Output = {

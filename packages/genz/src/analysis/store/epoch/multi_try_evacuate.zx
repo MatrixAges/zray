@@ -30,8 +30,8 @@ export default function (in: Input): Output {
     const usize_t = primitive({ state: in.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
     const nil = nullValue(bool_t.state)
-    const r_id = identifier({ state: nil.state, name: b"r" })
-    const force_id = identifier({ state: r_id.state, name: b"force" })
+    const r_id = identifier({ state: nil.state, name: "r" })
+    const force_id = identifier({ state: r_id.state, name: "force" })
 
     const cells = field(
         {
@@ -128,8 +128,8 @@ export default function (in: Input): Output {
                 }
             )
         },
-        name: b"tryEvacuateRoot",
-        names: [b"self", b"r", b"force"],
+        name: "tryEvacuateRoot",
+        names: ["self", "r", "force"],
         types: [in.self_type, usize_t.id, bool_t.id],
         return_type: in.unit,
         exported: false,

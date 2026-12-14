@@ -25,12 +25,12 @@ export type Output = {
 export default function (in: Input): Output {
     const t_id = identifier({
         state: in.context,
-        name: b"T"
+        name: "T"
     })
 
     const idx_id = identifier({
         state: t_id.state,
-        name: b"idx"
+        name: "idx"
     })
 
     const ti = builtin({
@@ -42,19 +42,19 @@ export default function (in: Input): Output {
     const ti_struct = field({
         state: ti.state,
         target: ti.id,
-        name: b"struct"
+        name: "struct"
     })
 
     const struct_fields = field({
         state: ti_struct.state,
         target: ti_struct.id,
-        name: b"field_names"
+        name: "field_names"
     })
 
     const fields_len = field({
         state: struct_fields.state,
         target: struct_fields.id,
-        name: b"len"
+        name: "len"
     })
 
     const cond_cmp = binary({

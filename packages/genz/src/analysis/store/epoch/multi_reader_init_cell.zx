@@ -55,8 +55,8 @@ export default function (in: Input): Output {
         { state: empty.state, name: max_reader_slots_name.bytes }
     )
 
-    const r_id = identifier({ state: max_slots.state, name: b"r" })
-    const i_id = identifier({ state: r_id.state, name: b"i" })
+    const r_id = identifier({ state: max_slots.state, name: "r" })
+    const i_id = identifier({ state: r_id.state, name: "i" })
 
     const arena_f = field(
         { state: i_id.state, target: in.self, name: arena_name.bytes }
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
 
     const w2 = binding({
         state: w1,
-        name: b"i",
+        name: "i",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -198,8 +198,8 @@ export default function (in: Input): Output {
             loops: lp_i.columns,
             statements: fin.stmts
         },
-        name: b"initCell",
-        names: [b"self", b"r"],
+        name: "initCell",
+        names: ["self", "r"],
         types: [in.self_type, usize_t.id],
         return_type: in.unit,
         exported: false,

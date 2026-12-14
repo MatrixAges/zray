@@ -120,16 +120,16 @@ function followsWithCollectionTransform(req: Req, ref_row: u64): bool {
     const name = req.source.slice(name_start, name_end)
 
     const seq_op =
-        bytes.equals(name, b"map") ||
-        bytes.equals(name, b"filter") ||
-        bytes.equals(name, b"reduce")
+        bytes.equals(name, "map") ||
+        bytes.equals(name, "filter") ||
+        bytes.equals(name, "reduce")
 
     const pred_op =
-        bytes.equals(name, b"every") ||
-        bytes.equals(name, b"some") ||
-        bytes.equals(name, b"find")
+        bytes.equals(name, "every") ||
+        bytes.equals(name, "some") ||
+        bytes.equals(name, "find")
 
-    return seq_op || pred_op || bytes.equals(name, b"findIndex")
+    return seq_op || pred_op || bytes.equals(name, "findIndex")
 }
 
 function skipWs(src: u8[], start: u64): u64 {

@@ -52,12 +52,12 @@ export default function (in: Input): Output {
     const zero = integer({ state: s_ret.state.context, value: 0 })
     const yes = boolean({ state: zero.state, value: true })
     const no = boolean({ state: yes.state, value: false })
-    const mono = text({ state: no.state, kind: K.EnumLiteral, value: b"monotonic" })
+    const mono = text({ state: no.state, kind: K.EnumLiteral, value: "monotonic" })
 
-    const req_id = identifier({ state: mono.state, name: b"zx_request" })
-    const changes_id = identifier({ state: req_id.state, name: b"changes" })
-    const claim_id = identifier({ state: changes_id.state, name: b"claim" })
-    const prev_slots_id = identifier({ state: claim_id.state, name: b"prev_slots" })
+    const req_id = identifier({ state: mono.state, name: "zx_request" })
+    const changes_id = identifier({ state: req_id.state, name: "changes" })
+    const claim_id = identifier({ state: changes_id.state, name: "claim" })
+    const prev_slots_id = identifier({ state: claim_id.state, name: "prev_slots" })
 
     const root_t = identifier(
         {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         }
     )
 
-    const rekey_fn = identifier({ state: root_field.state, name: b"updateClaimSlot" })
+    const rekey_fn = identifier({ state: root_field.state, name: "updateClaimSlot" })
 
     const count = in.source.objects.count
     const empty_zeros: u32[] = []
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         ...s_conf,
         statements: binding({
             state: s_conf.statements,
-            name: b"prev_slots",
+            name: "prev_slots",
             type_expr: null,
             value: prev_arr.id,
             mutable: true
@@ -164,10 +164,10 @@ export default function (in: Input): Output {
         name: commit_root_name.bytes,
         names: [
             self_name.bytes,
-            b"scratch",
-            b"zx_request",
-            b"changes",
-            b"claim"
+            "scratch",
+            "zx_request",
+            "changes",
+            "claim"
         ],
         types: [
             in.self_type,

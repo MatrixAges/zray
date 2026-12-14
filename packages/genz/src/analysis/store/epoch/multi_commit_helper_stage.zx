@@ -52,7 +52,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const yes = boolean({ state: in.ctx, value: true })
-    const prom_fn = identifier({ state: yes.state, name: b"promote" })
+    const prom_fn = identifier({ state: yes.state, name: "promote" })
     const map_addr = address({ state: prom_fn.state, value: in.pmap_id })
     const stats_addr = address({ state: map_addr.state, value: in.stats_id })
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                     left: pv.id,
                     right: rv.id
                 })
-                const cand_id = identifier({ state: mm.state, name: b"cand" })
+                const cand_id = identifier({ state: mm.state, name: "cand" })
                 const init_m = identifier(
                     {
                         state: cand_id.state,
@@ -109,8 +109,8 @@ export default function (in: Input): Output {
                     path: ["create"],
                     arguments: [out_t.id]
                 }))
-                const prom_id = identifier({ state: box_c.state, name: b"promoted" })
-                const box_id = identifier({ state: prom_id.state, name: b"created" })
+                const prom_id = identifier({ state: box_c.state, name: "promoted" })
+                const box_id = identifier({ state: prom_id.state, name: "created" })
                 const box_d = dereference({ state: box_id.state, value: box_id.id })
                 const req_s = field(
                     { state: box_d.state, target: in.req_id, name: sn }
@@ -156,14 +156,14 @@ export default function (in: Input): Output {
                 )
                 const s2 = binding({
                     state: s1,
-                    name: b"promoted",
+                    name: "promoted",
                     type_expr: null,
                     value: prom_c.id,
                     mutable: false
                 })
                 const s3 = binding({
                     state: s2,
-                    name: b"created",
+                    name: "created",
                     type_expr: null,
                     value: box_c.id,
                     mutable: false
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
                     {
                         scope: { ...sc, state: s6 },
                         condition: ch_f.id,
-                        capture: b"cand"
+                        capture: "cand"
                     }
                 )
             }

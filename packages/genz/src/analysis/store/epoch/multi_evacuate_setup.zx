@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     const cr_d = dereference({ state: nr_d.state, value: p.cur_id })
     const map_addr = address({ state: cr_d.state, value: p.map_id })
     const stats_addr = address({ state: map_addr.state, value: p.stats_id })
-    const ep_fn = identifier({ state: stats_addr.state, name: b"evacuatePromoteSlots" })
+    const ep_fn = identifier({ state: stats_addr.state, name: "evacuatePromoteSlots" })
 
     const ep_try = checked(call({
         state: ep_fn.state,
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
         { state: live_f.state, target: p.cell_r, name: dead_bytes_name.bytes }
     )
 
-    const stats_b = field({ state: dead_f.state, target: p.stats_id, name: b"bytes" })
+    const stats_b = field({ state: dead_f.state, target: p.stats_id, name: "bytes" })
     const map_t = identifier({ state: stats_b.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
 

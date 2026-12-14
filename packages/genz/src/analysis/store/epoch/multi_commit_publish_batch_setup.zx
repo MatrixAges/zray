@@ -104,7 +104,7 @@ export default function (in: Input): Output {
     const f_start = st.source.bases.field_base + integers.narrow(st.fields.name.length)
 
     const ca_fields = appendFields(
-        { table: st.fields, names: [b"child"], values: [child_a.id] }
+        { table: st.fields, names: ["child"], values: [child_a.id] }
     )
 
     const ca_obj = object({
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const ca_bytes = field({ state: ca_obj.state, target: p.ca_id, name: b"bytes" })
+    const ca_bytes = field({ state: ca_obj.state, target: p.ca_id, name: "bytes" })
 
     const cnt_r = subscript(
         { state: ca_bytes.state, target: p.cnts_id, index: p.r_id }
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
     })
 
     const pr_r = subscript({ state: rb_root.state, target: p.pr_id, index: p.r_id })
-    const mat_fn = identifier({ state: pr_r.state, name: b"materializeRoot" })
+    const mat_fn = identifier({ state: pr_r.state, name: "materializeRoot" })
 
     const mat_c = checked(call({
         state: mat_fn.state,

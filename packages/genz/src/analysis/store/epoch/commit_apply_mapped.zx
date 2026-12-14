@@ -35,22 +35,22 @@ export default function (in: Input): Output {
 
     const la_id = identifier({
         state: st0.context,
-        name: b"local_apply"
+        name: "local_apply"
     })
 
     const map_arg = identifier({
         state: la_id.state,
-        name: b"mapping"
+        name: "mapping"
     })
 
     const txn_id = identifier({
         state: map_arg.state,
-        name: b"txn"
+        name: "txn"
     })
 
     const conf_id = identifier({
         state: txn_id.state,
-        name: b"local_conflicts"
+        name: "local_conflicts"
     })
 
     const p1 = beginCommit({
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const cmc_fn = identifier({
         state: p1.state.context,
-        name: b"checkMappedConflicts"
+        name: "checkMappedConflicts"
     })
 
     const cmc_call = checked(call({
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     const prom_fn = identifier({
         state: txn_t.state,
-        name: b"promote"
+        name: "promote"
     })
 
     const prom_call = checked(call({
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
 
     const pt_id = identifier({
         state: prom_call.state,
-        name: b"promoted_txn"
+        name: "promoted_txn"
     })
 
     const ams_fn = identifier({
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
 
     const c1 = binding({
         state: c0,
-        name: b"promoted_txn",
+        name: "promoted_txn",
         type_expr: null,
         value: prom_call.id,
         mutable: false
@@ -175,12 +175,12 @@ export default function (in: Input): Output {
         name: commit_apply_mapped_name.bytes,
         names: [
             self_name.bytes,
-            b"scratch",
-            b"zx_request",
-            b"local_apply",
-            b"mapping",
-            b"txn",
-            b"local_conflicts"
+            "scratch",
+            "zx_request",
+            "local_apply",
+            "mapping",
+            "txn",
+            "local_conflicts"
         ],
         types: [
             st0.self_type,

@@ -33,8 +33,8 @@ export default function (in: Input): Output {
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
     const one = integer({ state: bool_t.state, value: 1 })
     const nil = nullValue(one.state)
-    const r_id = identifier({ state: nil.state, name: b"r" })
-    const force_id = identifier({ state: r_id.state, name: b"force" })
+    const r_id = identifier({ state: nil.state, name: "r" })
+    const force_id = identifier({ state: r_id.state, name: "force" })
 
     const cells = field(
         {
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         }
     )
 
-    const cap_t = identifier({ state: pend.state, name: b"target" })
+    const cap_t = identifier({ state: pend.state, name: "target" })
 
     const can_dr = invoke({
         state: cap_t.state,
@@ -119,14 +119,14 @@ export default function (in: Input): Output {
         {
             scope: { ...d_sc1, state: d1 },
             condition: pend.id,
-            capture: b"target"
+            capture: "target"
         }
     )
 
     return addFunction({
         state: { ...in, context: rst_c.state, statements: d_out },
-        name: b"drainPendingRoot",
-        names: [b"self", b"r", b"force"],
+        name: "drainPendingRoot",
+        names: ["self", "r", "force"],
         types: [in.self_type, usize_t.id, bool_t.id],
         return_type: in.unit,
         exported: true,

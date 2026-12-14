@@ -68,7 +68,7 @@ export default function (in: Input): Output {
 
     const is_context = in.context_callees.some(item =>
         bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
-    ) || bytes.equals(callee_bytes, b"createContext")
+    ) || bytes.equals(callee_bytes, "createContext")
 
     if (is_context) {
         return {
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
 
     const is_root = in.root_callees.some(item =>
         bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
-    ) || bytes.equals(callee_bytes, b"configureState")
+    ) || bytes.equals(callee_bytes, "configureState")
 
     if (is_root) {
         return {
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
 
     const is_ref = in.ref_callees.some(item =>
         bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
-    ) || bytes.equals(callee_bytes, b"createRef")
+    ) || bytes.equals(callee_bytes, "createRef")
 
     if (is_ref) {
         return {
@@ -155,5 +155,5 @@ function tokenAt(tokens: Token[], index: u64): Token {
 
 function isSelectIdKey(source: u8[], tok: Token): bool {
     return tok.kind == Kind.Identifier &&
-        bytes.equals(source.slice(tok.span.start, tok.span.end), b"selectId")
+        bytes.equals(source.slice(tok.span.start, tok.span.end), "selectId")
 }

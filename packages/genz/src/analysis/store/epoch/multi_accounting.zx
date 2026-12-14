@@ -58,11 +58,11 @@ export default function (in: Input): Output {
     })
 
     const ctx0 = cnts_cptr.state.context
-    const r_id = identifier({ state: ctx0, name: b"r" })
-    const bytes_id = identifier({ state: r_id.state, name: b"bytes" })
-    const cnt_id = identifier({ state: bytes_id.state, name: b"cnt" })
-    const touched_id = identifier({ state: cnt_id.state, name: b"touched" })
-    const cnts_id = identifier({ state: touched_id.state, name: b"cnts" })
+    const r_id = identifier({ state: ctx0, name: "r" })
+    const bytes_id = identifier({ state: r_id.state, name: "bytes" })
+    const cnt_id = identifier({ state: bytes_id.state, name: "cnt" })
+    const touched_id = identifier({ state: cnt_id.state, name: "touched" })
+    const cnts_id = identifier({ state: touched_id.state, name: "cnts" })
 
     const cells = field({
         state: cnts_id.state,
@@ -93,8 +93,8 @@ export default function (in: Input): Output {
                 value: db_add.id
             })
         },
-        name: b"accountDeadBytesRoot",
-        names: [b"self", b"r", b"bytes"],
+        name: "accountDeadBytesRoot",
+        names: ["self", "r", "bytes"],
         types: [in.self_type, usize_t.id, usize_t.id],
         return_type: in.unit,
         exported: false,
@@ -122,8 +122,8 @@ export default function (in: Input): Output {
                 }
             )
         },
-        name: b"rollbackCountingsRoot",
-        names: [b"self", b"r", b"cnt"],
+        name: "rollbackCountingsRoot",
+        names: ["self", "r", "cnt"],
         types: [in.self_type, usize_t.id, usize_cptr.id],
         return_type: st1.unit,
         exported: false,
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
 
     const b0 = binding({
         state: st2.statements,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -200,8 +200,8 @@ export default function (in: Input): Output {
             loops: lp3.columns,
             statements: lp3.state
         },
-        name: b"rollbackAllCountings",
-        names: [b"self", b"touched", b"cnts"],
+        name: "rollbackAllCountings",
+        names: ["self", "touched", "cnts"],
         types: [in.self_type, bool_arr_t.id, cnts_cptr.id],
         return_type: st2.unit,
         exported: false,

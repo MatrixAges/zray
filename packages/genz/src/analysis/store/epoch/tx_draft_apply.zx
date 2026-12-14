@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const md_fn = identifier({
         state: st_draft.context,
-        name: b"MappedDraft"
+        name: "MappedDraft"
     })
 
     const md_call = call({
@@ -40,32 +40,32 @@ export default function (in: Input): Output {
 
     const md_t = identifier({
         state: md_call.state,
-        name: b"Draft"
+        name: "Draft"
     })
 
     const dst_p = identifier({
         state: md_t.state,
-        name: b"dst"
+        name: "dst"
     })
 
     const nr_p = identifier({
         state: dst_p.state,
-        name: b"next_root"
+        name: "next_root"
     })
 
     const dir_p = identifier({
         state: nr_p.state,
-        name: b"dirty"
+        name: "dirty"
     })
 
     const la_p = identifier({
         state: dir_p.state,
-        name: b"local_apply"
+        name: "local_apply"
     })
 
     const txn_p = identifier({
         state: la_p.state,
-        name: b"promoted_txn"
+        name: "promoted_txn"
     })
 
     const obj_first =
@@ -74,9 +74,9 @@ export default function (in: Input): Output {
     const obj_fields = appendFields({
         table: st_draft.fields,
         names: [
-            b"dst",
-            b"root",
-            b"dirty"
+            "dst",
+            "root",
+            "dirty"
         ],
         values: [
             dst_p.id,
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
 
     const a0 = binding({
         state: st_draft.statements,
-        name: b"Draft",
+        name: "Draft",
         type_expr: null,
         value: md_call.id,
         mutable: false
@@ -124,12 +124,12 @@ export default function (in: Input): Output {
         },
         name: apply_mapped_step_name.bytes,
         names: [
-            b"local_apply",
-            b"mapping",
-            b"dst",
-            b"next_root",
-            b"dirty",
-            b"promoted_txn"
+            "local_apply",
+            "mapping",
+            "dst",
+            "next_root",
+            "dirty",
+            "promoted_txn"
         ],
         types: [
             in.any_t,

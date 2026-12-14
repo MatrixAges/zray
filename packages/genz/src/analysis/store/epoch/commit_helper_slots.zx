@@ -40,14 +40,14 @@ export default function (in: Input): Output {
     const b = in.b
     const objects = s.source.objects
     const yes = boolean({ state: s.context, value: true })
-    const prom_fn = identifier({ state: yes.state, name: b"promote" })
+    const prom_fn = identifier({ state: yes.state, name: "promote" })
 
     const res = loop({ ctx: prom_fn.state, stmts: s.statements, i: 0 }, {
         while: c => c.i < objects.count,
         next: c => {
             if (objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
-                const cand_n = name({ prefix: b"cand_", index: c.i })
+                const cand_n = name({ prefix: "cand_", index: c.i })
                 const ch_f = field({ state: c.ctx, target: in.changes_id, name: sn })
                 const cand_id = identifier({ state: ch_f.state, name: cand_n })
                 const init_m = identifier(
@@ -102,8 +102,8 @@ export default function (in: Input): Output {
                     path: ["create"],
                     arguments: [out_t.id]
                 }))
-                const prom_id = identifier({ state: box_c.state, name: b"promoted" })
-                const box_id = identifier({ state: prom_id.state, name: b"created" })
+                const prom_id = identifier({ state: box_c.state, name: "promoted" })
+                const box_id = identifier({ state: prom_id.state, name: "created" })
                 const box_deref = dereference({ state: box_id.state, value: box_id.id })
                 const nr_s = field(
                     { state: box_deref.state, target: b.next_id, name: sn }
@@ -126,14 +126,14 @@ export default function (in: Input): Output {
                 )
                 const s1 = binding({
                     state: s0,
-                    name: b"promoted",
+                    name: "promoted",
                     type_expr: null,
                     value: prom_c.id,
                     mutable: false
                 })
                 const s2 = binding({
                     state: s1,
-                    name: b"created",
+                    name: "created",
                     type_expr: null,
                     value: box_c.id,
                     mutable: false

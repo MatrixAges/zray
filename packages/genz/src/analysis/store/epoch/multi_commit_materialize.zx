@@ -76,16 +76,16 @@ export default function (in: Input): Output {
     const s_dirty = constPointer({ state: s_croot.state, value: dirty_arr_t.id })
     const s_ret = fallibleType({ state: s_dirty.state, payload: root_ptr.id })
 
-    const r_id = identifier({ state: s_ret.state.context, name: b"r" })
-    const ma_id = identifier({ state: r_id.state, name: b"map_alloc" })
-    const sa_id = identifier({ state: ma_id.state, name: b"stage_arena" })
-    const dst_id = identifier({ state: sa_id.state, name: b"dst" })
-    const prev_id = identifier({ state: dst_id.state, name: b"prev_root" })
-    const stg_id = identifier({ state: prev_id.state, name: b"staging" })
-    const dirty_id = identifier({ state: stg_id.state, name: b"dirty" })
-    const map_id = identifier({ state: dirty_id.state, name: b"map" })
-    const stats_id = identifier({ state: map_id.state, name: b"stats" })
-    const nr_id = identifier({ state: stats_id.state, name: b"nr" })
+    const r_id = identifier({ state: s_ret.state.context, name: "r" })
+    const ma_id = identifier({ state: r_id.state, name: "map_alloc" })
+    const sa_id = identifier({ state: ma_id.state, name: "stage_arena" })
+    const dst_id = identifier({ state: sa_id.state, name: "dst" })
+    const prev_id = identifier({ state: dst_id.state, name: "prev_root" })
+    const stg_id = identifier({ state: prev_id.state, name: "staging" })
+    const dirty_id = identifier({ state: stg_id.state, name: "dirty" })
+    const map_id = identifier({ state: dirty_id.state, name: "map" })
+    const stats_id = identifier({ state: map_id.state, name: "stats" })
+    const nr_id = identifier({ state: stats_id.state, name: "nr" })
     const map_addr = address({ state: nr_id.state, value: map_id.id })
     const stats_addr = address({ state: map_addr.state, value: stats_id.id })
 
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     const b0 = binding({
         state: s_ret.state.statements,
-        name: b"map",
+        name: "map",
         type_expr: map_t.id,
         value: empty.id,
         mutable: true
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
     const b1 = binding({
         state: d0.statements,
-        name: b"stats",
+        name: "stats",
         type_expr: stats_t.id,
         value: empty.id,
         mutable: true
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
 
     const b2 = binding({
         state: b1,
-        name: b"nr",
+        name: "nr",
         type_expr: null,
         value: nr_create.id,
         mutable: false
@@ -177,15 +177,15 @@ export default function (in: Input): Output {
             context: seal_c.state,
             statements: result({ state: fin_s, value: nr_id.id })
         },
-        name: b"materializeRoot",
+        name: "materializeRoot",
         names: [
-            b"r",
-            b"map_alloc",
-            b"stage_arena",
-            b"dst",
-            b"prev_root",
-            b"staging",
-            b"dirty"
+            "r",
+            "map_alloc",
+            "stage_arena",
+            "dst",
+            "prev_root",
+            "staging",
+            "dirty"
         ],
         types: [
             usize_t.id,

@@ -55,25 +55,25 @@ export default function (in: Input): Output {
     const ret_ptr = field({
         state: ret_slice.state,
         target: ret_slice.id,
-        name: b"ptr"
+        name: "ptr"
     })
 
     const self_cur = field({
         state: ret_ptr.state,
         target: sym.self_id,
-        name: b"current"
+        name: "current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: sym.self_id,
-        name: b"end"
+        name: "end"
     })
 
     const chunk_next = field({
         state: self_end.state,
         target: e.chunk_id,
-        name: b"next"
+        name: "next"
     })
 
     const s_prep: State = {
@@ -112,34 +112,34 @@ export default function (in: Input): Output {
 
     const b0 = binding({
         state: s_y.context,
-        name: b"chunk",
+        name: "chunk",
         value: e.unwrap_cur
     })
 
     const b1 = binding({
         state: b0,
-        name: b"raw",
+        name: "raw",
         type_expr: sym.u8_many_ptr,
         value: e.cast_raw
     })
 
     const b2 = binding({
         state: b1,
-        name: b"aligned_addr",
+        name: "aligned_addr",
         type_expr: sym.usize_prim,
         value: e.fwd_call
     })
 
     const b3 = binding({
         state: b2,
-        name: b"offset",
+        name: "offset",
         type_expr: sym.usize_prim,
         value: e.off_expr
     })
 
     const b4 = binding({
         state: b3,
-        name: b"cap",
+        name: "cap",
         type_expr: sym.usize_prim,
         value: e.cap_expr
     })

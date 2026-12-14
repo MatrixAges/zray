@@ -49,12 +49,12 @@ export type Output = {
 export default function (in: Input): Output {
     const lr_id = identifier({
         state: in.context,
-        name: b"local_root"
+        name: "local_root"
     })
 
     const ldirty_id = identifier({
         state: lr_id.state,
-        name: b"local_dirty"
+        name: "local_dirty"
     })
 
     const lr_addr = address({
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     const rep_f = field({
         state: ams_call.state,
         target: in.thunk_id,
-        name: b"replay"
+        name: "replay"
     })
 
     const rep_ptr = address({
@@ -181,7 +181,7 @@ function buildOpInfo(req: {
     if (req.multi_root) {
         const touched_fn = identifier({
             state: req.ctx,
-            name: b"touchedRoots"
+            name: "touchedRoots"
         })
 
         const touched_c = call({
@@ -194,9 +194,9 @@ function buildOpInfo(req: {
         return {
             ctx: touched_c.state,
             names: [
-                b"replay",
-                b"payload",
-                b"touched"
+                "replay",
+                "payload",
+                "touched"
             ],
             values: [
                 req.rep_ptr,
@@ -210,8 +210,8 @@ function buildOpInfo(req: {
     return {
         ctx: req.ctx,
         names: [
-            b"replay",
-            b"payload"
+            "replay",
+            "payload"
         ],
         values: [
             req.rep_ptr,

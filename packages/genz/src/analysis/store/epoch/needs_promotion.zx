@@ -47,33 +47,33 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: type_slice_t.state,
-        name: b"T"
+        name: "T"
     })
 
     const ft_id = identifier({
         state: t_id.state,
-        name: b"field_types"
+        name: "field_types"
     })
 
     const idx_id = identifier({
         state: ft_id.state,
-        name: b"index"
+        name: "index"
     })
 
     const np_id = identifier({
         state: idx_id.state,
-        name: b"needsPromotion"
+        name: "needsPromotion"
     })
 
     const npf_id = identifier({
         state: np_id.state,
-        name: b"needsPromotionFields"
+        name: "needsPromotionFields"
     })
 
     const ft_len = field({
         state: npf_id.state,
         target: ft_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const lt_len = binary({
@@ -178,10 +178,10 @@ export default function (in: Input): Output {
             context: call_next.state,
             statements: npf_done
         },
-        name: b"needsPromotionFields",
+        name: "needsPromotionFields",
         names: [
-            b"field_types",
-            b"index"
+            "field_types",
+            "index"
         ],
         types: [
             type_slice_t.id,
@@ -210,25 +210,25 @@ export default function (in: Input): Output {
     const lit_ptr = text({
         state: zero.state,
         kind: K.EnumLiteral,
-        value: b"pointer"
+        value: "pointer"
     })
 
     const lit_opaque = text({
         state: lit_ptr.state,
         kind: K.EnumLiteral,
-        value: b"opaque"
+        value: "opaque"
     })
 
     const ti_ptr = field({
         state: lit_opaque.state,
         target: ti.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const ptr_child = field({
         state: ti_ptr.state,
         target: ti_ptr.id,
-        name: b"child"
+        name: "child"
     })
 
     const child_ti = builtin({
@@ -247,25 +247,25 @@ export default function (in: Input): Output {
     const lit_opt = text({
         state: ptr_non_opaque.state,
         kind: K.EnumLiteral,
-        value: b"optional"
+        value: "optional"
     })
 
     const lit_arr = text({
         state: lit_opt.state,
         kind: K.EnumLiteral,
-        value: b"array"
+        value: "array"
     })
 
     const lit_str = text({
         state: lit_arr.state,
         kind: K.EnumLiteral,
-        value: b"struct"
+        value: "struct"
     })
 
     const lit_uni = text({
         state: lit_str.state,
         kind: K.EnumLiteral,
-        value: b"union"
+        value: "union"
     })
 
     const eq_ptr = binary({
@@ -295,13 +295,13 @@ export default function (in: Input): Output {
     const ti_opt = field({
         state: ct_opt.state,
         target: ti.id,
-        name: b"optional"
+        name: "optional"
     })
 
     const opt_child = field({
         state: ti_opt.state,
         target: ti_opt.id,
-        name: b"child"
+        name: "child"
     })
 
     const np_opt = call({
@@ -326,13 +326,13 @@ export default function (in: Input): Output {
     const ti_arr = field({
         state: ct_arr.state,
         target: ti.id,
-        name: b"array"
+        name: "array"
     })
 
     const arr_child = field({
         state: ti_arr.state,
         target: ti_arr.id,
-        name: b"child"
+        name: "child"
     })
 
     const np_arr = call({
@@ -369,13 +369,13 @@ export default function (in: Input): Output {
     const ti_str = field({
         state: ct_uni.state,
         target: ti.id,
-        name: b"struct"
+        name: "struct"
     })
 
     const ti_str_ft = field({
         state: ti_str.state,
         target: ti_str.id,
-        name: b"field_types"
+        name: "field_types"
     })
 
     const np_str_fields = call({
@@ -391,13 +391,13 @@ export default function (in: Input): Output {
     const ti_uni = field({
         state: np_str_fields.state,
         target: ti.id,
-        name: b"union"
+        name: "union"
     })
 
     const ti_uni_ft = field({
         state: ti_uni.state,
         target: ti_uni.id,
-        name: b"field_types"
+        name: "field_types"
     })
 
     const np_uni_fields = call({
@@ -486,8 +486,8 @@ export default function (in: Input): Output {
             context: np_uni_fields.state,
             statements: np_done
         },
-        name: b"needsPromotion",
-        names: [b"T"],
+        name: "needsPromotion",
+        names: ["T"],
         types: [type_t.id],
         comptime_flags: [true],
         return_type: bool_t.id,

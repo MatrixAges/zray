@@ -42,17 +42,17 @@ export default function (in: Input): Output {
 
     const ops_id = identifier({
         state: st1.context,
-        name: b"ops"
+        name: "ops"
     })
 
     const i_id = identifier({
         state: ops_id.state,
-        name: b"i"
+        name: "i"
     })
 
     const rv_id = identifier({
         state: i_id.state,
-        name: b"req_versions"
+        name: "req_versions"
     })
 
     const rv_addr = address({
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     const ops_len = field({
         state: nr2.context,
         target: ops_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const i_lt = binary({
@@ -112,13 +112,13 @@ export default function (in: Input): Output {
     const op_rep = field({
         state: op_at.state,
         target: op_at.id,
-        name: b"replay"
+        name: "replay"
     })
 
     const op_pay = field({
         state: op_rep.state,
         target: op_at.id,
-        name: b"payload"
+        name: "payload"
     })
 
     const rep_call = checked(call({
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
 
     const t1 = binding({
         state: nr2.statements,
-        name: b"i",
+        name: "i",
         type_expr: in.usize_t,
         value: in.zero,
         mutable: true
@@ -181,9 +181,9 @@ export default function (in: Input): Output {
         name: commit_tx_log_name.bytes,
         names: [
             self_name.bytes,
-            b"scratch",
-            b"zx_request",
-            b"ops"
+            "scratch",
+            "zx_request",
+            "ops"
         ],
         types: [
             st1.self_type,

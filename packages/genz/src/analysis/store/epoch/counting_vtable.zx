@@ -38,22 +38,22 @@ export default function (in: Input): Output {
 
     const fn_a = identifier({
         state: vt_t.state,
-        name: b"countAlloc"
+        name: "countAlloc"
     })
 
     const fn_r = identifier({
         state: fn_a.state,
-        name: b"countResize"
+        name: "countResize"
     })
 
     const fn_m = identifier({
         state: fn_r.state,
-        name: b"countRemap"
+        name: "countRemap"
     })
 
     const fn_f = identifier({
         state: fn_m.state,
-        name: b"countFree"
+        name: "countFree"
     })
 
     const vt_addr_t = identifier({
@@ -71,10 +71,10 @@ export default function (in: Input): Output {
     const vt_fields = appendFields({
         table: s4.fields,
         names: [
-            b"alloc",
-            b"resize",
-            b"remap",
-            b"free"
+            "alloc",
+            "resize",
+            "remap",
+            "free"
         ],
         values: [
             fn_a.id,
@@ -109,8 +109,8 @@ export default function (in: Input): Output {
     const al_fields = appendFields({
         table: vt_fields,
         names: [
-            b"ptr",
-            b"vtable"
+            "ptr",
+            "vtable"
         ],
         values: [
             s4.self,
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
             valid: s4.valid && vt_decl.valid
         },
         name: counting_alloc_fn_name.bytes,
-        names: [b"self"],
+        names: ["self"],
         types: [in.ca_ptr],
         return_type: in.alloc_t,
         exported: false,

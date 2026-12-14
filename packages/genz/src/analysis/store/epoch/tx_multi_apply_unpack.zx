@@ -39,12 +39,12 @@ export type Output = State
 export default function (in: Input): Output {
     const out_id = identifier({
         state: in.state.context,
-        name: b"out_val"
+        name: "out_val"
     })
 
     const val_id = identifier({
         state: out_id.state,
-        name: b"val"
+        name: "val"
     })
 
     const to_out = builtin({
@@ -62,13 +62,13 @@ export default function (in: Input): Output {
     const out_str = field({
         state: ti_out.state,
         target: ti_out.id,
-        name: b"struct"
+        name: "struct"
     })
 
     const out_fnames = field({
         state: out_str.state,
         target: out_str.id,
-        name: b"field_names"
+        name: "field_names"
     })
 
     const out_fname_i = subscript({
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
     const l_opt = text({
         state: ti_val.state,
         kind: K.EnumLiteral,
-        value: b"optional"
+        value: "optional"
     })
 
     const is_opt = binary({
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
 
     const umo_fn = identifier({
         state: set_plain.state,
-        name: b"unpackMultiOut"
+        name: "unpackMultiOut"
     })
 
     const umo_rec = checked(call({
@@ -182,12 +182,12 @@ export default function (in: Input): Output {
             context: umo_rec.state,
             statements: body
         },
-        name: b"unpackMultiOut",
+        name: "unpackMultiOut",
         names: [
-            b"write_slots",
-            b"idx",
-            b"out_val",
-            b"draft"
+            "write_slots",
+            "idx",
+            "out_val",
+            "draft"
         ],
         types: [
             in.any_t,

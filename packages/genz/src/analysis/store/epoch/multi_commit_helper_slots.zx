@@ -97,7 +97,7 @@ function emitCollectTouched(req: Input): Output {
 
 function emitRekeySlots(req: Input): Output {
     const no = boolean({ state: req.ctx, value: false })
-    const rekey_fn = identifier({ state: no.state, name: b"updateClaimSlot" })
+    const rekey_fn = identifier({ state: no.state, name: "updateClaimSlot" })
 
     return loop({ ctx: rekey_fn.state, stmts: req.stmts, i: 0 }, {
         while: c => c.i < req.objects.count,

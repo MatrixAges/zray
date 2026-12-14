@@ -42,18 +42,18 @@ export default function (in: Input): Output {
 
     const idx_id = identifier({
         state: st0.context,
-        name: b"idx"
+        name: "idx"
     })
 
     const ap_id = identifier({
         state: idx_id.state,
-        name: b"arg_ptr"
+        name: "arg_ptr"
     })
 
     const ws_len = field({
         state: ap_id.state,
         target: in.ws_id,
-        name: b"len"
+        name: "len"
     })
 
     const lt_len = binary({
@@ -88,13 +88,13 @@ export default function (in: Input): Output {
     const ap_ptr = field({
         state: ti_ap.state,
         target: ti_ap.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const ap_child = field({
         state: ap_ptr.state,
         target: ap_ptr.id,
-        name: b"child"
+        name: "child"
     })
 
     const ti_child = builtin({
@@ -106,13 +106,13 @@ export default function (in: Input): Output {
     const child_str = field({
         state: ti_child.state,
         target: ti_child.id,
-        name: b"struct"
+        name: "struct"
     })
 
     const ap_fnames = field({
         state: child_str.state,
         target: child_str.id,
-        name: b"field_names"
+        name: "field_names"
     })
 
     const ap_fname_i = subscript({
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
 
     const fma_fn = identifier({
         state: next_idx.state,
-        name: b"fillMultiArg"
+        name: "fillMultiArg"
     })
 
     const fma_rec = call({
@@ -193,12 +193,12 @@ export default function (in: Input): Output {
                 condition: ct_lt.id
             })
         },
-        name: b"fillMultiArg",
+        name: "fillMultiArg",
         names: [
-            b"write_slots",
-            b"idx",
-            b"arg_ptr",
-            b"draft"
+            "write_slots",
+            "idx",
+            "arg_ptr",
+            "draft"
         ],
         types: [
             in.any_t,

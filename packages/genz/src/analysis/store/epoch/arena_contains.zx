@@ -54,12 +54,12 @@ export default function (in: Input): Output {
 
     const arena_id = identifier({
         state: bool_t.state,
-        name: b"arena"
+        name: "arena"
     })
 
     const addr_id = identifier({
         state: arena_id.state,
-        name: b"address"
+        name: "address"
     })
 
     const used_list = member({
@@ -73,12 +73,12 @@ export default function (in: Input): Output {
 
     const it_id = identifier({
         state: used_list.state,
-        name: b"it"
+        name: "it"
     })
 
     const node_id = identifier({
         state: it_id.state,
-        name: b"node"
+        name: "node"
     })
 
     const node_ptr_int = builtin({
@@ -113,13 +113,13 @@ export default function (in: Input): Output {
 
     const start_id = identifier({
         state: start_expr.state,
-        name: b"start"
+        name: "start"
     })
 
     const end_idx = field({
         state: start_id.state,
         target: node_id.id,
-        name: b"end_index"
+        name: "end_index"
     })
 
     const limit_expr = binary({
@@ -163,12 +163,12 @@ export default function (in: Input): Output {
     const next_node = field({
         state: no.state,
         target: node_id.id,
-        name: b"next"
+        name: "next"
     })
 
     const s0 = binding({
         state: arena_ptr.state.statements,
-        name: b"it",
+        name: "it",
         type_expr: null,
         value: used_list.id,
         mutable: true
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
 
     const w_s1 = binding({
         state: w_scope.state,
-        name: b"start",
+        name: "start",
         type_expr: null,
         value: start_expr.id,
         mutable: false
@@ -212,7 +212,7 @@ export default function (in: Input): Output {
         },
         columns: arena_ptr.state.loops,
         condition: it_id.id,
-        capture: b"node"
+        capture: "node"
     })
 
     const done = result({
@@ -227,10 +227,10 @@ export default function (in: Input): Output {
             statements: done,
             loops: looped.columns
         },
-        name: b"arenaContains",
+        name: "arenaContains",
         names: [
-            b"arena",
-            b"address"
+            "arena",
+            "address"
         ],
         types: [
             arena_ptr.id,

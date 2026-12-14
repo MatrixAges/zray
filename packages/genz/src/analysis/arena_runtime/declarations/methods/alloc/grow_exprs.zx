@@ -48,57 +48,57 @@ export default function (in: Input): Output {
 
     const tail_id = identifier({
         state: s0.context,
-        name: b"tail"
+        name: "tail"
     })
 
     const prev_id = identifier({
         state: tail_id.state,
-        name: b"prev_size"
+        name: "prev_size"
     })
 
     const needed_id = identifier({
         state: prev_id.state,
-        name: b"needed"
+        name: "needed"
     })
 
     const grown_id = identifier({
         state: needed_id.state,
-        name: b"grown"
+        name: "grown"
     })
 
     const size_id = identifier({
         state: grown_id.state,
-        name: b"size"
+        name: "size"
     })
 
     const total_id = identifier({
         state: size_id.state,
-        name: b"total"
+        name: "total"
     })
 
     const maybe_id = identifier({
         state: total_id.state,
-        name: b"maybe_mem"
+        name: "maybe_mem"
     })
 
     const mem_id = identifier({
         state: maybe_id.state,
-        name: b"mem"
+        name: "mem"
     })
 
     const chunk_id = identifier({
         state: mem_id.state,
-        name: b"chunk"
+        name: "chunk"
     })
 
     const aligned_id = identifier({
         state: chunk_id.state,
-        name: b"aligned_addr"
+        name: "aligned_addr"
     })
 
     const offset_id = identifier({
         state: aligned_id.state,
-        name: b"offset"
+        name: "offset"
     })
 
     const tail_ne_null = binary({
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
     const tail_size = field({
         state: unwrap_tail.state,
         target: unwrap_tail.id,
-        name: b"size"
+        name: "size"
     })
 
     const prev_expr = conditional({
@@ -187,7 +187,7 @@ export default function (in: Input): Output {
     const self_child = field({
         state: align16.state.context,
         target: sym.self_id,
-        name: b"child"
+        name: "child"
     })
 
     const raw_alloc = methodCall({

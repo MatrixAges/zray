@@ -80,13 +80,13 @@ export default function (in: Input): Output {
     }
 
     const context_callees =
-        collectStateCallees(prepared.source, in.imports, b"createContext")
+        collectStateCallees(prepared.source, in.imports, "createContext")
 
     const root_callees =
-        collectStateCallees(prepared.source, in.imports, b"configureState")
+        collectStateCallees(prepared.source, in.imports, "configureState")
 
     const ref_callees =
-        collectStateCallees(prepared.source, in.imports, b"createRef")
+        collectStateCallees(prepared.source, in.imports, "createRef")
 
     const result = loop({
         prepared,
@@ -176,7 +176,7 @@ function collectStateCallees(source: u8[], state: ImportState, target: u8[]): Sp
                 const is_state_mod = imp.path.end >= imp.path.start + 2 &&
                     bytes.equals(
                         source.slice(imp.path.start + 1, imp.path.end - 1),
-                        b"std:state"
+                        "std:state"
                     )
 
                 if (is_state_mod) {

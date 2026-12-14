@@ -57,12 +57,12 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: u32_t.state,
-        name: b"T"
+        name: "T"
     })
 
     const v_id = identifier({
         state: t_id.state,
-        name: b"v"
+        name: "v"
     })
 
     const self_id = identifier({
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const order_id = identifier({
         state: self_id.state,
-        name: b"order"
+        name: "order"
     })
 
     const order_t = standardField({
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
     const enum_lit = text({
         state: t_info.state,
         kind: K.EnumLiteral,
-        value: b"enum"
+        value: "enum"
     })
 
     const is_enum = binary({
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
     const raw_field = field({
         state: is_enum.state,
         target: self_id.id,
-        name: b"raw"
+        name: "raw"
     })
 
     const v_int = builtin({
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
 
     const fields_with_init = appendField({
         table: in.fields,
-        name: b"raw",
+        name: "raw",
         value: init_raw.id,
         default_value: null,
         comptime_parameter: false
@@ -206,7 +206,7 @@ export default function (in: Input): Output {
             })
         },
         name: init_name.bytes,
-        names: [b"v"],
+        names: ["v"],
         types: [t_id.id],
         return_type: this_t.id,
         exported: true,
@@ -221,10 +221,10 @@ export default function (in: Input): Output {
                 value: load_enum.id
             })
         },
-        name: b"load",
+        name: "load",
         names: [
             self_name.bytes,
-            b"order"
+            "order"
         ],
         types: [
             self_ptr.id,
@@ -248,11 +248,11 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: b"store",
+        name: "store",
         names: [
             self_name.bytes,
-            b"v",
-            b"order"
+            "v",
+            "order"
         ],
         types: [
             self_ptr.id,
@@ -274,7 +274,7 @@ export default function (in: Input): Output {
 
     const fields_with_raw = appendField({
         table: s3.fields,
-        name: b"raw",
+        name: "raw",
         value: atomic_u32.id,
         default_value: null,
         comptime_parameter: false
@@ -326,7 +326,7 @@ export default function (in: Input): Output {
             }
         },
         name: atomic_slot_type_name.bytes,
-        names: [b"T"],
+        names: ["T"],
         types: [type_t.id],
         comptime_flags: [true],
         return_type: type_t.id,

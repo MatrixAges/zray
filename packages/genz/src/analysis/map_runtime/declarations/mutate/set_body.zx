@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: alloc.state.context,
-        name: b"h",
+        name: "h",
         value: plan.hash_call
     })
 
@@ -60,19 +60,19 @@ export default function (in: Input): Output {
         yes_count: in.hit_count,
         no_start: 0,
         no_count: 0,
-        capture: b"bucket"
+        capture: "bucket"
     })
 
     const s3 = binding({
         state: s2.context,
-        name: b"new_len",
+        name: "new_len",
         type_expr: symbols.u32_prim,
         value: plan.add_len
     })
 
     const s4 = variable({
         state: s3,
-        name: b"bcount",
+        name: "bcount",
         type_expr: symbols.u32_prim,
         value: plan.init_bcount
     })
@@ -89,14 +89,14 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5.context,
-        name: b"new_mask",
+        name: "new_mask",
         type_expr: symbols.u32_prim,
         value: plan.sub_mask
     })
 
     const s7 = binding({
         state: s6,
-        name: b"need_rehash",
+        name: "need_rehash",
         value: plan.need_rehash_expr
     })
 
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
 
     const s9 = variable({
         state: s8.context,
-        name: b"new_cap",
+        name: "new_cap",
         type_expr: symbols.u32_prim,
         value: alloc.init_cap
     })
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
 
     const s11 = binding({
         state: s10.context,
-        name: b"new_entries",
+        name: "new_entries",
         value: alloc.alloc_e
     })
 
@@ -157,13 +157,13 @@ export default function (in: Input): Output {
 
     const s14 = binding({
         state: s13,
-        name: b"new_ctrl",
+        name: "new_ctrl",
         value: alloc.alloc_c
     })
 
     const s15 = binding({
         state: s14,
-        name: b"new_slots",
+        name: "new_slots",
         value: alloc.alloc_s
     })
 

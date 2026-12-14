@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const sp = callee.span
     const span_ok = sp.start < sp.end && sp.end <= source.length
-    const is_loop = span_ok && bytes.equals(source.slice(sp.start, sp.end), b"loop")
+    const is_loop = span_ok && bytes.equals(source.slice(sp.start, sp.end), "loop")
 
     if (!is_loop) {
         return null
@@ -51,21 +51,21 @@ export default function (in: Input): Output {
         source,
         exprs,
         obj_row: cfg_row,
-        target: b"while"
+        target: "while"
     })
 
     const next_row = findField({
         source,
         exprs,
         obj_row: cfg_row,
-        target: b"next"
+        target: "next"
     })
 
     const return_row = findField({
         source,
         exprs,
         obj_row: cfg_row,
-        target: b"return"
+        target: "return"
     })
 
     if (while_row.isNull || next_row.isNull) {

@@ -64,34 +64,34 @@ export default function (in: Input): Output {
 
     const n_id = identifier({
         state: idx.state,
-        name: b"n"
+        name: "n"
     })
 
     const entries_id = identifier({
         state: n_id.state,
-        name: b"new_entries"
+        name: "new_entries"
     })
 
     const ctrl_id = identifier({
         state: entries_id.state,
-        name: b"new_ctrl"
+        name: "new_ctrl"
     })
 
     const slots_id = identifier({
         state: ctrl_id.state,
-        name: b"new_slots"
+        name: "new_slots"
     })
 
     const src_len = field({
         state: slots_id.state,
         target: src.id,
-        name: b"len"
+        name: "len"
     })
 
     const src_mask = field({
         state: src_len.state,
         target: src.id,
-        name: b"bucket_mask"
+        name: "bucket_mask"
     })
 
     const is_empty = binary({
@@ -131,19 +131,19 @@ export default function (in: Input): Output {
     const dst_entry = field({
         state: buckets_expr.state,
         target: dst.id,
-        name: b"Entry"
+        name: "Entry"
     })
 
     const alloc_fn = field({
         state: dst_entry.state,
         target: alloc_id,
-        name: b"alloc"
+        name: "alloc"
     })
 
     const dupe_fn = field({
         state: alloc_fn.state,
         target: alloc_id,
-        name: b"dupe"
+        name: "dupe"
     })
 
     const call_entries = call({

@@ -76,7 +76,8 @@ function collectScopeIds(arg: {
             const e = walked.exprs[st.i]
             const node = exprs.nodes[e]
             const target_valid = name.start < name.end && name.end <= source.length
-            const target = target_valid ? source.slice(name.start, name.end) : b""
+            const target: u8[] =
+                target_valid ? source.slice(name.start, name.end) : ""
             const sp = node.span
             const span_valid = sp.start < sp.end && sp.end <= source.length
 

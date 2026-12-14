@@ -14,8 +14,8 @@ export type Output = Prepare.Pick("name", "element", "map")
 export default function (in: Input): Output {
     const map = in.kind == TransformKind.Map
 
-    const name = match map {
-        true => b"",
+    const name: u8[] = match map {
+        true => "",
         _ => freshName({
             writer: in.ast.writer,
             prefix: items

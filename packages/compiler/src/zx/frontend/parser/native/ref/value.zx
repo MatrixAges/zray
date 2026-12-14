@@ -24,9 +24,9 @@ export default function (in: Input): Output {
         if (field == 1) {
             const sp = token.span
             const valid = sp.start < sp.end && sp.end <= in.source.length
-            const word = valid ? in.source.slice(sp.start, sp.end) : b""
-            const owned = bytes.equals(word, b"owned")
-            const borrowed = bytes.equals(word, b"borrowed")
+            const word: u8[] = valid ? in.source.slice(sp.start, sp.end) : ""
+            const owned = bytes.equals(word, "owned")
+            const borrowed = bytes.equals(word, "borrowed")
             const bad_kind = token.kind != Kind.Identifier
             const invalid_ownership = bad_kind || (!owned && !borrowed)
 

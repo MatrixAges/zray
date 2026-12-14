@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         text: in.path,
         indent,
         parts: [
-            b"        {\n          \"expanded\": ",
+            "        {\n          \"expanded\": ",
             span(in.expanded).bytes,
-            b",\n          \"path\": "
+            ",\n          \"path\": "
         ]
     })
 
@@ -29,11 +29,11 @@ export default function (in: Input): Output {
         text: in.source,
         indent,
         parts: path.concat([
-            b",\n          \"reference\": ",
+            ",\n          \"reference\": ",
             span(in.reference).bytes,
-            b",\n          \"source\": "
+            ",\n          \"source\": "
         ]).value
     })
 
-    return source.push(b"\n        }").value
+    return source.push("\n        }").value
 }

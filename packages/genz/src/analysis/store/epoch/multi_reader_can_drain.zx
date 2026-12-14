@@ -38,10 +38,10 @@ export default function (in: Input): Output {
     const one = integer({ state: zero.state, value: 1 })
     const yes = boolean({ state: one.state, value: true })
     const no = boolean({ state: yes.state, value: false })
-    const acq = text({ state: no.state, kind: K.EnumLiteral, value: b"acquire" })
+    const acq = text({ state: no.state, kind: K.EnumLiteral, value: "acquire" })
 
     const free_all = text(
-        { state: acq.state, kind: K.EnumLiteral, value: b"free_all" }
+        { state: acq.state, kind: K.EnumLiteral, value: "free_all" }
     )
 
     const max_slots = identifier(
@@ -50,10 +50,10 @@ export default function (in: Input): Output {
 
     const unpinned = identifier({ state: max_slots.state, name: unpinned_name.bytes })
 
-    const r_id = identifier({ state: unpinned.state, name: b"r" })
-    const target_id = identifier({ state: r_id.state, name: b"target_epoch" })
-    const idx_id = identifier({ state: target_id.state, name: b"index" })
-    const i_id = identifier({ state: idx_id.state, name: b"i" })
+    const r_id = identifier({ state: unpinned.state, name: "r" })
+    const target_id = identifier({ state: r_id.state, name: "target_epoch" })
+    const idx_id = identifier({ state: target_id.state, name: "index" })
+    const i_id = identifier({ state: idx_id.state, name: "i" })
 
     const cells = field(
         {
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
 
     const c0 = binding({
         state: in.statements,
-        name: b"i",
+        name: "i",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -151,8 +151,8 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: yes.id })
         },
-        name: b"canDrainEpochRoot",
-        names: [b"self", b"r", b"target_epoch"],
+        name: "canDrainEpochRoot",
+        names: ["self", "r", "target_epoch"],
         types: [in.self_type, usize_t.id, usize_t.id],
         return_type: bool_t.id,
         exported: false,
@@ -184,8 +184,8 @@ export default function (in: Input): Output {
                 }
             )
         },
-        name: b"resetRegionFreeRoot",
-        names: [b"self", b"r", b"index"],
+        name: "resetRegionFreeRoot",
+        names: ["self", "r", "index"],
         types: [in.self_type, usize_t.id, usize_t.id],
         return_type: st1.unit,
         exported: false,

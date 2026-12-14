@@ -34,37 +34,37 @@ export default function (in: Input): Output {
 
     const found_id = identifier({
         state: in.state.context,
-        name: b"found_bucket"
+        name: "found_bucket"
     })
 
     const del_slot_id = identifier({
         state: found_id.state,
-        name: b"del_slot"
+        name: "del_slot"
     })
 
     const prev_id = identifier({
         state: del_slot_id.state,
-        name: b"prev"
+        name: "prev"
     })
 
     const hole_id = identifier({
         state: prev_id.state,
-        name: b"hole"
+        name: "hole"
     })
 
     const cur_id = identifier({
         state: hole_id.state,
-        name: b"cur"
+        name: "cur"
     })
 
     const ei_id = identifier({
         state: cur_id.state,
-        name: b"ei"
+        name: "ei"
     })
 
     const bi_id = identifier({
         state: ei_id.state,
-        name: b"bi"
+        name: "bi"
     })
 
     const empty_obj = emptyObject(bi_id.state)
@@ -72,25 +72,25 @@ export default function (in: Input): Output {
     const res_entries = field({
         state: empty_obj.state,
         target: in.res_id,
-        name: b"entries"
+        name: "entries"
     })
 
     const res_ctrl = field({
         state: res_entries.state,
         target: in.res_id,
-        name: b"ctrl"
+        name: "ctrl"
     })
 
     const res_slots = field({
         state: res_ctrl.state,
         target: in.res_id,
-        name: b"slots"
+        name: "slots"
     })
 
     const res_mask = field({
         state: res_slots.state,
         target: in.res_id,
-        name: b"bucket_mask"
+        name: "bucket_mask"
     })
 
     const cap_nz = binary({

@@ -69,14 +69,14 @@ export default function (in: Input): Output {
         arguments: [root_t.id]
     }))
 
-    const base_id = identifier({ state: base_create.state, name: b"zx_root" })
+    const base_id = identifier({ state: base_create.state, name: "zx_root" })
     const base_d = dereference({ state: base_id.state, value: base_id.id })
 
     const s0 = evaluate({ state: in.statements, value: init_reg.id, discard: false })
 
     const s1 = binding({
         state: s0,
-        name: b"zx_root",
+        name: "zx_root",
         type_expr: null,
         value: base_create.id,
         mutable: false
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
                     }
                 )
             } else {
-                const rn = name({ prefix: b"zx_root_r", index: c.r })
+                const rn = name({ prefix: "zx_root_r", index: c.r })
                 const r_create = checked(invoke({
                     state: pub_f.state,
                     target: alloc.id,

@@ -25,22 +25,22 @@ export default function (in: Input): Output {
 
     const ctx_ref = identifier({
         state: s.context,
-        name: b"ctx"
+        name: "ctx"
     })
 
     const mem_ref = identifier({
         state: ctx_ref.state,
-        name: b"memory"
+        name: "memory"
     })
 
     const align_ref = identifier({
         state: mem_ref.state,
-        name: b"alignment"
+        name: "alignment"
     })
 
     const ret_ref = identifier({
         state: align_ref.state,
-        name: b"ret_addr"
+        name: "ret_addr"
     })
 
     const free_align = builtin({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     const self_typed = identifier({
         state: free_cast.state,
-        name: b"self"
+        name: "self"
     })
 
     const free_call = invoke({
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
     const free_bind = binding({
         state: s.statements,
-        name: b"self",
+        name: "self",
         type_expr: in.ca_ptr,
         value: free_cast.id,
         mutable: false
@@ -92,12 +92,12 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: b"countFree",
+        name: "countFree",
         names: [
-            b"ctx",
-            b"memory",
-            b"alignment",
-            b"ret_addr"
+            "ctx",
+            "memory",
+            "alignment",
+            "ret_addr"
         ],
         types: [
             in.ctx_ptr,

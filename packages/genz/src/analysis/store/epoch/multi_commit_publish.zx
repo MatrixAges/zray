@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     const count_lit = integer({ state: no.state, value: objects.count })
 
     const rel = text(
-        { state: count_lit.state, kind: K.EnumLiteral, value: b"release" }
+        { state: count_lit.state, kind: K.EnumLiteral, value: "release" }
     )
 
     const root_t = identifier(
@@ -70,11 +70,11 @@ export default function (in: Input): Output {
         }
     )
 
-    const r_id = identifier({ state: s_dirty.state.context, name: b"r" })
-    const req_id = identifier({ state: r_id.state, name: b"zx_request" })
-    const next_id = identifier({ state: req_id.state, name: b"next_root" })
-    const dirty_id = identifier({ state: next_id.state, name: b"dirty" })
-    const cnt_id = identifier({ state: dirty_id.state, name: b"count_bytes" })
+    const r_id = identifier({ state: s_dirty.state.context, name: "r" })
+    const req_id = identifier({ state: r_id.state, name: "zx_request" })
+    const next_id = identifier({ state: req_id.state, name: "next_root" })
+    const dirty_id = identifier({ state: next_id.state, name: "dirty" })
+    const cnt_id = identifier({ state: dirty_id.state, name: "count_bytes" })
 
     const cells = field(
         {
@@ -217,12 +217,12 @@ export default function (in: Input): Output {
         state: { ...s_dirty.state, context: evac_c.state, statements: e2 },
         name: finalize_root_name.bytes,
         names: [
-            b"self",
-            b"r",
-            b"zx_request",
-            b"next_root",
-            b"dirty",
-            b"count_bytes"
+            "self",
+            "r",
+            "zx_request",
+            "next_root",
+            "dirty",
+            "count_bytes"
         ],
         types: [
             in.self_type,

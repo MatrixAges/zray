@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const slot_idx_id = identifier({
         state: st_get.context,
-        name: b"slot_idx"
+        name: "slot_idx"
     })
 
     const slot_ct = comptime({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     const box_id = identifier({
         state: box_create.state,
-        name: b"box"
+        name: "box"
     })
 
     const box_deref = dereference({
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     const srs_fn = identifier({
         state: box_deref.state,
-        name: b"setRootSlot"
+        name: "setRootSlot"
     })
 
     const srs_call = call({
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
     const s0 = binding({
         state: st_get.statements,
-        name: b"slot_idx",
+        name: "slot_idx",
         type_expr: null,
         value: slot_ct.id,
         mutable: false
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: b"box",
+        name: "box",
         type_expr: null,
         value: box_create.id,
         mutable: false
@@ -127,11 +127,11 @@ export default function (in: Input): Output {
             context: dirty_slot.state,
             statements: s4
         },
-        name: b"set",
+        name: "set",
         names: [
-            b"self",
-            b"idx",
-            b"val"
+            "self",
+            "idx",
+            "val"
         ],
         types: [
             in.this_t,

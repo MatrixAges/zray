@@ -43,29 +43,29 @@ export default function (in: Input): Output {
 
     const bndl_id = identifier({
         state: bndl_cast.state,
-        name: b"bundle"
+        name: "bundle"
     })
 
     const bndl_conf = field({
         state: bndl_id.state,
         target: bndl_id.id,
-        name: b"conflicts"
+        name: "conflicts"
     })
 
     const bndl_txn = field({
         state: bndl_conf.state,
         target: bndl_id.id,
-        name: b"txn"
+        name: "txn"
     })
 
     const map_arg = identifier({
         state: bndl_txn.state,
-        name: b"mapping"
+        name: "mapping"
     })
 
     const la_arg = identifier({
         state: map_arg.state,
-        name: b"local_apply"
+        name: "local_apply"
     })
 
     const zero = integer({
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
     const cmc_fn = identifier({
         state: zero.state,
-        name: b"checkMappedConflicts"
+        name: "checkMappedConflicts"
     })
 
     const cmc_call = checked(call({
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
 
     const prom_fn = identifier({
         state: nil.state,
-        name: b"promote"
+        name: "promote"
     })
 
     const prom_call = checked(call({
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
     const pt_id = identifier({
         state: prom_call.state,
-        name: b"promoted_txn"
+        name: "promoted_txn"
     })
 
     const ams_fn = identifier({

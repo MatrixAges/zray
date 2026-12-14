@@ -39,9 +39,9 @@ export default function (in: Input): Output {
         element: bool_t.id
     })
 
-    const t_id = identifier({ state: bool_arr_t.state, name: b"touched" })
-    const r_id = identifier({ state: t_id.state, name: b"r" })
-    const rem_id = identifier({ state: r_id.state, name: b"rem" })
+    const t_id = identifier({ state: bool_arr_t.state, name: "touched" })
+    const r_id = identifier({ state: t_id.state, name: "r" })
+    const rem_id = identifier({ state: r_id.state, name: "rem" })
 
     const cells = field({
         state: rem_id.state,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
     const l0 = binding({
         state: in.statements,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -114,8 +114,8 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: lp1.state
         },
-        name: b"lockTouched",
-        names: [b"self", b"touched"],
+        name: "lockTouched",
+        names: ["self", "touched"],
         types: [in.self_type, bool_arr_t.id],
         return_type: in.unit,
         exported: true,
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
 
     const u0 = binding({
         state: st1.statements,
-        name: b"rem",
+        name: "rem",
         type_expr: usize_t.id,
         value: rc_id.id,
         mutable: true
@@ -191,8 +191,8 @@ export default function (in: Input): Output {
             loops: lp2.columns,
             statements: lp2.state
         },
-        name: b"unlockTouched",
-        names: [b"self", b"touched"],
+        name: "unlockTouched",
+        names: ["self", "touched"],
         types: [in.self_type, bool_arr_t.id],
         return_type: st1.unit,
         exported: true,

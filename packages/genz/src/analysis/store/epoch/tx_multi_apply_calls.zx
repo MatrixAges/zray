@@ -45,7 +45,7 @@ export type CallParams = {
 export default function (in: Input): Output {
     const av_id = identifier({
         state: in.context,
-        name: b"arg_val"
+        name: "arg_val"
     })
 
     const av_addr = address({
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     const fma_fn = identifier({
         state: av_addr.state,
-        name: b"fillMultiArg"
+        name: "fillMultiArg"
     })
 
     const fma_call = call({
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
 
     const ta_id = identifier({
         state: ta_init.state,
-        name: b"tmp_arena"
+        name: "tmp_arena"
     })
 
     const ta_addr = address({
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
 function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
     const cr_fn = identifier({
         state: req.context,
-        name: b"callReducerFn"
+        name: "callReducerFn"
     })
 
     const cr_call = checked(call({
@@ -175,7 +175,7 @@ function buildUnpackCall(req: CallParams): { context: Context, expr: u32 } {
 
     const umo_fn = identifier({
         state: cr_call.state,
-        name: b"unpackMultiOut"
+        name: "unpackMultiOut"
     })
 
     const umo_call = checked(call({

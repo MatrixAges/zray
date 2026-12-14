@@ -44,19 +44,19 @@ export default function (in: Input): Output {
     const ti_arr = field({
         state: in.context,
         target: in.ti_id,
-        name: b"array"
+        name: "array"
     })
 
     const arr_child = field({
         state: ti_arr.state,
         target: ti_arr.id,
-        name: b"child"
+        name: "child"
     })
 
     const arr_len = field({
         state: arr_child.state,
         target: ti_arr.id,
-        name: b"len"
+        name: "len"
     })
 
     const arr_comp_raw = isCompound({
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const ai_id = identifier({
         state: ct_arr_comp.state,
-        name: b"ai"
+        name: "ai"
     })
 
     const ai_lt = binary({
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
 
     const ai_bind = binding({
         state: sc_arr_comp.state,
-        name: b"ai",
+        name: "ai",
         type_expr: in.usize_t,
         value: in.zero,
         mutable: true

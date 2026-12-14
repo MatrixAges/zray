@@ -67,9 +67,9 @@ export default function (in: Input): Output {
     const vs_t = identifier({ state: st.context, name: version_snapshot_name.bytes })
     const tx_op_t = identifier({ state: vs_t.state, name: tx_op_name.bytes })
     const ops_slice = constSlice({ state: tx_op_t.state, value: tx_op_t.id })
-    const ops_id = identifier({ state: ops_slice.state, name: b"ops" })
-    const rv_id = identifier({ state: ops_id.state, name: b"req_versions" })
-    const i_id = identifier({ state: rv_id.state, name: b"i" })
+    const ops_id = identifier({ state: ops_slice.state, name: "ops" })
+    const rv_id = identifier({ state: ops_id.state, name: "req_versions" })
+    const i_id = identifier({ state: rv_id.state, name: "i" })
 
     const empty_u: u32[] = []
 
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
     const t_lit = array({ state: i_id.state, element: p.bool_t, values: t_zeros })
     const dirty_lit = array({ state: t_lit.state, element: p.bool_t, values: d_zeros })
     const t_addr = address({ state: dirty_lit.state, value: p.t_id })
-    const col_fn = identifier({ state: t_addr.state, name: b"collectTxTouched" })
+    const col_fn = identifier({ state: t_addr.state, name: "collectTxTouched" })
 
     const col_c = call({
         state: col_fn.state,
@@ -123,8 +123,8 @@ export default function (in: Input): Output {
         { state: map_deinit.state, target: ops_id.id, index: i_id.id }
     )
 
-    const op_rep = field({ state: op_at.state, target: op_at.id, name: b"replay" })
-    const op_pay = field({ state: op_rep.state, target: op_at.id, name: b"payload" })
+    const op_rep = field({ state: op_at.state, target: op_at.id, name: "replay" })
+    const op_pay = field({ state: op_rep.state, target: op_at.id, name: "payload" })
     const pmap_addr = address({ state: op_pay.state, value: p.pmap_id })
     const stats_addr = address({ state: pmap_addr.state, value: p.stats_id })
     const stg_addr = address({ state: stats_addr.state, value: p.stg_id })
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const ops_len = field({ state: rep_c.state, target: ops_id.id, name: b"len" })
+    const ops_len = field({ state: rep_c.state, target: ops_id.id, name: "len" })
 
     const i_lt = binary({
         state: ops_len.state,

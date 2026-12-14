@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
     const zero = integer({ state: bool_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
-    const acq = text({ state: one.state, kind: K.EnumLiteral, value: b"acquire" })
+    const acq = text({ state: one.state, kind: K.EnumLiteral, value: "acquire" })
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
 
     const rt_id = identifier(
@@ -70,8 +70,8 @@ export default function (in: Input): Output {
         value: usize_t.id
     })
 
-    const r_id = identifier({ state: opt_u.state.context, name: b"r" })
-    const out_id = identifier({ state: r_id.state, name: b"out" })
+    const r_id = identifier({ state: opt_u.state.context, name: "r" })
+    const out_id = identifier({ state: r_id.state, name: "out" })
 
     const cells = field({
         state: out_id.state,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const s_out = binding({
         state: opt_u.state.statements,
-        name: b"out",
+        name: "out",
         type_expr: snap_ret.id,
         value: undef.id,
         mutable: true
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
 
     const s_r0 = binding({
         state: s_out,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -139,16 +139,16 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: out_id.id })
         },
-        name: b"snapshotRoots",
-        names: [b"self"],
+        name: "snapshotRoots",
+        names: ["self"],
         types: [in.const_self_type],
         return_type: snap_ret.id,
         exported: true,
         root: true
     })
 
-    const t_id = identifier({ state: st1.context, name: b"touched" })
-    const f_id = identifier({ state: t_id.state, name: b"found" })
+    const t_id = identifier({ state: st1.context, name: "touched" })
+    const f_id = identifier({ state: t_id.state, name: "found" })
     const t_at = subscript({ state: f_id.state, target: t_id.id, index: r_id.id })
 
     const f_nn = binary({
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
 
     const u0 = binding({
         state: st1.statements,
-        name: b"found",
+        name: "found",
         type_expr: opt_u.id,
         value: nil.id,
         mutable: true
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
 
     const u1 = binding({
         state: u0,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -202,8 +202,8 @@ export default function (in: Input): Output {
             loops: lp2.columns,
             statements: result({ state: lp2.state, value: f_id.id })
         },
-        name: b"singleTouchedRoot",
-        names: [b"touched"],
+        name: "singleTouchedRoot",
+        names: ["touched"],
         types: [bool_arr_t.id],
         return_type: opt_u.id,
         exported: false,

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const snap_id = identifier({ state: snap.state, name: b"zx_prev_roots" })
+    const snap_id = identifier({ state: snap.state, name: "zx_prev_roots" })
 
     const s_arena = field(
         { state: snap_id.state, target: self, name: arena_name.bytes }
@@ -60,11 +60,11 @@ export default function (in: Input): Output {
         arguments: [root_t.id]
     }))
 
-    const next_id = identifier({ state: staged_create.state, name: b"zx_next_root" })
+    const next_id = identifier({ state: staged_create.state, name: "zx_next_root" })
 
     const s0 = binding({
         state: in.statements,
-        name: b"zx_prev_roots",
+        name: "zx_prev_roots",
         type_expr: null,
         value: snap.id,
         mutable: false
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: b"zx_next_root",
+        name: "zx_next_root",
         type_expr: null,
         value: staged_create.id,
         mutable: false

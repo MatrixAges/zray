@@ -34,31 +34,31 @@ export default function (in: Input): Output {
 
     const sp = callee.name
     const has_span = sp.start < sp.end && sp.end <= source.length
-    const text = has_span ? source.slice(sp.start, sp.end) : b""
+    const text: u8[] = has_span ? source.slice(sp.start, sp.end) : ""
 
     return {
         receiver: callee.first,
         name_span: sp,
         seq_consumer: has_span && isSeqMethod(text),
-        is_collect: has_span && bytes.equals(text, b"collect"),
-        is_push: has_span && bytes.equals(text, b"push"),
+        is_collect: has_span && bytes.equals(text, "collect"),
+        is_push: has_span && bytes.equals(text, "push"),
         arg_count: node.count
     }
 }
 
 function isSeqMethod(text: u8[]): bool {
     const g1 =
-        bytes.equals(text, b"map") ||
-        bytes.equals(text, b"filter") ||
-        bytes.equals(text, b"reduce")
+        bytes.equals(text, "map") ||
+        bytes.equals(text, "filter") ||
+        bytes.equals(text, "reduce")
 
     const g2 =
-        bytes.equals(text, b"some") ||
-        bytes.equals(text, b"every") ||
-        bytes.equals(text, b"find")
+        bytes.equals(text, "some") ||
+        bytes.equals(text, "every") ||
+        bytes.equals(text, "find")
 
-    const g3 = bytes.equals(text, b"findIndex") || bytes.equals(text, b"take")
-    const g4 = bytes.equals(text, b"takeWhile") || bytes.equals(text, b"enumerate")
+    const g3 = bytes.equals(text, "findIndex") || bytes.equals(text, "take")
+    const g4 = bytes.equals(text, "takeWhile") || bytes.equals(text, "enumerate")
     const g_front = g1 || g2
     const g_back = g3 || g4
 

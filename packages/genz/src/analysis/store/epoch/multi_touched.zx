@@ -48,10 +48,10 @@ export default function (in: Input): Output {
 
     const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
 
-    const map_id = identifier({ state: bool_arr_ptr.state, name: b"mapping" })
-    const idx_id = identifier({ state: map_id.state, name: b"idx" })
-    const out_id = identifier({ state: idx_id.state, name: b"out" })
-    const mlen = field({ state: out_id.state, target: map_id.id, name: b"len" })
+    const map_id = identifier({ state: bool_arr_ptr.state, name: "mapping" })
+    const idx_id = identifier({ state: map_id.state, name: "idx" })
+    const out_id = identifier({ state: idx_id.state, name: "out" })
+    const mlen = field({ state: out_id.state, target: map_id.id, name: "len" })
 
     const ge = binary({
         state: mlen.state,
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const col_fn = identifier({ state: idx1.state, name: b"collectTouchedRoots" })
+    const col_fn = identifier({ state: idx1.state, name: "collectTouchedRoots" })
 
     const rec = call({
         state: col_fn.state,
@@ -97,8 +97,8 @@ export default function (in: Input): Output {
             context: rec.state,
             statements: evaluate({ state: s1a, value: rec.id, discard: false })
         },
-        name: b"collectTouchedRoots",
-        names: [b"mapping", b"idx", b"out"],
+        name: "collectTouchedRoots",
+        names: ["mapping", "idx", "out"],
         types: [any_t.id, usize_t.id, bool_arr_ptr.id],
         comptime_flags: [true, true, false],
         return_type: in.unit,
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
 
     const t0 = binding({
         state: st1.statements,
-        name: b"out",
+        name: "out",
         type_expr: bool_arr_t.id,
         value: init_arr.id,
         mutable: true
@@ -143,8 +143,8 @@ export default function (in: Input): Output {
             context: call_col.state,
             statements: result({ state: t1, value: out_id.id })
         },
-        name: b"touchedRoots",
-        names: [b"mapping"],
+        name: "touchedRoots",
+        names: ["mapping"],
         types: [any_t.id],
         comptime_flags: [true],
         return_type: bool_arr_t.id,

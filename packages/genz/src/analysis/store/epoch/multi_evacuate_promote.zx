@@ -69,15 +69,15 @@ export default function (in: Input): Output {
     const s_ret = fallibleType({ state: s_croot.state, payload: in.unit })
 
     const ctx0 = s_ret.state.context
-    const r_id = identifier({ state: ctx0, name: b"r" })
-    const dst_id = identifier({ state: r_id.state, name: b"dst" })
-    const src_id = identifier({ state: dst_id.state, name: b"src" })
-    const map_id = identifier({ state: src_id.state, name: b"map" })
-    const bak_id = identifier({ state: map_id.state, name: b"backing" })
-    const stats_id = identifier({ state: bak_id.state, name: b"stats" })
-    const next_id = identifier({ state: stats_id.state, name: b"next_root" })
-    const cur_id = identifier({ state: next_id.state, name: b"cur_root" })
-    const prom_fn = identifier({ state: cur_id.state, name: b"promote" })
+    const r_id = identifier({ state: ctx0, name: "r" })
+    const dst_id = identifier({ state: r_id.state, name: "dst" })
+    const src_id = identifier({ state: dst_id.state, name: "src" })
+    const map_id = identifier({ state: src_id.state, name: "map" })
+    const bak_id = identifier({ state: map_id.state, name: "backing" })
+    const stats_id = identifier({ state: bak_id.state, name: "stats" })
+    const next_id = identifier({ state: stats_id.state, name: "next_root" })
+    const cur_id = identifier({ state: next_id.state, name: "cur_root" })
+    const prom_fn = identifier({ state: cur_id.state, name: "promote" })
     const nil = nullValue(prom_fn.state)
 
     const work = loop({ ctx: nil.state, stmts: s_ret.state.statements, i: 0 }, {
@@ -108,16 +108,16 @@ export default function (in: Input): Output {
 
     return addFunction({
         state: { ...s_ret.state, context: work.ctx, statements: work.stmts },
-        name: b"evacuatePromoteSlots",
+        name: "evacuatePromoteSlots",
         names: [
-            b"r",
-            b"dst",
-            b"src",
-            b"map",
-            b"backing",
-            b"stats",
-            b"next_root",
-            b"cur_root"
+            "r",
+            "dst",
+            "src",
+            "map",
+            "backing",
+            "stats",
+            "next_root",
+            "cur_root"
         ],
         types: [
             usize_t.id,
@@ -209,8 +209,8 @@ function promoteOneSlot(req: {
         arguments: [out_t.id]
     }))
 
-    const prom_id = identifier({ state: box_c.state, name: b"promoted" })
-    const box_id = identifier({ state: prom_id.state, name: b"created" })
+    const prom_id = identifier({ state: box_c.state, name: "promoted" })
+    const box_id = identifier({ state: prom_id.state, name: "created" })
     const box_d = dereference({ state: box_id.state, value: box_id.id })
     const nr_f = field({ state: box_d.state, target: req.next_id, name: sn })
 
@@ -218,7 +218,7 @@ function promoteOneSlot(req: {
 
     const s1 = binding({
         state: sc.state,
-        name: b"promoted",
+        name: "promoted",
         type_expr: null,
         value: prom_c.id,
         mutable: false
@@ -226,7 +226,7 @@ function promoteOneSlot(req: {
 
     const s2 = binding({
         state: s1,
-        name: b"created",
+        name: "created",
         type_expr: null,
         value: box_c.id,
         mutable: false

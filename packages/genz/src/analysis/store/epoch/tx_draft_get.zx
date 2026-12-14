@@ -40,17 +40,17 @@ export type Output = {
 export default function (in: Input): Output {
     const idx_id = identifier({
         state: in.state.context,
-        name: b"idx"
+        name: "idx"
     })
 
     const self_id = identifier({
         state: idx_id.state,
-        name: b"self"
+        name: "self"
     })
 
     const val_id = identifier({
         state: self_id.state,
-        name: b"val"
+        name: "val"
     })
 
     const map_idx = subscript({
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
     const rst_fn = identifier({
         state: map_idx.state,
-        name: b"RootSlotType"
+        name: "RootSlotType"
     })
 
     const rst_call = call({
@@ -74,24 +74,24 @@ export default function (in: Input): Output {
     const self_root = field({
         state: rst_call.state,
         target: self_id.id,
-        name: b"root"
+        name: "root"
     })
 
     const self_dst = field({
         state: self_root.state,
         target: self_id.id,
-        name: b"dst"
+        name: "dst"
     })
 
     const self_dirty = field({
         state: self_dst.state,
         target: self_id.id,
-        name: b"dirty"
+        name: "dirty"
     })
 
     const grs_fn = identifier({
         state: self_dirty.state,
-        name: b"getRootSlot"
+        name: "getRootSlot"
     })
 
     const get_call = call({
@@ -123,9 +123,9 @@ export default function (in: Input): Output {
     const draft_fields = appendFields({
         table: in.state.fields,
         names: [
-            b"dst",
-            b"root",
-            b"dirty"
+            "dst",
+            "root",
+            "dirty"
         ],
         values: [
             in.alloc_t,
@@ -147,10 +147,10 @@ export default function (in: Input): Output {
                 value: get_deref.id
             })
         },
-        name: b"get",
+        name: "get",
         names: [
-            b"self",
-            b"idx"
+            "self",
+            "idx"
         ],
         types: [
             in.this_t,

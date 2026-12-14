@@ -19,16 +19,16 @@ export default function (in: Input): Output {
     const rt = buildReplayTypes(in)
     const s_ret_state = rt.state
 
-    const p_names = [
-        b"dst",
-        b"scratch",
-        b"map",
-        b"stats",
-        b"next_root",
-        b"prev_root",
-        b"req_versions",
-        b"dirty",
-        b"payload"
+    const p_names: u8[][] = [
+        "dst",
+        "scratch",
+        "map",
+        "stats",
+        "next_root",
+        "prev_root",
+        "req_versions",
+        "dirty",
+        "payload"
     ]
 
     const empty_ids: u32[] = []
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
 
     const chg_id = identifier({
         state: cast_pay.state,
-        name: b"changes"
+        name: "changes"
     })
 
     const scr_alloc = invoke({
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: scr_alloc.state,
-        name: b"promote"
+        name: "promote"
     })
 
     const nil = nullValue(promote_fn.state)
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
 
     const b1 = binding({
         state: b0,
-        name: b"changes",
+        name: "changes",
         type_expr: rt.s_cpend,
         value: cast_pay.id,
         mutable: false

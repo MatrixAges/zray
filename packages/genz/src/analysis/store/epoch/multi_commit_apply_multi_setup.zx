@@ -48,12 +48,12 @@ export default function (in: Input): Output {
     const p = stageIds({ state: in })
     const st = p.state
 
-    const la_id = identifier({ state: st.context, name: b"local_apply" })
-    const map_arg = identifier({ state: la_id.state, name: b"mapping" })
-    const txn_id = identifier({ state: map_arg.state, name: b"txn" })
-    const conf_id = identifier({ state: txn_id.state, name: b"local_conflicts" })
-    const prom_id = identifier({ state: conf_id.state, name: b"promoted_txn" })
-    const cmc_fn = identifier({ state: prom_id.state, name: b"checkMappedConflicts" })
+    const la_id = identifier({ state: st.context, name: "local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: "mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
+    const prom_id = identifier({ state: conf_id.state, name: "promoted_txn" })
+    const cmc_fn = identifier({ state: prom_id.state, name: "checkMappedConflicts" })
     const pm_addr = address({ state: cmc_fn.state, value: p.pm_id })
 
     const cmc_c = checked(call({
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         }
     )
 
-    const prom_fn = identifier({ state: txn_t.state, name: b"promote" })
+    const prom_fn = identifier({ state: txn_t.state, name: "promote" })
     const pmap_addr = address({ state: prom_fn.state, value: p.pmap_id })
     const stats_addr = address({ state: pmap_addr.state, value: p.stats_id })
 

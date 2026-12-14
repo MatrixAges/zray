@@ -42,12 +42,12 @@ export default function (in: Input): Output {
 
     const bool_arr_ptr = pointer({ state: bool_arr_t.state, value: bool_arr_t.id })
 
-    const ops_id = identifier({ state: bool_arr_ptr.state, name: b"ops" })
-    const out_id = identifier({ state: ops_id.state, name: b"out" })
-    const any_id = identifier({ state: out_id.state, name: b"any_touched" })
-    const oi_id = identifier({ state: any_id.state, name: b"op_i" })
-    const ri_id = identifier({ state: oi_id.state, name: b"r_i" })
-    const ops_len = field({ state: ri_id.state, target: ops_id.id, name: b"len" })
+    const ops_id = identifier({ state: bool_arr_ptr.state, name: "ops" })
+    const out_id = identifier({ state: ops_id.state, name: "out" })
+    const any_id = identifier({ state: out_id.state, name: "any_touched" })
+    const oi_id = identifier({ state: any_id.state, name: "op_i" })
+    const ri_id = identifier({ state: oi_id.state, name: "r_i" })
+    const ops_len = field({ state: ri_id.state, target: ops_id.id, name: "len" })
 
     const oi_lt = binary({
         state: ops_len.state,
@@ -81,14 +81,14 @@ export default function (in: Input): Output {
         { state: ri_next.state, target: ops_id.id, index: oi_id.id }
     )
 
-    const op_t = field({ state: op_at.state, target: op_at.id, name: b"touched" })
+    const op_t = field({ state: op_at.state, target: op_at.id, name: "touched" })
     const op_tr = subscript({ state: op_t.state, target: op_t.id, index: ri_id.id })
     const out_d = dereference({ state: op_tr.state, value: out_id.id })
     const out_r = subscript({ state: out_d.state, target: out_d.id, index: ri_id.id })
 
     const s0 = binding({
         state: in.statements,
-        name: b"any_touched",
+        name: "any_touched",
         type_expr: bool_t.id,
         value: no.id,
         mutable: true
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: b"op_i",
+        name: "op_i",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const s2 = binding({
         state: sc1.state,
-        name: b"r_i",
+        name: "r_i",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -149,8 +149,8 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: any_id.id })
         },
-        name: b"collectTxTouched",
-        names: [b"ops", b"out"],
+        name: "collectTxTouched",
+        names: ["ops", "out"],
         types: [ops_slice.id, bool_arr_ptr.id],
         return_type: bool_t.id,
         exported: false,

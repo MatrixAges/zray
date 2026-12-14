@@ -315,11 +315,20 @@ test "byte string literals and string -> u8[] zero-copy coercion across call sit
         \\    const empty_bs = b""
         \\    const as_bytes: u8[] = in.text
         \\    const opt_bytes: u8[]? = in.text
+        \\    const maybe_none: u8[]? = null
         \\    const box: { data: u8[] } = { data: in.text }
         \\    const items: u8[][] = [b"a", "bc"]
+        \\    const typed_list: u8[][] = ["a", "bc"]
+        \\    const mixed_list = [as_bytes, "bc"]
+        \\    const local_txt = "GET "
         \\    const tern = in.cond ? b"yes" : "no"
-        \\    const a = helper(bs) + helper("GET ") + helper(crlf) + helper(empty_bs)
-        \\    const b = helper(as_bytes) + helper(box.data) + items[1].length + tern.length + (opt_bytes ?? b"").length
+        \\    const tern_left = in.cond ? "yes" : as_bytes
+        \\    const tern_right = in.cond ? as_bytes : "no"
+        \\    const tern_opt_left = in.cond ? "yes" : opt_bytes
+        \\    const coalesced_lit = maybe_none ?? ""
+        \\    const coalesced_str = opt_bytes ?? in.text
+        \\    const a = helper(bs) + helper("GET ") + helper(local_txt) + helper(crlf) + helper(empty_bs)
+        \\    const b = helper(as_bytes) + helper(box.data) + items[1].length + typed_list[0].length + mixed_list[1].length + tern.length + tern_left.length + tern_right.length + (tern_opt_left ?? "").length + (opt_bytes ?? b"").length + coalesced_lit.length + coalesced_str.length
         \\
         \\    if (a + b > 1000) {
         \\        return bs
@@ -347,8 +356,10 @@ test "byte string literals and string -> u8[] zero-copy coercion across call sit
         \\test "byte string and coercion runtime" {
         \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         \\    defer arena.deinit();
-        \\    const res = try gen.executeIn(arena.allocator(), .{ .cond = false, .text = "hello" });
-        \\    try std.testing.expectEqualStrings("hello", res);
+        \\    const res_false = try gen.executeIn(arena.allocator(), .{ .cond = false, .text = "hello" });
+        \\    try std.testing.expectEqualStrings("hello", res_false);
+        \\    const res_true = try gen.executeIn(arena.allocator(), .{ .cond = true, .text = "world" });
+        \\    try std.testing.expectEqualStrings("world", res_true);
         \\}
     ;
 

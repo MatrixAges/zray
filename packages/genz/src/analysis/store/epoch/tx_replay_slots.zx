@@ -108,7 +108,7 @@ export default function (in: Input): Output {
                 })
                 const cand_id = identifier({
                     state: out_t.state,
-                    name: b"cand"
+                    name: "cand"
                 })
                 const prom_call = checked(call({
                     state: cand_id.state,
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
                 }))
                 const box_id = identifier({
                     state: box_create.state,
-                    name: b"created"
+                    name: "created"
                 })
                 const box_deref = dereference({
                     state: box_id.state,
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
                 })
                 const prom_id = identifier({
                     state: box_deref.state,
-                    name: b"promoted"
+                    name: "promoted"
                 })
                 const nr_slot = field({
                     state: prom_id.state,
@@ -167,14 +167,14 @@ export default function (in: Input): Output {
                 })
                 const s_p = binding({
                     state: rej.statements,
-                    name: b"promoted",
+                    name: "promoted",
                     type_expr: null,
                     value: prom_call.id,
                     mutable: false
                 })
                 const s_c = binding({
                     state: s_p,
-                    name: b"created",
+                    name: "created",
                     type_expr: null,
                     value: box_create.id,
                     mutable: false
@@ -202,7 +202,7 @@ export default function (in: Input): Output {
                         state: s_d
                     },
                     condition: ch_slot.id,
-                    capture: b"cand"
+                    capture: "cand"
                 })
             }
 

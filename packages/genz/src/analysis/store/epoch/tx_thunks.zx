@@ -64,27 +64,27 @@ export default function (in: Input): Output {
 
     const red_id = identifier({
         state: st0.context,
-        name: b"reducer_fn"
+        name: "reducer_fn"
     })
 
     const has_p = identifier({
         state: red_id.state,
-        name: b"has_payload"
+        name: "has_payload"
     })
 
     const dst_id = identifier({
         state: has_p.state,
-        name: b"dst"
+        name: "dst"
     })
 
     const draft_id = identifier({
         state: dst_id.state,
-        name: b"draft"
+        name: "draft"
     })
 
     const txn_id = identifier({
         state: draft_id.state,
-        name: b"txn"
+        name: "txn"
     })
 
     const draft_get = invoke({
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
 
     const res_id = identifier({
         state: inv_call.state,
-        name: b"res"
+        name: "res"
     })
 
     const draft_set = checked(invoke({
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
 
     const ra_b0 = binding({
         state: st0.statements,
-        name: b"res",
+        name: "res",
         type_expr: null,
         value: inv_call.id,
         mutable: false
@@ -148,11 +148,11 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: b"apply",
+        name: "apply",
         names: [
-            b"dst",
-            b"draft",
-            b"txn"
+            "dst",
+            "draft",
+            "txn"
         ],
         types: [
             alloc_t.id,
@@ -217,8 +217,8 @@ export default function (in: Input): Output {
         },
         name: tx_reducer_apply_name.bytes,
         names: [
-            b"reducer_fn",
-            b"has_payload"
+            "reducer_fn",
+            "has_payload"
         ],
         types: [
             any_t.id,

@@ -41,9 +41,9 @@ export default function (in: Input): Output {
 
     const undef = undefinedValue(slots_arr_t.state)
 
-    const r_id = identifier({ state: undef.state, name: b"r" })
-    const slots_id = identifier({ state: r_id.state, name: b"slots" })
-    const out_id = identifier({ state: slots_id.state, name: b"out" })
+    const r_id = identifier({ state: undef.state, name: "r" })
+    const slots_id = identifier({ state: r_id.state, name: "slots" })
+    const out_id = identifier({ state: slots_id.state, name: "out" })
 
     const pin_r = invoke({
         state: out_id.state,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
 
     const q0 = binding({
         state: opt_u.state.statements,
-        name: b"out",
+        name: "out",
         type_expr: slots_arr_t.id,
         value: undef.id,
         mutable: true
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
     const q1 = binding({
         state: q0,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -103,8 +103,8 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: out_id.id })
         },
-        name: b"pinReader",
-        names: [b"self"],
+        name: "pinReader",
+        names: ["self"],
         types: [in.self_type],
         return_type: slots_arr_t.id,
         exported: true,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
 
     const v0 = binding({
         state: st1.statements,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -149,8 +149,8 @@ export default function (in: Input): Output {
             loops: lp2.columns,
             statements: lp2.state
         },
-        name: b"unpinReader",
-        names: [b"self", b"slots"],
+        name: "unpinReader",
+        names: ["self", "slots"],
         types: [in.self_type, slots_arr_t.id],
         return_type: st1.unit,
         exported: true,

@@ -59,27 +59,27 @@ export default function (in: Input): Output {
 
     const map_id = identifier({
         state: st0.context,
-        name: b"mapping"
+        name: "mapping"
     })
 
     const idx_id = identifier({
         state: map_id.state,
-        name: b"idx"
+        name: "idx"
     })
 
     const conf_id = identifier({
         state: idx_id.state,
-        name: b"conflicts"
+        name: "conflicts"
     })
 
     const prev_id = identifier({
         state: conf_id.state,
-        name: b"prev_root"
+        name: "prev_root"
     })
 
     const req_id = identifier({
         state: prev_id.state,
-        name: b"req_versions"
+        name: "req_versions"
     })
 
     const zero = integer({
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
     const map_len = field({
         state: one.state,
         target: map_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const lt_len = binary({
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
 
     const vc_fn = identifier({
         state: map_at.state,
-        name: b"versionsConflict"
+        name: "versionsConflict"
     })
 
     const vc_call = call({
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
 
     const cmc_fn = identifier({
         state: next_idx.state,
-        name: b"checkMappedConflicts"
+        name: "checkMappedConflicts"
     })
 
     const cmc_rec = checked(call({
@@ -199,13 +199,13 @@ export default function (in: Input): Output {
                 condition: ct_lt.id
             })
         },
-        name: b"checkMappedConflicts",
+        name: "checkMappedConflicts",
         names: [
-            b"mapping",
-            b"idx",
-            b"conflicts",
-            b"prev_root",
-            b"req_versions"
+            "mapping",
+            "idx",
+            "conflicts",
+            "prev_root",
+            "req_versions"
         ],
         types: [
             any_t.id,

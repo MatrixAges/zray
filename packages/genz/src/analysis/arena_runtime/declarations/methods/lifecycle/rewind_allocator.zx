@@ -20,19 +20,19 @@ export default function (in: Input): Output {
     const self_first = field({
         state: in.context,
         target: in.symbols.self_id,
-        name: b"first"
+        name: "first"
     })
 
     const self_cur = field({
         state: self_first.state,
         target: in.symbols.self_id,
-        name: b"current"
+        name: "current"
     })
 
     const self_end = field({
         state: self_cur.state,
         target: in.symbols.self_id,
-        name: b"end"
+        name: "end"
     })
 
     const s_pre: State = {
@@ -86,22 +86,22 @@ export default function (in: Input): Output {
 
     const fn_alloc = identifier({
         state: alloc_type.state.context,
-        name: b"alloc"
+        name: "alloc"
     })
 
     const fn_resize = identifier({
         state: fn_alloc.state,
-        name: b"resize"
+        name: "resize"
     })
 
     const fn_remap = identifier({
         state: fn_resize.state,
-        name: b"remap"
+        name: "remap"
     })
 
     const fn_free = identifier({
         state: fn_remap.state,
-        name: b"free"
+        name: "free"
     })
 
     const s_vt_pre: State = {
@@ -113,10 +113,10 @@ export default function (in: Input): Output {
     const vtable_obj = objectValues({
         state: s_vt_pre,
         names: [
-            b"alloc",
-            b"resize",
-            b"remap",
-            b"free"
+            "alloc",
+            "resize",
+            "remap",
+            "free"
         ],
         values: [
             fn_alloc.id,
@@ -138,8 +138,8 @@ export default function (in: Input): Output {
             valid: vtable_obj.state.valid && vtable_ref.state.valid
         },
         names: [
-            b"ptr",
-            b"vtable"
+            "ptr",
+            "vtable"
         ],
         values: [
             in.symbols.self_id,

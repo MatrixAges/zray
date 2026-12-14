@@ -70,19 +70,19 @@ export default function (in: Input): Output {
     const acq = text({
         state: nil.state,
         kind: K.EnumLiteral,
-        value: b"acquire"
+        value: "acquire"
     })
 
     const mono = text({
         state: acq.state,
         kind: K.EnumLiteral,
-        value: b"monotonic"
+        value: "monotonic"
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: b"release"
+        value: "release"
     })
 
     const cmpxchg = invoke({
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
             statements: spin_loop.state,
             loops: spin_loop.columns
         },
-        name: b"lock",
+        name: "lock",
         names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: b"unlock",
+        name: "unlock",
         names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
@@ -205,7 +205,7 @@ export default function (in: Input): Output {
 
     const lock_fields = appendField({
         table: after_unlock.fields,
-        name: b"state",
+        name: "state",
         value: atomic_u32.id,
         default_value: atomic_init.id,
         comptime_parameter: false

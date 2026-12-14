@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     const no = boolean({ state: one.state, value: false })
     const nil = nullValue(no.state)
     const empty = emptyObject(nil.state)
-    const acq = text({ state: empty.state, kind: K.EnumLiteral, value: b"acquire" })
+    const acq = text({ state: empty.state, kind: K.EnumLiteral, value: "acquire" })
 
     const arena_t = standardField(
         { state: acq.state, path: [heap_name, arena_allocator_name] }
@@ -97,23 +97,23 @@ export default function (in: Input): Output {
         { state: { ...in, context: stats_t.state }, payload: in.unit }
     )
 
-    const r_id = identifier({ state: s_ret.state.context, name: b"r" })
-    const scr_id = identifier({ state: r_id.state, name: b"scratch" })
-    const req_id = identifier({ state: scr_id.state, name: b"zx_request" })
-    const la_id = identifier({ state: req_id.state, name: b"local_apply" })
-    const map_arg = identifier({ state: la_id.state, name: b"mapping" })
-    const txn_id = identifier({ state: map_arg.state, name: b"txn" })
-    const conf_id = identifier({ state: txn_id.state, name: b"local_conflicts" })
-    const prev_id = identifier({ state: conf_id.state, name: b"prev_root" })
-    const next_id = identifier({ state: prev_id.state, name: b"next_root" })
-    const ca_id = identifier({ state: next_id.state, name: b"ca" })
-    const dst_id = identifier({ state: ca_id.state, name: b"dst" })
-    const ma_id = identifier({ state: dst_id.state, name: b"map_arena" })
-    const ma_alloc_id = identifier({ state: ma_id.state, name: b"map_alloc" })
-    const pmap_id = identifier({ state: ma_alloc_id.state, name: b"map" })
-    const stats_id = identifier({ state: pmap_id.state, name: b"stats" })
-    const prom_id = identifier({ state: stats_id.state, name: b"promoted_txn" })
-    const dirty_id = identifier({ state: prom_id.state, name: b"dirty" })
+    const r_id = identifier({ state: s_ret.state.context, name: "r" })
+    const scr_id = identifier({ state: r_id.state, name: "scratch" })
+    const req_id = identifier({ state: scr_id.state, name: "zx_request" })
+    const la_id = identifier({ state: req_id.state, name: "local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: "mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
+    const prev_id = identifier({ state: conf_id.state, name: "prev_root" })
+    const next_id = identifier({ state: prev_id.state, name: "next_root" })
+    const ca_id = identifier({ state: next_id.state, name: "ca" })
+    const dst_id = identifier({ state: ca_id.state, name: "dst" })
+    const ma_id = identifier({ state: dst_id.state, name: "map_arena" })
+    const ma_alloc_id = identifier({ state: ma_id.state, name: "map_alloc" })
+    const pmap_id = identifier({ state: ma_alloc_id.state, name: "map" })
+    const stats_id = identifier({ state: pmap_id.state, name: "stats" })
+    const prom_id = identifier({ state: stats_id.state, name: "promoted_txn" })
+    const dirty_id = identifier({ state: prom_id.state, name: "dirty" })
 
     return {
         state: { ...s_ret.state, context: dirty_id.state },

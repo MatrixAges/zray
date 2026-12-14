@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 }
 
 function appendRefsPart(parts: u8[][], key: Key): u8[][] {
-    const start = parts.push(b",\"refs\":[").value
+    const start = parts.push(",\"refs\":[").value
 
     return loop({
         pos: 0,
@@ -112,12 +112,12 @@ function appendRefsPart(parts: u8[][], key: Key): u8[][] {
             cur.out = cur.out.push(entry.bytes).value
             cur.pos += 1
         },
-        return: cur => cur.out.push(b"]").value
+        return: cur => cur.out.push("]").value
     })
 }
 
 function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {
-    const start = parts.push(b",\"roots\":[").value
+    const start = parts.push(",\"roots\":[").value
 
     return loop({
         pos: 0,
@@ -134,6 +134,6 @@ function appendRootsPart(parts: u8[][], roots: u32[]): u8[][] {
             cur.out = cur.out.push(num.bytes).value
             cur.pos += 1
         },
-        return: cur => cur.out.push(b"]").value
+        return: cur => cur.out.push("]").value
     })
 }

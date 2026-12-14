@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const word = in.source.slice(sp.start, sp.end)
     const current_ref = in.control.current_ref
 
-    if (bytes.equals(word, b"ownership")) {
+    if (bytes.equals(word, "ownership")) {
         if (current_ref.has_ownership) {
             return fail({
                 state: in,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (bytes.equals(word, b"dispose")) {
+    if (bytes.equals(word, "dispose")) {
         if (current_ref.has_dispose) {
             return fail({
                 state: in,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (bytes.equals(word, b"sync")) {
+    if (bytes.equals(word, "sync")) {
         if (current_ref.has_sync) {
             return fail({
                 state: in,

@@ -105,12 +105,12 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: stats_ptr.state,
-        name: b"T"
+        name: "T"
     })
 
     const child_id = identifier({
         state: t_id.state,
-        name: b"Child"
+        name: "Child"
     })
 
     const s_arena_ptr = constPointer({
@@ -133,37 +133,37 @@ export default function (in: Input): Output {
 
     const dst_id = identifier({
         state: s_many_child.state.context,
-        name: b"dst"
+        name: "dst"
     })
 
     const src_id = identifier({
         state: dst_id.state,
-        name: b"src_arena"
+        name: "src_arena"
     })
 
     const map_id = identifier({
         state: src_id.state,
-        name: b"map"
+        name: "map"
     })
 
     const map_alloc_id = identifier({
         state: map_id.state,
-        name: b"map_alloc"
+        name: "map_alloc"
     })
 
     const val_id = identifier({
         state: map_alloc_id.state,
-        name: b"value"
+        name: "value"
     })
 
     const stats_id = identifier({
         state: val_id.state,
-        name: b"stats"
+        name: "stats"
     })
 
     const claim_id = identifier({
         state: stats_id.state,
-        name: b"claim"
+        name: "claim"
     })
 
     const zero = integer({
@@ -191,13 +191,13 @@ export default function (in: Input): Output {
     const val_len = field({
         state: nil.state,
         target: val_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const val_ptr = field({
         state: val_len.state,
         target: val_id.id,
-        name: b"ptr"
+        name: "ptr"
     })
 
     const len_zero = binary({
@@ -215,12 +215,12 @@ export default function (in: Input): Output {
 
     const addr_id = identifier({
         state: addr_expr.state,
-        name: b"addr"
+        name: "addr"
     })
 
     const ac_fn = identifier({
         state: addr_id.state,
-        name: b"arenaContains"
+        name: "arenaContains"
     })
 
     const in_arena = call({
@@ -251,8 +251,8 @@ export default function (in: Input): Output {
     const fields_with_key = appendFields({
         table: s_many_child.state.fields,
         names: [
-            b"ptr",
-            b"len"
+            "ptr",
+            "len"
         ],
         values: [
             addr_id.id,
@@ -269,7 +269,7 @@ export default function (in: Input): Output {
 
     const key_id = identifier({
         state: key_obj.state,
-        name: b"key"
+        name: "key"
     })
 
     const map_get = invoke({
@@ -281,7 +281,7 @@ export default function (in: Input): Output {
 
     const cached_id = identifier({
         state: map_get.state,
-        name: b"cached"
+        name: "cached"
     })
 
     const align_cached = builtin({
@@ -298,7 +298,7 @@ export default function (in: Input): Output {
 
     const ptr_id = identifier({
         state: ptr_cached.state,
-        name: b"ptr"
+        name: "ptr"
     })
 
     const cached_slice = slice({
@@ -334,7 +334,7 @@ export default function (in: Input): Output {
 
     const zx_claim_id = identifier({
         state: ct_has_claim_t.state,
-        name: b"zx_claim"
+        name: "zx_claim"
     })
 
     const keys_call = invoke({
@@ -353,23 +353,23 @@ export default function (in: Input): Output {
 
     const keys_id = identifier({
         state: vals_call.state,
-        name: b"keys"
+        name: "keys"
     })
 
     const vals_id = identifier({
         state: keys_id.state,
-        name: b"vals"
+        name: "vals"
     })
 
     const keys_len = field({
         state: vals_id.state,
         target: keys_id.id,
-        name: b"len"
+        name: "len"
     })
 
     const ci_id = identifier({
         state: keys_len.state,
-        name: b"ci"
+        name: "ci"
     })
 
     const ci_lt = binary({
@@ -433,17 +433,17 @@ export default function (in: Input): Output {
 
     const alloc_len_id = identifier({
         state: ci_next.state,
-        name: b"alloc_len"
+        name: "alloc_len"
     })
 
     const claim_slot_id = identifier({
         state: alloc_len_id.state,
-        name: b"claim_slot"
+        name: "claim_slot"
     })
 
     const has_claim_id = identifier({
         state: claim_slot_id.state,
-        name: b"has_claim"
+        name: "has_claim"
     })
 
     const alloc_call = checked(invoke({
@@ -458,7 +458,7 @@ export default function (in: Input): Output {
 
     const full_id = identifier({
         state: alloc_call.state,
-        name: b"full"
+        name: "full"
     })
 
     const copied_expr = slice({
@@ -470,13 +470,13 @@ export default function (in: Input): Output {
 
     const copied_id = identifier({
         state: copied_expr.state,
-        name: b"copied"
+        name: "copied"
     })
 
     const copied_ptr = field({
         state: copied_id.state,
         target: copied_id.id,
-        name: b"ptr"
+        name: "ptr"
     })
 
     const child_size = builtin({
@@ -495,7 +495,7 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: added_bytes.state,
         target: stats_id.id,
-        name: b"bytes"
+        name: "bytes"
     })
 
     const new_stats_bytes = binary({
@@ -563,7 +563,7 @@ export default function (in: Input): Output {
 
     const np_fn = identifier({
         state: claim_put.state,
-        name: b"needsPromotion"
+        name: "needsPromotion"
     })
 
     const np_child = call({
@@ -580,7 +580,7 @@ export default function (in: Input): Output {
 
     const idx_id = identifier({
         state: ct_np_child.state,
-        name: b"idx"
+        name: "idx"
     })
 
     const idx_lt = binary({
@@ -604,7 +604,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: val_at.state,
-        name: b"promote"
+        name: "promote"
     })
 
     const promote_elem = checked(call({
@@ -654,7 +654,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: b"addr",
+        name: "addr",
         type_expr: null,
         value: addr_expr.id,
         mutable: false
@@ -675,7 +675,7 @@ export default function (in: Input): Output {
 
     const s3 = binding({
         state: s2,
-        name: b"key",
+        name: "key",
         type_expr: null,
         value: key_obj.id,
         mutable: false
@@ -685,7 +685,7 @@ export default function (in: Input): Output {
 
     const hit_b1 = binding({
         state: hit_scope.state,
-        name: b"ptr",
+        name: "ptr",
         type_expr: s_many_child.id,
         value: ptr_cached.id,
         mutable: false
@@ -702,12 +702,12 @@ export default function (in: Input): Output {
             state: hit_b2
         },
         condition: map_get.id,
-        capture: b"cached"
+        capture: "cached"
     })
 
     const s5 = binding({
         state: s4,
-        name: b"alloc_len",
+        name: "alloc_len",
         type_expr: usize_t.id,
         value: val_len.id,
         mutable: true
@@ -715,7 +715,7 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5,
-        name: b"claim_slot",
+        name: "claim_slot",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -723,7 +723,7 @@ export default function (in: Input): Output {
 
     const s7 = binding({
         state: s6,
-        name: b"has_claim",
+        name: "has_claim",
         type_expr: null,
         value: no.id,
         mutable: true
@@ -734,7 +734,7 @@ export default function (in: Input): Output {
 
     const cs1 = binding({
         state: claim_if_scope.state,
-        name: b"keys",
+        name: "keys",
         type_expr: null,
         value: keys_call.id,
         mutable: false
@@ -742,7 +742,7 @@ export default function (in: Input): Output {
 
     const cs2 = binding({
         state: cs1,
-        name: b"vals",
+        name: "vals",
         type_expr: null,
         value: vals_call.id,
         mutable: false
@@ -750,7 +750,7 @@ export default function (in: Input): Output {
 
     const cs3 = binding({
         state: cs2,
-        name: b"ci",
+        name: "ci",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -816,7 +816,7 @@ export default function (in: Input): Output {
             state: cw_loop.state
         },
         condition: claim_id.id,
-        capture: b"zx_claim"
+        capture: "zx_claim"
     })
 
     const s8 = branch({
@@ -829,7 +829,7 @@ export default function (in: Input): Output {
 
     const s9 = binding({
         state: s8,
-        name: b"full",
+        name: "full",
         type_expr: null,
         value: alloc_call.id,
         mutable: false
@@ -837,7 +837,7 @@ export default function (in: Input): Output {
 
     const s10 = binding({
         state: s9,
-        name: b"copied",
+        name: "copied",
         type_expr: null,
         value: copied_expr.id,
         mutable: false
@@ -877,7 +877,7 @@ export default function (in: Input): Output {
             state: u2
         },
         condition: claim_id.id,
-        capture: b"zx_claim"
+        capture: "zx_claim"
     })
 
     const upd_hc_done = branch({
@@ -900,7 +900,7 @@ export default function (in: Input): Output {
 
     const cp_b1 = binding({
         state: copy_scope.state,
-        name: b"idx",
+        name: "idx",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -960,17 +960,17 @@ export default function (in: Input): Output {
             loops: cp_loop.columns,
             fields: fields_with_key
         },
-        name: b"promoteSlice",
+        name: "promoteSlice",
         names: [
-            b"T",
-            b"Child",
-            b"dst",
-            b"src_arena",
-            b"map",
-            b"map_alloc",
-            b"value",
-            b"stats",
-            b"claim"
+            "T",
+            "Child",
+            "dst",
+            "src_arena",
+            "map",
+            "map_alloc",
+            "value",
+            "stats",
+            "claim"
         ],
         types: [
             type_t.id,

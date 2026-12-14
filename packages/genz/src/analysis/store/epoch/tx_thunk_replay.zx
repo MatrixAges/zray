@@ -33,16 +33,16 @@ export type Output = {
 export default function (in: Input): Output {
     const st1 = in.state
 
-    const p_names = [
-        b"dst",
-        b"scratch",
-        b"map",
-        b"stats",
-        b"next_root",
-        b"prev_root",
-        b"req_versions",
-        b"dirty",
-        b"payload"
+    const p_names: u8[][] = [
+        "dst",
+        "scratch",
+        "map",
+        "stats",
+        "next_root",
+        "prev_root",
+        "req_versions",
+        "dirty",
+        "payload"
     ]
 
     const empty_ids: u32[] = []
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
 
     const r1 = binding({
         state: r0,
-        name: b"bundle",
+        name: "bundle",
         type_expr: in.s_cbndl,
         value: calls.bndl_cast,
         mutable: false
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
 
     const r3 = binding({
         state: r2,
-        name: b"promoted_txn",
+        name: "promoted_txn",
         type_expr: null,
         value: calls.prom_call,
         mutable: false
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: b"replay",
+        name: "replay",
         names: p_names,
         types: [
             in.alloc_t,

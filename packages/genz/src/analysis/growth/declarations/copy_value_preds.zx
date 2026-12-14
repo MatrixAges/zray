@@ -69,25 +69,25 @@ export default function (in: Input): Output {
     const ptr_lit = text({
         state: dst_ti.state,
         kind: K.EnumLiteral,
-        value: b"pointer"
+        value: "pointer"
     })
 
     const one_lit = text({
         state: ptr_lit.state,
         kind: K.EnumLiteral,
-        value: b"one"
+        value: "one"
     })
 
     const arr_lit = text({
         state: one_lit.state,
         kind: K.EnumLiteral,
-        value: b"array"
+        value: "array"
     })
 
     const struct_lit = text({
         state: arr_lit.state,
         kind: K.EnumLiteral,
-        value: b"struct"
+        value: "struct"
     })
 
     const src_is_ptr = binary({
@@ -100,13 +100,13 @@ export default function (in: Input): Output {
     const src_ptr = field({
         state: src_is_ptr.state,
         target: src_ti.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const src_ptr_sz = field({
         state: src_ptr.state,
         target: src_ptr.id,
-        name: b"size"
+        name: "size"
     })
 
     const src_ptr_one = binary({
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
     const src_child = field({
         state: src_is_one.state,
         target: src_ptr.id,
-        name: b"child"
+        name: "child"
     })
 
     const src_child_ti = builtin({

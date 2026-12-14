@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const is_context = cur.context_callees.some(item =>
         bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, b"createContext")
+    ) || bytes.equals(next_bytes, "createContext")
 
     if (is_context) {
         const parsed_ctx = parseContext({
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
 
     const is_root = cur.root_callees.some(item =>
         bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, b"configureState")
+    ) || bytes.equals(next_bytes, "configureState")
 
     if (is_root) {
         const parsed_root = parseRoot({
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const is_ref = cur.ref_callees.some(item =>
         bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, b"createRef")
+    ) || bytes.equals(next_bytes, "createRef")
 
     if (is_ref) {
         const parsed_ref = parseRef({

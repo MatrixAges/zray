@@ -35,7 +35,7 @@ export type Output = {
 export default function (in: Input): Output {
     const dst_id = identifier({
         state: in.context,
-        name: b"dst"
+        name: "dst"
     })
 
     const ft = builtin({
@@ -53,13 +53,13 @@ export default function (in: Input): Output {
     const fn_info = field({
         state: ti_f.state,
         target: ti_f.id,
-        name: b"fn"
+        name: "fn"
     })
 
     const pt_arr = field({
         state: fn_info.state,
         target: fn_info.id,
-        name: b"param_types"
+        name: "param_types"
     })
 
     const sub0 = subscript({
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     const rt_raw = field({
         state: p1.state,
         target: fn_info.id,
-        name: b"return_type"
+        name: "return_type"
     })
 
     const rt = optionalUnwrap({
@@ -98,13 +98,13 @@ export default function (in: Input): Output {
     const l_ptr = text({
         state: rt.state,
         kind: K.EnumLiteral,
-        value: b"pointer"
+        value: "pointer"
     })
 
     const l_eu = text({
         state: l_ptr.state,
         kind: K.EnumLiteral,
-        value: b"error_union"
+        value: "error_union"
     })
 
     const ti_p1 = builtin({
@@ -128,13 +128,13 @@ export default function (in: Input): Output {
     const p1_ptr_f = field({
         state: is_ptr_ct.state,
         target: ti_p1.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const p1_child = field({
         state: p1_ptr_f.state,
         target: p1_ptr_f.id,
-        name: b"child"
+        name: "child"
     })
 
     const arg_t_expr = conditional({

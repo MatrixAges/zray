@@ -27,12 +27,12 @@ export default function (in: Input): Output {
 
     const hasher_id = identifier({
         state: in.context,
-        name: b"hasher"
+        name: "hasher"
     })
 
     const key_id = identifier({
         state: hasher_id.state,
-        name: b"key"
+        name: "key"
     })
 
     const wyhash_ty = stdPath({
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     const update_fn = field({
         state: as_bytes.state.context,
         target: hasher_id.id,
-        name: b"update"
+        name: "update"
     })
 
     const key_ty = builtin({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     const err_msg = text({
         state: compound.state.context,
         kind: ExpressionsKind.String,
-        value: b"zx.Map unsupported key type"
+        value: "zx.Map unsupported key type"
     })
 
     const comp_err = builtin({

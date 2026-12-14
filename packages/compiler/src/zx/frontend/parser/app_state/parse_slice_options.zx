@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                     const val_idx = cur.index + 2
                     const val_tok = tokenAt(tokens, val_idx)
 
-                    if (bytes.equals(key, b"name")) {
+                    if (bytes.equals(key, "name")) {
                         if (cur.has_name) {
                             cur.diagnostic = makeDiag(
                                 "syntax",
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                             cur.name_span = val_tok.span
                             cur.index = val_idx + 1
                         }
-                    } else if (bytes.equals(key, b"version")) {
+                    } else if (bytes.equals(key, "version")) {
                         if (cur.has_version) {
                             cur.diagnostic = makeDiag(
                                 "syntax",
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                             cur.version_span = val_tok.span
                             cur.index = val_idx + 1
                         }
-                    } else if (bytes.equals(key, b"initialState")) {
+                    } else if (bytes.equals(key, "initialState")) {
                         if (cur.has_initial) {
                             cur.diagnostic = makeDiag(
                                 "syntax",
@@ -150,10 +150,10 @@ export default function (in: Input): Output {
                             }
                         }
                     } else if (
-                        bytes.equals(key, b"reducers") ||
-                            bytes.equals(key, b"extraReducers")
+                        bytes.equals(key, "reducers") ||
+                            bytes.equals(key, "extraReducers")
                     ) {
-                        const is_extra = bytes.equals(key, b"extraReducers")
+                        const is_extra = bytes.equals(key, "extraReducers")
                         const dup = is_extra ? cur.has_extra : cur.has_reducers
 
                         if (dup) {

@@ -36,8 +36,8 @@ export default function (in: Input): Output {
     )
 
     const root_ptr = pointer({ state: root_t.state, value: root_t.id })
-    const r_id = identifier({ state: root_ptr.state, name: b"r" })
-    const next_id = identifier({ state: r_id.state, name: b"next_root" })
+    const r_id = identifier({ state: root_ptr.state, name: "r" })
+    const next_id = identifier({ state: r_id.state, name: "next_root" })
 
     const seal_fn = identifier(
         { state: next_id.state, name: seal_published_name.bytes }
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     return addFunction({
         state: { ...in, context: work.ctx, statements: work.stmts },
         name: seal_published_root_name.bytes,
-        names: [b"r", b"next_root"],
+        names: ["r", "next_root"],
         types: [usize_t.id, root_ptr.id],
         return_type: in.unit,
         exported: false,

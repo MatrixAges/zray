@@ -29,13 +29,13 @@ export default function (in: Input): Output {
     const ti_opt = field({
         state: in.context,
         target: in.ti_id,
-        name: b"optional"
+        name: "optional"
     })
 
     const opt_child = field({
         state: ti_opt.state,
         target: ti_opt.id,
-        name: b"child"
+        name: "child"
     })
 
     const val_deref = dereference({
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     const inner_id = identifier({
         state: val_deref.state,
-        name: b"inner"
+        name: "inner"
     })
 
     const seal_opt = call({
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             })
         },
         condition: val_deref.id,
-        capture: b"inner",
+        capture: "inner",
         capture_reference: true
     })
 

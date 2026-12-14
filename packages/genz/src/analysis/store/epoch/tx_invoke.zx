@@ -55,27 +55,27 @@ export default function (in: Input): Output {
 
     const arg_t = identifier({
         state: undef.state,
-        name: b"ArgT"
+        name: "ArgT"
     })
 
     const cur_id = identifier({
         state: arg_t.state,
-        name: b"cur"
+        name: "cur"
     })
 
     const has_p = identifier({
         state: cur_id.state,
-        name: b"has_payload"
+        name: "has_payload"
     })
 
     const pay_id = identifier({
         state: has_p.state,
-        name: b"payload"
+        name: "payload"
     })
 
     const av_id = identifier({
         state: pay_id.state,
-        name: b"arg_val"
+        name: "arg_val"
     })
 
     const bia = buildInvokeArg({
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
 
     const out_t_id = identifier({
         state: st1.context,
-        name: b"OutT"
+        name: "OutT"
     })
 
     const s_err_out = fallibleType({
@@ -113,22 +113,22 @@ export default function (in: Input): Output {
 
     const f_id = identifier({
         state: s_err_out.state.context,
-        name: b"f"
+        name: "f"
     })
 
     const alloc_arg = identifier({
         state: f_id.state,
-        name: b"alloc_arg"
+        name: "alloc_arg"
     })
 
     const carg_id = identifier({
         state: alloc_arg.state,
-        name: b"call_arg"
+        name: "call_arg"
     })
 
     const is_err_id = identifier({
         state: carg_id.state,
-        name: b"is_err"
+        name: "is_err"
     })
 
     const ct_is_err = comptime({
@@ -178,13 +178,13 @@ export default function (in: Input): Output {
                 value: call_f_plain.id
             })
         },
-        name: b"callReducerFn",
+        name: "callReducerFn",
         names: [
-            b"f",
-            b"alloc_arg",
-            b"call_arg",
-            b"is_err",
-            b"OutT"
+            "f",
+            "alloc_arg",
+            "call_arg",
+            "is_err",
+            "OutT"
         ],
         types: [
             any_t.id,

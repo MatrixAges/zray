@@ -46,7 +46,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const nil = nullValue(in.ctx)
-    const prom_fn = identifier({ state: nil.state, name: b"promote" })
+    const prom_fn = identifier({ state: nil.state, name: "promote" })
 
     return loop({ ctx: prom_fn.state, stmts: in.stmts, i: 0 }, {
         while: c => c.i < in.objects.count,
@@ -116,8 +116,8 @@ export default function (in: Input): Output {
                     path: ["create"],
                     arguments: [out_t.id]
                 }))
-                const prom_id = identifier({ state: box_c.state, name: b"promoted" })
-                const box_id = identifier({ state: prom_id.state, name: b"created" })
+                const prom_id = identifier({ state: box_c.state, name: "promoted" })
+                const box_id = identifier({ state: prom_id.state, name: "created" })
                 const box_d = dereference({ state: box_id.state, value: box_id.id })
                 const nr_s = field({ state: box_d.state, target: in.nr_id, name: sn })
                 const nr_v = field({ state: nr_s.state, target: in.nr_id, name: vn })
@@ -132,14 +132,14 @@ export default function (in: Input): Output {
                 const sc = open(c.stmts)
                 const s1 = binding({
                     state: sc.state,
-                    name: b"promoted",
+                    name: "promoted",
                     type_expr: null,
                     value: prom_c.id,
                     mutable: false
                 })
                 const s2 = binding({
                     state: s1,
-                    name: b"created",
+                    name: "created",
                     type_expr: null,
                     value: box_c.id,
                     mutable: false

@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 const key = source.slice(key_tok.span.start, key_tok.span.end)
                 const val_idx = c.pos + 2
 
-                if (bytes.equals(key, b"slices")) {
+                if (bytes.equals(key, "slices")) {
                     if (c.has_slices) {
                         c.diag = makeDiag(
                             "syntax",
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                         c.pos = arr.next_pos
                         c.diag = arr.diag
                     }
-                } else if (bytes.equals(key, b"middleware")) {
+                } else if (bytes.equals(key, "middleware")) {
                     const is_empty_arr =
                         tokenAt(tokens, val_idx).symbol == Symbol.OpenBracket &&
                         tokenAt(tokens, val_idx + 1).symbol ==
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                             "configureState middleware must currently be omitted or empty []"
                         )
                     }
-                } else if (bytes.equals(key, b"preloadedState")) {
+                } else if (bytes.equals(key, "preloadedState")) {
                     if (c.has_preloaded) {
                         c.diag = makeDiag(
                             "syntax",

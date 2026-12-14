@@ -48,13 +48,13 @@ export default function (in: Input): Output {
     const l_ptr = text({
         state: fn_types.context,
         kind: K.EnumLiteral,
-        value: b"pointer"
+        value: "pointer"
     })
 
     const l_eu = text({
         state: l_ptr.state,
         kind: K.EnumLiteral,
-        value: b"error_union"
+        value: "error_union"
     })
 
     const ti_p1 = builtin({
@@ -78,13 +78,13 @@ export default function (in: Input): Output {
     const p1_ptr = field({
         state: is_ptr_ct.state,
         target: ti_p1.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const p1_child = field({
         state: p1_ptr.state,
         target: p1_ptr.id,
-        name: b"child"
+        name: "child"
     })
 
     const arg_t_expr = conditional({
@@ -115,13 +115,13 @@ export default function (in: Input): Output {
     const rt_eu = field({
         state: is_err_ct.state,
         target: ti_rt.id,
-        name: b"error_union"
+        name: "error_union"
     })
 
     const rt_pay = field({
         state: rt_eu.state,
         target: rt_eu.id,
-        name: b"payload"
+        name: "payload"
     })
 
     const out_t_expr = conditional({
@@ -157,19 +157,19 @@ export default function (in: Input): Output {
     const arg_str = field({
         state: ti_arg_t.state,
         target: ti_arg_t.id,
-        name: b"struct"
+        name: "struct"
     })
 
     const arg_fnames = field({
         state: arg_str.state,
         target: arg_str.id,
-        name: b"field_names"
+        name: "field_names"
     })
 
     const ws_len = field({
         state: arg_fnames.state,
         target: in.ws_id,
-        name: b"len"
+        name: "len"
     })
 
     const txn_fname = subscript({
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
 
     const av_ref = identifier({
         state: txn_fname.state,
-        name: b"arg_val"
+        name: "arg_val"
     })
 
     const txn_field = builtin({

@@ -432,7 +432,7 @@ test "H5 semantic lint flags redundant non-optional bool comparisons and preserv
     try std.testing.expectEqual(@as(usize, 0), optional_preserved.len);
 }
 
-test "C2 byte string literal lint catches string.bytes and literal bytes.fromText while allowing b\"...\"" {
+test "C2 byte string literal deprecation lint catches b\"...\" and bytes.fromText while allowing string->u8[] and .bytes" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();
@@ -446,7 +446,7 @@ test "C2 byte string literal lint catches string.bytes and literal bytes.fromTex
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    const a = "hello".bytes
+        \\    const a = b"hello"
         \\    const b = bytes.fromText("world")
         \\    const c = bytes.fromText(in)
         \\
@@ -455,8 +455,8 @@ test "C2 byte string literal lint catches string.bytes and literal bytes.fromTex
     );
 
     try std.testing.expectEqual(@as(usize, 3), dirty.len);
-    try expectHasMessage(dirty, "use b\"...\" byte string literal instead of string literal .bytes");
-    try expectHasMessage(dirty, "use b\"...\" byte string literal instead of bytes.fromText");
+    try expectHasMessage(dirty, "b\"...\" byte string literals are deprecated; use \"...\" with u8[] target type, explicit : u8[] annotation, or .bytes");
+    try expectHasMessage(dirty, "use \"...\" with u8[] target type or .bytes instead of bytes.fromText");
     try expectHasMessage(dirty, "use .bytes instead of bytes.fromText");
 
     const clean = try collectZxSyntax(alloc,
@@ -466,10 +466,11 @@ test "C2 byte string literal lint catches string.bytes and literal bytes.fromTex
         \\export type Output = bool
         \\
         \\export default function (in: Input): Output {
-        \\    const a = b"hello"
-        \\    const b = in.bytes
+        \\    const a: u8[] = "hello"
+        \\    const b = "world".bytes
+        \\    const c = in.bytes
         \\
-        \\    return bytes.equals(a, b)
+        \\    return bytes.equals(a, "hello") && bytes.equals(b, c)
         \\}
     );
 

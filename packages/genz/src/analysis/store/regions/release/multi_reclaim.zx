@@ -39,9 +39,9 @@ export default function (in: Input): Output {
     const yes = boolean({ state: one.state, value: true })
     const no = boolean({ state: yes.state, value: false })
     const nil = nullValue(no.state)
-    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: b"acquire" })
+    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: "acquire" })
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
-    const r_id = identifier({ state: rc_id.state, name: b"r" })
+    const r_id = identifier({ state: rc_id.state, name: "r" })
 
     const cells = field(
         {
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
 
     const b0 = binding({
         state: in.statements,
-        name: b"r",
+        name: "r",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true

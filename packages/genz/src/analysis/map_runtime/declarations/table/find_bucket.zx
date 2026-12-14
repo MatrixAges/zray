@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const self_len = field({
         state: kh.state.context,
         target: in.symbols.self_id,
-        name: b"len"
+        name: "len"
     })
 
     const len_zero = binary({
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     const mask_fld = field({
         state: h2_call.state.context,
         target: in.symbols.self_id,
-        name: b"bucket_mask"
+        name: "bucket_mask"
     })
 
     const bcount_val = binary({
@@ -149,25 +149,25 @@ export default function (in: Input): Output {
 
     const tag_bind = binding({
         state: s5.context,
-        name: b"tag",
+        name: "tag",
         value: h2_call.id
     })
 
     const mask_bind = binding({
         state: tag_bind,
-        name: b"mask",
+        name: "mask",
         value: mask_fld.id
     })
 
     const bcount_bind = binding({
         state: mask_bind,
-        name: b"bcount",
+        name: "bcount",
         value: bcount_val.id
     })
 
     const idx_var = variable({
         state: bcount_bind,
-        name: b"idx",
+        name: "idx",
         type_expr: in.symbols.u32_prim,
         value: init_idx.id
     })

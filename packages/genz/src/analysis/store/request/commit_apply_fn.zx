@@ -40,32 +40,32 @@ export default function (in: Input): Output {
 
     const map_id = identifier({
         state: bool_t.state,
-        name: b"mapping"
+        name: "mapping"
     })
 
     const af_id = identifier({
         state: map_id.state,
-        name: b"apply_fn"
+        name: "apply_fn"
     })
 
     const ws_id = identifier({
         state: af_id.state,
-        name: b"write_slots"
+        name: "write_slots"
     })
 
     const ht_id = identifier({
         state: ws_id.state,
-        name: b"has_txn"
+        name: "has_txn"
     })
 
     const txn_id = identifier({
         state: ht_id.state,
-        name: b"txn"
+        name: "txn"
     })
 
     const conf_id = identifier({
         state: txn_id.state,
-        name: b"local_conflicts"
+        name: "local_conflicts"
     })
 
     const tma_fn = identifier({
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     const tma_apply = field({
         state: tma_call.state,
         target: tma_call.id,
-        name: b"apply"
+        name: "apply"
     })
 
     const cam_call = invoke({
@@ -114,12 +114,12 @@ export default function (in: Input): Output {
         name: commit_apply_fn_mapped_name.bytes,
         names: [
             self_name.bytes,
-            b"mapping",
-            b"apply_fn",
-            b"write_slots",
-            b"has_txn",
-            b"txn",
-            b"local_conflicts"
+            "mapping",
+            "apply_fn",
+            "write_slots",
+            "has_txn",
+            "txn",
+            "local_conflicts"
         ],
         types: [
             ret_t.state.request_pointer,

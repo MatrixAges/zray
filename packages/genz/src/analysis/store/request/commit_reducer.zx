@@ -58,22 +58,22 @@ export default function (in: Input): Output {
 
     const map_id = identifier({
         state: no.state,
-        name: b"mapping"
+        name: "mapping"
     })
 
     const red_id = identifier({
         state: map_id.state,
-        name: b"reducer_fn"
+        name: "reducer_fn"
     })
 
     const has_p = identifier({
         state: red_id.state,
-        name: b"has_payload"
+        name: "has_payload"
     })
 
     const pay_id = identifier({
         state: has_p.state,
-        name: b"payload"
+        name: "payload"
     })
 
     const pay_t = builtin({
@@ -91,13 +91,13 @@ export default function (in: Input): Output {
     const l_ptr_e = text({
         state: ti_pay.state,
         kind: K.EnumLiteral,
-        value: b"pointer"
+        value: "pointer"
     })
 
     const l_one_e = text({
         state: l_ptr_e.state,
         kind: K.EnumLiteral,
-        value: b"one"
+        value: "one"
     })
 
     const is_ptr = binary({
@@ -110,13 +110,13 @@ export default function (in: Input): Output {
     const ptr_f = field({
         state: is_ptr.state,
         target: ti_pay.id,
-        name: b"pointer"
+        name: "pointer"
     })
 
     const ptr_sz = field({
         state: ptr_f.state,
         target: ptr_f.id,
-        name: b"size"
+        name: "size"
     })
 
     const is_one = binary({
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
     const tra_apply = field({
         state: tra_call.state,
         target: tra_call.id,
-        name: b"apply"
+        name: "apply"
     })
 
     const cam_call = invoke({
@@ -208,10 +208,10 @@ export default function (in: Input): Output {
         name: commit_reducer_mapped_name.bytes,
         names: [
             self_name.bytes,
-            b"mapping",
-            b"reducer_fn",
-            b"has_payload",
-            b"payload"
+            "mapping",
+            "reducer_fn",
+            "has_payload",
+            "payload"
         ],
         types: [
             ret_t.state.request_pointer,

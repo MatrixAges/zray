@@ -40,12 +40,12 @@ export default function (in: Input): Output {
     const zero = integer({ state: usize_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
     const nil = nullValue(one.state)
-    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: b"acquire" })
-    const rel = text({ state: acq.state, kind: K.EnumLiteral, value: b"release" })
-    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: b"acq_rel" })
+    const acq = text({ state: nil.state, kind: K.EnumLiteral, value: "acquire" })
+    const rel = text({ state: acq.state, kind: K.EnumLiteral, value: "release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
 
     const mono = text(
-        { state: acq_rel.state, kind: K.EnumLiteral, value: b"monotonic" }
+        { state: acq_rel.state, kind: K.EnumLiteral, value: "monotonic" }
     )
 
     const max_slots = identifier(
@@ -58,10 +58,10 @@ export default function (in: Input): Output {
         { state: { ...in, context: unpinned.state }, value: usize_t.id }
     )
 
-    const r_id = identifier({ state: opt_u.state.context, name: b"r" })
-    const i_id = identifier({ state: r_id.state, name: b"i" })
-    const ep_id = identifier({ state: i_id.state, name: b"ep" })
-    const slot_opt = identifier({ state: ep_id.state, name: b"slot_opt" })
+    const r_id = identifier({ state: opt_u.state.context, name: "r" })
+    const i_id = identifier({ state: r_id.state, name: "i" })
+    const ep_id = identifier({ state: i_id.state, name: "ep" })
+    const slot_opt = identifier({ state: ep_id.state, name: "slot_opt" })
 
     const cells = field(
         {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
     )
 
     const rs_i = subscript({ state: rslots.state, target: rslots.id, index: i_id.id })
-    const rs_ep = field({ state: rs_i.state, target: rs_i.id, name: b"epoch" })
+    const rs_ep = field({ state: rs_i.state, target: rs_i.id, name: "epoch" })
 
     const cas = invoke({
         state: rs_ep.state,
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
 
     const g1 = binding({
         state: br0,
-        name: b"ep",
+        name: "ep",
         type_expr: null,
         value: ge.id,
         mutable: false
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
 
     const g2 = binding({
         state: g1,
-        name: b"i",
+        name: "i",
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -187,15 +187,15 @@ export default function (in: Input): Output {
             loops: lp1.columns,
             statements: result({ state: lp1.state, value: nil.id })
         },
-        name: b"pinReaderRoot",
-        names: [b"self", b"r"],
+        name: "pinReaderRoot",
+        names: ["self", "r"],
         types: [in.self_type, usize_t.id],
         return_type: opt_u.id,
         exported: false,
         root: true
     })
 
-    const idx_id = identifier({ state: st1.context, name: b"idx" })
+    const idx_id = identifier({ state: st1.context, name: "idx" })
 
     const rs_idx = subscript(
         { state: idx_id.state, target: rslots.id, index: idx_id.id }
@@ -220,13 +220,13 @@ export default function (in: Input): Output {
             })
         },
         condition: slot_opt.id,
-        capture: b"idx"
+        capture: "idx"
     })
 
     return addFunction({
         state: { ...st1, context: rs_st.state, statements: u_br },
-        name: b"unpinReaderRoot",
-        names: [b"self", b"r", b"slot_opt"],
+        name: "unpinReaderRoot",
+        names: ["self", "r", "slot_opt"],
         types: [in.self_type, usize_t.id, opt_u.id],
         return_type: st1.unit,
         exported: false,
