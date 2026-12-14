@@ -829,8 +829,6 @@ const InvocationPreparation = struct {
         const res = rule.executeCanonical(arena.allocator(), .{
             .owner = loader.owner,
             .context_ref = ctx_ref.value,
-            .value_is_string = val_ref.kind == .string,
-            .value_text = val_ref.value,
             .defs = scope.defs,
             .contexts = scope.items,
             .state_decls = scope.decls,
@@ -844,7 +842,8 @@ const InvocationPreparation = struct {
 
         const ctx_value_type: zx.ir.TypeId = @fromBackingInt(res.value_type);
         const synth_attr = try loader.allocator.create(rx.ast.Attribute);
-        synth_attr.* = .{ .name = "in", .value = try loader.allocator.dupe(u8, res.expr_text), .kind = .expression, .location = val_ref.value_location, .value_location = val_ref.value_location };
+        synth_attr.* = val_ref.*;
+        synth_attr.name = "in";
         const parsed = try loader.inputs.parse(synth_attr.*, loader.owner);
 
         if (parsed.diagnostic()) |issue| return loader.fail(val_ref.value_location, @tagName(issue.code), issue.message);

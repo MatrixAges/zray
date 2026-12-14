@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import buildInitial from "./initial"
+import buildReducer from "./reducer"
+import buildSelector from "./selector"
+
+import type { Input as In, Output as Out, ResolvedInput } from "./model"
+
+export type Input = In
+
+export type Output = Out
+
+export default function (in: Input): Output {
+    const ids_field_idx = integers.narrow(
+        in.state_field_names.findIndex(n => n == "ids").orZero
+    )
+
+    const entities_field_idx = integers.narrow(
+        in.state_field_names.findIndex(n => n == "entities").orZero
+    )
+
+    const resolved: ResolvedInput = {
+        ...in,
+        ids_field_idx,
+        entities_field_idx
+    }
+
+    if (resolved.reducer_op.isNotNull) {
+        return buildReducer({ input: resolved, op: resolved.reducer_op })
+    }
+
+    if (resolved.selector_op.isNotNull) {
+        return buildSelector({ input: resolved, op: resolved.selector_op })
+    }
+
+    return buildInitial(resolved)
+}

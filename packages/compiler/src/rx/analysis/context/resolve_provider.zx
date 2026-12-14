@@ -1,5 +1,4 @@
 import buildStateAliases from "./build_state_aliases"
-import escapeString from "./escape_string"
 import resolveStateDef from "./resolve_state_def"
 import splitStateRef from "./split_state_ref"
 
@@ -17,8 +16,6 @@ export type ContextInfo = {
 export type Input = {
     owner: string,
     context_ref: string,
-    value_is_string: bool,
-    value_text: string,
     defs: StateDefInfo[],
     contexts: ContextInfo[],
     state_decls: StateAliasDecl[]
@@ -29,8 +26,7 @@ export type Output = {
     error_code: string,
     error_message: string,
     identity: string,
-    value_type: u32,
-    expr_text: string
+    value_type: u32
 }
 
 export default function (in: Input): Output {
@@ -61,18 +57,12 @@ export default function (in: Input): Output {
         return fail("unknown context export")
     }
 
-    const expr_text = match {
-        in.value_is_string => escapeString(in.value_text),
-        _ => in.value_text
-    }
-
     return {
         ok: true,
         error_code: "",
         error_message: "",
         identity: ctx.identity,
-        value_type: ctx.value_type,
-        expr_text
+        value_type: ctx.value_type
     }
 }
 
@@ -82,8 +72,7 @@ function fail(message: string): Output {
         error_code: "name",
         error_message: message,
         identity: "",
-        value_type: 0,
-        expr_text: ""
+        value_type: 0
     }
 }
 

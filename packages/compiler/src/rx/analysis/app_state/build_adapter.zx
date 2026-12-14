@@ -1,3 +1,5 @@
+import integers from "std:integer"
+import { type_id_u64, type_id_void } from "core/const"
 import { Kind } from "core/type_table/model"
 
 import containsCapability from "@/zx/analysis/analyzer/capability/contains"
@@ -116,6 +118,7 @@ export default function (in: Input): Output {
         kind: Kind.List,
         first: key_type,
         second: 0,
+        children: [],
         names: [],
         types: []
     })
@@ -126,6 +129,7 @@ export default function (in: Input): Output {
         kind: Kind.List,
         first: entity_type,
         second: 0,
+        children: [],
         names: [],
         types: []
     })
@@ -136,6 +140,7 @@ export default function (in: Input): Output {
         kind: Kind.Map,
         first: key_type,
         second: entity_type,
+        children: [],
         names: [],
         types: []
     })
@@ -146,21 +151,103 @@ export default function (in: Input): Output {
         kind: Kind.Object,
         first: 0,
         second: 0,
+        children: [],
         names: ["entities", "ids"],
         types: [entities_map_type, ids_type]
     })
 
+    const st_opt = internType(st_obj, {
+        kind: Kind.Optional,
+        first: entity_type,
+        second: 0,
+        children: [],
+        names: [],
+        types: []
+    })
+
+    const st_push_ids = internType(st_opt, {
+        kind: Kind.Tuple,
+        first: 0,
+        second: 0,
+        children: [ids_type, type_id_void],
+        names: [],
+        types: []
+    })
+
+    const st_push_ent = internType(st_push_ids, {
+        kind: Kind.Tuple,
+        first: 0,
+        second: 0,
+        children: [entities_list_type, type_id_void],
+        names: [],
+        types: []
+    })
+
+    const st_map_ret = internType(st_push_ent, {
+        kind: Kind.Tuple,
+        first: 0,
+        second: 0,
+        children: [entities_map_type, st_opt.result],
+        names: [],
+        types: []
+    })
+
+    const st_sel_all = internType(st_map_ret, {
+        kind: Kind.Object,
+        first: 0,
+        second: 0,
+        children: [],
+        names: ["__out", "__pos"],
+        types: [entities_list_type, type_id_u64]
+    })
+
+    const st_many_loop = internType(st_sel_all, {
+        kind: Kind.Object,
+        first: 0,
+        second: 0,
+        children: [],
+        names: ["__entities", "__ids", "__pos"],
+        types: [entities_map_type, ids_type, type_id_u64]
+    })
+
+    const st_rem_loop = internType(st_many_loop, {
+        kind: Kind.Object,
+        first: 0,
+        second: 0,
+        children: [],
+        names: ["__entities", "__pos"],
+        types: [entities_map_type, type_id_u64]
+    })
+
+    const st_flt_loop = internType(st_rem_loop, {
+        kind: Kind.Object,
+        first: 0,
+        second: 0,
+        children: [],
+        names: ["__ids", "__map", "__pos"],
+        types: [ids_type, entities_map_type, type_id_u64]
+    })
+
     return {
-        state: st_obj,
+        state: st_flt_loop,
         adapter: {
             name,
             id_field,
+            id_field_index: integers.narrow(f_idx),
             entity_type,
             key_type,
             ids_type,
             entities_list_type,
             entities_map_type,
-            state_type: st_obj.result
+            state_type: st_obj.result,
+            opt_entity_type: st_opt.result,
+            push_ids_ret_type: st_push_ids.result,
+            push_ent_ret_type: st_push_ent.result,
+            map_op_ret_type: st_map_ret.result,
+            sel_all_loop_type: st_sel_all.result,
+            many_loop_type: st_many_loop.result,
+            rem_many_loop_type: st_rem_loop.result,
+            filter_loop_type: st_flt_loop.result
         },
         diagnostic: null
     }
@@ -172,6 +259,7 @@ function internType(
         kind: Kind,
         first: u32,
         second: u32,
+        children: u32[],
         names: string[],
         types: u32[]
     }
@@ -183,7 +271,7 @@ function internType(
             first: spec.first,
             second: spec.second,
             label: "",
-            children: [],
+            children: spec.children,
             fields: { names: spec.names, types: spec.types },
             names: []
         }

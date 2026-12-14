@@ -4,12 +4,12 @@ import { Operation } from "@/zx/analysis/semantic/resolving/model"
 import run from "@/zx/analysis/semantic/resolving/run"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
-import synthesizeReducer from "./synthesize_reducer"
+import { AdapterReducerOp } from "./model"
 import unquote from "./unquote"
 
 import type { State } from "@/zx/analysis/semantic/resolving/model"
 import type { Reducer } from "@/zx/frontend/parser/app_state/model"
-import type { PreparedReducer, ResolvedAdapter } from "./model"
+import type { AdapterTypes, PreparedReducer, ResolvedAdapter } from "./model"
 
 export type Input = {
     source: u8[],
@@ -61,13 +61,9 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const method_name = text({ source, span: r.adapter_method }).text
+                    const mapped = mapAdapterReducer(adapter, method_name)
 
-                    const syn = synthesizeReducer({
-                        adapter,
-                        method: method_name
-                    })
-
-                    if (!syn.ok) {
+                    if (mapped.op.isNull) {
                         cur.state = {
                             ...cur.state,
                             diagnostic: {
@@ -82,12 +78,11 @@ export default function (in: Input): Output {
                             name: red_name,
                             is_extra: r.is_extra,
                             state_param: "state",
-                            payload_param: syn.payload_param,
-                            payload_type: syn.payload_type,
+                            payload_param: mapped.payload_param,
+                            payload_type: mapped.payload_type,
                             body_span: r.body_span,
-                            synthetic_body: syn.body,
-                            adapter_key_type: adapter.key_type,
-                            adapter_entity_type: adapter.entity_type,
+                            adapter_op: mapped.op,
+                            adapter: adapter.omit("name", "id_field", "state_type"),
                             span: r.span
                         }).value
                     }
@@ -129,6 +124,9 @@ export default function (in: Input): Output {
                             _ => no_str
                         }
 
+                        const no_op: AdapterReducerOp? = null
+                        const no_adp: AdapterTypes? = null
+
                         cur.reducers = cur.reducers.push({
                             name: red_name,
                             is_extra: r.is_extra,
@@ -136,9 +134,8 @@ export default function (in: Input): Output {
                             payload_param,
                             payload_type,
                             body_span: r.body_span,
-                            synthetic_body: no_str,
-                            adapter_key_type: no_id,
-                            adapter_entity_type: no_id,
+                            adapter_op: no_op,
+                            adapter: no_adp,
                             span: r.span
                         }).value
                     }
@@ -165,4 +162,64 @@ function resolveNode(state: State, node_index: u64): State {
         ...state,
         frames: copy(state.frames).push(entry).value
     })
+}
+
+function mapAdapterReducer(adapter: ResolvedAdapter, method: string): {
+    op?: AdapterReducerOp,
+    payload_param?: string,
+    payload_type?: u32
+} {
+    return match method {
+        "addOne" => {
+            op: AdapterReducerOp.AddOne,
+            payload_param: "entity",
+            payload_type: adapter.entity_type
+        },
+        "setOne" => {
+            op: AdapterReducerOp.SetOne,
+            payload_param: "entity",
+            payload_type: adapter.entity_type
+        },
+        "upsertOne" => {
+            op: AdapterReducerOp.SetOne,
+            payload_param: "entity",
+            payload_type: adapter.entity_type
+        },
+        "addMany" => {
+            op: AdapterReducerOp.AddMany,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type
+        },
+        "setMany" => {
+            op: AdapterReducerOp.SetMany,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type
+        },
+        "upsertMany" => {
+            op: AdapterReducerOp.SetMany,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type
+        },
+        "setAll" => {
+            op: AdapterReducerOp.SetAll,
+            payload_param: "entities",
+            payload_type: adapter.entities_list_type
+        },
+        "removeOne" => {
+            op: AdapterReducerOp.RemoveOne,
+            payload_param: "id",
+            payload_type: adapter.key_type
+        },
+        "removeMany" => {
+            op: AdapterReducerOp.RemoveMany,
+            payload_param: "ids",
+            payload_type: adapter.ids_type
+        },
+        "removeAll" => {
+            op: AdapterReducerOp.RemoveAll,
+            payload_param: null,
+            payload_type: null
+        },
+        _ => { op: null, payload_param: null, payload_type: null },
+    }
 }

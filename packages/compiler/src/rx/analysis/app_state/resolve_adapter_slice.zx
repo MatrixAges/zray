@@ -39,14 +39,17 @@ export default function (in: Input): Output {
 
     const extra_trimmed = match {
         s.initial_extra_span.isNotNull =>
-            text({ source, span: s.initial_extra_span }).text.trimmed,
+            text({
+                source,
+                span: {
+                    start: s.initial_extra_span.start + 1,
+                    end: s.initial_extra_span.end - 1
+                }
+            }).text.trimmed,
         _ => ""
     }
 
-    const syn_init = match {
-        extra_trimmed.isEmpty => "{ ids: [], entities: Map.empty() }",
-        _ => `{ ids: [], entities: Map.empty(), ${extra_trimmed} }`
-    }
+    const extra_span = extra_trimmed.isEmpty ? no_span : s.initial_extra_span
 
     if (s.state_type.isNotNull) {
         const resolved = resolveNode(state, s.state_type)
@@ -90,8 +93,7 @@ export default function (in: Input): Output {
 
         return okSlice(resolved, s, {
             state_type: tid,
-            syn_init,
-            extra_span: no_span,
+            extra_span,
             adapter
         })
     }
@@ -99,7 +101,6 @@ export default function (in: Input): Output {
     if (extra_trimmed.isEmpty) {
         return okSlice(state, s, {
             state_type: adapter.state_type,
-            syn_init,
             extra_span: no_span,
             adapter
         })
@@ -107,8 +108,7 @@ export default function (in: Input): Output {
 
     return okSlice(state, s, {
         state_type: no_tid,
-        syn_init,
-        extra_span: s.initial_extra_span,
+        extra_span,
         adapter
     })
 }
@@ -118,7 +118,6 @@ function okSlice(
     s: ValidatedSlice,
     info: {
         state_type?: u32,
-        syn_init?: string,
         extra_span?: Span,
         adapter: ResolvedAdapter
     }
@@ -132,7 +131,7 @@ function okSlice(
             state_type: info.state_type,
             initial_span: s.initial_span,
             const_index: s.const_index,
-            synthetic_initial: info.syn_init,
+            is_adapter: true,
             extra_initial_span: info.extra_span,
             adapter_key_type: info.adapter.key_type,
             adapter_entity_type: info.adapter.entity_type,

@@ -22,6 +22,42 @@ export type PreparedConstant = {
     value_span: Span
 }
 
+export enum AdapterReducerOp {
+    AddOne,
+    SetOne,
+    AddMany,
+    SetMany,
+    SetAll,
+    RemoveOne,
+    RemoveMany,
+    RemoveAll
+}
+
+export enum AdapterSelectorOp {
+    SelectIds,
+    SelectEntities,
+    SelectTotal,
+    SelectById,
+    SelectAll
+}
+
+export type AdapterTypes = {
+    id_field_index: u32,
+    entity_type: u32,
+    key_type: u32,
+    ids_type: u32,
+    entities_list_type: u32,
+    entities_map_type: u32,
+    opt_entity_type: u32,
+    push_ids_ret_type: u32,
+    push_ent_ret_type: u32,
+    map_op_ret_type: u32,
+    sel_all_loop_type: u32,
+    many_loop_type: u32,
+    rem_many_loop_type: u32,
+    filter_loop_type: u32
+}
+
 export type PreparedReducer = {
     name: string,
     is_extra: bool,
@@ -29,9 +65,8 @@ export type PreparedReducer = {
     payload_param?: string,
     payload_type?: u32,
     body_span: Span,
-    synthetic_body?: string,
-    adapter_key_type?: u32,
-    adapter_entity_type?: u32,
+    adapter_op?: AdapterReducerOp,
+    adapter?: AdapterTypes,
     span: Span
 }
 
@@ -42,7 +77,7 @@ export type PreparedSlice = {
     state_type?: u32,
     initial_span: Span,
     const_index?: u64,
-    synthetic_initial?: string,
+    is_adapter: bool,
     extra_initial_span?: Span,
     adapter_key_type?: u32,
     adapter_entity_type?: u32,
@@ -58,11 +93,10 @@ export type PreparedSelector = {
     slice_index: u64,
     param: string,
     body_span: Span,
-    synthetic_body?: string,
+    adapter_op?: AdapterSelectorOp,
+    adapter?: AdapterTypes,
     arg_param?: string,
     arg_type?: u32,
-    adapter_key_type?: u32,
-    adapter_entity_type?: u32,
     span: Span
 }
 
@@ -117,14 +151,9 @@ export type PreparedRef = {
     span: Span
 }
 
-export type ResolvedAdapter = {
+export type ResolvedAdapter = AdapterTypes & {
     name: string,
     id_field: string,
-    entity_type: u32,
-    key_type: u32,
-    ids_type: u32,
-    entities_list_type: u32,
-    entities_map_type: u32,
     state_type: u32
 }
 

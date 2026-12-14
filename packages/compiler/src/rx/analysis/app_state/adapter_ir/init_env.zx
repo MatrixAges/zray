@@ -1,0 +1,97 @@
+import constant from "core/control_table/append/constant"
+import emptyControl from "core/control_table/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    input_type: u32,
+    state_type: u32,
+    second_name?: string,
+    second_type?: u32
+}
+
+export type Output = {
+    syms: Symbols,
+    exprs: Expressions,
+    ctrl: Control
+}
+
+export default function (in: Input): Output {
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const s0 = symbolAppend({
+        table: empty_syms,
+        name: "@environment",
+        type_id: in.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const e0 = valueExpr({
+        table: emptyExpressions(),
+        metadata: { type_id: in.input_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: s0.id
+    })
+
+    const s1 = symbolAppend({
+        table: s0.table,
+        name: "state",
+        type_id: in.state_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const p1 = projection({
+        table: e0.table,
+        metadata: { type_id: in.state_type, span_start: 0, span_end: 0 },
+        target: e0.id,
+        index: 0,
+        tuple: true
+    })
+
+    const c1 = constant({ table: emptyControl(), symbol: s1.id, value: p1.id })
+
+    if (in.second_name.isNull || in.second_type.isNull) {
+        return { syms: s1.table, exprs: p1.table, ctrl: c1 }
+    }
+
+    const s2 = symbolAppend({
+        table: s1.table,
+        name: in.second_name,
+        type_id: in.second_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const p2 = projection({
+        table: p1.table,
+        metadata: { type_id: in.second_type, span_start: 0, span_end: 0 },
+        target: e0.id,
+        index: 1,
+        tuple: true
+    })
+
+    return {
+        syms: s2.table,
+        exprs: p2.table,
+        ctrl: constant({ table: c1, symbol: s2.id, value: p2.id })
+    }
+}

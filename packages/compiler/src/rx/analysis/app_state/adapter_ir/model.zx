@@ -1,0 +1,46 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type {
+    AdapterReducerOp,
+    AdapterSelectorOp,
+    AdapterTypes
+} from "../model"
+
+export type ExtraInitial = {
+    field_names: string[],
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export type Input = {
+    state_type: u32,
+    state_field_names: string[],
+    state_field_types: u32[],
+    input_type: u32,
+    adapter: AdapterTypes,
+    reducer_op?: AdapterReducerOp,
+    selector_op?: AdapterSelectorOp,
+    extra?: ExtraInitial
+}
+
+export type ResolvedInput = Input & {
+    ids_field_idx: u32,
+    entities_field_idx: u32
+}
+
+export type Env = {
+    syms: Symbols,
+    exprs: Expressions,
+    ctrl: Control
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32,
+    output_type: u32
+}

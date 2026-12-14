@@ -1,6 +1,6 @@
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
-import synthesizeSelector from "./synthesize_selector"
+import { AdapterSelectorOp } from "./model"
 
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -62,13 +62,9 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const method_name = text({ source, span: decl.method_name }).text
+                    const mapped = mapAdapterSelector(adapter, method_name)
 
-                    const syn = synthesizeSelector({
-                        adapter,
-                        method: method_name
-                    })
-
-                    if (!syn.ok) {
+                    if (mapped.op.isNull) {
                         cur.diagnostic = {
                             code: "contract",
                             start: decl.method_name.start,
@@ -79,13 +75,12 @@ export default function (in: Input): Output {
                         cur.selectors = cur.selectors.push({
                             name: text({ source, span: decl.export_name }).text,
                             slice_index: slice_idx,
-                            param: syn.param,
+                            param: "state",
                             body_span: decl.span,
-                            synthetic_body: syn.body,
-                            arg_param: syn.arg_param,
-                            arg_type: syn.arg_type,
-                            adapter_key_type: adapter.key_type,
-                            adapter_entity_type: adapter.entity_type,
+                            adapter_op: mapped.op,
+                            adapter: adapter.omit("name", "id_field", "state_type"),
+                            arg_param: mapped.arg_param,
+                            arg_type: mapped.arg_type,
                             span: decl.span
                         }).value
                     }
@@ -115,4 +110,42 @@ function resolveSlice(
     return slices.findIndex(
         sl => (sl.export_name ?? sl.name) == ref_name || sl.name == ref_name
     ) ?? slices.length
+}
+
+function mapAdapterSelector(adapter: ResolvedAdapter, method: string): {
+    op?: AdapterSelectorOp,
+    arg_param?: string,
+    arg_type?: u32
+} {
+    const no_arg: string? = null
+    const no_tid: u32? = null
+
+    return match method {
+        "selectIds" => {
+            op: AdapterSelectorOp.SelectIds,
+            arg_param: no_arg,
+            arg_type: no_tid
+        },
+        "selectEntities" => {
+            op: AdapterSelectorOp.SelectEntities,
+            arg_param: no_arg,
+            arg_type: no_tid
+        },
+        "selectTotal" => {
+            op: AdapterSelectorOp.SelectTotal,
+            arg_param: no_arg,
+            arg_type: no_tid
+        },
+        "selectById" => {
+            op: AdapterSelectorOp.SelectById,
+            arg_param: "__id",
+            arg_type: adapter.key_type
+        },
+        "selectAll" => {
+            op: AdapterSelectorOp.SelectAll,
+            arg_param: no_arg,
+            arg_type: no_tid
+        },
+        _ => { op: null, arg_param: no_arg, arg_type: no_tid },
+    }
 }

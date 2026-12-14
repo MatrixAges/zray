@@ -162,8 +162,6 @@ pub fn compile(
         .use_context_names = prepared.bindings.use_context_names,
         .use_ref_names = prepared.bindings.use_ref_names,
         .orig_input_void = orig_input_void,
-        .orig_output_void = @backingInt(prepared.signature.signature.ports.output_type) == void_id,
-        .is_entry = index == state.graph.entry,
         .all_slices = all_slices,
         .all_reducers = all_reducers,
         .state_imports = state_imports,
@@ -261,7 +259,7 @@ pub fn compile(
             }
         }
 
-        try compileEntryContextWrapper(temp, state, &scratch, path, prepared, outcome.analyzed, used_context_reqs, orig_input_type, res.entry_wrapper_source, destination);
+        try compileEntryContextWrapper(temp, state, path, prepared, outcome.analyzed, used_context_reqs, orig_input_type, destination);
 
         Zx.releaseSyntax(state, cache, index);
 
@@ -462,13 +460,11 @@ fn resolveContextReq(bindings: Zx.Imports, identity: []const u8) State.ContextRe
 fn compileEntryContextWrapper(
     temp: std.mem.Allocator,
     state: *State,
-    scratch: *zx.Arena,
     path: []const u8,
     prepared: Zx.Prepared,
     inner_analyzed: Zx.Analyzed,
     reqs: []const State.ContextReq,
     orig_input_type: zx.ir.TypeId,
-    wrap_src: []const u8,
     destination: State.Finished.Destination,
 ) State.Error!void {
     var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
@@ -476,49 +472,59 @@ fn compileEntryContextWrapper(
     try Zx.link(state, inner_analyzed, .{ .value = inner_loaded.destination() });
 
     const orig_output_type = prepared.signature.signature.ports.output_type;
-    const ref_imports = try temp.alloc(RefImportMeta, prepared.bindings.ref_imports.len);
+    const void_id = @backingInt(frontend.types.scalarId(.void));
+    const inner_fn_id = inner_loaded.function.?;
+    const def_fn_ids, const def_types = .{ try temp.alloc(u32, reqs.len), try temp.alloc(u32, reqs.len) };
 
-    for (prepared.bindings.ref_imports, ref_imports) |imp, *slot| {
-        slot.* = .{ .local_name = imp.local_name, .identity = imp.ref.identity };
+    for (reqs, def_fn_ids, def_types) |req, *fid, *tid| {
+        fid.* = @backingInt(try state.ensureContextDefaultFn(req));
+        tid.* = @backingInt(req.value_type);
     }
 
-    const void_id = @backingInt(frontend.types.scalarId(.void));
-    const orig_input_void = @backingInt(orig_input_type) == void_id;
-    const orig_output_void = @backingInt(orig_output_type) == void_id;
-    const wrap_bindings = try temp.alloc(frontend.project.FunctionImport, 1 + reqs.len);
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxBuildEntryWrapperIr", "rx_build_entry_wrapper_ir");
+    const stores = state.functions.stores.items[@intCast(inner_fn_id)];
 
-    wrap_bindings[0] = .{
-        .name = "__zx_ctx_inner",
-        .namespace = null,
-        .id = @fromBackingInt(inner_loaded.function.?),
-        .input_type = inner_loaded.surface.input_type,
-        .output_type = inner_loaded.surface.output_type,
-        .intrinsic = null,
+    const res = rule.executeCanonical(temp, .{
+        .orig_input_type = @backingInt(orig_input_type),
+        .orig_output_type = @backingInt(orig_output_type),
+        .orig_input_void = @backingInt(orig_input_type) == void_id,
+        .orig_output_void = @backingInt(orig_output_type) == void_id,
+        .inner_fn_id = inner_fn_id,
+        .inner_input_type = @backingInt(inner_loaded.surface.input_type),
+        .inner_input_field_names = state.types.items.view().get(inner_loaded.surface.input_type).object.names,
+        .inner_store_count = @intCast(stores.count()),
+        .def_fn_ids = def_fn_ids,
+        .def_types = def_types,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+        else => unreachable,
     };
 
-    for (reqs, 0..) |req, k| {
-        wrap_bindings[1 + k] = .{
-            .name = try std.fmt.allocPrint(temp, "__zx_ctx_def_{d}", .{k}),
-            .namespace = null,
-            .id = try state.ensureContextDefaultFn(req),
-            .input_type = frontend.types.scalarId(.void),
-            .output_type = req.value_type,
-            .intrinsic = null,
-        };
-    }
+    const ctrl_ptr = try temp.create(zx.ir.ControlTable);
 
-    const wrap_aliases = try temp.alloc(zx.ir.Export, @intFromBool(!orig_input_void) + @intFromBool(!orig_output_void));
-    var a_idx: usize = 0;
+    ctrl_ptr.* = zx.columns.view(zx.ir.ControlTable, res.control);
 
-    if (!orig_input_void) {
-        wrap_aliases[a_idx], a_idx = .{ .{ .name = "__ZxEntryIn", .type_id = orig_input_type }, a_idx + 1 };
-    }
+    var prog: zx.ir.Program = .{
+        .file_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path}),
+        .types = state.types.items.view(),
+        .functions = state.functions.view(),
+        .native_modules = state.native_modules.view(),
+        .stores = stores,
+        .exports = prepared.signature.signature.exports,
+        .constant_exports = prepared.signature.signature.constant_exports,
+        .input_type = orig_input_type,
+        .output_type = orig_output_type,
+        .symbols = zx.columns.view(zx.ir.SymbolTable, res.symbols),
+        .expressions = zx.columns.view(zx.ir.ExpressionTable, res.expressions),
+        .body = .{ .control = ctrl_ptr, .root = @fromBackingInt(res.root) },
+    };
 
-    if (!orig_output_void) {
-        wrap_aliases[a_idx], a_idx = .{ .{ .name = "__ZxEntryOut", .type_id = orig_output_type }, a_idx + 1 };
-    }
+    var reporter: zx.Reporter = .{};
 
-    try compileSynthetic(temp, state, scratch, try std.fmt.allocPrint(state.allocator, "{s}::__zx_ctx_entry", .{path}), wrap_src, prepared, wrap_aliases[0..a_idx], wrap_bindings, true, destination);
+    prog.output_ownership = frontend.analyzeOwnership(temp, prog, &reporter) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "ownership", reporter.diagnostic.?.message);
+
+    try @import("../mixed.zig").Body.link(state, &.{ .program = prog, .nominal_types = state.types.origins.items.view(), .owned_declarations = true }, .{ .functions = state.functions.count(), .types = state.types.items.count() }, null, destination);
 }
 
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {

@@ -1,0 +1,82 @@
+import integers from "std:integer"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+
+import type { Expressions } from "core/expression_table/model"
+import type { ResolvedInput } from "./model"
+
+export type Input = {
+    exprs: Expressions,
+    spec: ResolvedInput,
+    next_ids: u32,
+    next_ent: u32
+}
+
+export type Output = {
+    exprs: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { spec } = in
+
+    const empty_u: u32[] = []
+
+    const base = match {
+        spec.state_field_types.length > 2 => valueExpr({
+            table: in.exprs,
+            metadata: { type_id: spec.state_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: 1
+        }),
+        _ => { table: in.exprs, id: spec.ids_field_idx }
+    }
+
+    const vals = loop({
+        pos: 0,
+        exprs: base.table,
+        arr: empty_u,
+        indices: empty_u
+    }, {
+        while: c => c.pos < spec.state_field_types.length,
+        next: c => {
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+
+            if (c.pos == spec.ids_field_idx) {
+                c.arr = c.arr.push(in.next_ids).value
+            } else if (c.pos == spec.entities_field_idx) {
+                c.arr = c.arr.push(in.next_ent).value
+            } else {
+                const fld = projection({
+                    table: c.exprs,
+                    metadata: {
+                        type_id: spec.state_field_types[c.pos],
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    target: base.id,
+                    index: integers.narrow(c.pos),
+                    tuple: false
+                })
+
+                c.exprs = fld.table
+                c.arr = c.arr.push(fld.id).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const obj = objectExpr({
+        table: vals.exprs,
+        metadata: { type_id: spec.state_type, span_start: 0, span_end: 0 },
+        indices: vals.indices,
+        values: vals.arr,
+        evaluation: empty_u
+    })
+
+    return { exprs: obj.table, id: obj.id }
+}

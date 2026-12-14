@@ -1,0 +1,192 @@
+import integers from "std:integer"
+import { type_id_void } from "core/const"
+import block from "core/control_table/append/block"
+import evaluate from "core/control_table/append/evaluate"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import callExpr from "core/expression_table/append/call"
+import emptyLiteral from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    orig_input_type: u32,
+    orig_output_type: u32,
+    orig_input_void: bool,
+    orig_output_void: bool,
+    inner_fn_id: u32,
+    inner_input_type: u32,
+    inner_input_field_names: string[],
+    inner_store_count: u32,
+    def_fn_ids: u32[],
+    def_types: u32[]
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const empty_u: u32[] = []
+    const zero_u32: u32 = 0
+
+    const in_sym = symbolAppend({
+        table: empty_syms,
+        name: "in",
+        type_id: in.orig_input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const start_exprs = match {
+        in.orig_input_void => {
+            table: emptyExpressions(),
+            id: zero_u32,
+            has_ref: false
+        },
+        _ => {
+            ...valueExpr({
+                table: emptyExpressions(),
+                metadata: {
+                    type_id: in.orig_input_type,
+                    span_start: 0,
+                    span_end: 0
+                },
+                kind: ValueKind.Reference,
+                value: in_sym.id
+            }),
+            has_ref: true
+        }
+    }
+
+    const unit = emptyLiteral({
+        table: start_exprs.table,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        optional: false
+    })
+
+    const defs = loop({
+        pos: 0,
+        table: unit.table,
+        ids: empty_u
+    }, {
+        while: c => c.pos < in.def_fn_ids.length,
+        next: c => {
+            const call = callExpr({
+                table: c.table,
+                metadata: {
+                    type_id: in.def_types[c.pos],
+                    span_start: 0,
+                    span_end: 0
+                },
+                function_id: in.def_fn_ids[c.pos],
+                argument: unit.id,
+                stores: empty_u
+            })
+
+            c.table = call.table
+            c.ids = c.ids.push(call.id).value
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const mapped = loop({
+        pos: 0,
+        indices: empty_u,
+        values: empty_u
+    }, {
+        while: c => c.pos < in.inner_input_field_names.length,
+        next: c => {
+            const fname = in.inner_input_field_names[c.pos]
+            const val = match {
+                fname == "__zx_in" && start_exprs.has_ref => start_exprs.id,
+                _ => matchDefCall(fname, defs.ids)
+            }
+
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+            c.values = c.values.push(val).value
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const arg_obj = objectExpr({
+        table: defs.table,
+        metadata: { type_id: in.inner_input_type, span_start: 0, span_end: 0 },
+        indices: mapped.indices,
+        values: mapped.values,
+        evaluation: empty_u
+    })
+
+    const store_slots = loop({ pos: 0, slots: empty_u }, {
+        while: c => c.pos < in.inner_store_count,
+        next: c => {
+            c.slots = c.slots.push(integers.narrow(c.pos)).value
+            c.pos += 1
+        },
+        return: c => c.slots
+    })
+
+    const inner_call = callExpr({
+        table: arg_obj.table,
+        metadata: { type_id: in.orig_output_type, span_start: 0, span_end: 0 },
+        function_id: in.inner_fn_id,
+        argument: arg_obj.id,
+        stores: store_slots
+    })
+
+    const no_res: u32? = null
+
+    const body_ctrl = match {
+        in.orig_output_void => result({
+            table: evaluate({ table: emptyControl(), value: inner_call.id }),
+            value: no_res
+        }),
+        _ => result({ table: emptyControl(), value: inner_call.id })
+    }
+
+    const blk = block({ table: body_ctrl, first: 0 })
+
+    return {
+        symbols: in_sym.table,
+        expressions: inner_call.table,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function matchDefCall(fname: string, ids: u32[]): u32 {
+    return loop({ pos: 0, found: ids[0] }, {
+        while: c => c.pos < ids.length,
+        next: c => {
+            if (fname == `__zx_ctx_${c.pos}`) {
+                c.found = ids[c.pos]
+                c.pos = ids.length
+            } else {
+                c.pos += 1
+            }
+        },
+        return: c => c.found
+    })
+}

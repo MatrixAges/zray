@@ -21,7 +21,6 @@
                 used_context_identities: [],
                 used_refs: [],
                 local_refs: [],
-                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -55,7 +54,6 @@
                 used_context_identities: [],
                 used_refs: [],
                 local_refs: [],
-                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -84,7 +82,6 @@
                 used_context_identities: [],
                 used_refs: [],
                 local_refs: [],
-                entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
                 apply_keep_line: "",
@@ -118,13 +115,10 @@
     <Call fn="project_local_refs" in={$ctx.walk.local_ref_hooks} />
 
     <Call
-        fn="build_entry_wrapper"
+        fn="used_contexts"
         in={{
             pool: $ctx.plan_contexts.pool,
-            used_slots: $ctx.walk.used_contexts,
-            orig_input_void: $in.orig_input_void,
-            orig_output_void: $in.orig_output_void,
-            is_entry: $in.is_entry
+            used_slots: $ctx.walk.used_contexts
         }}
     />
 
@@ -132,10 +126,9 @@
         value={{
             lowered_source: $ctx.emit.lowered_source,
             used_slices: $ctx.emit.used_slices,
-            used_context_identities: $ctx.build_entry_wrapper.used_identities,
+            used_context_identities: $ctx.used_contexts,
             used_refs: $ctx.walk.used_refs,
             local_refs: $ctx.project_local_refs,
-            entry_wrapper_source: $ctx.build_entry_wrapper.entry_wrapper_source,
             helpers: $ctx.walk.helpers,
             apply_source: $ctx.emit.apply_source,
             apply_keep_line: $ctx.emit.apply_keep_line,

@@ -1,0 +1,298 @@
+import integers from "std:integer"
+import block from "core/control_table/append/block"
+import constant from "core/control_table/append/constant"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import { ValueKind, SequenceKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import sequence from "core/expression_table/append/sequence"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export enum WrapKind {
+    StructWrap,
+    TupleWrap,
+    DirectWrap
+}
+
+export type ExistingArg = {
+    orig_expr: u32,
+    expressions: Expressions
+}
+
+export type FreshArg = {
+    env_type: u32,
+    names: string[],
+    types: u32[]
+}
+
+export type Input = {
+    wrap_kind: WrapKind,
+    expected: u32,
+    expected_field_names: string[],
+    span_start: u64,
+    span_end: u64,
+    ctx_sym_ids: u32[],
+    ctx_types: u32[],
+    existing?: ExistingArg,
+    fresh?: FreshArg
+}
+
+export type Output = {
+    symbols?: Symbols,
+    expressions: Expressions,
+    control?: Control,
+    root: u32,
+    result_expr: u32
+}
+
+export default function (in: Input): Output {
+    if (in.existing.isNotNull) {
+        return buildFromExisting(in, in.existing)
+    }
+
+    if (in.fresh.isNotNull) {
+        return buildFresh(in, in.fresh)
+    }
+
+    const no_syms: Symbols? = null
+    const no_ctrl: Control? = null
+
+    return {
+        symbols: no_syms,
+        expressions: emptyExpressions(),
+        control: no_ctrl,
+        root: 0,
+        result_expr: 0
+    }
+}
+
+function buildFresh(data: Input, fresh: FreshArg): Output {
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const span_start = data.span_start
+    const span_end = data.span_end
+
+    const env_sym = symbolAppend({
+        table: empty_syms,
+        name: "@environment",
+        type_id: fresh.env_type,
+        span_start,
+        span_end,
+        ownership: Ownership.Copy
+    })
+
+    const env_ref = valueExpr({
+        table: emptyExpressions(),
+        metadata: { type_id: fresh.env_type, span_start, span_end },
+        kind: ValueKind.Reference,
+        value: env_sym.id
+    })
+
+    const bound = loop({
+        pos: 0,
+        syms: env_sym.table,
+        exprs: env_ref.table,
+        ctrl: emptyControl()
+    }, {
+        while: c => c.pos < fresh.names.length,
+        next: c => {
+            const sym = symbolAppend({
+                table: c.syms,
+                name: fresh.names[c.pos],
+                type_id: fresh.types[c.pos],
+                span_start,
+                span_end,
+                ownership: Ownership.Copy
+            })
+
+            const proj = projection({
+                table: c.exprs,
+                metadata: { type_id: fresh.types[c.pos], span_start, span_end },
+                target: env_ref.id,
+                index: integers.narrow(c.pos),
+                tuple: true
+            })
+
+            c.syms = sym.table
+            c.exprs = proj.table
+            c.ctrl = constant({
+                table: c.ctrl,
+                symbol: sym.id,
+                value: proj.id
+            })
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const refs = appendCtxRefs(bound.exprs, data)
+    const no_expr: u32? = null
+
+    const wrapped = buildWrapperExpr(refs.table, {
+        input: data,
+        orig_expr: no_expr,
+        ctx_refs: refs.ids
+    })
+
+    const ret_ctrl = result({ table: bound.ctrl, value: wrapped.id })
+    const blk = block({ table: ret_ctrl, first: 0 })
+
+    return {
+        symbols: bound.syms,
+        expressions: wrapped.table,
+        control: blk.table,
+        root: blk.id,
+        result_expr: wrapped.id
+    }
+}
+
+function buildFromExisting(data: Input, existing: ExistingArg): Output {
+    const cloned_exprs: Expressions = {
+        kinds: copy(existing.expressions.kinds),
+        types: copy(existing.expressions.types),
+        lhs: copy(existing.expressions.lhs),
+        rhs: copy(existing.expressions.rhs),
+        extra: copy(existing.expressions.extra),
+        spans: copy(existing.expressions.spans),
+        strings: copy(existing.expressions.strings)
+    }
+
+    const refs = appendCtxRefs(cloned_exprs, data)
+
+    const wrapped = buildWrapperExpr(refs.table, {
+        input: data,
+        orig_expr: existing.orig_expr,
+        ctx_refs: refs.ids
+    })
+
+    const no_syms: Symbols? = null
+    const no_ctrl: Control? = null
+
+    return {
+        symbols: no_syms,
+        expressions: wrapped.table,
+        control: no_ctrl,
+        root: 0,
+        result_expr: wrapped.id
+    }
+}
+
+function appendCtxRefs(table: Expressions, data: Input): {
+    table: Expressions,
+    ids: u32[]
+} {
+    const empty_ids: u32[] = []
+
+    return loop({
+        pos: 0,
+        table,
+        ids: empty_ids
+    }, {
+        while: c => c.pos < data.ctx_sym_ids.length,
+        next: c => {
+            const ref = valueExpr({
+                table: c.table,
+                metadata: {
+                    type_id: data.ctx_types[c.pos],
+                    span_start: data.span_start,
+                    span_end: data.span_end
+                },
+                kind: ValueKind.Reference,
+                value: data.ctx_sym_ids[c.pos]
+            })
+
+            c.table = ref.table
+            c.ids = c.ids.push(ref.id).value
+            c.pos += 1
+        },
+        return: c => ({ table: c.table, ids: c.ids })
+    })
+}
+
+function buildWrapperExpr(
+    table: Expressions,
+    spec: { input: Input, orig_expr: u32?, ctx_refs: u32[] }
+): { table: Expressions, id: u32 } {
+    if (spec.input.wrap_kind == WrapKind.DirectWrap) {
+        return { table, id: spec.ctx_refs[0] }
+    }
+
+    const meta = {
+        type_id: spec.input.expected,
+        span_start: spec.input.span_start,
+        span_end: spec.input.span_end
+    }
+
+    if (spec.input.wrap_kind == WrapKind.TupleWrap) {
+        const vals = match {
+            spec.orig_expr.isNotNull => [spec.orig_expr].concat(spec.ctx_refs).value,
+            _ => spec.ctx_refs
+        }
+
+        return sequence({
+            table,
+            metadata: meta,
+            kind: SequenceKind.Tuple,
+            values: vals
+        })
+    }
+
+    const empty_u: u32[] = []
+
+    const mapped = loop({
+        pos: 0,
+        indices: empty_u,
+        values: empty_u
+    }, {
+        while: c => c.pos < spec.input.expected_field_names.length,
+        next: c => {
+            const fname = spec.input.expected_field_names[c.pos]
+            const val = match {
+                fname == "__zx_in" && spec.orig_expr.isNotNull => spec.orig_expr,
+                _ => matchCtxRef(fname, spec.ctx_refs)
+            }
+
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+            c.values = c.values.push(val).value
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    return objectExpr({
+        table,
+        metadata: meta,
+        indices: mapped.indices,
+        values: mapped.values,
+        evaluation: empty_u
+    })
+}
+
+function matchCtxRef(fname: string, ctx_refs: u32[]): u32 {
+    return loop({ pos: 0, found: ctx_refs[0] }, {
+        while: c => c.pos < ctx_refs.length,
+        next: c => {
+            if (fname == `__zx_ctx_${c.pos}`) {
+                c.found = ctx_refs[c.pos]
+                c.pos = ctx_refs.length
+            } else {
+                c.pos += 1
+            }
+        },
+        return: c => c.found
+    })
+}

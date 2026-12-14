@@ -136,7 +136,7 @@ pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, 
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, expected, retain, null, false);
+    return self.compileValue(&parsed, attribute, expected, retain, null, false, null, null);
 }
 
 pub fn caseLabel(self: *Self, attribute: rx.ast.Attribute, expected: zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
@@ -144,11 +144,11 @@ pub fn caseLabel(self: *Self, attribute: rx.ast.Attribute, expected: zx.ir.TypeI
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, expected, false, null, union_tag_label);
+    return self.compileValue(&parsed, attribute, expected, false, null, union_tag_label, null, null);
 }
 
 pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
-    return self.compileValue(parsed, attribute, expected, retain, null, false);
+    return self.compileValue(parsed, attribute, expected, retain, null, false, null, null);
 }
 
 pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.TypeId) Error!zx.ir.Program {
@@ -156,10 +156,10 @@ pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.Type
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, frontend.types.scalarId(.bool), false, state, false);
+    return self.compileValue(&parsed, attribute, frontend.types.scalarId(.bool), false, state, false, null, null);
 }
 
-fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
+fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId, union_tag_label: bool, extra: ?@import("expression.zig").Scope.Extra, positions_out: ?struct { alloc: std.mem.Allocator, out: *?[]const u32 }) Error!zx.ir.Program {
     var arena = std.heap.ArenaAllocator.init(self.scratch);
     var buffer: [std.heap.page_size_min / 8]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
@@ -173,7 +173,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
         frontend.expressions.BindingColumns.view(self.bindings.slice());
 
     const facts = if (loop_state == null) self.nonnull.items else &.{};
-    const scope = try @import("expression.zig").Scope.select(scratch.allocator(), parsed, bindings, facts);
+    const scope = if (extra) |ex| try @import("expression.zig").Scope.selectWithExtra(scratch.allocator(), parsed, bindings, facts, ex) else try @import("expression.zig").Scope.select(scratch.allocator(), parsed, bindings, facts);
     const has_storage = viewed(self.type_storage, self.types);
     const backing = if (retain) self.allocator else self.binding_allocator;
 
@@ -206,10 +206,27 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
     self.types = program.types;
 
     if (loop_state == null) {
-        if (self.captures) |captures| try captures.observeMapped(program.expressions, scope.positions);
+        if (positions_out) |p| {
+            p.out.* = if (scope.positions) |sp| try p.alloc.dupe(u32, sp) else null;
+        } else if (self.captures) |captures| try captures.observeMapped(program.expressions, scope.positions);
     }
 
     return program;
+}
+
+pub fn internTuple(self: *Self, elems: []const ir.TypeId, loc: rx.ast.Location) Error!ir.TypeId {
+    var reporter: zx.Reporter = .{};
+    var types: frontend.types = .{ .allocator = self.allocator, .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
+
+    const id = types.tuple(elems) catch |err| {
+        self.type_storage, self.types = .{ types.items, types.items.view() };
+
+        return if (err == error.OutOfMemory) error.OutOfMemory else self.failAt(loc, .contract, reporter.diagnostic.?.message);
+    };
+
+    self.type_storage, self.types = .{ types.items, types.items.view() };
+
+    return id;
 }
 
 pub fn takeTypeStorage(self: *Self) zx.HostError!zx.ir.TypeStorage {
@@ -311,53 +328,72 @@ pub fn compileWrappedArgument(self: *Self, id: zx.ir.FunctionId, orig_attr: ?*co
 
     if (ctxs.len == 0) return null;
 
-    const fn_meta = self.inputs.fn_context_meta orelse return null;
-    const meta = fn_meta.get(@backingInt(id)) orelse return null;
+    const meta = (self.inputs.fn_context_meta orelse return null).get(@backingInt(id)) orelse return null;
     const orig_in = meta.orig_input;
     const orig_void = @backingInt(orig_in) == @backingInt(frontend.types.scalarId(.void));
+
+    if (!orig_void and meta.wrap_kind != .direct_wrap and orig_attr == null) return self.failAt(node_loc, .type_mismatch, "missing input argument");
+
     var arena = std.heap.ArenaAllocator.init(self.scratch);
 
     defer arena.deinit();
 
     const a = arena.allocator();
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxBuildWrappedArg", "rx_build_wrapped_arg");
-    const bindings = try a.alloc([]const u8, ctxs.len);
+    const resolved, const ctx_u32, const ctx_syms = .{ try a.alloc([]const u8, ctxs.len), try a.alloc(u32, ctxs.len), try a.alloc(u32, ctxs.len) };
 
-    for (ctxs, bindings) |req, *slot| {
-        slot.* = self.resolveContextBinding(req.identity) orelse "";
-    }
+    for (ctxs, resolved) |req, *slot| slot.* = self.resolveContextBinding(req.identity) orelse return self.failAt(node_loc, .capability, "missing Context Provider for call");
 
-    const res = rule.executeCanonical(a, .{
-        .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)),
-        .orig_void = orig_void,
-        .has_orig_attr = orig_attr != null,
-        .orig_is_string = if (orig_attr) |attr| attr.kind == .string else false,
-        .orig_value = if (orig_attr) |attr| attr.value else "",
-        .bindings = bindings,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
-    };
-
-    if (!res.ok) {
-        const msg = try self.allocator.dupe(u8, res.error_message);
-        const code: @FieldType(zx.Diagnostic, "code") = if (std.mem.eql(u8, res.error_code, "type_mismatch")) .type_mismatch else .capability;
-
-        return self.failAt(node_loc, code, msg);
-    }
-
+    const extra_req = (try @import("expression.zig").Scope.resolveContexts(a, resolved, self.bindings.items(.name), self.bindings.items(.type_id), ctx_u32, ctx_syms)) orelse return self.failAt(node_loc, .capability, "missing Context Provider for call");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxBuildWrappedArgIr", "rx_build_wrapped_arg_ir");
     const expr_loc = if (orig_attr) |attr| attr.value_location else node_loc;
+    const backing = if (self.retain_metadata) self.allocator else self.binding_allocator;
+    const expected_fields: []const []const u8 = if (meta.wrap_kind == .struct_wrap) self.types.get(expected).object.names else &.{};
+    const has_existing = !orig_void and meta.wrap_kind != .direct_wrap;
+    var orig_prog: ir.Program = undefined;
+    var obs_pos: ?[]const u32 = null;
+    var res_payload: usize = 0;
+    var fresh_names: []const []const u8 = &.{};
+    var fresh_types: []const u32 = &.{};
 
-    const synth_attr: rx.ast.Attribute = .{
-        .name = "in",
-        .value = try self.allocator.dupe(u8, res.expr),
-        .kind = .expression,
-        .location = expr_loc,
-        .value_location = expr_loc,
+    const u_syms = if (has_existing) blk: {
+        var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, orig_attr.?.*, self.owner);
+
+        defer parsed.deinit();
+
+        orig_prog = try self.compileValue(&parsed, orig_attr.?.*, orig_in, self.retain_metadata, null, false, extra_req, .{ .alloc = a, .out = &obs_pos });
+
+        const root_blk = @backingInt(orig_prog.body.root.?);
+
+        res_payload = orig_prog.body.control.statement_payloads[orig_prog.body.control.block_first[root_blk] + orig_prog.body.control.block_count[root_blk] - 1];
+
+        break :blk @as(?u32, orig_prog.body.control.results[res_payload].?);
+    } else blk: {
+        const sel = try @import("expression.zig").Scope.selectWithExtra(a, null, .{}, &.{}, extra_req);
+        fresh_names, fresh_types, obs_pos = .{ sel.bindings.names, @ptrCast(sel.bindings.types), sel.positions };
+
+        orig_prog.input_type = try self.internTuple(sel.bindings.types, node_loc);
+
+        break :blk null;
     };
 
-    return try self.value(synth_attr, expected, self.retain_metadata);
+    const ExistingArg = zx.facade.DerefOptional(@FieldType(rule.ValueInput, "existing"));
+    const res = rule.executeCanonical(backing, .{ .wrap_kind = @fromBackingInt(@backingInt(meta.wrap_kind)), .expected = @backingInt(expected), .expected_field_names = expected_fields, .span_start = expr_loc.offset, .span_end = expr_loc.offset, .ctx_sym_ids = ctx_syms, .ctx_types = ctx_u32, .existing = if (u_syms) |oe| .{ .orig_expr = oe, .expressions = zx.columns.view(@FieldType(ExistingArg, "expressions"), orig_prog.expressions) } else null, .fresh = if (has_existing) null else .{ .env_type = @backingInt(orig_prog.input_type), .names = fresh_names, .types = fresh_types } }) catch |err| return @import("project/mixed/ahead.zig").Preparation.mapFacadeError(@as(anyerror, err));
+    const exprs = zx.columns.view(ir.ExpressionTable, res.expressions);
+
+    if (self.captures) |cap| try cap.observeMapped(exprs, obs_pos);
+
+    const ctrl_ptr = try backing.create(ir.ControlTable);
+
+    if (has_existing) {
+        var ctrl = orig_prog.body.control.*;
+        const next_res = try backing.dupe(?u32, ctrl.results);
+
+        next_res[res_payload] = res.result_expr;
+        ctrl.results = next_res;
+        ctrl_ptr.* = ctrl;
+    } else ctrl_ptr.* = zx.columns.view(ir.ControlTable, res.control.?);
+
+    return .{ .file_name = self.owner, .types = self.types, .native_modules = self.native_modules, .input_type = orig_prog.input_type, .output_type = expected, .symbols = if (has_existing) orig_prog.symbols else zx.columns.view(ir.SymbolTable, res.symbols.?), .expressions = exprs, .body = .{ .control = ctrl_ptr, .root = if (has_existing) orig_prog.body.root else @fromBackingInt(res.root) } };
 }
 
 pub const Call = struct {

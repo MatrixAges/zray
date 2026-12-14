@@ -1,0 +1,448 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import collection from "core/expression_table/append/collection"
+import conditional from "core/expression_table/append/conditional"
+import emptyLiteral from "core/expression_table/append/empty"
+import integerLit from "core/expression_table/append/integer"
+import iteration from "core/expression_table/append/iteration"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import scopeExpr from "core/expression_table/append/scope"
+import sequence from "core/expression_table/append/sequence"
+import subscript from "core/expression_table/append/subscript"
+import valueExpr from "core/expression_table/append/value"
+import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import { AdapterSelectorOp } from "../model"
+import finish from "./finish"
+import initEnv from "./init_env"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Env, Output as Out, ResolvedInput } from "./model"
+
+export type Input = {
+    input: ResolvedInput,
+    op: AdapterSelectorOp
+}
+
+export type Output = Out
+
+export default function (in: Input): Output {
+    const data = in.input
+    const op = in.op
+    const is_by_id = op == AdapterSelectorOp.SelectById
+    const no_str: string? = null
+    const no_u32: u32? = null
+
+    const env = initEnv({
+        input_type: data.input_type,
+        state_type: data.state_type,
+        second_name: is_by_id ? "__id" : no_str,
+        second_type: is_by_id ? data.adapter.key_type : no_u32
+    })
+
+    return match op {
+        AdapterSelectorOp.SelectIds => buildSelectField(
+            data,
+            env,
+            { index: data.ids_field_idx, out_type: data.adapter.ids_type }
+        ),
+        AdapterSelectorOp.SelectEntities => buildSelectField(
+            data,
+            env,
+            {
+                index: data.entities_field_idx,
+                out_type: data.adapter.entities_map_type
+            }
+        ),
+        AdapterSelectorOp.SelectTotal => buildSelectTotal(data, env),
+        AdapterSelectorOp.SelectById => buildSelectById(data, env),
+        _ => buildSelectAll(data, env)
+    }
+}
+
+function buildSelectField(
+    data: ResolvedInput,
+    env: { syms: Symbols, exprs: Expressions, ctrl: Control },
+    spec: { index: u32, out_type: u32 }
+): Output {
+    const { syms, exprs, ctrl } = env
+
+    const st_ref = refNode(exprs, 1, data.state_type)
+    const st_id = st_ref.id
+
+    const res = fldNode(st_ref.table, {
+        target: st_id,
+        index: spec.index,
+        type_id: spec.out_type,
+        tuple: false
+    })
+
+    const res_id = res.id
+
+    return finish({
+        syms,
+        exprs: res.table,
+        ctrl,
+        result_expr: res_id,
+        output_type: spec.out_type
+    })
+}
+
+function buildSelectTotal(
+    data: ResolvedInput,
+    env: { syms: Symbols, exprs: Expressions, ctrl: Control }
+): Output {
+    const { syms, exprs, ctrl } = env
+
+    const st_ref = refNode(exprs, 1, data.state_type)
+    const st_id = st_ref.id
+
+    const ids = fldNode(st_ref.table, {
+        target: st_id,
+        index: data.ids_field_idx,
+        type_id: data.adapter.ids_type,
+        tuple: false
+    })
+
+    const ids_id = ids.id
+
+    const res = valueExpr({
+        table: ids.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: ids_id
+    })
+
+    const res_id = res.id
+
+    return finish({
+        syms,
+        exprs: res.table,
+        ctrl,
+        result_expr: res_id,
+        output_type: type_id_u64
+    })
+}
+
+function buildSelectById(
+    data: ResolvedInput,
+    env: { syms: Symbols, exprs: Expressions, ctrl: Control }
+): Output {
+    const { syms, exprs, ctrl } = env
+
+    const st_ref = refNode(exprs, 1, data.state_type)
+    const st_id = st_ref.id
+
+    const ent = fldNode(st_ref.table, {
+        target: st_id,
+        index: data.entities_field_idx,
+        type_id: data.adapter.entities_map_type,
+        tuple: false
+    })
+
+    const ent_id = ent.id
+    const key_ref = refNode(ent.table, 2, data.adapter.key_type)
+    const key_id = key_ref.id
+
+    const res = collection({
+        table: key_ref.table,
+        metadata: {
+            type_id: data.adapter.opt_entity_type,
+            span_start: 0,
+            span_end: 0
+        },
+        kind: CollectionKind.MapGet,
+        target: ent_id,
+        arguments: [key_id]
+    })
+
+    const res_id = res.id
+
+    return finish({
+        syms,
+        exprs: res.table,
+        ctrl,
+        result_expr: res_id,
+        output_type: data.adapter.opt_entity_type
+    })
+}
+
+function buildSelectAll(
+    data: ResolvedInput,
+    env: { syms: Symbols, exprs: Expressions, ctrl: Control }
+): Output {
+    const adp = data.adapter
+    const empty_u: u32[] = []
+
+    const empty_out = sequence({
+        table: env.exprs,
+        metadata: { type_id: adp.entities_list_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.List,
+        values: empty_u
+    })
+
+    const zero = integerLit({
+        table: empty_out.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value: 0,
+        negative: false
+    })
+
+    const init_obj = objectExpr({
+        table: zero.table,
+        metadata: { type_id: adp.sel_all_loop_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [empty_out.id, zero.id],
+        evaluation: empty_u
+    })
+
+    const c_cond = sym(env.syms, "__c_cond", adp.sel_all_loop_type)
+    const c_body = sym(c_cond.table, "__c_body", adp.sel_all_loop_type)
+    const cond_ref = refNode(init_obj.table, c_cond.id, adp.sel_all_loop_type)
+
+    const cond_pos = fldNode(cond_ref.table, {
+        target: cond_ref.id,
+        index: 1,
+        type_id: type_id_u64,
+        tuple: false
+    })
+
+    const st_c = refNode(cond_pos.table, 1, data.state_type)
+
+    const ids_c = fldNode(st_c.table, {
+        target: st_c.id,
+        index: data.ids_field_idx,
+        type_id: adp.ids_type,
+        tuple: false
+    })
+
+    const ids_len = valueExpr({
+        table: ids_c.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: ids_c.id
+    })
+
+    const cond = binary({
+        table: ids_len.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Less,
+        left: cond_pos.id,
+        right: ids_len.id
+    })
+
+    const body_ref = refNode(cond.table, c_body.id, adp.sel_all_loop_type)
+    const st_b = refNode(body_ref.table, 1, data.state_type)
+
+    const ent_b = fldNode(st_b.table, {
+        target: st_b.id,
+        index: data.entities_field_idx,
+        type_id: adp.entities_map_type,
+        tuple: false
+    })
+
+    const ids_b = fldNode(ent_b.table, {
+        target: st_b.id,
+        index: data.ids_field_idx,
+        type_id: adp.ids_type,
+        tuple: false
+    })
+
+    const pos_b = fldNode(ids_b.table, {
+        target: body_ref.id,
+        index: 1,
+        type_id: type_id_u64,
+        tuple: false
+    })
+
+    const cur_key = subscript({
+        table: pos_b.table,
+        metadata: { type_id: adp.key_type, span_start: 0, span_end: 0 },
+        target: ids_b.id,
+        index: pos_b.id
+    })
+
+    const found_val = collection({
+        table: cur_key.table,
+        metadata: { type_id: adp.opt_entity_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.MapGet,
+        target: ent_b.id,
+        arguments: [cur_key.id]
+    })
+
+    const found_sym = sym(c_body.table, "__found", adp.opt_entity_type)
+    const f_ref1 = refNode(found_val.table, found_sym.id, adp.opt_entity_type)
+
+    const none_v = emptyLiteral({
+        table: f_ref1.table,
+        metadata: { type_id: adp.opt_entity_type, span_start: 0, span_end: 0 },
+        optional: true
+    })
+
+    const is_present = binary({
+        table: none_v.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.NotEqual,
+        left: f_ref1.id,
+        right: none_v.id
+    })
+
+    const out_cur = fldNode(is_present.table, {
+        target: body_ref.id,
+        index: 0,
+        type_id: adp.entities_list_type,
+        tuple: false
+    })
+
+    const f_ref2 = refNode(out_cur.table, found_sym.id, adp.opt_entity_type)
+
+    const unwrapped = valueExpr({
+        table: f_ref2.table,
+        metadata: { type_id: adp.entity_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.OptionalValue,
+        value: f_ref2.id
+    })
+
+    const pushed = collection({
+        table: unwrapped.table,
+        metadata: { type_id: adp.push_ent_ret_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.Push,
+        target: out_cur.id,
+        arguments: [unwrapped.id]
+    })
+
+    const pushed_list = fldNode(pushed.table, {
+        target: pushed.id,
+        index: 0,
+        type_id: adp.entities_list_type,
+        tuple: true
+    })
+
+    const out_keep = fldNode(pushed_list.table, {
+        target: body_ref.id,
+        index: 0,
+        type_id: adp.entities_list_type,
+        tuple: false
+    })
+
+    const next_out = conditional({
+        table: out_keep.table,
+        metadata: { type_id: adp.entities_list_type, span_start: 0, span_end: 0 },
+        condition: is_present.id,
+        yes: pushed_list.id,
+        no: out_keep.id
+    })
+
+    const one = integerLit({
+        table: next_out.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value: 1,
+        negative: false
+    })
+
+    const next_pos = binary({
+        table: one.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Add,
+        left: pos_b.id,
+        right: one.id
+    })
+
+    const next_obj = objectExpr({
+        table: next_pos.table,
+        metadata: { type_id: adp.sel_all_loop_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [next_out.id, next_pos.id],
+        evaluation: empty_u
+    })
+
+    const fs_opt: u32? = found_sym.id
+
+    const body = scopeExpr({
+        table: next_obj.table,
+        metadata: { type_id: adp.sel_all_loop_type, span_start: 0, span_end: 0 },
+        result: next_obj.id,
+        symbols: [fs_opt],
+        values: [found_val.id],
+        borrows: [false]
+    })
+
+    const env_sym: u32? = 1
+
+    const it = iteration({
+        table: body.table,
+        metadata: { type_id: adp.sel_all_loop_type, span_start: 0, span_end: 0 },
+        initial: init_obj.id,
+        condition_parameter: c_cond.id,
+        parameter: c_body.id,
+        environment_symbol: env_sym,
+        condition: cond.id,
+        body: body.id,
+        postcondition: false
+    })
+
+    const final_out = fldNode(it.table, {
+        target: it.id,
+        index: 0,
+        type_id: adp.entities_list_type,
+        tuple: false
+    })
+
+    return finish({
+        syms: found_sym.table,
+        exprs: final_out.table,
+        ctrl: env.ctrl,
+        result_expr: final_out.id,
+        output_type: adp.entities_list_type
+    })
+}
+
+function sym(table: Symbols, name: string, type_id: u32): {
+    table: Symbols,
+    id: u32
+} {
+    return symbolAppend({
+        table,
+        name,
+        type_id,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+}
+
+function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+    table: Expressions,
+    id: u32
+} {
+    return valueExpr({
+        table,
+        metadata: { type_id, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+}
+
+function fldNode(
+    table: Expressions,
+    spec: {
+        target: u32,
+        index: u32,
+        type_id: u32,
+        tuple: bool
+    }
+): { table: Expressions, id: u32 } {
+    return projection({
+        table,
+        metadata: { type_id: spec.type_id, span_start: 0, span_end: 0 },
+        target: spec.target,
+        index: spec.index,
+        tuple: spec.tuple
+    })
+}

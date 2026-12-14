@@ -1,0 +1,22 @@
+export type Input = {
+    pool: string[],
+    used_slots: u64[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty_ids: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_ids
+    }, {
+        while: c => c.pos < in.used_slots.length,
+        next: c => {
+            c.out = c.out.push(in.pool[in.used_slots[c.pos]]).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

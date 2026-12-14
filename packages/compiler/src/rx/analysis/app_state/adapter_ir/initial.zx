@@ -1,0 +1,431 @@
+import integers from "std:integer"
+import block from "core/control_table/append/block"
+import constant from "core/control_table/append/constant"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import sequence from "core/expression_table/append/sequence"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import { ExpressionKind } from "core/expression_table/kinds"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import finish from "./finish"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { ExtraInitial, Output, ResolvedInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.extra.isNull) {
+        const empty_syms: Symbols = {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        }
+
+        const empty_u: u32[] = []
+
+        const s0 = symbolAppend({
+            table: empty_syms,
+            name: "@environment",
+            type_id: 0,
+            span_start: 0,
+            span_end: 0,
+            ownership: Ownership.Copy
+        })
+
+        const r0 = valueExpr({
+            table: emptyExpressions(),
+            metadata: { type_id: 0, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: s0.id
+        })
+
+        const e_ids = sequence({
+            table: r0.table,
+            metadata: { type_id: in.adapter.ids_type, span_start: 0, span_end: 0 },
+            kind: SequenceKind.List,
+            values: empty_u
+        })
+
+        const e_ent = sequence({
+            table: e_ids.table,
+            metadata: {
+                type_id: in.adapter.entities_map_type,
+                span_start: 0,
+                span_end: 0
+            },
+            kind: SequenceKind.Map,
+            values: empty_u
+        })
+
+        const vals = match {
+            in.ids_field_idx < in.entities_field_idx => [e_ids.id, e_ent.id],
+            _ => [e_ent.id, e_ids.id]
+        }
+
+        const obj = objectExpr({
+            table: e_ent.table,
+            metadata: { type_id: in.state_type, span_start: 0, span_end: 0 },
+            indices: [0, 1],
+            values: vals,
+            evaluation: empty_u
+        })
+
+        return finish({
+            syms: s0.table,
+            exprs: obj.table,
+            ctrl: emptyControl(),
+            result_expr: obj.id,
+            output_type: in.state_type
+        })
+    }
+
+    return buildWithExtra(in, in.extra)
+}
+
+function buildWithExtra(data: Input, ex: ExtraInitial): Output {
+    const first: u64 = ex.control.block_first[ex.root]
+    const count: u64 = ex.control.block_count[ex.root]
+    const last_stmt = first + count - 1
+    const res_payload: u64 = ex.control.statement_payloads[last_stmt]
+    const extra_root = ex.control.results[res_payload].orZero
+    const root_u64: u64 = extra_root
+    const root_kind = ex.expressions.kinds[root_u64]
+    const root_type = ex.expressions.types[root_u64]
+    const seed = seedEmptyAdapter(data, ex)
+
+    if (root_kind == ExpressionKind.Object) {
+        return buildExtraObject(data, ex, {
+            seed,
+            extra_root,
+            root_u64
+        })
+    }
+
+    return buildExtraFallback(data, ex, {
+        seed,
+        extra_root,
+        root_type
+    })
+}
+
+function seedEmptyAdapter(
+    data: Input,
+    ex: ExtraInitial
+): {
+    syms: Symbols,
+    exprs: Expressions,
+    ids_id: u32,
+    ent_id: u32
+} {
+    const empty_u: u32[] = []
+
+    const cloned_syms: Symbols = {
+        names: copy(ex.symbols.names),
+        types: copy(ex.symbols.types),
+        span_start: copy(ex.symbols.span_start),
+        span_end: copy(ex.symbols.span_end),
+        ownership: copy(ex.symbols.ownership)
+    }
+
+    const cloned_exprs = {
+        kinds: copy(ex.expressions.kinds),
+        types: copy(ex.expressions.types),
+        lhs: copy(ex.expressions.lhs),
+        rhs: copy(ex.expressions.rhs),
+        extra: copy(ex.expressions.extra),
+        spans: copy(ex.expressions.spans),
+        strings: copy(ex.expressions.strings)
+    }
+
+    const e_ids = sequence({
+        table: cloned_exprs,
+        metadata: { type_id: data.adapter.ids_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.List,
+        values: empty_u
+    })
+
+    const ids_id = e_ids.id
+
+    const e_ent = sequence({
+        table: e_ids.table,
+        metadata: {
+            type_id: data.adapter.entities_map_type,
+            span_start: 0,
+            span_end: 0
+        },
+        kind: SequenceKind.Map,
+        values: empty_u
+    })
+
+    const ent_id = e_ent.id
+
+    return {
+        syms: cloned_syms,
+        exprs: e_ent.table,
+        ids_id,
+        ent_id
+    }
+}
+
+function buildExtraObject(
+    data: Input,
+    ex: ExtraInitial,
+    spec: {
+        seed: {
+            syms: Symbols,
+            exprs: Expressions,
+            ids_id: u32,
+            ent_id: u32
+        },
+        extra_root: u32,
+        root_u64: u64
+    }
+): Output {
+    const { syms, exprs, ids_id, ent_id } = spec.seed
+
+    const empty_u: u32[] = []
+    const lhs: u64 = ex.expressions.lhs[spec.root_u64]
+    const rhs: u64 = ex.expressions.rhs[spec.root_u64]
+    const eval_count: u64 = ex.expressions.extra[lhs]
+
+    const evals = loop({ pos: 0, arr: empty_u }, {
+        while: c => c.pos < eval_count,
+        next: c => {
+            c.arr = c.arr.push(ex.expressions.extra[lhs + 1 + 2 * rhs + c.pos]).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const mapped = loop({ pos: 0, indices: empty_u, values: empty_u }, {
+        while: c => c.pos < data.state_field_names.length,
+        next: c => {
+            const fname = data.state_field_names[c.pos]
+            const val = match {
+                c.pos == data.ids_field_idx => ids_id,
+                c.pos == data.entities_field_idx => ent_id,
+                _ => findFieldVal({
+                    target: fname,
+                    names: ex.field_names,
+                    extra: ex.expressions.extra,
+                    indices_start: lhs + 1,
+                    field_count: rhs
+                }),
+            }
+
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+            c.values = c.values.push(val).value
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const fin_indices = mapped.indices
+    const fin_values = mapped.values
+
+    const obj = objectExpr({
+        table: exprs,
+        metadata: { type_id: data.state_type, span_start: 0, span_end: 0 },
+        indices: fin_indices,
+        values: fin_values,
+        evaluation: evals
+    })
+
+    const obj_id = obj.id
+
+    const ctrl = buildExtraCtrl(ex, {
+        result_id: obj_id,
+        add_sym: false,
+        sym_id: 0,
+        sym_val: spec.extra_root
+    })
+
+    const ctrl_root = ctrl.root
+
+    return {
+        symbols: syms,
+        expressions: obj.table,
+        control: ctrl.table,
+        root: ctrl_root,
+        output_type: data.state_type
+    }
+}
+
+function buildExtraFallback(
+    data: Input,
+    ex: ExtraInitial,
+    spec: {
+        seed: {
+            syms: Symbols,
+            exprs: Expressions,
+            ids_id: u32,
+            ent_id: u32
+        },
+        extra_root: u32,
+        root_type: u32
+    }
+): Output {
+    const { syms, exprs, ids_id, ent_id } = spec.seed
+
+    const empty_u: u32[] = []
+
+    const extra_sym = symbolAppend({
+        table: syms,
+        name: "__zx_extra",
+        type_id: spec.root_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const extra_sym_id = extra_sym.id
+
+    const fields = loop({
+        pos: 0,
+        exprs,
+        indices: empty_u,
+        values: empty_u
+    }, {
+        while: c => c.pos < data.state_field_names.length,
+        next: c => {
+            const fname = data.state_field_names[c.pos]
+
+            c.indices = c.indices.push(integers.narrow(c.pos)).value
+
+            if (c.pos == data.ids_field_idx) {
+                c.values = c.values.push(ids_id).value
+            } else if (c.pos == data.entities_field_idx) {
+                c.values = c.values.push(ent_id).value
+            } else {
+                const idx = ex.field_names.findIndex(n => n == fname).orZero
+
+                const ref_ex = valueExpr({
+                    table: c.exprs,
+                    metadata: {
+                        type_id: spec.root_type,
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    kind: ValueKind.Reference,
+                    value: extra_sym_id
+                })
+
+                const ref_id = ref_ex.id
+
+                const fld = projection({
+                    table: ref_ex.table,
+                    metadata: {
+                        type_id: data.state_field_types[c.pos],
+                        span_start: 0,
+                        span_end: 0
+                    },
+                    target: ref_id,
+                    index: integers.narrow(idx),
+                    tuple: false
+                })
+
+                const fld_id = fld.id
+
+                c.exprs = fld.table
+                c.values = c.values.push(fld_id).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c
+    })
+
+    const fin_indices = fields.indices
+    const fin_values = fields.values
+
+    const obj = objectExpr({
+        table: fields.exprs,
+        metadata: { type_id: data.state_type, span_start: 0, span_end: 0 },
+        indices: fin_indices,
+        values: fin_values,
+        evaluation: empty_u
+    })
+
+    const obj_id = obj.id
+
+    const ctrl = buildExtraCtrl(ex, {
+        result_id: obj_id,
+        add_sym: true,
+        sym_id: extra_sym_id,
+        sym_val: spec.extra_root
+    })
+
+    const ctrl_root = ctrl.root
+
+    return {
+        symbols: extra_sym.table,
+        expressions: obj.table,
+        control: ctrl.table,
+        root: ctrl_root,
+        output_type: data.state_type
+    }
+}
+
+function buildExtraCtrl(
+    ex: ExtraInitial,
+    spec: {
+        result_id: u32,
+        add_sym: bool,
+        sym_id: u32,
+        sym_val: u32
+    }
+): { table: Control, root: u32 } {
+    const base_ctrl = loop({ pos: 0, table: emptyControl() }, {
+        while: c => c.pos < ex.control.constant_symbols.length,
+        next: c => {
+            c.table = constant({
+                table: c.table,
+                symbol: ex.control.constant_symbols[c.pos],
+                value: ex.control.constant_values[c.pos]
+            })
+            c.pos += 1
+        },
+        return: c => c.table
+    })
+
+    const with_sym = match {
+        spec.add_sym => constant({
+            table: base_ctrl,
+            symbol: spec.sym_id,
+            value: spec.sym_val
+        }),
+        _ => base_ctrl
+    }
+
+    const ret = result({ table: with_sym, value: spec.result_id })
+    const blk = block({ table: ret, first: 0 })
+
+    return { table: blk.table, root: blk.id }
+}
+
+function findFieldVal(spec: {
+    target: string,
+    names: string[],
+    extra: u32[],
+    indices_start: u64,
+    field_count: u64
+}): u32 {
+    const target_idx = spec.names.findIndex(n => n == spec.target).orZero
+
+    const slot = loop(0, {
+        while: k => k < spec.field_count &&
+            spec.extra[spec.indices_start + k] != target_idx,
+        next: k => { k += 1 }
+    })
+
+    return spec.extra[spec.indices_start + spec.field_count + slot]
+}

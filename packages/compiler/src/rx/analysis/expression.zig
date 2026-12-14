@@ -234,6 +234,53 @@ pub const Scope = struct {
         bindings: Bindings,
         positions: ?[]const u32 = null,
     };
+    pub const Extra = struct {
+        names: []const []const u8,
+        types: []const zx.ir.TypeId,
+        positions: []const u32,
+        sym_ids: []u32,
+    };
+    pub fn selectWithExtra(allocator: std.mem.Allocator, parsed: ?*const ParseResult, bindings: Bindings, facts: []const []const u8, extra: Extra) rx.HostError!Selection {
+        const base: Selection = if (parsed) |p| try select(allocator, p, bindings, facts) else .{ .bindings = .{} };
+        const base_n = base.bindings.names.len;
+        const names, const types, const pos = .{ try allocator.alloc([]const u8, base_n + extra.names.len), try allocator.alloc(zx.ir.TypeId, base_n + extra.names.len), try allocator.alloc(u32, base_n + extra.names.len) };
+
+        @memcpy(names[0..base_n], base.bindings.names);
+        @memcpy(types[0..base_n], base.bindings.types);
+
+        if (base.positions) |sp| @memcpy(pos[0..base_n], sp) else for (0..base_n) |i| pos[i] = @intCast(i);
+
+        var n = base_n;
+
+        for (extra.names, extra.types, extra.positions, extra.sym_ids) |en, et, ep, *sid| {
+            if (for (names[0..n], 0..) |nm, k| {
+                if (std.mem.eql(u8, nm, en)) break k;
+            } else null) |idx| {
+                sid.* = @intCast(idx + 1);
+            } else {
+                names[n], types[n], pos[n], sid.*, n = .{ en, et, ep, @intCast(n + 1), n + 1 };
+            }
+        }
+
+        return .{ .bindings = .{ .names = names[0..n], .types = types[0..n] }, .positions = pos[0..n] };
+    }
+    pub fn resolveContexts(a: std.mem.Allocator, resolved: []const []const u8, b_names: []const []const u8, b_types: []const zx.ir.TypeId, ctx_u32: []u32, ctx_syms: []u32) !?Extra {
+        const names, const raw, const pos = .{ try a.alloc([]const u8, resolved.len), try a.alloc(zx.ir.TypeId, resolved.len), try a.alloc(u32, resolved.len) };
+
+        for (resolved, 0..) |bname, k| {
+            var i = b_names.len;
+
+            const idx = while (i > 0) {
+                i -= 1;
+
+                if (std.mem.eql(u8, b_names[i], bname)) break i;
+            } else return null;
+
+            names[k], raw[k], ctx_u32[k], pos[k] = .{ bname, b_types[idx], @backingInt(b_types[idx]), @intCast(idx) };
+        }
+
+        return .{ .names = names, .types = raw, .positions = pos, .sym_ids = ctx_syms };
+    }
     pub fn select(allocator: std.mem.Allocator, parsed: *const ParseResult, bindings: Bindings, facts: []const []const u8) rx.HostError!Selection {
         const names = bindings.names;
 
