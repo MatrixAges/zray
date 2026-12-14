@@ -1,10 +1,10 @@
 <Module>
-    <Type from="execute_model" as="List" />
+    <Type from="emit/execute_model" as="List" />
 
     <Args in={List.Wrap} out={u32} />
 
     <Call
-        fn="select_type"
+        fn="emit/select_type"
         in={$in.pick(
             "type_id",
             "state_active",
@@ -19,7 +19,7 @@
 
     <If on={$in.owned.orFalse}>
         <Call
-            fn="emit_owned"
+            fn="emit/emit_owned"
             in={{
                 ...$in.pick(
                     "lower",
@@ -35,7 +35,7 @@
     </If>
 
     <Call
-        fn="emit_borrowed"
+        fn="emit/emit_borrowed"
         in={$in.pick(
             "lower",
             "writer",

@@ -1,0 +1,45 @@
+import { initialize } from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
+import { astExpressionCount } from "@/ast/rows"
+
+import view from "../view"
+import publishAst from "./publish_ast"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    value: u32,
+    represented: bool
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (!in.represented) {
+        return in.value
+    }
+
+    const context = initialize({
+        expression_base: astExpressionCount(in.writer),
+        statement_base: 0,
+        field_base: 0,
+        serial: 0
+    })
+
+    const items = view({
+        state: context,
+        target: in.value
+    })
+
+    return publishAst({
+        writer: in.writer,
+        output: {
+            expressions: items.state.expressions,
+            forms: items.state.forms,
+            fields: emptyFields({}),
+            root: items.id,
+            valid: items.state.valid
+        }
+    })
+}

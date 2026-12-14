@@ -1,0 +1,115 @@
+import { binding, functionValue as functionDeclaration } from "./declaration"
+import { Action, ByteSource, DeclarationsKind, Token } from "./model"
+
+import type { Step, Frame } from "./model"
+
+export type Input = Step
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const tree = in.ast[0].declarations
+    const kind = tree.tags[in.frame.id]
+    const id = tree.offsets[in.frame.id]
+    const row: u64 = id
+
+    const frame: Frame = {
+        action: Action.Text,
+        token: Token.Empty,
+        bytes: ByteSource.None,
+        id,
+        count: 0,
+        index: 0,
+        number: 0
+    }
+
+    if (kind == DeclarationsKind.Constant) {
+        return binding({
+            name: {
+                ...frame,
+                action: Action.Identifier,
+                bytes: ByteSource.DeclarationConstant
+            },
+            type_expr: tree.constant_type_expr[row],
+            value: tree.constant_value[row],
+            exported: tree.constant_exported[row],
+            mutable: false
+        })
+    }
+
+    if (kind == DeclarationsKind.Variable) {
+        return binding({
+            name: {
+                ...frame,
+                action: Action.Identifier,
+                bytes: ByteSource.DeclarationVariable
+            },
+            type_expr: tree.variable_type_expr[row],
+            value: tree.variable_value[row],
+            exported: tree.variable_exported[row],
+            mutable: true
+        })
+    }
+
+    if (kind == DeclarationsKind.Function) {
+        return functionDeclaration(in)
+    }
+
+    if (kind == DeclarationsKind.ComptimeScope) {
+        return [
+            {
+                ...frame,
+                token: Token.ComptimePrefix
+            },
+            {
+                ...frame,
+                action: Action.Block,
+                id: tree.comptime_scope_start[row],
+                count: tree.comptime_scope_len[row]
+            },
+            {
+                ...frame,
+                token: Token.Newline
+            }
+        ]
+    }
+
+    const initial = tree.field_default_value[row]
+
+    const typed: Frame[] = [
+        {
+            ...frame,
+            action: Action.Identifier,
+            bytes: ByteSource.DeclarationField
+        },
+        {
+            ...frame,
+            token: Token.Colon
+        },
+        {
+            ...frame,
+            action: Action.Expression,
+            id: tree.field_value[row]
+        }
+    ]
+
+    const initialized = match {
+        initial.isNull => typed,
+        _ => typed.concat([
+            {
+                ...frame,
+                token: Token.Assignment
+            },
+            {
+                ...frame,
+                action: Action.Expression,
+                id: initial
+            }
+        ]).value
+    }
+
+    return initialized.push({
+        ...frame,
+        token: Token.FieldEnd
+    }).value
+}

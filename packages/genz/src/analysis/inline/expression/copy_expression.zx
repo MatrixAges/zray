@@ -1,0 +1,148 @@
+import { SequenceKind } from "core/expression_table/append/model"
+import projection from "core/expression_table/append/projection"
+import sequence from "core/expression_table/append/sequence"
+import unionValue from "core/expression_table/append/union_value"
+import value from "core/expression_table/append/value"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import {
+    bindings as copyBindings,
+    composite as copyComposite,
+    literal as copyLiteral,
+    unionMatch as copyUnionMatch,
+    value as valuePayload
+} from "./copy"
+
+import type { Result } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    target: Expressions,
+    source: Expressions,
+    id: u64,
+    mapped: u32[],
+    offset: u64
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { source, id, mapped, offset } = in
+
+    const kind = source.kinds[id]
+
+    const metadata = {
+        type_id: source.types[id],
+        span_start: source.spans[id * 2],
+        span_end: source.spans[id * 2 + 1]
+    }
+
+    const num_lit =
+        kind == ExpressionKind.Integer ||
+        kind == ExpressionKind.NegativeInteger ||
+        kind == ExpressionKind.Float
+
+    const other_lit =
+        kind == ExpressionKind.String ||
+        kind == ExpressionKind.Boolean ||
+        kind == ExpressionKind.None
+
+    const is_literal = num_lit || other_lit || kind == ExpressionKind.Unit
+
+    if (is_literal) {
+        return copyLiteral({
+            table: in.target,
+            metadata,
+            kind,
+            lo: source.lhs[id],
+            hi: source.rhs[id],
+            strings: source.strings
+        })
+    }
+
+    const selected = valuePayload({
+        kind,
+        operand: source.lhs[id],
+        mapped,
+        offset
+    })
+
+    if (selected.kind.isNotNull) {
+        return value({
+            table: in.target,
+            metadata,
+            kind: selected.kind,
+            value: selected.value
+        })
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        return projection({
+            table: in.target,
+            metadata,
+            target: mapped[0],
+            index: source.rhs[id],
+            tuple: kind == ExpressionKind.TupleField
+        })
+    }
+
+    const sequence_kind: SequenceKind? = match kind {
+        ExpressionKind.List => SequenceKind.List,
+        ExpressionKind.Tuple => SequenceKind.Tuple,
+        ExpressionKind.Map => SequenceKind.Map,
+        ExpressionKind.Template => SequenceKind.Template,
+        _ => null
+    }
+
+    if (sequence_kind.isNotNull) {
+        return sequence({
+            table: in.target,
+            metadata,
+            kind: sequence_kind,
+            values: mapped
+        })
+    }
+
+    if (kind == ExpressionKind.Scope || kind == ExpressionKind.Iteration) {
+        return copyBindings({
+            table: in.target,
+            metadata,
+            source,
+            kind,
+            payload: id,
+            mapped,
+            offset
+        })
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        return unionValue({
+            table: in.target,
+            metadata,
+            variant: source.lhs[id],
+            payload: decodeOptional(source.rhs[id]).isNull ? null : mapped[0]
+        })
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        return copyUnionMatch({
+            table: in.target,
+            metadata,
+            source,
+            id,
+            mapped,
+            offset
+        })
+    }
+
+    return copyComposite({
+        table: in.target,
+        metadata,
+        source,
+        kind,
+        id,
+        mapped,
+        offset
+    })
+}

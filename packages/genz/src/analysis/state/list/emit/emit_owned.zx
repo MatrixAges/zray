@@ -1,0 +1,92 @@
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+
+import { conditional, field, initialize, nullValue } from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
+import { astExpressionCount, astFieldCount } from "@/ast/rows"
+
+import { cap_field } from "../../../types/state"
+import construct from "../construct"
+import publishAst from "./publish_ast"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Node } from "@/ast/context"
+
+export type Input = {
+    lower: Lowering,
+    writer: AstWriter,
+    type_id: u32,
+    selected: bool,
+    value: u32,
+    owned?: bool,
+    reuse?: {
+        source: u32,
+        allowed: u32
+    }
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (!in.selected) {
+        return in.value
+    }
+
+    const layout = host.materializeType(in.lower, in.type_id, StoredType.StateType)
+    const field_base = astFieldCount(in.writer)
+
+    const context = initialize({
+        capture: null,
+        expression_base: astExpressionCount(in.writer),
+        statement_base: 0,
+        field_base,
+        serial: 0
+    })
+
+    const capacity: Node = match {
+        in.reuse.isNotNull => field({
+            state: context,
+            target: in.reuse.source,
+            name: cap_field.bytes
+        }),
+        _ => ({
+            state: context,
+            id: 0
+        })
+    }
+
+    const cap_id = capacity.id
+    const exact = nullValue(capacity.state)
+
+    const retained = match {
+        in.reuse.isNotNull => conditional({
+            state: exact.state,
+            condition: in.reuse.allowed,
+            yes: cap_id,
+            no: exact.id
+        }),
+        _ => exact
+    }
+
+    const constructed = construct({
+        context: retained.state,
+        fields: emptyFields({}),
+        first: field_base,
+        layout,
+        value: in.value,
+        owned: in.owned.orTrue,
+        capacity: retained.id
+    })
+
+    return publishAst({
+        writer: in.writer,
+        output: {
+            expressions: constructed.context.expressions,
+            forms: constructed.context.forms,
+            fields: constructed.fields,
+            root: constructed.root,
+            valid: constructed.context.valid
+        }
+    })
+}

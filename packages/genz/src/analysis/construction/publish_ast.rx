@@ -1,12 +1,12 @@
 <Module>
-    <Type from="execute_model" as="Construction" />
+    <Type from="execute/execute_model" as="Construction" />
 
     <Args in={Construction.PublishAst} out={u32} />
 
-    <Call fn="execute_model.requireAllocation" in={$in.output.valid} />
+    <Call fn="execute/execute_model.requireAllocation" in={$in.output.valid} />
 
     <Call
-        fn="execute_model.publishExpressions"
+        fn="execute/execute_model.publishExpressions"
         in={[
             $in.writer,
             {
@@ -20,7 +20,7 @@
     />
 
     <Call
-        fn="execute_model.publishStatements"
+        fn="execute/execute_model.publishStatements"
         in={[
             $in.writer,
             {
@@ -41,7 +41,7 @@
     />
 
     <Call
-        fn="execute_model.publishStorage"
+        fn="execute/execute_model.publishStorage"
         in={[
             $in.writer,
             {

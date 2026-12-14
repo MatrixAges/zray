@@ -1,5 +1,5 @@
 <Module>
-    <Type from="endianness" as="Endianness" />
+    <Type from="lower_endianness" as="Endianness" />
     <Type from="endianness/model" as="Fields" />
 
     <Args in={Fields.Input} out={Endianness.Output} />
@@ -17,10 +17,10 @@
             }}
         />
 
-        <Call fn="endianness.requireAllocation" in={$ctx.rows.valid} />
+        <Call fn="lower_endianness.requireAllocation" in={$ctx.rows.valid} />
 
         <Call
-            fn="endianness.publishAstRows"
+            fn="lower_endianness.publishAstRows"
             in={[
                 $in.writer,
                 {
