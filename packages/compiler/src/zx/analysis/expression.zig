@@ -3,6 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Parsed = @import("../frontend/parse_expression.zig").Parsed;
 const ProgramResult = @import("analyze.zig").Result;
+const FunctionImport = @import("../modules/function_import.zig");
 pub const Binding = struct { name: []const u8, type_id: ir.TypeId };
 pub const BindingStorage = std.MultiArrayList(Binding);
 
@@ -35,6 +36,9 @@ pub const Options = struct {
     aliases: []const ir.Export = &.{},
     alias_columns: ?BindingColumns = null,
     constants: []const ir.Constant = &.{},
+    function_imports: []const FunctionImport = &.{},
+    functions: ir.FunctionTable = .{},
+    capability_binding: ?Binding = null,
     bindings: []const Binding = &.{},
     binding_columns: ?BindingColumns = null,
     unit_bindings: []const []const u8 = &.{},
@@ -157,6 +161,7 @@ const Generated = struct {
             .symbols = body.symbols,
             .expressions = body.expressions,
             .body = body.control,
+            .functions = options.functions,
             .stores = body.stores,
         } } };
     }
@@ -179,6 +184,13 @@ const Generated = struct {
         const constants = @import("constants/input.zig").Rows.borrow(options.constants);
         const type_base = ir.TypeTable.borrow(@FieldType(Input, "type_base"), options.types);
         const constant_rows = constants.view(@FieldType(Input, "constant_rows"));
+        const CF = @typeInfo(@FieldType(Input, "complete_functions")).optional.child;
+        var cf: CF = undefined;
+        var ce: @FieldType(CF, "external") = undefined;
+
+        if (options.functions.count() != 0) ir.FunctionTable.bind(CF, &cf, &ce, &options.functions);
+
+        const imps = FunctionImport.borrowColumns(options.function_imports);
 
         const input = Input{
             .bytes = if (literal) parsed.analysis.literal else parsed.source,
@@ -186,6 +198,11 @@ const Generated = struct {
             .literal_end = if (literal) parsed.source.len else 0,
             .type_base = type_base,
             .constant_rows = constant_rows,
+            .import_columns = if (options.function_imports.len != 0) imps.bind(@typeInfo(@FieldType(Input, "import_columns")).optional.child) else null,
+            .complete_functions = if (options.functions.count() != 0) cf else null,
+            .native_modules = if (options.native_modules.specifiers.len != 0) borrow.columns(@typeInfo(@FieldType(Input, "native_modules")).optional.child, options.native_modules) else null,
+            .capability_name = if (options.capability_binding) |cb| cb.name else null,
+            .capability_type = if (options.capability_binding) |cb| @backingInt(cb.type_id) else null,
             .binding_names = bindings.names,
             .binding_types = @ptrCast(bindings.types),
             .binding_rows = if (options.binding_columns == null) row_view else null,

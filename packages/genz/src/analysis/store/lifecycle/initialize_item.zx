@@ -3,11 +3,15 @@ import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
+import method from "@/ast/context/method"
+import undefinedValue from "@/ast/context/undefined"
 import unit from "@/ast/context/unit"
 import assignment from "@/ast/statements/builder/assignment"
 
 import {
+    atomic_slot_type_name,
     box_value_name,
+    init_name,
     output_name,
     refs_field_name,
     version_prefix
@@ -72,6 +76,20 @@ export default function (in: Input): Output {
         state: slot.state,
         value: target.id
     })
+
+    if (ref_kind == 3) {
+        return initializeAtomic({
+            context: pointer.state,
+            statements: in.work.statements,
+            index,
+            self: in.self,
+            target: target.id,
+            module: module.id,
+            slot: slot.id,
+            slot_name,
+            writable: in.writable
+        })
+    }
 
     if (!ref_kind.isZero) {
         const ref_val = assignBorrowed({
@@ -288,5 +306,131 @@ function assignBorrowed(req: {
             target: req.target,
             value: ref_f.id
         })
+    }
+}
+
+function initializeAtomic(req: {
+    context: Context,
+    statements: Statements,
+    index: u64,
+    self: u32,
+    target: u32,
+    module: u32,
+    slot: u32,
+    slot_name: u8[],
+    writable: bool
+}): Output {
+    const execute = field({
+        state: req.context,
+        target: req.module,
+        name: execute_name.bytes
+    })
+
+    const arena = field({
+        state: execute.state,
+        target: req.self,
+        name: arena_name.bytes
+    })
+
+    const argument = unit(arena.state)
+
+    const init_val = call({
+        state: argument.state,
+        callee: execute.id,
+        arguments: [
+            arena.id,
+            argument.id
+        ],
+        fallible: true
+    })
+
+    const out_type = field({
+        state: init_val.state,
+        target: req.module,
+        name: output_name.bytes
+    })
+
+    const atomic_fn = identifier({
+        state: out_type.state,
+        name: atomic_slot_type_name.bytes
+    })
+
+    const atomic_t = call({
+        state: atomic_fn.state,
+        callee: atomic_fn.id,
+        arguments: [out_type.id],
+        fallible: false
+    })
+
+    const wrapped = method({
+        state: atomic_t.state,
+        target: atomic_t.id,
+        path: [init_name],
+        arguments: [init_val.id]
+    })
+
+    const undef = undefinedValue(wrapped.state)
+
+    const s1 = assignment({
+        state: req.statements,
+        target: req.target,
+        value: wrapped.id
+    })
+
+    const s2 = assignment({
+        state: s1,
+        target: req.slot,
+        value: undef.id
+    })
+
+    if (!req.writable) {
+        return {
+            context: undef.state,
+            statements: s2,
+            index: req.index + 1
+        }
+    }
+
+    const root_id = identifier({
+        state: undef.state,
+        name: b"zx_root"
+    })
+
+    const root_slot = field({
+        state: root_id.state,
+        target: root_id.id,
+        name: req.slot_name
+    })
+
+    const root_ver = field({
+        state: root_slot.state,
+        target: root_id.id,
+        name: name({
+            prefix: version_prefix.bytes,
+            index: req.index
+        })
+    })
+
+    const zero_ver = integer({
+        state: root_ver.state,
+        value: 0
+    })
+
+    const s3 = assignment({
+        state: s2,
+        target: root_slot.id,
+        value: undef.id
+    })
+
+    const s4 = assignment({
+        state: s3,
+        target: root_ver.id,
+        value: zero_ver.id
+    })
+
+    return {
+        context: zero_ver.state,
+        statements: s4,
+        index: req.index + 1
     }
 }

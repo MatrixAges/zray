@@ -34,6 +34,7 @@ pub const Contract = struct {
     exports: []const frontend.project.compiled.Export = &.{},
     store_initializers: @FieldType(frontend.AnalysisResult, "store_initializers") = &.{},
     store_definitions: []const @import("store.zig").Definition = &.{},
+    local_refs: []const @import("app_state.zig").StateRef = &.{},
     program: zx.ir.Program,
     function_suffix: zx.ir.FunctionTable = .{},
     types: zx.ir.TypeTable,
@@ -94,8 +95,11 @@ pub const SourceMap = struct {
         }
 
         const out = rule.executeCanonical(temp, .{
-            .roots = roots, .known_extents = known, .layout = layout_val,
-            .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
+            .roots = roots,
+            .known_extents = known,
+            .layout = layout_val,
+            .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
+            .max_offset = std.math.maxInt(usize),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
@@ -128,7 +132,8 @@ pub const SourceMap = struct {
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         return @intCast(zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceModule", "rx_source_module").executeCanonical(scratch.allocator(), .{
-            .ends = self.ends, .offset = offset,
+            .ends = self.ends,
+            .offset = offset,
         }) catch unreachable);
     }
 
@@ -158,8 +163,11 @@ pub const SourceMap = struct {
         defer arena.deinit();
 
         const hit = rule.executeCanonical(arena.allocator(), .{
-            .root = std.mem.asBytes(&node), .offset = offset, .layout = layout_val,
-            .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .tag_only = tag_only,
+            .root = std.mem.asBytes(&node),
+            .offset = offset,
+            .layout = layout_val,
+            .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
+            .tag_only = tag_only,
         }) catch unreachable;
 
         if (hit.raw_value) |raw| return rx.rawAttributeLocation(raw, @as(*const rx.ast.Location, @ptrCast(@alignCast(hit.value_location.?.ptr))).*, offset, false);

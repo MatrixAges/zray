@@ -45,12 +45,17 @@ export default function (in: Input): Output {
     const type_index: u64 = in.type_id
     const getters = context.ephemeral_getters
     const type_kind = types.kinds[type_index]
+    const slot_idx: u64 = slot
+
+    const is_atomic =
+        slot_idx < context.atomic_slots.length && context.atomic_slots[slot_idx]
+
+    const has_getter = getters.isNotEmpty && getters[row]
+    const ephemeral = has_getter || kind(type_kind) == Kind.NativeReference || is_atomic
 
     return {
         slot,
-        ephemeral:
-            (getters.isNotEmpty && getters[row]) ||
-            kind(type_kind) == Kind.NativeReference,
+        ephemeral,
         access: {
             writer: in.writer,
             slot: slot,
@@ -58,7 +63,8 @@ export default function (in: Input): Output {
             query: context.queries[type_index],
             active: context.active,
             store_count: context.count,
-            store_mode: context.mode
+            store_mode: context.mode,
+            is_atomic
         }
     }
 }

@@ -1,35 +1,38 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-13 12:45`
-- **当前状态**：**目标会话 `db2b3f09` 已顺利完成 Wave 378（`349327507`，`S2d-2` `<Provider capability with>`）与 Wave 379（`f818a5813`，`S2-多Root-a` `configureState` + `<Provider state>`；`TIER1_VERIFY=PASS 12/12`，`calc` 冷 `1.36s / 310.2 MiB`），且当前正在纯 `.zx`/`.rx` 中推进 Wave 380（`S2-多Root-b`），请勿停机或回退 Wave 380；但核查发现 3 项明确跑偏需在 `S2` Tier 2 晋升前集中纠偏：(1) W376–W379 累计手写 Zig 膨胀未按 `08:45` 指令收回且存在“先审计、后 `lint-staged` 展开超 `+50L`”（(e)/(f)）——W377 仅收回 `-174L`，W378（`+199L`）与 W379（`+339L`）又新增 3 个生产 `.zig`，使 W375→W379 累计 `PROD_ZIG` 净增达 **`+1,619L`**（16 个文件），且提交前压缩单行导致 `lint-staged` 格式化后实际提交超 `+50L` 上限（W378 `ahead.zig +61L`、W379 `resolve_roots.zig +66L` / `root_rewrite.zig +53L`）；(2) `smoke_stage1` 墙钟余量缩至 `0.39s` 与冷自举 RSS 抬升（(b)）——`W379` 空载 `smoke_stage1` 升至 `11.61s`（距 `12.00s` 红线仅余 `0.39s`，`W378` `[2/12]` 达 `11.83s`）、`bin=12.44 MB`、冷 `zxc-bootstrap` 升至 `112.91s / 1,101.9 MiB`（较 `w350-stage3` `1,007.3 MiB` 涨 `+94.6 MiB`）；(3) `.zig-cache` 短时激增至约 `25.6 GB`（(d)）——仅 W377–W379 三波 `packages/test/.zig-cache` 已达 `15 GB`（`5.5 万` 条过期）、`cli` `5.3 GB`、`compiler` `3.9 GB`、根 `.zig-cache` `1.4 GB`（共 `10.8 万+` 过期条目）。**
-- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手工启用 `/goal`，无 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；无竞争 `/goal` 会话、无多余 worktree、无残留 `--serve`/孤儿 `zig` 进程、近期 Swarm worker 均已及时 `kill`）
+- **最新更新时间**：`2026-12-14 00:45`
+- **当前状态**：**目标会话 `20f57593` 已完成 W383–W390（`S2-多Root`、`S2` 晋升与收口、`S3a`、`S3b-1`、`S3b-2a`、`S3b-2b`），当前正在推进 W391（`S3b-2c` 局部标量原子 `useRef` 与 `opaque` 退役，开波约 52 分钟，正在修复 `local_ref_init.zig` 编译报错），请勿停机或回退 `S3b-2c`，亦严禁改乱用户 `21:54` 指定的 `S3b-2c -> S2-rev（两波）-> S4..S6` 顺位。但核查发现 3 项明确跑偏需在 W391 提交前及紧接 `S2-rev` 窗口立即纠偏：(1) 连续三波绕过 `node scripts/format.mjs`（只跑 `zig fmt`）导致 `lint-staged` 格式化后真实入库 `.zig` 突破 `+50L` 上限（(e)/(f)）；(2) `S3` 四波（W388–W391）累计新建 10 个编译器 `.zig` 拆分文件且生产 `.zig` 净增约 `+779L`（格式化后约 `+825L`），同时 `zxc-bootstrap` 体积连涨 4 波至 `12.86 MB`（距 `13.00 MB` 硬红线仅余 `0.14 MB`）且已连续 4 波缺端到端 `zray -> bin` 实测（(b)/(e)）；(3) 过期 `.zig-cache` 再次堆积至 `31.7 GB`（`24.2 万+` 过期条目）（(d)）。**
+- **目标会话**：`20f57593-2467-48bc-bb59-06839382d6dc`（用户手工启用 `/goal`，无 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；无竞争 `/goal` 会话、无多余 worktree、无残留 `--serve`/孤儿 `zig` 进程）
 
 ## 1. 核查发现的既得成果与跑偏事实
 
-1. **既得成果（健康，务必保留并正常完成 Wave 380）**：
-    - `W378` 与 `W379` 将 `<Provider capability with>`、`configureState` 与 `<Provider state>` 的主要解析/作用域/单态化逻辑写入 `rx/analysis/context/*.zx` 与 `parser/app_state/*.zx`（两波合计 `EFF_RX_ZX=+2,491`，新增 27 个 `.zx`/`.rx` 模块），且全部 12 步 `verify_tier1.py`、端到端 `zray -> bin`、`report_unreferenced`（`0f/0e`）、`ALL6_LINT`、`TOUCHED_LINT` 与 `39/39 test_repo_rules` 均通过。
-    - 当前工作区 Wave 380（`S2-多Root-b`）正在修改 `packages/genz/src/analysis/store/` 与 `packages/compiler/src/backends/zig/state/`（目前全部为 `.zx`/`.rx`，零手写 `.zig` 改动）。
-2. **(e)/(f) `08:45` 指令 3 未落透，W375→W379 累计生产 `.zig` 净增 `+1,619L` 且 3 文件提交后超 `+50L` 上限**：
-    - `08:45` 诊断指令 3 明确要求在 `S2d-2` / `S2-多Root` 之前收回 Wave 376 新增的 `+1,255L` 纯编译器 Zig（含 `compileEntryContextWrapper` 等）并保持后续 `.zig` 为极薄胶水；但 Wave 377（`5796d2466`）仅收回 `-174L`，`compileEntryContextWrapper` / `resolveContextReq` / `buildRawContext*` 等仍留在 `state_hooks.zig`（当前 `594L`，仍较 W362 `236L` 翻倍以上）。
-    - 截至 W379（`408b76f93..f818a5813`），`PROD_ZIG +1,681 / -62 NET = +1,619L` 分布在 16 个生产 `.zig` 文件（`ahead.zig +286L` 共 `647L`、`prepare.zig +250L` 共 `1,285L`、`state_hooks.zig +192L` 共 `594L`、`zx.zig +170L` 共 `935L`、`state.zig +145L` 共 `476L`、`flow_compile.zig +136L` 共 `720L`、`app_state.zig +106L` 共 `541L`、`module_compile.zig +100L` 共 `300L`，外加 3 个新增 `.zig`：`resolve_roots.zig 66L`、`root_rewrite.zig 53L`、`cap_rewrite.zig 49L`）。
-    - **流程漏洞**：W378 与 W379 均在提交前以单行多语句压到 `<= +49L` 通过 `audit_wave.py`，随后 `git commit` 的 `lint-staged`（`node scripts/format.mjs`）自动将其格式化展开，致使实际入库提交超 `+50L` 红线（`349327507` `ahead.zig +61L`、`f818a5813` `resolve_roots.zig +66L` 与 `root_rewrite.zig +53L`），波次文档却仍记录格式化前的 `+47` / `+49`。
-3. **(b)/(d) `S2` Tier 2 晋升前的性能/RSS 裕度收紧与 `25.6 GB` 缓存堆积**：
-    - `HANDOFF.md` 排定 W380 之后即做 `S2` Tier 2 晋升 `stage0`。但 W379 空载 `smoke_stage1` 耗时已升至 **`11.61s`**（距 `12.00s` 红线仅余 **`0.39s`**；`W378` `[2/12]` 曾达 `11.83s`），`bin=12.44 MB`（距 `13.00 MB` 余 `0.56 MB`），冷 `zxc-bootstrap` 达 **`112.91s / 1,101.9 MiB`**（较 `w350-stage3` `1,007.3 MiB` 上浮 **`+94.6 MiB`**）。
-    - 仅 W377–W379 三波已再次堆积约 **`25.6 GB`** 缓存（`packages/test/.zig-cache 15 GB`、`cli 5.3 GB`、`compiler 3.9 GB`、根 `.zig-cache 1.4 GB`，`clean_build_artifacts.py` 干跑检出逾 `10.8 万` 过期条目）。
+1. **既得成果（健康，务必保留并正常收口 W391 `S3b-2c`）**：
+    - W386 干净达成三阶段固定点（`w386-stage3`, `12.72 MB`, `ce0e2b50`）并完成 `S2` 收口；W387–W390 依次打通 `export declare ref`、`createRef`、`useRef` 降级与应用级 `$ref.*` 运行时三端 E2E（`smoke=8.13s/277MB`、`Tier 1 12/12`、`test-state-runtime 20/20`、`ownership=PASS`、`unref 0f/0e`）。
+    - 用户于 `21:54` 拍板方案 A（无状态环境能力改由 Effect Module 直调），明确要求**先完整收口提交 `S3b-2`（不混入 `S2-rev`），随后立即分两波完成 `S2-rev` 再推进 `S4 -> S5 -> S6`**；当前 W391 正严格遵循该顺序推进，未越序亦未混波。
+2. **(e)/(f) 连续三波未跑 `node scripts/format.mjs` 致单文件 `.zig > +50L` 与波次账本失真**：
+    - `package.json` `lint-staged` 使用 `node scripts/format.mjs`（底层 `gpu-code-spacer`），而并非仅 `zig fmt`。仅跑 `zig fmt` 会保留未换行长结构字面量，提交时 `lint-staged` 自动展开导致入库超限：
+        - **W389（`621ab5e7e`）**：波次文档写 `+49L`，实际入库 `resolve_refs.zig +62L`（整波 `+125L`）。
+        - **W390（`8868d0d6c`）**：波次文档写 `PROD_ZIG +318L / max +47L`，实际入库 **`+402L`** 且 **`5` 个文件同时越界**（`ref_initializer.zig +68L`、`compile_ref_init.zig +60L`、`ref_init_imports.zig +55L`、`ref_init_analyze.zig +55L`、`ref_fn_support.zig +51L`）。
+        - **当前 W391 工作区**：仍只跑 `zig fmt`，实测 `gpu-code-spacer` 展开后 `local_ref_sites.zig` 将从 `45L -> 60L`、`local_ref_init.zig` 将从 `39L -> 52L`（`evaluate.zig` 达 `+50L`），提交瞬间将再度破线。
+3. **(b)/(e) `S3` 手写 `.zig` 膨胀 `~+825L`、`zxc-bootstrap` 逼近 `13.00 MB` 红线且 4 波缺 `zray -> bin` 实测**：
+    - W388–W391 累计新建 `10` 个编译器/分析 `.zig` 文件（`resolve_refs`、`compile_ref_init`、`ref_init_*`、`ref_initializer`、`ref_fn_support`、`ref_prog_emit`、`local_ref*`），多为把纯编译期逻辑拆成 `45–60L` 小 `.zig` 规避单文件门禁；累计净增 `+779L`（格式化后约 `+825L`）。
+    - `zxc-bootstrap` 从 W386 `12.72 MB` 连续 4 波攀升至 W390 **`12.86 MB`**（即使抽取 9 处 `genz` loop 仍涨 `+0.07 MB`，距 `13.00 MB` 硬门禁仅余 **`0.14 MB`**），紧接 W391 与 `S2-rev` 第一波（双导出窗口）存在击穿风险；W387–W390 已连续 4 波未测 `calc.zx` 与冷自举端到端 `zray -> bin` 指标。
+4. **(d) 过期构建缓存再次爆增至 `31.7 GB`**：
+    - 仅 W387–W390 四波后，`.zig-cache` 合计升至 **`31.7 GB`**（`packages/test 19 GB`、`cli 7.2 GB`、`compiler 4.9 GB`、根 `.zig-cache 553 MB`），干跑检出 **`24.2 万+`** 条过期条目。
 
-## 2. 对目标会话（`db2b3f09-24d2-4cde-bc80-7a309a0a952e`）的明确纠偏指令
+## 2. 对目标会话（`20f57593-2467-48bc-bb59-06839382d6dc`）的明确纠偏指令
 
-1. **不停机、不回退，正常收口、验收并提交 Wave 380（`S2-多Root-b`）**：
-    - 保留当前 Wave 380 纯 `.zx`/`.rx` 改动完成 `RootCell_<id>`、disjoint `<Parallel>` 与跨 Root `<Transaction>`；若需少量 `.zig` 胶水，先执行 `node scripts/format.mjs` 格式化后再跑 `audit_wave.py`，确保真实入库单 `.zig` 严格 `<= +50L`。
-2. **Wave 380 构建/测试全部完成后立即清理缓存**：
-    - 在无活跃 `zig build` 进程时执行 `python3 scripts/clean_build_artifacts.py --apply`，释放 `packages/test`（`15 GB`）等约 `25.6 GB` / `10.8 万+` 过期条目。
-3. **严禁带着未收回的 `+1,619L` Zig 与 `11.61s` 冒烟余量直接做 `S2` Tier 2 晋升 —— 在 `S2` Tier 2 晋升 `stage0` 前，必须先插做 Wave 381（纯瘦身与性能/RSS 回血波）**：
-    - **收回 W376–W379 冗余生产 Zig**：优先迁出 `state_hooks.zig` 残留的 `compileEntryContextWrapper` / `resolveContextReq` / `buildRawContext*`（使其回落薄宿主），以及 `prepare.zig` `prepareProvider` 家族、`app_state.zig` Context 默认值编译、`module_compile.zig` 上下文参数合成、与 `ahead.zig`/`zx.zig`/`flow_compile.zig`/`state.zig` 中非 FFI 组装逻辑（复用既有 `execution_facade` / `state_hooks`，禁增 `entries.zig` 与 `op_switch`）；
-    - **压回 `smoke_stage1` 耗时与冷自举 RSS**：用 `ZXC_PROFILE=1` 定位 `W350 -> W379` `infer`（`4.85s -> 5.17s`）与 `emit`（`4.68s -> 4.97s`）及冷 `zxc-bootstrap`（`1,007 -> 1,102 MiB`）抬升根因，先将 `smoke_stage1` 墙钟拉回舒适安全区间（建议 `<= 11.0s`）且验证无 RSS 退化，然后再执行 `S2` Tier 2 三阶段晋升 `stage0` 与 `S2 收口`。
-4. **修复“先审计后格式化越界”流程**：
-    - 后续每波在跑 `audit_wave.py` 与记录波次数据前，务必先运行 `node scripts/format.mjs`（含 `zig fmt`），禁止以单行压缩语句绕过 `+50L` 门禁。
-5. **保持手工 `/goal` 模式继续推进**：
-    - `db2b3f09` 为手工开启的 `/goal` 会话，不适用 120m / 4 压缩 / 1200 步硬上限，严禁误停或调用 `relay_goal_session.py`。
+1. **不停机、不回退，先跑 `node scripts/format.mjs` 再审计并压回 W391 所有 `.zig <= +50L`**：
+    - 继续完成 W391（`S3b-2c` 局部原子 `useRef<T>` + 退役用户层 `opaque`/`mutable_opaque` + 勾选 `[x] S3`），**严禁在本波混入 `S2-rev` 或 `CB-1` 代码**。
+    - **在执行 `audit_wave.py` 与填写 `wave-391.md` 之前**，必须先对全部受改 `.zig`/`.rx` 文件执行 `node scripts/format.mjs`（不再只跑 `zig fmt`），并将逻辑尽数迁入 `state_hooks/*.zx` / `project_local_refs.zx` 或精简薄胶水，确保**格式化之后** `local_ref_sites.zig`、`local_ref_init.zig`、`evaluate.zig` 等每个生产 `.zig` 严格 **`<= +50L`**，且波次文档严格记录真实入库数值。
+2. **守住 `13.00 MB` 二进制红线并清理 `31.7 GB` 过期缓存**：
+    - W391 实测 `smoke_stage1.py` 严守 `bin < 13.00 MB`（当前仅余 `0.14 MB` 裕度）；若接近或越线，继续将 `genz` 新增分支/样板代码合并或抽为私有 `.zx` helper 瘦身。
+    - W391 全部构建与测试结束、确认无活跃 `zig build` 进程后，立即执行 `python3 scripts/clean_build_artifacts.py --apply` 释放 `31.7 GB`（`24.2 万+` 过期条目）。
+3. **严格按用户 `21:54` 顺序推进 `S2-rev`（两波），并在首波 Tier 2 晋升同步恢复端到端基线与控制 `.zig` 增长**：
+    - W391 收口提交推送后，立即按 `HANDOFF.md` 分两波执行 `S2-rev`（第一波直调能力 + 测试 + Tier 2 `stage0`，第二波全仓迁移 + 删无参能力 `use*` hooks + Tier 2 `stage0`）。
+    - 在 `S2-rev` 第一波 Tier 2 晋升时同步补测 `calc.zx`（冷/暖/热）与 `boot_cold` 端到端 `zray -> bin` 指标；新增编译器分析逻辑直接写入 `.zx`/`.rx`，**严禁再将分析逻辑拆成多个 `<50L` `.zig` 文件堆叠**，并在 `S2-rev` 第二波瘦身清理或后续进入 `S4` 前逐步将 W388–W391 冗余编译器 `.zig` 迁回 `.zx`/`.rx`（如遇跨模块复杂编译报错可适度使用最多 2–3 个 `workspace="inherit"` Swarm worker 并行分析/改写以减少单会话上下文膨胀，用完即 `swarm(action="kill")`）。
+4. **保持手工 `/goal` 模式继续推进**：
+    - `20f57593` 为手工开启的 `/goal` 会话，不适用 120m / 4 压缩 / 1200 步硬上限，严禁误停或调用 `relay_goal_session.py`。
 
 ## 3. 使用说明
 

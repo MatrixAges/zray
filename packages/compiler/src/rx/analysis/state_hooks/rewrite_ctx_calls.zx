@@ -82,7 +82,10 @@ export default function (in: Input): Output {
                         suffix: frame.suffix
                     }).value
 
-                    if (best.is_in_ref) {
+                    if (best.lref_slot.isNotNull) {
+                        st.chunks =
+                            st.chunks.push(`$__lref_${best.lref_slot}.value`).value
+                    } else if (best.is_in_ref) {
                         st.chunks = st.chunks.push("__zx_orig_in").value
                     } else {
                         st.chunks = st.chunks.push(

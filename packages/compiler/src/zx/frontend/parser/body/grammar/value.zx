@@ -1,6 +1,13 @@
+import bytes from "std:bytes"
+
+import { Symbol } from "@/zx/frontend/lexer/token_model"
+
+import { Operator } from "../../expressions/prepare/model"
 import { ExprKind } from "../../expressions/state/model"
 import { StatementKind, Phase } from "../model"
+import expect from "../state/expect"
 
+import type { ExprNode } from "../../expressions/state/model"
 import type { State } from "../model"
 
 export type Input = State
@@ -12,6 +19,43 @@ export default function (in: Input): Output {
     const kind = in.frame.statement
 
     const expression_kind = in.expression.tree.nodes[result].kind
+
+    const is_eval = kind == StatementKind.Evaluate
+
+    const is_ref_current = isRefCurrentAssign(
+        in.expression.prepared.source,
+        in.expression.tree.nodes,
+        result
+    )
+
+    const is_assign = in.expression.control.token.symbol == Symbol.Assign
+
+    const is_field_assign = (
+        - is_eval
+        - and is_ref_current
+        - and is_assign
+    )
+
+    if (is_field_assign) {
+        return expect({
+            state: {
+                expression: in.expression,
+                tree: in.tree,
+                frames: in.frames,
+                suspended: in.suspended,
+                frame: {
+                    ...in.frame,
+                    statement: StatementKind.StateUpdate,
+                    first: result,
+                    operator: Operator.None
+                },
+                control: in.control
+            },
+            symbol: Symbol.Assign,
+            phase: Phase.BeginValue,
+            message: "="
+        })
+    }
 
     const not_call = expression_kind != ExprKind.Call
     const not_pipeline = expression_kind != ExprKind.Pipeline
@@ -81,4 +125,18 @@ export default function (in: Input): Output {
             phase: Phase.EndStatement
         }
     }
+}
+
+function isRefCurrentAssign(source: u8[], nodes: ExprNode[], idx: u64): bool {
+    const node = nodes[idx]
+
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    if (nodes[node.first].kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return bytes.equals(source.slice(node.name.start, node.name.end), b"current")
 }

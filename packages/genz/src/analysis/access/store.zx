@@ -6,14 +6,22 @@ import dereference from "../../ast/context/dereference"
 import field from "../../ast/context/field"
 import identifier from "../../ast/context/identifier"
 import initialize from "../../ast/context/initialize"
+import integer from "../../ast/context/integer"
+import method from "../../ast/context/method"
+import text from "../../ast/context/text"
 import origin from "../../ast/rows/origin"
-import { ExpressionsBinaryOperator } from "../../printer/model/expressions"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsKind
+} from "../../printer/model/expressions"
 import { context_name } from "../comparison/const"
 import { Property } from "../state/queries/model"
 import query from "../state/queries/read"
+import { atomic_ref_method } from "../store/claim/const"
 import refSlotPointer from "../store/claim/ref_slot_pointer"
 import slotPointer from "../store/claim/slot_pointer"
 import { pending_name } from "../store/const"
+import invokeZx from "../store/invoke_zx"
 import retainSlotName from "../store/retain_slot_name"
 import policy from "../store/transaction/policy"
 import { Result } from "./model"
@@ -31,7 +39,8 @@ export type Source = {
     query: Query,
     active: bool,
     store_count: u64,
-    store_mode: StoreMode
+    store_mode: StoreMode,
+    is_atomic: bool
 }
 
 export type Input = Source
@@ -65,6 +74,42 @@ export default function (in: Input): Output {
         state: initialize(origin(in.writer)),
         name: context_name.bytes
     })
+
+    if (in.is_atomic) {
+        const idx = integer({
+            state: context.state,
+            value: in.slot
+        })
+
+        const ptr = invokeZx({
+            state: idx.state,
+            target: context.id,
+            method: atomic_ref_method,
+            arguments: [idx.id],
+            fallible: false
+        })
+
+        const acq = text({
+            state: ptr.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: b"acquire"
+        })
+
+        const loaded = method({
+            state: acq.state,
+            target: ptr.id,
+            path: ["load"],
+            arguments: [acq.id]
+        })
+
+        return {
+            nodes: loaded.state.expressions,
+            forms: loaded.state.forms,
+            root: loaded.id,
+            result: Result.Direct,
+            valid: loaded.state.valid
+        }
+    }
 
     const is_ref = kind(in.type_kind) == Kind.NativeReference
 

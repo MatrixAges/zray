@@ -1,14 +1,20 @@
 import { scalar_void } from "core/type_table/const"
 
+import declCount from "@/zx/analysis/semantic/resolving/source/count"
+import declaration from "@/zx/analysis/semantic/resolving/source/declaration"
+import { NodeKind } from "@/zx/analysis/semantic/resolving/source/model"
+import node from "@/zx/analysis/semantic/resolving/source/node"
 import text from "@/zx/analysis/semantic/resolving/source/text"
 
 import type { State } from "@/zx/analysis/semantic/resolving/model"
+import type { Source } from "@/zx/analysis/semantic/resolving/source/model"
 import type { Diagnostic } from "@/zx/frontend/lexer/model"
 import type { Function, Ref } from "@/zx/frontend/parser/native/model"
 import type { Signature } from "../signatures/model"
 import type { Export } from "./exports"
 
 export type Input = {
+    owner: string,
     resolution: State,
     refs: Ref[],
     exports: Export[],
@@ -31,6 +37,12 @@ export default function (in: Input): Output {
         message: "",
         start: 0,
         end: 0
+    }
+
+    const retired = checkRetiredOpaque(in.owner, in.resolution)
+
+    if (retired.isNotNull) {
+        return retired
     }
 
     const ctx: RefContext = {
@@ -57,6 +69,75 @@ export default function (in: Input): Output {
         },
         return: cur => cur.diagnostic
     })
+}
+
+function checkRetiredOpaque(owner: string, res: State): Diagnostic? {
+    const src = res.context.source
+    const total = declCount(src)
+    const no_diag: Diagnostic? = null
+
+    return loop({
+        index: 0,
+        diagnostic: no_diag
+    }, {
+        while: cur => cur.index < total && cur.diagnostic.isNull,
+        next: cur => {
+            cur.diagnostic = checkDeclOpaque(owner, src, cur.index)
+            cur.index += 1
+        },
+        return: cur => cur.diagnostic
+    })
+}
+
+function checkDeclOpaque(
+    owner: string,
+    src: Source,
+    index: u64
+): Diagnostic? {
+    const decl = declaration({
+        source: src,
+        index
+    })
+
+    const val = node({
+        source: src,
+        reference: decl.value
+    })
+
+    const is_opaque_name =
+        val.name.text == "opaque" || val.name.text == "mutable_opaque"
+
+    const is_legacy =
+        val.kind == NodeKind.Named && val.count.isZero && is_opaque_name
+
+    if (!is_legacy || isBootstrapOpaque(owner, decl.name.text)) {
+        return null
+    }
+
+    return {
+        code: "contract",
+        message:
+            "opaque and mutable_opaque have been retired; use 'export declare ref <Name> { ownership: owned | borrowed, ... }'",
+        start: decl.name.start,
+        end: decl.name.end
+    }
+}
+
+function isBootstrapOpaque(owner: string, name: string): bool {
+    const is_mem = owner == "memory" || owner == "zig:memory"
+
+    if (name == "AtomicRows" && is_mem) {
+        return true
+    }
+
+    const is_ast = owner == "ast_rows" || owner == "zig:ast_rows"
+
+    if (name == "AstSink" && is_ast) {
+        return true
+    }
+
+    return name == "Lowering" &&
+        (owner == "lowering_host" || owner == "zig:lowering_host")
 }
 
 function issue(

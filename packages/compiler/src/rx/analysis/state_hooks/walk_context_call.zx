@@ -75,6 +75,8 @@ export default function (in: Input): Output {
         _ => expressions.nodes[expressions.extra_data[node.head]].span.end
     }
 
+    const no_lref: u64? = null
+
     const next_calls = copy(state.context_calls).push({
         call_start: node.span.start,
         call_end: node.span.end,
@@ -83,7 +85,8 @@ export default function (in: Input): Output {
         args_end,
         orig_input_void: ctx_callee.orig_input_void,
         used_ctx_slots: ensured.slots,
-        is_in_ref: false
+        is_in_ref: false,
+        lref_slot: no_lref
     }).value
 
     return {

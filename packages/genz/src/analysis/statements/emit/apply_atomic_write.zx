@@ -1,0 +1,88 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import identifier from "@/ast/context/identifier"
+import initialize from "@/ast/context/initialize"
+import integer from "@/ast/context/integer"
+import method from "@/ast/context/method"
+import text from "@/ast/context/text"
+import origin from "@/ast/rows/origin"
+import publishAstRows from "@/ast/rows/publish"
+import emptyStatements from "@/ast/statements/empty"
+import publishSpan from "@/ast/statements/publish_span"
+import { ExpressionsKind } from "@/printer/model/expressions"
+import { StatementsKind } from "@/printer/model/statements"
+
+import { context_name } from "../../comparison/const"
+import { atomic_ref_method } from "../../store/claim/const"
+import invokeZx from "../../store/invoke_zx"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = [AstWriter, u32, u32]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [writer, slot, value] = in
+
+    const slot_val: u64 = slot
+
+    const ctx = identifier({
+        state: initialize(origin(writer)),
+        name: context_name.bytes
+    })
+
+    const idx = integer({
+        state: ctx.state,
+        value: slot_val
+    })
+
+    const ptr = invokeZx({
+        state: idx.state,
+        target: ctx.id,
+        method: atomic_ref_method,
+        arguments: [idx.id],
+        fallible: false
+    })
+
+    const rel = text({
+        state: ptr.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: b"release"
+    })
+
+    const stored = method({
+        state: rel.state,
+        target: ptr.id,
+        path: ["store"],
+        arguments: [
+            value,
+            rel.id
+        ]
+    })
+
+    requireAllocation(stored.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: stored.state.expressions,
+                forms: stored.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    return publishSpan({
+        writer,
+        rows: {
+            ...emptyStatements({}),
+            tags: [StatementsKind.Expression],
+            offsets: [0],
+            expression: [stored.id]
+        },
+        ownership: AstPayloadOwnership.Borrowed
+    })
+}

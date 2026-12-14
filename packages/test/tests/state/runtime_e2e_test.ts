@@ -3705,3 +3705,310 @@ test "missing refs field must fail compilation" {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S3b-2c Node addon runtime E2E: local atomic useRef<T> per-Call persistence, Transaction/throw non-rollback, and Parallel updates', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s3b2c-lref-'))
+    const project = join(directory, 'project')
+    const addon = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+        writeProjectFiles(project, {
+            'types.zx': `export enum Mode {
+    Idle,
+    Active,
+    Done,
+    Normal,
+    Boosted
+}
+
+export type AppReq = {
+    in_tx: bool,
+    fail: bool,
+    bump_flag: bool,
+    delta: u64
+}
+
+export type AppRes = {
+    c1: u64,
+    c2: u64,
+    flag: bool,
+    mode: Mode,
+    state_count: u64,
+    mixed_hits: u64,
+    parallel_total: u64
+}
+
+export type Counter = {
+    count: u64,
+    mode: Mode
+}
+`,
+            'app.state.zx': counterStateSource(100),
+            'counter.zx': `import { useRef } from "std:state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const hits = useRef<u64>(0)
+    const next = hits.current + in
+
+    hits.current = next
+
+    return next
+}
+`,
+            'flags.zx': `import { useRef } from "std:state"
+
+import { Mode } from "./types"
+
+export type Input = bool
+
+export type Output = {
+    flag: bool,
+    mode: Mode
+}
+
+export default function (in: Input): Output {
+    const seen = useRef<bool>(false)
+    const mode = useRef<Mode>(Mode.Idle)
+
+    if (in) {
+        seen.current = true
+        mode.current = Mode.Active
+    } else if (mode.current == Mode.Active) {
+        mode.current = Mode.Done
+    }
+
+    return {
+        flag: seen.current,
+        mode: mode.current
+    }
+}
+`,
+            'read_state.zx': `import { useState } from "std:state"
+
+import { counter } from "./app.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [st, _] = useState(counter)
+
+    return st.count + in
+}
+`,
+            'mixed.zx': `import { useRef, useState } from "std:state"
+
+import { counter } from "./app.state"
+
+export type Input = {
+    delta: u64,
+    fail: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [st, set_st] = useState(counter)
+
+    const atomic_hits = useRef<u64>(0)
+
+    atomic_hits.current = atomic_hits.current + in.delta
+
+    set_st(draft => {
+        draft.count += in.delta
+    })
+
+    const items: u64[] = [atomic_hits.current]
+
+    if (in.fail) {
+        return items[1]
+    }
+
+    return atomic_hits.current
+}
+`,
+            'par_worker.zx': `import { useRef } from "std:state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const acc = useRef<u64>(5)
+
+    acc.current = acc.current + in
+
+    return acc.current
+}
+`,
+            'site_b.rx': `<Module>
+    <Call fn="counter" in={$in} />
+    <Return value={$ctx.counter} />
+</Module>
+`,
+            'tx.rx': `<Module>
+    <Args in={{ delta: u64, fail: bool }} out={u64} />
+    <State from="app.state" as="app" />
+
+    <Transaction>
+        <Call fn="mixed" in={$in} />
+    </Transaction>
+    <Return value={$ctx.mixed} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Type from="types" as="Types" />
+    <Args in={Types.AppReq} out={Types.AppRes} />
+    <State from="app.state" as="app" />
+
+    <Call fn="counter" in={$in.delta} />
+    <Call module="site_b.rx" in={$in.delta * 2} />
+    <Call fn="flags" in={$in.bump_flag} />
+
+    <Parallel>
+        <Task name="p1">
+            <Call fn="par_worker" in={$in.delta} />
+            <Return value={$ctx.par_worker} />
+        </Task>
+        <Task name="p2">
+            <Call fn="par_worker" in={$in.delta + 1} />
+            <Return value={$ctx.par_worker} />
+        </Task>
+    </Parallel>
+
+    <If on={$in.in_tx}>
+        <Call
+            module="tx.rx"
+            in={{ delta: $in.delta, fail: $in.fail }}
+        />
+        <Call fn="read_state" in={0} />
+        <Return
+            value={{
+                c1: $ctx.counter,
+                c2: $ctx.site_b,
+                flag: $ctx.flags.flag,
+                mode: $ctx.flags.mode,
+                state_count: $ctx.read_state,
+                mixed_hits: $ctx.tx,
+                parallel_total: $ctx.task.p1 + $ctx.task.p2
+            }}
+        />
+        <Else>
+            <Call
+                fn="mixed"
+                in={{ delta: $in.delta, fail: $in.fail }}
+            />
+            <Call fn="read_state" in={0} />
+            <Return
+                value={{
+                    c1: $ctx.counter,
+                    c2: $ctx.site_b,
+                    flag: $ctx.flags.flag,
+                    mode: $ctx.flags.mode,
+                    state_count: $ctx.read_state,
+                    mixed_hits: $ctx.mixed,
+                    parallel_total: $ctx.task.p1 + $ctx.task.p2
+                }}
+            />
+        </Else>
+    </If>
+</Module>
+`
+        })
+
+        // Verify zero-State RX app with local useRef<u64>(0) compiles and runs standalone
+        const zero_dir = join(directory, 'zero_state')
+        const zero_addon = join(directory, 'zero.node')
+        mkdirSync(zero_dir)
+        writeProjectFiles(zero_dir, {
+            'counter.zx': `import { useRef } from "std:state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const hits = useRef<u64>(10)
+
+    hits.current = hits.current + in
+
+    return hits.current
+}
+`,
+            'site_b.rx': `<Module>
+    <Call fn="counter" in={$in} />
+    <Return value={$ctx.counter} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={{ a: u64, b: u64 }} />
+    <Call fn="counter" in={$in} />
+    <Call module="site_b.rx" in={$in + 100} />
+    <Return value={{ a: $ctx.counter, b: $ctx.site_b }} />
+</Module>
+`
+        })
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', zero_addon], zero_dir)
+        const zero_loaded = require(zero_addon) as {
+            execute: (input: bigint) => { a: bigint; b: bigint }
+        }
+        assert.deepEqual(zero_loaded.execute(1n), { a: 11n, b: 111n })
+        assert.deepEqual(zero_loaded.execute(2n), { a: 13n, b: 213n })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon], project)
+
+        const loaded = require(addon) as {
+            execute: (input: { in_tx: boolean; fail: boolean; bump_flag: boolean; delta: bigint }) => {
+                c1: bigint
+                c2: bigint
+                flag: boolean
+                mode: string
+                state_count: bigint
+                mixed_hits: bigint
+                parallel_total: bigint
+            }
+        }
+
+        // 1. Standalone commit: flag=true, mode=Active(1), State 100+3=103, mixed_hits=3
+        const r1 = loaded.execute({ in_tx: false, fail: false, bump_flag: true, delta: 3n })
+        assert.equal(r1.c1, 3n)
+        assert.equal(r1.c2, 6n)
+        assert.equal(r1.flag, true)
+        assert.equal(r1.mode, 'Active')
+        assert.equal(r1.state_count, 103n)
+        assert.equal(r1.mixed_hits, 3n)
+        assert.equal(r1.parallel_total, 5n + 3n + (5n + 4n))
+
+        // 2. Standalone throw: atomic_hits in mixed advances +4 -> 7 before throw; State rolls back to 103;
+        //    mode in flags transitions Active(1) -> Done(2)
+        assert.throws(() => loaded.execute({ in_tx: false, fail: true, bump_flag: false, delta: 4n }))
+
+        // 3. Observe standalone non-rollback & State rollback
+        const r3 = loaded.execute({ in_tx: false, fail: false, bump_flag: false, delta: 1n })
+        assert.equal(r3.c1, 8n)
+        assert.equal(r3.c2, 16n)
+        assert.equal(r3.flag, true)
+        assert.equal(r3.mode, 'Done')
+        assert.equal(r3.state_count, 104n)
+        assert.equal(r3.mixed_hits, 8n)
+
+        // 4. Aborted Transaction: atomic_hits on tx site advances +5 before throw; State stays 104n
+        assert.throws(() => loaded.execute({ in_tx: true, fail: true, bump_flag: false, delta: 5n }))
+
+        // 5. Observe aborted Transaction non-rollback & State rollback
+        const r5 = loaded.execute({ in_tx: true, fail: false, bump_flag: false, delta: 2n })
+        assert.equal(r5.c1, 15n)
+        assert.equal(r5.c2, 30n)
+        assert.equal(r5.state_count, 106n)
+        assert.equal(r5.mixed_hits, 7n)
+        assert.equal(r5.parallel_total, 5n + 3n + 4n + 1n + 5n + 2n + (5n + 4n + 5n + 2n + 6n + 3n))
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

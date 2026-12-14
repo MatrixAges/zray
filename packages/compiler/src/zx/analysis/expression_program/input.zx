@@ -1,8 +1,11 @@
 import type { Values } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
 import type { Table } from "core/type_table/model"
 import type { NamedRows, ReadColumn, TextColumn } from "memory"
 import type { Expression } from "../../frontend/parser/syntax/model"
+import type { BindingColumns as ImportColumns } from "../../modules/binding/model"
 import type { Aliases } from "../semantic/resolving/model"
 
 export enum Mode {
@@ -19,6 +22,11 @@ export type CompileInput = {
     binding_names: string[]
     binding_types: u32[]
     aliases: Aliases
+    import_columns?: ImportColumns
+    complete_functions?: Complete
+    native_modules?: Modules
+    capability_name?: string
+    capability_type?: u32
     unit_bindings: string[]
     nonnull_bindings: string[]
     union_tag_label: bool

@@ -1,4 +1,7 @@
+import encoding from "std:encoding"
+
 import { StatementKind } from "@/zx/frontend/parser/body/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import { WorkKind } from "./model"
 import refTargetName from "./ref_target_name"
@@ -81,6 +84,13 @@ export default function (in: Input): Output {
             return state
         }
 
+        const local_ref =
+            extracted.local_ref_hooks.find(lr => lr.stmt_idx == item.index)
+
+        if (local_ref.isNotNull) {
+            return state
+        }
+
         if (extracted.omitted_stmts.includes(item.index)) {
             return state
         }
@@ -159,6 +169,45 @@ export default function (in: Input): Output {
                     code: "contract",
                     offset: stmt.span.start,
                     message: "Cannot reassign '.current' on an app-level createRef handle"
+                }
+            }
+        }
+
+        const lref = match {
+            target_name.isNotNull && !state.shadows.includes(target_name) =>
+                extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
+            _ => null
+        }
+
+        if (lref.isNotNull) {
+            const lhs = program.expressions.nodes[stmt.first]
+
+            const lhs_valid =
+                lhs.kind == ExprKind.Field &&
+                program.expressions.nodes[lhs.first].kind == ExprKind.Identifier &&
+                encoding.sliceBytes(hooks.source, lhs.name.start, lhs.name.end) ==
+                "current"
+
+            if (!lhs_valid) {
+                return {
+                    ...state,
+                    diagnostic: {
+                        code: "contract",
+                        offset: stmt.span.start,
+                        message: "Local useRef only supports assigning '.current'"
+                    }
+                }
+            }
+
+            if (item.in_lambda) {
+                return {
+                    ...state,
+                    diagnostic: {
+                        code: "capability",
+                        offset: stmt.span.start,
+                        message:
+                            "Local useRef '.current' cannot be assigned inside a lambda or loop callback"
+                    }
                 }
             }
         }

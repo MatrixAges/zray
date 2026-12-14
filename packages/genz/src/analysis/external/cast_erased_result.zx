@@ -2,10 +2,11 @@ import binary from "../../ast/context/binary"
 import builtin from "../../ast/context/builtin"
 import conditional from "../../ast/context/conditional"
 import field from "../../ast/context/field"
-import identifier from "../../ast/context/identifier"
+import primitive from "../../ast/context/primitive"
 import {
     ExpressionsBinaryOperator,
-    ExpressionsBuiltinName
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
 } from "../../printer/model/expressions"
 
 import type { Node as Input, Node as Output } from "../../ast/context/model"
@@ -35,9 +36,9 @@ export default function (in: Input): Output {
         name: b"child"
     })
 
-    const erased = identifier({
+    const erased = primitive({
         state: child.state,
-        name: b"anyopaque"
+        value: ExpressionsPrimitive.Anyopaque
     })
 
     const matches = binary({

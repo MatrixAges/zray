@@ -121,6 +121,13 @@ fn expectInferErr(
         return error.TestExpectedDiagnostic;
     }
 
+    if (!std.mem.eql(u8, expected_code, res.value.diagnostic.code)) {
+        std.debug.print(
+            "expected rx code '{s}', got '{s}': {s}\n",
+            .{ expected_code, res.value.diagnostic.code, res.value.diagnostic.message },
+        );
+    }
+
     try std.testing.expectEqualStrings(expected_code, res.value.diagnostic.code);
 
     if (std.mem.indexOf(u8, res.value.diagnostic.message, expected_substr) == null) {
@@ -499,8 +506,8 @@ test "S3b-2a rejects unsafe Parallel, missing State, reassignment, nested call, 
                 ,
             },
         },
-        "syntax",
-        "",
+        "contract",
+        "Cannot reassign '.current' on an app-level createRef handle",
     );
 
     // 4. Non-top-level useRef
@@ -680,7 +687,7 @@ test "S3b-2a rejects unsafe Parallel, missing State, reassignment, nested call, 
             },
         },
         "contract",
-        "useRef expects one imported createRef argument",
+        "useRef requires an imported createRef definition or an explicit scalar, enum, or ref type argument, e.g. useRef<u64>(0)",
     );
 }
 
@@ -785,4 +792,455 @@ test "S3b-2b codegen emits Refs, init, ensureRef, disposeRefs, readRefSlot, ref_
     }
 
     try std.testing.expect(dispose_count >= 4);
+}
+
+test "S3b-2c local atomic useRef<T>: scalar/enum, conditional/loop/lambda, per-Call sites, and Parallel" {
+    const allocator = std.testing.allocator;
+
+    const types_zx =
+        \\export enum Mode {
+        \\    Idle,
+        \\    Active
+        \\}
+        \\
+    ;
+
+    const counter_zx =
+        \\import { useRef } from "std:state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const hits = useRef<u64>(10)
+        \\    const next = hits.current + in
+        \\
+        \\    hits.current = next
+        \\
+        \\    return hits.current
+        \\}
+    ;
+
+    const modes_zx =
+        \\import { useRef } from "std:state"
+        \\
+        \\import { Mode } from "./types"
+        \\
+        \\export type Input = bool
+        \\
+        \\export type Output = {
+        \\    flag: bool,
+        \\    mode: Mode
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const flag = useRef<bool>(false)
+        \\    const mode = useRef<Mode>(Mode.Idle)
+        \\
+        \\    if (in) {
+        \\        flag.current = true
+        \\        mode.current = Mode.Active
+        \\    } else {
+        \\        switch (mode.current) {
+        \\            case Mode.Active: mode.current = Mode.Idle
+        \\            default: flag.current = false
+        \\        }
+        \\    }
+        \\
+        \\    return {
+        \\        flag: flag.current,
+        \\        mode: mode.current
+        \\    }
+        \\}
+    ;
+
+    const loop_and_state_zx =
+        \\import { useRef, useState } from "std:state"
+        \\
+        \\import { counter } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [st, set_st] = useState(counter)
+        \\
+        \\    const hits = useRef<u64>(0)
+        \\
+        \\    hits.current = hits.current + in
+        \\
+        \\    const total = loop({
+        \\        pos: 0,
+        \\        acc: st.count
+        \\    }, {
+        \\        while: c => c.pos < 2,
+        \\        next: c => {
+        \\            c.acc += hits.current
+        \\            c.pos += 1
+        \\        },
+        \\        return: c => c.acc
+        \\    })
+        \\
+        \\    set_st(draft => {
+        \\        draft.count = hits.current + total
+        \\    })
+        \\
+        \\    return total
+        \\}
+    ;
+
+    // 1. Two Call sites in zero-State RX app + Parallel zero-conflict branches
+    const zero_state_rx =
+        \\<Module>
+        \\    <Args in={u64} out={{ a: u64, b: u64, flag: bool, mode: u8 }} />
+        \\    <Parallel>
+        \\        <Task name="first">
+        \\            <Call fn="counter" in={$in} />
+        \\            <Return value={$ctx.counter} />
+        \\        </Task>
+        \\        <Task name="second">
+        \\            <Call fn="counter" in={$in + 1} />
+        \\            <Return value={$ctx.counter} />
+        \\        </Task>
+        \\    </Parallel>
+        \\    <Call fn="modes" in={true} />
+        \\    <Return value={{ a: $ctx.task.first, b: $ctx.task.second, flag: $ctx.modes.flag, mode: 0 }} />
+        \\</Module>
+    ;
+
+    var res = try inferProject(allocator, zero_state_rx, &.{
+        .{ .path = "types.zx", .source = types_zx },
+        .{ .path = "counter.zx", .source = counter_zx },
+        .{ .path = "modes.zx", .source = modes_zx },
+    });
+
+    defer res.deinit();
+
+    if (res.value == .diagnostic) {
+        std.debug.print("S3b-2c unexpected diag ({s}): {s}\n", .{ res.value.diagnostic.code, res.value.diagnostic.message });
+    }
+
+    try std.testing.expect(res.value == .contract);
+
+    const contract = res.value.contract;
+
+    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions.len);
+    try std.testing.expectEqual(@as(usize, 0), contract.store_definitions[0].objects.len);
+
+    const initializers = try rx_analysis.store.collectInitializers(allocator, contract.store_definitions, &contract.program, &.{});
+
+    defer allocator.free(initializers);
+
+    var lref_count: usize = 0;
+
+    for (initializers) |ini| if (std.mem.startsWith(u8, ini.identity, "$lref.")) {
+        try std.testing.expectEqual(@as(u8, 3), ini.ref_kind);
+
+        lref_count += 1;
+    };
+
+    try std.testing.expectEqual(@as(usize, 4), lref_count);
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    defer bundle.deinit();
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    var state_src: ?[]const u8 = null;
+
+    for (bundle.modules) |mod| if (std.mem.eql(u8, mod.name, "zxc_state")) {
+        state_src = mod.source;
+    };
+
+    const src = state_src orelse return error.MissingState;
+
+    for ([_][]const u8{
+        "((std).atomic).Value(",
+        "pub fn atomicRefSlot(",
+    }) |needle| {
+        if (std.mem.indexOf(u8, src, needle) == null) {
+            std.debug.print("missing '{s}' in generated zxc_state.zig:\n{s}\n", .{ needle, src });
+
+            return error.MissingAtomicRefSymbol;
+        }
+    }
+
+    // 2. Loop & lambda read alongside useState
+    const mixed_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="./db.state" as="db" />
+        \\    <Call fn="loop_state" in={$in} />
+        \\    <Return value={$ctx.loop_state} />
+        \\</Module>
+    ;
+
+    var res2 = try inferProject(allocator, mixed_rx, &.{
+        .{ .path = "db.state.zx", .source = db_state_zx },
+        .{ .path = "loop_state.zx", .source = loop_and_state_zx },
+    });
+
+    defer res2.deinit();
+
+    if (res2.value == .diagnostic) {
+        std.debug.print("S3b-2c loop_state diag ({s}): {s}\n", .{ res2.value.diagnostic.code, res2.value.diagnostic.message });
+    }
+
+    try std.testing.expect(res2.value == .contract);
+}
+
+test "S3b-2c local atomic useRef<T>: invalid usage diagnostics" {
+    const allocator = std.testing.allocator;
+
+    const simple_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <State from="./db.state" as="db" />
+        \\    <Call fn="bad" in={$in} />
+        \\    <Return value={$ctx.bad} />
+        \\</Module>
+    ;
+
+    const bare_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\    <Call fn="bad" in={$in} />
+        \\    <Return value={$ctx.bad} />
+        \\</Module>
+    ;
+
+    const err_cases = [_]struct {
+        rx: []const u8,
+        bad_zx: []const u8,
+        code: []const u8,
+        needle: []const u8,
+    }{
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const h = useRef(0)
+            \\
+            \\    return in
+            \\}
+            ,
+            .code = "contract",
+            .needle = "useRef requires an imported createRef definition or an explicit scalar, enum, or ref type argument, e.g. useRef<u64>(0)",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const xs = useRef<u64[]>([])
+            \\
+            \\    return in
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef<T> only supports scalar, enum, or ref types; use State for composite data",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const s = useRef<string>("")
+            \\
+            \\    return in
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef<T> does not support void or string; use State for strings or composite data",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Pair = { x: u64 }
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const p = useRef<Pair>({ x: 0 })
+            \\
+            \\    return p.current.x + in
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef<T> only supports pure scalar, enum, or ref initializers",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const { current } = useRef<u64>(0)
+            \\
+            \\    return current + in
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef<T>(initial) must be bound to a const identifier, e.g. const ref = useRef<u64>(0)",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    if (in > 0) {
+            \\        const r = useRef<u64>(0)
+            \\
+            \\        return r.current
+            \\    }
+            \\
+            \\    return 0
+            \\}
+            ,
+            .code = "contract",
+            .needle = "useRef must be called at the top level of the function",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const r = useRef<u64>(0)
+            \\
+            \\    return r
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef handle cannot escape; access it only via '.current'",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const r = useRef<u64>(0)
+            \\
+            \\    return r.other
+            \\}
+            ,
+            .code = "contract",
+            .needle = "Local useRef only exposes '.current'",
+        },
+        .{
+            .rx = bare_rx,
+            .bad_zx =
+            \\import { useRef } from "std:state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const r = useRef<u64>(0)
+            \\
+            \\    return loop({ pos: 0 }, {
+            \\        while: c => c.pos < 1,
+            \\        next: c => {
+            \\            r.current = c.pos
+            \\            c.pos += 1
+            \\        },
+            \\        return: c => r.current + in + c.pos
+            \\    })
+            \\}
+            ,
+            .code = "capability",
+            .needle = "Local useRef '.current' cannot be assigned inside a lambda or loop callback",
+        },
+        .{
+            .rx = simple_rx,
+            .bad_zx =
+            \\import { useRef, useState } from "std:state"
+            \\
+            \\import { counter } from "./db.state"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const [st, set_st] = useState(counter)
+            \\
+            \\    const r = useRef<u64>(0)
+            \\
+            \\    set_st(draft => {
+            \\        r.current = in
+            \\        draft.count += in
+            \\    })
+            \\
+            \\    return st.count
+            \\}
+            ,
+            .code = "capability",
+            .needle = "Local useRef '.current' cannot be assigned inside a lambda or loop callback",
+        },
+    };
+
+    for (err_cases) |tc| {
+        try expectInferErr(
+            allocator,
+            tc.rx,
+            &.{
+                .{ .path = "db.state.zx", .source = db_state_zx },
+                .{ .path = "bad.zx", .source = tc.bad_zx },
+            },
+            tc.code,
+            tc.needle,
+        );
+    }
 }

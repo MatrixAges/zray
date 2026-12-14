@@ -12,6 +12,7 @@ export type Input = {
     name: u8[],
     names: u8[][],
     types: u32[],
+    comptime_flags?: bool[],
     return_type: u32,
     exported: bool,
     root: bool
@@ -30,6 +31,24 @@ export default function (in: Input): Output {
         table: state.fields,
         names: in.names,
         values: in.types
+    })
+
+    const base_len = state.fields.comptime_parameter.length
+    const flags = in.comptime_flags.orEmpty
+
+    const comptime_params = loop({
+        arr: fields.comptime_parameter,
+        idx: 0
+    }, {
+        while: cur => cur.idx < flags.length,
+        next: cur => {
+            if (flags[cur.idx]) {
+                cur.arr = cur.arr.with(base_len + cur.idx, true)
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.arr
     })
 
     const decl_id =
@@ -59,7 +78,10 @@ export default function (in: Input): Output {
     return {
         ...state,
         statements: body.state,
-        fields,
+        fields: {
+            ...fields,
+            comptime_parameter: comptime_params
+        },
         declarations: declared.state,
         roots: match {
             in.root => state.roots.push(decl_id).value,

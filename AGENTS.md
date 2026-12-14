@@ -7,14 +7,14 @@
 - **分支与 Worktree 限制**：未经用户明确要求，不得自动创建本地或远程 Git 分支；**严禁使用 `git worktree` 或在 `swarm` / 子智能体中使用 `workspace="share"` / `workspace="branch"` 等任何 worktree 模式**（所有并行执行者统一在主工作区使用 `workspace="inherit"` 并通过严格互斥 `--owns` 隔离，严禁任何子 agent / Swarm worker 运行 `zig build`，所有 `zig build` 与测试统一交由主 agent 串行执行）。
 - **文档防堆叠与独立波次规范**：主文档（`README.md`、`越界写法治理清单.md` 等）仅留总览表、当前状态与索引，仅在里程碑统一更新；**禁止持续向任何单文件追加波次日志或台账行**，`docs/perf_rss_100x_diagnosis.md` 冻结为历史档案（止于 Wave 380）。**`docs/todos_self_hosted.md` 仅记录整体任务、前置依赖与 `[ ]`/`[x]` 状态，严禁记录 `Wave *` 波次编号、流水账或单波验收详情**（发现不合理直接修订条目）。Wave 1–100 按每 5 波一档归档（`docs/自举执行计划/waves/wave-001-005.md`…`wave-096-100.md`），**Wave 101 起每波独立一档 `wave-NNN.md`（Wave 381 起强制精简为单一事实源，~12–20 行：一行结论 + 结构化指标行 + 3–5 条改动要点 + 1 行 diff 摘要；严禁重复抄录 `stage0` SHA-256 模板、冗长 file-URL 列表、中间重试流水或例行清单）**；`docs/自举执行计划/HANDOFF.md` 保持 `≤ 35` 行轻量指针（仅含 pinned `stage0`、会话模式、最新 `wave-NNN.md` 单行链接与下一波队列）；越界明细按类与每 5 波拆至 `docs/自举执行计划/越界治理/`（详见 [文档分工](rules/文档分工.md)）。
 - **无人值守决策**：处于 `goal` 模式且无人值守时，不得向用户提问；遇决策点依业界最佳实践或相关最新论文自主决定并继续推进。
-- **行为健康诊断联动（行为健康诊断更新日期：`2026-12-13 12:45`）**：每 2 小时巡检监控员发现执行跑偏或需纠偏/止损时，会覆写更新 [docs/behavior_health_diagnosis.md](docs/behavior_health_diagnosis.md) 并刷新本行更新日期（不依赖跨会话直发消息）；**正在执行任务的会话一旦发现本行更新日期变化，必须立即优先读取 [docs/behavior_health_diagnosis.md](docs/behavior_health_diagnosis.md) 并严格按其中的纠偏或止损指令执行**（若状态为“健康/无待处理纠偏项”则继续原任务）。无人值守期间严禁向用户下达手动操作指令。
+- **行为健康诊断联动（行为健康诊断更新日期：`2026-12-14 00:45`）**：每 2 小时巡检监控员发现执行跑偏或需纠偏/止损时，会覆写更新 [docs/behavior_health_diagnosis.md](docs/behavior_health_diagnosis.md) 并刷新本行更新日期（不依赖跨会话直发消息）；**正在执行任务的会话一旦发现本行更新日期变化，必须立即优先读取 [docs/behavior_health_diagnosis.md](docs/behavior_health_diagnosis.md) 并严格按其中的纠偏或止损指令执行**（若状态为“健康/无待处理纠偏项”则继续原任务）。无人值守期间严禁向用户下达手动操作指令。
 - **先中文回复提问再执行**：当用户提出问题时，必须先用中文正面完整回复用户的问题，然后再继续执行或恢复后台任务（切勿在未输出中文回复前直接调用 `swarm_wait` 静默挂起）。
 - **用户原话记录**：`docs/` 下允许本地生成 `.gz`、`.log`、`.json`、`.jsonl`、`.txt` 文件，但必须由 `.gitignore` 排除且不得提交；唯一例外是 [docs/user_request.log](docs/user_request.log)（单文件不拆分、按时间升序追加）。每行为一条纯文本（多行内容折叠为单行，不含 JSON 包装或多余字段，无空行）；只记录有持续需求或约束意义的原话（进度询问、单纯“继续”、已完成的一次性指令、过时/已撤回规则及重复消息不记录）。
 
 ## 2. 核心架构红线
 
 - **设计原则**：You are the owner and long-term maintainer of this codebase, and its design is up to you.
-- **结构化 Zig 生成**：Zig 代码必须通过 `genz` 的结构化原语、IR/AST 构造并由统一 `printer` 输出；禁止使用模板、插值、字符串拼接或 `RawCode` 直接生成完整 Zig 语句或模块（`printer` 仅负责输出语法 token 与正确转义的字面量）。
+- **结构化代码与 IR 生成（全链路禁模板）**：Zig 代码必须通过 `genz` 的结构化原语、IR/AST 构造并由统一 `printer` 输出；禁止使用模板、插值、字符串拼接或 `RawCode` 直接生成完整 Zig 语句或模块（`printer` 仅负责输出语法 token 与正确转义的字面量）。**编译器前端与中端亦严禁通过字符串模板或源码切片拼接合成 ZX 或 RX 源码再重新调用 parser（如 `std:synthetic`、`__lref_*`、`__zx_apply_types` 等伪模块模板），必须通过已解析 AST 或结构化 `zx.ir` 构造并走正规类型/所有权校验（存量由 [终局自举任务清单](docs/todos_self_hosted.md) `T-clean` 专项清零，严禁新增）。**
 - **Zero runtime 与静态链接**：所有特性编译为普通 Zig 并静态链接；不得新增或嵌入 zray 专用运行库、解释器或动态加载层；允许应用语义所需的 Zig 标准库调用与显式静态原生模块。
 - **Zero copy 契约**：ZX 复合值默认共享或借用已有存储，不可变更新复用未改部分，不得先整份复制再依赖后端优化消除；优先在返回位置就地构造、静态借用、转移所有权或通过切片共享。标量普通传值；必要复制须有语义与所有权依据。I/O 零拷贝按平台与生命周期选用；临时缓冲和 arena 的释放须对应最后使用点。
 - **Store 边界**：应用生命周期内的显式共享内存，跨调用和请求保留，应用结束后释放；不得自动落盘、序列化、恢复或引入状态目录（见 [Store 设计](docs/2026-10-05/Store设计.md)）。

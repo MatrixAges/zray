@@ -11,6 +11,7 @@ import node from "../state/node"
 import resume from "./resume"
 import startArguments from "./start_arguments"
 
+import type { Token } from "@/zx/frontend/lexer/token_model"
 import type { ExprState, ExprControl } from "../state/model"
 
 export type Input = ExprState
@@ -93,11 +94,13 @@ export default function (in: Input): Output {
     }
 
     const is_less = in.control.token.symbol == Symbol.Less
+    const target = in.tree.nodes[in.control.result]
 
     const condition = match {
         !is_less => false,
-        in.tree.nodes[in.control.result].kind != ExprKind.Field => false,
-        _ => in.tree.nodes[in.control.result].flag
+        target.kind == ExprKind.Field => target.flag,
+        target.kind == ExprKind.Identifier => isIdentGenericCall(in),
+        _ => false
     }
 
     if (condition) {
@@ -149,4 +152,127 @@ export default function (in: Input): Output {
             phase: Phase.Returning
         }
     })
+}
+
+function isIdentGenericCall(state: ExprState): bool {
+    const tokens = match {
+        state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
+        _ => state.prepared.lexical.interpolations[state.control.stream -
+            1].lexed.tokens
+    }
+
+    return loop({
+        pos: state.control.index + 1,
+        angle: 1,
+        nest: 0,
+        status: 0
+    }, {
+        while: cur => cur.status.isZero && cur.pos < tokens.length,
+        next: cur => {
+            const stepped = stepGenericToken({
+                pos: cur.pos,
+                angle: cur.angle,
+                nest: cur.nest,
+                tokens
+            })
+
+            cur.pos += 1
+            cur.angle = stepped.angle
+            cur.nest = stepped.nest
+            cur.status = stepped.status
+        },
+        return: cur => cur.status == 1
+    })
+}
+
+function stepGenericToken(req: {
+    pos: u64,
+    angle: u64,
+    nest: u64,
+    tokens: Token[]
+}): {
+    angle: u64,
+    nest: u64,
+    status: u8
+} {
+    const tok = req.tokens[req.pos]
+
+    if (tok.kind == Kind.Eof) {
+        return { angle: req.angle, nest: req.nest, status: 2 }
+    }
+
+    if (tok.symbol == Symbol.Less) {
+        return { angle: req.angle + 1, nest: req.nest, status: 0 }
+    }
+
+    if (tok.symbol == Symbol.Greater) {
+        if (req.angle == 1) {
+            const next_open = req.pos + 1 < req.tokens.length &&
+                req.tokens[req.pos + 1].symbol == Symbol.OpenParen
+
+            const ok_close = req.nest.isZero && next_open
+
+            return {
+                angle: 0,
+                nest: req.nest,
+                status: ok_close ? 1 : 2
+            }
+        }
+
+        return { angle: req.angle - 1, nest: req.nest, status: 0 }
+    }
+
+    const is_open = match tok.symbol {
+        Symbol.OpenBracket => true,
+        Symbol.OpenBrace => true,
+        Symbol.OpenParen => true,
+        _ => false
+    }
+
+    if (is_open) {
+        return { angle: req.angle, nest: req.nest + 1, status: 0 }
+    }
+
+    const is_close = match tok.symbol {
+        Symbol.CloseBracket => true,
+        Symbol.CloseBrace => true,
+        Symbol.CloseParen => true,
+        _ => false
+    }
+
+    if (is_close) {
+        if (req.nest.isZero) {
+            return { angle: req.angle, nest: req.nest, status: 2 }
+        }
+
+        return { angle: req.angle, nest: req.nest - 1, status: 0 }
+    }
+
+    if (!isTypeArgToken(tok)) {
+        return { angle: req.angle, nest: req.nest, status: 2 }
+    }
+
+    return { angle: req.angle, nest: req.nest, status: 0 }
+}
+
+function isTypeArgToken(tok: Token): bool {
+    const is_word_or_str = (
+        - tok.kind == Kind.Identifier
+        - or tok.kind == Kind.Keyword
+        - or tok.kind == Kind.String
+    )
+
+    if (is_word_or_str) {
+        return true
+    }
+
+    return match tok.symbol {
+        Symbol.Dot => true,
+        Symbol.Comma => true,
+        Symbol.Colon => true,
+        Symbol.Question => true,
+        Symbol.Ampersand => true,
+        Symbol.Pipe => true,
+        _ => false
+    }
 }

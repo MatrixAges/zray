@@ -36,11 +36,11 @@ pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: st
         }
 
         const id = try library.InitializerPublication.Identity.create(owned, .Store, src.identity);
-        const io, const proc, const file = try emit_prog.emit(owned, backing, prep_arena.allocator(), src.program, app, id.module, batch.names, cache, src.ref_kind == 1);
+        const exec_init = src.ref_kind == 1 or src.ref_kind == 3;
+        const io, const proc, const file = try emit_prog.emit(owned, backing, prep_arena.allocator(), src.program, app, id.module, batch.names, cache, exec_init);
 
         try out.append(owned, file);
-
-        if (src.ref_kind == 1) try roots.append(prep_arena.allocator(), src.program);
+        if (exec_init) try roots.append(prep_arena.allocator(), src.program);
 
         var disp_mod: []const u8 = "";
 
@@ -54,7 +54,7 @@ pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: st
             try roots.append(prep_arena.allocator(), dp);
         };
 
-        entry.* = .{ .identity = id.identity, .schema_version = src.schema_version, .module_name = id.module, .type_name = expected[@backingInt(src.program.output_type)], .ref_kind = src.ref_kind, .ref_sync = src.ref_sync, .ref_name = try owned.dupe(u8, src.ref_name), .dispose_module = disp_mod, .init_io = io, .init_process = proc };
+        entry.* = .{ .identity = id.identity, .schema_version = src.schema_version, .module_name = id.module, .type_name = expected[@backingInt(src.program.output_type)], .ref_kind = src.ref_kind, .ref_sync = src.ref_sync, .ref_name = try owned.dupe(u8, src.ref_name), .dispose_module = disp_mod, .init_io = if (src.ref_kind == 1) io else false, .init_process = if (src.ref_kind == 1) proc else false };
     }
 
     try support.appendMissingFns(owned, backing, &batch, bundle.modules, roots.items, &out);

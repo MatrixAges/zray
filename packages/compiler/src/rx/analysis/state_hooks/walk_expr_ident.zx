@@ -21,6 +21,7 @@ export default function (in: Input): Output {
 
     if (is_orig_in_ref) {
         const empty_slots: u64[] = []
+        const no_lref: u64? = null
 
         return {
             ...state,
@@ -32,7 +33,8 @@ export default function (in: Input): Output {
                 args_end: 0,
                 orig_input_void: false,
                 used_ctx_slots: empty_slots,
-                is_in_ref: true
+                is_in_ref: true,
+                lref_slot: no_lref
             }).value
         }
     }
@@ -71,6 +73,8 @@ export default function (in: Input): Output {
             "Context definition cannot be used directly as a value; read it via useContext",
         hooks.ref_imports.some(r => r.local_name == name) =>
             "Ref definition cannot be used directly as a value; access it via useRef",
+        extracted.local_ref_hooks.some(lr => lr.value_name == name) =>
+            "Local useRef handle cannot escape; access it only via '.current'",
         _ => ""
     }
 

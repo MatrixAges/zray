@@ -125,20 +125,57 @@ function collectRoots(branch: BranchStores): {
     }, {
         while: st => st.pos < branch.paths.length,
         next: st => {
-            const key = extractKey(branch.paths[st.pos])
+            const next_acc = collectSlot({
+                path: branch.paths[st.pos],
+                readable: branch.readable[st.pos],
+                writable: branch.writable[st.pos],
+                reads: st.reads,
+                writes: st.writes
+            })
 
-            if (branch.readable[st.pos] && !st.reads.some(r => r == key)) {
-                st.reads = st.reads.push(key).value
-            }
-
-            if (branch.writable[st.pos] && !st.writes.some(w => w == key)) {
-                st.writes = st.writes.push(key).value
-            }
-
+            st.reads = next_acc.reads
+            st.writes = next_acc.writes
             st.pos += 1
         },
         return: st => ({ reads: st.reads, writes: st.writes })
     })
+}
+
+function collectSlot(req: {
+    path: string,
+    readable: bool,
+    writable: bool,
+    reads: string[],
+    writes: string[]
+}): {
+    reads: string[],
+    writes: string[]
+} {
+    if (strings.startsWith(req.path, "$lref.")) {
+        return {
+            reads: req.reads,
+            writes: req.writes
+        }
+    }
+
+    const key = extractKey(req.path)
+
+    const next_reads = match {
+        req.readable && !req.reads.some(r => r == key) =>
+            copy(req.reads).push(key).value,
+        _ => req.reads
+    }
+
+    const next_writes = match {
+        req.writable && !req.writes.some(w => w == key) =>
+            copy(req.writes).push(key).value,
+        _ => req.writes
+    }
+
+    return {
+        reads: next_reads,
+        writes: next_writes
+    }
 }
 
 function extractKey(path: string): string {

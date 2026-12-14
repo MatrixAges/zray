@@ -1,6 +1,6 @@
 const std = @import("std");
 pub const compiler = @import("compiler");
-pub const declaration = "export type Node = opaque\n\nexport declare function identity(node: Node): Node\n\nexport declare function count(node: Node): u64\n\nexport declare function childAt(node: Node, index: u64): Node throws { IndexOutOfBounds }\n";
+pub const declaration = "export declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n\nexport declare function identity(node: Node): Node\n\nexport declare function count(node: Node): u64\n\nexport declare function childAt(node: Node, index: u64): Node throws { IndexOutOfBounds }\n";
 
 pub const Case = struct {
     body: []const u8 = "return host.identity(in)",

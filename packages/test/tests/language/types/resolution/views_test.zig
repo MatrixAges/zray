@@ -137,7 +137,7 @@ test "indexed Program rejects the 257th forward alias token" {
 
 test "native interface output resolves containers enum and opaque declaration" {
     const main = "import type { Payload, Mirror, Leaf, Row, Mode, Node } from \"zig:host\"\n\nexport type Input = Payload\n\nexport type Output = Mirror\n\nexport default function (in: Input): Output { return in }\n";
-    var result = try f.compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = main }}, .{ .entry = "main.zx", .root_dir = "/project", .native_interfaces = &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = source ++ "\nexport type Node = opaque\n", .module = "host", .identity = "resolution@1" }} });
+    var result = try f.compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = main }}, .{ .entry = "main.zx", .root_dir = "/project", .native_interfaces = &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = source ++ "\nexport declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n", .module = "host", .identity = "resolution@1" }} });
 
     defer result.deinit();
 

@@ -24,9 +24,9 @@ export default function (in: Input): Output {
                 const handle = in.stores.handles[state.index]
                 const path = in.stores.paths[state.index]
 
-                state.ok =
-                    strings.startsWith(path, "$store.@root(") &&
-                    isStateHandle(handle)
+                const is_root = strings.startsWith(path, "$store.@root(")
+                const is_lref = strings.startsWith(path, "$lref.")
+                state.ok = (is_root || is_lref) && isStateHandle(handle)
             }
 
             state.index += 1
@@ -39,6 +39,7 @@ function isStateHandle(handle: string): bool {
     return match {
         handle.isEmpty => true,
         strings.startsWith(handle, "$__state_") => true,
+        strings.startsWith(handle, "$__lref_") => true,
         strings.startsWith(handle, "__zx_apply:") => true,
         handle == "__zx_apply_dispatch" => true,
         _ => false

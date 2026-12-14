@@ -62,6 +62,16 @@ export default function (in: Input): Output {
     }
 
     const setter: u64 = control.statement_payloads[write]
+    const slot = control.setter_slots[setter]
+    const slot_idx: u64 = slot
+
+    if (
+        slot_idx < context.atomic_slots.length &&
+            context.atomic_slots[slot_idx]
+    ) {
+        return null
+    }
+
     const candidate = control.setter_values[setter]
     const row: u64 = candidate
 

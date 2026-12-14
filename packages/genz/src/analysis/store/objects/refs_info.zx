@@ -2,6 +2,7 @@ import type { Objects } from "./model"
 
 export type RefsInfo = {
     has_refs: bool,
+    has_atomic: bool,
     owned_count: u64,
     borrowed_count: u64,
     has_unsync: bool,
@@ -16,6 +17,7 @@ export type Output = RefsInfo
 export default function (in: Input): Output {
     const empty: RefsInfo = {
         has_refs: false,
+        has_atomic: false,
         owned_count: 0,
         borrowed_count: 0,
         has_unsync: false,
@@ -33,37 +35,47 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.index < in.count && cur.index < in.ref_kinds.length,
         next: cur => {
-            const k = in.ref_kinds[cur.index]
-
-            if (k == 1) {
-                cur.info.has_refs = true
-                cur.info.owned_count += 1
-
-                if (cur.index < in.ref_init_io.length &&
-                    in.ref_init_io[cur.index]) {
-                        cur.info.has_init_io = true
-                    }
-
-                if (cur.index < in.ref_init_process.length &&
-                    in.ref_init_process[cur.index]) {
-                        cur.info.has_init_process = true
-                    }
-            } else if (k == 2) {
-                cur.info.has_refs = true
-                cur.info.borrowed_count += 1
-            }
-
-            if (k.isNotZero) {
-                const is_unsync =
-                    cur.index < in.ref_sync.length && !in.ref_sync[cur.index]
-
-                if (is_unsync) {
-                    cur.info.has_unsync = true
-                }
-            }
-
+            cur.info = stepInfo(cur.info, in, cur.index)
             cur.index += 1
         },
         return: cur => cur.info
     })
+}
+
+function stepInfo(info: RefsInfo, objs: Objects, index: u64): RefsInfo {
+    const k = objs.ref_kinds[index]
+
+    if (k.isZero) {
+        return info
+    }
+
+    if (k == 3) {
+        return {
+            ...info,
+            has_atomic: true
+        }
+    }
+
+    const is_owned = k == 1
+
+    const is_unsync =
+        index < objs.ref_sync.length && !objs.ref_sync[index]
+
+    const add_io =
+        is_owned && index < objs.ref_init_io.length && objs.ref_init_io[index]
+
+    const add_proc =
+        is_owned &&
+        index < objs.ref_init_process.length &&
+        objs.ref_init_process[index]
+
+    return {
+        has_refs: true,
+        has_atomic: info.has_atomic,
+        owned_count: info.owned_count + (is_owned ? 1 : 0),
+        borrowed_count: info.borrowed_count + (k == 2 ? 1 : 0),
+        has_unsync: info.has_unsync || is_unsync,
+        has_init_io: info.has_init_io || add_io,
+        has_init_process: info.has_init_process || add_proc
+    }
 }

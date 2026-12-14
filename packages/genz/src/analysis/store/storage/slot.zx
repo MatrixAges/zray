@@ -1,4 +1,5 @@
 import boolean from "@/ast/context/boolean"
+import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import method from "@/ast/context/method"
@@ -13,12 +14,14 @@ import { initial_prefix, store_prefix, value_prefix } from "../lifecycle/const"
 import name from "../lifecycle/name"
 import {
     atomic_name,
+    atomic_slot_type_name,
     atomic_value_name,
     init_name,
     output_name,
     ref_ready_prefix
 } from "./const"
 
+import type { Node, State as Context } from "@/ast/context/model"
 import type { State } from "./model"
 
 export type Input = {
@@ -43,7 +46,18 @@ export default function (in: Input): Output {
         name: output_name.bytes
     })
 
-    const undefined_value = undefinedValue(output.state)
+    const ref_kinds = in.state.source.objects.ref_kinds
+    const is_atomic = in.index < ref_kinds.length && ref_kinds[in.index] == 3
+    const is_owned = in.index < ref_kinds.length && ref_kinds[in.index] == 1
+
+    const atomic_val_t = atomicType(output.state, output.id, is_atomic)
+
+    const address = pointer({
+        state: atomic_val_t.state,
+        value: output.id
+    })
+
+    const undefined_value = undefinedValue(address.state)
 
     const value = declaration({
         state: in.state.declarations,
@@ -51,14 +65,9 @@ export default function (in: Input): Output {
             prefix: value_prefix.bytes,
             index: in.index
         }),
-        value: output.id,
+        value: atomic_val_t.id,
         default_value: undefined_value.id,
         comptime_parameter: false
-    })
-
-    const address = pointer({
-        state: undefined_value.state,
-        value: output.id
     })
 
     const store_decl = declaration({
@@ -72,19 +81,16 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const ref_kinds = in.state.source.objects.ref_kinds
-    const is_owned = in.index < ref_kinds.length && ref_kinds[in.index] == 1
-
     if (!is_owned) {
         return {
             ...in.state,
-            context: address.state,
+            context: undefined_value.state,
             declarations: store_decl
         }
     }
 
     const bool_t = primitive({
-        state: address.state,
+        state: undefined_value.state,
         value: ExpressionsPrimitive.Bool
     })
 
@@ -126,4 +132,25 @@ export default function (in: Input): Output {
         context: ready_init.state,
         declarations: with_ready
     }
+}
+
+function atomicType(state: Context, output: u32, is_atomic: bool): Node {
+    if (!is_atomic) {
+        return {
+            state,
+            id: output
+        }
+    }
+
+    const atomic_fn = identifier({
+        state,
+        name: atomic_slot_type_name.bytes
+    })
+
+    return call({
+        state: atomic_fn.state,
+        callee: atomic_fn.id,
+        arguments: [output],
+        fallible: false
+    })
 }

@@ -7,7 +7,13 @@
     <If on={$in.analysis.state.diagnostic.message.isEmpty}>
         <Call fn="evaluate/request" in={$in} />
 
-        <Call fn="../analyzer/expressions/traversal/initial" />
+        <Call
+            fn="evaluate/initial"
+            in={[
+                $ctx.request,
+                $in.input.native_modules
+            ]}
+        />
 
         <Call module="../analyzer/expressions/traversal/advance" />
 

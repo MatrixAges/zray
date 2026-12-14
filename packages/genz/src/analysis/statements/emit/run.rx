@@ -339,6 +339,38 @@
     </If>
 
     <If
+        on={$in.atomic_write.isNotNull && $in.receipt.isNotNull &&
+            $in.receipt.expression.isNotNull}
+    >
+        <Call
+            fn="apply_atomic_write"
+            in={[
+                $in.statement.context.writer,
+                $in.atomic_write,
+                $in.receipt.expression
+            ]}
+        />
+
+        <Call
+            fn="publish"
+            in={[
+                $in.statement.context.writer,
+                $in.statement.index,
+                $in.prefix,
+                $ctx.apply_atomic_write,
+                false
+            ]}
+        />
+
+        <Return
+            value={{
+                emitted: $ctx.publish,
+                uses_context: true
+            }}
+        />
+    </If>
+
+    <If
         on={$in.store_write.isNotNull && $in.receipt.isNotNull &&
             $in.receipt.expression.isNotNull}
     >

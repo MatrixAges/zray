@@ -206,13 +206,20 @@ fn collectAppStateAliases(
 }
 
 pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, contract: *const Contract, retained: bool) std.mem.Allocator.Error![]Store.Definition {
-    if (definitions.len == 0) return definitions;
+    if (definitions.len == 0 and contract.local_refs.len == 0) return definitions;
 
-    const published = if (retained) try allocator.dupe(Store.Definition, definitions) else definitions;
+    const total = definitions.len + @intFromBool(contract.local_refs.len != 0);
+    const published = try allocator.alloc(Store.Definition, total);
+
+    @memcpy(published[0..definitions.len], definitions);
+
+    if (contract.local_refs.len != 0) {
+        published[definitions.len] = .{ .source_path = "$lref", .name = "$lref", .version = 1, .types = contract.types, .objects = &.{}, .refs = contract.local_refs };
+    }
 
     for (published) |*definition| {
         const objects = if (retained) try allocator.dupe(Store.Object, definition.objects) else definition.objects;
-        const refs = if (retained) try allocator.dupe(@import("../app_state.zig").StateRef, definition.refs) else @constCast(definition.refs);
+        const refs = if (retained or contract.local_refs.len != 0) try allocator.dupe(@import("../app_state.zig").StateRef, definition.refs) else @constCast(definition.refs);
 
         definition.types = contract.types;
         definition.objects = objects;

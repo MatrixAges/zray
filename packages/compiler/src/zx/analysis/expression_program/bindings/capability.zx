@@ -1,0 +1,97 @@
+import { ValueKind } from "core/expression_table/append/model"
+import appendValue from "core/expression_table/append/value"
+import symbol from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import check from "./check"
+
+import type { Analysis } from "../model"
+
+export type Input = {
+    analysis: Analysis,
+    name?: string,
+    type_id?: u32
+}
+
+export type Output = Analysis
+
+export default function (in: Input): Output {
+    const skip =
+        in.analysis.state.diagnostic.message.isNotEmpty ||
+        in.name.isNull ||
+        in.type_id.isNull
+
+    if (skip) {
+        return in.analysis
+    }
+
+    const name = in.name
+    const type_id = in.type_id
+    const span = in.analysis.span
+
+    const count =
+        in.analysis.state.types.context.base.kinds.length +
+        in.analysis.state.types.delta.kinds.length
+
+    const diagnostic = match {
+        type_id >= count => {
+            code: "contract",
+            message: "capability binding type is missing from the shared type table",
+            start: span.start,
+            end: span.end
+        },
+        type_id.isZero => {
+            code: "type_mismatch",
+            message: "capability bindings cannot have type void",
+            start: span.start,
+            end: span.end
+        },
+        _ => check({
+            local: in.analysis.state.local,
+            name,
+            span
+        }),
+    }
+
+    if (diagnostic.message.isNotEmpty) {
+        return {
+            ...in.analysis,
+            state.diagnostic: diagnostic
+        }
+    }
+
+    const binding = symbol({
+        table: in.analysis.state.local.symbols,
+        name,
+        type_id,
+        span_start: span.start,
+        span_end: span.end,
+        ownership: Ownership.Copy
+    })
+
+    const value = appendValue({
+        table: in.analysis.state.local.expressions,
+        metadata: {
+            type_id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        kind: ValueKind.EnumValue,
+        value: 0
+    })
+
+    return {
+        ...in.analysis,
+        state.local: {
+            ...in.analysis.state.local,
+            symbols: binding.table,
+            active: in.analysis.state.local.active.push(binding.id).value,
+            expression_bindings:
+                in.analysis.state.local.expression_bindings.push(
+                    binding.id
+                ).value,
+            expressions: value.table
+        },
+        binding_values: in.analysis.binding_values.push(value.id).value
+    }
+}

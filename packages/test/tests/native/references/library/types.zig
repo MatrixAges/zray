@@ -6,7 +6,7 @@ pub fn library(allocator: std.mem.Allocator) !compiler.library.Result {
     var analyzed = try compiler.analyzeProject(allocator, &.{.{ .path = "types.zx", .source = "import type { Node } from \"zig:host\"\n\nexport type SharedNode = Node\n" }}, .{
         .entry = "types.zx",
         .root_dir = "/types",
-        .native_interfaces = &.{.{ .specifier = "zig:host", .module = "host", .path = "host.d.zx", .source = "export type Node = opaque\n" }},
+        .native_interfaces = &.{.{ .specifier = "zig:host", .module = "host", .path = "host.d.zx", .source = "export declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n" }},
     });
 
     defer analyzed.deinit();

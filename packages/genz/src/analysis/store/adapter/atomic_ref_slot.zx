@@ -1,0 +1,132 @@
+import integers from "std:integer"
+
+import builtin from "@/ast/context/builtin"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import result from "@/ast/context/result"
+import index from "@/ast/context/subscript"
+import declaration from "@/ast/declarations/append_function"
+import appendFields from "@/ast/fields/append_values"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model/expressions"
+
+import slots from "../begin/array"
+import { atomic_ref_method, slot_parameter } from "../claim/const"
+import invokeZx from "../invoke_zx"
+import { parent_name, self_name } from "./const"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    if (state.source.mapping.isEmpty) {
+        return in
+    }
+
+    const self = identifier({
+        state: state.context,
+        name: self_name.bytes
+    })
+
+    const parent = field({
+        state: self.state,
+        target: self.id,
+        name: parent_name.bytes
+    })
+
+    const slot = identifier({
+        state: parent.state,
+        name: slot_parameter.bytes
+    })
+
+    const word = primitive({
+        state: slot.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const mapping = slots({
+        state: word.state,
+        slots: state.source.mapping
+    })
+
+    const mapped = index({
+        state: mapping.state,
+        target: mapping.id,
+        index: slot.id
+    })
+
+    const forwarded = invokeZx({
+        state: mapped.state,
+        target: parent.id,
+        method: atomic_ref_method,
+        arguments: [mapped.id],
+        fallible: false
+    })
+
+    const ret_type = builtin({
+        state: forwarded.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [forwarded.id]
+    })
+
+    const self_type = primitive({
+        state: ret_type.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const body_start =
+        state.source.bases.statement_base +
+        integers.narrow(self_type.state.statements.tags.length)
+
+    const context = result({
+        state: self_type.state,
+        value: forwarded.id
+    })
+
+    const declared = declaration({
+        table: state.declarations,
+        value: {
+            base: state.source.declaration_base +
+                integers.narrow(state.declarations.tags.length),
+            name: atomic_ref_method.bytes,
+            parameters_start: state.source.bases.field_base +
+                integers.narrow(state.fields.name.length),
+            parameters_count: 2,
+            return_type: ret_type.id,
+            body_start,
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state,
+            context: {
+                ...context,
+                valid: context.valid && declared.valid
+            },
+            declarations: declared.table,
+            fields: appendFields({
+                table: state.fields,
+                names: [
+                    self_name.bytes,
+                    slot_parameter.bytes
+                ],
+                values: [
+                    self_type.id,
+                    word.id
+                ],
+                comptime_parameter: 1
+            })
+        }
+    }
+}

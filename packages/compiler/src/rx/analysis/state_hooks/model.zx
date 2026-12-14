@@ -6,7 +6,7 @@ import type {
     RawContextCallee,
     RawContextImport
 } from "./context_model"
-import type { RefHook, RefImportMeta } from "./ref_model"
+import type { LocalRefHook, LocalRefSpec, RefHook, RefImportMeta } from "./ref_model"
 
 export type SliceMeta = {
     identity: string,
@@ -83,6 +83,7 @@ export type Output = {
     used_slices: UsedSliceOut[],
     used_context_identities: string[],
     used_refs: u64[],
+    local_refs: LocalRefSpec[],
     entry_wrapper_source: string,
     helpers: HelperOut[],
     apply_source: string,
@@ -148,6 +149,7 @@ export type Extracted = {
     selector_hooks: SelectorHook[],
     context_hooks: ContextHook[],
     ref_hooks: RefHook[],
+    local_ref_hooks: LocalRefHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
     omitted_stmts: u64[],

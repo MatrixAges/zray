@@ -1,25 +1,35 @@
+import type { Complete } from "core/function_table/complete"
 import type { Program } from "@/zx/ownership/ir/input_model"
 import type { Analysis } from "../model"
 
-export type Input = Analysis
+export type Input = {
+    analysis: Analysis,
+    complete_functions?: Complete
+}
 
 export type Output = Program
 
 export default function (in: Input): Output {
+    const base_fns = match {
+        in.complete_functions.isNotNull =>
+            in.complete_functions.pick("ownership", "stores"),
+        _ => {
+            ownership: [],
+            stores: []
+        }
+    }
+
     return {
         types: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
+            base: in.analysis.state.types.context.base,
+            delta: in.analysis.state.types.delta
         },
-        symbols: in.state.local.symbols,
-        expressions: in.state.local.expressions,
-        control: in.state.local.control,
-        body: in.root,
+        symbols: in.analysis.state.local.symbols,
+        expressions: in.analysis.state.local.expressions,
+        control: in.analysis.state.local.control,
+        body: in.analysis.root,
         functions: {
-            base: {
-                ownership: [],
-                stores: []
-            }
+            base: base_fns
         },
         type_only: false
     }

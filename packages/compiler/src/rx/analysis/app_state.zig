@@ -67,7 +67,7 @@ pub const Context = struct {
 
 pub const RootSliceRef = struct { local_name: []const u8, import_source: ?[]const u8 = null, import_export: ?[]const u8 = null, import_is_default: bool = false, location: rx.ast.Location };
 pub const StateRoot = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, slice_refs: []const RootSliceRef = &.{}, slice_identities: [][]const u8 = &.{}, location: rx.ast.Location };
-pub const StateRef = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, value_type: ?zx.ir.TypeId = null, owned: bool, sync: bool = false, init_param: ?[]const u8 = null, init_param_type: ?zx.ir.TypeId = null, init_body_source: ?[]const u8 = null, init_is_block: bool = false, dispose_local: ?[]const u8 = null, dispose_source: ?[]const u8 = null, dispose_export: ?[]const u8 = null, dispose_fn_id: ?zx.ir.FunctionId = null, init_program: ?zx.ir.Program = null, dispose_program: ?zx.ir.Program = null, location: rx.ast.Location };
+pub const StateRef = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, value_type: ?zx.ir.TypeId = null, owned: bool, sync: bool = false, is_atomic: bool = false, init_param: ?[]const u8 = null, init_param_type: ?zx.ir.TypeId = null, init_body_source: ?[]const u8 = null, init_is_block: bool = false, dispose_local: ?[]const u8 = null, dispose_source: ?[]const u8 = null, dispose_export: ?[]const u8 = null, dispose_fn_id: ?zx.ir.FunctionId = null, init_program: ?zx.ir.Program = null, dispose_program: ?zx.ir.Program = null, location: rx.ast.Location };
 
 pub const Analyzed = struct {
     definition: Store.Definition,

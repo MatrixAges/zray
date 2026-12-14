@@ -10,7 +10,7 @@
 
     <Call fn="prepare" in={$in} />
 
-    <If on={!$ctx.refs_info.has_refs}>
+    <If on={!$ctx.refs_info.has_refs && !$ctx.refs_info.has_atomic}>
         <Call fn="publish" in={$ctx.prepare} />
 
         <Return value={$ctx.publish} />
@@ -21,6 +21,7 @@
     <Call fn="borrowed" />
     <Call fn="ensure" />
     <Call fn="dispose" />
+    <Call fn="atomic_slot" />
     <Call fn="publish" />
 
     <Return value={$ctx.publish} />

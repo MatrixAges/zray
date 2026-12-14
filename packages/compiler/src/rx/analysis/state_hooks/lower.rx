@@ -20,6 +20,7 @@
                 used_slices: [],
                 used_context_identities: [],
                 used_refs: [],
+                local_refs: [],
                 entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
@@ -53,6 +54,7 @@
                 used_slices: [],
                 used_context_identities: [],
                 used_refs: [],
+                local_refs: [],
                 entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
@@ -81,6 +83,7 @@
                 used_slices: [],
                 used_context_identities: [],
                 used_refs: [],
+                local_refs: [],
                 entry_wrapper_source: "",
                 helpers: [],
                 apply_source: "",
@@ -112,6 +115,8 @@
         }}
     />
 
+    <Call fn="project_local_refs" in={$ctx.walk.local_ref_hooks} />
+
     <Call
         fn="build_entry_wrapper"
         in={{
@@ -129,6 +134,7 @@
             used_slices: $ctx.emit.used_slices,
             used_context_identities: $ctx.build_entry_wrapper.used_identities,
             used_refs: $ctx.walk.used_refs,
+            local_refs: $ctx.project_local_refs,
             entry_wrapper_source: $ctx.build_entry_wrapper.entry_wrapper_source,
             helpers: $ctx.walk.helpers,
             apply_source: $ctx.emit.apply_source,

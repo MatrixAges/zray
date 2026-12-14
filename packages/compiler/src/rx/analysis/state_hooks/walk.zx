@@ -93,7 +93,7 @@ export default function (in: Input): Output {
     })
 
     const final_ctx_calls = match {
-        done.used_contexts.isEmpty => empty_ctx_calls,
+        done.used_contexts.isEmpty => keepLocalRefCalls(done.context_calls),
         _ => done.context_calls
     }
 
@@ -118,4 +118,31 @@ export default function (in: Input): Output {
         context_calls: final_ctx_calls,
         diagnostic: null
     }
+}
+
+function keepLocalRefCalls(calls: ContextCallSite[]): ContextCallSite[] {
+    const empty: ContextCallSite[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < calls.length,
+        next: cur => {
+            cur.out = appendIfLocalRef(cur.out, calls[cur.pos])
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function appendIfLocalRef(
+    out: ContextCallSite[],
+    call: ContextCallSite
+): ContextCallSite[] {
+    if (call.lref_slot.isNull) {
+        return out
+    }
+
+    return copy(out).push(call).value
 }

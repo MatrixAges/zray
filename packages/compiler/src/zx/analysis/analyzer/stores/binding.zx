@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 import strings from "std:string"
+import { scalar_string, scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import memory from "memory"
@@ -107,17 +108,46 @@ export default function (in: Input): Output {
     }
 
     const is_ref_path = strings.startsWith(path, "$ref.")
+    const is_lref_path = strings.startsWith(path, "$lref.")
 
-    const selected_kind = row({
+    const selected_row = row({
         tables,
         id: selected.id
-    }).kind
+    })
+
+    const selected_kind = selected_row.kind
 
     if (is_ref_path) {
         if (selected_kind != Kind.NativeReference) {
             return {
                 code: "capability",
                 message: "a Ref handle must refer to a ref type",
+                id: 0
+            }
+        }
+
+        return {
+            code: "",
+            message: "",
+            id: selected.id
+        }
+    }
+
+    if (is_lref_path) {
+        const atomic_scalar =
+            selected_kind == Kind.Scalar &&
+            selected_row.first != scalar_void &&
+            selected_row.first != scalar_string
+
+        const valid_lref =
+            atomic_scalar ||
+            selected_kind == Kind.Enumeration ||
+            selected_kind == Kind.NativeReference
+
+        if (!valid_lref) {
+            return {
+                code: "capability",
+                message: "Local useRef<T> only supports scalar, enum, or ref types",
                 id: 0
             }
         }

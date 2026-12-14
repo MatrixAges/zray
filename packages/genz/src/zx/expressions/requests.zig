@@ -89,7 +89,7 @@ pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anyty
 
     while (true) {
         const host: Host = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer), .state_active = self.state_active, .selected = self.state_plan.selected };
-        const facts: Facts = .{ .count = self.cache.count, .current_gen = self.cache.current_gen, .gens = self.cache.gens.items, .values = self.cache.values.items, .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)), .store_count = self.program.stores.count(), .capture = self.capture != null };
+        const facts: Facts = .{ .count = self.cache.count, .current_gen = self.cache.current_gen, .gens = self.cache.gens.items, .values = self.cache.values.items, .store_mode = @fromBackingInt(@backingInt(@import("../functions/body.zig").effectiveMode(&self.program))), .store_count = self.program.stores.count(), .capture = self.capture != null };
         const consumer: Progress = .{ .source = zx.columns.pointer(@FieldType(Progress, "source"), source), .facts = zx.facade.ref(@FieldType(Progress, "facts"), &facts), .resolved = if (progress) |*p| zx.facade.ref(@FieldType(Progress, "resolved"), p) else null };
         var request: Request = .{ .simd = null, .receipt = null, .host = zx.facade.ref(@FieldType(Request, "host"), &host), .consumer = zx.facade.ref(@FieldType(Request, "consumer"), &consumer) };
         const outcome = (try @import("evaluate.zig").runExchange(entry, self, allocator, &request, null)).consumer.?;

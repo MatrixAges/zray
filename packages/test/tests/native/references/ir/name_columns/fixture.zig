@@ -20,9 +20,15 @@ pub fn analyze(allocator: std.mem.Allocator) !compiler.AnalysisResult {
         \\}
     ;
     const declaration =
-        \\export type Alpha = opaque
+        \\export declare ref Alpha {
+        \\    ownership: borrowed,
+        \\    sync: false
+        \\}
         \\
-        \\export type Beta = opaque
+        \\export declare ref Beta {
+        \\    ownership: borrowed,
+        \\    sync: false
+        \\}
         \\
         \\export type Packet = { scalar: u64, right: [u64, Beta], left: Alpha?[] }
         \\

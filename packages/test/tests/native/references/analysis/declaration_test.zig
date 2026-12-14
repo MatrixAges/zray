@@ -1,6 +1,6 @@
 const std = @import("std");
 const f = @import("fixture.zig");
-const prefix = "export type Node = opaque\n\n";
+const prefix = "export declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n\n";
 
 test "native reference result cannot be created by a zero argument accessor" {
     try f.rejected(std.testing.allocator, .{ .declaration = prefix ++ "export declare function identity(): Node\n" }, .{ .code = .ownership, .message = "native reference results require a host reference input", .native = true });
@@ -48,4 +48,11 @@ test "multiple scalar arguments cannot establish a native reference result sourc
 
 test "native optional reference input permits an optional reference result" {
     try f.accepted(std.testing.allocator, .{ .input = "Node?", .output = "Node?", .declaration = prefix ++ "export declare function identity(node: Node?): Node?\n" });
+}
+
+test "legacy opaque and mutable_opaque type declarations are rejected" {
+    const retired = "opaque and mutable_opaque have been retired; use 'export declare ref <Name> { ownership: owned | borrowed, ... }'";
+
+    try f.rejected(std.testing.allocator, .{ .declaration = "export type Node = opaque\n\nexport declare function identity(node: Node): Node\n" }, .{ .code = .contract, .message = retired, .native = true });
+    try f.rejected(std.testing.allocator, .{ .declaration = "export type Node = mutable_opaque\n\nexport declare function identity(node: Node): Node\n" }, .{ .code = .contract, .message = retired, .native = true });
 }

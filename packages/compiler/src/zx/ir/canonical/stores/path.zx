@@ -28,7 +28,19 @@ export default function (in: Input): Output {
         - and path[4] == '.'
     )
 
-    if (!is_store && !is_ref) {
+    const is_lref = (
+        - path.length >= 6
+        - and path[0] == '$'
+        - and path[1] == 'l'
+        - and path[2] == 'r'
+        - and path[3] == 'e'
+        - and path[4] == 'f'
+        - and path[5] == '.'
+    )
+
+    const any_prefix = is_store || is_ref || is_lref
+
+    if (!any_prefix) {
         return false
     }
 

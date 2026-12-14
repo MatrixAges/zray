@@ -1,0 +1,113 @@
+import address from "@/ast/context/address"
+import builtin from "@/ast/context/builtin"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import primitive from "@/ast/context/primitive"
+import index from "@/ast/context/subscript"
+import tuple from "@/ast/context/tuple"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model/expressions"
+
+import { parent_name } from "../../adapter/const"
+import { atomic_ref_method, slot_parameter } from "../../claim/const"
+import { self_name, value_prefix } from "../../lifecycle/const"
+import name from "../../lifecycle/name"
+import refsInfo from "../../objects/refs_info"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const objects = in.source.objects
+
+    if (!refsInfo(objects).has_atomic || objects.count.isZero) {
+        return in
+    }
+
+    const slot = identifier({
+        state: in.context,
+        name: slot_parameter.bytes
+    })
+
+    const word = primitive({
+        state: slot.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const parent = field({
+        state: word.state,
+        target: in.self,
+        name: parent_name.bytes
+    })
+
+    const empty_values: u32[] = []
+
+    const collected = loop({
+        ctx: parent.state,
+        values: empty_values,
+        row: 0
+    }, {
+        while: c => c.row < objects.count,
+        next: c => {
+            const vf = field({
+                state: c.ctx,
+                target: parent.id,
+                name: name({
+                    prefix: value_prefix.bytes,
+                    index: c.row
+                })
+            })
+
+            const ptr = address({
+                state: vf.state,
+                value: vf.id
+            })
+
+            c.ctx = ptr.state
+            c.values = c.values.push(ptr.id).value
+            c.row += 1
+        }
+    })
+
+    const table = tuple({
+        state: collected.ctx,
+        values: collected.values
+    })
+
+    const indexed = index({
+        state: table.state,
+        target: table.id,
+        index: slot.id
+    })
+
+    const ret_t = builtin({
+        state: indexed.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [indexed.id]
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: ret_t.state,
+            statements: result({
+                state: in.statements,
+                value: indexed.id
+            })
+        },
+        name: atomic_ref_method.bytes,
+        names: [
+            self_name.bytes,
+            slot_parameter.bytes
+        ],
+        types: [
+            in.request_pointer,
+            word.id
+        ],
+        return_type: ret_t.id,
+        comptime_parameter: 1
+    })
+}

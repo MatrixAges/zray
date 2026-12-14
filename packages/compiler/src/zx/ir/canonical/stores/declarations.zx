@@ -1,4 +1,5 @@
 import strings from "std:string"
+import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -40,36 +41,60 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.paths.length,
         next: current => {
-            const type_id = current.slot_types[current.index]
-            const index: u64 = type_id
-            const in_range = index < current.table.kinds.length
-            const raw_path = current.paths[current.index]
-            const is_ref = strings.startsWith(raw_path, "$ref.")
-
-            const expected_kind =
-                is_ref ? Kind.NativeReference : Kind.Object
-
-            const valid_path = match {
-                !in_range => false,
-                kind(current.table.kinds[index]) != expected_kind => false,
-                _ => path({
-                    paths: current.paths,
-                    index: current.index
-                })
-            }
-
-            current.valid = match {
-                !valid_path => false,
-                is_ref => true,
-                _ => !contains({
-                    table: current.table,
-                    id: type_id,
-                    native_references: true
-                })
-            }
-
+            current.valid = validSlot({
+                table: current.table,
+                paths: current.paths,
+                slot_types: current.slot_types,
+                index: current.index
+            })
             current.index += 1
         },
         return: state => state.valid
+    })
+}
+
+function validSlot(req: {
+    table: Table,
+    paths: string[],
+    slot_types: u32[],
+    index: u64
+}): bool {
+    const { table, paths, slot_types, index } = req
+
+    const type_id = slot_types[index]
+    const type_idx: u64 = type_id
+
+    if (type_idx >= table.kinds.length) {
+        return false
+    }
+
+    if (!path({ paths, index })) {
+        return false
+    }
+
+    const raw_path = paths[index]
+    const k = kind(table.kinds[type_idx])
+
+    if (strings.startsWith(raw_path, "$ref.")) {
+        return k == Kind.NativeReference
+    }
+
+    if (strings.startsWith(raw_path, "$lref.")) {
+        const atomic_scalar =
+            k == Kind.Scalar &&
+            table.first[type_idx] != scalar_void &&
+            table.first[type_idx] != scalar_string
+
+        return atomic_scalar || k == Kind.Enumeration || k == Kind.NativeReference
+    }
+
+    if (k != Kind.Object) {
+        return false
+    }
+
+    return !contains({
+        table,
+        id: type_id,
+        native_references: true
     })
 }

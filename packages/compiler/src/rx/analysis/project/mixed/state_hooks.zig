@@ -193,8 +193,9 @@ pub fn compile(
 
     const path = state.graph.modules.items(.path)[index];
     const synths = try registerHelpers(temp, state, prepared.bindings.selector_imports, flat_reducers, res.helpers);
-    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices, prepared.bindings.ref_imports, res.used_refs);
     var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
+    const local_refs = try @import("local_refs.zig").compile(temp, state, path, prepared, res.local_refs, f_bindings);
+    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
     var lowered_src = res.lowered_source;
     var filtered_prepared = prepared;
 
@@ -388,14 +389,14 @@ fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: any
     return out;
 }
 
-fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
+fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     var active_count: usize = 0;
 
     for (used_slices) |u| if (u.has_read or u.has_write) {
         active_count += 1;
     };
 
-    const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count + used_refs.len);
+    const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count + used_refs.len + local_refs.len);
     var slot: usize = 0;
 
     for (used_slices, 0..) |u, u_idx| {
@@ -411,6 +412,11 @@ fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppSt
         const rf = ref_imports[@intCast(ref_idx)].ref;
 
         store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__ref_{d}", .{r_slot}), .path = rf.identity, .type_id = rf.value_type.?, .readable = true, .writable = !rf.sync };
+        slot += 1;
+    }
+
+    for (local_refs, 0..) |lr, l_slot| {
+        store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__lref_{d}", .{l_slot}), .path = lr.identity, .type_id = lr.value_type.?, .readable = true, .writable = true };
         slot += 1;
     }
 

@@ -1,6 +1,7 @@
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 import { Kind } from "@/zx/frontend/lexer/token_model"
 
+import { Phase as DeclPhase } from "../../declarations/model"
 import advance from "../advance"
 import fail from "../fail"
 import { Phase } from "../model"
@@ -34,6 +35,19 @@ export default function (in: Input): Output {
     const next = in.lexed.tokens[in.control.index + 1].word
 
     if (next == Keyword.Type || next == Keyword.Enum) {
+        const no_hooks = in.hooks.isEmpty && in.intrinsics.isEmpty
+        const before_decls = in.functions.isEmpty && no_hooks
+
+        if (before_decls) {
+            return {
+                ...in,
+                declarations.control.phase: DeclPhase.Start,
+                declarations.control.index: in.control.index,
+                declarations.control.start: in.control.index,
+                control.phase: Phase.Declarations
+            }
+        }
+
         return fail({
             state: in,
             code: "contract",

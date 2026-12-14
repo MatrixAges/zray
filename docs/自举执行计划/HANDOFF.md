@@ -8,12 +8,15 @@
 
 ## Latest Completed Wave
 
-- [wave-390.md](waves/wave-390.md)：`S3b-2b` 完成应用级 `createRef`/`$ref.*` 编译器 `init`/`dispose` 合成、`genz` 运行时代码生成（`RefLock`/借用 `Refs`/懒初始化 `ensureRef_<i>`/逆序 `disposeRefs`/`ReadOnly` `<Parallel>`）与三端宿主 E2E，并抽取 9 处 `genz` `loop` 辅助函数回收体积（`smoke=8.13s/277MB/12.86MB`、`Tier 1 12/12`、`test-state-runtime` 20/20、`ownership=PASS`、`unref 0f/0e`）。
+- [wave-391.md](waves/wave-391.md)：完成 `S3` 收口（局部原子 `useRef<T>`、`AtomicSlot(T)` 与退役用户层 `opaque`/`mutable_opaque`）与 `T-clean-1`（结构化 `expression_program` / IR 替代 `createRef` 与 `useRef` 的 ZX 源码模板，物理删除 `synth_ref_init.zx`/`std:synthetic` 与 `__lref_*`）；`smoke=9.57s/276MB/11.80MB`、`Tier 1 12/12`、`test-state-runtime 21/21`、4 清单 `ownership=PASS`、`unref 0f/0e`、`AUDIT=PASS`（`format.mjs` 后 `MAX_SINGLE=+50`）。
 
 ## Next Queue
 
-1. **S3b-2c（`S3` 收口）**：完成局部标量原子 `useRef<T>(initial)` 编译器识别/改写、`genz` 栈上局部原子细胞代码生成与规则/测试验证，退役面向用户层的 `opaque`/`mutable_opaque`（保留内部宿主/边界机制），全部通过后勾选 [todos_self_hosted.md](../../todos_self_hosted.md) 中的 `[x] S3`。
-2. **S2-rev（紧接 `S3`，早于 `S4/S5/S6`，严格分两波完成）**：
-    - **第一波**：编译器支持 `export declare capability` Effect Module 直调（`import fs from "std:fs"` / 具名导入）、放开普通 ZX 辅助模块与 `if`/`loop` 内调用并向上传播 effect 行（`reducer`/`selector`/`updater`/私有纯函数仍硬拦截）、`<Provider>` 按 effect 行静态单态化，暂保留 `std` 现有 `use*` 双形态窗口，补齐正反例与 E2E 测试后 Tier 2 晋升 `stage0`。
-    - **第二波**：基于新 `stage0` 全仓迁移 `cli`/`compiler`/`genz`/`test` 调用并从 `packages/std` 删除 `useFs`/`useHttp`/`useProcess`/`useEnv`/`useChildProcess`/`useClock`/`useRandom`/`useLogger`/`useBlake3`（保留 `std:random`、`std:log` 与 `useRequest`/`useSignal`/`useDeadline`），随后再次 Tier 2 晋升干净 `stage0`。
-3. **S4 → S5 → S6**：按 [todos_self_hosted.md](../../todos_self_hosted.md) 与修订后的直调规范依次推进。
+1. **T-clean-2 & T-clean-3（[todos_self_hosted.md](../../todos_self_hosted.md)，紧接推进，严禁混波）**：
+    - **`T-clean-2`**：将 `createAdapter`（`initialState`/`extra_type`、CRUD reducers、selectors）、`build_wrapped_arg.zx` 与 `build_entry_wrapper.zx` 全部改为结构化 AST/IR 构造并物理删除对应模板文件与 `__zx_adapter_entity`。
+    - **`T-clean-3`**：消除 `rx/analysis/state_hooks/` 全套 ZX 源码文本切片改写器（`emit*.zx` / `apply_source*.zx` / `rewrite_*.zx` / `probeTxnType`），改为 `zx/analysis` 原生 AST→IR 语义降级，并在 `check_repo_rules.py` 启用全仓零源码模板硬门禁。
+2. **H-clean（代码卫生与 `b"..."` 退役，见 [zx_code_hygiene_retire_b_comments_lines_plan.md](../../zx_code_hygiene_retire_b_comments_lines_plan.md)）**：`H-C`（`zxc lint` 禁注释与 404 文件清零）→ `H-B`（清零 2,220 处 `b"..."` 与退役 `ByteString` + 晋升 `stage0`）→ `H-L`（清零超 240 行 `.zx` 文件）。
+3. **S2-rev（紧接 `H-clean`，早于 `S4/S5/S6`，严格分两波完成）**：
+    - **第一波**：编译器支持 `export declare capability` Effect Module 直调、放开普通 ZX 辅助模块与 `if`/`loop` 内调用、`<Provider>` 按 effect 行静态单态化，补正反例与 E2E 并同步恢复 `calc.zx`/`boot_cold` E2E 基线后 Tier 2 晋升 `stage0`。
+    - **第二波**：全仓迁移并删除无参能力 `use*` hooks，同时梳理精简 `S3` 新增冗余 `.zig`，再次 Tier 2 晋升 `stage0`。
+4. **S4 → S5 → S6**：按 [todos_self_hosted.md](../../todos_self_hosted.md) 与修订后的直调规范依次推进。

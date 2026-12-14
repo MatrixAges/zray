@@ -1,9 +1,11 @@
 <Module>
+    <Type from="core/function_table/complete" as="Complete" />
     <Type from="model" as="Model" />
 
     <Args
         in={{
-            analysis: Model.Analysis
+            analysis: Model.Analysis,
+            complete_functions?: Complete.Complete
         }}
         out={Model.Analysis}
     />
@@ -12,7 +14,7 @@
         on={$in.analysis.program && !$in.analysis.linking &&
             $in.analysis.state.diagnostic.message.isEmpty}
     >
-        <Call fn="ownership/request" in={$in.analysis} />
+        <Call fn="ownership/request" in={$in} />
 
         <Call module="../../ownership/check" />
 

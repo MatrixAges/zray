@@ -32,7 +32,16 @@
                     }}
                 />
 
-                <Return value={$ctx.projections} />
+                <Call
+                    fn="bindings/capability"
+                    in={{
+                        analysis: $ctx.projections,
+                        name: $in.input.capability_name,
+                        type_id: $in.input.capability_type
+                    }}
+                />
+
+                <Return value={$ctx.capability} />
 
                 <Else>
                     <Call

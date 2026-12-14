@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -53,7 +54,16 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.state.local.lambda_depth.isNotZero) {
+    const handle = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    }).text
+
+    if (
+        in.state.local.lambda_depth.isNotZero &&
+            !strings.startsWith(handle, "$__lref_")
+    ) {
         return {
             state: {
                 ...in.state,
@@ -67,12 +77,6 @@ export default function (in: Input): Output {
             slot: 0
         }
     }
-
-    const handle = readName({
-        source: in.source,
-        kind: NameKind.Expression,
-        index: node.first
-    }).text
 
     const found = loop({
         handles: in.state.local.stores.handles,

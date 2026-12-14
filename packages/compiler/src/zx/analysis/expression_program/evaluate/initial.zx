@@ -1,0 +1,28 @@
+import initial from "../../analyzer/expressions/traversal/initial"
+
+import type { Modules } from "core/native_module_table/model"
+import type {
+    Input as TraversalInput,
+    Output as TraversalOutput
+} from "../../analyzer/expressions/traversal/initial"
+
+export type Input = [
+    TraversalInput,
+    Modules?
+]
+
+export type Output = TraversalOutput
+
+export default function (in: Input): Output {
+    const [request, native_modules] = in
+
+    const work = initial(request)
+
+    return match {
+        native_modules.isNotNull => {
+            ...work,
+            native_modules
+        },
+        _ => work
+    }
+}

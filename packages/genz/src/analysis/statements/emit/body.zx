@@ -18,10 +18,27 @@ export default function (in: Input): Output {
 
     if (operation == write_operation) {
         const payload: u64 = control.statement_payloads[statement]
+        const slot = control.setter_slots[payload]
+        const slot_idx: u64 = slot
+
+        if (
+            slot_idx < context.atomic_slots.length &&
+                context.atomic_slots[slot_idx]
+        ) {
+            return {
+                atomic_write: slot,
+                work: {
+                    expression: {
+                        id: control.setter_values[payload],
+                        layout: false
+                    }
+                }
+            }
+        }
 
         const target = storeWrite({
             writer: context.writer,
-            slot: control.setter_slots[payload]
+            slot
         })
 
         return {

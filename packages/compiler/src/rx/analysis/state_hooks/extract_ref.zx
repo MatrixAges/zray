@@ -3,12 +3,13 @@ import strings from "std:string"
 
 import { PatternKind } from "@/zx/frontend/parser/body/model"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+import { TypeKind } from "@/zx/frontend/parser/types/model"
 
 import type { Statement } from "@/zx/frontend/parser/body/model"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { DiagnosticOut } from "./model"
-import type { RefHook, RefImportMeta } from "./ref_model"
+import type { LocalRefHook, RefHook, RefImportMeta } from "./ref_model"
 
 export type Input = {
     source: string,
@@ -19,11 +20,13 @@ export type Input = {
     shadows: string[],
     ref_imports: RefImportMeta[],
     used_refs: u64[],
+    local_ref_count: u64,
     is_destructure: bool
 }
 
 export type Output = {
     hook?: RefHook,
+    local_hook?: LocalRefHook,
     used_refs: u64[],
     diagnostic?: DiagnosticOut
 }
@@ -31,15 +34,22 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_used = copy(in.used_refs)
     const no_hook: RefHook? = null
+    const no_local: LocalRefHook? = null
+
+    if (in.init_node.type_argument.isNotZero) {
+        return extractLocalRef(in)
+    }
 
     if (in.init_node.count != 1) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used_refs: empty_used,
             diagnostic: {
                 code: "contract",
                 offset: in.init_node.span.start,
-                message: "useRef expects one imported createRef argument"
+                message:
+                    "useRef requires an imported createRef definition or an explicit scalar, enum, or ref type argument, e.g. useRef<u64>(0)"
             }
         }
     }
@@ -50,11 +60,13 @@ export default function (in: Input): Output {
     if (arg_node.kind != ExprKind.Identifier) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used_refs: empty_used,
             diagnostic: {
                 code: "contract",
                 offset: arg_node.span.start,
-                message: "useRef target must be an imported createRef definition"
+                message:
+                    "useRef requires an imported createRef definition or an explicit scalar, enum, or ref type argument, e.g. useRef<u64>(0)"
             }
         }
     }
@@ -70,6 +82,7 @@ export default function (in: Input): Output {
     if (ref_idx.isNull) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used_refs: empty_used,
             diagnostic: {
                 code: "contract",
@@ -85,6 +98,7 @@ export default function (in: Input): Output {
         if (in.stmt.annotation.isNotZero) {
             return {
                 hook: no_hook,
+                local_hook: no_local,
                 used_refs: empty_used,
                 diagnostic: {
                     code: "contract",
@@ -97,6 +111,7 @@ export default function (in: Input): Output {
         if (in.stmt.second.isZero && in.stmt.count.isZero) {
             return {
                 hook: no_hook,
+                local_hook: no_local,
                 used_refs: empty_used,
                 diagnostic: {
                     code: "contract",
@@ -113,6 +128,7 @@ export default function (in: Input): Output {
         if (!is_object_pat) {
             return {
                 hook: no_hook,
+                local_hook: no_local,
                 used_refs: empty_used,
                 diagnostic: {
                     code: "contract",
@@ -135,6 +151,7 @@ export default function (in: Input): Output {
                 annotation: "",
                 stmt_idx: in.stmt_idx
             },
+            local_hook: no_local,
             used_refs: ensured.used_refs,
             diagnostic: null
         }
@@ -159,7 +176,110 @@ export default function (in: Input): Output {
             annotation,
             stmt_idx: in.stmt_idx
         },
+        local_hook: no_local,
         used_refs: ensured.used_refs,
+        diagnostic: null
+    }
+}
+
+function extractLocalRef(req: Input): Output {
+    const empty_used = copy(req.used_refs)
+    const no_hook: RefHook? = null
+    const no_local: LocalRefHook? = null
+
+    if (req.is_destructure) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used_refs: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: req.stmt.span.start,
+                message:
+                    "Local useRef<T>(initial) must be bound to a const identifier, e.g. const ref = useRef<u64>(0)"
+            }
+        }
+    }
+
+    if (req.stmt.annotation.isNotZero) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used_refs: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: req.stmt.span.start,
+                message: "Local useRef binding cannot have a type annotation"
+            }
+        }
+    }
+
+    if (req.init_node.count != 1) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used_refs: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: req.init_node.span.start,
+                message: "Local useRef<T>(initial) expects one initial value argument"
+            }
+        }
+    }
+
+    const type_node = req.program.types.nodes[req.init_node.type_argument - 1]
+
+    if (type_node.kind != TypeKind.Named) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used_refs: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: req.init_node.span.start,
+                message:
+                    "Local useRef<T> only supports scalar, enum, or ref types; use State for composite data"
+            }
+        }
+    }
+
+    const type_source =
+        encoding.sliceBytes(req.source, type_node.name.start, type_node.name.end)
+
+    if (type_source == "void" || type_source == "string") {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used_refs: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: req.init_node.span.start,
+                message:
+                    "Local useRef<T> does not support void or string; use State for strings or composite data"
+            }
+        }
+    }
+
+    const arg_idx: u64 = req.program.expressions.extra_data[req.init_node.head]
+    const arg_node = req.program.expressions.nodes[arg_idx]
+
+    const initial_source =
+        encoding.sliceBytes(req.source, arg_node.span.start, arg_node.span.end)
+
+    const value_name =
+        encoding.sliceBytes(req.source, req.stmt.name.start, req.stmt.name.end)
+
+    return {
+        hook: no_hook,
+        local_hook: {
+            slot: req.local_ref_count,
+            value_name,
+            type_source,
+            initial_source,
+            stmt_idx: req.stmt_idx,
+            offset: req.init_node.span.start
+        },
+        used_refs: empty_used,
         diagnostic: null
     }
 }

@@ -16,7 +16,7 @@ pub fn analyze(allocator: std.mem.Allocator, mode: Mode) !f.compiler.AnalysisRes
     var result = try f.compiler.analyzeProject(allocator, &.{.{ .path = "main.zx", .source = source }}, .{
         .entry = "main.zx",
         .root_dir = "/project",
-        .native_interfaces = &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = "export type Node = opaque\n", .module = "host" }},
+        .native_interfaces = &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = "export declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n", .module = "host" }},
     });
 
     errdefer result.deinit();

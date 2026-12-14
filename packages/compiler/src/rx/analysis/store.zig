@@ -203,11 +203,15 @@ fn findStateRef(definitions: []const Definition, path: []const u8) ?struct { *co
     return null;
 }
 
+fn isAnyRefPath(path: []const u8) bool {
+    return std.mem.startsWith(u8, path, "$ref.") or std.mem.startsWith(u8, path, "$lref.");
+}
+
 fn countRefInitializers(program: *const zx.ir.Program, definitions: []const Definition) usize {
     var count: usize = 0;
 
     for (program.stores.paths, 0..) |path, i| {
-        if (!std.mem.startsWith(u8, path, "$ref.")) continue;
+        if (!isAnyRefPath(path)) continue;
 
         if (for (program.stores.paths[0..i]) |p| {
             if (std.mem.eql(u8, p, path)) break true;
@@ -223,7 +227,7 @@ fn appendRefInitializers(program: *const zx.ir.Program, definitions: []const Def
     var pos: usize = 0;
 
     for (program.stores.paths, 0..) |path, i| {
-        if (!std.mem.startsWith(u8, path, "$ref.")) continue;
+        if (!isAnyRefPath(path)) continue;
 
         if (for (program.stores.paths[0..i]) |p| {
             if (std.mem.eql(u8, p, path)) break true;
@@ -231,7 +235,8 @@ fn appendRefInitializers(program: *const zx.ir.Program, definitions: []const Def
 
         const hit = findStateRef(definitions, path) orelse continue;
         const rf, const ver = hit;
-        dst[pos] = .{ .identity = rf.identity, .schema_version = ver, .program = &rf.init_program.?, .ref_kind = if (rf.owned) 1 else 2, .ref_sync = rf.sync, .ref_name = rf.name, .dispose_program = if (rf.dispose_program) |*dp| dp else null };
+        const kind: u8 = if (rf.is_atomic) 3 else if (rf.owned) 1 else 2;
+        dst[pos] = .{ .identity = rf.identity, .schema_version = ver, .program = &rf.init_program.?, .ref_kind = kind, .ref_sync = rf.sync, .ref_name = rf.name, .dispose_program = if (rf.dispose_program) |*dp| dp else null };
         pos += 1;
     }
 }

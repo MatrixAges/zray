@@ -47,6 +47,54 @@ export default function (in: Input): Output {
         })
     }
 
+    if (node.kind == ExprKind.Field) {
+        const base = expressions.nodes[node.first]
+
+        if (base.kind == ExprKind.Identifier) {
+            const base_name =
+                encoding.sliceBytes(hooks.source, base.span.start, base.span.end)
+
+            if (!state.shadows.includes(base_name)) {
+                const lref =
+                    extracted.local_ref_hooks.find(lr => lr.value_name == base_name)
+
+                if (lref.isNotNull) {
+                    const fld =
+                        encoding.sliceBytes(hooks.source, node.name.start, node.name.end)
+
+                    if (fld != "current") {
+                        return {
+                            ...state,
+                            diagnostic: {
+                                code: "contract",
+                                offset: node.span.start,
+                                message: "Local useRef only exposes '.current'"
+                            }
+                        }
+                    }
+
+                    const empty_slots: u64[] = []
+                    const slot_opt: u64? = lref.slot
+
+                    return {
+                        ...state,
+                        context_calls: copy(state.context_calls).push({
+                            call_start: node.span.start,
+                            call_end: node.span.end,
+                            callee_end: node.span.start,
+                            args_start: 0,
+                            args_end: 0,
+                            orig_input_void: false,
+                            used_ctx_slots: empty_slots,
+                            is_in_ref: false,
+                            lref_slot: slot_opt
+                        }).value
+                    }
+                }
+            }
+        }
+    }
+
     if (node.kind == ExprKind.StateBlock) {
         return {
             ...state,
@@ -55,7 +103,7 @@ export default function (in: Input): Output {
                 blocks: program.blocks,
                 blk_idx: node.first,
                 is_default_top: false,
-                in_lambda: item.in_lambda,
+                in_lambda: true,
                 mark: state.shadows.length
             })
         }

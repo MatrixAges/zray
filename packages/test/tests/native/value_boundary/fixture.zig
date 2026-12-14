@@ -17,7 +17,7 @@ pub const Case = struct {
 };
 
 pub fn analyze(allocator: std.mem.Allocator, case: Case) !compiler.AnalysisResult {
-    const declaration = try std.fmt.allocPrint(allocator, "export type Node = opaque\n\nexport type Cell = {{ value: u64 }}\n\nexport type Value = {s}\n\nexport type Result = {s}\n\nexport declare function apply({s}{s}): Result{s}\n", .{ case.input, case.output, case.prefix, case.parameters, case.suffix });
+    const declaration = try std.fmt.allocPrint(allocator, "export declare ref Node {{\n    ownership: borrowed,\n    sync: false\n}}\n\nexport type Cell = {{ value: u64 }}\n\nexport type Value = {s}\n\nexport type Result = {s}\n\nexport declare function apply({s}{s}): Result{s}\n", .{ case.input, case.output, case.prefix, case.parameters, case.suffix });
 
     defer allocator.free(declaration);
 

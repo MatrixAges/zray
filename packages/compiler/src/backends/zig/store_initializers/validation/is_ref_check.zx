@@ -1,6 +1,8 @@
 import {
+    kind_enumeration,
     kind_native_reference,
     kind_scalar,
+    scalar_string,
     scalar_void
 } from "core/type_table/const"
 
@@ -16,10 +18,25 @@ export default function (in: Input): Output {
     const out_idx: u64 = in.unit.output_type
     const table = in.context.table
 
-    if (
-        out_idx >= table.kinds.length ||
-            table.kinds[out_idx] != kind_native_reference
-    ) {
+    if (out_idx >= table.kinds.length) {
+        return {
+            is_ref: false,
+            valid: false,
+            needs_ir_check: false
+        }
+    }
+
+    const ok_kind = table.kinds[out_idx]
+
+    const is_atomic_scalar =
+        ok_kind == kind_scalar &&
+        table.first[out_idx] != scalar_void &&
+        table.first[out_idx] != scalar_string
+
+    const is_local_atomic = ok_kind == kind_enumeration || is_atomic_scalar
+    const is_native_ref = ok_kind == kind_native_reference
+
+    if (!is_native_ref && !is_local_atomic) {
         return {
             is_ref: false,
             valid: false,
@@ -44,25 +61,31 @@ export default function (in: Input): Output {
         }
     }
 
+    if (is_local_atomic) {
+        return {
+            is_ref: true,
+            valid: !in.unit.type_only,
+            needs_ir_check: !in.unit.type_only
+        }
+    }
+
     const owned = table.first[out_idx].isNotZero
 
-    if (!owned) {
+    if (!owned && in.unit.type_only) {
         const empty_expr = in.unit.body.expressions.kinds.isEmpty
         const empty_sym = in.unit.body.symbols.names.isEmpty
-
         const empty_ir = empty_expr && empty_sym && in.unit.body.root.isNull
-        const valid_empty = in.unit.type_only && empty_ir
 
         return {
             is_ref: true,
-            valid: valid_empty,
+            valid: empty_ir,
             needs_ir_check: false
         }
     }
 
     return {
         is_ref: true,
-        valid: !in.unit.type_only,
+        valid: !in.unit.type_only || !owned,
         needs_ir_check: !in.unit.type_only
     }
 }

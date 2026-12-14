@@ -1,0 +1,337 @@
+import integers from "std:integer"
+
+import binary from "@/ast/context/binary"
+import builtin from "@/ast/context/builtin"
+import conditional from "@/ast/context/conditional"
+import field from "@/ast/context/field"
+import identifier from "@/ast/context/identifier"
+import invoke from "@/ast/context/method"
+import object from "@/ast/context/object"
+import pointer from "@/ast/context/pointer"
+import primitive from "@/ast/context/primitive"
+import standard from "@/ast/context/standard"
+import standardField from "@/ast/context/standard_field"
+import text from "@/ast/context/text"
+import container from "@/ast/expressions/container"
+import appendField from "@/ast/fields/append"
+import evaluate from "@/ast/statements/builder/evaluate"
+import result from "@/ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model/expressions"
+
+import { self_name } from "../lifecycle/const"
+import refsInfo from "../objects/refs_info"
+import {
+    atomic_name,
+    atomic_slot_type_name,
+    atomic_value_name,
+    init_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+/// Emits `fn AtomicSlot(comptime T: type) type` wrapping enum atomic slots in `u32`.
+export default function (in: Input): Output {
+    if (!refsInfo(in.source.objects).has_atomic) {
+        return in
+    }
+
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const void_t = primitive({
+        state: type_t.state,
+        value: P.Void
+    })
+
+    const u32_t = primitive({
+        state: void_t.state,
+        value: P.U32
+    })
+
+    const t_id = identifier({
+        state: u32_t.state,
+        name: b"T"
+    })
+
+    const v_id = identifier({
+        state: t_id.state,
+        name: b"v"
+    })
+
+    const self_id = identifier({
+        state: v_id.state,
+        name: self_name.bytes
+    })
+
+    const order_id = identifier({
+        state: self_id.state,
+        name: b"order"
+    })
+
+    const order_t = standardField({
+        state: order_id.state,
+        path: [
+            "builtin",
+            "AtomicOrder"
+        ]
+    })
+
+    const this_t = builtin({
+        state: order_t.state,
+        name: Builtin.This,
+        arguments: []
+    })
+
+    const self_ptr = pointer({
+        state: this_t.state,
+        value: this_t.id
+    })
+
+    const atomic_u32 = standard({
+        state: self_ptr.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [u32_t.id],
+        fallible: false
+    })
+
+    const atomic_t = standard({
+        state: atomic_u32.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [t_id.id],
+        fallible: false
+    })
+
+    const t_info = builtin({
+        state: atomic_t.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const enum_lit = text({
+        state: t_info.state,
+        kind: K.EnumLiteral,
+        value: b"enum"
+    })
+
+    const is_enum = binary({
+        state: enum_lit.state,
+        operator: Op.Equal,
+        left: t_info.id,
+        right: enum_lit.id
+    })
+
+    const raw_field = field({
+        state: is_enum.state,
+        target: self_id.id,
+        name: b"raw"
+    })
+
+    const v_int = builtin({
+        state: raw_field.state,
+        name: Builtin.IntFromEnum,
+        arguments: [v_id.id]
+    })
+
+    const init_raw = invoke({
+        state: v_int.state,
+        target: atomic_u32.id,
+        path: [init_name],
+        arguments: [v_int.id]
+    })
+
+    const load_raw = invoke({
+        state: init_raw.state,
+        target: raw_field.id,
+        path: ["load"],
+        arguments: [order_id.id]
+    })
+
+    const load_enum = builtin({
+        state: load_raw.state,
+        name: Builtin.EnumFromInt,
+        arguments: [load_raw.id]
+    })
+
+    const store_call = invoke({
+        state: load_enum.state,
+        target: raw_field.id,
+        path: ["store"],
+        arguments: [
+            v_int.id,
+            order_id.id
+        ]
+    })
+
+    const obj_field_start =
+        in.source.bases.field_base + integers.narrow(in.fields.name.length)
+
+    const fields_with_init = appendField({
+        table: in.fields,
+        name: b"raw",
+        value: init_raw.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const init_obj = object({
+        state: store_call.state,
+        first: obj_field_start,
+        count: 1
+    })
+
+    const methods_first =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const s1 = addFunction({
+        state: {
+            ...in,
+            context: init_obj.state,
+            fields: fields_with_init,
+            statements: result({
+                state: in.statements,
+                value: init_obj.id
+            })
+        },
+        name: init_name.bytes,
+        names: [b"v"],
+        types: [t_id.id],
+        return_type: this_t.id,
+        exported: true,
+        root: false
+    })
+
+    const s2 = addFunction({
+        state: {
+            ...s1,
+            statements: result({
+                state: s1.statements,
+                value: load_enum.id
+            })
+        },
+        name: b"load",
+        names: [
+            self_name.bytes,
+            b"order"
+        ],
+        types: [
+            self_ptr.id,
+            order_t.id
+        ],
+        comptime_flags: [
+            false,
+            true
+        ],
+        return_type: t_id.id,
+        exported: true,
+        root: false
+    })
+
+    const s3 = addFunction({
+        state: {
+            ...s2,
+            statements: evaluate({
+                state: s2.statements,
+                value: store_call.id,
+                discard: false
+            })
+        },
+        name: b"store",
+        names: [
+            self_name.bytes,
+            b"v",
+            b"order"
+        ],
+        types: [
+            self_ptr.id,
+            t_id.id,
+            order_t.id
+        ],
+        comptime_flags: [
+            false,
+            false,
+            true
+        ],
+        return_type: void_t.id,
+        exported: true,
+        root: false
+    })
+
+    const struct_field_start =
+        in.source.bases.field_base + integers.narrow(s3.fields.name.length)
+
+    const fields_with_raw = appendField({
+        table: s3.fields,
+        name: b"raw",
+        value: atomic_u32.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const enum_container = container({
+        table: {
+            ...s3.context.expressions.pick("tags", "offsets"),
+            ...s3.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: in.source.bases.expression_base,
+        fields_first: struct_field_start,
+        fields_count: 1,
+        declarations_first: methods_first,
+        declarations_count: 3
+    })
+
+    const body_expr = conditional({
+        state: {
+            ...s3.context,
+            expressions: {
+                ...s3.context.expressions,
+                ...enum_container.table.pick("tags", "offsets")
+            },
+            valid: s3.context.valid && enum_container.valid
+        },
+        condition: is_enum.id,
+        yes: enum_container.id,
+        no: atomic_t.id
+    })
+
+    return addFunction({
+        state: {
+            ...s3,
+            context: body_expr.state,
+            fields: fields_with_raw,
+            statements: result({
+                state: s3.statements,
+                value: body_expr.id
+            }),
+            extra: {
+                ...s3.extra,
+                ...enum_container.table.omit("tags", "offsets")
+            }
+        },
+        name: atomic_slot_type_name.bytes,
+        names: [b"T"],
+        types: [type_t.id],
+        comptime_flags: [true],
+        return_type: type_t.id,
+        exported: false,
+        root: true
+    })
+}

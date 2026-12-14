@@ -744,6 +744,8 @@ pub const Callees = struct {
             switch (kind) {
                 .Done => {
                     const bound_ids = std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids));
+                    const out_ids = try allocator.dupe(zx.ir.FunctionId, bound_ids);
+                    const owner_path = state.graph.modules.items(.path)[owner];
 
                     for (0..calls.len) |call_row| {
                         if (calls.items(.setter)[call_row] != null or calls.items(.dispatch)[call_row] != null) continue;
@@ -757,6 +759,8 @@ pub const Callees = struct {
                         const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
 
                         for (fn_stores.paths) |slice_identity| {
+                            if (std.mem.startsWith(u8, slice_identity, "$lref.")) continue;
+
                             const check_id = if (std.mem.startsWith(u8, slice_identity, "$store.@root("))
                                 if (std.mem.indexOf(u8, slice_identity, ")/")) |m| try std.fmt.allocPrint(allocator, "$store.{s}", .{slice_identity[m + 2 ..]}) else slice_identity
                             else
@@ -770,9 +774,13 @@ pub const Callees = struct {
                                 return state.reject(calls.items(.node)[call_row].location, "capability", "State slice used by callee is not declared by <State> in this module");
                             }
                         }
+
+                        if (try @import("local_ref_sites.zig").specializeOne(state, allocator, owner_path, call_row, @backingInt(bound_ids[call_row]))) |cloned| {
+                            out_ids[call_row] = @fromBackingInt(cloned);
+                        }
                     }
 
-                    return allocator.dupe(zx.ir.FunctionId, bound_ids);
+                    return out_ids;
                 },
                 .ImportLibrary => {
                     const edge = state.graph.modules.items(.dependencies)[owner][@intCast(effect.target.?)];

@@ -50,5 +50,5 @@ test "optional native reference can be compared with null for inequality" {
 }
 
 test "multiple native arguments preserve the reference result source" {
-    try f.accepted(std.testing.allocator, .{ .declaration = "export type Node = opaque\n\nexport declare function identity(index: u64, node: Node): Node\n", .body = "return host.identity(0, in)" });
+    try f.accepted(std.testing.allocator, .{ .declaration = "export declare ref Node {\n    ownership: borrowed,\n    sync: false\n}\n\nexport declare function identity(index: u64, node: Node): Node\n", .body = "return host.identity(0, in)" });
 }

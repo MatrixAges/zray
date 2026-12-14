@@ -107,7 +107,9 @@ const Transaction = struct {
         const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = sources_val, .signatures = state.signature_indices };
 
         const open_val: OpenInput = .{
-            .batch_ends = zx.columns.pointer(@FieldType(OpenInput, "batch_ends"), &batch_ends), .length = graph.order.len, .retain = self.keep_skipped,
+            .batch_ends = zx.columns.pointer(@FieldType(OpenInput, "batch_ends"), &batch_ends),
+            .length = graph.order.len,
+            .retain = self.keep_skipped,
             .rows = rows_val,
         };
 
@@ -213,6 +215,9 @@ const Transaction = struct {
         }
 
         if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
+
+        self.output.local_refs = try state.local_refs.toOwnedSlice(state.allocator);
+
         if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
     }
     fn stepMixed(comptime entry: type, allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(entry.ValueInput, field)) Error!entry.ValueOutput {
@@ -238,8 +243,12 @@ const Transaction = struct {
         }
 
         const preparation: Ahead.Preparation = .{
-            .ahead = &self.ahead, .state = self.state, .cache = self.cache, .sources = self.sources,
-            .derived = self.derived.*, .arguments = self.arguments,
+            .ahead = &self.ahead,
+            .state = self.state,
+            .cache = self.cache,
+            .sources = self.sources,
+            .derived = self.derived.*,
+            .arguments = self.arguments,
         };
 
         if (try preparation.compileFlow(index)) |entry| self.entry = entry;
@@ -285,8 +294,12 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
         const loaded = state.finished.getAssumePresent(root);
 
         item.* = .{
-            .name = try state.allocator.dupe(u8, exported.name), .path = try state.allocator.dupe(u8, exported.path),
-            .function = state.finished.function(root), .types = loaded.exports, .constants = loaded.constant_exports, .members = loaded.members,
+            .name = try state.allocator.dupe(u8, exported.name),
+            .path = try state.allocator.dupe(u8, exported.path),
+            .function = state.finished.function(root),
+            .types = loaded.exports,
+            .constants = loaded.constant_exports,
+            .members = loaded.members,
         };
     }
 
@@ -306,10 +319,13 @@ pub const Body = struct {
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: rule.ValueInput = .{
-            .native_modules = state.native_modules.count(), .original_native_modules = original_native_modules,
-            .initializers = state.initializers.items.len, .original_initializers = original_initializers,
+            .native_modules = state.native_modules.count(),
+            .original_native_modules = original_native_modules,
+            .initializers = state.initializers.items.len,
+            .original_initializers = original_initializers,
             .functions = if (lowered_functions != null) state.functions.count() else original_functions,
-            .original_functions = original_functions, .lowered_functions = lowered_functions,
+            .original_functions = original_functions,
+            .lowered_functions = lowered_functions,
         };
 
         return zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;

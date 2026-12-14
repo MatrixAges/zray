@@ -31,6 +31,37 @@ export default function (in: Input): Output {
     const root_kind = in.input.syntax.expressions.nodes[in.input.syntax.result].kind
     const is_value_block = !in.input.draft_state && root_kind == ExprKind.StateBlock
 
+    const imports: FunctionImports = match {
+        in.input.import_columns.isNotNull => {
+            columns: in.input.import_columns,
+            locals: [],
+            local_tuples: null,
+            count: in.input.import_columns.count
+        },
+        _ => {
+            locals: [],
+            local_tuples: null,
+            count: 0
+        }
+    }
+
+    const functions = match {
+        in.input.complete_functions.isNotNull =>
+            in.input.complete_functions.pick(
+                "input_types",
+                "output_types",
+                "ownership",
+                "stores",
+                "expressions",
+                "control",
+                "roots",
+                "contracts",
+                "externals",
+                "external"
+            ),
+        _ => empty()
+    }
+
     return {
         request: {
             state: {
@@ -48,11 +79,7 @@ export default function (in: Input): Output {
             node: in.input.syntax.result,
             expected: in.input.expected
         },
-        imports: {
-            locals: [],
-            local_tuples: null,
-            count: 0
-        },
-        functions: empty()
+        imports,
+        functions
     }
 }

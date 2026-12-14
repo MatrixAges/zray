@@ -98,7 +98,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     }
 
     var transaction_val: Transaction = .{
-        .mode = @fromBackingInt(@backingInt(program.store_mode)),
+        .mode = @fromBackingInt(@backingInt(effectiveMode(program))),
         .tx_op = tx_op,
         .dispatch_module = dispatch_module,
         .dispatch_fn = dispatch_fn,
@@ -118,7 +118,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     };
 
     const stmt_plain = !request.prototype_only and request.adapter == null;
-    var stmt_src: StatementsSource = if (stmt_plain) .{ .function_modes = zx.columns.slice(@FieldType(StatementsSource, "function_modes"), program.functions.store_modes), .io_functions = self.io_functions, .modules = self.function_modules, .local_regular = self.local_regular_function, .state_active = self.state_active, .scalar = self.entry_flags.scalar, .symbol_types = program.symbols.types, .symbol_names = program.symbols.names, .selected = self.state_plan.selected, .constructed_outputs = self.constructed_outputs, .value_functions = self.value_functions } else undefined;
+    const atomic_slots = if (stmt_plain and program.stores.paths.len != 0) try atomicMask(temporary, program.stores.paths) else &.{};
+    var stmt_src: StatementsSource = if (stmt_plain) .{ .function_modes = zx.columns.slice(@FieldType(StatementsSource, "function_modes"), program.functions.store_modes), .io_functions = self.io_functions, .modules = self.function_modules, .local_regular = self.local_regular_function, .state_active = self.state_active, .scalar = self.entry_flags.scalar, .symbol_types = program.symbols.types, .symbol_names = program.symbols.names, .selected = self.state_plan.selected, .constructed_outputs = self.constructed_outputs, .value_functions = self.value_functions, .atomic_slots = atomic_slots } else undefined;
     var input: BodyInput = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer), .name = request.name, .input_id = @backingInt(program.input_type), .output_id = @backingInt(program.output_type), .store_count = program.stores.count(), .exported = request.exported, .inlined = self.entry_flags.inlined, .io = self.entry_flags.io, .process = self.entry_flags.process, .parallel = self.entry_flags.parallel, .aggregate = request.aggregate, .internal = request.internal, .state_active = self.state_active, .borrowed = self.state_plan.borrowed, .queries = zx.columns.slice(@FieldType(BodyInput, "queries"), queries), .value = self.value_output, .public_value = self.public_value_output, .thread = self.thread_state, .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val), .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val), .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val), .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val), .selected_function = if (self.self_function) |id| @backingInt(id) else null, .prototype_only = request.prototype_only, .prototype_errors = request.errors, .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null, .names_count = self.names.len, .used_count = self.used.len, .read_count = self.cache_reads.len, .statements = if (stmt_plain) zx.facade.ref(@FieldType(BodyInput, "statements"), &stmt_src) else null };
 
     defer if (!request.prototype_only) {
@@ -320,7 +321,9 @@ fn buildCommitApply(self: *Lower, txn_sym: *?usize) Error!?CommitApply {
     const handles = program.stores.handles;
     var w_count: usize = 0;
 
-    for (handles) |h| if (h.len >= 13 and std.mem.startsWith(u8, h, "__zx_apply:") and h[11] == '1') { w_count += 1; };
+    for (handles) |h| if (h.len >= 13 and std.mem.startsWith(u8, h, "__zx_apply:") and h[11] == '1') {
+        w_count += 1;
+    };
 
     const write_slots = try self.allocator.alloc(u64, w_count);
     const conflicts = try self.allocator.alloc(bool, program.stores.count());
@@ -331,12 +334,38 @@ fn buildCommitApply(self: *Lower, txn_sym: *?usize) Error!?CommitApply {
 
     for (handles, 0..) |h, i| {
         if (h.len >= 13 and std.mem.startsWith(u8, h, "__zx_apply:")) {
-            if (h[11] == '1') { write_slots[wi] = @intCast(i); wi += 1; }
+            if (h[11] == '1') {
+                write_slots[wi] = @intCast(i);
+                wi += 1;
+            }
+
             if (h[12] == '1' and i < conflicts.len) conflicts[i] = true;
         }
     }
 
-    for (program.symbols.names, 0..) |sname, si| if (std.mem.eql(u8, sname, "__zx_txn")) { txn_sym.* = si; break; };
+    for (program.symbols.names, 0..) |sname, si| if (std.mem.eql(u8, sname, "__zx_txn")) {
+        txn_sym.* = si;
+
+        break;
+    };
 
     return .{ .module = d.mod, .fn_name = d.name, .fn_is_value = d.is_val, .write_slots = write_slots, .has_txn = txn_sym.* != null, .txn_name = if (txn_sym.* != null) "__zx_txn" else "", .conflicts = conflicts };
+}
+
+pub fn effectiveMode(program: *const zx.ir.Program) zx.ir.StoreMode {
+    if (program.store_mode != .transaction) return program.store_mode;
+
+    for (program.stores.paths, program.stores.writable) |p, w| {
+        if (w and !std.mem.startsWith(u8, p, "$ref.") and !std.mem.startsWith(u8, p, "$lref.")) return .transaction;
+    }
+
+    return .orchestration;
+}
+
+pub fn atomicMask(alloc: std.mem.Allocator, paths: []const []const u8) std.mem.Allocator.Error![]const bool {
+    const out = try alloc.alloc(bool, paths.len);
+
+    for (paths, out) |p, *b| b.* = std.mem.startsWith(u8, p, "$lref.");
+
+    return out;
 }
