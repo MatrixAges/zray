@@ -1,0 +1,35 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { atom, conditional, matching, operation } from "./next"
+
+import type { Action, Next } from "./model"
+
+export type Input = Next
+
+export type Output = Action
+
+export default function (in: Input): Output {
+    const kind = in.input.expressions.kinds[in.frame.id]
+
+    if (kind == ExpressionKind.Unary || kind == ExpressionKind.Binary) {
+        return operation(in)
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        return conditional(in)
+    }
+
+    if (kind == ExpressionKind.Match) {
+        return matching(in)
+    }
+
+    return {
+        frame: in.frame,
+        child: null,
+        value: atom({
+            input: in.input,
+            id: in.frame.id
+        }),
+        message: ""
+    }
+}

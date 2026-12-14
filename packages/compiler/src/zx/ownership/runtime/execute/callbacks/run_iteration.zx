@@ -1,0 +1,24 @@
+import { WorkAction } from "../../work"
+import { callback, resolve, start } from "./iteration"
+
+import type { Machine } from "../model"
+
+export type Input = Machine
+
+export type Output = Machine
+
+export default function (in: Input): Output {
+    const action = in.work.actions[in.work.actions.length - 1]
+
+    if (action == WorkAction.IterationInitial || action == WorkAction.IterationRound) {
+        return start(in)
+    }
+
+    if (
+        action == WorkAction.IterationCondition || action == WorkAction.IterationBody
+    ) {
+        return callback(in)
+    }
+
+    return resolve(in)
+}

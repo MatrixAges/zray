@@ -1,0 +1,19 @@
+import { HeaderPhase } from "../header/model"
+import { initial, step as advance } from "./header"
+
+import type { HeaderStage } from "./header"
+import type { Output as PrivateStage } from "./pre_private"
+
+export type Input = PrivateStage
+
+export type Output = HeaderStage
+
+export default function (in: Input): Output {
+    return loop(initial(in), {
+        while: value =>
+            value.prefix.present && value.header.control.phase != HeaderPhase.Done,
+        next: value => {
+            value = advance(value)
+        }
+    })
+}

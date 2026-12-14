@@ -1,0 +1,75 @@
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Work } from "../../expressions/traversal"
+
+export type Input = {
+    work: Work,
+    span: Span
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { work, span } = in
+
+    if (!work.hook_allowed) {
+        return {
+            code: "contract",
+            message: "hooks can only be called in handlers or custom use* hooks",
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    const f = work.frames
+
+    const no_ctrl = (
+        - f.conditionals.isEmpty
+        - and f.selections.isEmpty
+        - and f.iterations.isEmpty
+        - and f.walks.isEmpty
+    )
+
+    const no_cb = (
+        - f.transforms.isEmpty
+        - and f.drafts.isEmpty
+        - and f.parallels.isEmpty
+        - and f.asynchronous.isEmpty
+    )
+
+    const no_scope = (
+        - f.generators.isEmpty
+        - and f.branches.isEmpty
+        - and f.switches.isEmpty
+        - and work.scopes.frames.isEmpty
+    )
+
+    const floor_zero = work.state.local.scope_floor.isZero
+    const depth_zero = work.state.local.lambda_depth.isZero
+
+    const top_level = (
+        - work.hook_top_level
+        - and no_ctrl
+        - and no_cb
+        - and no_scope
+        - and floor_zero
+        - and depth_zero
+    )
+
+    if (!top_level) {
+        return {
+            code: "contract",
+            message:
+                "hooks must be called at the top level, not inside conditions, loops, or callbacks",
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}

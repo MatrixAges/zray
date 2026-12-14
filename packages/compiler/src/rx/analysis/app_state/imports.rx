@@ -10,22 +10,22 @@
         }}
     />
 
-    <Call fn="@/zx/frontend/parser/program/imports" />
+    <Call fn="@/zx/frontend/parser/program/parse_imports" />
 
     <Call
         fn="@/zx/frontend/diagnostic/present"
         in={match {
             $ctx.prepare.lexical.lexed.diagnostic.message.isNotEmpty =>
                 $ctx.prepare.lexical.lexed.diagnostic,
-            _ => $ctx.imports.imports.control.diagnostic
+            _ => $ctx.parse_imports.imports.control.diagnostic
         }}
     />
 
     <Return
         value={{
-            imports: $ctx.imports.imports.imports,
-            names: $ctx.imports.imports.names,
-            sources: $ctx.imports.imports.sources,
+            imports: $ctx.parse_imports.imports.imports,
+            names: $ctx.parse_imports.imports.names,
+            sources: $ctx.parse_imports.imports.sources,
             diagnostic: $ctx.present
         }}
     />

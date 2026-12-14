@@ -1,0 +1,13 @@
+import { aM, nW, root } from "./keyword_transition"
+
+export type Input = { state: u64, byte: u8 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.state.isZero) {
+        return root(in)
+    }
+
+    return in.state <= 129 ? aM(in) : nW(in)
+}

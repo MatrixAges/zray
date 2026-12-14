@@ -326,3 +326,36 @@ ${identityFn('return first(readBool(in))')}`
         fixture.cleanup()
     }
 })
+
+test('barrel lint / ./index subdirectory barrel is exempt while current-dir ./index fires barrel-self-import', () => {
+    const fixture = createFixture({
+        'types/find.zx': `import { a, b } from "./index"
+
+${identityFn('return a(b(in))')}`,
+        'types/index/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'types/index/a.zx': identityFn(),
+        'types/index/b.zx': identityFn(),
+        'self_only/child.zx': `import { a } from "./index"
+
+${identityFn('return a(in)')}`,
+        'self_only/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'self_only/a.zx': identityFn(),
+        'self_only/b.zx': identityFn()
+    })
+
+    try {
+        const sub_ok = fixture.run(['lint', 'types/find.zx'])
+        assert.equal(sub_ok.status, 0, sub_ok.stderr)
+        assert.equal(sub_ok.stderr, '', sub_ok.stderr)
+
+        const self_bad = fixture.run(['lint', 'self_only/child.zx'])
+        assert.equal(self_bad.status, 0, self_bad.stderr)
+        assert.match(self_bad.stderr, /warning\[barrel\]: self_only\/child\.zx:1:19: barrel-self-import/)
+    } finally {
+        fixture.cleanup()
+    }
+})

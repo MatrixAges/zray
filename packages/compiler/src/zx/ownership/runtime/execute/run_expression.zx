@@ -1,0 +1,147 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { rewrite, uniform } from "../../facts"
+import { RewriteAction } from "../../facts/rewrite"
+import { referenceType } from "../../ir"
+import find from "../../places/find"
+import { Operation, State } from "../../places/model"
+import access from "../access"
+import place from "../place"
+import { WorkAction, pop, push, top } from "../work"
+import { containers, control, group, Group, operands } from "./expression"
+import family from "./family"
+import { Family } from "./model"
+
+import type { Machine } from "./model"
+
+export type Input = Machine
+
+export type Output = Machine
+
+export default function (in: Input): Output {
+    return loop(in, {
+        while: current => {
+            const actions = current.work.actions
+            const ready = (
+                - current.active
+                - and current.complete
+                - and !current.failed
+                - and actions.isNotEmpty
+            )
+
+            return match {
+                ready => family(actions[actions.length - 1]) == Family.Expression,
+                _ => false
+            }
+        },
+        next: current => {
+            const frame = top(current.work)
+
+            current.work = pop(current.work)
+
+            if (frame.action == WorkAction.Value) {
+                const kind = current.program.expressions.kinds[frame.subject]
+                const payload =
+                    frame.subject
+                const container = referenceType({
+                    types: current.program.types,
+                    id: current.program.expressions.types[frame.subject]
+                })
+                const located = find({
+                    expressions: current.program.expressions,
+                    layout: current.layout,
+                    memo: current.memory.memo,
+                    expression: frame.subject,
+                    trail: current.memory.trail
+                })
+
+                current.expression = frame.subject
+                current.memory = {
+                    ...current.memory,
+                    trail: located.trail
+                }
+
+                if (located.found) {
+                    const moving = match {
+                        current.memory.memo[frame.subject].isNotZero ||
+                            kind == ExpressionKind.Reference => frame.moving,
+                        _ => container && frame.moving
+                    }
+
+                    const decision = access({
+                        types: current.program.types,
+                        symbols: current.program.symbols,
+                        position: located.position,
+                        current: current.memory.states[located.position],
+                        moving: moving
+                    })
+
+                    const observed = rewrite({
+                        types: current.program.types,
+                        forest: current.memory.forest,
+                        left: current.memory.facts[located.position],
+                        right: 0,
+                        action: RewriteAction.Read
+                    })
+
+                    current.failed = decision.failed
+                    current.memory = {
+                        ...current.memory,
+                        forest: observed.forest
+                    }
+                    current.value = observed.fact
+
+                    if (decision.assign) {
+                        current.memory = place({
+                            types: current.program.types,
+                            layout: current.layout.tree,
+                            memory: current.memory,
+                            id: located.position,
+                            operation: Operation.Assign,
+                            fact:
+                                match {
+                                    decision.assigned ==
+                                        State.Moved => uniform(
+                                            State.Moved
+                                        ),
+                                    _ => observed.fact
+                                }
+                        })
+                    }
+
+                    if (current.memory.memo[frame.subject].isZero && !container) {
+                        current.value = uniform(State.Copy)
+                    }
+                } else {
+                    current.work = push({
+                        work: current.work,
+                        frame: {
+                            action: WorkAction.Finish,
+                            subject: frame.subject,
+                            moving: false,
+                            index: 0
+                        }
+                    })
+
+                    const context = {
+                        machine: current,
+                        frame,
+                        kind,
+                        payload,
+                        container
+                    }
+
+                    const selected = group(kind)
+
+                    if (selected == Group.Operands) {
+                        current = operands(context)
+                    } else if (selected == Group.Containers) {
+                        current = containers(context)
+                    } else {
+                        current = control(context)
+                    }
+                }
+            }
+        }
+    })
+}

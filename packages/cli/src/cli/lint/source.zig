@@ -245,12 +245,17 @@ fn hasWorkspaceBarrelIndex(allocator: std.mem.Allocator, io: std.Io, current_dir
 }
 
 fn isIndexDirectoryBarrelWarning(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, span: zx.Span, message: []const u8) !bool {
-    if (!std.mem.startsWith(u8, message, "barrel-explicit-index:") or span.end <= span.start + 2) return false;
+    const is_explicit = std.mem.startsWith(u8, message, "barrel-explicit-index:");
+    const is_self = std.mem.startsWith(u8, message, "barrel-self-import:");
+
+    if ((!is_explicit and !is_self) or span.end <= span.start + 2) return false;
 
     const raw = source[span.start + 1 .. span.end - 1];
     const norm = if (raw.len > 3 and std.mem.endsWith(u8, raw, ".zx")) raw[0 .. raw.len - 3] else raw;
+    const is_dot_index = std.mem.eql(u8, norm, "./index");
 
-    if (std.mem.eql(u8, norm, "./index")) return false;
+    if (is_self and !is_dot_index) return false;
+    if (is_explicit and is_dot_index) return false;
 
     const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", allocator);
     const abs_file = try std.fs.path.resolve(allocator, &.{ cwd, path });
@@ -260,6 +265,8 @@ fn isIndexDirectoryBarrelWarning(allocator: std.mem.Allocator, io: std.Io, path:
     if (try resolveImportTarget(allocator, io, current_dir, &roots, norm)) |target| {
         if (try hasBarrelIndex(allocator, io, target)) return true;
     }
+
+    if (is_self) return false;
 
     return try hasWorkspaceBarrelIndex(allocator, io, current_dir, norm);
 }

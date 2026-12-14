@@ -1,0 +1,108 @@
+import bytes from "std:bytes"
+import os from "std:os"
+import strings from "std:string"
+
+import { current_directory, parent_directory } from "@/const"
+import nativePath from "@/zx/modules/project/target/package/path"
+
+import { canonical, segments as scan } from "./resolve_path"
+
+import type { Segments } from "./resolve_path"
+
+export type Input = {
+    root: string,
+    path: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (os.platform() == "win32") {
+        return nativePath(in)
+    }
+
+    const { root, path } = in
+
+    const path_bytes = path.bytes
+    const root_bytes = root.bytes
+    const absolute_path = bytes.startsWithText(path_bytes, 0, "/")
+    const absolute_root = bytes.startsWithText(root_bytes, 0, "/")
+
+    if (canonical([
+        path_bytes,
+        absolute_path
+    ])) {
+        const no_root = root.isEmpty || root == current_directory
+
+        if (absolute_path || no_root) {
+            return path
+        }
+
+        if (root == "/") {
+            return strings.concatAll([
+                root,
+                path
+            ])
+        }
+
+        if (canonical([
+            root_bytes,
+            absolute_root
+        ])) {
+            return strings.join("/", [
+                root,
+                path
+            ])
+        }
+    }
+
+    const initial: Segments = {
+        parts: [],
+        parents: 0
+    }
+
+    const tail = scan({
+        path,
+        initial
+    })
+
+    const result = match {
+        absolute_path => tail,
+        _ => scan({
+            path: root,
+            initial: tail
+        })
+    }
+
+    const absolute = absolute_path || absolute_root
+    const parents = absolute ? 0 : result.parents
+
+    if (result.parts.isEmpty && parents.isZero) {
+        return absolute ? "/" : current_directory
+    }
+
+    const output: string[] = match {
+        absolute => [""],
+        _ => []
+    }
+
+    const ordered = loop({
+        output,
+        parents,
+        index: result.parts.length
+    }, {
+        while: state => state.parents.isNotZero || state.index.isNotZero,
+        next: state => {
+            if (state.parents.isNotZero) {
+                state.output = state.output.push(parent_directory).value
+                state.parents -= 1
+            } else {
+                state.index -= 1
+                state.output = state.output.push(result.parts[state.index]).value
+            }
+        },
+        return: state => state.output
+    })
+
+    return strings.join("/", ordered)
+}

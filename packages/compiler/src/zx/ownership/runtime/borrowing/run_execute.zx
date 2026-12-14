@@ -1,0 +1,72 @@
+import { Phase, propagate, query } from "./execute"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { Built } from "../../layout"
+import type { Memory } from "../model"
+import type { Session } from "./execute"
+
+export type Input = {
+    types: Tables,
+    expressions: Expressions,
+    layout: Built,
+    memory: Memory,
+    expression: u64,
+    permanent: bool
+}
+
+export type Output = Memory
+
+export default function (in: Input): Output {
+    const initial: Session = {
+        types: in.types,
+        forest: in.memory.forest,
+        facts: in.memory.facts,
+        expressions: in.expressions,
+        layout: in.layout,
+        memo: in.memory.memo,
+        memo_history: in.memory.memo_history,
+        permanent: in.permanent,
+        states: in.memory.states,
+        trail: in.memory.trail,
+        work: [in.expression],
+        cursors: [0],
+        expression: 0,
+        query: 0,
+        position: 0,
+        root: 0,
+        phase: Phase.Next,
+        active: true,
+    }
+
+    const result = loop(initial, {
+        while: current => current.active,
+        next: current => {
+            const condition = (
+                match current.phase {
+                    Phase.Next => true,
+                    Phase.Query => true,
+                    Phase.Descend => true,
+                    Phase.Expand => true,
+                    Phase.Done => true,
+                    _ => false
+                }
+            )
+
+            if (condition) {
+                current = query(current)
+            } else if (current.phase == Phase.Enter) {
+                current = propagate(current)
+            }
+        }
+    })
+
+    return {
+        forest: result.forest,
+        facts: result.facts,
+        states: result.states,
+        memo: result.memo,
+        memo_history: result.memo_history,
+        trail: result.trail.splice(0, 0, []).part
+    }
+}
