@@ -148,6 +148,107 @@ pub fn compare(allocator: std.mem.Allocator) !void {
     try std.testing.expectEqualStrings(lookup(initial, "part_1/abi.hash").?, lookup(transitive, "part_1/abi.hash").?);
     try std.testing.expect(std.mem.indexOf(u8, lookup(initial, "part_0/signatures.zig").?, "const unused") == null);
     try std.testing.expect(std.mem.indexOf(u8, lookup(initial, "part_0_abi.zig").?, "Unrelated") == null);
+    try compareIsolated(allocator);
+}
+
+fn compareIsolated(allocator: std.mem.Allocator) !void {
+    const RawSource = @FieldType(Input, "types");
+
+    const head: Files = &.{
+        .{
+            .path = "root.zig",
+            .source =
+            \\const abi = @import("zxc_abi");
+            \\const sigs = @import("zxc_signatures");
+            \\export fn entry(node: abi.Node, call: *const sigs.used.call) u32 {
+            \\    return call(node);
+            \\}
+            ,
+        },
+        .{ .path = "types.zig", .source = "" },
+        .{
+            .path = "signatures.zig",
+            .source =
+            \\pub const used = struct {
+            \\    pub const call = fn (zz_abi.Node) u32;
+            \\};
+            \\const zz_abi = @import("zxc_abi");
+            ,
+        },
+    };
+
+    const functions: Files = &.{.{
+        .path = "part_0/root.zig",
+        .source =
+        \\const abi = @import("zxc_abi");
+        \\export fn part(value: abi.PartOnly) u64 {
+        \\    return @bitSizeOf(@TypeOf(value));
+        \\}
+        ,
+    }};
+
+    const structured_types: RawSource = .{
+        .names = &.{ "DeadUnused", "Node", "PartOnly", "layouts", "native" },
+        .sources = &.{
+            "pub const DeadUnused = struct { x: u64 };",
+            "pub const Node = struct { count: u32 };",
+            "pub const PartOnly = struct { tag: u16 };",
+            "pub const layouts = struct {};",
+            "pub const native = struct {};",
+        },
+        .exported = &.{ true, true, true, true, true },
+        .dep_targets = &.{},
+        .dep_starts = &.{ 0, 0, 0, 0, 0 },
+        .dep_counts = &.{ 0, 0, 0, 0, 0 },
+    };
+
+    const structured_signatures: RawSource = .{
+        .names = &.{ "used", "zz_abi" },
+        .sources = &.{
+            "pub const used = struct {\n    pub const call = fn (zz_abi.Node) u32;\n};",
+            "const zz_abi = @import(\"zxc_abi\");",
+        },
+        .exported = &.{ true, false },
+        .dep_targets = &.{1},
+        .dep_starts = &.{ 0, 1 },
+        .dep_counts = &.{ 1, 0 },
+    };
+
+    const published = try shards.executeIn(allocator, .{
+        .types = structured_types,
+        .signatures = structured_signatures,
+        .head = head,
+        .functions = functions,
+        .partitions = 1,
+    }) orelse return error.InvalidShardingResult;
+
+    const tree: Tree = .{ .head = published, .functions = functions };
+    const root_facade = lookup(tree, "types.zig").?;
+
+    try std.testing.expect(std.mem.indexOf(u8, root_facade, "Node") != null);
+    try std.testing.expect(std.mem.indexOf(u8, root_facade, "PartOnly") == null);
+    try std.testing.expect(std.mem.indexOf(u8, root_facade, "DeadUnused") == null);
+
+    var root_shard_hits: usize = 0;
+    var part_shard_hits: usize = 0;
+
+    for (published) |file| {
+        try std.testing.expect(std.mem.indexOf(u8, file.source, "DeadUnused") == null);
+
+        if (std.mem.startsWith(u8, file.path, "types/abi_00_")) {
+            root_shard_hits += 1;
+
+            try std.testing.expect(std.mem.indexOf(u8, file.source, "pub const Node") != null);
+            try std.testing.expect(std.mem.indexOf(u8, file.source, "PartOnly") == null);
+        } else if (std.mem.startsWith(u8, file.path, "types/abi_")) {
+            if (std.mem.indexOf(u8, file.source, "pub const PartOnly") != null) {
+                part_shard_hits += 1;
+            }
+        }
+    }
+
+    try std.testing.expectEqual(@as(usize, 1), root_shard_hits);
+    try std.testing.expectEqual(@as(usize, 1), part_shard_hits);
 }
 
 pub fn write(io: std.Io, allocator: std.mem.Allocator, path: []const u8, tree: Tree) !void {

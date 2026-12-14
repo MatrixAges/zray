@@ -37,6 +37,7 @@ export default function (in: Input): Output {
     const signatures = "zxc_signatures"
     const standard = "zxc_standard"
     const import_builtin = "@import"
+    const const_keyword = "const"
     const empty_bytes: u8[] = ""
 
     return loop({
@@ -98,8 +99,27 @@ export default function (in: Input): Output {
                 if (token.kind == Kind.Identifier && !member_access) {
                     const abi_ref = state.abi_alias
                     const sig_ref = state.sig_alias
+                    const next_token = nextToken(after)
+                    const is_const_keyword =
+                        previous.kind == Kind.Identifier &&
+                        bytes.equals(
+                            bytes.slice(
+                                source,
+                                previous.start,
+                                previous.end
+                            ),
+                            const_keyword
+                        )
+                    const is_assign =
+                        next_token.end == next_token.start + 1 &&
+                        source[next_token.start] == ascii_equals
+                    const is_const_decl = is_const_keyword && is_assign
+                    const matches_abi =
+                        abi_ref.isNotNull && bytes.equals(spelling, abi_ref)
+                    const matches_sig =
+                        sig_ref.isNotNull && bytes.equals(spelling, sig_ref)
 
-                    if (abi_ref.isNotNull && bytes.equals(spelling, abi_ref)) {
+                    if (!is_const_decl && matches_abi) {
                         if (!state.abi_whole) {
                             const hit = mark({
                                 index: sources.abi,
@@ -114,7 +134,7 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (sig_ref.isNotNull && bytes.equals(spelling, sig_ref)) {
+                    if (!is_const_decl && matches_sig) {
                         if (!state.sig_whole) {
                             const hit = mark({
                                 index: sources.signatures,

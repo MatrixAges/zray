@@ -72,8 +72,9 @@ export default function (in: Input): Output {
         while: state => state.pos < in.functions.roots.length,
         next: state => {
             const root = in.functions.roots[state.pos]
+            const plan = in.function_plans[state.pos]
 
-            if (root.isNotNull) {
+            if (root.isNotNull && plan.flags.isNotEmpty) {
                 state.warnings = collectBody({
                     types: in.types,
                     slot_counts: facts.counts,
@@ -81,7 +82,7 @@ export default function (in: Input): Output {
                     symbols: in.function_symbols[state.pos],
                     expressions: in.functions.expressions[state.pos],
                     control: in.functions.control[state.pos],
-                    plan: in.function_plans[state.pos],
+                    plan,
                     written: in.written,
                     has_return_aliases: ret_aliases.any,
                     fn_return_aliases: ret_aliases.rows,

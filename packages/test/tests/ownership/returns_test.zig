@@ -5908,6 +5908,73 @@ test "loop-body introduced alias rejects when source stays live and passes when 
     );
 }
 
+test "unreachable barrel caller does not poison shared helper uniqueness" {
+    const allocator = std.testing.allocator;
+
+    const helper_src =
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.push(1).value
+        \\}
+    ;
+    const reachable_src =
+        \\import appendOne from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return appendOne(in.slice())
+        \\}
+    ;
+    const dead_src =
+        \\import appendOne from "./helper"
+        \\
+        \\export type Input = u64[]
+        \\export type Output = {
+        \\    res: u64[],
+        \\    kept: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        res: appendOne(in),
+        \\        kept: in
+        \\    }
+        \\}
+    ;
+    const barrel_src =
+        \\export { default as deadCaller } from "./dead"
+        \\export { default as reachableCaller } from "./reachable"
+    ;
+    const main_src =
+        \\import { reachableCaller } from "./barrel"
+        \\
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return reachableCaller(in)
+        \\}
+    ;
+
+    const sources = [_]compiler.project.Source{
+        .{ .path = "helper.zx", .source = helper_src },
+        .{ .path = "reachable.zx", .source = reachable_src },
+        .{ .path = "dead.zx", .source = dead_src },
+        .{ .path = "barrel.zx", .source = barrel_src },
+        .{ .path = "main.zx", .source = main_src },
+    };
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &sources, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

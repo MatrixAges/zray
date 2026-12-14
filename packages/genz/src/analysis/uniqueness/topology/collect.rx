@@ -16,12 +16,22 @@
         }}
     />
 
-    <Call fn="recursive" />
+    <Call
+        fn="reachable"
+        in={{
+            local: $ctx.active,
+            callees: $ctx.collect,
+            roots: $in.roots,
+            type_only: $in.type_only
+        }}
+    />
+
+    <Call fn="recursive" in={$ctx.reachable.callees} />
 
     <Return
         value={{
-            active: $ctx.active,
-            callees: $ctx.collect,
+            active: $ctx.reachable.active,
+            callees: $ctx.reachable.callees,
             recursive: $ctx.recursive
         }}
     />

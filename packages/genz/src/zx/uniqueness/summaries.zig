@@ -55,6 +55,7 @@ pub const Storage = struct {
         basis: *const Basis,
         return_allocations: []const bool,
         persistent: bool,
+        roots: []const ir.FunctionId,
         trace_exports: ?[]const ir.FunctionId,
     };
     pub fn prepare(temporary: std.mem.Allocator, request: Request) @import("root.zig").Error!struct { calls: Calls, summaries: Self, keys: @FieldType(Prepared, "keys") } {
@@ -70,11 +71,15 @@ pub const Storage = struct {
         const Bodies = zx.facade.DerefField(Input, "bodies");
         const Shape = zx.facade.DerefField(Input, "shape");
         const Identity = zx.facade.DerefOptionalField(Input, "identity");
+        const root_ids = try temporary.alloc(u32, request.roots.len);
+
+        for (request.roots, root_ids) |id, *dst| dst.* = @backingInt(id);
 
         const bodies_val: Bodies = .{
             .expressions = zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions),
             .externals = program.functions.externals,
             .entry = zx.columns.pointer(@FieldType(Bodies, "entry"), &program.expressions),
+            .roots = root_ids,
             .type_only = program.type_only,
         };
 

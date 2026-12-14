@@ -39,6 +39,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
         .basis = preparation.basis,
         .return_allocations = preparation.return_allocations,
         .persistent = ctx.memo.persistent,
+        .roots = ctx.exported,
         .trace_exports = if (ctx.memo.persistent and ctx.memo.record_trace) ctx.exported else null,
     });
 

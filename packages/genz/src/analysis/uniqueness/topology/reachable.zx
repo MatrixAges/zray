@@ -1,0 +1,102 @@
+import integers from "std:integer"
+
+export type Input = {
+    local: bool[],
+    callees: u32[][],
+    roots: u32[],
+    type_only: bool
+}
+
+export type Output = {
+    active: bool[],
+    callees: u32[][]
+}
+
+export default function (in: Input): Output {
+    if (in.roots.isEmpty && in.type_only) {
+        return {
+            active: in.local,
+            callees: in.callees
+        }
+    }
+
+    const empty_queue: u32[] = []
+    const empty_edges: u32[] = []
+    const initial_seen = in.local.map(value => false).value
+
+    const seeded = loop({
+        index: 0,
+        done_entry: in.type_only || in.local.isEmpty,
+        seen: initial_seen,
+        queue: empty_queue
+    }, {
+        while: state => state.index < in.roots.length || !state.done_entry,
+        next: state => {
+            if (state.index < in.roots.length) {
+                const root = in.roots[state.index]
+
+                const valid_root =
+                    root < in.local.length && in.local[root]
+                const unvisited = valid_root && !state.seen[root]
+
+                if (unvisited) {
+                    state.seen[root] = true
+                    state.queue = state.queue.push(root).value
+                }
+
+                state.index += 1
+            } else {
+                const entry_id = integers.narrow(in.local.length - 1)
+
+                if (in.local[entry_id] && !state.seen[entry_id]) {
+                    state.seen[entry_id] = true
+                    state.queue = state.queue.push(entry_id).value
+                }
+
+                state.done_entry = true
+            }
+        },
+        return: state => state
+    })
+
+    const reachable = loop({
+        head: 0,
+        edge: 0,
+        seen: seeded.seen,
+        queue: seeded.queue
+    }, {
+        while: state => state.head < state.queue.length,
+        next: state => {
+            const node = state.queue[state.head]
+            const edges = in.callees[node]
+
+            if (state.edge < edges.length) {
+                const target = edges[state.edge]
+
+                const valid_target =
+                    target < in.local.length && in.local[target]
+                const unvisited = valid_target && !state.seen[target]
+
+                if (unvisited) {
+                    state.seen[target] = true
+                    state.queue = state.queue.push(target).value
+                }
+
+                state.edge += 1
+            } else {
+                state.head += 1
+                state.edge = 0
+            }
+        },
+        return: state => state.seen
+    })
+
+    const callees = in.callees.map(
+        (edges, index) => reachable[index] ? edges : empty_edges
+    ).value
+
+    return {
+        active: reachable,
+        callees
+    }
+}

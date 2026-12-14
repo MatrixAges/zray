@@ -1,37 +1,89 @@
-import bytes from "std:bytes"
-
 import closure from "./scope/closure"
 import mark from "./scope/mark"
-import readFiles from "./scope/read_files"
+import scan from "./scope/scan"
 
 import type { Index } from "core/bytes/index/model"
+import type { Scope } from "./scope/model"
 import type { RawSource } from "./source/model"
 
 export type Input = {
     types: RawSource,
     index: Index,
-    files: string[]
+    root_files?: string[],
+    part_files?: string[]
 }
 
-export type Output = bool[]
+export type Output = {
+    root_used?: bool[],
+    live_used?: bool[]
+}
 
 export default function (in: Input): Output {
+    if (in.root_files.isNull) {
+        return {
+            root_used: null,
+            live_used: null
+        }
+    }
+
     const empty_index: Index = {
         keys: [],
         values: [],
         buckets: []
     }
 
-    const scanned = readFiles({
-        sources: {
-            abi: in.index,
-            signatures: empty_index
+    const sources = {
+        abi: in.index,
+        signatures: empty_index
+    }
+
+    const empty_bools: bool[] = []
+
+    const empty_scope: Scope = {
+        abi: {
+            used: in.index.values.map(row => false).value,
+            whole: false
         },
-        files: in.files,
+        signatures: {
+            used: empty_bools,
+            whole: false
+        }
+    }
+
+    const root_scanned = scan({
+        sources,
+        scope: empty_scope,
+        files: in.root_files,
         first: 0,
-        count: in.files.length
+        count: in.root_files.length
     })
 
+    const root_used = closeScope(in.types, in.index, root_scanned)
+
+    if (in.part_files.isNull || in.part_files.isEmpty) {
+        return {
+            root_used,
+            live_used: root_used
+        }
+    }
+
+    const all_scanned = scan({
+        sources,
+        scope: root_scanned,
+        files: in.part_files,
+        first: 0,
+        count: in.part_files.length
+    })
+
+    const live_used = closeScope(in.types, in.index, all_scanned)
+
+    return {
+        root_used,
+        live_used
+    }
+}
+
+function closeScope(types: RawSource, index: Index, scanned: Scope): bool[] {
     const seeds: string[] = [
         "native",
         "layouts",
@@ -45,7 +97,7 @@ export default function (in: Input): Output {
         while: state => state.index < seeds.length,
         next: state => {
             const hit = mark({
-                index: in.index,
+                index,
                 member: seeds[state.index].bytes
             })
 
@@ -59,7 +111,7 @@ export default function (in: Input): Output {
     })
 
     const rows = closure({
-        source: in.types.pick(
+        source: types.pick(
             "exported",
             "dep_targets",
             "dep_starts",
@@ -71,7 +123,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const initial = in.types.names.map(name => false).value
+    const initial = types.names.map(name => false).value
 
     return loop({
         index: 0,

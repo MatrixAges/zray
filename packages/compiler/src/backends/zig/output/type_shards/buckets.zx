@@ -15,7 +15,8 @@ export type Input = {
         "dep_starts",
         "dep_counts"
     ),
-    root_used?: bool[]
+    root_used?: bool[],
+    live_used?: bool[]
 }
 
 export type Output = {
@@ -33,11 +34,15 @@ export default function (in: Input): Output {
 
     const isolated = in.root_used.isNotNull
     const root_used: bool[] = in.root_used.orEmpty
+    const has_live = in.live_used.isNotNull
+    const live_used: bool[] = in.live_used.orEmpty
     const total_buckets = isolated ? bucket_count + 1 : bucket_count
+    const dead_bucket = total_buckets
 
     const root_buckets = match {
         isolated => roots.map(
             row => match {
+                has_live && !live_used[row] => dead_bucket,
                 root_used[row] => 0,
                 _ => 1 + integers.andBits(
                     bytes.hash(names[row].bytes),
@@ -46,10 +51,13 @@ export default function (in: Input): Output {
             }
         ).value,
         _ => roots.map(
-            row => integers.andBits(
-                bytes.hash(names[row].bytes),
-                bucket_count - 1
-            )
+            row => match {
+                has_live && !live_used[row] => dead_bucket,
+                _ => integers.andBits(
+                    bytes.hash(names[row].bytes),
+                    bucket_count - 1
+                )
+            }
         ).value
     }
 
@@ -75,7 +83,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < row_buckets.length,
         next: state => {
-            state.counts[row_buckets[state.row]] += 1
+            const bucket = row_buckets[state.row]
+
+            if (bucket < total_buckets) {
+                state.counts[bucket] += 1
+            }
+
             state.row += 1
         },
         return: state => state.counts
@@ -107,19 +120,39 @@ export default function (in: Input): Output {
     })
 
     const indices = layout.indices
-    const dense = row_buckets.map(id => indices[id]).value
+    const dead_dense = layout.ids.length
+
+    const dense = row_buckets.map(
+        id => id < total_buckets ? indices[id] : dead_dense
+    ).value
+
+    const live_count = layout.ends.isEmpty ? zero : layout.ends[layout.ends.length - 1]
+    const empty_members: u64[] = []
+
+    const initial_members = loop({
+        rows: empty_members
+    }, {
+        while: state => state.rows.length < live_count,
+        next: state => {
+            state.rows = state.rows.push(zero).value
+        },
+        return: state => state.rows
+    })
 
     const members = loop({
         row: 0,
         cursors: layout.starts,
-        rows: owner.map(cluster => zero).value
+        rows: initial_members
     }, {
         while: state => state.row < dense.length,
         next: state => {
             const bucket = dense[state.row]
 
-            state.rows[state.cursors[bucket]] = state.row
-            state.cursors[bucket] += 1
+            if (bucket < dead_dense) {
+                state.rows[state.cursors[bucket]] = state.row
+                state.cursors[bucket] += 1
+            }
+
             state.row += 1
         },
         return: state => state.rows
@@ -138,7 +171,8 @@ export default function (in: Input): Output {
                 state.row += 1
             } else {
                 const target = dep_targets[state.edge]
-                const cross_bucket = dense[row] != dense[target]
+                const cross_bucket =
+                    dense[row] < dead_dense && dense[row] != dense[target]
 
                 if (!exported[target] && cross_bucket) {
                     state.marked[target] = true

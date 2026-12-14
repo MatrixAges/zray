@@ -11,11 +11,17 @@ export type Input = {
     partitions: u32
 }
 
-export type Output = string[]?
+export type Output = {
+    root_files?: string[],
+    part_files?: string[]
+}
 
 export default function (in: Input): Output {
     if (in.partitions.isZero) {
-        return null
+        return {
+            root_files: null,
+            part_files: null
+        }
     }
 
     const root_name = "root.zig"
@@ -26,14 +32,19 @@ export default function (in: Input): Output {
     )
 
     if (!has_root) {
-        return null
+        return {
+            root_files: null,
+            part_files: null
+        }
     }
 
-    const initial: string[] = []
+    const empty_roots: string[] = []
+    const empty_parts: string[] = []
 
     const from_head = loop({
         index: 0,
-        sources: initial
+        roots: empty_roots,
+        parts: empty_parts
     }, {
         while: state => state.index < in.head.length,
         next: state => {
@@ -42,18 +53,22 @@ export default function (in: Input): Output {
             const top = bytes.indexOfScalar(path, 0, ascii_slash).isNull
             const is_types = bytes.equals(path, types_name)
 
-            if (top && !is_types) {
-                state.sources = state.sources.push(file.source).value
+            if (!is_types) {
+                if (top) {
+                    state.roots = state.roots.push(file.source).value
+                } else {
+                    state.parts = state.parts.push(file.source).value
+                }
             }
 
             state.index += 1
-        },
-        return: state => state.sources
+        }
     })
 
-    return loop({
+    const collected = loop({
         index: 0,
-        sources: from_head
+        roots: from_head.roots,
+        parts: from_head.parts
     }, {
         while: state => state.index < in.functions.length,
         next: state => {
@@ -61,11 +76,17 @@ export default function (in: Input): Output {
             const path = file.path.bytes
 
             if (bytes.indexOfScalar(path, 0, ascii_slash).isNull) {
-                state.sources = state.sources.push(file.source).value
+                state.roots = state.roots.push(file.source).value
+            } else {
+                state.parts = state.parts.push(file.source).value
             }
 
             state.index += 1
-        },
-        return: state => state.sources
+        }
     })
+
+    return {
+        root_files: collected.roots,
+        part_files: collected.parts
+    }
 }

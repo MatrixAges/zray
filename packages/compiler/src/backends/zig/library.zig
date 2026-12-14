@@ -101,8 +101,21 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const memo = if (loaded) |*value| value else if (keeps_memo) try cache.?.keepMemo() else null;
     const Analysis = @import("genz").zx.modules.Analysis;
 
+    const analysis_roots: []const FunctionId = if (library.store_initializers.len == 0)
+        publication.roots
+
+    else blk: {
+        const combined = try workspace.alloc(FunctionId, publication.roots.len + library.store_initializers.len);
+
+        @memcpy(combined[0..publication.roots.len], publication.roots);
+
+        for (library.store_initializers, combined[publication.roots.len..]) |initializer, *dst| dst.* = initializer.function;
+
+        break :blk combined;
+    };
+
     var batch = initialized: {
-        var analysis = if (concurrent_analysis) try Analysis.createRememberedConcurrent(allocator, program, publication.roots, memo) else try Analysis.createRemembered(allocator, program, publication.roots, memo);
+        var analysis = if (concurrent_analysis) try Analysis.createRememberedConcurrent(allocator, program, analysis_roots, memo) else try Analysis.createRemembered(allocator, program, analysis_roots, memo);
 
         errdefer analysis.deinit();
         prof.mark("05_genz_analysis_done");

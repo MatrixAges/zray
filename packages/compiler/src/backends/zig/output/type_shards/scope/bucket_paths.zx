@@ -27,7 +27,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < rows.length,
         next: state => {
-            state.marked[buckets.owner[rows[state.row]]] = true
+            const bucket = buckets.owner[rows[state.row]]
+
+            if (bucket < shards.length) {
+                state.marked[bucket] = true
+            }
+
             state.row += 1
         },
         return: state => state.marked
