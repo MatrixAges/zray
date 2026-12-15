@@ -94,7 +94,7 @@ test('ordinary imported names loop and iterate remain callable and independent v
         for (const name of ['loop', 'iterate', 'void']) {
             const source =
                 name === 'void'
-                    ? 'import { useProcess } from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  const process = useProcess()\n\n  process.writeStdoutText("V|")\n\n  return in\n}\n'
+                    ? 'import process from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  process.writeStdoutText("V|")\n\n  return in\n}\n'
                     : `import ${name} from "./helper"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  return ${name}(in)\n}\n`
             const application = join(current.directory, process.platform === 'win32' ? `${name}.exe` : name)
 

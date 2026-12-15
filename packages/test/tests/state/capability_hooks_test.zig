@@ -110,19 +110,50 @@ fn expectRxErr(
     }
 }
 
-test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, custom use* hook, and custom .d.zx" {
+const mock_clock_decl =
+    \\export declare capability MockClock {
+    \\    monotonicNs(io): u64
+    \\}
+    \\
+    \\export declare hook useClock(): MockClock
+    \\
+;
+
+const mock_clock_ifaces = &[_]compiler.project.NativeInterface{.{
+    .specifier = "zig:mock_time",
+    .path = "mock_time.d.zx",
+    .source = mock_clock_decl,
+    .module = "mock_time",
+}};
+
+const mock_fs_decl =
+    \\export declare capability MockFs {
+    \\    writeText(io, args: { path: string, text: string }): void,
+    \\    readText(allocator, io, args: { path: string, max_bytes: u64 }): string
+    \\}
+    \\
+    \\export declare hook useFs(): MockFs
+    \\
+;
+
+const mock_fs_ifaces = &[_]compiler.project.NativeInterface{.{
+    .specifier = "zig:mock_fs",
+    .path = "mock_fs.d.zx",
+    .source = mock_fs_decl,
+    .module = "mock_fs",
+}};
+
+test "S2a capability hooks: direct std:time, custom useFs helper passing, custom use* hook, and custom .d.zx" {
     const allocator = std.testing.allocator;
 
     const clock_main =
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\export type Input = void
         \\
         \\export type Output = { mono: u64, unix: i64 }
         \\
         \\export default function (in: Input): Output {
-        \\    const clock = useClock()
-        \\
         \\    return {
         \\        mono: clock.monotonicNs(),
         \\        unix: clock.nowUnixNs()
@@ -134,7 +165,7 @@ test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, cust
     try expectZxOk(allocator, &.{.{ .path = "main.zx", .source = clock_main }}, &.{});
 
     const fs_helper_zx =
-        \\import type { Fs } from "std:fs"
+        \\import type { MockFs as Fs } from "zig:mock_fs"
         \\
         \\export type Input = { fs: Fs, path: string }
         \\
@@ -149,7 +180,7 @@ test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, cust
     ;
 
     const fs_main_zx =
-        \\import { useFs } from "std:fs"
+        \\import { useFs } from "zig:mock_fs"
         \\
         \\import writeAndRead from "./helper"
         \\
@@ -168,12 +199,12 @@ test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, cust
     try expectZxOk(allocator, &.{
         .{ .path = "helper.zx", .source = fs_helper_zx },
         .{ .path = "main.zx", .source = fs_main_zx },
-    }, &.{});
+    }, mock_fs_ifaces);
 
     const custom_private_hook_zx =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { MockClock as Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -191,7 +222,7 @@ test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, cust
         \\
     ;
 
-    try expectZxOk(allocator, &.{.{ .path = "main.zx", .source = custom_private_hook_zx }}, &.{});
+    try expectZxOk(allocator, &.{.{ .path = "main.zx", .source = custom_private_hook_zx }}, mock_clock_ifaces);
 
     const db_decl =
         \\export declare capability Db {
@@ -225,7 +256,7 @@ test "S2a capability hooks: std:time useClock, std:fs useFs helper passing, cust
     }});
 }
 
-test "S2a mixed RX module combines State, useClock, and useFs" {
+test "S2a mixed RX module combines State and direct std:time / std:fs" {
     const allocator = std.testing.allocator;
 
     const state_zx =
@@ -241,9 +272,9 @@ test "S2a mixed RX module combines State, useClock, and useFs" {
     ;
 
     const handler_zx =
-        \\import { useFs } from "std:fs"
+        \\import fs from "std:fs"
         \\import { useState } from "std:state"
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\import { log } from "./log.state"
         \\
@@ -252,9 +283,6 @@ test "S2a mixed RX module combines State, useClock, and useFs" {
         \\export type Output = { count: u64, ts: u64, content: string }
         \\
         \\export default function (in: Input): Output {
-        \\    const clock = useClock()
-        \\    const fs = useFs()
-        \\
         \\    const [st, set_st] = useState(log)
         \\
         \\    const ts = clock.monotonicNs()
@@ -321,7 +349,7 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = bool
         \\
@@ -337,13 +365,13 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
         \\    return 0
         \\}
         ,
-    }}, &.{}, .contract, "top level");
+    }}, mock_clock_ifaces, .contract, "top level");
 
     // Hook inside loop
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = u64
         \\
@@ -362,13 +390,13 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
         \\    })
         \\}
         ,
-    }}, &.{}, .contract, "top level");
+    }}, mock_clock_ifaces, .contract, "top level");
 
     // Hook inside .map
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = u64
         \\
@@ -380,13 +408,13 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
         \\    return xs[0]
         \\}
         ,
-    }}, &.{}, .contract, "top level");
+    }}, mock_clock_ifaces, .contract, "top level");
 
     // Hook inside non-use* private helper
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -402,13 +430,13 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
         \\    return c.monotonicNs()
         \\}
         ,
-    }}, &.{}, .contract, "handlers or custom use* hooks");
+    }}, mock_clock_ifaces, .contract, "handlers or custom use* hooks");
 
     // Hook imported with non-use* alias (rejected by modules/binding with .module)
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock as getClock } from "std:time"
+        \\import { useClock as getClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -420,7 +448,7 @@ test "S2a negative tests: Rules of Hooks and non-use* import alias" {
         \\    return c.monotonicNs()
         \\}
         ,
-    }}, &.{}, .module, "hook import alias");
+    }}, mock_clock_ifaces, .module, "hook import alias");
 }
 
 test "S2a negative tests: second-class capability escapes, containers, State, and forbidden ops" {
@@ -430,9 +458,9 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { MockClock as Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -442,14 +470,14 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return useClock()
         \\}
         ,
-    }}, &.{}, .capability, "Output");
+    }}, mock_clock_ifaces, .capability, "Output");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { MockClock as Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -459,13 +487,13 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return { clock: useClock() }
         \\}
         ,
-    }}, &.{}, .capability, "Output");
+    }}, mock_clock_ifaces, .capability, "Output");
 
     // Capability inside List<Clock> and Clock?
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -477,14 +505,14 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return xs.length
         \\}
         ,
-    }}, &.{}, .capability, "collections");
+    }}, mock_clock_ifaces, .capability, "collections");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { MockClock as Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -496,7 +524,7 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return c.isNull ? 0 : 1
         \\}
         ,
-    }}, &.{}, .capability, "collections");
+    }}, mock_clock_ifaces, .capability, "collections");
 
     // Capability in .state.zx
     const bad_state_zx =
@@ -564,7 +592,7 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -576,12 +604,12 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return c.ordinal
         \\}
         ,
-    }}, &.{}, .capability, null);
+    }}, mock_clock_ifaces, .capability, null);
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -594,12 +622,12 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return a == b
         \\}
         ,
-    }}, &.{}, .capability, "compared");
+    }}, mock_clock_ifaces, .capability, "compared");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -613,12 +641,12 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    }
         \\}
         ,
-    }}, &.{}, .capability, "switched");
+    }}, mock_clock_ifaces, .capability, "switched");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -632,7 +660,7 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    }
         \\}
         ,
-    }}, &.{}, .capability, "matched");
+    }}, mock_clock_ifaces, .capability, "matched");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
@@ -671,7 +699,7 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -683,5 +711,5 @@ test "S2a negative tests: second-class capability escapes, containers, State, an
         \\    return c.doesNotExist()
         \\}
         ,
-    }}, &.{}, .name, "unknown capability method");
+    }}, mock_clock_ifaces, .name, "unknown capability method");
 }

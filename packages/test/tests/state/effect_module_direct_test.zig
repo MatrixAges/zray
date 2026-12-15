@@ -370,23 +370,46 @@ test "S2-rev Wave 1: direct namespace, named, aliased, re-exported capability im
         },
     }, &.{}, &.{ "clock", "fs" });
 
-    // 5. Dual-form window: useClock() still works and enforces Rules of Hooks
-    try expectZxErr(allocator, &.{.{
-        .path = "main.zx",
-        .source =
-        \\import { useClock } from "std:time"
-        \\
-        \\export type Input = bool
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output {
-        \\    if (in) {
-        \\        return useClock().monotonicNs()
-        \\    }
-        \\    return 0
-        \\}
+    // 5. Removed parameterless std capability hooks are rejected cleanly
+    const removed_hooks = [_]struct {
+        hook: []const u8,
+        specifier: []const u8,
+    }{
+        .{ .hook = "useFs", .specifier = "std:fs" },
+        .{ .hook = "useClock", .specifier = "std:time" },
+        .{ .hook = "useHttp", .specifier = "std:http" },
+        .{ .hook = "useProcess", .specifier = "std:process" },
+        .{ .hook = "useEnv", .specifier = "std:process" },
+        .{ .hook = "useChildProcess", .specifier = "std:child_process" },
+        .{ .hook = "useRandom", .specifier = "std:random" },
+        .{ .hook = "useLogger", .specifier = "std:log" },
+        .{ .hook = "useBlake3", .specifier = "std:crypto/blake3" },
+    };
+
+    for (removed_hooks) |case| {
+        const src = try std.fmt.allocPrint(
+            allocator,
+            \\import {{ {s} }} from "{s}"
+            \\
+            \\export type Input = void
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {{
+            \\    const _ = {s}()
+            \\    return 0
+            \\}}
+            \\
         ,
-    }}, &.{}, .contract, "top level");
+            .{ case.hook, case.specifier, case.hook },
+        );
+
+        defer allocator.free(src);
+
+        try expectZxErr(allocator, &.{.{
+            .path = "main.zx",
+            .source = src,
+        }}, &.{}, .module, "does not export");
+    }
 }
 
 test "S2-rev Wave 1: compiled .zxcir library propagates direct capability effect rows" {

@@ -48,10 +48,10 @@ for (const post of [false, true]) {
     test(`loop CLI / ${post ? 'postcondition' : 'precondition'} evaluation order`, () => {
         const current = fixture({
             'source.zx':
-                'import { useProcess } from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  const process = useProcess()\n\n  process.writeStdoutText("I|")\n\n  return in\n}\n',
+                'import process from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  process.writeStdoutText("I|")\n\n  return in\n}\n',
             'condition.zx':
-                'import { useProcess } from "std:process"\n\nexport type Input = u64\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n  const process = useProcess()\n\n  process.writeStdoutText("C|")\n\n  return in < 3\n}\n',
-            'main.zx': `import { useProcess } from "std:process"
+                'import process from "std:process"\n\nexport type Input = u64\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n  process.writeStdoutText("C|")\n\n  return in < 3\n}\n',
+            'main.zx': `import process from "std:process"
 
 import condition from "./condition"
 import source from "./source"
@@ -61,8 +61,6 @@ export type Input = u64
 export type Output = u64
 
 export default function (in: Input): Output {
-  const process = useProcess()
-
   return loop(source(in), {
     while: state => condition(state),
     ${post ? 'do' : 'next'}: state => {
@@ -96,9 +94,9 @@ export default function (in: Input): Output {
 test('loop CLI / index failure precedes right hand side effects', () => {
     const current = fixture({
         'position.zx':
-            'import { useProcess } from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  const process = useProcess()\n\n  process.writeStdoutText("P|")\n\n  return in\n}\n',
+            'import process from "std:process"\n\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  process.writeStdoutText("P|")\n\n  return in\n}\n',
         'value.zx':
-            'import { useProcess } from "std:process"\n\nexport type Input = i64\n\nexport type Output = i64\n\nexport default function (in: Input): Output {\n  const process = useProcess()\n\n  process.writeStdoutText("V|")\n\n  return in\n}\n',
+            'import process from "std:process"\n\nexport type Input = i64\n\nexport type Output = i64\n\nexport default function (in: Input): Output {\n  process.writeStdoutText("V|")\n\n  return in\n}\n',
         'main.zx': `import position from "./position"
 import value from "./value"
 

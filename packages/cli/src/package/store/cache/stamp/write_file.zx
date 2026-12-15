@@ -1,4 +1,4 @@
-import { useFs } from "std:fs"
+import fs from "std:fs"
 
 import { digest_width, verified_stamp_file } from "../../const"
 import { Status } from "../model"
@@ -13,8 +13,6 @@ export type Input = {
 export type Output = Status
 
 export default function (in: Input): Output {
-    const fs = useFs()
-
     if (in.expected.bytes.length != digest_width || in.failed) {
         return Status.InvalidPackageReceipt
     }

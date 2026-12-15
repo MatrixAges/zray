@@ -1,4 +1,4 @@
-import { useFs } from "std:fs"
+import fs from "std:fs"
 
 import { snapshot_limit } from "../const"
 import { accept } from "../envelope"
@@ -8,8 +8,6 @@ export type Input = string
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    const fs = useFs()
-
     const [failure, recorded] = try fs.readFile({
         path: in,
         max_bytes: snapshot_limit

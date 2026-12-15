@@ -142,20 +142,49 @@ fn expectZxErr(
     }
 }
 
-test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random, Logger inferred effects" {
+const mock_fs_time_ifaces = &[_]compiler.project.NativeInterface{
+    .{
+        .specifier = "zig:mock_fs",
+        .path = "mock_fs.d.zx",
+        .module = "mock_fs",
+        .source =
+        \\export declare capability Fs {
+        \\    readText(allocator, io, args: { path: string, max_bytes: u64 }): string
+        \\}
+        \\
+        \\export declare hook useFs(): Fs
+        \\
+        ,
+    },
+    .{
+        .specifier = "zig:mock_time",
+        .path = "mock_time.d.zx",
+        .module = "mock_time",
+        .source =
+        \\export declare capability Clock {
+        \\    monotonicNs(io): u64
+        \\}
+        \\
+        \\export declare hook useClock(): Clock
+        \\
+        ,
+    },
+};
+
+test "S2c std direct Effect Modules: Http, Process, Env, ChildProcess, Blake3, Random, Logger inferred effects" {
     const allocator = std.testing.allocator;
 
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { Method, useHttp } from "std:http"
+        \\import http from "std:http"
+        \\import { Method } from "std:http"
         \\
         \\export type Input = string
         \\
         \\export type Output = u16
         \\
         \\export default function (in: Input): Output {
-        \\    const http = useHttp()
         \\    const resp = http.request({
         \\        url: in,
         \\        method: Method.Get,
@@ -175,14 +204,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useProcess } from "std:process"
+        \\import proc from "std:process"
         \\
         \\export type Input = void
         \\
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    const proc = useProcess()
         \\    const dir = proc.cwd()
         \\
         \\    proc.writeStdoutText(dir)
@@ -195,15 +223,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useEnv } from "std:process"
+        \\import env from "std:process"
         \\
         \\export type Input = string
         \\
         \\export type Output = string?
         \\
         \\export default function (in: Input): Output {
-        \\    const env = useEnv()
-        \\
         \\    return env.getEnv(in)
         \\}
         ,
@@ -212,14 +238,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useChildProcess } from "std:child_process"
+        \\import cp from "std:child_process"
         \\
         \\export type Input = string
         \\
         \\export type Output = u32
         \\
         \\export default function (in: Input): Output {
-        \\    const cp = useChildProcess()
         \\    const res = cp.spawnSync({
         \\        command: in,
         \\        args: [],
@@ -238,14 +263,14 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { blake3FinalHex, blake3Init, useBlake3 } from "std:crypto/blake3"
+        \\import blake from "std:crypto/blake3"
+        \\import { blake3FinalHex, blake3Init } from "std:crypto/blake3"
         \\
         \\export type Input = string
         \\
         \\export type Output = u8[]
         \\
         \\export default function (in: Input): Output {
-        \\    const blake = useBlake3()
         \\    const st = blake3Init("".bytes)
         \\    const next = blake.blake3UpdateFile({
         \\        state: st,
@@ -262,15 +287,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useRandom } from "std:random"
+        \\import rng from "std:random"
         \\
         \\export type Input = void
         \\
         \\export type Output = { id: string, bytes: u8[] }
         \\
         \\export default function (in: Input): Output {
-        \\    const rng = useRandom()
-        \\
         \\    return {
         \\        id: rng.randomUuidV4(),
         \\        bytes: rng.randomBytes(16)
@@ -282,15 +305,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useLogger } from "std:log"
+        \\import log from "std:log"
         \\
         \\export type Input = string
         \\
         \\export type Output = void
         \\
         \\export default function (in: Input): Output {
-        \\    const log = useLogger()
-        \\
         \\    log.debug(in)
         \\    log.info(in)
         \\    log.warn(in)
@@ -300,13 +321,13 @@ test "S2c std capability hooks: Http, Process, Env, ChildProcess, Blake3, Random
     }}, &.{}, &.{"log"});
 }
 
-test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
+test "S2c hook aliasing: useFileSystem passes, badFs and userFs fail" {
     const allocator = std.testing.allocator;
 
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs as useFileSystem } from "std:fs"
+        \\import { useFs as useFileSystem } from "zig:mock_fs"
         \\
         \\export type Input = string
         \\
@@ -316,12 +337,12 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\    return useFileSystem().readText({ path: in, max_bytes: 256 })
         \\}
         ,
-    }}, &.{}, &.{"fs"});
+    }}, mock_fs_time_ifaces, &.{"fs"});
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs as badFs } from "std:fs"
+        \\import { useFs as badFs } from "zig:mock_fs"
         \\
         \\export type Input = string
         \\
@@ -331,12 +352,12 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\    return badFs().readText({ path: in, max_bytes: 256 })
         \\}
         ,
-    }}, &.{}, .module, "hook import alias");
+    }}, mock_fs_time_ifaces, .module, "hook import alias");
 
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs as userFs } from "std:fs"
+        \\import { useFs as userFs } from "zig:mock_fs"
         \\
         \\export type Input = string
         \\
@@ -346,16 +367,16 @@ test "S2c std hook aliasing: useFileSystem passes, badFs and userFs fail" {
         \\    return userFs().readText({ path: in, max_bytes: 256 })
         \\}
         ,
-    }}, &.{}, .contract, "starting with 'use'");
+    }}, mock_fs_time_ifaces, .contract, "starting with 'use'");
 }
 
 test "S2c cross-module custom use* hooks: capability & record returns, effect rows, and Rules of Hooks" {
     const allocator = std.testing.allocator;
 
     const use_my_clock_zx =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -368,11 +389,11 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
     ;
 
     const use_fs_clock_zx =
-        \\import { useFs } from "std:fs"
-        \\import { useClock } from "std:time"
+        \\import { useFs } from "zig:mock_fs"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Fs } from "std:fs"
-        \\import type { Clock } from "std:time"
+        \\import type { Fs } from "zig:mock_fs"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -387,7 +408,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\
     ;
 
-    // 1. Custom use* module returning Clock consumed without std:time import
+    // 1. Custom use* module returning Clock consumed without time import
     try expectInferredEffects(allocator, &.{
         .{ .path = "use_my_clock.zx", .source = use_my_clock_zx },
         .{
@@ -404,7 +425,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, &.{"clock"});
+    }, mock_fs_time_ifaces, &.{"clock"});
 
     // 2. Custom use* module returning { fs: Fs, clock: Clock } via destructuring and field access
     try expectInferredEffects(allocator, &.{
@@ -428,7 +449,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, &.{ "fs", "clock" });
+    }, mock_fs_time_ifaces, &.{ "fs", "clock" });
 
     try expectInferredEffects(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
@@ -451,16 +472,16 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, &.{ "fs", "clock" });
+    }, mock_fs_time_ifaces, &.{ "fs", "clock" });
 
     // 3. Named default export custom hook in non-use* file succeeds
     try expectInferredEffects(allocator, &.{
         .{
             .path = "helper.zx",
             .source =
-            \\import { useClock } from "std:time"
+            \\import { useClock } from "zig:mock_time"
             \\
-            \\import type { Clock } from "std:time"
+            \\import type { Clock } from "zig:mock_time"
             \\
             \\export type Input = void
             \\
@@ -485,15 +506,15 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, &.{"clock"});
+    }, mock_fs_time_ifaces, &.{"clock"});
 
     // Non-use* module returning Clock fails
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -503,15 +524,15 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\    return useClock()
         \\}
         ,
-    }}, &.{}, .capability, "Output");
+    }}, mock_fs_time_ifaces, .capability, "Output");
 
     // Custom hook returning Clock? or Clock[] fails
     try expectZxErr(allocator, &.{.{
         .path = "use_opt_clock.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -534,14 +555,14 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\    return useOptClock().isNotNull
         \\}
         ,
-    }}, &.{}, .capability, "collections");
+    }}, mock_fs_time_ifaces, .capability, "collections");
 
     try expectZxErr(allocator, &.{.{
         .path = "use_list_clock.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -564,7 +585,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
         \\    return useListClock().length
         \\}
         ,
-    }}, &.{}, .capability, "collections");
+    }}, mock_fs_time_ifaces, .capability, "collections");
 
     // 4. Cross-module Rules of Hooks
     try expectZxErr(allocator, &.{
@@ -583,7 +604,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, .contract, "starting with 'use'");
+    }, mock_fs_time_ifaces, .contract, "starting with 'use'");
 
     try expectZxErr(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
@@ -605,7 +626,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, .contract, "top level");
+    }, mock_fs_time_ifaces, .contract, "top level");
 
     try expectZxErr(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
@@ -630,7 +651,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, .contract, "top level");
+    }, mock_fs_time_ifaces, .contract, "top level");
 
     try expectZxErr(allocator, &.{
         .{ .path = "use_fs_clock.zx", .source = use_fs_clock_zx },
@@ -652,10 +673,10 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, .contract, "handlers or custom use* hooks");
+    }, mock_fs_time_ifaces, .contract, "handlers or custom use* hooks");
 
     const use_timestamp_zx =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -687,7 +708,7 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, .contract, "top level");
+    }, mock_fs_time_ifaces, .contract, "top level");
 
     // Non-use* pure-value helper module can still be called conditionally
     try expectInferredEffects(allocator, &.{
@@ -710,5 +731,5 @@ test "S2c cross-module custom use* hooks: capability & record returns, effect ro
             \\}
             ,
         },
-    }, &.{}, &.{"clock"});
+    }, mock_fs_time_ifaces, &.{"clock"});
 }

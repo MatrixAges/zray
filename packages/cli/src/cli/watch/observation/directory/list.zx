@@ -1,4 +1,5 @@
-import { Kind, useFs } from "std:fs"
+import fs from "std:fs"
+import { Kind } from "std:fs"
 
 import type { DirectoryRows } from "snapshot_host"
 
@@ -10,7 +11,6 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const fs = useFs()
     const no_entries: DirectoryRows? = null
 
     const [err, rows] = try fs.readdirMetadata(in)

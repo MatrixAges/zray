@@ -244,15 +244,13 @@ const clock_barrel_b_zx =
 ;
 
 const read_time_zx =
-    \\import { useClock } from "std:time"
+    \\import c from "std:time"
     \\
     \\export type Input = u64
     \\
     \\export type Output = u64
     \\
     \\export default function (in: Input): Output {
-    \\    const c = useClock()
-    \\
     \\    return c.monotonicNs() + in
     \\}
     \\
@@ -269,7 +267,7 @@ const pure_math_zx =
     \\
 ;
 
-test "Provider capability replaces useClock and does not clone pure siblings" {
+test "Provider capability replaces direct clock calls and does not clone pure siblings" {
     const allocator = std.testing.allocator;
 
     const main_rx =
@@ -390,39 +388,35 @@ test "Provider capability intercepts custom use* hooks, passed capability fields
     ;
 
     const use_now_zx =
-        \\import { useClock } from "std:time"
+        \\import c from "std:time"
         \\
         \\export type Input = void
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    const c = useClock()
-        \\
         \\    return c.monotonicNs()
         \\}
         \\
     ;
 
     const read_field_zx =
-        \\import type { Clock } from "std:time"
+        \\import c from "std:time"
         \\
         \\export type Input = {
-        \\    clock: Clock,
         \\    bias: u64
         \\}
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    return in.clock.monotonicNs() + in.bias
+        \\    return c.monotonicNs() + in.bias
         \\}
         \\
     ;
 
     const entry_ctx_cap_zx =
         \\import { useContext } from "std:state"
-        \\import { useClock } from "std:time"
         \\
         \\import readField from "./read_field"
         \\import theme from "./theme.state"
@@ -433,10 +427,9 @@ test "Provider capability intercepts custom use* hooks, passed capability fields
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    const c = useClock()
         \\    const ctx_bias = useContext(theme)
         \\    const a = useNow()
-        \\    const b = readField({ clock: c, bias: ctx_bias + in })
+        \\    const b = readField({ bias: ctx_bias + in })
         \\
         \\    return a + b
         \\}

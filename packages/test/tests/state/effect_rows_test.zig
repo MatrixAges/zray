@@ -225,7 +225,36 @@ fn expectRxInferredEffects(
     try std.testing.expect(bundle.source.len > 0);
 }
 
-test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused binding, multi-capability, and contracts" {
+const mock_cap_ifaces = &[_]compiler.project.NativeInterface{
+    .{
+        .specifier = "zig:mock_fs",
+        .path = "mock_fs.d.zx",
+        .module = "mock_fs",
+        .source =
+        \\export declare capability Fs {
+        \\    readText(allocator, io, args: { path: string, max_bytes: u64 }): string
+        \\}
+        \\
+        \\export declare hook useFs(): Fs
+        \\
+        ,
+    },
+    .{
+        .specifier = "zig:mock_time",
+        .path = "mock_time.d.zx",
+        .module = "mock_time",
+        .source =
+        \\export declare capability Clock {
+        \\    monotonicNs(io): u64
+        \\}
+        \\
+        \\export declare hook useClock(): Clock
+        \\
+        ,
+    },
+};
+
+test "S2b automatic effect inference: pure, EnumValue, direct std:time, std:fs, unused binding, multi-capability, and contracts" {
     const allocator = std.testing.allocator;
 
     // Pure function -> []
@@ -267,38 +296,34 @@ test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused b
         ,
     }}, &.{}, &.{});
 
-    // useClock() -> ["clock"]
+    // std:time monotonicNs() -> ["clock"]
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\export type Input = u64
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    const clock = useClock()
-        \\
         \\    return in + clock.monotonicNs()
         \\}
         ,
     }}, &.{}, &.{"clock"});
 
-    // useClock() with requires/ensures contracts -> ["clock"]
+    // std:time monotonicNs() with requires/ensures contracts -> ["clock"]
     {
         var contracted = try compiler.project.analyze(allocator, &.{.{
             .path = "main.zx",
             .source =
-            \\import { useClock } from "std:time"
+            \\import clock from "std:time"
             \\
             \\export type Input = u64
             \\
             \\export type Output = u64
             \\
             \\export default function (in: Input): Output requires(in > 0) ensures(out >= in) {
-            \\    const clock = useClock()
-            \\
             \\    return in + clock.monotonicNs()
             \\}
             ,
@@ -314,19 +339,17 @@ test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused b
         try expectInferredEffectsProgram(allocator, contracted.value.ir, &.{"clock"});
     }
 
-    // useFs() -> ["fs"], including unused capability binding
+    // std:fs -> ["fs"], and unused custom capability hook binding -> ["fs"]
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs } from "std:fs"
+        \\import fs from "std:fs"
         \\
         \\export type Input = string
         \\
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    const fs = useFs()
-        \\
         \\    return fs.readText({ path: in, max_bytes: 256 })
         \\}
         ,
@@ -335,7 +358,7 @@ test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused b
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs } from "std:fs"
+        \\import { useFs } from "zig:mock_fs"
         \\
         \\export type Input = u64
         \\
@@ -347,22 +370,20 @@ test "S2b automatic effect inference: pure, EnumValue, useClock, useFs, unused b
         \\    return in + 1
         \\}
         ,
-    }}, &.{}, &.{"fs"});
+    }}, mock_cap_ifaces, &.{"fs"});
 
     // Multi-capability -> ["fs", "clock"]
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useFs } from "std:fs"
-        \\import { useClock } from "std:time"
+        \\import fs from "std:fs"
+        \\import clock from "std:time"
         \\
         \\export type Input = string
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    const fs = useFs()
-        \\    const clock = useClock()
         \\    const txt = fs.readText({ path: in, max_bytes: 64 })
         \\
         \\    return txt.length + clock.monotonicNs()
@@ -375,7 +396,7 @@ test "S2b automatic effect inference: capability Input records, transitive priva
     const allocator = std.testing.allocator;
 
     const helper_zx =
-        \\import type { Fs } from "std:fs"
+        \\import type { Fs } from "zig:mock_fs"
         \\
         \\export type Input = { fs: Fs, path: string }
         \\
@@ -388,7 +409,7 @@ test "S2b automatic effect inference: capability Input records, transitive priva
     ;
 
     const caller_zx =
-        \\import { useFs } from "std:fs"
+        \\import { useFs } from "zig:mock_fs"
         \\
         \\import readHelper from "./helper"
         \\
@@ -408,7 +429,7 @@ test "S2b automatic effect inference: capability Input records, transitive priva
     try expectInferredEffects(allocator, &.{
         .{ .path = "helper.zx", .source = helper_zx },
         .{ .path = "main.zx", .source = caller_zx },
-    }, &.{}, &.{"fs"});
+    }, mock_cap_ifaces, &.{"fs"});
 
     // Unused capability Input record -> ["fs"]
     try expectInferredEffects(allocator, &.{.{
@@ -430,9 +451,9 @@ test "S2b automatic effect inference: capability Input records, transitive priva
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import { useClock } from "zig:mock_time"
         \\
-        \\import type { Clock } from "std:time"
+        \\import type { Clock } from "zig:mock_time"
         \\
         \\export type Input = void
         \\
@@ -446,21 +467,19 @@ test "S2b automatic effect inference: capability Input records, transitive priva
         \\    return useClock()
         \\}
         ,
-    }}, &.{}, &.{"clock"});
+    }}, mock_cap_ifaces, &.{"clock"});
 
-    // useProcess() -> ["process"], useEnv() -> ["env"]
+    // std:process Process -> ["process"], Env -> ["env"]
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useProcess } from "std:process"
+        \\import process from "std:process"
         \\
         \\export type Input = void
         \\
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    const process = useProcess()
-        \\
         \\    return process.cwd()
         \\}
         ,
@@ -469,15 +488,13 @@ test "S2b automatic effect inference: capability Input records, transitive priva
     try expectInferredEffects(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useEnv } from "std:process"
+        \\import env from "std:process"
         \\
         \\export type Input = string
         \\
         \\export type Output = string?
         \\
         \\export default function (in: Input): Output {
-        \\    const env = useEnv()
-        \\
         \\    return env.getEnv(in)
         \\}
         ,
@@ -577,9 +594,9 @@ test "S2b automatic effect inference: RX State and useState infer state effect" 
     );
 
     const mixed_zx =
-        \\import { useFs } from "std:fs"
+        \\import fs from "std:fs"
         \\import { useState } from "std:state"
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\import { log } from "./log.state"
         \\
@@ -588,9 +605,6 @@ test "S2b automatic effect inference: RX State and useState infer state effect" 
         \\export type Output = { count: u64, ts: u64, content: string }
         \\
         \\export default function (in: Input): Output {
-        \\    const clock = useClock()
-        \\    const fs = useFs()
-        \\
         \\    const [st, set_st] = useState(log)
         \\
         \\    const ts = clock.monotonicNs()
@@ -627,18 +641,31 @@ test "S2b automatic effect inference: RX State and useState infer state effect" 
     );
 }
 
-test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } effect rows" {
+test "S2b compiled library (.zxcir) propagates inferred direct capability and { fs: Fs } effect rows" {
     const allocator = std.testing.allocator;
 
     const clock_lib_zx =
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\export type Input = void
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    return useClock().monotonicNs()
+        \\    return clock.monotonicNs()
+        \\}
+        \\
+    ;
+
+    const fs_direct_zx =
+        \\import fs from "std:fs"
+        \\
+        \\export type Input = string
+        \\
+        \\export type Output = string
+        \\
+        \\export default function (in: Input): Output {
+        \\    return fs.readText({ path: in, max_bytes: 256 })
         \\}
         \\
     ;
@@ -665,6 +692,15 @@ test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } 
 
     try std.testing.expect(clock_res.value == .ir);
 
+    var fs_direct_res = try compiler.project.analyze(allocator, &.{.{ .path = "fs_direct.zx", .source = fs_direct_zx }}, .{
+        .entry = "fs_direct.zx",
+        .root_dir = "/lib",
+    });
+
+    defer fs_direct_res.deinit();
+
+    try std.testing.expect(fs_direct_res.value == .ir);
+
     var fs_res = try compiler.project.analyze(allocator, &.{.{ .path = "fs_reader.zx", .source = fs_reader_zx }}, .{
         .entry = "fs_reader.zx",
         .root_dir = "/lib",
@@ -676,6 +712,7 @@ test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } 
 
     var linked = try compiler.library.link(allocator, &.{
         .{ .name = "clock_lib", .analysis = &clock_res },
+        .{ .name = "fs_direct", .analysis = &fs_direct_res },
         .{ .name = "fs_reader", .analysis = &fs_res },
     });
 
@@ -691,6 +728,7 @@ test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } 
 
     const packages = [_]compiler.project.Package{
         .{ .specifier = "caplib/clock", .compiled = .{ .instance = "caplib@1", .artifact = "caplib.zxcir", .name = "clock_lib" } },
+        .{ .specifier = "caplib/fs_direct", .compiled = .{ .instance = "caplib@1", .artifact = "caplib.zxcir", .name = "fs_direct" } },
         .{ .specifier = "caplib/fs", .compiled = .{ .instance = "caplib@1", .artifact = "caplib.zxcir", .name = "fs_reader" } },
     };
 
@@ -708,18 +746,14 @@ test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } 
     ;
 
     const fs_consumer_src =
-        \\import { useFs } from "std:fs"
-        \\
-        \\import readFile from "caplib/fs"
+        \\import readFile from "caplib/fs_direct"
         \\
         \\export type Input = string
         \\
         \\export type Output = string
         \\
         \\export default function (in: Input): Output {
-        \\    const fs = useFs()
-        \\
-        \\    return readFile({ fs, path: in })
+        \\    return readFile(in)
         \\}
         \\
     ;
@@ -740,21 +774,17 @@ test "S2b compiled library (.zxcir) propagates inferred useClock and { fs: Fs } 
     ;
 
     const combined_src =
-        \\import { useFs } from "std:fs"
-        \\
         \\import readClock from "caplib/clock"
-        \\import readFile from "caplib/fs"
+        \\import readFile from "caplib/fs_direct"
         \\
         \\export type Input = string
         \\
         \\export type Output = { ts: u64, text: string }
         \\
         \\export default function (in: Input): Output {
-        \\    const fs = useFs()
-        \\
         \\    return {
         \\        ts: readClock(),
-        \\        text: readFile({ fs, path: in })
+        \\        text: readFile(in)
         \\    }
         \\}
         \\
@@ -773,14 +803,14 @@ test "S2b uses { ... } syntax is rejected in ZX default/private functions and .d
     try expectZxErr(allocator, &.{.{
         .path = "main.zx",
         .source =
-        \\import { useClock } from "std:time"
+        \\import clock from "std:time"
         \\
         \\export type Input = void
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output uses { clock } {
-        \\    return useClock().monotonicNs()
+        \\    return clock.monotonicNs()
         \\}
         ,
     }}, &.{}, .syntax, null);

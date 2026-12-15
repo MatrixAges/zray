@@ -1,4 +1,4 @@
-import { useFs } from "std:fs"
+import fs from "std:fs"
 import { CacheAccess } from "compilation_host"
 
 import keyPath from "./key_path"
@@ -15,8 +15,6 @@ export type Input = {
 export type Output = SemanticCacheRead
 
 export default function (in: Input): Output {
-    const fs = useFs()
-
     const location = keyPath({
         directory: in.directory,
         key: in.key,

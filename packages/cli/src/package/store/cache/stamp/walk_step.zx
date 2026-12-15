@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
-import { Kind, useFs } from "std:fs"
+import fs from "std:fs"
+import { Kind } from "std:fs"
 
 import sortEntries from "./sort_entries"
 
@@ -16,7 +17,6 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const fs = useFs()
     const done = in.pending.isEmpty || in.corrupt || in.failed
 
     if (done) {

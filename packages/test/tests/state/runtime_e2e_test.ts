@@ -1486,7 +1486,7 @@ export default function (in: Input): Output {
     }
 })
 
-test('S2a runtime E2E: capability hooks useClock and useFs alongside State in mixed RX/ZX', () => {
+test('S2a runtime E2E: direct Effect Module std:time and std:fs alongside State in mixed RX/ZX', () => {
     const directory = mkdtempSync(join(tmpdir(), 'zxc-s2a-caps-'))
     const project = join(directory, 'project')
     const execution = join(directory, 'run')
@@ -1513,10 +1513,9 @@ export const metrics = createState<Metrics>({
     }
 })
 `,
-            'fs_helper.zx': `import type { Fs } from "std:fs"
+            'fs_helper.zx': `import fs from "std:fs"
 
 export type Input = {
-    fs: Fs,
     path: string,
     content: string
 }
@@ -1524,14 +1523,13 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    in.fs.writeText({ path: in.path, text: in.content })
+    fs.writeText({ path: in.path, text: in.content })
 
-    return in.fs.readText({ path: in.path, max_bytes: 4096 })
+    return fs.readText({ path: in.path, max_bytes: 4096 })
 }
 `,
-            'handler.zx': `import { useFs } from "std:fs"
-import { useState } from "std:state"
-import { useClock } from "std:time"
+            'handler.zx': `import { useState } from "std:state"
+import clock from "std:time"
 
 import writeAndRead from "./fs_helper"
 import { metrics } from "./metrics.state"
@@ -1549,14 +1547,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const clock = useClock()
-    const fs = useFs()
-
     const [m, set_m] = useState(metrics)
 
     const mono = clock.monotonicNs()
     const unix = clock.nowUnixNs()
-    const text = writeAndRead({ fs, path: in.file_path, content: in.content })
+    const text = writeAndRead({ path: in.file_path, content: in.content })
 
     set_m(d => {
         d.count += 1
@@ -1629,27 +1624,26 @@ exports:
   ./clock_lib: clock_lib.zx
   ./fs_reader: fs_reader.zx
 `,
-            'clock_lib.zx': `import { useClock } from "std:time"
+            'clock_lib.zx': `import clock from "std:time"
 
 export type Input = void
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return useClock().monotonicNs()
+    return clock.monotonicNs()
 }
 `,
-            'fs_reader.zx': `import type { Fs } from "std:fs"
+            'fs_reader.zx': `import fs from "std:fs"
 
 export type Input = {
-    fs: Fs,
     path: string
 }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    return in.fs.readText({ path: in.path, max_bytes: 4096 })
+    return fs.readText({ path: in.path, max_bytes: 4096 })
 }
 `
         })
@@ -1671,8 +1665,7 @@ workspace:
 dependencies:
   cap-lib: workspace:*
 `,
-            'bad_uses.zx': `import { useFs } from "std:fs"
-import readClock from "cap-lib/clock_lib"
+            'bad_uses.zx': `import readClock from "cap-lib/clock_lib"
 import readFromLib from "cap-lib/fs_reader"
 
 export type Input = string
@@ -1683,16 +1676,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output uses { fs, clock } {
-    const fs = useFs()
-
     return {
         ts: readClock(),
-        text: readFromLib({ fs, path: in })
+        text: readFromLib({ path: in })
     }
 }
 `,
-            'main.zx': `import { useFs } from "std:fs"
-import readClock from "cap-lib/clock_lib"
+            'main.zx': `import readClock from "cap-lib/clock_lib"
 import readFromLib from "cap-lib/fs_reader"
 
 export type Input = string
@@ -1703,11 +1693,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const fs = useFs()
-
     return {
         ts: readClock(),
-        text: readFromLib({ fs, path: in })
+        text: readFromLib({ path: in })
     }
 }
 `
@@ -1760,33 +1748,31 @@ test('S2c runtime E2E: custom use_fs_clock hook and expanded std capability hook
         mkdirSync(execution)
 
         writeProjectFiles(project, {
-            'use_fs_clock.zx': `import { useFs } from "std:fs"
-import { useClock } from "std:time"
+            'read_clock_text.zx': `import fs from "std:fs"
+import clock from "std:time"
 
-import type { Fs } from "std:fs"
-import type { Clock } from "std:time"
-
-export type Input = void
+export type Input = string
 
 export type Output = {
-    fs: Fs,
-    clock: Clock
+    text: string,
+    mono: u64
 }
 
 export default function (in: Input): Output {
     return {
-        fs: useFs(),
-        clock: useClock()
+        text: fs.readText({ path: in, max_bytes: 4096 }),
+        mono: clock.monotonicNs()
     }
 }
 `,
-            'main.zx': `import { blake3FinalHex, blake3Init, useBlake3 } from "std:crypto/blake3"
+            'main.zx': `import b3 from "std:crypto/blake3"
+import { blake3FinalHex, blake3Init } from "std:crypto/blake3"
 import encoding from "std:encoding"
-import { useLogger } from "std:log"
-import { useEnv, useProcess } from "std:process"
-import { useRandom } from "std:random"
+import log from "std:log"
+import proc from "std:process"
+import rng from "std:random"
 
-import useFsClock from "./use_fs_clock"
+import readClockText from "./read_clock_text"
 
 export type Input = string
 
@@ -1801,22 +1787,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const log = useLogger()
-    const rng = useRandom()
-    const env = useEnv()
-    const proc = useProcess()
-    const b3 = useBlake3()
-
-    const { fs, clock } = useFsClock()
+    const { text, mono } = readClockText(in)
 
     log.debug("cap-debug")
     log.info("cap-info")
     log.warn("cap-warn")
     log.error("cap-error")
 
-    const text = fs.readText({ path: in, max_bytes: 4096 })
-    const mono = clock.monotonicNs()
-    const env_val = env.getEnv("ZXC_CAP_TEST_ENV") ?? "missing"
+    const env_val = proc.getEnv("ZXC_CAP_TEST_ENV") ?? "missing"
     const cwd = proc.cwd()
     const uuid = rng.randomUuidV4()
     const rand = rng.randomBytes(16)
@@ -2180,33 +2158,29 @@ export { default as nowUnixNs } from "./unix_a"
 export { default as sleepMs } from "./sleep_noop"
 export { default as nowUnixNs } from "./unix_a"
 `,
-            'use_now.zx': `import { useClock } from "std:time"
+            'use_now.zx': `import clock from "std:time"
 
 export type Input = void
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const c = useClock()
-
-    return c.monotonicNs()
+    return clock.monotonicNs()
 }
 `,
-            'read_field.zx': `import type { Clock } from "std:time"
+            'read_field.zx': `import clock from "std:time"
 
 export type Input = {
-    clock: Clock,
     bias: u64
 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return in.clock.monotonicNs() + in.bias
+    return clock.monotonicNs() + in.bias
 }
 `,
             'read_time.zx': `import { useContext } from "std:state"
-import { useClock } from "std:time"
 
 import readField from "./read_field"
 import theme from "./theme.state"
@@ -2217,10 +2191,9 @@ export type Input = u64
 export type Output = u64
 
 export default function (in: Input): Output {
-    const c = useClock()
     const bias = useContext(theme)
     const a = useNow()
-    const b = readField({ clock: c, bias: bias + in })
+    const b = readField({ bias: bias + in })
 
     return a + b
 }
