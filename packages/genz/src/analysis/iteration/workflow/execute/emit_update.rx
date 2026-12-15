@@ -43,7 +43,10 @@
                 "environment"
             ),
             result: $ctx.projection_resources,
-            assignment_facts: $in[0].body.ownership_facts.pick("types", "selected"),
+            assignment_facts: {
+                ...$in[0].body.ownership_facts.pick("types", "selected"),
+                element_storage: $in[0].body.result_element_storage
+            },
             schedule: $in[0].source.schedule,
             renewals: $in[0].source.renewals,
             state_active:

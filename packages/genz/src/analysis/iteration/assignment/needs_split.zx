@@ -1,0 +1,61 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { scalarWrapper } from "../../types"
+
+import type { Facts } from "./model"
+
+export type Input = {
+    facts: Facts,
+    type_id: u32
+}
+
+export type Output = bool
+
+export default function needsSplit(in: Input): Output {
+    const index: u64 = in.type_id
+
+    if (!in.facts.selected[index]) {
+        return false
+    }
+
+    if (scalarWrapper({ types: in.facts.types, id: in.type_id }).isNotNull) {
+        return false
+    }
+
+    const types = in.facts.types
+    const category = kind(types.kinds[index])
+    const is_object = category == Kind.Object
+    const is_tuple = category == Kind.Tuple
+
+    if (!is_object && !is_tuple) {
+        return false
+    }
+
+    const pruned =
+        index < in.facts.element_storage.length && in.facts.element_storage[index]
+
+    if (!pruned) {
+        return true
+    }
+
+    const first: u64 = types.first[index]
+    const end = first + types.second[index]
+
+    return loop({ pos: first, hit: false }, {
+        while: cur => cur.pos < end && !cur.hit,
+        next: cur => {
+            const child = match {
+                is_object => types.field_types[cur.pos],
+                _ => types.children[cur.pos]
+            }
+
+            cur.hit = needsSplit({
+                facts: in.facts,
+                type_id: child
+            })
+            cur.pos += 1
+        },
+        return: cur => cur.hit
+    })
+}

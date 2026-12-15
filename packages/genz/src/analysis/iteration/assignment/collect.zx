@@ -3,9 +3,8 @@ import { Kind } from "core/type_table/model"
 
 import { integer } from "@/printer/text"
 
-import { scalarWrapper } from "../../types"
 import fields from "./fields"
-import list from "./list"
+import needsSplit from "./needs_split"
 import save from "./save"
 
 import type { Step as Input, State as Output } from "./model"
@@ -13,27 +12,13 @@ import type { Step as Input, State as Output } from "./model"
 export default function collect(in: Input): Output {
     const index: u64 = in.type_id
 
-    const unboxed = scalarWrapper({
-        types: in.source.types,
-        id: in.type_id
-    }).isNotNull
-
-    if (!in.source.selected[index] || unboxed) {
+    if (!needsSplit({ facts: in.source, type_id: in.type_id })) {
         return save(in.omit("source", "type_id"))
     }
 
     const types = in.source.types
     const category = kind(types.kinds[index])
-
-    if (category == Kind.List) {
-        return list(in)
-    }
-
     const object = category == Kind.Object
-
-    if (!object && category != Kind.Tuple) {
-        return save(in.omit("source", "type_id"))
-    }
 
     const first: u64 = types.first[index]
     const count: u64 = types.second[index]

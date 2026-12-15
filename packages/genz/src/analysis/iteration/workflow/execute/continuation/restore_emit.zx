@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         state_active
     })
 
-    const assignment_facts = source.ownership_facts.pick("types", "selected")
+    const assignment_facts = {
+        ...source.ownership_facts.pick("types", "selected"),
+        element_storage: source.result_element_storage
+    }
 
     return {
         ...source.pick(
