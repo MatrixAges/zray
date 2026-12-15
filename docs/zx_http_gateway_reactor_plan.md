@@ -45,6 +45,8 @@
 
 ## 3. 分阶段实施路线（`GW-1` – `GW-6`）
 
+> **强制三端 GitHub Actions 验收门禁**：由于开发机为 macOS，`GW-2`–`GW-6` 每个阶段在实现完成后，都**必须通过 GitHub Actions 自动在 Linux（`ubuntu-24.04` / `ubuntu-24.04-arm`，覆盖 `io_uring` 与 `epoll`）与 Windows（`windows-2025`，覆盖 `RIO` 与 `IOCP`）另外两个平台上实际跑通对应的功能/协议测试用例和 Benchmark**（含 HTTP 三档、`ws`/`tcp`/`mqtt`/`grpc`/`udp`/`kcp`/`quic` 协议测试与吞吐/尾延迟基准，以及 `GW-6` PQC 握手与加解密吞吐开销实测），全部通过后方视为该阶段完成。
+
 - **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
 - **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器抽离为协议无关通用传输底座 `Reactor(comptime ProtocolHandler)` 接入 `packages/std/` 与 `packages/genz/src/analysis/gateway/`，先挂载 `http` 适配器，完整兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写并落地两项大包专项优化，全量跑通 `test-gateway`。
