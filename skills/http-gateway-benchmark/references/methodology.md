@@ -35,6 +35,14 @@
 - **`SO_REUSEPORT` 在 Darwin（macOS）上的行为**：macOS 与 Linux 的 `SO_REUSEPORT` 调度语义不同；若多进程各自 bind 同端口，macOS 内核可能出现负载倾斜。因此多核服务在 macOS 上优先采用“单进程单监听 socket + 多线程”或“共享非阻塞 listener / 多线程 kqueue accept”模式，或明确实测两种策略差异。
 - **客户端端口耗尽（`TIME_WAIT`）**：只要保持 Keep-Alive 且服务端不频繁主动断开连接，`64` / `256` / `1024` 并发在本地环回不会耗尽临时端口；若错误率不为 0，需单独单列说明原因。
 
+5. **一般业务（中小数据）与高压大数据负载口径**：
+    - `business` 档（2–5 KB JSON）推荐并发 `64, 256, 512`，重点对比结构体序列化分配器策略与请求级 arena 复用效率；
+    - `large` 档（64 KB 上传 / 128 KB 下载）推荐并发 `16, 64, 256`，除 RPS 与 `p99` 外必须同时报告有效吞吐带宽（`MB/s`）与峰值 RSS，确认大报文分段读写与连接池内存回收是否存在泄漏或拥塞。
+
+6. **跨平台底层事件模型与 Windows `RIO` vs `IOCP` 对比口径**：
+    - **Linux**：优先使用 `io_uring`（可配注册缓冲区/固定 fd），若容器 seccomp 拦截 `io_uring_setup` 返回 `ENOSYS`/`EPERM`，运行期自动回退至 `epoll` + `SO_REUSEPORT`。
+    - **Windows**：`IOCP` 是唯一且最优的底层异步完成通知基石；`Winsock Registered I/O (RIO)` 本质上仍挂在 `IOCP`（通过 `RIONotify` 唤醒）之上，通过预先页锁定/注册缓冲区（`RIORegisterBuffer`）及用户态无锁环形队列批量收割完成事件（`RIODequeueCompletion`）消除了每次 I/O 的内核缓冲区锁定与 IRP 分配开销。在微报文高并发（64B–4KB）与零拷贝大缓冲（64–128KB）下，`RIO` 相比普通重叠 `WSARecv`/`WSASend` IOCP 具备更低的内核态切换与更高吞吐，但需注意预注册槽位内存上限、连接动态扩缩与虚拟化网卡兼容——因此在 `windows-latest` GitHub Actions runner 上须同时保留普通 `IOCP` 作为安全兜底并对两种实现做同口径 A/B 基准对比。
+
 ## 5. 环境披露模板
 
 每份正式报告须包含以下字段：

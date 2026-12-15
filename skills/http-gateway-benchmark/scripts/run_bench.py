@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
 import re
-import resource
+import shutil
 import socket
 import statistics
 import subprocess
@@ -20,8 +21,15 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+try:
+    import resource  # POSIX only
+except ImportError:
+    resource = None  # type: ignore[assignment]
+
 
 def raise_nofile_limit(target: int = 16384) -> tuple[int, int]:
+    if resource is None:
+        return (0, 0)
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     desired = min(target, hard) if hard != resource.RLIM_INFINITY else target
     if soft < desired:
@@ -38,6 +46,62 @@ def get_sysctl(key: str) -> str:
         return out.strip()
     except Exception:
         return "unknown"
+
+
+def collect_env_info(nofile_soft: int, nofile_hard: int) -> dict[str, Any]:
+    sys_name = platform.system()
+    if sys_name == "Darwin":
+        mem_raw = get_sysctl("hw.memsize")
+        mem_bytes = int(mem_raw) if mem_raw.isdigit() else 0
+        cpu_brand = get_sysctl("machdep.cpu.brand_string")
+        ncpu = get_sysctl("hw.ncpu")
+        somaxconn = get_sysctl("kern.ipc.somaxconn")
+        os_str = f"Darwin {platform.mac_ver()[0]} ({platform.machine()})"
+    elif sys_name == "Linux":
+        cpu_brand = "unknown"
+        try:
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("model name") or line.startswith("Model"):
+                    cpu_brand = line.split(":", 1)[1].strip()
+                    break
+        except Exception:
+            pass
+        if cpu_brand == "unknown":
+            cpu_brand = platform.processor() or platform.machine()
+        mem_bytes = 0
+        try:
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("MemTotal:"):
+                    kb = int(line.split()[1])
+                    mem_bytes = kb * 1024
+                    break
+        except Exception:
+            pass
+        ncpu = str(os.cpu_count() or 0)
+        try:
+            somaxconn = Path("/proc/sys/net/core/somaxconn").read_text(encoding="utf-8").strip()
+        except Exception:
+            somaxconn = "unknown"
+        os_str = f"Linux {platform.release()} ({platform.machine()})"
+    else:
+        cpu_brand = platform.processor() or platform.machine()
+        ncpu = str(os.cpu_count() or 0)
+        mem_bytes = 0
+        somaxconn = "n/a"
+        os_str = f"{sys_name} {platform.release()} ({platform.machine()})"
+
+    loadavg_str = " ".join(f"{x:.2f}" for x in os.getloadavg()) if hasattr(os, "getloadavg") else "n/a"
+    return {
+        "cpu_brand": cpu_brand,
+        "ncpu": ncpu,
+        "ram_gb": round(mem_bytes / (1024**3), 2) if mem_bytes else 0.0,
+        "os": os_str,
+        "somaxconn": somaxconn,
+        "nofile": f"{nofile_soft}/{nofile_hard}" if nofile_soft else "n/a",
+        "loadavg": loadavg_str,
+        "oha_version": get_tool_version(["oha", "-V"]),
+        "wrk_version": get_tool_version(["wrk", "--version"]) if shutil.which("wrk") else "not installed",
+    }
 
 
 def get_tool_version(cmd: list[str]) -> str:
@@ -74,46 +138,97 @@ def wait_port_ready(host: str, port: int, proc: subprocess.Popen[bytes], timeout
     raise RuntimeError(f"Timed out waiting for server on {host}:{port}")
 
 
-def verify_endpoints(host: str, port: int, expected: dict[str, str]) -> dict[str, Any]:
+SUITE_SCENARIOS: dict[str, list[dict[str, str]]] = {
+    "micro": [
+        {"name": "plaintext", "path": "/plaintext", "method": "GET", "wrk": "1"},
+        {"name": "json_get", "path": "/json", "method": "GET", "wrk": "1"},
+        {"name": "json_post", "path": "/echo", "method": "POST", "body_key": "json_post_body", "resp_key": "json_post_response", "wrk": "0"},
+    ],
+    "business": [
+        {"name": "biz_get", "path": "/biz/list", "method": "GET", "hash_key": "biz_get", "wrk": "1"},
+        {"name": "biz_post", "path": "/biz/submit", "method": "POST", "body_file_key": "biz_post_body_file", "hash_key": "biz_post", "wrk": "0"},
+    ],
+    "large": [
+        {"name": "large_get", "path": "/large", "method": "GET", "hash_key": "large_get", "wrk": "1"},
+        {"name": "large_post", "path": "/large", "method": "POST", "body_file_key": "large_post_body_file", "hash_key": "large_post", "wrk": "0"},
+    ],
+}
+
+
+def resolve_scenarios(suite: str) -> list[dict[str, str]]:
+    if suite == "all":
+        return [*SUITE_SCENARIOS["micro"], *SUITE_SCENARIOS["business"], *SUITE_SCENARIOS["large"]]
+    if suite not in SUITE_SCENARIOS:
+        raise ValueError(f"Unknown suite {suite!r}; expected micro|business|large|all")
+    return list(SUITE_SCENARIOS[suite])
+
+
+def verify_endpoints(host: str, port: int, expected: dict[str, Any], scenarios: list[dict[str, str]]) -> dict[str, Any]:
     base = f"http://{host}:{port}"
     checks: dict[str, Any] = {}
+    hashes = expected.get("hashes", {})
 
-    for key, path in (("plaintext", "/plaintext"), ("json_get", "/json")):
-        req = urllib.request.Request(f"{base}{path}", method="GET")
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            body = resp.read().decode("utf-8")
+    for sc in scenarios:
+        name = sc["name"]
+        path = sc["path"]
+        method = sc["method"]
+        data_bytes: bytes | None = None
+        headers: dict[str, str] = {}
+        if "body_key" in sc:
+            data_bytes = expected[sc["body_key"]].encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        elif "body_file_key" in sc:
+            data_bytes = Path(expected[sc["body_file_key"]]).read_bytes()
+            headers["Content-Type"] = "application/json"
+
+        req = urllib.request.Request(f"{base}{path}", data=data_bytes, method=method, headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read()
             ctype = resp.headers.get("Content-Type", "")
             if resp.status != 200:
-                raise RuntimeError(f"{base}{path} returned HTTP {resp.status}")
-            if body != expected[key]:
-                raise RuntimeError(f"{base}{path} body mismatch: got {body!r}, expected {expected[key]!r}")
-            checks[key] = {"status": resp.status, "content_type": ctype, "bytes": len(body.encode("utf-8"))}
-
-    post_data = expected["json_post_body"].encode("utf-8")
-    post_req = urllib.request.Request(
-        f"{base}/echo",
-        data=post_data,
-        method="POST",
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(post_req, timeout=5) as resp:
-        body = resp.read().decode("utf-8")
-        ctype = resp.headers.get("Content-Type", "")
-        if resp.status != 200:
-            raise RuntimeError(f"{base}/echo returned HTTP {resp.status}")
-        if body != expected["json_post_response"]:
-            raise RuntimeError(f"{base}/echo body mismatch: got {body!r}, expected {expected['json_post_response']!r}")
-        checks["json_post"] = {"status": resp.status, "content_type": ctype, "bytes": len(body.encode("utf-8"))}
+                raise RuntimeError(f"{base}{path} ({method}) returned HTTP {resp.status}")
+            sha = hashlib.sha256(raw).hexdigest()
+            if name in hashes:
+                exp_bytes = int(hashes[name]["bytes"])
+                exp_sha = hashes[name]["sha256"]
+                if len(raw) != exp_bytes or sha != exp_sha:
+                    raise RuntimeError(f"{base}{path} ({method}) mismatch: bytes={len(raw)} (exp {exp_bytes}), sha256={sha} (exp {exp_sha})")
+            elif "resp_key" in sc:
+                if raw.decode("utf-8") != expected[sc["resp_key"]]:
+                    raise RuntimeError(f"{base}{path} ({method}) body mismatch")
+            elif name in expected and isinstance(expected[name], str):
+                if raw.decode("utf-8") != expected[name]:
+                    raise RuntimeError(f"{base}{path} ({method}) body mismatch")
+            checks[name] = {"status": resp.status, "content_type": ctype, "bytes": len(raw), "sha256": sha}
 
     return checks
 
 
 def sample_rss_kb(pid: int, stop_event: threading.Event, samples: list[int]) -> None:
+    sys_name = platform.system()
     while not stop_event.is_set():
         try:
-            out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True, stderr=subprocess.DEVNULL).strip()
-            if out:
-                samples.append(int(out.splitlines()[0].strip()))
+            if sys_name == "Linux":
+                status_text = Path(f"/proc/{pid}/status").read_text(encoding="utf-8", errors="ignore")
+                for line in status_text.splitlines():
+                    if line.startswith("VmRSS:"):
+                        samples.append(int(line.split()[1]))
+                        break
+            elif sys_name == "Windows":
+                out = subprocess.check_output(
+                    ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                ).strip()
+                if out and "," in out:
+                    mem_col = out.splitlines()[0].split('","')[-1].strip('"')
+                    digits = "".join(ch for ch in mem_col if ch.isdigit())
+                    if digits:
+                        samples.append(int(digits))
+            else:
+                out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True, stderr=subprocess.DEVNULL).strip()
+                if out:
+                    samples.append(int(out.splitlines()[0].strip()))
         except Exception:
             break
         stop_event.wait(0.25)
@@ -125,6 +240,7 @@ def run_oha_once(
     duration_s: int,
     method: str = "GET",
     body: str | None = None,
+    body_file: str | None = None,
     content_type: str | None = None,
 ) -> dict[str, Any]:
     cmd = [
@@ -143,7 +259,9 @@ def run_oha_once(
     ]
     if content_type:
         cmd.extend(["-T", content_type])
-    if body is not None:
+    if body_file is not None:
+        cmd.extend(["-D", body_file])
+    elif body is not None:
         cmd.extend(["-d", body])
     cmd.append(url)
 
@@ -162,9 +280,11 @@ def run_oha_once(
     deadline_aborts = int(err_dist.get("aborted due to deadline", 0))
     transport_errs = sum(int(v) for k, v in err_dist.items() if k != "aborted due to deadline")
     total_errs = transport_errs + total_non_200
+    size_per_sec = float(summary.get("sizePerSec") or 0.0)
 
     return {
-        "rps": float(summary.get("requestsPerSec", 0.0)),
+        "rps": float(summary.get("requestsPerSec") or 0.0),
+        "bw_mb_s": round(size_per_sec / (1024.0 * 1024.0), 2),
         "total_reqs": total_ok + total_errs,
         "ok_200": total_ok,
         "errors": total_errs,
@@ -172,14 +292,14 @@ def run_oha_once(
         "error_detail": err_dist,
         "status_detail": status_dist,
         "latency_ms": {
-            "avg": float(summary.get("average", 0.0)) * 1000.0,
-            "p50": float(pct.get("p50", 0.0)) * 1000.0,
-            "p95": float(pct.get("p95", 0.0)) * 1000.0,
-            "p99": float(pct.get("p99", 0.0)) * 1000.0,
-            "p99_9": float(pct.get("p99.9", pct.get("p99_9", 0.0))) * 1000.0,
-            "max": float(summary.get("slowest", 0.0)) * 1000.0,
+            "avg": float(summary.get("average") or 0.0) * 1000.0,
+            "p50": float(pct.get("p50") or 0.0) * 1000.0,
+            "p95": float(pct.get("p95") or 0.0) * 1000.0,
+            "p99": float(pct.get("p99") or 0.0) * 1000.0,
+            "p99_9": float(pct.get("p99.9") or pct.get("p99_9") or 0.0) * 1000.0,
+            "max": float(summary.get("slowest") or 0.0) * 1000.0,
         },
-        "size_per_sec_bytes": float(summary.get("sizePerSec", 0.0)),
+        "size_per_sec_bytes": size_per_sec,
     }
 
 
@@ -198,6 +318,23 @@ def parse_wrk_latency_ms(token: str) -> float:
     if unit == "m":
         return val * 60_000.0
     return val
+
+
+def parse_wrk_bw_mb(out: str) -> float:
+    m = re.search(r"Transfer/sec:\s*([0-9.]+)\s*(B|KB|MB|GB)", out)
+    if not m:
+        return 0.0
+    val = float(m.group(1))
+    unit = m.group(2)
+    if unit == "B":
+        return round(val / (1024.0 * 1024.0), 2)
+    if unit == "KB":
+        return round(val / 1024.0, 2)
+    if unit == "MB":
+        return round(val, 2)
+    if unit == "GB":
+        return round(val * 1024.0, 2)
+    return 0.0
 
 
 def run_wrk_once(
@@ -245,6 +382,7 @@ def run_wrk_once(
 
     return {
         "rps": rps,
+        "bw_mb_s": parse_wrk_bw_mb(out),
         "total_reqs": reqs,
         "errors": sock_errs + non_2xx,
         "socket_errors": sock_errs,
@@ -274,6 +412,7 @@ def aggregate_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "rps_min": min(rps_vals),
         "rps_max": max(rps_vals),
         "rps_runs": [round(v, 2) for v in rps_vals],
+        "bw_mb_s_median": float(med_run.get("bw_mb_s", 0.0)),
         "errors_total": sum(r["errors"] for r in runs),
         "median_run_latency_ms": med_run["latency_ms"],
         "runs": runs,
@@ -282,7 +421,8 @@ def aggregate_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
 
 def benchmark_server(
     srv: dict[str, Any],
-    expected: dict[str, str],
+    expected: dict[str, Any],
+    scenarios: list[dict[str, str]],
     concurrencies: list[int],
     duration_s: int,
     warmup_s: int,
@@ -308,29 +448,28 @@ def benchmark_server(
 
     try:
         wait_port_ready(host, port, proc)
-        verify = verify_endpoints(host, port, expected)
+        verify = verify_endpoints(host, port, expected, scenarios)
 
         rss_thread = threading.Thread(target=sample_rss_kb, args=(proc.pid, stop_rss, rss_samples), daemon=True)
         rss_thread.start()
 
-        scenarios = [
-            ("plaintext", "/plaintext", "GET", None, None),
-            ("json_get", "/json", "GET", None, None),
-            ("json_post", "/echo", "POST", expected["json_post_body"], "application/json"),
-        ]
-
         oha_results: dict[str, dict[str, Any]] = {}
         if not skip_oha:
-            for scen_name, path, method, body, ctype in scenarios:
-                url = f"http://{host}:{port}{path}"
+            for sc in scenarios:
+                scen_name = sc["name"]
+                url = f"http://{host}:{port}{sc['path']}"
+                method = sc["method"]
+                body = expected[sc["body_key"]] if "body_key" in sc else None
+                body_file = str(expected[sc["body_file_key"]]) if "body_file_key" in sc else None
+                ctype = "application/json" if method == "POST" else None
                 scen_map: dict[str, Any] = {}
                 for conc in concurrencies:
                     print(f"[{srv['name']}] oha {scen_name} c={conc}: warmup {warmup_s}s + {runs}x{duration_s}s", file=sys.stderr, flush=True)
                     if warmup_s > 0:
-                        _ = run_oha_once(url, conc, warmup_s, method=method, body=body, content_type=ctype)
+                        _ = run_oha_once(url, conc, warmup_s, method=method, body=body, body_file=body_file, content_type=ctype)
                     trial_list = []
                     for _ in range(runs):
-                        trial_list.append(run_oha_once(url, conc, duration_s, method=method, body=body, content_type=ctype))
+                        trial_list.append(run_oha_once(url, conc, duration_s, method=method, body=body, body_file=body_file, content_type=ctype))
                     scen_map[str(conc)] = aggregate_runs(trial_list)
                 oha_results[scen_name] = scen_map
 
@@ -352,9 +491,12 @@ def benchmark_server(
                         "  return req\n"
                         "end\n"
                     )
-            wrk_scenarios = (("plaintext", "/plaintext"),) if wrk_pipeline > 1 else (("plaintext", "/plaintext"), ("json_get", "/json"))
-            for scen_name, path in wrk_scenarios:
-                url = f"http://{host}:{port}{path}"
+            wrk_scenarios = [sc for sc in scenarios if sc.get("wrk") == "1"]
+            if wrk_pipeline > 1:
+                wrk_scenarios = wrk_scenarios[:1]
+            for sc in wrk_scenarios:
+                scen_name = sc["name"]
+                url = f"http://{host}:{port}{sc['path']}"
                 scen_map = {}
                 for conc in concurrencies:
                     print(f"[{srv['name']}] wrk {scen_name} pipe={wrk_pipeline} t={client_threads} c={conc} d={duration_s}s", file=sys.stderr, flush=True)
@@ -416,17 +558,18 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"| `{s['name']}` ({s['label']}) | `{s['zig_version']}` | {s['binary_bytes']:,} B | {s['rss_mb']['peak']:.2f} MB | {s['notes']} |"
         )
 
-    for tool_key, scen_list in (("oha", ("plaintext", "json_get", "json_post")), ("wrk", ("plaintext", "json_get"))):
+    scen_names = [sc["name"] for sc in resolve_scenarios(report["config"].get("suite", "micro"))]
+    for tool_key in ("oha", "wrk"):
         if tool_key == "oha" and report["config"].get("skip_oha"):
             continue
         if tool_key == "wrk" and report["config"]["skip_wrk"]:
             continue
-        lines.extend(["", f"## {tool_key.upper()} Results (Median RPS / p99 ms / Errors)"])
-        for scen in scen_list:
+        lines.extend(["", f"## {tool_key.upper()} Results (Median RPS / MB/s / p99 ms / Errors)"])
+        for scen in scen_names:
             if not any(s.get(tool_key, {}).get(scen) for s in report["servers"]):
                 continue
             lines.extend(["", f"### `{scen}`", ""])
-            header = "| Server | " + " | ".join(f"c={c} RPS (min–max)" for c in concurrencies) + " | " + " | ".join(f"c={c} p99" for c in concurrencies) + " | Errs |"
+            header = "| Server | " + " | ".join(f"c={c} RPS (MB/s)" for c in concurrencies) + " | " + " | ".join(f"c={c} p99" for c in concurrencies) + " | Errs |"
             sep = "| :--- | " + " | ".join("---:" for _ in concurrencies) + " | " + " | ".join("---:" for _ in concurrencies) + " | ---: |"
             lines.extend([header, sep])
             for s in report["servers"]:
@@ -437,11 +580,10 @@ def render_markdown(report: dict[str, Any]) -> str:
                 for c in concurrencies:
                     entry = s_data.get(str(c), {})
                     rps_med = entry.get("rps_median", 0.0)
-                    rps_min = entry.get("rps_min", 0.0)
-                    rps_max = entry.get("rps_max", 0.0)
+                    bw_med = entry.get("bw_mb_s_median", 0.0)
                     p99 = entry.get("median_run_latency_ms", {}).get("p99", 0.0)
                     total_errs += int(entry.get("errors_total", 0))
-                    rps_cols.append(f"**{rps_med:,.0f}** ({rps_min:,.0f}–{rps_max:,.0f})")
+                    rps_cols.append(f"**{rps_med:,.0f}** ({bw_med:.1f} MB/s)")
                     lat_cols.append(f"{p99:.2f}ms")
                 lines.append(f"| `{s['name']}` | " + " | ".join(rps_cols) + " | " + " | ".join(lat_cols) + f" | {total_errs} |")
     lines.append("")
@@ -461,8 +603,14 @@ def main() -> int:
     parser.add_argument("--skip-oha", action="store_true", help="Skip oha runs")
     parser.add_argument("--skip-wrk", action="store_true", help="Skip wrk cross-check runs")
     parser.add_argument("--wrk-pipeline", type=int, default=1, help="HTTP/1.1 pipeline depth for wrk (1 = non-pipelined)")
+    parser.add_argument("--suite", default="micro", choices=["micro", "business", "large", "all"], help="Benchmark workload tier")
     parser.add_argument("--only", default="", help="Comma-separated subset of server names to run")
     args = parser.parse_args()
+
+    scenarios = resolve_scenarios(args.suite)
+    if not args.skip_wrk and shutil.which("wrk") is None:
+        print("[warn] wrk not found in PATH; auto-skipping wrk cross-check", file=sys.stderr, flush=True)
+        args.skip_wrk = True
 
     nofile_soft, nofile_hard = raise_nofile_limit(16384)
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
@@ -473,24 +621,14 @@ def main() -> int:
     if not servers:
         raise ValueError("No matching servers selected in manifest")
 
-    mem_bytes = int(get_sysctl("hw.memsize")) if get_sysctl("hw.memsize").isdigit() else 0
-    env_info = {
-        "cpu_brand": get_sysctl("machdep.cpu.brand_string"),
-        "ncpu": get_sysctl("hw.ncpu"),
-        "ram_gb": round(mem_bytes / (1024**3), 2),
-        "os": f"{platform.system()} {platform.mac_ver()[0]} ({platform.machine()})",
-        "somaxconn": get_sysctl("kern.ipc.somaxconn"),
-        "nofile": f"{nofile_soft}/{nofile_hard}",
-        "loadavg": " ".join(f"{x:.2f}" for x in os.getloadavg()),
-        "oha_version": get_tool_version(["oha", "-V"]),
-        "wrk_version": get_tool_version(["wrk", "--version"]),
-    }
+    env_info = collect_env_info(nofile_soft, nofile_hard)
 
     results = []
     for srv in servers:
         res = benchmark_server(
             srv=srv,
             expected=manifest["expected"],
+            scenarios=scenarios,
             concurrencies=concurrencies,
             duration_s=args.duration,
             warmup_s=args.warmup,
@@ -506,6 +644,7 @@ def main() -> int:
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "environment": env_info,
         "config": {
+            "suite": args.suite,
             "duration_s": args.duration,
             "warmup_s": args.warmup,
             "runs": args.runs,

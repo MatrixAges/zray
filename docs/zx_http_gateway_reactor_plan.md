@@ -1,0 +1,49 @@
+# zray HTTP Gateway 原生跨平台事件反应器设计方案
+
+## 1. 背景与根因诊断
+
+基于在 Apple M6（12 核 / 24 GB / macOS 27.2.1）上完成的**微基准 + 一般业务（2.8–5.4 KB JSON）+ 高压大数据（64 KB POST / 128 KB GET）**三档实测，现行 `zray` HTTP Gateway（`std.Io.Threaded` + `std.http.Server`）与原生事件驱动方案差距根源在于 5 处框架/生成层瓶颈：
+
+1. **每请求 3 次 `setsockopt` 系统调用**：`packages/genz/src/analysis/gateway/host/{keep_alive,header_timeout,body_timeout,timeout}.zx` 在每次请求循环内反复重置 `RCVTIMEO`/`SNDTIMEO`。
+2. **强制 `transfer-encoding: chunked` 流出**：`packages/genz/src/analysis/gateway/invoke/response/validation.zx` 对已知长度响应仍走 `respondStreaming`，无法利用定长 `Content-Length` 直写。
+3. **缺少套接字低延迟与信号屏蔽配置 + 每连接阻塞调度**：`packages/genz/src/analysis/gateway/host/{accept,connection_io}.zx` 未设置 `TCP_NODELAY=1` 与 `SO_NOSIGPIPE`（macOS/BSD），且使用每连接阻塞 `std.Io.Group.concurrent`，无法批量收割高并发或 16 路 HTTP/1.1 流水线请求。
+4. **高频连接重建**：`packages/genz/src/analysis/gateway/host/limited_const.zx` 硬编码 `max_requests_per_conn = 1000`。
+5. **每请求重复内存分配**：`packages/genz/src/analysis/gateway/host/request_scope.zx` 在单次请求路径上反复创建并销毁 `LimitedAllocator` 与 `state.request()`。
+
+同时实测对比证明了**不引入第三方框架（`zap` / `zzz`）**：
+
+- `zap` 在 64 KB POST 下跌至 9,640 RPS 并爆发 5,901 次真实错误；
+- `zzz` 在 macOS `ReleaseFast` 编译报错且在 POST 粘包/断连测试下崩溃挂死；
+- 纯 Zig 原生事件驱动原型（零第三方依赖、613 KB 二进制）在微基准流水线跑出 **3,733,759 RPS**（`zray` 的 10.8x）、业务 5.4 KB JSON 列表跑出 **226,676 RPS**（榜首）、64 KB POST 保持 **0 错误 / p99 8.30 ms**，且通过动态 64 槽分块池把峰值 RSS 压到 **11.16–23.06 MB**。
+
+---
+
+## 2. 三端统一架构（90% 共用协议核心 + 10% 编译期静态分派后端）
+
+### 2.1 上层 90% OS 无关共享协议核心（`http_core`）
+
+1. **按需分块动态连接池（`ChunkedConnPool`）**：
+    - 每个 Worker 初始仅分配 1 块（64 槽，约 1 MB），并发升高时按块增量扩容（上限 16 块 = 1,024 槽/worker）。
+    - 每槽固定 8 KB 读缓冲与 8 KB 写缓冲；遇到 >8 KB 业务/大包负载时动态借用/释放 `dyn_read` 与 `dyn_write`，连接空闲或关闭后及时回收，稳态峰值 RSS 控制在 11–24 MB 区间。
+    - 维护显式 `in_flight` 计数器与 `close_after_write` 标志，确保异步完成端口（`io_uring` / `IOCP` / `RIO`）下 `close` 与槽位复用绝无 UAF/ABA 竞态。
+2. **Worker 级可复用临时分配器（`WorkerScratch`）**：
+    - 每个 Worker 持有一个持久化 `std.heap.ArenaAllocator`，每次请求结束后执行 `reset(.{ .retain_with_limit = 512 * 1024 })`：既保留已提交物理页消除 128 KB 大包场景每请求反复 `mmap`/`munmap` 的开支，又防止突发超大报文永久锁死 RSS。
+3. **零拷贝 HTTP/1.1 解析与流水线批量序列化**：
+    - 支持单个读缓冲内连续解析与执行多条 HTTP/1.1 流水线请求并合批写入写缓冲，单次系统调用发出；不完整的半包头/大包体自动无缝续接。
+
+### 2.2 底层 10% 编译期 OS 静态分派后端
+
+| 目标平台        | 首选后端（Primary）                         | 自动降级备选（Fallback）                   | 关键设计要点                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| :-------------- | :------------------------------------------ | :----------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **macOS / BSD** | `kqueue`                                    | —                                          | 主线程非阻塞 `accept` + `TCP_NODELAY` + `SO_NOSIGPIPE`，轮询将 `EVFILT_READ`（`EV_CLEAR` 边缘触发）投递给 `N` 个 Worker 各自独立 `kqueue`，大包写阻塞时按需挂 `EVFILT_WRITE \| EV_ONESHOT`。                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Linux**       | `io_uring`                                  | `epoll`（`EPOLLET` + `SO_REUSEPORT`）      | 启动时通过 `io_uring_setup` 探测内核/容器策略；可用则每个 Worker 独立 `SO_REUSEPORT` 监听 fd + `std.os.linux.IoUring` 批量 `submit_and_wait` 与 `copy_cqes`；若 `ENOSYS` 或 `EPERM`（受限容器 seccomp）则无缝降级为 `epoll` 边缘触发。                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Windows**     | Winsock `RIO`（Registered I/O over `IOCP`） | 标准重叠 I/O `IOCP`（`WSARecv`/`WSASend`） | 以 **`IOCP` 为唯一底座**：<br>1. 通过 `RIORegisterBuffer` 预注册锁定每个 64 槽连接池块的连续 512 KB 读 slab 与 512 KB 写 slab；<br>2. 收发全部通过槽位自身的预注册 8 KB 切片提交 `RIOReceive`/`RIOSend`（>8 KB 大包通过同一槽位按 8 KB 分段流入 `dyn_read` / 分段发出 `dyn_write`，彻底避免共享大缓冲并发串扰），在 Worker 线程内以 `RIODequeueCompletion` 批量用户态收割，仅在队列排空后由 `RIONotify` 挂回 `IOCP` 休眠等待；<br>3. 若加载 `WSAID_MULTIPLE_RIO` 失败或网卡驱动不支持 `WSA_FLAG_REGISTERED_IO`，自动退回标准重叠 `WSARecv`/`WSASend` over `IOCP`，并在 GitHub Actions `windows-2025` 上执行 `RIO` vs `IOCP` 同机 A/B 基准对比。 |
+
+---
+
+## 3. 分阶段实施路线（`GW-1` – `GW-4`）
+
+- **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
+- **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
+- **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器集成至 `packages/genz/src/analysis/gateway/` 与 `packages/std/src/http/`，兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写，全量跑通 `test-gateway`。
+- **`GW-4`**：将 GitHub Actions 三端三档基准门禁接入正式 `zray` Gateway 编译产物，确认跨平台吞吐持平或反超 `zig_std`、0 错误且低 RSS。

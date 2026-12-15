@@ -1,0 +1,138 @@
+name: HTTP Gateway Reactor Test & Benchmark
+
+on:
+    workflow_dispatch: {}
+    push:
+        paths:
+            - 'skills/http-gateway-benchmark/**'
+            - '.github/workflows/http-gateway-bench.yml'
+
+permissions:
+    contents: read
+
+concurrency:
+    group: http-gateway-bench-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    bench:
+        name: ${{ matrix.id }}
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 25
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - id: linux-x64
+                      runner: ubuntu-24.04
+                      oha_asset: oha-linux-amd64
+                      exe: ''
+                      install_wrk: true
+                    - id: linux-arm64
+                      runner: ubuntu-24.04-arm
+                      oha_asset: oha-linux-arm64
+                      exe: ''
+                      install_wrk: true
+                    - id: windows-x64
+                      runner: windows-2025
+                      oha_asset: oha-windows-amd64.exe
+                      exe: '.exe'
+                      install_wrk: false
+                    - id: macos-arm64
+                      runner: macos-15
+                      oha_asset: oha-macos-arm64
+                      exe: ''
+                      install_wrk: false
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+            - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+              with:
+                  version: '0.17.1'
+                  cache-key: http-reactor-${{ matrix.id }}
+
+            - name: Setup benchmark tools (Unix)
+              if: runner.os != 'Windows'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$RUNNER_TEMP/bench-tools"
+                  curl -fsSL --retry 3 "https://github.com/hatoo/oha/releases/download/v1.17.0/${{ matrix.oha_asset }}" -o "$RUNNER_TEMP/bench-tools/oha"
+                  chmod +x "$RUNNER_TEMP/bench-tools/oha"
+                  echo "$RUNNER_TEMP/bench-tools" >> "$GITHUB_PATH"
+                  if [ "${{ matrix.install_wrk }}" = "true" ]; then
+                    sudo apt-get update -qq
+                    sudo apt-get install -y -qq wrk
+                  fi
+                  "$RUNNER_TEMP/bench-tools/oha" -V
+
+            - name: Setup benchmark tools (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $toolDir = Join-Path $env:RUNNER_TEMP "bench-tools"
+                  New-Item -ItemType Directory -Force -Path $toolDir | Out-Null
+                  $ohaPath = Join-Path $toolDir "oha.exe"
+                  Invoke-WebRequest -Uri "https://github.com/hatoo/oha/releases/download/v1.17.0/${{ matrix.oha_asset }}" -OutFile $ohaPath
+                  $toolDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+                  & $ohaPath -V
+
+            - name: Build, unit test, protocol parity & 3-tier benchmark
+              shell: python
+              env:
+                  JOB_ID: ${{ matrix.id }}
+                  EXE_EXT: ${{ matrix.exe }}
+              run: |
+                  import os
+                  import pathlib
+                  import subprocess
+                  import sys
+
+                  root = pathlib.Path.cwd()
+                  reactor_dir = root / "skills" / "http-gateway-benchmark" / "native_reactor"
+                  scripts_dir = root / "skills" / "http-gateway-benchmark" / "scripts"
+                  out_dir = root / "ci-bench-results" / os.environ["JOB_ID"]
+                  out_dir.mkdir(parents=True, exist_ok=True)
+                  exe = os.environ["EXE_EXT"]
+                  reactor_bin = reactor_dir / "zig-out" / "bin" / f"zray_reactor{exe}"
+                  baseline_bin = reactor_dir / "zig-out" / "bin" / f"zig_std_baseline{exe}"
+
+                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None) -> None:
+                      print(f"=== [{os.environ['JOB_ID']}] {name} ===", flush=True)
+                      proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                      if proc.stdout:
+                          print(proc.stdout, flush=True)
+                      if proc.returncode != 0:
+                          tail = " | ".join((proc.stdout or "").splitlines()[-20:])
+                          clean = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
+                          print(f"::error title={os.environ['JOB_ID']}-{name}::{clean[:1500]}", flush=True)
+                          sys.exit(proc.returncode)
+
+                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir)
+                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir)
+                  run_step(
+                      "protocol-parity-tests",
+                      [sys.executable, str(scripts_dir / "test_reactor.py"), "--reactor", str(reactor_bin), "--baseline", str(baseline_bin)],
+                  )
+                  run_step(
+                      "benchmark-3tier",
+                      [
+                          sys.executable,
+                          str(scripts_dir / "run_ci_bench.py"),
+                          "--reactor",
+                          str(reactor_bin),
+                          "--baseline",
+                          str(baseline_bin),
+                          "--out-json",
+                          str(out_dir / "results.json"),
+                          "--out-md",
+                          str(out_dir / "summary.md"),
+                      ],
+                  )
+
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+              if: always()
+              with:
+                  name: http-gateway-bench-${{ matrix.id }}
+                  path: ci-bench-results/${{ matrix.id }}
+                  if-no-files-found: warn
