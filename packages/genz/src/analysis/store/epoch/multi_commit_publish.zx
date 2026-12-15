@@ -191,25 +191,46 @@ export default function (in: Input): Output {
         right: nil.id
     })
 
-    const gt_live = binary({
+    const two_live = binary({
         state: no_pend.state,
-        operator: Op.Greater,
-        left: dead_f.id,
+        operator: Op.Multiply,
+        left: two.id,
         right: live_f.id
     })
 
-    const r0 = binary({
+    const gt_live = binary({
+        state: two_live.state,
+        operator: Op.Greater,
+        left: dead_f.id,
+        right: two_live.id
+    })
+
+    const ge_min = binary({
         state: gt_live.state,
+        operator: Op.GreaterEqual,
+        left: dead_f.id,
+        right: evac_min.id
+    })
+
+    const r0 = binary({
+        state: ge_min.state,
         operator: Op.LogicalAnd,
         left: not_dis.id,
         right: no_pend.id
     })
 
-    const r_cond = binary({
+    const r1 = binary({
         state: r0.state,
         operator: Op.LogicalAnd,
         left: r0.id,
         right: gt_live.id
+    })
+
+    const r_cond = binary({
+        state: r1.state,
+        operator: Op.LogicalAnd,
+        left: r1.id,
+        right: ge_min.id
     })
 
     const evac_c = invoke({

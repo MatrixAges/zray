@@ -12,17 +12,13 @@ pub fn link(allocator: std.mem.Allocator, reverse: bool) !compiler.library.Resul
 
     defer read.deinit();
 
-    var store = try rx.parseXml(allocator, @embedFile("store/state.store.rx"));
-
-    defer store.deinit();
-
-    if (advance.value != .node or read.value != .node or store.value != .node) return error.InvalidFixture;
+    if (advance.value != .node or read.value != .node) return error.InvalidFixture;
 
     const options = analysis.project.Options{
         .entry = "advance.rx",
         .modules = &.{ .{ .path = "advance.rx", .node = advance.value.node }, .{ .path = "read.rx", .node = read.value.node } },
-        .stores = &.{.{ .path = "state.store.rx", .node = store.value.node }},
         .sources = &.{
+            .{ .path = "state.state.zx", .source = @embedFile("store/state.state.zx") },
             .{ .path = "advance.zx", .source = @embedFile("store/advance.zx") },
             .{ .path = "read.zx", .source = @embedFile("store/read.zx") },
         },

@@ -8,15 +8,14 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
     const module_paths = [_][]const u8{ "main.rx", "bridge.rx", "step.rx", "sparse_main.rx", "sparse_bridge.rx", "sparse_step.rx", "batch_main.rx" };
-    const store_paths = [_][]const u8{ "left.store.rx", "right.store.rx", "batch_state.store.rx" };
-    const source_paths = [_][]const u8{ "advance.zx", "snapshot.zx", "after.zx", "candidates.zx", "should_scan.zx", "borrowed_tail.zx", "sparse_write.zx", "sparse_append.zx", "sparse_read.zx", "batch_model.zx", "batch_snapshot.zx", "batch_seed.zx", "batch_edit.zx", "batch_buffered.zx" };
+    const source_paths = [_][]const u8{ "left.state.zx", "right.state.zx", "batch_state.state.zx", "advance.zx", "snapshot.zx", "after.zx", "candidates.zx", "should_scan.zx", "borrowed_tail.zx", "sparse_write.zx", "sparse_append.zx", "sparse_read.zx", "batch_model.zx", "batch_snapshot.zx", "batch_seed.zx", "batch_edit.zx", "batch_buffered.zx" };
 
-    var parsed: [module_paths.len + store_paths.len]rx.XmlResult = undefined;
+    var parsed: [module_paths.len]rx.XmlResult = undefined;
     var initialized: usize = 0;
 
     defer for (parsed[0..initialized]) |*document| document.deinit();
 
-    inline for (module_paths ++ store_paths, 0..) |path, index| {
+    inline for (module_paths, 0..) |path, index| {
         const document = &parsed[index];
         document.* = try rx.parseXml(allocator, @embedFile("fixtures/" ++ path));
         initialized += 1;
@@ -25,15 +24,10 @@ pub fn main(init: std.process.Init) !void {
     }
 
     var modules: [module_paths.len]rx.ModuleSource = undefined;
-    var stores: [store_paths.len]rx.ModuleSource = undefined;
     var sources: [source_paths.len]std.meta.Elem(@FieldType(analysis.project.Options, "sources")) = undefined;
 
-    for (&modules, module_paths, parsed[0..module_paths.len]) |*module, path, document| {
+    for (&modules, module_paths, parsed) |*module, path, document| {
         module.* = .{ .path = path, .node = document.value.node };
-    }
-
-    for (&stores, store_paths, parsed[module_paths.len..]) |*store, path, document| {
-        store.* = .{ .path = path, .node = document.value.node };
     }
 
     inline for (source_paths, 0..) |path, index| {
@@ -48,7 +42,7 @@ pub fn main(init: std.process.Init) !void {
     else
         "sparse_main.rx";
 
-    var result = try analysis.project.infer(allocator, .{ .entry = entry, .modules = &modules, .stores = &stores, .sources = &sources });
+    var result = try analysis.project.infer(allocator, .{ .entry = entry, .modules = &modules, .stores = &.{}, .sources = &sources });
 
     defer result.deinit();
 
@@ -146,7 +140,7 @@ fn checkMapping(functions: ir.FunctionTable, caller: ir.StoreTable, call: @Field
         if (!std.mem.eql(u8, expected.path, actual.path)) return error.IncorrectStoreMapping;
 
         if (expected.writable) {
-            if (!std.mem.eql(u8, expected.path, "$store.left.store.rx:table")) return error.IncorrectWritableStore;
+            if (!std.mem.eql(u8, expected.path, "$store.left.state.zx:table")) return error.IncorrectWritableStore;
 
             writes_left = true;
         }

@@ -28,8 +28,7 @@ fn run(allocator: std.mem.Allocator, fail_first: bool) !void {
             }
         }
 
-        state.releaseRetired();
-
+        try state.tryReleaseRetired();
         try std.testing.expectEqual(if (fail_first) @as(u64, 3) else @as(u64, @intCast(index + 4)), state.value_0.value);
         try std.testing.expectEqual(@as(u64, 100), state.value_1.value);
         try std.testing.expect(tracked.allocated_bytes - tracked.freed_bytes <= 65536);
@@ -43,8 +42,7 @@ fn run(allocator: std.mem.Allocator, fail_first: bool) !void {
         _ = try request.execute(.{ .increment = 2, .left_index = 0, .right_index = 0 });
     }
 
-    state.releaseRetired();
-
+    try state.tryReleaseRetired();
     try std.testing.expectEqual(@as(u64, if (fail_first) 5 else 69), state.value_0.value);
     try std.testing.expectEqual(@as(u64, 102), state.value_1.value);
 }

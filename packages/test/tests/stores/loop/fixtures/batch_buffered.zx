@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import batchTable from "./batch_state.state"
+
 import type { Table } from "./batch_model"
 
 export type Input = {
@@ -7,9 +11,9 @@ export type Input = {
 
 export type Output = u64
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_table] = useState(batchTable)
+
     const result = loop({
         buffer: in.table.buffer,
         count: 0,
@@ -30,10 +34,10 @@ export default function (in: Input, {
         }
     })
 
-    $store.batch.table = {
+    set_table({
         ...in.table,
         buffer: result.buffer
-    }
+    })
 
     return result.last
 }

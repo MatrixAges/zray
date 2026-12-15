@@ -6,7 +6,12 @@ import { append as field } from "@/ast/fields"
 import { close } from "@/ast/statements/builder"
 
 import { self_name } from "../lifecycle"
-import { Method, deinit_name, release_retired_name } from "./const"
+import {
+    Method,
+    deinit_name,
+    release_retired_name,
+    try_release_retired_name
+} from "./const"
 
 import type { State } from "./model"
 
@@ -31,7 +36,13 @@ export default function (in: Input): Output {
 
     const name = match in.method {
         Method.Deinitialize => deinit_name,
+        Method.TryReleaseRetired => try_release_retired_name,
         _ => release_retired_name
+    }
+
+    const return_type = match in.method {
+        Method.TryReleaseRetired => state.fallible_unit,
+        _ => state.unit
     }
 
     const function_value = functionDeclaration({
@@ -41,7 +52,7 @@ export default function (in: Input): Output {
         parameters_start: state.source.bases.field_base +
             integers.narrow(state.fields.name.length),
         parameters_count: 1,
-        return_type: state.unit,
+        return_type,
         body_start: body.first,
         body_count: body.count,
         exported: true,

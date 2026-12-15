@@ -1,23 +1,22 @@
 <Module>
-    <Store from="right" as="right" />
-    <Store from="left" as="left" />
+    <State from="right" as="right" />
+    <State from="left" as="left" />
 
     <Call
         fn="read_pair"
         in={{
-            first: $store.right.counter.value,
-            second: $store.left.counter.value
+            first: $state.right.value,
+            second: $state.left.value
         }}
     />
 
     <Call
         fn="write_left_pair"
         in={{
-            first: $store.right.counter.value,
-            second: $store.right.counter.value,
+            first: $state.right.value,
+            second: $state.right.value,
             increment: $in
         }}
-        setter={[$store.left.counter]}
     />
 
     <Return

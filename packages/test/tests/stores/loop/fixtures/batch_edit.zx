@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import batchTable from "./batch_state.state"
+
 import type { Table } from "./batch_model"
 
 export type Input = {
@@ -7,13 +11,13 @@ export type Input = {
 
 export type Output = u64
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_table] = useState(batchTable)
+
     const before = in.table.first[0]
     const end = in.table.first.length
 
-    $store.batch.table = {
+    set_table({
         ...in.table,
         first: in.table.first
             .with(0, 33)
@@ -22,7 +26,7 @@ export default function (in: Input, {
             .with(end, 66),
         second: in.table.second.with(in.index, 77),
         rows: in.table.rows.with(0, in.table.rows[1])
-    }
+    })
 
     return before
 }

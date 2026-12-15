@@ -1,0 +1,31 @@
+import { method as invoke } from "@/ast/context"
+import { header as stmtHeader } from "@/ast/statements/builder"
+import { StatementsKind } from "@/printer/model"
+
+import { try_release_retired_name } from "../const"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const try_call = invoke({
+        state: in.context,
+        target: in.self,
+        path: [try_release_retired_name],
+        arguments: []
+    })
+
+    const stmts = stmtHeader({
+        state: in.statements,
+        kind: StatementsKind.DiscardError,
+        offset: in.extra_statements.discard_error.length
+    })
+
+    return {
+        ...in,
+        context: try_call.state,
+        statements: stmts,
+        extra_statements.discard_error: in.extra_statements.discard_error.push(
+            try_call.id
+        ).value
+    }
+}

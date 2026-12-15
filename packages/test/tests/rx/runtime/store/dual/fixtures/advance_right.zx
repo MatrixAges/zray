@@ -1,0 +1,29 @@
+import { useState } from "std:state"
+
+import counter from "./right.state"
+
+export type State = {
+    value: u64
+    history: u64[]
+}
+
+export type Input = {
+    increment: u64
+    state: State
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [_, set_counter] = useState(counter)
+
+    const next: State = {
+        ...in.state,
+        value: in.state.value + in.increment,
+        history: in.state.history.map(item => item + 1)[0]
+    }
+
+    set_counter(next)
+
+    return next.value
+}

@@ -1,11 +1,21 @@
+import { useState } from "std:state"
+
+import snapshot from "./state.state"
+
 import type { Snapshot } from "./snapshot"
 
-export type Input = { value: string, state: Snapshot }
+export type Input = {
+    value: string,
+    state: Snapshot
+}
 
 export type Output = void
 
-export default function (in: Input, { $store }): Output {
-  $store.cache.snapshot = {text: in.value, count: in.state.count + 1}
+export default function (in: Input): Output {
+    const [_, set_snapshot] = useState(snapshot)
 
-  return
+    set_snapshot({
+        text: in.value,
+        count: in.state.count + 1
+    })
 }

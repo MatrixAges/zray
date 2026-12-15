@@ -1,8 +1,9 @@
 import { identifier, initialize as context, pointer, primitive } from "@/ast/context"
 import { create as declarations } from "@/ast/declarations/table"
+import { header as exprHeader } from "@/ast/expressions"
 import { empty as fields } from "@/ast/fields"
 import { initialize as statements } from "@/ast/statements/builder"
-import { ExpressionsPrimitive } from "@/printer/model"
+import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 
 import { self_name, self_type_name } from "../lifecycle"
 
@@ -35,10 +36,24 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Void
     })
 
+    const hdr = exprHeader({
+        ...unit.state.expressions.pick("tags", "offsets"),
+        base: in.source.bases.expression_base,
+        kind: ExpressionsKind.ErrorUnion,
+        offset: 0
+    })
+
+    const fallible_context = {
+        ...unit.state,
+        expressions.tags: hdr.tags,
+        expressions.offsets: hdr.offsets,
+        valid: unit.state.valid && hdr.valid
+    }
+
     return {
         source: in.source,
         policy: in.policy,
-        context: unit.state,
+        context: fallible_context,
         statements: statements(in.source.bases.statement_base),
         loops: {
             while_loop_condition: [],
@@ -51,11 +66,19 @@ export default function (in: Input): Output {
         extra: {
             optional_type: [],
             struct_type_start: [],
-            struct_type_len: []
+            struct_type_len: [],
+            error_union_payload: [unit.id],
+            error_union_errors: [null],
+            error_union_inferred: [true]
+        },
+        extra_statements: {
+            defer_expression: [],
+            discard_error: []
         },
         self: self.id,
         self_type: address.id,
         unit: unit.id,
+        fallible_unit: hdr.id,
         valid: true
     }
 }

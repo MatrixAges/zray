@@ -1,9 +1,19 @@
-export type Input = { value: u64, history: u64[], label: string }
+import { useState } from "std:state"
+
+import counter from "./state.state"
+
+export type Input = {
+    value: u64,
+    history: u64[],
+    label: string
+}
 
 export type Output = Input
 
-export default function (in: Input, { $store }): Output {
-  $store.inner.counter = in
+export default function (in: Input): Output {
+    const [_, set_counter] = useState(counter)
 
-  return in
+    set_counter(in)
+
+    return in
 }

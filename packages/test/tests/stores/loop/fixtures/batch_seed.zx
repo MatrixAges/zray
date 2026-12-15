@@ -1,12 +1,16 @@
+import { useState } from "std:state"
+
+import batchTable from "./batch_state.state"
+
 import type { Table as Input } from "./batch_model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.batch.table = {
+export default function (in: Input): Output {
+    const [_, set_table] = useState(batchTable)
+
+    set_table({
         ...in,
         first: in.first.push(7)[0]
-    }
+    })
 }

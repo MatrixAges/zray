@@ -23,11 +23,9 @@ pub fn main(init: std.process.Init) !void {
         entry_source,
         if (std.mem.eql(u8, args[1], "memory_failure")) @embedFile("fixtures/memory_write_left.rx") else if (nested) @embedFile("fixtures/permuted.rx") else @embedFile("fixtures/write_left.rx"),
         if (nested) @embedFile("fixtures/bridge.rx") else @embedFile("fixtures/write_right.rx"),
-        @embedFile("fixtures/left.store.rx"),
-        @embedFile("fixtures/right.store.rx"),
     };
 
-    var parsed: [5]rx.XmlResult = undefined;
+    var parsed: [3]rx.XmlResult = undefined;
     var count: usize = 0;
 
     defer for (parsed[0..count]) |*item| item.deinit();
@@ -46,12 +44,11 @@ pub fn main(init: std.process.Init) !void {
             .{ .path = if (nested) "permuted.rx" else "write_left.rx", .node = parsed[1].value.node },
             .{ .path = if (nested) "bridge.rx" else "write_right.rx", .node = parsed[2].value.node },
         },
-        .stores = &.{
-            .{ .path = "left.store.rx", .node = parsed[3].value.node },
-            .{ .path = "right.store.rx", .node = parsed[4].value.node },
-        },
         .sources = &.{
+            .{ .path = "left.state.zx", .source = @embedFile("fixtures/left.state.zx") },
+            .{ .path = "right.state.zx", .source = @embedFile("fixtures/right.state.zx") },
             .{ .path = "advance.zx", .source = if (mode == .memory_borrowed) @embedFile("fixtures/advance_borrowed.zx") else @embedFile("fixtures/advance.zx") },
+            .{ .path = "advance_right.zx", .source = if (mode == .memory_borrowed) @embedFile("fixtures/advance_borrowed_right.zx") else @embedFile("fixtures/advance_right.zx") },
             .{ .path = "snapshot.zx", .source = @embedFile("fixtures/snapshot.zx") },
             .{ .path = "snapshot_before_left.zx", .source = @embedFile("fixtures/snapshot.zx") },
             .{ .path = "snapshot_before_right.zx", .source = @embedFile("fixtures/snapshot.zx") },
@@ -65,6 +62,7 @@ pub fn main(init: std.process.Init) !void {
             .{ .path = "write_pair_only.zx", .source = @embedFile("fixtures/write_pair.zx") },
             .{ .path = "write_left_pair.zx", .source = @embedFile("fixtures/write_left_pair.zx") },
             .{ .path = "advance_failure.zx", .source = @embedFile("fixtures/advance_failure.zx") },
+            .{ .path = "advance_failure_right.zx", .source = @embedFile("fixtures/advance_failure_right.zx") },
         },
     });
 
@@ -104,7 +102,7 @@ pub fn main(init: std.process.Init) !void {
     try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[2], .data = bundle.source });
     try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[3], .data = bundle.types });
 
-    for ([_][]const u8{ "$store.left.store.rx:counter", "$store.right.store.rx:counter" }, 0..) |identity, index| {
+    for ([_][]const u8{ "$store.left.state.zx:counter", "$store.right.state.zx:counter" }, 0..) |identity, index| {
         if (!std.mem.eql(u8, contract.program.stores.at(index).path, identity)) return error.InvalidStoreIdentity;
         if (contract.store_definitions[index].objects.len != 1) return error.InvalidObjectCount;
 

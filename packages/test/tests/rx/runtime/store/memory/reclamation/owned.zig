@@ -27,7 +27,7 @@ fn run(allocator: std.mem.Allocator, count: usize) !void {
             try std.testing.expectEqualSlices(u64, &.{@as(u64, @intCast(index + 9))}, result.after_left.history);
         }
 
-        state.releaseRetired();
+        try state.tryReleaseRetired();
 
         const alive = tracked.allocated_bytes - tracked.freed_bytes;
         peak = @max(peak, alive);
@@ -37,9 +37,7 @@ fn run(allocator: std.mem.Allocator, count: usize) !void {
         try std.testing.expect(alive <= 65536);
         try std.testing.expectEqual(@as(u64, @intCast(index + 4)), state.value_0.value);
         try std.testing.expectEqual(@as(u64, @intCast(index + 101)), state.value_1.value);
-
-        state.releaseRetired();
-
+        try state.tryReleaseRetired();
         try std.testing.expectEqual(alive, tracked.allocated_bytes - tracked.freed_bytes);
     }
 

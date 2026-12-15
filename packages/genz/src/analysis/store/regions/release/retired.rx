@@ -6,7 +6,19 @@
     <Args in={Regions.State} out={Regions.State} />
 
     <If on={$in.policy != Lifecycle.Policy.Independent}>
-        <Call fn="../discard" in={$in} />
+        <Task name="try_discarded" out={$ctx.method}>
+            <Call fn="../discard" in={$in} />
+
+            <Call
+                fn="../method"
+                in={{
+                    state: $ctx.discard,
+                    method: Methods.Method.TryReleaseRetired
+                }}
+            />
+        </Task>
+
+        <Call fn="../discard" />
 
         <Call
             fn="../method"
@@ -20,12 +32,24 @@
     </If>
 
     <If on={$in.source.objects.root_count > 1}>
-        <Call fn="multi_reclaim" in={$in} />
+        <Task name="try_multi" out={$ctx.method}>
+            <Call fn="multi_reclaim" in={$in} />
+
+            <Call
+                fn="../method"
+                in={{
+                    state: $ctx.multi_reclaim,
+                    method: Methods.Method.TryReleaseRetired
+                }}
+            />
+        </Task>
+
+        <Call fn="wrap_retired" />
 
         <Call
             fn="../method"
             in={{
-                state: $ctx.multi_reclaim,
+                state: $ctx.wrap_retired,
                 method: Methods.Method.ReleaseRetired
             }}
         />
@@ -33,12 +57,24 @@
         <Return value={$ctx.method} />
     </If>
 
-    <Call fn="reclaim" in={$in} />
+    <Task name="try_single" out={$ctx.method}>
+        <Call fn="reclaim" in={$in} />
+
+        <Call
+            fn="../method"
+            in={{
+                state: $ctx.reclaim,
+                method: Methods.Method.TryReleaseRetired
+            }}
+        />
+    </Task>
+
+    <Call fn="wrap_retired" />
 
     <Call
         fn="../method"
         in={{
-            state: $ctx.reclaim,
+            state: $ctx.wrap_retired,
             method: Methods.Method.ReleaseRetired
         }}
     />

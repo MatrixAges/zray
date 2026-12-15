@@ -1,5 +1,6 @@
 import {
     binary,
+    checked,
     field,
     identifier,
     integer,
@@ -133,12 +134,12 @@ export default function (in: Input): Output {
         right: sa_has_dead.id
     })
 
-    const sa_evac = invoke({
+    const sa_evac = checked(invoke({
         state: sa_cond.state,
         target: s.self,
-        path: ["tryEvacuateSliceRoot"],
+        path: ["evacuateSliceRoot"],
         arguments: [in.r_id, sa_idx_id.id, in.yes]
-    })
+    }))
 
     const sa_lt = binary({
         state: sa_evac.state,

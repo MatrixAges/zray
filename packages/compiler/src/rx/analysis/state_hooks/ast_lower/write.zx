@@ -1,4 +1,5 @@
 import nextUncondSetter from "../next_uncond_setter"
+import canDirectCommit from "./can_direct_commit"
 import commitWrite from "./commit_write"
 import dispatchCall from "./dispatch_call"
 import exprCall from "./expr_call"
@@ -10,7 +11,7 @@ import writeSetter from "./write_setter"
 import type { Span } from "@/zx/frontend/lexer"
 import type { BlockTree } from "@/zx/frontend/parser/body"
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
-import type { Analyzed, WriteCall } from "../model"
+import type { Analyzed, ControlFacts, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
 export type Input = {
@@ -19,6 +20,7 @@ export type Input = {
     orig_expressions: ExprTree,
     blocks: BlockTree,
     analyzed: Analyzed,
+    facts: ControlFacts,
     blk_idx: u64,
     stmt_pos: u64,
     stmt_calls: WriteCall[],
@@ -65,6 +67,16 @@ export default function (in: Input): Output {
             const span = st.buf.blocks.statements[wc.stmt_idx].span
             const no_u: u64? = null
 
+            const direct_commit =
+                !uncond_next &&
+                canDirectCommit({
+                    analyzed,
+                    orig_expressions,
+                    blocks,
+                    facts: in.facts,
+                    u
+                })
+
             const res = match {
                 wc.is_dispatch => emitDispatchWrite(st.buf, {
                     wc,
@@ -85,6 +97,7 @@ export default function (in: Input): Output {
                     cur_expr: st.cur_exprs[u],
                     ver: st.ver,
                     commit_after: !uncond_next,
+                    direct_commit,
                     override_arg: no_u,
                     override_is_lambda: false,
                     span

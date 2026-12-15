@@ -3,11 +3,10 @@
 
     <Args in={u64} out={Read.Report} />
 
-    <Store from="left" as="reader" />
-    <Store from="left" as="writer" />
+    <State from="left" as="left" />
 
     <If on={$in == 2}>
-        <Call fn="sparse_read" in={$store.reader.table} />
+        <Call fn="sparse_read" in={$state.left} />
 
         <Return
             value={{
@@ -18,11 +17,7 @@
     </If>
 
     <If on={$in == 1}>
-        <Call
-            fn="sparse_append"
-            in={$store.reader.table}
-            setter={[$store.writer.table]}
-        />
+        <Call fn="sparse_append" in={$state.left} />
 
         <Return
             value={{
@@ -31,11 +26,7 @@
         />
 
         <Else>
-            <Call
-                fn="sparse_write"
-                in={$store.reader.table}
-                setter={[$store.writer.table]}
-            />
+            <Call fn="sparse_write" in={$state.left} />
 
             <Return
                 value={{

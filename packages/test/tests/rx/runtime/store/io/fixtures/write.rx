@@ -1,5 +1,5 @@
 <Module>
-    <Store from="state" as="cache" />
+    <State from="state" as="cache" />
 
     <Call
         fn="read"
@@ -13,9 +13,8 @@
         fn="save"
         in={{
             value: $ctx.read,
-            state: $store.cache.snapshot
+            state: $state.cache
         }}
-        setter={[$store.cache.snapshot]}
     />
 
     <Call
@@ -26,7 +25,7 @@
         }}
     />
 
-    <Call fn="view" in={$store.cache.snapshot} />
+    <Call fn="view" in={$state.cache} />
 
     <Return value={$ctx.view} />
 </Module>

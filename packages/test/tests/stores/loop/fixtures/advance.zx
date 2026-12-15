@@ -1,5 +1,8 @@
+import { useState } from "std:state"
+
 import borrowedTail from "./borrowed_tail"
 import scanCandidates from "./candidates"
+import leftTable from "./left.state"
 import shouldScan from "./should_scan"
 
 export type Scan = {
@@ -46,9 +49,9 @@ export type Input = {
 
 export type Output = Scan
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_table] = useState(leftTable)
+
     const next = in.scan.cursor + 1
     const probe = in.scan.probe ?? in.probe.items
     const capture = (in.scan.capture_at ?? 0) == next
@@ -96,30 +99,30 @@ export default function (in: Input, {
         if (in.scan.keep_slice ?? false) {
             const retained = scanCandidates(work)
 
-            $store.writer.table = {
+            set_table({
                 ...in.table,
                 items: retained.splice(1, retained.length - 1, [])[1]
-            }
+            })
         } else if (in.scan.append ?? false) {
-            $store.writer.table = {
+            set_table({
                 ...in.table,
-                items: in.table.items.push(sampled.score)[0]
-            }
+                items: copy(in.table.items).push(sampled.score)[0]
+            })
         } else {
-            const changed = in.table.items.with(index, sampled.score)
+            const changed = copy(in.table.items).with(index, sampled.score)
 
-            $store.writer.table = {
+            set_table({
                 ...in.table,
                 items: changed
-            }
+            })
 
             const second = in.scan.second_index
 
             if (second != null) {
-                $store.writer.table = {
+                set_table({
                     ...in.table,
-                    items: changed.with(second, sampled.score + 1)
-                }
+                    items: copy(changed).with(second, sampled.score + 1)
+                })
             }
         }
     }

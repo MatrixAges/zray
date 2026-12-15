@@ -3,14 +3,14 @@
 
     <Args in={Loop.Scan} out={Loop.Report} />
 
-    <Store from="right" as="right" />
-    <Store from="left" as="left" />
+    <State from="right" as="right" />
+    <State from="left" as="left" />
 
     <Call
         fn="snapshot"
         in={{
-            right: $store.right.table,
-            left: $store.left.table
+            right: $state.right,
+            left: $state.left
         }}
     />
 
@@ -18,7 +18,7 @@
         <Call module="bridge" in={$in} />
     </Loop>
 
-    <Call fn="after" in={$store.left.table} />
+    <Call fn="after" in={$state.left} />
 
     <Return
         value={{

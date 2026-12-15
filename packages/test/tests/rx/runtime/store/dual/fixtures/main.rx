@@ -1,18 +1,18 @@
 <Module>
-    <Store from="left" as="left" />
-    <Store from="right" as="right" />
+    <State from="left" as="left" />
+    <State from="right" as="right" />
 
-    <Call fn="snapshot_before_left" in={$store.left.counter} />
-    <Call fn="snapshot_before_right" in={$store.right.counter} />
+    <Call fn="snapshot_before_left" in={$state.left} />
+    <Call fn="snapshot_before_right" in={$state.right} />
 
     <Call module="write_left" in={$in} />
 
-    <Call fn="snapshot_untouched" in={$store.right.counter} />
+    <Call fn="snapshot_untouched" in={$state.right} />
 
     <Call module="write_right" in={$in} />
 
-    <Call fn="snapshot_after_left" in={$store.left.counter} />
-    <Call fn="snapshot_after_right" in={$store.right.counter} />
+    <Call fn="snapshot_after_left" in={$state.left} />
+    <Call fn="snapshot_after_right" in={$state.right} />
 
     <Return
         value={{

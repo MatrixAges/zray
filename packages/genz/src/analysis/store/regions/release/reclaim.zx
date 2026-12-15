@@ -1,6 +1,7 @@
 import {
     binary,
     boolean,
+    checked,
     field,
     identifier,
     integer,
@@ -17,6 +18,7 @@ import {
     branch,
     evaluate,
     guard,
+    header as stmtHeader,
     open,
     whileLoop
 } from "@/ast/statements/builder"
@@ -24,7 +26,8 @@ import {
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
     ExpressionsPrimitive as P,
-    ExpressionsUnaryOperator as UOp
+    ExpressionsUnaryOperator as UOp,
+    StatementsKind
 } from "@/printer/model"
 
 import { release_disabled_name } from "../../lifecycle"
@@ -168,12 +171,12 @@ export default function (in: Input): Output {
         right: sa_dead_gt.id
     })
 
-    const evac_slice = invoke({
+    const evac_slice = checked(invoke({
         state: sa_cond.state,
         target: in.self,
-        path: ["tryEvacuateSlice"],
+        path: ["evacuateSlice"],
         arguments: [idx_id.id, yes.id]
-    })
+    }))
 
     const idx_lt = binary({
         state: evac_slice.state,
@@ -226,16 +229,23 @@ export default function (in: Input): Output {
         right: dead_gt.id
     })
 
-    const evac_call = invoke({
+    const evac_call = checked(invoke({
         state: root_cond.state,
         target: in.self,
-        path: ["tryEvacuate"],
+        path: ["evacuate"],
         arguments: [yes.id]
-    })
+    }))
 
     const s0 = guard({ state: in.statements, condition: skip_cond.id })
     const s1 = evaluate({ state: s0, value: lock_call.id, discard: false })
-    const s2 = evaluate({ state: s1, value: drain_call.id, discard: false })
+
+    const s_defer = stmtHeader({
+        state: s1,
+        kind: StatementsKind.DeferExpression,
+        offset: in.extra_statements.defer_expression.length
+    })
+
+    const s2 = evaluate({ state: s_defer, value: drain_call.id, discard: false })
 
     const sc_drain = open(s2)
 
@@ -293,12 +303,12 @@ export default function (in: Input): Output {
         condition: can_drain.id
     })
 
-    const s4 = evaluate({ state: s3, value: unlock_call.id, discard: false })
-
     return {
         ...in,
         context: evac_call.state,
-        statements: s4,
-        loops: lp.columns
+        statements: s3,
+        loops: lp.columns,
+        extra_statements.defer_expression:
+            in.extra_statements.defer_expression.push(unlock_call.id).value
     }
 }

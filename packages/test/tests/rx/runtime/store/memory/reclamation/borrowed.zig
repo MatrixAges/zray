@@ -26,7 +26,7 @@ fn run(allocator: std.mem.Allocator, count: usize) !void {
             try std.testing.expectEqual(@as(u64, @intCast(index + 4)), result.after_left.value);
         }
 
-        state.releaseRetired();
+        try state.tryReleaseRetired();
 
         const alive = tracked.allocated_bytes - tracked.freed_bytes;
 

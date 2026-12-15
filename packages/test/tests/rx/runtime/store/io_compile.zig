@@ -15,10 +15,9 @@ pub fn main(init: std.process.Init) !void {
             .readonly => @embedFile("io/fixtures/readonly.rx"),
         },
         @embedFile("io/fixtures/write.rx"),
-        @embedFile("io/fixtures/state.store.rx"),
     };
 
-    var parsed: [3]rx.XmlResult = undefined;
+    var parsed: [2]rx.XmlResult = undefined;
     var count: usize = 0;
 
     defer for (parsed[0..count]) |*item| item.deinit();
@@ -33,8 +32,8 @@ pub fn main(init: std.process.Init) !void {
     var result = try analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = &.{ .{ .path = "main.rx", .node = parsed[0].value.node }, .{ .path = "leaf.rx", .node = parsed[1].value.node } },
-        .stores = &.{.{ .path = "state.store.rx", .node = parsed[2].value.node }},
         .sources = &.{
+            .{ .path = "state.state.zx", .source = @embedFile("io/fixtures/state.state.zx") },
             .{ .path = "read.zx", .source = @embedFile("io/fixtures/read.zx") },
             .{ .path = "read_after.zx", .source = @embedFile("io/fixtures/read.zx") },
             .{ .path = "save.zx", .source = @embedFile("io/fixtures/save.zx") },

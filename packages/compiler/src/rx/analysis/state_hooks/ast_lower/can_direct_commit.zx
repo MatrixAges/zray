@@ -1,0 +1,136 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { BlockTree } from "@/zx/frontend/parser/body"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Analyzed, ControlFacts } from "../model"
+
+export type Input = {
+    analyzed: Analyzed,
+    orig_expressions: ExprTree,
+    blocks: BlockTree,
+    facts: ControlFacts,
+    u: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { analyzed, orig_expressions, blocks, facts, u } = in
+
+    const stats = loop({
+        pos: 0,
+        count: 0,
+        disallowed: false
+    }, {
+        while: it => it.pos < analyzed.write_calls.length,
+        next: it => {
+            const w = analyzed.write_calls[it.pos]
+
+            if (w.used_idx == u) {
+                it.count += 1
+
+                if (w.is_dispatch) {
+                    it.disallowed = true
+                } else {
+                    const is_lambda =
+                        w.arg_node.isNotNull &&
+                        orig_expressions.nodes[w.arg_node].kind == ExprKind.Lambda
+
+                    const hook = analyzed.hooks[w.hook_idx]
+                    const has_field = hook.field_path.isNotEmpty
+                    const is_local = hook.local_state_idx.isNotNull
+
+                    const complex_write = (
+                        - has_field
+                        - or is_local
+                        - or is_lambda
+                    )
+
+                    if (complex_write) {
+                        it.disallowed = true
+                    }
+                }
+            }
+
+            it.pos += 1
+        }
+    })
+
+    if (stats.count <= 1) {
+        return true
+    }
+
+    if (stats.disallowed || hasValueBinding(analyzed, u)) {
+        return false
+    }
+
+    return !hasCondWriteBeforeLaterWrite(blocks, facts)
+}
+
+function hasValueBinding(analyzed: Analyzed, u: u64): bool {
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: h => !h.found && h.pos < analyzed.hooks.length,
+        next: h => {
+            const hook = analyzed.hooks[h.pos]
+
+            if (hook.used_idx == u && hook.value_name.isNotNull) {
+                h.found = true
+            }
+
+            h.pos += 1
+        },
+        return: h => h.found
+    })
+}
+
+function hasCondWriteBeforeLaterWrite(
+    blocks: BlockTree,
+    facts: ControlFacts
+): bool {
+    return loop({
+        blk: 0,
+        found: false
+    }, {
+        while: b => !b.found && b.blk < blocks.blocks.length,
+        next: b => {
+            const block = blocks.blocks[b.blk]
+
+            b.found = loop({
+                pos: 0,
+                saw_cond_write: false,
+                hit: false
+            }, {
+                while: s => !s.hit && s.pos < block.count,
+                next: s => {
+                    const si: u64 = blocks.extra_data[block.head + s.pos]
+                    const has_w = facts.stmt_has_write[si]
+
+                    if (has_w) {
+                        if (s.saw_cond_write) {
+                            s.hit = true
+                        } else {
+                            const kind = blocks.statements[si].kind
+
+                            if (
+                                kind == StatementKind.Branch ||
+                                    kind == StatementKind.Switch
+                            ) {
+                                s.saw_cond_write = true
+                            }
+                        }
+                    }
+
+                    s.pos += 1
+                },
+                return: s => s.hit
+            })
+
+            b.blk += 1
+        },
+        return: b => b.found
+    })
+}

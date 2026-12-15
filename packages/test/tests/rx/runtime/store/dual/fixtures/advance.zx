@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import counter from "./left.state"
+
 export type State = {
     value: u64
     history: u64[]
@@ -10,16 +14,16 @@ export type Input = {
 
 export type Output = u64
 
-export default function (in: Input, {
-    $store
-}): Output {
-    const next = {
+export default function (in: Input): Output {
+    const [_, set_counter] = useState(counter)
+
+    const next: State = {
         ...in.state,
         value: in.state.value + in.increment,
         history: in.state.history.map(item => item + 1)[0]
     }
 
-    $store.inner.counter = next
+    set_counter(next)
 
     return next.value
 }

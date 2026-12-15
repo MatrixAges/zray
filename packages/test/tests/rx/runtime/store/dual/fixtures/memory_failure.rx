@@ -1,5 +1,5 @@
 <Module>
-    <Store from="right" as="inner" />
+    <State from="right" as="inner" />
 
     <Call
         module="write_left"
@@ -10,19 +10,18 @@
     />
 
     <Call
-        fn="advance_failure"
+        fn="advance_failure_right"
         in={{
             increment: $in.increment,
             index: $in.right_index,
-            state: $store.inner.counter
+            state: $state.inner
         }}
-        setter={[$store.inner.counter]}
     />
 
     <Return
         value={{
             first: $ctx.write_left,
-            second: $ctx.advance_failure
+            second: $ctx.advance_failure_right
         }}
     />
 </Module>

@@ -18,7 +18,15 @@ export type Input = {
 export type Extra = {
     optional_type: u32[],
     struct_type_start: u32[],
-    struct_type_len: u32[]
+    struct_type_len: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[]
+}
+
+export type ExtraStatements = {
+    defer_expression: u32[],
+    discard_error: u32[]
 }
 
 export type State = {
@@ -30,9 +38,11 @@ export type State = {
     fields: Fields,
     declarations: Declarations,
     extra: Extra,
+    extra_statements: ExtraStatements,
     self: u32,
     self_type: u32,
     unit: u32,
+    fallible_unit: u32,
     valid: bool
 }
 

@@ -1,6 +1,7 @@
 import {
     binary,
     boolean,
+    checked,
     field,
     identifier,
     integer,
@@ -16,13 +17,15 @@ import {
     branch,
     evaluate,
     guard,
+    header as stmtHeader,
     open,
     whileLoop
 } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
-    ExpressionsPrimitive as P
+    ExpressionsPrimitive as P,
+    StatementsKind
 } from "@/printer/model"
 
 import { release_disabled_name } from "../../lifecycle"
@@ -148,19 +151,12 @@ export default function (in: Input): Output {
         arguments: [r_id.id, ep_old.id]
     })
 
-    const compact_c = binary({
+    const evac_c = checked(invoke({
         state: can_dr.state,
-        operator: Op.LogicalAnd,
-        left: c1.id,
-        right: can_dr.id
-    })
-
-    const evac_c = invoke({
-        state: compact_c.state,
         target: in.self,
-        path: ["tryEvacuateRoot"],
+        path: ["evacuateRoot"],
         arguments: [r_id.id, yes.id]
-    })
+    }))
 
     const r_lt = binary({
         state: evac_c.state,
@@ -189,11 +185,24 @@ export default function (in: Input): Output {
     const sc_r = open(b0)
     const sc_init = open(sc_r.state)
     const s_lk = evaluate({ state: sc_init.state, value: lock_c.id, discard: false })
-    const s_dr = evaluate({ state: s_lk, value: drain_c.id, discard: false })
+
+    const s_defer = stmtHeader({
+        state: s_lk,
+        kind: StatementsKind.DeferExpression,
+        offset: in.extra_statements.defer_expression.length
+    })
+
+    const defer_exprs = in.extra_statements.defer_expression.push(unlk_c.id).value
+    const s_dr = evaluate({ state: s_defer, value: drain_c.id, discard: false })
     const sc_drain = open(s_dr)
 
     const slice_st = emitSliceReclaim({
-        state: { ...in, context: r_next.state, statements: sc_drain.state },
+        state: {
+            ...in,
+            context: r_next.state,
+            statements: sc_drain.state,
+            extra_statements.defer_expression: defer_exprs
+        },
         r_id: r_id.id,
         zero: zero.id,
         one: one.id,
@@ -222,10 +231,8 @@ export default function (in: Input): Output {
         condition: can_dr.id
     })
 
-    const s_unlk = evaluate({ state: br_drain, value: unlk_c.id, discard: false })
-
     const br_init = branch(
-        { scope: { ...sc_init, state: s_unlk }, condition: initialized.id }
+        { scope: { ...sc_init, state: br_drain }, condition: initialized.id }
     )
 
     const lp = whileLoop({

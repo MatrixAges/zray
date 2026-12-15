@@ -14,6 +14,7 @@ export type Input = {
     ver: u64,
     next_ver: u64,
     commit_after: bool,
+    direct_commit?: bool,
     is_wrap: bool,
     wrap_opt?: DraftWrap,
     span: Span
@@ -100,6 +101,24 @@ export default function (in: Input): Output {
 
     const cur_name = `__cur_${in.ver}`
     const empty_u: u64[] = []
+
+    if (in.commit_after && in.direct_commit.orFalse) {
+        const ss = stmtEmit({
+            buf: in.buf,
+            kind: EmitStmt.StoreSet,
+            name: `$__state_${in.u}`,
+            target: in.rhs,
+            values: empty_u,
+            span: in.span
+        })
+
+        return {
+            buf: ss.buf,
+            stmts: [ss.id],
+            next_cur: empty_cur,
+            next_ver: in.ver
+        }
+    }
 
     const cs = stmtEmit({
         buf: in.buf,

@@ -11,12 +11,11 @@ pub fn main(init: std.process.Init) !void {
     const texts = [_][]const u8{
         if (services) @embedFile("fixtures/services.rx") else @embedFile("fixtures/main.rx"),
         @embedFile("fixtures/advance.rx"),
-        @embedFile("fixtures/state.store.rx"),
         @embedFile("fixtures/bridge.rx"),
         @embedFile("fixtures/read_state.rx"),
     };
 
-    var parsed: [5]rx.XmlResult = undefined;
+    var parsed: [4]rx.XmlResult = undefined;
     var count: usize = 0;
 
     defer for (parsed[0..count]) |*item| item.deinit();
@@ -32,16 +31,16 @@ pub fn main(init: std.process.Init) !void {
         .{ .path = "main.rx", .node = parsed[0].value.node },
         .{ .path = "advance.rx", .node = parsed[1].value.node },
         .{ .path = "advance_next.rx", .node = parsed[1].value.node },
-        .{ .path = "bridge.rx", .node = parsed[3].value.node },
-        .{ .path = "bridge_next.rx", .node = parsed[3].value.node },
-        .{ .path = "read_state.rx", .node = parsed[4].value.node },
+        .{ .path = "bridge.rx", .node = parsed[2].value.node },
+        .{ .path = "bridge_next.rx", .node = parsed[2].value.node },
+        .{ .path = "read_state.rx", .node = parsed[3].value.node },
     };
 
     var result = try analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = modules[0..(if (services) @as(usize, 6) else 3)],
-        .stores = &.{.{ .path = "state.store.rx", .node = parsed[2].value.node }},
         .sources = &.{
+            .{ .path = "state.state.zx", .source = @embedFile("fixtures/state.state.zx") },
             .{ .path = "advance.zx", .source = @embedFile("fixtures/advance.zx") },
             .{ .path = "read.zx", .source = @embedFile("fixtures/read.zx") },
         },
@@ -60,7 +59,7 @@ pub fn main(init: std.process.Init) !void {
     const contract = result.value.contract;
 
     if (contract.program.stores.count() != 1 or contract.store_definitions.len != 1 or contract.store_definitions[0].objects.len != 1) return error.InvalidStoreCount;
-    if (!std.mem.eql(u8, contract.program.stores.at(0).path, "$store.state.store.rx:counter")) return error.InvalidStoreIdentity;
+    if (!std.mem.eql(u8, contract.program.stores.at(0).path, "$store.state.state.zx:counter")) return error.InvalidStoreIdentity;
     if (try compiler.validateIr(allocator, contract.program) != null) return error.InvalidIr;
 
     const initial = contract.store_definitions[0].objects[0].initial;

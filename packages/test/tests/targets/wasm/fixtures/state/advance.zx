@@ -1,13 +1,26 @@
-export type State = { value: u64 }
+import { useState } from "std:state"
 
-export type Input = { increment: u64, state: State }
+import counter from "./state.state"
+
+export type State = {
+    value: u64
+}
+
+export type Input = {
+    increment: u64,
+    state: State
+}
 
 export type Output = u64
 
-export default function (in: Input, { $store }): Output {
-  const next = { value: in.state.value + in.increment }
+export default function (in: Input): Output {
+    const [_, set_counter] = useState(counter)
 
-  $store.shared.counter = next
+    const next: State = {
+        value: in.state.value + in.increment
+    }
 
-  return next.value
+    set_counter(next)
+
+    return next.value
 }

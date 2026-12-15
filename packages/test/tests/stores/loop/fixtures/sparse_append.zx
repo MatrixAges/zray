@@ -1,16 +1,20 @@
+import { useState } from "std:state"
+
+import leftTable from "./left.state"
+
 import type { Table } from "./advance"
 
 export type Input = Table
 
 export type Output = u64
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.writer.table = {
+export default function (in: Input): Output {
+    const [_, set_table] = useState(leftTable)
+
+    set_table({
         ...in,
         items: in.items.push(in.items[0])[0]
-    }
+    })
 
     return in.items.length
 }

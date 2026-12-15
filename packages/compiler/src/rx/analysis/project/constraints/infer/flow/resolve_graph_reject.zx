@@ -22,11 +22,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const pad: u64 = in.reject.isNotNull ? 1 : 0
+
     const synced = syncSpans({
         spans: in.spans,
-        nodes_len: in.state.buf.core.parents.length,
-        assigns_len: in.state.pending.assignments.left.length,
-        lengths_len: in.state.pending.lengths.targets.length,
+        nodes_len: in.state.buf.core.parents.length + pad,
+        assigns_len: in.state.pending.assignments.left.length + pad,
+        lengths_len: in.state.pending.lengths.targets.length + pad,
         span: in.fallback
     })
 

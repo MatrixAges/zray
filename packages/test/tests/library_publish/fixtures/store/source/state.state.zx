@@ -1,0 +1,45 @@
+import { createState } from "std:state"
+
+export type Counter = {
+    value: u64,
+    history: u64[]
+}
+
+export type Settings = {
+    label: string,
+    enabled: bool,
+    missing?: u64,
+    maybe?: u64,
+    signed?: i64,
+    ratio?: f64,
+    matrix: u64[][]
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    version: 7,
+    initialState: {
+        value: 1 + 2,
+        history: [8]
+    }
+})
+
+export const settings = createState<Settings>({
+    name: "settings",
+    version: 7,
+    initialState: {
+        label: "fresh",
+        enabled: true,
+        missing: null,
+        maybe: 8 + 9,
+        signed: -(8 + 9),
+        ratio: 1.5 + 0.25,
+        matrix: [
+            [],
+            [
+                2,
+                3
+            ]
+        ]
+    }
+})

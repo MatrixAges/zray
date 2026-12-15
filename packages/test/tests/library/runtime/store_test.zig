@@ -9,7 +9,7 @@ test "unified Store public aliases observe shared updates and preserve old views
 
     defer arena.deinit();
 
-    var state: Host.State = &.{ .value = 3, .history = &.{8} };
+    var state: Host.State = .{ .value = 3, .history = &.{8} };
     const original = state;
     var host = Host{ .store_0 = &state };
 
@@ -31,12 +31,12 @@ test "unified Store readonly entry reads current host without reinitializing" {
 
     defer arena.deinit();
 
-    var state: Host.State = &.{ .value = 41, .history = &.{59} };
+    var state: Host.State = .{ .value = 41, .history = &.{59} };
     var host = Host{ .store_0 = &state };
 
     try std.testing.expectEqual(@as(u64, 41), try beta.execute(&arena, {}, &host));
 
-    state = &.{ .value = 101, .history = &.{59} };
+    state = .{ .value = 101, .history = &.{59} };
 
     try std.testing.expectEqual(@as(u64, 101), try beta.execute(&arena, {}, &host));
     try std.testing.expectEqual(@as(usize, 0), host.attempts);
@@ -48,7 +48,7 @@ test "unified Store failed publication preserves state and allows later calls" {
 
     defer arena.deinit();
 
-    var state: Host.State = &.{ .value = 3, .history = &.{8} };
+    var state: Host.State = .{ .value = 3, .history = &.{8} };
     var host = Host{ .store_0 = &state, .conflict_at = 1 };
 
     try std.testing.expectError(error.Conflict, alpha.execute(&arena, 7, &host));
@@ -69,8 +69,8 @@ test "unified Store independent hosts do not share application state" {
 
     defer arena.deinit();
 
-    var left: Host.State = &.{ .value = 3, .history = &.{8} };
-    var right: Host.State = &.{ .value = 100, .history = &.{200} };
+    var left: Host.State = .{ .value = 3, .history = &.{8} };
+    var right: Host.State = .{ .value = 100, .history = &.{200} };
     var a = Host{ .store_0 = &left };
     var b = Host{ .store_0 = &right };
 

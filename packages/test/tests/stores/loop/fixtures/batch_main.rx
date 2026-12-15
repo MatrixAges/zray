@@ -3,10 +3,10 @@
 
     <Args in={Batch.Input} out={Batch.Output} />
 
-    <Store from="batch_state" as="batch" />
+    <State from="batch_state" as="batch" />
 
     <If on={$in.snapshot}>
-        <Call fn="batch_snapshot" in={$store.batch.table} />
+        <Call fn="batch_snapshot" in={$state.batch} />
 
         <Return
             value={{
@@ -20,10 +20,9 @@
         <Call
             fn="batch_buffered"
             in={{
-                table: $store.batch.table,
+                table: $state.batch,
                 count: $in.count
             }}
-            setter={[$store.batch.table]}
         />
 
         <Return
@@ -34,20 +33,15 @@
     </If>
 
     <If on={$in.publish_first}>
-        <Call
-            fn="batch_seed"
-            in={$store.batch.table}
-            setter={[$store.batch.table]}
-        />
+        <Call fn="batch_seed" in={$state.batch} />
     </If>
 
     <Call
         fn="batch_edit"
         in={{
-            table: $store.batch.table,
+            table: $state.batch,
             index: $in.index
         }}
-        setter={[$store.batch.table]}
     />
 
     <Return

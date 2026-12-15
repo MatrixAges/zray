@@ -1173,7 +1173,7 @@ pub fn build(b: *std.Build) void {
 
     state_app.addFileArg(b.path("tests/rx/cli/state_app_test.ts"));
 
-    for ([_][]const u8{ "main.rx", "write_left.rx", "write_right.rx", "left.store.rx", "right.store.rx", "advance.zx", "snapshot.zx" }) |name| {
+    for ([_][]const u8{ "main.rx", "write_left.rx", "write_right.rx", "left.state.zx", "right.state.zx", "advance.zx", "advance_right.zx", "snapshot.zx" }) |name| {
         state_app.addFileInput(b.path(b.fmt("tests/rx/runtime/store/dual/fixtures/{s}", .{name})));
     }
 
