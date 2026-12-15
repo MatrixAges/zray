@@ -688,6 +688,27 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.indexOf(u8, raw, "HTTP/1.1 400 Bad Request\r\n") != null);
     }
 
+    {
+        const sock = try connectLoopback(port);
+
+        defer closeSock(sock);
+
+        try sendAll(sock, "GET /void HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nignored");
+
+        var first_buf: [256]u8 = undefined;
+        const n_first = try recvExactPrefix(sock, &first_buf, "\r\n\r\n7");
+
+        try std.testing.expect(std.mem.startsWith(u8, first_buf[0..n_first], "HTTP/1.1 200 OK\r\n"));
+
+        shutdownWrite(sock);
+
+        const tail = try recvUntilEof(std.testing.allocator, sock);
+
+        defer std.testing.allocator.free(tail);
+
+        try std.testing.expect(std.mem.indexOf(u8, tail, "HTTP/1.1 400 Bad Request\r\n") != null);
+    }
+
     // 7. HttpResponse.respond keep-alive vs close, closeAfterSend, and 20 KB scratch response
     {
         const sock = try connectLoopback(port);

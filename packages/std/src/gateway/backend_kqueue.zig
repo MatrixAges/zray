@@ -299,6 +299,23 @@ pub fn KqueueReactor(comptime Handler: type) type {
                     return;
                 }
 
+                if (conn.peer_eof and !conn.hasPendingWrite() and !conn.close_after_write) {
+                    switch (Handler.onRead(self.ctx, self.allocator, conn, &self.states[conn.slot_idx], 0, &self.scratch, false)) {
+                        .send_ready => {
+                            _ = self.flushWrite(conn);
+
+                            self.scratch.resetRequest();
+
+                            return;
+                        },
+                        .need_more_read, .close_now => {
+                            self.closeFd(fd);
+
+                            return;
+                        },
+                    }
+                }
+
                 if (conn.hasPendingWrite()) {
                     _ = self.flushWrite(conn);
 
