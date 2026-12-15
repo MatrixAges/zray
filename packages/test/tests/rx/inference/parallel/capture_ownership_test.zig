@@ -66,21 +66,23 @@ fn expectU64List(types: compiler.ir.TypeTable, id: compiler.ir.TypeId) !void {
     try std.testing.expectEqualDeep(compiler.ir.Type{ .scalar = .u64 }, types.get(output.list));
 }
 
+const list_state = "import { createState } from \"std:state\"\n\nexport type Counter = { value: u64[] }\n\nexport default createState<Counter>({ name: \"counter\", initialState: { value: [3] } })\n";
+
 test "RX scalar-returning Store call freezes aggregate argument published by setter" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list} setter={[$store.jobs.counter]}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
         .store = true,
         .slots = 1,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
         .extra_sources = &.{.{ .path = "consume.zx", .source = @embedFile("owned_input/consume.zx") }},
     });
 }
 
 test "RX scalar-returning Store call preserves read access to published argument" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list} setter={[$store.jobs.counter]}/><Return value={$ctx.list.length + $ctx.write_list}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list}/><Return value={$ctx.list.length + $ctx.write_list}/></Module>",
         .store = true,
         .slots = 1,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
     });
 }

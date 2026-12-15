@@ -14,40 +14,40 @@ type Case = {
 
 const executable = resolve(process.argv[2])
 const state =
-    '<Store name="counter_state" version={1}><Object name="counter"><Field name="value" type={u64} value={3}/></Object></Store>'
+    'import { createState } from "std:state"\n\nexport type Counter = {\n    value: u64\n}\n\nexport default createState<Counter>({\n    name: "counter",\n    initialState: {\n        value: 3\n    }\n})\n'
 const cases: Array<Case> = [
-    { name: 'normalized references share one file', paths: ['state', './state.store.rx'] },
+    { name: 'normalized references share one file', paths: ['state', './state.state.zx'] },
     { name: 'identical contents in separate files', paths: ['state', 'other'] },
-    { name: 'single internal symbolic link', paths: ['alias'], links: { 'alias.store.rx': 'project/state.store.rx' } },
+    { name: 'single internal symbolic link', paths: ['alias'], links: { 'alias.state.zx': 'project/state.state.zx' } },
     {
         name: 'physical file then symbolic alias',
         paths: ['state', 'alias'],
-        links: { 'alias.store.rx': 'project/state.store.rx' },
-        diagnostic: /^alias\.store\.rx: physical module file is already registered as state\.store\.rx\n$/
+        links: { 'alias.state.zx': 'project/state.state.zx' },
+        diagnostic: /^alias\.state\.zx: physical module file is already registered as state\.state\.zx\n$/
     },
     {
         name: 'symbolic alias then physical file',
         paths: ['alias', 'state'],
-        links: { 'alias.store.rx': 'project/state.store.rx' },
-        diagnostic: /^state\.store\.rx: physical module file is already registered as alias\.store\.rx\n$/
+        links: { 'alias.state.zx': 'project/state.state.zx' },
+        diagnostic: /^state\.state\.zx: physical module file is already registered as alias\.state\.zx\n$/
     },
     {
         name: 'file symbolic link outside root',
         paths: ['escape'],
-        links: { 'escape.store.rx': 'outside/state.store.rx' },
-        diagnostic: /^escape\.store\.rx: physical module file escapes the project root\n$/
+        links: { 'escape.state.zx': 'outside/state.state.zx' },
+        diagnostic: /^escape\.state\.zx: physical module file escapes the project root\n$/
     },
     {
         name: 'directory symbolic link outside root',
         paths: ['linked/state'],
         links: { linked: 'outside' },
-        diagnostic: /^linked\/state\.store\.rx: physical module file escapes the project root\n$/
+        diagnostic: /^linked\/state\.state\.zx: physical module file escapes the project root\n$/
     },
     {
         name: 'dangling symbolic link',
         paths: ['missing'],
-        links: { 'missing.store.rx': 'absent.store.rx' },
-        diagnostic: /^missing\.store\.rx: FileNotFound\n$/
+        links: { 'missing.state.zx': 'absent.state.zx' },
+        diagnostic: /^missing\.state\.zx: FileNotFound\n$/
     }
 ]
 
@@ -59,13 +59,13 @@ for (const mode of ['check', 'generate']) {
             const output = join(directory, 'result.zig')
             const source =
                 '<Module>' +
-                scenario.paths.map((path, index) => `<Store from="${path}" as="s${index}"/>`).join('') +
+                scenario.paths.map((path, index) => `<State from="${path}" as="s${index}"/>`).join('') +
                 '<Return value={1}/></Module>'
             const files = {
                 'project/main.rx': source,
-                'project/state.store.rx': state,
-                'project/other.store.rx': state,
-                'outside/state.store.rx': state
+                'project/state.state.zx': state,
+                'project/other.state.zx': state,
+                'outside/state.state.zx': state
             }
 
             try {

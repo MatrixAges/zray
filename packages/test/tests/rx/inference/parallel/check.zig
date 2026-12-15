@@ -12,7 +12,7 @@ pub const Case = struct {
     output: compiler.ir.Scalar = .u64,
     check_output: ?*const fn (compiler.ir.TypeTable, compiler.ir.TypeId) anyerror!void = null,
     store: bool = false,
-    store_source: ?[]const u8 = null,
+    state_source: ?[]const u8 = null,
     slots: usize = 0,
     extra_sources: []const compiler.project.Source = &.{},
     packages: []const compiler.project.Package = &.{},
@@ -45,12 +45,6 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
 
         module.* = .{ .path = source.path, .node = item.value.node };
     }
-
-    var store = try rx.parseXml(allocator, case.store_source orelse @embedFile("fixtures/state.store.rx"));
-
-    defer store.deinit();
-
-    try std.testing.expect(store.value == .node);
 
     const defaults: []const compiler.project.Source = &.{
         .{ .path = "write_list.zx", .source = @embedFile("fixtures/write_list.zx") },
@@ -86,14 +80,15 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
         .{ .path = "unused.zx", .source = @embedFile("fixtures/unused.zx") },
     };
 
-    const sources = try std.mem.concat(allocator, compiler.project.Source, &.{ defaults, case.extra_sources });
+    const state_src: []const compiler.project.Source = if (case.store) &.{.{ .path = "state.state.zx", .source = case.state_source orelse @embedFile("fixtures/state.state.zx") }} else &.{};
+    const sources = try std.mem.concat(allocator, compiler.project.Source, &.{ defaults, state_src, case.extra_sources });
 
     defer allocator.free(sources);
 
     var result = try analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = modules,
-        .stores = if (case.store) &.{.{ .path = "state.store.rx", .node = store.value.node }} else &.{},
+        .stores = &.{},
         .sources = sources,
         .project = .{
             .entry = "",

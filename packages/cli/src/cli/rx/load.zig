@@ -31,6 +31,8 @@ pub const State = struct {
     root: []const u8 = undefined,
     owner: []const u8 = undefined,
     loaded: ?collection.Result = null,
+    regular_functions: []const compiler.project.Source = &.{},
+    app_states: []const compiler.project.Source = &.{},
     module_paths: zx.memory.TextColumn = undefined,
     documents: DocumentRows = undefined,
     graph_result: ?graph.Result = null,
@@ -150,9 +152,37 @@ fn collectCheckDocuments(self: *State) !?DocumentRows {
     });
 
     const loaded = if (self.loaded) |*result| &result.data else return null;
+    var state_count: usize = 0;
+
+    for (loaded.functions) |item| {
+        if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) state_count += 1;
+    }
+
+    if (state_count == 0) {
+        self.regular_functions = loaded.functions;
+        self.app_states = &.{};
+    } else {
+        const regular = try self.allocator.alloc(compiler.project.Source, loaded.functions.len - state_count);
+        const app_states = try self.allocator.alloc(compiler.project.Source, state_count);
+        var reg_i: usize = 0;
+        var state_i: usize = 0;
+
+        for (loaded.functions) |item| {
+            if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) {
+                app_states[state_i] = item;
+                state_i += 1;
+            } else {
+                regular[reg_i] = item;
+                reg_i += 1;
+            }
+        }
+
+        self.regular_functions = regular;
+        self.app_states = app_states;
+    }
 
     self.module_paths = zx.memory.borrowTextColumn("path", loaded.modules);
-    self.documents = .{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = zx.columns.columns(@FieldType(DocumentRows, "paths"), self.module_paths) };
+    self.documents = .{ .source_count = self.regular_functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = zx.columns.columns(@FieldType(DocumentRows, "paths"), self.module_paths) };
 
     return self.documents;
 }
@@ -163,9 +193,10 @@ fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const 
     self.graph_result = try graph.build(self.allocator, .{
         .entry = entry_path,
         .additional_roots = roots,
-        .sources = loaded.functions,
+        .sources = self.regular_functions,
         .modules = loaded.modules,
         .stores = loaded.stores,
+        .app_states = self.app_states,
         .project = self.project,
         .scratch_allocator = self.backing,
     });
@@ -256,7 +287,7 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
     }
 
     const allocator = scratch.allocator();
-    const function = self.loaded.?.data.functions[@intCast(index)];
+    const function = self.regular_functions[@intCast(index)];
     const path = try std.fs.path.resolve(allocator, &.{ self.root, function.path });
 
     self.function = .{

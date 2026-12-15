@@ -4214,14 +4214,25 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
     const allocator = std.testing.allocator;
     const rx = @import("rx");
     const rx_analysis = @import("rx_analysis");
-    const store_rx =
-        \\<Store name="acc" version={1}>
-        \\    <Object name="state">
-        \\        <Field name="entries" type={u64[]} value={[]} />
-        \\    </Object>
-        \\</Store>
+    const state_zx =
+        \\import { createState } from "std:state"
+        \\
+        \\export type AccState = {
+        \\    entries: u64[]
+        \\}
+        \\
+        \\export default createState<AccState>({
+        \\    name: "state",
+        \\    initialState: {
+        \\        entries: []
+        \\    }
+        \\})
     ;
     const record_src =
+        \\import { useState } from "std:state"
+        \\
+        \\import state from "./state.state"
+        \\
         \\export type Req = {
         \\    count: u64,
         \\    items: u64[]
@@ -4234,12 +4245,12 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
         \\
         \\export type Output = u64
         \\
-        \\export default function (in: Input, {
-        \\    $store
-        \\}): Output {
-        \\    $store.acc.state = {
+        \\export default function (in: Input): Output {
+        \\    const [_, set_state] = useState(state)
+        \\
+        \\    set_state({
         \\        entries: in.entries.push(in.delta)[0]
-        \\    }
+        \\    })
         \\
         \\    return in.delta
         \\}
@@ -4248,8 +4259,8 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
         \\<Module>
         \\    <Type from="record" as="Rec" />
         \\    <Args in={Rec.Req} out={u64} />
-        \\    <Store from="state" as="acc" />
-        \\    <Call fn="record" in={{ entries: $store.acc.state.entries, delta: $in.items.length }} setter={[$store.acc.state]} />
+        \\    <State from="state" as="acc" />
+        \\    <Call fn="record" in={{ entries: $state.acc.entries, delta: $in.items.length }} />
         \\    <Return value={$ctx.record} />
         \\</Module>
     ;
@@ -4261,10 +4272,6 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
         \\    <Return value={$ctx.step + $in.items.length} />
         \\</Module>
     ;
-
-    var parsed_store = try rx.parseXml(allocator, store_rx);
-
-    defer parsed_store.deinit();
 
     var parsed_step = try rx.parseXml(allocator, step_rx);
 
@@ -4280,8 +4287,11 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
             .{ .path = "main.rx", .node = parsed_main.value.node },
             .{ .path = "step.rx", .node = parsed_step.value.node },
         },
-        .stores = &.{.{ .path = "state.store.rx", .node = parsed_store.value.node }},
-        .sources = &.{.{ .path = "record.zx", .source = record_src }},
+        .stores = &.{},
+        .sources = &.{
+            .{ .path = "record.zx", .source = record_src },
+            .{ .path = "state.state.zx", .source = state_zx },
+        },
     });
 
     defer inferred.deinit();

@@ -37,9 +37,9 @@ test "single-package RX resolves @/ module, function, member, type, and store re
             \\<Module>
             \\    <Type from="@/shared/types" as="Types" />
             \\    <Args in={Types.Pair} out={u64} />
-            \\    <Store from="@/shared/state" as="st" />
+            \\    <State from="@/shared/state" as="st" />
             \\    <Call fn="@/shared/math.add" in={$in} />
-            \\    <Call module="@/shared/sub" in={$ctx.add + $store.st.counter.value} />
+            \\    <Call module="@/shared/sub" in={$ctx.add + $state.st.value} />
             \\    <Return value={$ctx.sub} />
             \\</Module>
             ,
@@ -56,20 +56,25 @@ test "single-package RX resolves @/ module, function, member, type, and store re
         },
     };
 
-    const store_defs = [_]ModuleDef{
+    const sources = [_]compiler.project.Source{
         .{
-            .path = "shared/state.store.rx",
+            .path = "/project/shared/state.state.zx",
             .source =
-            \\<Store name="state" version={1}>
-            \\    <Object name="counter">
-            \\        <Field name="value" type={u64} value={1} />
-            \\    </Object>
-            \\</Store>
+            \\import { createState } from "std:state"
+            \\
+            \\export type Counter = {
+            \\    value: u64
+            \\}
+            \\
+            \\export default createState<Counter>({
+            \\    name: "counter",
+            \\    initialState: {
+            \\        value: 1
+            \\    }
+            \\})
+            \\
             ,
         },
-    };
-
-    const sources = [_]compiler.project.Source{
         .{
             .path = "/project/shared/types.zx",
             .source = "export type Pair = {\n    a: u64,\n    b: u64\n}\n",
@@ -120,18 +125,10 @@ test "single-package RX resolves @/ module, function, member, type, and store re
         alloc.free(mods);
     }
 
-    var store_parsed: [store_defs.len]ParsedXml = undefined;
-    const stores = try parseModules(alloc, &store_defs, &store_parsed);
-
-    defer {
-        deinitParsed(&store_parsed);
-        alloc.free(stores);
-    }
-
     var inferred = try rx_analysis.project.infer(alloc, .{
         .entry = "sub/main.rx",
         .modules = mods,
-        .stores = stores,
+        .stores = &.{},
         .sources = &sources,
         .project = .{ .entry = "sub/main.rx", .root_dir = "/project" },
     });

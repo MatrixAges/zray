@@ -2,15 +2,15 @@ const std = @import("std");
 const store = @import("store_fixture");
 pub const compiler = @import("compiler");
 pub const Mode = enum { single, duplicate, version_conflict, value_conflict, omitted };
-pub const identity = "$store.state.store.rx:counter";
+pub const identity = "$store.state.state.zx:counter";
 
 pub fn library(allocator: std.mem.Allocator, mode: Mode) !compiler.library.Result {
-    var inferred = try store.infer("state.store.rx", "u64");
+    var inferred = try store.infer("state.state.zx", "u64");
 
     defer inferred.deinit();
 
     const contract = inferred.value.contract;
-    const definition = contract.store_definitions[0];
+    const definition = contract.state_definitions[0].definition;
     const initial = compiler.library.Initializer{ .identity = identity, .schema_version = definition.version, .program = definition.objects[0].initial };
     var changed = initial;
     const lhs = try std.testing.allocator.dupe(u32, initial.program.expressions.lhs);

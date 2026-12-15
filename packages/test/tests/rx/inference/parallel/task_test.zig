@@ -49,7 +49,7 @@ test "RX parallel no-output Task still rejects native effect" {
 
 test "RX parallel Task allows read-only Store read inside worker input expression" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Parallel><Task name='result'><Call fn='number' in={$store.jobs.counter.value}/><Return value={$ctx.number}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Parallel><Task name='result'><Call fn='number' in={$state.jobs.value}/><Return value={$ctx.number}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
         .store = true,
         .slots = 1,
     });
@@ -57,7 +57,7 @@ test "RX parallel Task allows read-only Store read inside worker input expressio
 
 test "RX parallel Task rejects Store setter inside worker" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Parallel><Task name='result'><Call fn='write' in={1} setter={[$store.jobs.counter]}/><Return value={$ctx.write}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Parallel><Task name='result'><Call fn='write' in={1}/><Return value={$ctx.write}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
         .store = true,
         .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" },
     });
@@ -65,7 +65,7 @@ test "RX parallel Task rejects Store setter inside worker" {
 
 test "RX parallel Task accepts captured parent Store snapshot" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='number' in={$store.jobs.counter.value}/><Parallel><Task name='result'><Return value={$ctx.number}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='number' in={$state.jobs.value}/><Parallel><Task name='result'><Return value={$ctx.number}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
         .store = true,
         .slots = 1,
     });

@@ -5,7 +5,7 @@ const rx_analysis = @import("rx_analysis");
 const fixture = @import("store_fixture.zig");
 
 fn analyze(zx_consumer: bool, distinct: bool) !compiler.AnalysisResult {
-    var original = try fixture.link(std.testing.allocator, "state.store.rx", "u64", false);
+    var original = try fixture.link(std.testing.allocator, "state.state.zx", "u64", false);
 
     defer original.deinit();
 

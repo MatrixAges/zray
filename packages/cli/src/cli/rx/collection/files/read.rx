@@ -9,8 +9,9 @@
     <If on={$in.physical.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
         <If on={$in.physical.problem.isNotEmpty}>
             <Call
-                module="unavailable"
+                fn="unavailable"
                 in={{
+                    path: $in.selected.relative,
                     kind: $in.kind,
                     first: $in.index.isZero,
                     required: $in.reference.isNotNull && $in.reference.owner.isNotNull,

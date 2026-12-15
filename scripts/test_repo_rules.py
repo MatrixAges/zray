@@ -409,8 +409,10 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
     def test_store_rx_calling_contract_zx_rejected_by_build(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "s.store.rx").write_text(
-                '<Store name="s" version={1}><Object name="b"><Field name="v" type={u64} value={10} /></Object></Store>\n',
+            (root / "s.state.zx").write_text(
+                'import { createState } from "std:state"\n\n'
+                'export type Box = { v: u64 }\n\n'
+                'export default createState<Box>({ name: "b", initialState: { v: 10 } })\n',
                 encoding="utf-8",
             )
             (root / "calc.zx").write_text(
@@ -423,7 +425,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "main.rx").write_text(
-                '<Module>\n    <Store from="s" as="s" />\n    <Call fn="calc" in={$store.s.b.v} />\n    <Return value={$ctx.calc} />\n</Module>\n',
+                '<Module>\n    <State from="s" as="s" />\n    <Call fn="calc" in={$state.s.v} />\n    <Return value={$ctx.calc} />\n</Module>\n',
                 encoding="utf-8",
             )
             res = self._run_zxc(["build", "main.rx", "--out", str(root / "out_bin")], root)

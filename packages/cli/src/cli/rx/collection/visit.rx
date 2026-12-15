@@ -7,8 +7,9 @@
     <If on={$in.file.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
         <If on={$in.file.problem.isNotEmpty}>
             <Call
-                module="files/unavailable"
+                fn="files/unavailable"
                 in={{
+                    path: $in.selected.relative,
                     kind: $in.kind,
                     first: $in.index.isZero,
                     required: $in.reference.isNotNull && $in.reference.owner.isNotNull,

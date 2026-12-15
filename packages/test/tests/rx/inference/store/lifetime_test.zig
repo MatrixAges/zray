@@ -13,30 +13,41 @@ fn infer(allocator: std.mem.Allocator, mode: Mode) !analysis.module.Result {
     const input = inputs.allocator();
 
     const source = try input.dupe(u8, if (mode == .setter)
-        "<Module><Store from='state' as='jobs'/><Call fn='write' in={1} setter={[$store.jobs.counter.value]}/></Module>"
+        "<Module><State from='missing' as='jobs'/></Module>"
     else
-        "<Module><Store from='state' as='jobs'/><Call fn='write' in={1} setter={[$store.jobs.counter]}/><Return value={$ctx.write}/></Module>");
+        "<Module><State from='state' as='jobs'/><Call fn='write' in={1}/><Return value={$ctx.write}/></Module>");
 
     var main = try rx.parseXml(input, source);
 
     defer main.deinit();
 
-    var state = try rx.parseXml(input, try input.dupe(u8, @embedFile("fixtures/state.store.rx")));
+    try std.testing.expect(main.value == .node);
 
-    defer state.deinit();
+    const state_src = try input.dupe(u8, @embedFile("fixtures/state.state.zx"));
+    const write_src = try input.dupe(u8, @embedFile("fixtures/write.zx"));
+    const extra_state = try input.dupe(u8, state_src);
 
-    try std.testing.expect(main.value == .node and state.value == .node);
-
-    const stores = [_]rx.ModuleSource{
-        .{ .path = try input.dupe(u8, "state.store.rx"), .node = state.value.node },
-        .{ .path = try input.dupe(u8, "./state.store.rx"), .node = state.value.node },
+    const sources = [_]compiler.project.Source{
+        .{ .path = try input.dupe(u8, "write.zx"), .source = write_src },
+        .{ .path = try input.dupe(u8, "state.state.zx"), .source = state_src },
+        .{ .path = try input.dupe(u8, "sub/state.state.zx"), .source = extra_state },
     };
+
+    const dup_xml = "<Module><State from='state'/><State from='sub/state'/></Module>";
+
+    if (mode == .duplicate) {
+        main.deinit();
+
+        main = try rx.parseXml(input, try input.dupe(u8, dup_xml));
+
+        try std.testing.expect(main.value == .node);
+    }
 
     return analysis.project.infer(allocator, .{
         .entry = try input.dupe(u8, "main.rx"),
         .modules = &.{.{ .path = try input.dupe(u8, "main.rx"), .node = main.value.node }},
-        .stores = stores[0..if (mode == .duplicate) @as(usize, 2) else 1],
-        .sources = &.{.{ .path = try input.dupe(u8, "write.zx"), .source = try input.dupe(u8, @embedFile("fixtures/write.zx")) }},
+        .stores = &.{},
+        .sources = sources[0..if (mode == .duplicate) @as(usize, 3) else 2],
     });
 }
 
@@ -50,8 +61,8 @@ fn check(allocator: std.mem.Allocator, mode: Mode) !void {
 
         const issue = result.value.diagnostic;
 
-        try std.testing.expectEqualStrings(if (mode == .setter) "capability" else "module", issue.code);
-        try std.testing.expectEqualStrings(if (mode == .setter) "main.rx" else "./state.store.rx", issue.path);
+        try std.testing.expectEqualStrings("capability", issue.code);
+        try std.testing.expectEqualStrings("main.rx", issue.path);
         try std.testing.expect(issue.message.len != 0);
         try std.testing.expectEqual(@as(usize, 1), issue.location.line);
 
@@ -63,18 +74,17 @@ fn check(allocator: std.mem.Allocator, mode: Mode) !void {
     const contract = result.value.contract;
 
     try std.testing.expectEqual(@as(usize, 1), contract.program.stores.count());
-    try std.testing.expectEqualStrings("$store.state.store.rx:counter", contract.program.stores.at(0).path);
-    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions.len);
+    try std.testing.expectEqualStrings("$store.state.state.zx:counter", contract.program.stores.at(0).path);
+    try std.testing.expectEqual(@as(usize, 1), contract.state_definitions.len);
+    try std.testing.expectEqual(@as(usize, 1), contract.state_definitions[0].slices.len);
 
-    const definition = contract.store_definitions[0];
+    const slice = contract.state_definitions[0].slices[0];
 
-    try std.testing.expectEqualStrings("state.store.rx", definition.source_path);
-    try std.testing.expectEqualStrings("counter_state", definition.name);
-    try std.testing.expectEqual(@as(u32, 1), definition.version);
-    try std.testing.expectEqual(@as(usize, 1), definition.objects.len);
-    try std.testing.expectEqualStrings("counter", definition.objects[0].name);
+    try std.testing.expectEqualStrings("counter", slice.name);
 
-    for ([_]@TypeOf(contract.program){ contract.program, definition.objects[0].initial }) |program| {
+    const programs = [_]@TypeOf(contract.program){ contract.program };
+
+    for (programs) |program| {
         try std.testing.expect(try compiler.validateIr(allocator, program) == null);
 
         const bundle = try compiler.zig.emitBundle(allocator, program);

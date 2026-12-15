@@ -2,7 +2,6 @@ const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const h = @import("check.zig");
 const pure_message = "require pure or concurrent functions without writable Store capabilities";
-const setter_message = "Parallel branches cannot use store setter capabilities";
 
 const native_case = h.Case{
     .source = "<Module><Parallel><Call fn='native' in={1}/></Parallel><Return value={$ctx.native}/></Module>",
@@ -10,9 +9,9 @@ const native_case = h.Case{
 };
 
 const setter_case = h.Case{
-    .source = "<Module><Store from='state' as='jobs'/><Parallel><Call fn='write' in={1} setter={[$store.jobs.counter]}/></Parallel><Return value={$ctx.write}/></Module>",
+    .source = "<Module><State from='state' as='jobs'/><Parallel><Call fn='write' in={1}/></Parallel><Return value={$ctx.write}/></Module>",
     .store = true,
-    .expected = .{ .code = "unsupported", .marker = "<Call", .message = setter_message },
+    .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
 };
 
 test "RX parallel rejects direct native external call" {
@@ -55,7 +54,7 @@ test "RX parallel rejects Store setter capability on direct call" {
 
 test "RX sequential Store setter retains existing capability" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='write' in={1} setter={[$store.jobs.counter]}/><Return value={$ctx.write}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='write' in={1}/><Return value={$ctx.write}/></Module>",
         .store = true,
         .slots = 1,
     });
@@ -63,7 +62,7 @@ test "RX sequential Store setter retains existing capability" {
 
 test "RX parallel accepts immutable Store snapshot evaluated in parent" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Parallel><Call fn='number' in={$store.jobs.counter.value}/></Parallel><Return value={$ctx.number}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Parallel><Call fn='number' in={$state.jobs.value}/></Parallel><Return value={$ctx.number}/></Module>",
         .store = true,
         .slots = 1,
     });
@@ -72,7 +71,7 @@ test "RX parallel accepts immutable Store snapshot evaluated in parent" {
 test "RX parallel allows read-only Store access performed inside service" {
     try h.run(.{
         .source = "<Module><Parallel><Call module='child.rx' in={1}/></Parallel><Return value={$ctx.child}/></Module>",
-        .modules = &.{.{ .path = "child.rx", .text = "<Module><Store from='state' as='jobs'/><Call fn='number' in={$store.jobs.counter.value}/><Return value={$ctx.number}/></Module>" }},
+        .modules = &.{.{ .path = "child.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='number' in={$state.jobs.value}/><Return value={$ctx.number}/></Module>" }},
         .store = true,
         .slots = 1,
     });
@@ -81,7 +80,7 @@ test "RX parallel allows read-only Store access performed inside service" {
 test "RX parallel rejects Store write performed inside service" {
     try h.run(.{
         .source = "<Module><Parallel><Call module='child.rx' in={1}/></Parallel><Return value={$ctx.child}/></Module>",
-        .modules = &.{.{ .path = "child.rx", .text = "<Module><Store from='state' as='jobs'/><Call fn='write' in={$in} setter={[$store.jobs.counter]}/><Return value={$ctx.write}/></Module>" }},
+        .modules = &.{.{ .path = "child.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='write' in={$in}/><Return value={$ctx.write}/></Module>" }},
         .store = true,
         .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
     });
@@ -117,14 +116,14 @@ test "RX parallel capability diagnostic remains in offending child module" {
 test "RX parallel accepts pure service with unused Store declaration" {
     try h.run(.{
         .source = "<Module><Parallel><Call module='child.rx' in={1}/></Parallel><Return value={$ctx.child}/></Module>",
-        .modules = &.{.{ .path = "child.rx", .text = "<Module><Store from='state' as='jobs'/><Call fn='number' in={$in}/><Return value={$ctx.number}/></Module>" }},
+        .modules = &.{.{ .path = "child.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='number' in={$in}/><Return value={$ctx.number}/></Module>" }},
         .store = true,
     });
 }
 
 test "RX parallel pure service accepts Store snapshot passed by parent" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Parallel><Call module='child.rx' in={$store.jobs.counter.value}/></Parallel><Return value={$ctx.child}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Parallel><Call module='child.rx' in={$state.jobs.value}/></Parallel><Return value={$ctx.child}/></Module>",
         .modules = &.{.{ .path = "child.rx", .text = "<Module><Call fn='number' in={$in}/><Return value={$ctx.number}/></Module>" }},
         .store = true,
         .slots = 1,

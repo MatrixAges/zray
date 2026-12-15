@@ -5,16 +5,31 @@ const analysis = @import("rx_analysis");
 const frontend = @import("frontend");
 pub const Case = struct { value: []const u8, expected: bool, helper: bool = false, service: bool = false, forge_summary: bool = false };
 const types = "export type State = { count: u64, rows: u64[][], labels: string[] }\n\nexport type Input = State\n\n";
-const direct = "<Module><Store from='state' as='jobs'/><Call fn='write' in={$store.jobs.snapshot} setter={[$store.jobs.snapshot]}/></Module>";
+const direct = "<Module><State from='state' as='jobs'/><Call fn='write' in={$state.jobs}/></Module>";
 const outer = "<Module><Call module='leaf' in={0}/></Module>";
-const store = "<Store name='proof' version={1}><Object name='snapshot'><Field name='count' type={u64} value={3}/><Field name='rows' type={u64[][]} value={[[1,2]]}/><Field name='labels' type={string[]} value={[\"seed\"]}/></Object></Store>";
+
+const store =
+    \\import { createState } from "std:state"
+    \\
+    \\export type State = { count: u64, rows: u64[][], labels: string[] }
+    \\
+    \\export default createState<State>({
+    \\    name: "snapshot",
+    \\    initialState: {
+    \\        count: 3,
+    \\        rows: [[1, 2]],
+    \\        labels: ["seed"]
+    \\    }
+    \\})
+;
 
 pub fn run(case: Case) !void {
     try allocated(std.testing.allocator, case);
 }
 
 pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
-    const writer = try std.fmt.allocPrint(allocator, "{s}{s}export type Output = void\n\nexport default function (in: Input, {{ $store }}): Output {{\n  $store.jobs.snapshot = {s}\n\n  return\n}}\n", .{ if (case.helper) "import make from \"./make\"\n\n" else "", types, if (case.helper) "make(in)" else case.value });
+    const imports_hdr = if (case.helper) "import { useState } from \"std:state\"\nimport snapshot from \"./state.state\"\nimport make from \"./make\"\n\n" else "import { useState } from \"std:state\"\nimport snapshot from \"./state.state\"\n\n";
+    const writer = try std.fmt.allocPrint(allocator, "{s}{s}export type Output = void\n\nexport default function (in: Input): Output {{\n  const [_, set_snapshot] = useState(snapshot)\n\n  set_snapshot({s})\n\n  return\n}}\n", .{ imports_hdr, types, if (case.helper) "make(in)" else case.value });
 
     defer allocator.free(writer);
 
@@ -30,20 +45,16 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
 
     defer leaf.deinit();
 
-    var stored = try rx.parseXml(allocator, store);
-
-    defer stored.deinit();
-
-    try std.testing.expect(main.value == .node and leaf.value == .node and stored.value == .node);
+    try std.testing.expect(main.value == .node and leaf.value == .node);
 
     const modules = [_]rx.ModuleSource{ .{ .path = "main.rx", .node = main.value.node }, .{ .path = "leaf.rx", .node = leaf.value.node } };
-    const sources = [_]compiler.project.Source{ .{ .path = "write.zx", .source = writer }, .{ .path = "make.zx", .source = helper } };
+    const sources = [_]compiler.project.Source{ .{ .path = "write.zx", .source = writer }, .{ .path = "state.state.zx", .source = store }, .{ .path = "make.zx", .source = helper } };
 
     var result = try analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = modules[0..if (case.service) @as(usize, 2) else 1],
-        .stores = &.{.{ .path = "state.store.rx", .node = stored.value.node }},
-        .sources = sources[0..if (case.helper) @as(usize, 2) else 1],
+        .stores = &.{},
+        .sources = sources[0..if (case.helper) @as(usize, 3) else 2],
     });
 
     defer result.deinit();
@@ -65,17 +76,19 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
 
     defer analyzed.deinit();
 
+    const definition = contract.state_definitions[0].definition;
+
     try std.testing.expectEqual(@as(usize, 1), contract.program.stores.count());
-    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions.len);
-    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions[0].objects.len);
+    try std.testing.expectEqual(@as(usize, 1), contract.state_definitions.len);
+    try std.testing.expectEqual(@as(usize, 1), definition.objects.len);
 
     var library = try compiler.library.link(allocator, &.{.{
         .name = "run",
         .analysis = &analyzed,
         .initializers = &.{.{
             .identity = contract.program.stores.at(0).path,
-            .schema_version = contract.store_definitions[0].version,
-            .program = contract.store_definitions[0].objects[0].initial,
+            .schema_version = definition.version,
+            .program = definition.objects[0].initial,
         }},
     }});
 

@@ -81,38 +81,40 @@ test "Task local transferred result does not consume borrowed outer input" {
     });
 }
 
+const list_state = "import { createState } from \"std:state\"\n\nexport type Counter = { value: u64[] }\n\nexport default createState<Counter>({ name: \"counter\", initialState: { value: [3] } })\n";
+
 test "Store getter can be passed to ordinary input" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='consume' in={$store.jobs.counter.value}/><Return value={$ctx.consume.length}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='consume' in={$state.jobs.value}/><Return value={$ctx.consume.length}/></Module>",
         .store = true,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
         .slots = 1,
     });
 }
 
 test "copied Store getter can transfer" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='list' in={$store.jobs.counter.value}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='list' in={$state.jobs.value}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
         .store = true,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
         .slots = 1,
     });
 }
 
 test "published Store value can be passed to ordinary input" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list} setter={[$store.jobs.counter]}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='write_list' in={$ctx.list}/><Call fn='consume' in={$ctx.list}/><Return value={$ctx.consume.length}/></Module>",
         .store = true,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
         .slots = 1,
     });
 }
 
 test "owned new result can be published to Store" {
     try h.run(.{
-        .source = "<Module><Store from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='consume' in={$ctx.list}/><Call fn='write_list' in={$ctx.consume} setter={[$store.jobs.counter]}/><Return value={$ctx.write_list}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Call fn='list' in={$in}/><Call fn='consume' in={$ctx.list}/><Call fn='write_list' in={$ctx.consume}/><Return value={$ctx.write_list}/></Module>",
         .store = true,
-        .store_source = "<Store name='lists' version={1}><Object name='counter'><Field name='value' type={u64[]} value={[3]}/></Object></Store>",
+        .state_source = list_state,
         .slots = 1,
     });
 }

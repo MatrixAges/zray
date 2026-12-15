@@ -6,6 +6,15 @@ const compiler = @import("compiler");
 const Mode = enum { pure, helper_write, helper_read, entry_read, missing_parameter, field_write, incomplete_object };
 const header = "export type Input = u64\n\nexport type Output = u64\n\n";
 
+const legacy_store_xml =
+    \\<Store name="counter_state" version={1}>
+    \\    <Object name="counter">
+    \\        <Field name="value" type={u64} value={3} />
+    \\        <Field name="history" type={u64[]} value={[8]} />
+    \\    </Object>
+    \\</Store>
+;
+
 fn check(allocator: std.mem.Allocator, mode: Mode) !void {
     const helper = switch (mode) {
         .helper_write => header ++ "export default function (in: Input, { $store }): Output {\n  $store.jobs.counter = { value: in, history: [8] }\n\n  return in\n}\n",
@@ -33,7 +42,7 @@ fn check(allocator: std.mem.Allocator, mode: Mode) !void {
 
     defer main.deinit();
 
-    var state = try rx.parseXml(allocator, @embedFile("fixtures/state.store.rx"));
+    var state = try rx.parseXml(allocator, legacy_store_xml);
 
     defer state.deinit();
 

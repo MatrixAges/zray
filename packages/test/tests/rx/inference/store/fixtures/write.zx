@@ -1,9 +1,15 @@
+import { useState } from "std:state"
+
+import counter from "./state.state"
+
 export type Input = u64
 
 export type Output = u64
 
-export default function (in: Input, { $store }): Output {
-  $store.jobs.counter = { value: in, history: [8] }
+export default function (in: Input): Output {
+    const [_, set_counter] = useState(counter)
 
-  return in
+    set_counter({ value: in, history: [8] })
+
+    return in
 }

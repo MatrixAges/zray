@@ -4,7 +4,7 @@ const compiler = @import("compiler");
 const fixture = @import("store_fixture.zig");
 
 fn check(allocator: std.mem.Allocator, different_path: bool, different_type: bool) !void {
-    const path = if (different_path) "other.store.rx" else "state.store.rx";
+    const path = if (different_path) "other.state.zx" else "state.state.zx";
     var result = try fixture.link(allocator, path, if (different_type) "u32" else "u64", false);
 
     defer result.deinit();
@@ -14,8 +14,8 @@ fn check(allocator: std.mem.Allocator, different_path: bool, different_type: boo
 
     try std.testing.expectEqual(@as(usize, 1), left.stores.count());
     try std.testing.expectEqual(@as(usize, 1), right.stores.count());
-    try std.testing.expectEqualStrings("$store.state.store.rx:counter", left.stores.at(0).path);
-    try std.testing.expectEqualStrings(if (different_path) "$store.other.store.rx:counter" else "$store.state.store.rx:counter", right.stores.at(0).path);
+    try std.testing.expectEqualStrings("$store.state.state.zx:counter", left.stores.at(0).path);
+    try std.testing.expectEqualStrings(if (different_path) "$store.other.state.zx:counter" else "$store.state.state.zx:counter", right.stores.at(0).path);
     try std.testing.expectEqual(!different_type, left.stores.at(0).type_id == right.stores.at(0).type_id);
     try std.testing.expect(try compiler.validateIr(std.testing.allocator, left) == null);
     try std.testing.expect(try compiler.validateIr(std.testing.allocator, right) == null);
@@ -35,7 +35,7 @@ test "unified different Store paths may have different object types" {
 
 test "unified conflicting Store object types reject in either public order" {
     for ([_]bool{ false, true }) |reverse| {
-        try std.testing.expectError(error.ConflictingStore, fixture.link(std.testing.allocator, "state.store.rx", "u32", reverse));
+        try std.testing.expectError(error.ConflictingStore, fixture.link(std.testing.allocator, "state.state.zx", "u32", reverse));
     }
 }
 
@@ -44,7 +44,7 @@ test "unified shared Store linkage allocation failures release copied slots" {
 }
 
 fn reject(allocator: std.mem.Allocator) !void {
-    const result = fixture.link(allocator, "state.store.rx", "u32", false);
+    const result = fixture.link(allocator, "state.state.zx", "u32", false);
 
     if (result) |value| {
         var unexpected = value;

@@ -1,0 +1,31 @@
+import strings from "std:string"
+
+import { Readiness } from "../model"
+import { Kind } from "../ops"
+
+import type { Unavailable, VisitResult } from "../model"
+
+export type Input = Unavailable
+
+export type Output = VisitResult
+
+export default function (in: Input): Output {
+    const is_state =
+        strings.endsWith(in.path, ".state.zx") ||
+        strings.endsWith(in.path, ".listener.zx")
+
+    const is_plain_zx = in.kind == Kind.Zx && !is_state
+    const can_skip = !in.first && is_plain_zx
+    const missing_optional = in.problem == "FileNotFound" && !in.required
+
+    if (missing_optional && can_skip) {
+        return {
+            readiness: Readiness.Skipped
+        }
+    }
+
+    return {
+        readiness: Readiness.Invalid,
+        problem: in.problem
+    }
+}
