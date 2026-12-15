@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         'src/nested/list.zx': identityFn(),
         'src/nested/list/item.zx': `import listFn from "../list"
 
-${identityFn('return listFn(in)')}`
+${identityFn('return listFn(in) + 1')}`
     })
 
     try {
@@ -359,5 +359,97 @@ export { default as b } from "./b"
         assert.match(self_bad.stderr, /error\[barrel\]: self_only\/child\.zx:1:19: barrel-self-import/)
     } finally {
         fixture.cleanup()
+    }
+})
+
+test('barrel lint / --semantic and --workspace enforce barrel rules across entry and reachable submodules', () => {
+    const clean_files = {
+        'pkg.yaml': `name: barrel-sem
+version: 1.0.0
+private: true
+
+workspace:
+    packages: [packages/*]
+`,
+        'packages/util/pkg.yaml': 'name: util\nversion: 1.0.0\nentry: src/main.zx\n',
+        'packages/util/src/main.zx': `import { a, b } from "./bag"
+
+${identityFn('return a(b(in))')}`,
+        'packages/util/src/bag/index.zx': `export { default as a } from "./a"
+export { default as b } from "./b"
+`,
+        'packages/util/src/bag/a.zx': identityFn(),
+        'packages/util/src/bag/b.zx': identityFn(),
+        'packages/app/pkg.yaml': `name: app
+version: 1.0.0
+entry: src/main.zx
+
+dependencies:
+    util: workspace:*
+`,
+        'packages/app/src/main.zx': `import callUtil from "util"
+
+import step from "./flow/step"
+
+${identityFn('return callUtil(step(in))')}`,
+        'packages/app/src/flow/step.zx': `import { x, y } from "./ops"
+
+${identityFn('return x(y(in))')}`,
+        'packages/app/src/flow/ops/index.zx': `export { default as x } from "./x"
+export { default as y } from "./y"
+`,
+        'packages/app/src/flow/ops/x.zx': identityFn(),
+        'packages/app/src/flow/ops/y.zx': identityFn()
+    }
+
+    const ok_sem = createFixture(clean_files)
+
+    try {
+        const res = ok_sem.run(['lint', 'packages/app/src/main.zx', '--semantic'])
+        assert.equal(res.status, 0, res.stderr)
+        assert.equal(res.stderr, '')
+
+        const ws = ok_sem.run(['lint', 'pkg.yaml', '--workspace'])
+        assert.equal(ws.status, 0, ws.stderr)
+        assert.equal(ws.stderr, '')
+    } finally {
+        ok_sem.cleanup()
+    }
+
+    const bad_entry = createFixture({
+        ...clean_files,
+        'packages/app/src/main.zx': `import callUtil from "util"
+
+import x from "./flow/ops/x"
+
+${identityFn('return callUtil(x(in))')}`
+    })
+
+    try {
+        const res = bad_entry.run(['lint', 'packages/app/src/main.zx', '--semantic'])
+        assert.equal(res.status, 1, res.stderr)
+        assert.match(res.stderr, /error\[barrel\]: .*packages\/app\/src\/main\.zx:.*no-barrel-bypass/)
+    } finally {
+        bad_entry.cleanup()
+    }
+
+    const bad_sub = createFixture({
+        ...clean_files,
+        'packages/app/src/flow/step.zx': `import x from "./ops/x"
+import y from "./ops/y"
+
+${identityFn('return x(y(in))')}`
+    })
+
+    try {
+        const sem = bad_sub.run(['lint', 'packages/app/src/main.zx', '--semantic'])
+        assert.equal(sem.status, 1, sem.stderr)
+        assert.match(sem.stderr, /error\[barrel\]: .*packages\/app\/src\/flow\/step\.zx:.*no-barrel-bypass/)
+
+        const ws = bad_sub.run(['lint', 'pkg.yaml', '--workspace'])
+        assert.equal(ws.status, 1, ws.stderr)
+        assert.match(ws.stderr, /error\[barrel\]:.*step\.zx:.*no-barrel-bypass/)
+    } finally {
+        bad_sub.cleanup()
     }
 })

@@ -35,7 +35,8 @@ export default function (in: Input): Output {
 
     if (next == Keyword.Type || next == Keyword.Enum) {
         const no_hooks = in.hooks.isEmpty && in.intrinsics.isEmpty
-        const before_decls = in.functions.isEmpty && no_hooks
+        const no_refs = in.refs.isEmpty && no_hooks
+        const before_decls = in.functions.isEmpty && no_refs
 
         if (before_decls) {
             return {

@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import createFixture from './fixture.ts'
+
+function identityFn(body = 'return in'): string {
+    return `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    ${body}
+}
+`
+}
+
+test('policy lint / .d.zx ref order and 360-line limit match built-in rules', () => {
+    const valid_dzx = `export type Handle = u64
+
+export enum Kind {
+    Fast,
+    Slow
+}
+
+export declare ref Conn {
+    ownership: borrowed
+}
+
+export declare function read(c: Conn, x: Handle): Handle concurrent
+`
+    const type_after_ref = `export declare ref Conn {
+    ownership: borrowed
+}
+
+export type Handle = u64
+
+export declare function read(c: Conn): Handle concurrent
+`
+    const long_lines = Array.from({ length: 365 }, (_, i) => `export type T${i} = u64`).join('\n')
+
+    const fixture = createFixture({
+        'ok.d.zx': valid_dzx,
+        'after_ref.d.zx': type_after_ref,
+        'too_long.d.zx': `${long_lines}\n`
+    })
+
+    try {
+        const ok = fixture.run(['lint', 'ok.d.zx'])
+        assert.equal(ok.status, 0, ok.stderr)
+
+        const bad_order = fixture.run(['lint', 'after_ref.d.zx'])
+        assert.equal(bad_order.status, 1, bad_order.stderr)
+        assert.match(bad_order.stderr, /interface types must precede function declarations/)
+
+        const bad_len = fixture.run(['lint', 'too_long.d.zx'])
+        assert.equal(bad_len.status, 1, bad_len.stderr)
+        assert.match(bad_len.stderr, /exceed the lint limit of 360/)
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('policy lint / filename enforces snake_case and valid multi-dot suffixes across single, semantic, and workspace', () => {
+    const valid_state = `import { createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { count: 0 }
+})
+`
+    const valid_store = `<Store name="legacy" version={1}>
+    <Object name="box">
+        <Field name="n" type={u64} value={1} />
+    </Object>
+</Store>
+`
+    const valid_rx = `<Module>
+    <Args in={u64} out={u64} />
+
+    <Return value={$in} />
+</Module>
+`
+    const ok_fixture = createFixture({
+        'pkg.yaml': 'name: valid-names\nversion: 1.0.0\nentry: main.zx\n',
+        'main.zx': `import helper from "./sub_helper"
+
+${identityFn('return helper(in) + 1')}`,
+        'sub_helper.zx': identityFn(),
+        'native_api.d.zx': 'export declare function ping(in: u64): u64 concurrent\n',
+        'app.state.zx': valid_state,
+        'legacy.store.rx': valid_store,
+        'flow.rx': valid_rx,
+        'app.entry.rx': valid_rx,
+        'labels/PascalLabel.zx': identityFn()
+    })
+
+    try {
+        for (const f of [
+            'main.zx',
+            'sub_helper.zx',
+            'native_api.d.zx',
+            'app.state.zx',
+            'legacy.store.rx',
+            'flow.rx',
+            'app.entry.rx',
+            'labels/PascalLabel.zx'
+        ]) {
+            const res = ok_fixture.run(['lint', f])
+            assert.equal(res.status, 0, `${f}: ${res.stderr}`)
+        }
+    } finally {
+        ok_fixture.cleanup()
+    }
+
+    for (const bad_name of ['BadName.zx', 'kebab-case.rx', 'foo.bar.zx', 'foo.state.rx', 'foo.store.zx']) {
+        const bad_fixture = createFixture({
+            [bad_name]: bad_name.endsWith('.rx') ? valid_rx : identityFn()
+        })
+
+        try {
+            const res = bad_fixture.run(['lint', bad_name])
+            assert.equal(res.status, 1, `${bad_name}: ${res.stderr}`)
+            assert.match(res.stderr, /error\[filename\]:.*snake_case/, `${bad_name}: ${res.stderr}`)
+        } finally {
+            bad_fixture.cleanup()
+        }
+    }
+
+    const sem_bad = createFixture({
+        'pkg.yaml': 'name: sem-names\nversion: 1.0.0\nentry: main.zx\n',
+        'main.zx': `import badHelper from "./BadHelper"
+
+${identityFn('return badHelper(in) + 1')}`,
+        'BadHelper.zx': identityFn()
+    })
+
+    try {
+        const res = sem_bad.run(['lint', 'main.zx', '--semantic'])
+        assert.equal(res.status, 1, res.stderr)
+        assert.match(res.stderr, /error\[filename\]:.*BadHelper\.zx:/)
+    } finally {
+        sem_bad.cleanup()
+    }
+})
+
+test('policy lint / AST micro-wrapper rejects pure intra-package forwarders and exempts adapters and non-trivial modules', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: micro-wrap\nversion: 1.0.0\nentry: main.zx\n',
+        'helper.zx': identityFn('return in + 1'),
+        'wrap.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
+        'main.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
+        'const.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
+        'model.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
+        'types.zx': `import helper from "./helper"
+
+${identityFn('return helper(in)')}`,
+        'index.zx': `export { default as helper } from "./helper"
+export { default as wrap } from "./wrap"
+`,
+        'plus_one.zx': `import helper from "./helper"
+
+${identityFn('return helper(in) + 1')}`,
+        'branch.zx': `import helper from "./helper"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.isZero) {
+        return 0
+    }
+
+    return helper(in)
+}
+`,
+        'std_adapter.zx': `import strings from "std:string"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return strings.copy(in)
+}
+`
+    })
+
+    try {
+        const bad = fixture.run(['lint', 'wrap.zx'])
+        assert.equal(bad.status, 1, bad.stderr)
+        assert.match(bad.stderr, /error\[micro-wrapper\]: wrap\.zx:.*helper/)
+
+        const sem = fixture.run(['lint', 'wrap.zx', '--semantic'])
+        assert.equal(sem.status, 1, sem.stderr)
+        assert.match(sem.stderr, /error\[micro-wrapper\]:.*wrap\.zx:/)
+
+        for (const allowed of [
+            'main.zx',
+            'const.zx',
+            'model.zx',
+            'types.zx',
+            'plus_one.zx',
+            'branch.zx',
+            'std_adapter.zx'
+        ]) {
+            const res = fixture.run(['lint', allowed])
+            assert.equal(res.status, 0, `${allowed}: ${res.stderr}`)
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('policy lint / boundary enforces zig:* rules, memory/atomic escapes, RX memory.*, and std opaque/atomic rules', () => {
+    const fixture = createFixture({
+        'raw.d.zx': 'export declare function rawOp(in: u64): u64 concurrent\n',
+        'user_with_iface.zx': `import { rawOp } from "zig:raw"
+
+${identityFn('return rawOp(in)')}`,
+        'user_no_iface.zx': `import { rawOp } from "zig:missing"
+
+${identityFn('return rawOp(in)')}`,
+        'packages/compiler/src/raw.d.zx': 'export declare function rawOp(in: u64): u64 concurrent\n',
+        'packages/compiler/src/core_zig.zx': `import { rawOp } from "zig:raw"
+
+${identityFn('return rawOp(in)')}`,
+        'bad_mem_write.zx': `import memory from "std:memory"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    memory.writeU64(0, in)
+
+    return in
+}
+`,
+        'bad_mem_atomic.zx': `import mem from "std:memory"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return mem.loadAtomic(in)
+}
+`,
+        'bad_bytes_atomic.zx': `import bytes from "std:bytes"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return bytes.loadAtomic(in)
+}
+`,
+        'bad_rx_mem.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="memory.writeU64" in={$in} />
+
+    <Return value={$in} />
+</Module>
+`,
+        'packages/std/interfaces/bad_std.d.zx': `export type Box = mutable_opaque
+
+export declare function loadAtomicU64(ptr: Box): u64 concurrent
+`
+    })
+
+    try {
+        const user_ok = fixture.run(['lint', 'user_with_iface.zx'])
+        assert.equal(user_ok.status, 0, user_ok.stderr)
+
+        const no_iface = fixture.run(['lint', 'user_no_iface.zx'])
+        assert.equal(no_iface.status, 1, no_iface.stderr)
+        assert.match(no_iface.stderr, /error\[boundary\]:.*zig:missing/)
+
+        const core_zig = fixture.run(['lint', 'packages/compiler/src/core_zig.zx'])
+        assert.equal(core_zig.status, 1, core_zig.stderr)
+        assert.match(core_zig.stderr, /error\[boundary\]:.*zig:raw/)
+
+        for (const [file, pattern] of [
+            ['bad_mem_write.zx', /error\[boundary\]:.*memory\.writeU64/],
+            ['bad_mem_atomic.zx', /error\[boundary\]:.*mem\.loadAtomic/],
+            ['bad_bytes_atomic.zx', /error\[boundary\]:.*bytes\.loadAtomic/],
+            ['bad_rx_mem.rx', /error\[boundary\]:.*memory\.writeU64/],
+            ['packages/std/interfaces/bad_std.d.zx', /error\[boundary\]:.*mutable_opaque/]
+        ] as const) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 1, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, pattern, `${file}: ${res.stderr}`)
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})

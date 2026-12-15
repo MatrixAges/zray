@@ -41,6 +41,11 @@ pub fn run(context: Compile.Context) !Compile.Status {
     };
 }
 
+const CheckedFile = struct {
+    path: []const u8,
+    source: []const u8,
+};
+
 fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.Status {
     var resources: Resources = .{};
 
@@ -53,6 +58,8 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
     try stores.initialize();
 
     var pending: SourceInput = undefined;
+    var checked_files: std.ArrayList(CheckedFile) = .empty;
+    var seen_paths: std.StringHashMapUnmanaged(void) = .empty;
 
     var input = try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), .{
         .options = context.options,
@@ -102,6 +109,18 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
                 try resources.syntax.apply(context.allocator, &pending, syntax.effect);
 
+                if (pending.issue == null and (syntax.effect == .FormatZx or syntax.effect == .FormatRx)) {
+                    const gop = try seen_paths.getOrPut(context.allocator, pending.input_path);
+
+                    if (!gop.found_existing) {
+                        const path_copy = try context.allocator.dupe(u8, pending.input_path);
+                        const source_copy = try context.allocator.dupe(u8, pending.source);
+                        gop.key_ptr.* = path_copy;
+
+                        try checked_files.append(context.allocator, .{ .path = path_copy, .source = source_copy });
+                    }
+                }
+
                 input.source_result = pending;
             },
             .Link => {
@@ -111,7 +130,21 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                     linked.deinit();
                 }
             },
-            .Done => return report(context, step),
+            .Done => {
+                const status = try report(context, step);
+
+                if (status != .success) return status;
+
+                var has_policy_errors = false;
+
+                for (checked_files.items) |item| {
+                    if (try @import("policy.zig").reportFileChecks(context.allocator, context.io, item.path, item.source, context.stderr)) {
+                        has_policy_errors = true;
+                    }
+                }
+
+                return if (has_policy_errors) .failed else .success;
+            },
         }
     }
 }

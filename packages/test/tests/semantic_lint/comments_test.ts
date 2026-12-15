@@ -271,3 +271,24 @@ for (const argv of [
         }
     })
 }
+
+test('lint comments / .d.zx enforces --no-comments and --allow-comments', () => {
+    const commentedDzx = `// native declaration comment
+export declare function probe(in: u64): u64 concurrent
+`
+    const fixture = createFixture({
+        'native.d.zx': commentedDzx
+    })
+
+    try {
+        const rejected = fixture.run(['lint', 'native.d.zx', '--no-comments'])
+        assert.equal(rejected.status, 1, rejected.stderr)
+        assert.match(rejected.stderr, /native\.d\.zx:1:1:.*comments are disallowed/)
+
+        const allowed = fixture.run(['lint', 'native.d.zx', '--allow-comments'])
+        assert.equal(allowed.status, 0, allowed.stderr)
+        assert.equal(allowed.stderr, '')
+    } finally {
+        fixture.cleanup()
+    }
+})

@@ -3,10 +3,11 @@ import strings from "std:string"
 import { StoreMode } from "core/function_table/complete"
 
 import { hasEffect, isHookName } from "../../capability"
+import finishOwnership from "../../ownership/finish"
 
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
-import type { Ownership } from "core/symbol_table/model"
+import type { Output as OwnershipOutcome } from "@/zx/ownership/result"
 import type { Prepared } from "../../model"
 import type { LoopState, Traversal } from "./model"
 
@@ -14,13 +15,19 @@ export type Input = {
     loop_state: LoopState,
     state: Prepared,
     root?: u32,
-    ownership: Ownership
+    outcome: OwnershipOutcome
 }
 
 export type Output = Traversal
 
 export default function (in: Input): Output {
-    const { loop_state, state, root, ownership } = in
+    const finished = finishOwnership({
+        state: in.state,
+        outcome: in.outcome
+    })
+
+    const { loop_state, root } = in
+    const { state, ownership } = finished
 
     const idx = loop_state.order[loop_state.pos]
     const sig = loop_state.signatures[idx]
