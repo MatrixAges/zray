@@ -5970,3 +5970,466 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S5c Gateway E2E: useRequest, useSignal disconnect abort, useDeadline, Route timeout_ms 504, and outbound http clamp', async () => {
+    const { createServer: createHttpServer } = await import('node:http')
+    const { createConnection, createServer } = await import('node:net')
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5c-gateway-'))
+    const project = join(directory, 'project')
+    const binary = join(directory, process.platform === 'win32' ? 's5c_gw.exe' : 's5c_gw')
+
+    const reservation = createServer()
+    await new Promise<void>((resolveReady, rejectReady) => {
+        reservation.once('error', rejectReady)
+        reservation.listen(0, '127.0.0.1', resolveReady)
+    })
+    const gwAddr = reservation.address()
+    assert.ok(gwAddr && typeof gwAddr !== 'string')
+    const gwPort = gwAddr.port
+    await new Promise<void>((resolveClose, rejectClose) =>
+        reservation.close(err => (err ? rejectClose(err) : resolveClose()))
+    )
+
+    const slowUpstream = createHttpServer((_req, res) => {
+        const timer = globalThis.setTimeout(() => {
+            if (!res.destroyed && !res.writableEnded) {
+                res.writeHead(200, { 'content-type': 'text/plain' })
+                res.end('late')
+            }
+        }, 4000)
+        res.on('close', () => clearTimeout(timer))
+    })
+    await new Promise<void>((resolveReady, rejectReady) => {
+        slowUpstream.once('error', rejectReady)
+        slowUpstream.listen(0, '127.0.0.1', resolveReady)
+    })
+    const upAddr = slowUpstream.address()
+    assert.ok(upAddr && typeof upAddr !== 'string')
+    const slowUrl = `http://127.0.0.1:${upAddr.port}/slow`
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'aborts.state.zx': `import { createSelector, createState } from "std:state"
+
+export type Aborts = {
+    count: u64
+}
+
+export const aborts = createState<Aborts>({
+    name: "aborts",
+    initialState: { count: 0 },
+    reducers: {
+        recorded: state => {
+            state.count += 1
+        }
+    }
+})
+
+export const select_aborts = createSelector(aborts, s => s.count)
+`,
+            'inspect_meta.zx': `import encoding from "std:encoding"
+import { useRequest } from "std:http"
+import { useSignal } from "std:process"
+
+export type Input = void
+
+export type Output = {
+    method: string,
+    path: string,
+    query: string,
+    req_id: string,
+    header_count: u64,
+    aborted: bool
+}
+
+export default function (in: Input): Output {
+    const req = useRequest()
+    const signal = useSignal()
+
+    const hdr = req.header("x-req-id")
+    const req_id = hdr.isNotNull ? encoding.decodeUtf8(hdr) : ""
+
+    return {
+        method: req.method(),
+        path: req.path(),
+        query: req.query(),
+        req_id,
+        header_count: req.headers().length,
+        aborted: signal.isAborted()
+    }
+}
+`,
+            'inspect_deadline.zx': `import { useDeadline } from "std:time"
+
+export type Input = void
+
+export type Output = {
+    expired: bool,
+    has_remaining: bool,
+    remaining_ms: u64,
+    has_deadline: bool
+}
+
+export default function (in: Input): Output {
+    const deadline = useDeadline()
+
+    const rem = deadline.remainingMs()
+    const dl = deadline.deadlineNs()
+
+    return {
+        expired: deadline.isExpired(),
+        has_remaining: rem.isNotNull,
+        remaining_ms: rem.orZero,
+        has_deadline: dl.isNotNull
+    }
+}
+`,
+            'inspect_svc.rx': `<Module>
+    <Args
+        in={void}
+        out={{
+            method: string,
+            path: string,
+            query: string,
+            req_id: string,
+            header_count: u64,
+            aborted: bool,
+            expired: bool,
+            has_remaining: bool,
+            remaining_ms: u64,
+            has_deadline: bool
+        }}
+    />
+
+    <Parallel>
+        <Call fn="inspect_meta" in={$in} />
+        <Call fn="inspect_deadline" in={$in} />
+    </Parallel>
+
+    <Return
+        value={{
+            method: $ctx.inspect_meta.method,
+            path: $ctx.inspect_meta.path,
+            query: $ctx.inspect_meta.query,
+            req_id: $ctx.inspect_meta.req_id,
+            header_count: $ctx.inspect_meta.header_count,
+            aborted: $ctx.inspect_meta.aborted,
+            expired: $ctx.inspect_deadline.expired,
+            has_remaining: $ctx.inspect_deadline.has_remaining,
+            remaining_ms: $ctx.inspect_deadline.remaining_ms,
+            has_deadline: $ctx.inspect_deadline.has_deadline
+        }}
+    />
+</Module>
+`,
+            'slow_sleep.zx': `import clock from "std:time"
+
+export type Input = void
+
+export type Output = string
+
+export default function (in: Input): Output {
+    clock.sleepMs(2000)
+
+    return "awake"
+}
+`,
+            'slow_http.zx': `import http from "std:http"
+import { Method } from "std:http"
+
+export type Input = void
+
+export type Output = u16
+
+export default function (in: Input): Output {
+    const resp = http.request({
+        url: "${slowUrl}",
+        method: Method.Get,
+        headers: [],
+        body: null,
+        max_body_bytes: 4096,
+        max_header_bytes: 4096,
+        timeout_ms: 5000,
+        max_redirects: 0
+    })
+
+    return resp.status
+}
+`,
+            'wait_abort.zx': `import { useSignal } from "std:process"
+import { useDispatch } from "std:state"
+import clock from "std:time"
+
+import { aborts } from "./aborts.state"
+
+export type Input = void
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const signal = useSignal()
+
+    const { recorded } = useDispatch(aborts)
+
+    const start = clock.monotonicNs()
+
+    const detected = loop({
+        seen: signal.isAborted()
+    }, {
+        while: state => !state.seen && clock.monotonicNs() - start < 3000000000,
+        next: state => {
+            state.seen = signal.isAborted()
+        },
+        return: state => state.seen
+    })
+
+    if (detected) {
+        recorded()
+    }
+
+    return detected
+}
+`,
+            'abort_count.zx': `import { useSelector } from "std:state"
+
+import { select_aborts } from "./aborts.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const count = useSelector(select_aborts)
+
+    return count
+}
+`,
+            'slow_sleep.rx': `<Module>
+    <Args in={void} out={string} />
+    <Call fn="slow_sleep" in={$in} />
+    <Return value={$ctx.slow_sleep} />
+</Module>
+`,
+            'slow_http.rx': `<Module>
+    <Args in={void} out={u16} />
+    <Call fn="slow_http" in={$in} />
+    <Return value={$ctx.slow_http} />
+</Module>
+`,
+            'wait_abort.rx': `<Module>
+    <Args in={void} out={bool} />
+    <State from="aborts" as="aborts" />
+    <Call fn="wait_abort" in={$in} />
+    <Return value={$ctx.wait_abort} />
+</Module>
+`,
+            'abort_count.rx': `<Module>
+    <Args in={void} out={u64} />
+    <State from="aborts" as="aborts" />
+    <Call fn="abort_count" in={$in} />
+    <Return value={$ctx.abort_count} />
+</Module>
+`,
+            'main.gateway.rx': `<Gateway name="s5c_gw" listen="127.0.0.1:${gwPort}" max_header_bytes={4096} max_body_bytes={4096} timeout_ms={5000}>
+    <Route method="GET" path="/inspect" service="inspect_svc" />
+    <Route method="GET" path="/timeout-sleep" service="slow_sleep" timeout_ms={150} />
+    <Route method="GET" path="/timeout-http" service="slow_http" timeout_ms={150} />
+    <Route method="GET" path="/abort" service="wait_abort" timeout_ms={0} />
+    <Route method="GET" path="/abort-count" service="abort_count" />
+</Gateway>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.gateway.rx', '--optimize', 'fast', '--out', binary], project)
+
+        const child = spawn(binary, [], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] })
+        const errors: Array<Buffer> = []
+        let exited = false
+        const closed = new Promise<void>((resExit, rejExit) => {
+            child.on('error', rejExit)
+            child.on('close', () => {
+                exited = true
+                resExit()
+            })
+        })
+        child.stderr.on('data', (chunk: Buffer) => errors.push(chunk))
+
+        try {
+            const startupDeadline = Date.now() + 15_000
+            while (true) {
+                assert.equal(exited, false, Buffer.concat(errors).toString())
+                const ready = await new Promise<boolean>((resReady, rejReady) => {
+                    const sock = createConnection({ host: '127.0.0.1', port: gwPort })
+                    sock.on('connect', () => {
+                        sock.end()
+                        resReady(true)
+                    })
+                    sock.on('error', (err: NodeJS.ErrnoException) =>
+                        err.code === 'ECONNREFUSED' ? resReady(false) : rejReady(err)
+                    )
+                })
+                if (ready) break
+                assert.ok(Date.now() < startupDeadline, 'S5c HTTP Gateway startup timed out')
+                await setTimeout(25)
+            }
+
+            const base = `http://127.0.0.1:${gwPort}`
+
+            // 1. /inspect reads Request, Signal, and Deadline across Parallel branches
+            const inspectRes = await fetch(`${base}/inspect?foo=bar&n=1`, {
+                headers: { 'X-Req-Id': 'trace-s5c-42' }
+            })
+            assert.equal(inspectRes.status, 200)
+            const inspectBody = (await inspectRes.json()) as {
+                method: string
+                path: string
+                query: string
+                req_id: string
+                header_count: number
+                aborted: boolean
+                expired: boolean
+                has_remaining: boolean
+                remaining_ms: number
+                has_deadline: boolean
+            }
+            assert.equal(inspectBody.method, 'GET')
+            assert.equal(inspectBody.path, '/inspect')
+            assert.equal(inspectBody.query, 'foo=bar&n=1')
+            assert.equal(inspectBody.req_id, 'trace-s5c-42')
+            assert.ok(inspectBody.header_count >= 1)
+            assert.equal(inspectBody.aborted, false)
+            assert.equal(inspectBody.expired, false)
+            assert.equal(inspectBody.has_remaining, true)
+            assert.ok(inspectBody.remaining_ms > 0 && inspectBody.remaining_ms <= 5000)
+            assert.equal(inspectBody.has_deadline, true)
+
+            // 2. /timeout-sleep clamps 2000ms sleep to 150ms route timeout -> 504
+            const sleepStart = performance.now()
+            const sleepRes = await fetch(`${base}/timeout-sleep`)
+            const sleepElapsed = performance.now() - sleepStart
+            assert.equal(sleepRes.status, 504)
+            assert.equal(await sleepRes.text(), 'request deadline exceeded')
+            assert.ok(sleepElapsed < 1500, `expected < 1500ms, got ${sleepElapsed}ms`)
+
+            // 3. /timeout-http clamps 5000ms http.request to 150ms route timeout -> 504
+            const httpStart = performance.now()
+            const httpRes = await fetch(`${base}/timeout-http`)
+            const httpElapsed = performance.now() - httpStart
+            assert.equal(httpRes.status, 504)
+            assert.equal(await httpRes.text(), 'request deadline exceeded')
+            assert.ok(httpElapsed < 1500, `expected < 1500ms, got ${httpElapsed}ms`)
+
+            // 4. /abort detects socket close mid-flight and records State abort count
+            await new Promise<void>((resConn, rejConn) => {
+                const sock = createConnection({ host: '127.0.0.1', port: gwPort }, () => {
+                    sock.write('GET /abort HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n', () => {
+                        globalThis.setTimeout(() => {
+                            sock.destroy()
+                            resConn()
+                        }, 60)
+                    })
+                })
+                sock.once('error', rejConn)
+            })
+
+            const countDeadline = Date.now() + 3000
+            let aborts = 0
+            while (Date.now() < countDeadline) {
+                const r = await fetch(`${base}/abort-count`)
+                assert.equal(r.status, 200)
+                aborts = (await r.json()) as number
+                if (aborts >= 1) break
+                await setTimeout(30)
+            }
+            assert.ok(aborts >= 1, `expected abort count >= 1, got ${aborts}`)
+        } finally {
+            if (!exited) {
+                child.kill('SIGTERM')
+                await closed
+            }
+        }
+    } finally {
+        await new Promise<void>(resolveClose => slowUpstream.close(() => resolveClose()))
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S5c CLI E2E: useSignal observes SIGTERM outside Gateway and exits cleanly', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5c-cli-'))
+    const project = join(directory, 'project')
+    const readyFile = join(directory, 'ready.txt')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'main.zx': `import fs from "std:fs"
+import { useSignal } from "std:process"
+import clock from "std:time"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const signal = useSignal()
+
+    const initial = signal.isAborted()
+
+    fs.writeText({
+        path: in,
+        text: "ready"
+    })
+
+    const start = clock.monotonicNs()
+
+    const aborted = loop({
+        seen: initial
+    }, {
+        while: state => !state.seen && clock.monotonicNs() - start < 5000000000,
+        next: state => {
+            state.seen = signal.isAborted()
+        },
+        return: state => state.seen
+    })
+
+    return aborted ? "aborted" : "timeout"
+}
+`
+        })
+
+        runCommand(compiler, ['build', 'main.zx', '--out', application], project)
+
+        const child = spawn(application, [JSON.stringify(readyFile)], {
+            cwd: directory,
+            stdio: ['ignore', 'pipe', 'pipe']
+        })
+        const stdoutChunks: Array<Buffer> = []
+        const stderrChunks: Array<Buffer> = []
+        child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk))
+        child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk))
+
+        const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resExit, rejExit) => {
+            child.on('error', rejExit)
+            child.on('close', (code, sig) => resExit({ code, signal: sig }))
+        })
+
+        const readyDeadline = Date.now() + 10_000
+        while (!readdirSync(directory).includes('ready.txt')) {
+            assert.ok(Date.now() < readyDeadline, 'CLI app did not write ready marker in time')
+            await setTimeout(20)
+        }
+
+        child.kill('SIGTERM')
+        const result = await exited
+
+        assert.equal(result.signal, null, Buffer.concat(stderrChunks).toString())
+        assert.equal(result.code, 0, Buffer.concat(stderrChunks).toString())
+        assert.equal(JSON.parse(Buffer.concat(stdoutChunks).toString()), 'aborted')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

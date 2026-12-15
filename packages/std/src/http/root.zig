@@ -1,12 +1,33 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:http";
 const options = @import("options.zig");
-const headers = @import("headers.zig");
+const http_headers = @import("headers.zig");
+const request_context = @import("../request_context.zig");
 pub const transport = @import("transport.zig");
 pub const Method = api.Method;
 pub const Header = api.Header;
 pub const Options = api.Options;
 pub const Response = api.Response;
+
+pub fn method(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const u8 {
+    return request_context.requestMethod(allocator, io);
+}
+
+pub fn path(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const u8 {
+    return request_context.requestPath(allocator, io);
+}
+
+pub fn query(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const u8 {
+    return request_context.requestQuery(allocator, io);
+}
+
+pub fn headers(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const Header {
+    return request_context.requestHeaders(allocator, io);
+}
+
+pub fn header(allocator: std.mem.Allocator, io: std.Io, name: []const u8) std.mem.Allocator.Error!?[]const u8 {
+    return request_context.requestHeader(allocator, io, name);
+}
 
 const RedirectTarget = struct {
     status: std.http.Status,
@@ -20,37 +41,49 @@ const HopOutcome = union(enum) {
 
 pub fn request(allocator: std.mem.Allocator, io: std.Io, input: Options) !Response {
     const initial_uri = try options.validate(input);
-    const timeout_ms = input.timeout_ms orelse transport.default_timeout_ms;
 
-    if (timeout_ms > 0 and transport.canTime(io)) {
-        return executeWithTimeout(allocator, io, input, initial_uri, timeout_ms);
+    if (request_context.isAborted(io)) return error.Canceled;
+
+    const requested_timeout_ms = input.timeout_ms orelse transport.default_timeout_ms;
+
+    const timeout_ms: u64 = if (request_context.remainingMs(io)) |rem| blk: {
+        if (rem == 0) return error.Timeout;
+
+        break :blk if (requested_timeout_ms > 0) @min(requested_timeout_ms, rem) else rem;
+    } else requested_timeout_ms;
+
+    const inner_io = request_context.unwrapIo(io);
+
+    if (timeout_ms > 0 and transport.canTime(inner_io)) {
+        return executeWithTimeout(allocator, io, inner_io, input, initial_uri, timeout_ms);
     }
 
-    return execute(allocator, io, input, initial_uri);
+    return execute(allocator, inner_io, input, initial_uri);
 }
 
 fn executeWithTimeout(
     allocator: std.mem.Allocator,
-    io: std.Io,
+    outer_io: std.Io,
+    inner_io: std.Io,
     input: Options,
     initial_uri: std.Uri,
     timeout_ms: u64,
 ) !Response {
     const Completion = union(enum) {
         done: @typeInfo(@TypeOf(execute)).@"fn".return_type.?,
-        timed_out: std.Io.Cancelable!void,
+        timed_out: error{Canceled}!void,
     };
 
     var completions: [2]Completion = undefined;
-    var tasks = std.Io.Select(Completion).init(io, &completions);
+    var tasks = std.Io.Select(Completion).init(inner_io, &completions);
 
     defer tasks.cancelDiscard();
 
-    tasks.concurrent(.done, execute, .{ allocator, io, input, initial_uri }) catch |err| switch (err) {
-        error.ConcurrencyUnavailable => return execute(allocator, io, input, initial_uri),
+    tasks.concurrent(.done, execute, .{ allocator, inner_io, input, initial_uri }) catch |err| switch (err) {
+        error.ConcurrencyUnavailable => return execute(allocator, inner_io, input, initial_uri),
     };
 
-    tasks.concurrent(.timed_out, sleepTimeout, .{ io, timeout_ms }) catch |err| switch (err) {
+    tasks.concurrent(.timed_out, sleepTimeout, .{ outer_io, inner_io, timeout_ms }) catch |err| switch (err) {
         error.ConcurrencyUnavailable => {
             return switch (try tasks.await()) {
                 .done => |res| res,
@@ -74,14 +107,32 @@ fn executeWithTimeout(
     }
 }
 
-fn sleepTimeout(io: std.Io, timeout_ms: u64) std.Io.Cancelable!void {
-    const clamped: i64 = @intCast(@min(timeout_ms, @as(u64, std.math.maxInt(i64))));
+fn sleepTimeout(outer_io: std.Io, inner_io: std.Io, timeout_ms: u64) error{Canceled}!void {
+    if (request_context.fromIo(outer_io) == null and !request_context.hasProcessSignalHandler()) {
+        const clamped: i64 = @intCast(@min(timeout_ms, @as(u64, std.math.maxInt(i64))));
 
-    try io.sleep(std.Io.Duration.fromMilliseconds(clamped), .awake);
+        inner_io.sleep(std.Io.Duration.fromMilliseconds(clamped), .awake) catch return error.Canceled;
+
+        return;
+    }
+
+    var remaining = timeout_ms;
+
+    while (remaining > 0) {
+        if (request_context.isAborted(outer_io)) return error.Canceled;
+
+        const step: u64 = @min(remaining, 25);
+
+        inner_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(step)), .awake) catch return error.Canceled;
+
+        remaining -= step;
+    }
+
+    if (request_context.isAborted(outer_io)) return error.Canceled;
 }
 
 fn releaseResponse(allocator: std.mem.Allocator, resp: Response) void {
-    headers.deinit(allocator, resp.headers);
+    http_headers.deinit(allocator, resp.headers);
     allocator.free(resp.body);
 }
 
@@ -96,7 +147,7 @@ fn execute(
     defer temporary.deinit();
 
     const temp_allocator = temporary.allocator();
-    var current_headers = try headers.prepare(temp_allocator, input.headers);
+    var current_headers = try http_headers.prepare(temp_allocator, input.headers);
     var current_uri = initial_uri;
     var current_method = options.method(input.method);
     var current_body: ?[]const u8 = input.body;
@@ -134,7 +185,7 @@ fn execute(
                 }
 
                 if (cross_origin or rewrite_to_get) {
-                    current_headers = try headers.filterForRedirect(temp_allocator, current_headers, cross_origin, rewrite_to_get);
+                    current_headers = try http_headers.filterForRedirect(temp_allocator, current_headers, cross_origin, rewrite_to_get);
                 }
 
                 current_uri = next_uri;
@@ -202,7 +253,7 @@ fn performHop(
     allocator: std.mem.Allocator,
     temp_allocator: std.mem.Allocator,
     io: std.Io,
-    method: std.http.Method,
+    req_method: std.http.Method,
     uri: std.Uri,
     extra_headers: []const std.http.Header,
     body_payload: ?[]const u8,
@@ -260,7 +311,7 @@ fn performHop(
             client.deinit();
         }
 
-        var invocation = client.request(method, uri, .{
+        var invocation = client.request(req_method, uri, .{
             .redirect_behavior = .unhandled,
             .handle_continue = false,
             .keep_alive = use_pool,
@@ -380,9 +431,9 @@ fn performHop(
             return .{ .redirect = .{ .status = head.status, .location = location } };
         }
 
-        const copied_headers = try headers.copy(allocator, head);
+        const copied_headers = try http_headers.copy(allocator, head);
 
-        errdefer headers.deinit(allocator, copied_headers);
+        errdefer http_headers.deinit(allocator, copied_headers);
 
         var buffer: [8192]u8 = undefined;
 

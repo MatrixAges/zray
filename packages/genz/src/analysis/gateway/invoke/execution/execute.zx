@@ -10,6 +10,9 @@ import caught from "../catch"
 import {
     execute_name,
     canceled_name,
+    timeout_error_name,
+    gateway_timeout_name,
+    deadline_exceeded_message,
     internal_error_name,
     service_failure_message,
     err_name,
@@ -62,17 +65,53 @@ export default function (in: Input): Output {
         condition: condition.id
     })
 
-    const error_name = builtin({
+    const timeout_err = text({
         state: condition.state,
+        kind: K.ErrorValue,
+        value: timeout_error_name.bytes
+    })
+
+    const is_timeout = binary({
+        state: timeout_err.state,
+        operator: B.Equal,
+        left: in.symbols.err,
+        right: timeout_err.id
+    })
+
+    const timeout_scope = open(checked)
+
+    const timeout_sent = response({
+        state: {
+            ...in,
+            context: is_timeout.state,
+            statements: timeout_scope.state
+        },
+        status: gateway_timeout_name,
+        message: deadline_exceeded_message
+    })
+
+    const after_timeout = branch({
+        scope: {
+            ...timeout_scope,
+            state: result({
+                state: timeout_sent.state.statements,
+                value: timeout_sent.id
+            })
+        },
+        condition: is_timeout.id
+    })
+
+    const error_name = builtin({
+        state: timeout_sent.state.context,
         name: F.ErrorName,
         arguments: [in.symbols.err]
     })
 
     const logged = log({
         state: {
-            ...in,
+            ...timeout_sent.state,
             context: error_name.state,
-            statements: checked
+            statements: after_timeout
         },
         value: error_name.id
     })

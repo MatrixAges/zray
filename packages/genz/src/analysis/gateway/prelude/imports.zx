@@ -1,7 +1,7 @@
 import { standard_name } from "@/ast/context"
 
 import { state_name } from "../const"
-import { state_module } from "./const"
+import { state_module, zxc_standard_name } from "./const"
 import importModule from "./import_module"
 
 import type { State as Input, State as Output } from "./model"
@@ -14,10 +14,21 @@ export default function (in: Input): Output {
         exported: false
     })
 
-    return importModule({
+    const with_state = importModule({
         state: standard,
         name: state_name.bytes,
         module_name: state_module,
         exported: true
+    })
+
+    if (!in.source.uses_standard) {
+        return with_state
+    }
+
+    return importModule({
+        state: with_state,
+        name: zxc_standard_name.bytes,
+        module_name: zxc_standard_name,
+        exported: false
     })
 }

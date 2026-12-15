@@ -52,9 +52,12 @@ export default function (in: Input): Output {
         case "Gateway":
             return match {
                 in.attribute == "max_header_bytes" ||
-                    in.attribute == "max_body_bytes" => Role.Expression,
+                    in.attribute == "max_body_bytes" ||
+                    in.attribute == "timeout_ms" => Role.Expression,
                 _ => Role.Static
             }
+        case "Route":
+            return in.attribute == "timeout_ms" ? Role.Expression : Role.Static
         default:
             return Role.Static
     }

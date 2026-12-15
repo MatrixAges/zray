@@ -26,10 +26,12 @@ import {
     std_name,
     log_name,
     err_name,
-    failure_message
+    failure_message,
+    stream_name
 } from "./const"
 import defer from "./defer"
 import evaluate from "./evaluate"
+import { socket_name, handle_field_name } from "./limited_const"
 import path from "./path"
 
 import type { State as Input, State as Output } from "./model"
@@ -66,11 +68,20 @@ export default function (in: Input): Output {
         value: request.id
     })
 
-    const dispatched = call({
+    const socket_fd = path({
         state: {
             ...request.state,
             context: request_ref.state
         },
+        path: [
+            stream_name,
+            socket_name,
+            handle_field_name
+        ]
+    })
+
+    const dispatched = call({
+        state: socket_fd.state,
         path: [
             application_name,
             dispatch_name
@@ -79,7 +90,8 @@ export default function (in: Input): Output {
             scope_ref.id,
             in.symbols.io,
             minimal.id,
-            request_ref.id
+            request_ref.id,
+            socket_fd.id
         ],
         fallible: false
     })

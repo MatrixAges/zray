@@ -5,9 +5,12 @@ import service from "./call_service"
 import type { Group as Input, Group as Output } from "./model"
 
 export default function (in: Input): Output {
+    const route = in.state.source.routes[in.index]
+
     const called = service({
         state: in.state,
-        index: in.state.source.routes[in.index].service
+        index: route.service,
+        timeout_ms: route.timeout_ms
     })
 
     return {

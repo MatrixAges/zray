@@ -1,6 +1,13 @@
 import { field, identifier } from "@/ast/context"
 
-import { scope_name, io_name, process_name, request_name, respond_name } from "../const"
+import {
+    scope_name,
+    io_name,
+    process_name,
+    request_name,
+    socket_fd_name,
+    respond_name
+} from "../const"
 import { target_name, path_name, head_name, method_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -26,8 +33,13 @@ export default function (in: Input): Output {
         name: request_name.bytes
     })
 
-    const respond = identifier({
+    const socket_fd = identifier({
         state: request.state,
+        name: socket_fd_name.bytes
+    })
+
+    const respond = identifier({
+        state: socket_fd.state,
         name: respond_name.bytes
     })
 
@@ -61,6 +73,7 @@ export default function (in: Input): Output {
             io: io.id,
             process: process.id,
             request: request.id,
+            socket_fd: socket_fd.id,
             respond: respond.id,
             target: target.id,
             path: path.id,

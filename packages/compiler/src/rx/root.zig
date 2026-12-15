@@ -196,6 +196,7 @@ pub const GatewaySchema = struct {
         path: []const u8,
         service: []const u8,
         method: ?Method = null,
+        timeout_ms: ?u32 = null,
     }, schema.empty);
 
     pub const Group = label("Group", struct { prefix: []const u8 }, schema.list(Entry, .{ .min = 1 }));
@@ -206,7 +207,9 @@ pub const GatewaySchema = struct {
         listen: ?[]const u8 = null,
         max_header_bytes: u32 = 8192,
         max_body_bytes: u32 = 1024 * 1024,
+        timeout_ms: u32 = 0,
     }, schema.list(Entry, .{}));
+
     pub const Entry = struct {
         pub const Data = union(enum) { route: Route.Data, group: Group.Data };
 

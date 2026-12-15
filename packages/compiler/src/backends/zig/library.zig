@@ -602,7 +602,7 @@ pub const Gateway = struct {
 
         defer scratch.deinit();
 
-        const columns = memory.borrowReadFields(.{ .paths = "path", .services = "service_index" }, rows);
+        const columns = memory.borrowReadFields(.{ .paths = "path", .services = "service_index", .timeouts = "timeout_ms" }, rows);
         const methods = memory.borrowOptionalU8Column("method", rows);
         const route_names = memory.borrowTextColumn("service", rows);
         const export_names = memory.borrowTextColumn("name", exports);
@@ -659,6 +659,27 @@ pub const Gateway = struct {
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
         const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
 
+        const uses_standard = std_check: {
+            const current = bundle orelse break :std_check false;
+            var has_std = false;
+
+            for (current.native_modules.import_names) |name| {
+                if (std.mem.eql(u8, name, "zxc_standard")) {
+                    has_std = true;
+
+                    break;
+                }
+            }
+
+            if (!has_std) break :std_check false;
+
+            for (current.public_modules) |facade| {
+                if (facade.io_requirement == .enabled) break :std_check true;
+            }
+
+            break :std_check false;
+        };
+
         var input: Request = .{
             .library = null,
             .facade_count = facades.len,
@@ -666,6 +687,7 @@ pub const Gateway = struct {
             .listen = options.listen,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
+            .uses_standard = uses_standard,
             .existing = existing_cols,
             .facades = .{
                 .count = facades.len,

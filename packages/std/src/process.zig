@@ -1,12 +1,21 @@
 const std = @import("std");
 const fast = @import("bytes_backend");
 const stdio = @import("process_stdio.zig");
+const request_context = @import("request_context.zig");
 pub const readStdin = stdio.readStdin;
 pub const readStdinText = stdio.readStdinText;
 pub const writeStdout = stdio.writeStdout;
 pub const writeStdoutText = stdio.writeStdoutText;
 pub const writeStderr = stdio.writeStderr;
 pub const writeStderrText = stdio.writeStderrText;
+
+pub fn isAborted(io: std.Io) bool {
+    return request_context.isAborted(io);
+}
+
+pub fn check(io: std.Io) error{Canceled}!void {
+    return request_context.checkSignal(io);
+}
 
 pub fn argv(allocator: std.mem.Allocator, process: std.process.Init.Minimal) ![]const []const u8 {
     var iterator = try process.args.iterateAllocator(allocator);

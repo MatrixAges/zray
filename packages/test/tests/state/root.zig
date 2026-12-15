@@ -20,4 +20,5 @@ comptime {
     _ = @import("parallel_concurrency_test.zig");
     _ = @import("effect_hooks_test.zig");
     _ = @import("listener_hooks_test.zig");
+    _ = @import("request_hooks_test.zig");
 }

@@ -10,7 +10,8 @@ import type { Types } from "../request_types"
 export type Route = {
     path: u8[],
     method?: u8[],
-    service: u64
+    service: u64,
+    timeout_ms: u32
 }
 
 export type Input = {
@@ -24,6 +25,7 @@ export type Symbols = {
     io: u32,
     process: u32,
     request: u32,
+    socket_fd: u32,
     respond: u32,
     target: u32,
     path: u32,
@@ -60,7 +62,8 @@ export type Reply = {
 
 export type Service = {
     state: State,
-    index: u64
+    index: u64,
+    timeout_ms: u32
 }
 
 export type First = {

@@ -1,5 +1,14 @@
 export declare capability Clock {
     monotonicNs(io): u64 concurrent,
     nowUnixNs(io): i64 concurrent,
-    sleepMs(io, ms: u64): void throws { Canceled } concurrent
+    sleepMs(io, ms: u64): void throws { Canceled, Timeout } concurrent
 }
+
+export declare capability Deadline {
+    remainingMs(io): u64? concurrent,
+    isExpired(io): bool concurrent,
+    deadlineNs(io): u64? concurrent,
+    check(io): void throws { Timeout } concurrent
+}
+
+export declare hook useDeadline(): Deadline

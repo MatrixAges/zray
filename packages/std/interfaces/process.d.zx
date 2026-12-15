@@ -18,3 +18,10 @@ export declare capability Env {
         OutOfMemory
     } concurrent
 }
+
+export declare capability Signal {
+    isAborted(io): bool concurrent,
+    check(io): void throws { Canceled } concurrent
+}
+
+export declare hook useSignal(): Signal

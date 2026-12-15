@@ -15,6 +15,7 @@ pub const Definition = struct {
     service_routes: []const u32,
     max_header_bytes: u32,
     max_body_bytes: u32,
+    timeout_ms: u32 = 0,
 };
 
 pub const Value = union(enum) { definition: Definition, diagnostic: target.Diagnostic };
@@ -90,12 +91,19 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
     for (routes, plan.routes, 0..) |*route, row, index| {
         const first = plan.service_routes[row.service_index];
 
+        const timeout_ms: u32 = if (row.timeout_raw) |raw|
+            std.fmt.parseInt(u32, std.mem.trim(u8, raw, " \t\r\n"), 10) catch attributes.timeout_ms
+
+        else
+            attributes.timeout_ms;
+
         route.* = .{
             .path = try allocator.dupe(u8, row.path),
             .method = if (row.method) |method| @fromBackingInt(@intCast(method)) else null,
             .service = if (first == index) try allocator.dupe(u8, row.service) else routes[first].service,
             .service_index = row.service_index,
             .location = Flow.borrow(rx.ast.Location, row.location).*,
+            .timeout_ms = timeout_ms,
         };
     }
 
@@ -108,6 +116,7 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
         .service_routes = try allocator.dupe(u32, plan.service_routes),
         .max_header_bytes = attributes.max_header_bytes,
         .max_body_bytes = attributes.max_body_bytes,
+        .timeout_ms = attributes.timeout_ms,
     } };
 }
 
@@ -123,6 +132,7 @@ pub const Route = struct {
     service: []const u8,
     service_index: u32 = 0,
     location: rx.ast.Location,
+    timeout_ms: u32 = 0,
 };
 
 fn generatedError(err: anyerror) rx.HostError {

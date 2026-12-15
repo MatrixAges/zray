@@ -1,4 +1,4 @@
-import { call, identifier } from "@/ast/context"
+import { call, identifier, integer as integerNode } from "@/ast/context"
 import { integer } from "@/printer/text"
 
 import { invoke_prefix } from "../const"
@@ -14,14 +14,21 @@ export default function (in: Input): Output {
         })
     })
 
-    const value = call({
+    const timeout = integerNode({
         state: target.state,
+        value: in.timeout_ms
+    })
+
+    const value = call({
+        state: timeout.state,
         callee: target.id,
         arguments: [
             in.state.symbols.scope,
             in.state.symbols.io,
             in.state.symbols.process,
-            in.state.symbols.request
+            in.state.symbols.request,
+            in.state.symbols.socket_fd,
+            timeout.id
         ],
         fallible: false
     })

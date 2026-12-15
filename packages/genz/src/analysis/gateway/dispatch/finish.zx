@@ -6,7 +6,13 @@ import { errorUnion } from "@/ast/expressions"
 import { append as field } from "@/ast/fields"
 import { close } from "@/ast/statements/builder"
 
-import { scope_name, io_name, process_name, request_name } from "../const"
+import {
+    scope_name,
+    io_name,
+    process_name,
+    request_name,
+    socket_fd_name
+} from "../const"
 import { dispatch_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -18,14 +24,16 @@ export default function (in: Input): Output {
         scope_name,
         io_name,
         process_name,
-        request_name
+        request_name,
+        socket_fd_name
     ]
 
     const types = [
         in.types.scope,
         in.types.io,
         in.types.process,
-        in.types.request
+        in.types.request,
+        in.types.socket_fd
     ]
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)

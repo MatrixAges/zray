@@ -8,11 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-428.md](waves/wave-428.md)：完成 `S5b-2`——实现 `createListener` / `<Emit>` / `useEmit` 事件与动作订阅调度、Kahn 编译期监听环路检测、CLI `*.listener.zx` 自动发现及事务提交后置 Outbox 协同（含 `useEffect` 捕获排除与回滚丢弃）；`test-state` `114/114`、`test-state-runtime` `31/31`（含 `S5b-2` Node & CLI E2E）、`test-gateway` `9/9 + 90/90`、`test-rx-state-app` `8/8`、`test:rules` `44/44`、Tier 1 `12/12`、`smoke_stage1.py` `wall=9.38s max_rss=333MB`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-429.md](waves/wave-429.md)：完成 `S5c` 并收官 `[x] S5`——实现 `useRequest` / `useSignal` / `useDeadline`（含 `std.Io` 代理无 TLS 透传、`clock.sleepMs` & `http.request` 取消/截止时间截断、Gateway `<Gateway/Route timeout_ms>` 与 `504` 响应、socket EOF 断连取消与 CLI `SIGTERM` 感知、及 `<Provider>` 支持）；`test-state` `119/119`、`test-state-runtime` `33/33`、`test-gateway` `9/9 + 90/90`、`test-rx-state-app` `8/8`、`test-standard-resources` `268/268`、`test:rules` `44/44`、Tier 1 `12/12`、`smoke_stage1.py` `wall=9.45s max_rss=335MB`、`REPO_RULES=PASS`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **`S5c`（[方案](../zx_state_hooks_plan.md) §8/§15）**：实现 Gateway 请求动态上下文 `useRequest` / `useSignal` / `useDeadline`（含取消与超时透传）并验收收官，完成后勾选 [todos_self_hosted.md](../todos_self_hosted.md) `[x] S5`。
-2. **`S6`**：一次性迁移存量 `.store.rx` / `$store` / `setter`，修订 `AGENTS.md` 与门禁，Tier 2 晋升新 `stage0`。
-3. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）**：在 `packages/std/src/cli/` 实现纯 RX/ZX `std:cli`（`B1`–`B4`）。
-4. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。
+1. **`S6`（[方案](../zx_state_hooks_plan.md) §15）**：一次性迁移存量 47 个 `.store.rx` 与全部 `$store` / `setter`，删除旧 Store 语法并同步更新 `AGENTS.md` / 门禁 / 规范文档，Tier 2 晋升新 `stage0` 并补齐 `calc.zx`（冷/暖/热）与 `boot_cold` 实测指标。
+2. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）**：在 `packages/std/src/cli/` 实现纯 RX/ZX `std:cli`（`B1`–`B4`）。
+3. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。

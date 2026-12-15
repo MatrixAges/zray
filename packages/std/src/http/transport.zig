@@ -1,4 +1,5 @@
 const std = @import("std");
+const request_context = @import("../request_context.zig");
 const Io = std.Io;
 const Client = std.http.Client;
 pub const max_idle_connections: usize = 64;
@@ -17,13 +18,17 @@ pub var pool_client_template: Client = .{
 };
 
 pub fn canPool(io: Io) bool {
-    return io.vtable.now != Io.failing.vtable.now;
+    const base = request_context.unwrapIo(io);
+
+    return base.vtable.now != Io.failing.vtable.now;
 }
 
 pub fn canTime(io: Io) bool {
-    return io.vtable.now != Io.failing.vtable.now and
-        io.vtable.sleep != Io.failing.vtable.sleep and
-        io.vtable.groupConcurrent != Io.failing.vtable.groupConcurrent;
+    const base = request_context.unwrapIo(io);
+
+    return base.vtable.now != Io.failing.vtable.now and
+        base.vtable.sleep != Io.failing.vtable.sleep and
+        base.vtable.groupConcurrent != Io.failing.vtable.groupConcurrent;
 }
 
 const Once = struct {
@@ -104,11 +109,12 @@ pub const ConnectionPool = struct {
         host: Io.net.HostName,
         port: u16,
     ) ?*Client.Connection {
-        const now = Io.Clock.awake.now(io);
+        const base = request_context.unwrapIo(io);
+        const now = Io.Clock.awake.now(base);
 
-        self.mutex.lockUncancelable(io);
+        self.mutex.lockUncancelable(base);
 
-        defer self.mutex.unlock(io);
+        defer self.mutex.unlock(base);
 
         _ = self.evictExpiredLocked(now);
 
@@ -116,7 +122,7 @@ pub const ConnectionPool = struct {
 
         for (&self.slots, 0..) |*slot, index| {
             if (!slot.occupied) continue;
-            if (slot.io.vtable != io.vtable or slot.io.userdata != io.userdata) continue;
+            if (slot.io.vtable != base.vtable or slot.io.userdata != base.userdata) continue;
             if (slot.connection.protocol != protocol) continue;
             if (slot.connection.port != port) continue;
             if (!slot.connection.host().eql(host)) continue;
@@ -142,19 +148,21 @@ pub const ConnectionPool = struct {
     }
 
     pub fn release(self: *ConnectionPool, io: Io, connection: *Client.Connection) void {
+        const base = request_context.unwrapIo(io);
+
         if (connection.closing) {
-            connection.destroy(io);
+            connection.destroy(base);
 
             return;
         }
 
-        const now = Io.Clock.awake.now(io);
+        const now = Io.Clock.awake.now(base);
 
         connection.client = &pool_client_template;
 
-        self.mutex.lockUncancelable(io);
+        self.mutex.lockUncancelable(base);
 
-        defer self.mutex.unlock(io);
+        defer self.mutex.unlock(base);
 
         _ = self.evictExpiredLocked(now);
 
@@ -185,7 +193,7 @@ pub const ConnectionPool = struct {
 
         self.slots[target] = .{
             .occupied = true,
-            .io = io,
+            .io = base,
             .connection = connection,
             .idle_since = now,
         };

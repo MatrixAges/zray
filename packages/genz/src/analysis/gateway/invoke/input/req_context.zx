@@ -1,0 +1,90 @@
+import { checked, identifier, method } from "@/ast/context"
+import { binding, evaluate } from "@/ast/statements/builder"
+
+import { io_name } from "../../const"
+import {
+    allocator_name,
+    init_name,
+    req_ctx_name,
+    req_io_name,
+    request_context_name,
+    scope_type_name,
+    zxc_standard_name
+} from "../const"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (!in.source.uses_standard || !in.source.requires_io) {
+        const discard_fd = evaluate({
+            state: in.statements,
+            value: in.symbols.socket_fd,
+            discard: true
+        })
+
+        return {
+            ...in,
+            statements: evaluate({
+                state: discard_fd,
+                value: in.symbols.timeout_ms,
+                discard: true
+            })
+        }
+    }
+
+    const req_alloc = method({
+        state: in.context,
+        target: in.symbols.arena,
+        path: [allocator_name],
+        arguments: []
+    })
+
+    const standard = identifier({
+        state: req_alloc.state,
+        name: zxc_standard_name.bytes
+    })
+
+    const scope_init = checked(method({
+        state: standard.state,
+        target: standard.id,
+        path: [
+            request_context_name,
+            scope_type_name,
+            init_name
+        ],
+        arguments: [
+            req_alloc.id,
+            in.symbols.io,
+            in.symbols.request,
+            in.symbols.socket_fd,
+            in.symbols.timeout_ms
+        ]
+    }))
+
+    const with_ctx = binding({
+        state: in.statements,
+        name: req_ctx_name.bytes,
+        value: scope_init.id,
+        mutable: true
+    })
+
+    const io_call = method({
+        state: scope_init.state,
+        target: in.symbols.req_ctx,
+        path: [io_name],
+        arguments: []
+    })
+
+    const with_io = binding({
+        state: with_ctx,
+        name: req_io_name.bytes,
+        value: io_call.id,
+        mutable: false
+    })
+
+    return {
+        ...in,
+        context: io_call.state,
+        statements: with_io
+    }
+}

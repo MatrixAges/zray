@@ -31,7 +31,8 @@ export type Input = {
     routes: Route[],
     listen: string,
     max_header_bytes: u32,
-    max_body_bytes: u32
+    max_body_bytes: u32,
+    uses_standard: bool
 }
 
 export type Status = {
@@ -55,13 +56,14 @@ export type Dispatch = {
     config: DispatchInput
 }
 
-export type Services = Input.Pick("services", "bound") & {
+export type Services = Input.Pick("services", "bound", "uses_standard") & {
     bases: Bases
 }
 
 export type Visit = Service & {
     bases: Bases,
-    index: u64
+    index: u64,
+    uses_standard: bool
 }
 
 export type Invoke = {

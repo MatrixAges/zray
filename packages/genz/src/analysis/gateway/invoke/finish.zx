@@ -7,7 +7,15 @@ import { append as field } from "@/ast/fields"
 import { close } from "@/ast/statements/builder"
 import { integer } from "@/printer/text"
 
-import { invoke_prefix, scope_name, io_name, process_name, request_name } from "../const"
+import {
+    invoke_prefix,
+    scope_name,
+    io_name,
+    process_name,
+    request_name,
+    socket_fd_name,
+    timeout_ms_name
+} from "../const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -18,14 +26,18 @@ export default function (in: Input): Output {
         scope_name,
         io_name,
         process_name,
-        request_name
+        request_name,
+        socket_fd_name,
+        timeout_ms_name
     ]
 
     const types = [
         in.types.scope,
         in.types.io,
         in.types.process,
-        in.types.request
+        in.types.request,
+        in.types.socket_fd,
+        in.types.timeout_ms
     ]
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)

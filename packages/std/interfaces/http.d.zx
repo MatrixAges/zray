@@ -51,3 +51,13 @@ export declare capability Http {
         WouldBlock, WriteFailed
     } concurrent
 }
+
+export declare capability Request {
+    method(allocator, io): string throws { OutOfMemory } concurrent,
+    path(allocator, io): string throws { OutOfMemory } concurrent,
+    query(allocator, io): string throws { OutOfMemory } concurrent,
+    headers(allocator, io): Header[] throws { OutOfMemory } concurrent,
+    header(allocator, io, name: string): u8[]? throws { OutOfMemory } concurrent
+}
+
+export declare hook useRequest(): Request

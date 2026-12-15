@@ -29,7 +29,13 @@ export default function (in: Input): Output {
     })
 
     const parameters = requestTypes(unit.state)
-    const empty = emptyObject(parameters.state)
+
+    const timeout_ms_type = primitive({
+        state: parameters.state,
+        value: P.U64
+    })
+
+    const empty = emptyObject(timeout_ms_type.state)
 
     const zero = integer({
         state: empty.state,
@@ -59,7 +65,9 @@ export default function (in: Input): Output {
             scope: parameters.types.scope,
             io: parameters.types.io,
             process: parameters.types.process,
-            request: parameters.types.request
+            request: parameters.types.request,
+            socket_fd: parameters.types.socket_fd,
+            timeout_ms: timeout_ms_type.id
         },
         symbols.empty: empty.id,
         symbols.zero: zero.id,

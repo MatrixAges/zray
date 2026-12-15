@@ -1,7 +1,15 @@
 import { identifier, memberPath as member } from "@/ast/context"
 import { integer } from "@/printer/text"
 
-import { scope_name, io_name, process_name, request_name, respond_name } from "../const"
+import {
+    scope_name,
+    io_name,
+    process_name,
+    request_name,
+    socket_fd_name,
+    timeout_ms_name,
+    respond_name
+} from "../const"
 import {
     allocator_name,
     input_name,
@@ -11,7 +19,9 @@ import {
     context_name,
     encoded_name,
     arena_name,
-    service_prefix
+    service_prefix,
+    req_ctx_name,
+    req_io_name
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -62,8 +72,28 @@ export default function (in: Input): Output {
         name: request_name.bytes
     })
 
-    const respond = identifier({
+    const socket_fd = identifier({
         state: request.state,
+        name: socket_fd_name.bytes
+    })
+
+    const timeout_ms = identifier({
+        state: socket_fd.state,
+        name: timeout_ms_name.bytes
+    })
+
+    const req_ctx = identifier({
+        state: timeout_ms.state,
+        name: req_ctx_name.bytes
+    })
+
+    const req_io = identifier({
+        state: req_ctx.state,
+        name: req_io_name.bytes
+    })
+
+    const respond = identifier({
+        state: req_io.state,
         name: respond_name.bytes
     })
 
@@ -103,6 +133,10 @@ export default function (in: Input): Output {
         symbols.io: io.id,
         symbols.process: process.id,
         symbols.request: request.id,
+        symbols.socket_fd: socket_fd.id,
+        symbols.timeout_ms: timeout_ms.id,
+        symbols.req_ctx: req_ctx.id,
+        symbols.req_io: req_io.id,
         symbols.respond: respond.id,
         symbols.context: context.id,
         symbols.encoded: encoded.id,

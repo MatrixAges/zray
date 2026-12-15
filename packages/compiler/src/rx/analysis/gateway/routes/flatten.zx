@@ -29,7 +29,8 @@ export default function (in: Input): Output {
         parents: [],
         parts: [],
         methods: [],
-        services: []
+        services: [],
+        timeouts: []
     }
 
     const stack: Frame[] = [{
@@ -69,6 +70,12 @@ export default function (in: Input): Output {
                     key: "service"
                 })
 
+                const timeout = read({
+                    layout,
+                    node,
+                    key: "timeout_ms"
+                })
+
                 const [next_nodes, parent] = state.rows.nodes.append(node)
 
                 state.rows.nodes = next_nodes
@@ -80,6 +87,7 @@ export default function (in: Input): Output {
                     verb
                 ])).value
                 state.rows.services = state.rows.services.push(service).value
+                state.rows.timeouts = state.rows.timeouts.push(timeout).value
 
                 state.stack[last] = {
                     ...frame,
