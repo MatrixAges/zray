@@ -11,7 +11,8 @@ import { ExpressionsPrimitive as P } from "@/printer/model"
 import {
     commit_apply_fn_mapped_name,
     commit_apply_mapped_name,
-    commit_reducer_mapped_name
+    commit_reducer_mapped_name,
+    run_or_defer_effect_mapped_name
 } from "../../store/storage/const"
 import {
     map_slots_name,
@@ -67,6 +68,39 @@ export default function (in: Input): Output {
                 true,
                 true,
                 true,
+                false,
+                false
+            ]
+        },
+        {
+            method_name: run_or_defer_effect_mapped_name,
+            extra_names: [
+                "eff_fn",
+                "eff_has_stores",
+                "eff_uses_io",
+                "eff_uses_process",
+                "eff_alloc",
+                "env",
+                "io_arg",
+                "proc_arg"
+            ],
+            extra_is_bool: [
+                false,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
                 false,
                 false
             ]

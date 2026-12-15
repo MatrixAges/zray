@@ -1,0 +1,275 @@
+import {
+    call,
+    field,
+    identifier,
+    method as invoke,
+    primitive
+} from "@/ast/context"
+import { result } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import { self_name } from "../lifecycle"
+import {
+    commit_apply_fn_mapped_name,
+    commit_apply_fn_name,
+    commit_apply_mapped_name,
+    commit_apply_name,
+    commit_reducer_mapped_name,
+    commit_reducer_name,
+    compose_effect_map_name,
+    run_or_defer_effect_mapped_name,
+    run_or_defer_effect_name
+} from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export type ForwardSpec = {
+    name: string,
+    target: string,
+    mapped: bool,
+    extra_names: string[],
+    extra_is_bool: bool[],
+    extra_comptime: bool[]
+}
+
+export default function (in: Input): Output {
+    const specs: ForwardSpec[] = [
+        {
+            name: commit_apply_name,
+            target: commit_apply_mapped_name,
+            mapped: false,
+            extra_names: ["local_apply", "txn", "local_conflicts"],
+            extra_is_bool: [false, false, false],
+            extra_comptime: [true, false, false]
+        },
+        {
+            name: commit_apply_mapped_name,
+            target: commit_apply_mapped_name,
+            mapped: true,
+            extra_names: ["local_apply", "txn", "local_conflicts"],
+            extra_is_bool: [false, false, false],
+            extra_comptime: [true, false, false]
+        },
+        {
+            name: commit_reducer_name,
+            target: commit_reducer_mapped_name,
+            mapped: false,
+            extra_names: ["reducer_fn", "has_payload", "payload"],
+            extra_is_bool: [false, true, false],
+            extra_comptime: [true, true, false]
+        },
+        {
+            name: commit_reducer_mapped_name,
+            target: commit_reducer_mapped_name,
+            mapped: true,
+            extra_names: ["reducer_fn", "has_payload", "payload"],
+            extra_is_bool: [false, true, false],
+            extra_comptime: [true, true, false]
+        },
+        {
+            name: commit_apply_fn_name,
+            target: commit_apply_fn_mapped_name,
+            mapped: false,
+            extra_names: [
+                "apply_fn",
+                "write_slots",
+                "has_txn",
+                "txn",
+                "local_conflicts"
+            ],
+            extra_is_bool: [
+                false,
+                false,
+                true,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                false,
+                false
+            ]
+        },
+        {
+            name: commit_apply_fn_mapped_name,
+            target: commit_apply_fn_mapped_name,
+            mapped: true,
+            extra_names: [
+                "apply_fn",
+                "write_slots",
+                "has_txn",
+                "txn",
+                "local_conflicts"
+            ],
+            extra_is_bool: [
+                false,
+                false,
+                true,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                false,
+                false
+            ]
+        },
+        {
+            name: run_or_defer_effect_name,
+            target: run_or_defer_effect_mapped_name,
+            mapped: false,
+            extra_names: [
+                "eff_fn",
+                "eff_has_stores",
+                "eff_uses_io",
+                "eff_uses_process",
+                "eff_alloc",
+                "env",
+                "io_arg",
+                "proc_arg"
+            ],
+            extra_is_bool: [
+                false,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false
+            ]
+        },
+        {
+            name: run_or_defer_effect_mapped_name,
+            target: run_or_defer_effect_mapped_name,
+            mapped: true,
+            extra_names: [
+                "eff_fn",
+                "eff_has_stores",
+                "eff_uses_io",
+                "eff_uses_process",
+                "eff_alloc",
+                "env",
+                "io_arg",
+                "proc_arg"
+            ],
+            extra_is_bool: [
+                false,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false
+            ]
+        }
+    ]
+
+    return loop({ pos: 0, st: in }, {
+        while: c => c.pos < specs.length,
+        next: c => {
+            c.st = emitForward(c.st, specs[c.pos])
+            c.pos += 1
+        },
+        return: c => c.st
+    })
+}
+
+function emitForward(state: Output, spec: ForwardSpec): Output {
+    const ret_t = fallibleType({ state, payload: state.unit, inferred: false })
+    const any_t = primitive({ state: ret_t.state.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+    const self_id = identifier({ state: bool_t.state, name: self_name.bytes })
+    const parent = field({ state: self_id.state, target: self_id.id, name: "parent" })
+    const map_id = identifier({ state: parent.state, name: "mapping" })
+    const sub_id = identifier({ state: map_id.state, name: "sub_map" })
+
+    const cmp_fn = identifier(
+        { state: sub_id.state, name: compose_effect_map_name.bytes }
+    )
+
+    const composed = call({
+        state: cmp_fn.state,
+        callee: cmp_fn.id,
+        arguments: [map_id.id, sub_id.id],
+        fallible: false
+    })
+
+    const empty_names: u8[][] = [self_name.bytes]
+    const empty_types: u32[] = [any_t.id]
+    const empty_ct: bool[] = [false]
+    const base_names = spec.mapped ? empty_names.push("sub_map").value : empty_names
+    const base_types = spec.mapped ? empty_types.push(any_t.id).value : empty_types
+    const base_ct = spec.mapped ? empty_ct.push(true).value : empty_ct
+    const map_arg = spec.mapped ? composed.id : map_id.id
+    const base_args: u32[] = [map_arg]
+
+    const built = loop({
+        ctx: composed.state,
+        names: base_names,
+        types: base_types,
+        ct: base_ct,
+        args: base_args,
+        i: 0
+    }, {
+        while: c => c.i < spec.extra_names.length,
+        next: c => {
+            const nm = spec.extra_names[c.i].bytes
+            const id = identifier({ state: c.ctx, name: nm })
+            c.ctx = id.state
+            c.names = c.names.push(nm).value
+            c.types = c.types.push(spec.extra_is_bool[c.i] ? bool_t.id : any_t.id).value
+            c.ct = c.ct.push(spec.extra_comptime[c.i]).value
+            c.args = c.args.push(id.id).value
+            c.i += 1
+        }
+    })
+
+    const fwd = invoke({
+        state: built.ctx,
+        target: parent.id,
+        path: [spec.target],
+        arguments: built.args
+    })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: fwd.state,
+            statements: result({ state: ret_t.state.statements, value: fwd.id })
+        },
+        name: spec.name.bytes,
+        names: built.names,
+        types: built.types,
+        comptime_flags: built.ct,
+        return_type: ret_t.id,
+        exported: true,
+        root: false
+    })
+}

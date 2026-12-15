@@ -1,0 +1,152 @@
+import effectMainEmit from "./effect_main_emit"
+import { EmitAction } from "./effect_main_emit"
+
+import type { AstBuf, RewriteFrame } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    rest_in: RewriteFrame[],
+    child_blk: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    stack: RewriteFrame[]
+}
+
+export default function (in: Input): Output {
+    const { buf, rest_in, child_blk } = in
+    const [tail, cond] = copy(rest_in).pop()
+    const [outer_rest, parent_opt] = copy(tail).pop()
+
+    if (cond.isNull || parent_opt.isNull) {
+        return { buf, stack: rest_in }
+    }
+
+    const orig = buf.blocks.statements[cond.orig_stmt_idx]
+    const parent = parent_opt
+    const empty_u: u64[] = []
+    const no_u: u64? = null
+
+    if (cond.kind == 1) {
+        if (cond.then_blk.isNull) {
+            const then_opt: u64? = child_blk
+
+            if (orig.third.isNotZero) {
+                const updated_cond: RewriteFrame = { ...cond, then_blk: then_opt }
+
+                const else_child: RewriteFrame = {
+                    kind: 0,
+                    blk_idx: orig.third - 1,
+                    pos: 0,
+                    stmts_out: empty_u,
+                    orig_stmt_idx: 0,
+                    then_blk: no_u,
+                    else_blk: no_u,
+                    case_bodies: empty_u
+                }
+
+                return {
+                    buf,
+                    stack: outer_rest.concat([parent, updated_cond, else_child]).value
+                }
+            }
+
+            const new_br = effectMainEmit({
+                action: EmitAction.Branch,
+                buf,
+                orig_span: orig.span,
+                orig_first: orig.first,
+                orig_head: 0,
+                orig_count: 0,
+                then_blk: child_blk,
+                else_blk: no_u,
+                bodies: empty_u,
+                si: 0,
+                orig_output_void: false,
+                stmts: empty_u
+            })
+
+            return {
+                buf: new_br.buf,
+                stack: outer_rest.push({
+                    ...parent,
+                    stmts_out: copy(parent.stmts_out).push(new_br.id).value
+                }).value
+            }
+        }
+
+        const else_opt: u64? = child_blk
+
+        const new_br = effectMainEmit({
+            action: EmitAction.Branch,
+            buf,
+            orig_span: orig.span,
+            orig_first: orig.first,
+            orig_head: 0,
+            orig_count: 0,
+            then_blk: cond.then_blk,
+            else_blk: else_opt,
+            bodies: empty_u,
+            si: 0,
+            orig_output_void: false,
+            stmts: empty_u
+        })
+
+        return {
+            buf: new_br.buf,
+            stack: outer_rest.push({
+                ...parent,
+                stmts_out: copy(parent.stmts_out).push(new_br.id).value
+            }).value
+        }
+    }
+
+    const bodies = copy(cond.case_bodies).push(child_blk).value
+
+    if (bodies.length < orig.count) {
+        const next_body =
+            buf.blocks.cases[buf.blocks.extra_data[orig.head + bodies.length]].body
+
+        const updated_sw: RewriteFrame = { ...cond, case_bodies: bodies }
+
+        const next_child: RewriteFrame = {
+            kind: 0,
+            blk_idx: next_body,
+            pos: 0,
+            stmts_out: empty_u,
+            orig_stmt_idx: 0,
+            then_blk: no_u,
+            else_blk: no_u,
+            case_bodies: empty_u
+        }
+
+        return {
+            buf,
+            stack: outer_rest.concat([parent, updated_sw, next_child]).value
+        }
+    }
+
+    const new_sw = effectMainEmit({
+        action: EmitAction.Switch,
+        buf,
+        orig_span: orig.span,
+        orig_first: orig.first,
+        orig_head: orig.head,
+        orig_count: orig.count,
+        then_blk: 0,
+        else_blk: no_u,
+        bodies,
+        si: 0,
+        orig_output_void: false,
+        stmts: empty_u
+    })
+
+    return {
+        buf: new_sw.buf,
+        stack: outer_rest.push({
+            ...parent,
+            stmts_out: copy(parent.stmts_out).push(new_sw.id).value
+        }).value
+    }
+}

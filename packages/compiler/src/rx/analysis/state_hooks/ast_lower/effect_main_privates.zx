@@ -1,0 +1,94 @@
+import encoding from "std:encoding"
+
+import collectIdents from "../apply_collect_idents"
+import propagateReach from "../apply_privates_reach"
+import { WorkKind } from "../model"
+
+import type { PrivateFunction, Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "../model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    eff_keep: bool[]
+}
+
+export type Output = PrivateFunction[]
+
+export default function (in: Input): Output {
+    const { source, program, eff_keep } = in
+
+    const no_work = program.private_functions.isEmpty || eff_keep.isEmpty
+
+    if (no_work || program.body.isNull) {
+        return program.private_functions
+    }
+
+    const empty_s: string[] = []
+    const empty_w: WorkItem[] = []
+    const empty_p: PrivateFunction[] = []
+
+    const p_names = loop({
+        pos: 0,
+        arr: empty_s
+    }, {
+        while: c => c.pos < program.private_functions.length,
+        next: c => {
+            const sp = program.private_functions[c.pos].name
+
+            c.arr = c.arr.push(encoding.sliceBytes(source, sp.start, sp.end)).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+
+    const blk = program.blocks.blocks[program.body]
+
+    const work = loop({
+        pos: 0,
+        items: empty_w
+    }, {
+        while: c => c.pos < blk.count,
+        next: c => {
+            const si: u64 = program.blocks.extra_data[blk.head + c.pos]
+
+            c.items = c.items.push({
+                kind: WorkKind.BlockStmt,
+                index: si,
+                is_default_top: false,
+                in_lambda: false,
+                mark: 0
+            }).value
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+
+    const idents = collectIdents({ source, program, work })
+
+    const main_reach = propagateReach({
+        source,
+        program,
+        p_names,
+        seed_idents: idents,
+        check_io: false
+    }).reach
+
+    return loop({
+        pos: 0,
+        out: empty_p
+    }, {
+        while: st => st.pos < program.private_functions.length,
+        next: st => {
+            const in_main = st.pos < main_reach.length && main_reach[st.pos]
+            const in_eff = st.pos < eff_keep.length && eff_keep[st.pos]
+
+            if (in_main || !in_eff) {
+                st.out = st.out.push(program.private_functions[st.pos]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

@@ -8,6 +8,7 @@ import { self_name, Policy } from "../lifecycle"
 import {
     abort_tx_name,
     tx_depth_field_name,
+    tx_effects_field_name,
     tx_log_field_name
 } from "../storage/const"
 import method from "./method"
@@ -16,30 +17,20 @@ import loadAndSyncRoots from "./multi_load_roots"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.policy == Policy.ReadOnly) {
-        return in
-    }
-
     const depth = field({
         state: in.context,
         target: in.self,
         name: tx_depth_field_name.bytes
     })
 
-    const tx_log = field({
+    const tx_effects = field({
         state: depth.state,
         target: in.self,
-        name: tx_log_field_name.bytes
-    })
-
-    const claim = field({
-        state: tx_log.state,
-        target: in.self,
-        name: claim_field.bytes
+        name: tx_effects_field_name.bytes
     })
 
     const zero = integer({
-        state: claim.state,
+        state: tx_effects.state,
         value: 0
     })
 
@@ -50,8 +41,58 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const clear_log = invoke({
+    const clear_effects = invoke({
         state: is_zero.state,
+        target: tx_effects.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    if (in.policy == Policy.ReadOnly) {
+        const ro_guarded = guard({
+            state: in.statements,
+            condition: is_zero.id
+        })
+
+        const ro_depth = assignment({
+            state: ro_guarded,
+            target: depth.id,
+            value: zero.id
+        })
+
+        const ro_effects = evaluate({
+            state: ro_depth,
+            value: clear_effects.id,
+            discard: false
+        })
+
+        return method({
+            state: {
+                ...in,
+                context: clear_effects.state,
+                statements: ro_effects
+            },
+            name: abort_tx_name.bytes,
+            names: [self_name.bytes],
+            types: [in.request_pointer],
+            return_type: in.unit
+        })
+    }
+
+    const tx_log = field({
+        state: clear_effects.state,
+        target: in.self,
+        name: tx_log_field_name.bytes
+    })
+
+    const claim = field({
+        state: tx_log.state,
+        target: in.self,
+        name: claim_field.bytes
+    })
+
+    const clear_log = invoke({
+        state: claim.state,
         target: tx_log.id,
         path: ["clearRetainingCapacity"],
         arguments: []
@@ -86,9 +127,15 @@ export default function (in: Input): Output {
         discard: false
     })
 
+    const reset_effects = evaluate({
+        state: reset_log,
+        value: clear_effects.id,
+        discard: false
+    })
+
     const cleared = invalidate({
         context: parent.state,
-        statements: reset_log,
+        statements: reset_effects,
         claim: claim.id
     })
 

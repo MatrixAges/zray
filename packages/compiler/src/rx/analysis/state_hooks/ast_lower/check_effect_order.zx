@@ -1,0 +1,50 @@
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, ControlFacts, DiagnosticOut } from "../model"
+
+export type Input = {
+    program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts
+}
+
+export type Output = DiagnosticOut?
+
+export default function (in: Input): Output {
+    const { program, analyzed, facts } = in
+
+    const no_diag: DiagnosticOut? = null
+
+    if (analyzed.effect_hooks.isEmpty || program.body.isNull) {
+        return no_diag
+    }
+
+    const blk = program.blocks.blocks[program.body]
+
+    return loop({
+        pos: 0,
+        saw_ret: false,
+        diag: no_diag
+    }, {
+        while: c => c.pos < blk.count && c.diag.isNull,
+        next: c => {
+            const si: u64 = program.blocks.extra_data[blk.head + c.pos]
+            const eff = analyzed.effect_hooks.find(h => h.stmt_idx == si)
+
+            if (eff.isNotNull && c.saw_ret) {
+                const d_opt: DiagnosticOut? = {
+                    code: "contract",
+                    offset: eff.offset,
+                    message:
+                        "useEffect must be called unconditionally before any return statement"
+                }
+
+                c.diag = d_opt
+            } else if (facts.stmt_has_return[si]) {
+                c.saw_ret = true
+            }
+
+            c.pos += 1
+        },
+        return: c => c.diag
+    })
+}

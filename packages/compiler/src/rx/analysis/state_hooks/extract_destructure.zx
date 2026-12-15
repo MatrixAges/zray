@@ -170,6 +170,17 @@ export default function (in: Input): Output {
         }
     }
 
+    if (hooks.use_effect_names.includes(cname)) {
+        return {
+            ...cur,
+            diagnostic: {
+                code: "contract",
+                offset: init_node.span.start,
+                message: "useEffect returns void and cannot be destructured"
+            }
+        }
+    }
+
     if (hooks.use_reducer_names.includes(cname)) {
         return recordStateHookResult(
             cur,

@@ -145,7 +145,9 @@ pub fn compile(
 
     const void_id = @backingInt(frontend.types.scalarId(.void));
     const orig_input_type = prepared.signature.signature.ports.input_type;
+    const orig_output_type = prepared.signature.signature.ports.output_type;
     const orig_input_void = @backingInt(orig_input_type) == void_id;
+    const orig_output_void = @backingInt(orig_output_type) == void_id;
 
     const res = lower_rule.executeCanonical(temp, .{
         .source = prepared.source,
@@ -154,11 +156,13 @@ pub fn compile(
         .use_state_names = prepared.bindings.use_state_names,
         .use_reducer_names = prepared.bindings.use_reducer_names,
         .use_memo_names = prepared.bindings.use_memo_names,
+        .use_effect_names = prepared.bindings.use_effect_names,
         .use_selector_names = prepared.bindings.use_selector_names,
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
         .use_ref_names = prepared.bindings.use_ref_names,
         .orig_input_void = orig_input_void,
+        .orig_output_void = orig_output_void,
         .all_slices = all_slices,
         .all_reducers = all_reducers,
         .state_imports = state_imports,
@@ -227,9 +231,36 @@ pub fn compile(
     const store_bindings = try buildStoreBindings(temp, flat_slices, local_res.objects, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
 
     if (res.apply_program != null) {
-        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, &lowered_parsed, res);
+        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, &lowered_parsed, lowered_src, orig_output_type, orig_output_void, res);
 
         f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
+    }
+
+    if (res.effects_program != null) {
+        return @import("effect_hooks.zig").compileWithEffects(
+            temp,
+            state,
+            cache,
+            &scratch,
+            index,
+            path,
+            prepared,
+            filtered_prepared,
+            flat_slices,
+            flat_reducers,
+            local_res.objects,
+            local_refs,
+            f_bindings,
+            store_bindings,
+            &lowered_parsed,
+            lowered_src,
+            used_context_reqs,
+            orig_input_type,
+            orig_output_type,
+            orig_output_void,
+            res,
+            destination,
+        );
     }
 
     filtered_prepared.source, filtered_prepared.parsed, filtered_prepared.checked, filtered_prepared.bindings.functions = .{ lowered_src, &lowered_parsed, true, f_bindings };
@@ -276,11 +307,23 @@ pub fn compile(
     Zx.releaseSyntax(state, cache, index);
 }
 
+pub fn joinSourcePub(temp: std.mem.Allocator, base: []const u8, atoms: []const u8) ![]const u8 {
+    return joinSource(temp, base, atoms);
+}
+
+pub fn registerHelpersPub(temp: std.mem.Allocator, state: *State, selector_imports: anytype, flat_reducers: []const *const AppState.SliceReducer, helpers: anytype) ![]const SynthImport {
+    return registerHelpers(temp, state, selector_imports, flat_reducers, helpers);
+}
+
+pub fn buildStoreBindingsPub(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
+    return buildStoreBindings(temp, flat_slices, local_objects, used_slices, ref_imports, used_refs, local_refs);
+}
+
 fn joinSource(temp: std.mem.Allocator, base: []const u8, atoms: []const u8) ![]const u8 {
     return if (atoms.len == 0) base else std.mem.concat(temp, u8, &.{ base, atoms });
 }
 
-fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) State.Error {
+pub fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) State.Error {
     var d = issue;
 
     if (d.span.start >= orig_source.len) d.span = .{ .start = 0, .end = 0 };
@@ -288,8 +331,8 @@ fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) Stat
     return Zx.diagnostic(state, orig_source, d);
 }
 
-fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, res: anytype) State.Error!SynthImport {
-    const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, lowered_parsed, res.apply_probe_body.?) else null;
+fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, lowered_src: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, res: anytype) State.Error!SynthImport {
+    const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, lowered_parsed, lowered_src, orig_output_type, orig_output_void, res.effects_has_env, res.apply_probe_body.?) else null;
     const base_n = prepared.signature.type_imports.len;
     const aliases = try temp.alloc(zx.ir.Export, base_n + res.apply_written_slices.len + @intFromBool(txn_type != null));
 
@@ -336,11 +379,74 @@ fn containsStr(list: []const []const u8, target: []const u8) bool {
     return false;
 }
 
-fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, probe_body: u64) State.Error!zx.ir.TypeId {
+fn resolveTxnType(temp: std.mem.Allocator, state: *State, prepared: Zx.Prepared, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, lowered_src: []const u8, orig_output_type: zx.ir.TypeId, orig_output_void: bool, effects_has_env: bool, probe_body: u64) State.Error!zx.ir.TypeId {
     var probe_parsed = lowered_parsed.*;
     probe_parsed.indexed.output.body = probe_body;
-    probe_parsed.indexed.output.imports = probe_parsed.indexed.output.imports[0 .. probe_parsed.indexed.output.imports.len - 1];
-    const p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
+    const orig_imps = probe_parsed.indexed.output.imports;
+    const kept_imps = try temp.alloc(@TypeOf(orig_imps[0]), orig_imps.len);
+    var i_n: usize = 0;
+
+    for (orig_imps) |imp| {
+        const drop_tail = if (imp.count == 1) blk: {
+            const sp = probe_parsed.indexed.output.import_names[imp.first];
+
+            break :blk std.mem.eql(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__zx_apply_fn");
+        } else false;
+
+        const eff_alias = effects_has_env and imp.kind == .TypeOnly and imp.count > 0 and blk: {
+            const sp = probe_parsed.indexed.output.import_names[imp.first];
+
+            break :blk std.mem.startsWith(u8, lowered_src[@intCast(sp.start)..@intCast(sp.end)], "__ZxEff");
+        };
+
+        if (eff_alias) {
+            if (!orig_output_void) {
+                var patched_imp = imp;
+
+                patched_imp.count = 1;
+                kept_imps[i_n], i_n = .{ patched_imp, i_n + 1 };
+            }
+        } else if (!drop_tail) {
+            kept_imps[i_n], i_n = .{ imp, i_n + 1 };
+        }
+    }
+
+    probe_parsed.indexed.output.imports = kept_imps[0..i_n];
+
+    var aliases = prepared.signature.type_imports;
+
+    if (effects_has_env) {
+        const repl_name = if (orig_output_void) "void" else "__ZxEffOut";
+        const orig_nodes = probe_parsed.indexed.output.types.nodes;
+        const patched_nodes = try temp.dupe(@TypeOf(orig_nodes[0]), orig_nodes);
+        const probe_src = try std.mem.concat(temp, u8, &.{ lowered_src, repl_name });
+
+        for (probe_parsed.indexed.output.declarations) |d| {
+            if (!d.enumeration and std.mem.eql(u8, lowered_src[@intCast(d.name.start)..@intCast(d.name.end)], "Output")) {
+                patched_nodes[@intCast(d.value)] = .{
+                    .kind = .Named,
+                    .name = .{ .start = @intCast(lowered_src.len), .end = @intCast(lowered_src.len + repl_name.len) },
+                    .child = 0,
+                    .head = 0,
+                    .count = 0,
+                };
+            }
+        }
+
+        probe_parsed.indexed.source = probe_src;
+        probe_parsed.indexed.output.types.nodes = patched_nodes;
+
+        if (!orig_output_void) {
+            const next_aliases = try temp.alloc(zx.ir.Export, aliases.len + 1);
+
+            @memcpy(next_aliases[0..aliases.len], aliases);
+
+            next_aliases[aliases.len] = .{ .name = "__ZxEffOut", .type_id = orig_output_type };
+            aliases = next_aliases;
+        }
+    }
+
+    const p = try frontend.analyzeResolvedIn(temp, &probe_parsed, .{ .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = store_bindings, .base_index = &state.types.base_index }, .{ .aliases = aliases, .constant_imports = prepared.signature.constant_imports, .imports = f_bindings, .functions = state.functions.view(), .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items, .generator_modules = if (prepared.bindings.generator_imports.len != 0) state.generator_modules.items else &.{}, .generator_imports = prepared.bindings.generator_imports });
 
     if (p.value == .diagnostic) return reportDiag(state, prepared.source, p.value.diagnostic);
 
@@ -485,9 +591,34 @@ fn compileEntryContextWrapper(
 
     try Zx.link(state, inner_analyzed, .{ .value = inner_loaded.destination() });
 
+    return compileEntryContextWrapperFn(
+        temp,
+        state,
+        path,
+        prepared,
+        inner_loaded.function.?,
+        inner_loaded.surface.input_type,
+        state.functions.stores.items[@intCast(inner_loaded.function.?)],
+        reqs,
+        orig_input_type,
+        destination,
+    );
+}
+
+pub fn compileEntryContextWrapperFn(
+    temp: std.mem.Allocator,
+    state: *State,
+    path: []const u8,
+    prepared: Zx.Prepared,
+    inner_fn_id: u32,
+    inner_input_type: zx.ir.TypeId,
+    stores: zx.ir.StoreTable,
+    reqs: []const State.ContextReq,
+    orig_input_type: zx.ir.TypeId,
+    destination: State.Finished.Destination,
+) State.Error!void {
     const orig_output_type = prepared.signature.signature.ports.output_type;
     const void_id = @backingInt(frontend.types.scalarId(.void));
-    const inner_fn_id = inner_loaded.function.?;
     const def_fn_ids, const def_types = .{ try temp.alloc(u32, reqs.len), try temp.alloc(u32, reqs.len) };
 
     for (reqs, def_fn_ids, def_types) |req, *fid, *tid| {
@@ -496,7 +627,6 @@ fn compileEntryContextWrapper(
     }
 
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxBuildEntryWrapperIr", "rx_build_entry_wrapper_ir");
-    const stores = state.functions.stores.items[@intCast(inner_fn_id)];
 
     const res = rule.executeCanonical(temp, .{
         .orig_input_type = @backingInt(orig_input_type),
@@ -504,8 +634,8 @@ fn compileEntryContextWrapper(
         .orig_input_void = @backingInt(orig_input_type) == void_id,
         .orig_output_void = @backingInt(orig_output_type) == void_id,
         .inner_fn_id = inner_fn_id,
-        .inner_input_type = @backingInt(inner_loaded.surface.input_type),
-        .inner_input_field_names = state.types.items.view().get(inner_loaded.surface.input_type).object.names,
+        .inner_input_type = @backingInt(inner_input_type),
+        .inner_input_field_names = state.types.items.view().get(inner_input_type).object.names,
         .inner_store_count = @intCast(stores.count()),
         .def_fn_ids = def_fn_ids,
         .def_types = def_types,
@@ -544,5 +674,5 @@ fn compileEntryContextWrapper(
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
     const tag = intrinsic orelse return false;
 
-    return tag == .useState or tag == .useReducer or tag == .useMemo or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
+    return tag == .useState or tag == .useReducer or tag == .useMemo or tag == .useEffect or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
 }

@@ -1,0 +1,278 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+
+import blockEndsAllReturn from "./effect_block_ends_ret"
+import deliverChildBlock from "./effect_main_deliver"
+import effectMainEmit from "./effect_main_emit"
+import { EmitAction } from "./effect_main_emit"
+import stmtContainsResult from "./effect_main_scan"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf, RewriteFrame } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    blk_idx: u64,
+    orig_output_void: bool,
+    env_stmt_id: u64,
+    insert_pos: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    root_blk: u64
+}
+
+export default function (in: Input): Output {
+    const empty_u: u64[] = []
+    const no_u: u64? = null
+
+    const init_frame: RewriteFrame = {
+        kind: 0,
+        blk_idx: in.blk_idx,
+        pos: 0,
+        stmts_out: empty_u,
+        orig_stmt_idx: 0,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u
+    }
+
+    const done = loop({
+        buf: in.buf,
+        stack: [init_frame],
+        root_blk: in.blk_idx
+    }, {
+        while: st => st.stack.isNotEmpty,
+        next: st => {
+            const [rest, top_opt] = copy(st.stack).pop()
+
+            if (top_opt.isNull) {
+                st.stack = rest
+            } else {
+                const top = top_opt
+                const orig_blk = st.buf.blocks.blocks[top.blk_idx]
+                const is_root = rest.isEmpty
+
+                const cur_top: RewriteFrame = match {
+                    is_root && top.pos == in.insert_pos => {
+                        ...top,
+                        stmts_out: copy(top.stmts_out).push(in.env_stmt_id).value
+                    },
+                    _ => top
+                }
+
+                const step = stepFinishOrItem({
+                    buf: st.buf,
+                    rest,
+                    top: cur_top,
+                    ctx: {
+                        orig_blk,
+                        is_root,
+                        in_req: in
+                    }
+                })
+
+                st.buf = step.buf
+                st.stack = step.stack
+                st.root_blk = step.root_blk ?? st.root_blk
+            }
+        }
+    })
+
+    return {
+        buf: done.buf,
+        root_blk: done.root_blk
+    }
+}
+
+function stepFinishOrItem(req: {
+    buf: AstBuf,
+    rest: RewriteFrame[],
+    top: RewriteFrame,
+    ctx: {
+        orig_blk: { span: Span, head: u64, count: u64 },
+        is_root: bool,
+        in_req: Input
+    }
+}): {
+    buf: AstBuf,
+    stack: RewriteFrame[],
+    root_blk?: u64
+} {
+    const { buf, rest, top, ctx } = req
+    const { in_req, orig_blk, is_root } = ctx
+
+    const no_u: u64? = null
+
+    if (top.pos >= orig_blk.count) {
+        const zero_u: u64[] = []
+
+        const final_stmts = match {
+            is_root && in_req.orig_output_void &&
+                !blockEndsAllReturn({ blocks: buf.blocks, stmts: top.stmts_out }) =>
+                effectMainEmit({
+                    action: EmitAction.VoidEnvReturn,
+                    buf,
+                    orig_span: in_req.span,
+                    orig_first: 0,
+                    orig_head: 0,
+                    orig_count: 0,
+                    then_blk: 0,
+                    else_blk: no_u,
+                    bodies: zero_u,
+                    si: 0,
+                    orig_output_void: true,
+                    stmts: top.stmts_out
+                }),
+            _ => {
+                buf,
+                id: 0,
+                stmts: top.stmts_out
+            }
+        }
+
+        const finished = stmtEmit({
+            buf: final_stmts.buf,
+            kind: EmitStmt.Block,
+            name: "",
+            target: 0,
+            values: final_stmts.stmts,
+            span: orig_blk.span
+        })
+
+        if (rest.isEmpty) {
+            const r_opt: u64? = finished.id
+
+            return {
+                buf: finished.buf,
+                stack: rest,
+                root_blk: r_opt
+            }
+        }
+
+        const d = deliverChildBlock({
+            buf: finished.buf,
+            rest_in: rest,
+            child_blk: finished.id
+        })
+
+        return {
+            buf: d.buf,
+            stack: d.stack,
+            root_blk: no_u
+        }
+    }
+
+    const si: u64 = buf.blocks.extra_data[orig_blk.head + top.pos]
+    const stmt = buf.blocks.statements[si]
+
+    if (stmt.kind == StatementKind.Result) {
+        const empty_s_u: u64[] = []
+
+        const rep = effectMainEmit({
+            action: EmitAction.RewriteResult,
+            buf,
+            orig_span: stmt.span,
+            orig_first: 0,
+            orig_head: 0,
+            orig_count: 0,
+            then_blk: 0,
+            else_blk: no_u,
+            bodies: empty_s_u,
+            si,
+            orig_output_void: in_req.orig_output_void,
+            stmts: empty_s_u
+        })
+
+        return {
+            buf: rep.buf,
+            stack: rest.push({
+                ...top,
+                pos: top.pos + 1,
+                stmts_out: copy(top.stmts_out).push(rep.id).value
+            }).value,
+            root_blk: no_u
+        }
+    }
+
+    const is_cond =
+        stmt.kind == StatementKind.Branch || stmt.kind == StatementKind.Switch
+
+    if (is_cond && stmtContainsResult({ blocks: buf.blocks, si })) {
+        return openCond({
+            buf,
+            rest,
+            top,
+            si
+        })
+    }
+
+    return {
+        buf,
+        stack: rest.push({
+            ...top,
+            pos: top.pos + 1,
+            stmts_out: copy(top.stmts_out).push(si).value
+        }).value,
+        root_blk: no_u
+    }
+}
+
+function openCond(req: {
+    buf: AstBuf,
+    rest: RewriteFrame[],
+    top: RewriteFrame,
+    si: u64
+}): {
+    buf: AstBuf,
+    stack: RewriteFrame[],
+    root_blk?: u64
+} {
+    const { buf, rest, top, si } = req
+
+    const stmt = buf.blocks.statements[si]
+    const empty_u: u64[] = []
+    const no_u: u64? = null
+    const is_branch = stmt.kind == StatementKind.Branch
+
+    const first_child = match {
+        is_branch => stmt.second,
+        _ => buf.blocks.cases[buf.blocks.extra_data[stmt.head]].body
+    }
+
+    const next_top: RewriteFrame = {
+        ...top,
+        pos: top.pos + 1
+    }
+
+    const cond_frame: RewriteFrame = {
+        kind: is_branch ? 1 : 2,
+        blk_idx: 0,
+        pos: 0,
+        stmts_out: empty_u,
+        orig_stmt_idx: si,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u
+    }
+
+    const child_frame: RewriteFrame = {
+        kind: 0,
+        blk_idx: first_child,
+        pos: 0,
+        stmts_out: empty_u,
+        orig_stmt_idx: 0,
+        then_blk: no_u,
+        else_blk: no_u,
+        case_bodies: empty_u
+    }
+
+    return {
+        buf,
+        stack: rest.concat([next_top, cond_frame, child_frame]).value,
+        root_blk: no_u
+    }
+}

@@ -1,0 +1,223 @@
+import { ImportKind } from "@/zx/frontend/parser/imports"
+import { TypeKind } from "@/zx/frontend/parser/types"
+
+import unpackEffectHeader from "./effect_fn_unpack"
+import filterImports from "./filter_imports"
+import intern from "./intern"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Declaration } from "@/zx/frontend/parser/declarations"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { PrivateFunction, Program } from "@/zx/frontend/parser/syntax/model"
+import type { Input as HooksInput, UsedSlice } from "../model"
+import type { EffectEnvSpec } from "./effect_env_spec"
+import type { AstBuf, AtomPool, HeaderTables } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    orig_program: Program,
+    effect_used: UsedSlice[],
+    helper_aliases: string[],
+    env: EffectEnvSpec,
+    keep_privs: bool[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    hdr: HeaderTables,
+    stmts: u64[],
+    kept_privs: PrivateFunction[]
+}
+
+export default function (in: Input): Output {
+    const { hooks, orig_program, effect_used, env, span } = in
+
+    const imp_res = filterImports({
+        pool: in.buf.pool,
+        hooks,
+        program: orig_program,
+        extra_funcs: in.helper_aliases
+    })
+
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const env_type_name = match {
+        env.has_env => "__ZxEffEnv",
+        _ => "void"
+    }
+
+    const with_alias = match {
+        env.has_env => addTypeAlias(imp_res.pool, {
+            imports: imp_res.imports,
+            names: imp_res.import_names,
+            sources: imp_res.import_sources,
+            alias: "__ZxEffEnv",
+            span: zero_sp
+        }),
+        _ => {
+            pool: imp_res.pool,
+            imports: imp_res.imports,
+            names: imp_res.import_names,
+            sources: imp_res.import_sources
+        }
+    }
+
+    const r_in_t = intern({ pool: with_alias.pool, text: env_type_name })
+    const r_out_t = intern({ pool: r_in_t.pool, text: "void" })
+
+    const in_tid = orig_program.types.nodes.length
+    const out_tid = in_tid + 1
+
+    const next_nodes = copy(orig_program.types.nodes).push({
+        kind: TypeKind.Named,
+        name: r_in_t.span,
+        child: 0,
+        head: 0,
+        count: 0
+    }).value.push({
+        kind: TypeKind.Named,
+        name: r_out_t.span,
+        child: 0,
+        head: 0,
+        count: 0
+    }).value
+
+    const filtered_decls = dropInputOutputDecls(
+        hooks.source,
+        orig_program.declarations
+    )
+
+    const ri = intern({ pool: r_out_t.pool, text: "Input" })
+    const ro = intern({ pool: ri.pool, text: "Output" })
+
+    const final_decls = filtered_decls.push({
+        name: ri.span,
+        span,
+        enumeration: false,
+        value: in_tid,
+        first: 0,
+        count: 0
+    }).value.push({
+        name: ro.span,
+        span,
+        enumeration: false,
+        value: out_tid,
+        first: 0,
+        count: 0
+    }).value
+
+    const hdr: HeaderTables = {
+        imports: with_alias.imports,
+        import_names: with_alias.names,
+        import_sources: with_alias.sources,
+        types: {
+            ...orig_program.types,
+            nodes: next_nodes
+        },
+        declarations: final_decls
+    }
+
+    const unpacked = unpackEffectHeader({
+        buf: {
+            ...in.buf,
+            pool: ro.pool
+        },
+        env,
+        effect_used,
+        span
+    })
+
+    return {
+        buf: unpacked.buf,
+        hdr,
+        stmts: unpacked.stmts,
+        kept_privs: filterPrivates(orig_program.private_functions, in.keep_privs)
+    }
+}
+
+function addTypeAlias(
+    pool: AtomPool,
+    req: {
+        imports: Import[],
+        names: Span[],
+        sources: Span[],
+        alias: string,
+        span: Span
+    }
+): {
+    pool: AtomPool,
+    imports: Import[],
+    names: Span[],
+    sources: Span[]
+} {
+    const r = intern({ pool, text: req.alias })
+    const first = req.names.length
+
+    return {
+        pool: r.pool,
+        imports: copy(req.imports).push({
+            kind: ImportKind.TypeOnly,
+            exported: false,
+            wildcard: false,
+            span: req.span,
+            path: req.span,
+            first,
+            count: 1
+        }).value,
+        names: copy(req.names).push(r.span).value,
+        sources: copy(req.sources).push(r.span).value
+    }
+}
+
+function dropInputOutputDecls(
+    source: string,
+    decls: Declaration[]
+): Declaration[] {
+    const empty_d: Declaration[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_d
+    }, {
+        while: st => st.pos < decls.length,
+        next: st => {
+            const d = decls[st.pos]
+
+            const nm = match {
+                d.name.end <= d.name.start || d.name.end > source.length => "",
+                _ => source.slice(d.name.start, d.name.end)
+            }
+
+            if (nm != "Input" && nm != "Output") {
+                st.out = st.out.push(d).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function filterPrivates(
+    privs: PrivateFunction[],
+    keep: bool[]
+): PrivateFunction[] {
+    const empty_p: PrivateFunction[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_p
+    }, {
+        while: st => st.pos < privs.length,
+        next: st => {
+            if (st.pos < keep.length && keep[st.pos]) {
+                st.out = st.out.push(privs[st.pos]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

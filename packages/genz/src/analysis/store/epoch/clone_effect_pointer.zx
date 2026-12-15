@@ -1,0 +1,289 @@
+import {
+    binary,
+    builtin,
+    call,
+    checked,
+    dereference,
+    field,
+    identifier,
+    method as invoke,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import type { State as Context } from "@/ast/context"
+import type {
+    State as Statements,
+    WhileLoopColumns as Loops
+} from "@/ast/statements/builder"
+
+export type PointerIds = {
+    usize_t: u32,
+    alloc_id: u32,
+    val_id: u32,
+    ti_id: u32,
+    zero: u32,
+    one: u32,
+    clone_fn: u32
+}
+
+export type Input = {
+    ctx: Context,
+    stmts: Statements,
+    loops: Loops,
+    ids: PointerIds
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+}
+
+export default function (in: Input): Output {
+    const { ctx, stmts, loops, ids } = in
+
+    const l_ptr = text({ state: ctx, kind: K.EnumLiteral, value: "pointer" })
+    const l_slice = text({ state: l_ptr.state, kind: K.EnumLiteral, value: "slice" })
+    const l_one = text({ state: l_slice.state, kind: K.EnumLiteral, value: "one" })
+    const l_opq = text({ state: l_one.state, kind: K.EnumLiteral, value: "opaque" })
+    const l_fn = text({ state: l_opq.state, kind: K.EnumLiteral, value: "fn" })
+
+    const is_ptr = binary({
+        state: l_fn.state,
+        operator: Op.Equal,
+        left: ids.ti_id,
+        right: l_ptr.id
+    })
+
+    const ti_p = field({ state: is_ptr.state, target: ids.ti_id, name: "pointer" })
+    const p_id = identifier({ state: ti_p.state, name: "p" })
+    const p_size = field({ state: p_id.state, target: p_id.id, name: "size" })
+    const p_child = field({ state: p_size.state, target: p_id.id, name: "child" })
+    const p_attrs = field({ state: p_child.state, target: p_id.id, name: "attrs" })
+    const p_const = field({ state: p_attrs.state, target: p_attrs.id, name: "const" })
+
+    const is_slice = binary({
+        state: p_const.state,
+        operator: Op.Equal,
+        left: p_size.id,
+        right: l_slice.id
+    })
+
+    const is_one = binary({
+        state: is_slice.state,
+        operator: Op.Equal,
+        left: p_size.id,
+        right: l_one.id
+    })
+
+    const v_len = field({ state: is_one.state, target: ids.val_id, name: "len" })
+
+    const empty = binary({
+        state: v_len.state,
+        operator: Op.Equal,
+        left: v_len.id,
+        right: ids.zero
+    })
+
+    const alloc_s = checked(
+        invoke({
+            state: empty.state,
+            target: ids.alloc_id,
+            path: ["alloc"],
+            arguments: [p_child.id, v_len.id]
+        })
+    )
+
+    const dst_s = identifier({ state: alloc_s.state, name: "dst" })
+    const idx_s = identifier({ state: dst_s.state, name: "i" })
+
+    const lt_s = binary({
+        state: idx_s.state,
+        operator: Op.Less,
+        left: idx_s.id,
+        right: v_len.id
+    })
+
+    const dst_el = subscript({ state: lt_s.state, target: dst_s.id, index: idx_s.id })
+
+    const val_el = subscript(
+        { state: dst_el.state, target: ids.val_id, index: idx_s.id }
+    )
+
+    const cp_el = checked(
+        call({
+            state: val_el.state,
+            callee: ids.clone_fn,
+            arguments: [ids.alloc_id, p_child.id, val_el.id],
+            fallible: false
+        })
+    )
+
+    const next_i = binary({
+        state: cp_el.state,
+        operator: Op.Add,
+        left: idx_s.id,
+        right: ids.one
+    })
+
+    const child_ti = builtin(
+        {
+            state: next_i.state,
+            name: Builtin.TypeInfo,
+            arguments: [p_child.id]
+        }
+    )
+
+    const is_opq = binary({
+        state: child_ti.state,
+        operator: Op.Equal,
+        left: child_ti.id,
+        right: l_opq.id
+    })
+
+    const is_fn = binary({
+        state: is_opq.state,
+        operator: Op.Equal,
+        left: child_ti.id,
+        right: l_fn.id
+    })
+
+    const is_opaque_fn = binary({
+        state: is_fn.state,
+        operator: Op.LogicalOr,
+        left: is_opq.id,
+        right: is_fn.id
+    })
+
+    const alloc_c = checked(
+        invoke({
+            state: is_opaque_fn.state,
+            target: ids.alloc_id,
+            path: ["create"],
+            arguments: [p_child.id]
+        })
+    )
+
+    const dst_c = identifier({ state: alloc_c.state, name: "dst_c" })
+    const dst_cd = dereference({ state: dst_c.state, value: dst_c.id })
+    const val_cd = dereference({ state: dst_cd.state, value: ids.val_id })
+
+    const cp_one = checked(
+        call({
+            state: val_cd.state,
+            callee: ids.clone_fn,
+            arguments: [ids.alloc_id, p_child.id, val_cd.id],
+            fallible: false
+        })
+    )
+
+    const ptr_scope = open(stmts)
+
+    const p_b0 = binding({
+        state: ptr_scope.state,
+        name: "p",
+        value: ti_p.id,
+        mutable: false
+    })
+
+    const sl_scope = open(p_b0)
+    const sl_em_sc = open(sl_scope.state)
+
+    const sl_em_r = branch({
+        scope: {
+            ...sl_em_sc,
+            state: result({ state: sl_em_sc.state, value: ids.val_id })
+        },
+        condition: empty.id
+    })
+
+    const sl_b0 = binding({
+        state: sl_em_r,
+        name: "dst",
+        value: alloc_s.id,
+        mutable: false
+    })
+
+    const sl_b1 = binding({
+        state: sl_b0,
+        name: "i",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const w_sc = open(sl_b1)
+    const w_s0 = assignment({ state: w_sc.state, target: dst_el.id, value: cp_el.id })
+    const w_s1 = assignment({ state: w_s0, target: idx_s.id, value: next_i.id })
+
+    const w_done = whileLoop(
+        {
+            scope: { ...w_sc, state: w_s1 },
+            columns: loops,
+            condition: lt_s.id
+        }
+    )
+
+    const sl_ret = result({ state: w_done.state, value: dst_s.id })
+
+    const after_sl = branch(
+        { scope: { ...sl_scope, state: sl_ret }, condition: is_slice.id }
+    )
+
+    const one_scope = open(after_sl)
+    const opq_sc = open(one_scope.state)
+
+    const opq_done = branch({
+        scope: {
+            ...opq_sc,
+            state: result({ state: opq_sc.state, value: ids.val_id })
+        },
+        condition: is_opaque_fn.id
+    })
+
+    const cst_sc = open(opq_done)
+
+    const cst_b0 = binding({
+        state: cst_sc.state,
+        name: "dst_c",
+        value: alloc_c.id,
+        mutable: false
+    })
+
+    const cst_s0 = assignment({ state: cst_b0, target: dst_cd.id, value: cp_one.id })
+    const cst_ret = result({ state: cst_s0, value: dst_c.id })
+
+    const cst_done = branch(
+        { scope: { ...cst_sc, state: cst_ret }, condition: p_const.id }
+    )
+
+    const one_ret = result({ state: cst_done, value: ids.val_id })
+
+    const after_one = branch(
+        { scope: { ...one_scope, state: one_ret }, condition: is_one.id }
+    )
+
+    const ptr_ret = result({ state: after_one, value: ids.val_id })
+
+    return {
+        context: cp_one.state,
+        statements: branch(
+            { scope: { ...ptr_scope, state: ptr_ret }, condition: is_ptr.id }
+        ),
+        loops: w_done.columns
+    }
+}

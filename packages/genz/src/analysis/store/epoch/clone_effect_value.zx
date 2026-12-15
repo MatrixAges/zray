@@ -1,0 +1,110 @@
+import {
+    builtin,
+    identifier,
+    integer,
+    nullValue,
+    primitive,
+    standardField,
+    undefined as undefinedExpr
+} from "@/ast/context"
+import { binding, evaluate, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { clone_effect_value_name } from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+import cloneCompound from "./clone_effect_compound"
+import clonePointer from "./clone_effect_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const usize_t = primitive({ state: type_t.state, value: P.Usize })
+    const alloc_t = standardField({ state: usize_t.state, path: ["mem", "Allocator"] })
+    const zero = integer({ state: alloc_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const nil = nullValue(one.state)
+    const undef = undefinedExpr(nil.state)
+
+    const t_id = identifier({ state: undef.state, name: "T" })
+    const alloc_id = identifier({ state: t_id.state, name: "alloc" })
+    const val_id = identifier({ state: alloc_id.state, name: "value" })
+    const ti_id = identifier({ state: val_id.state, name: "ti" })
+
+    const clone_fn = identifier(
+        { state: ti_id.state, name: clone_effect_value_name.bytes }
+    )
+
+    const ret_t = fallibleType({
+        state: { ...in, context: clone_fn.state },
+        payload: t_id.id,
+        inferred: false
+    })
+
+    const ti_init = builtin({
+        state: ret_t.state.context,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const s1 = binding({
+        state: ret_t.state.statements,
+        name: "ti",
+        value: ti_init.id,
+        mutable: false
+    })
+
+    const r_ptr = clonePointer({
+        ctx: ti_init.state,
+        stmts: s1,
+        loops: ret_t.state.loops,
+        ids: {
+            usize_t: usize_t.id,
+            alloc_id: alloc_id.id,
+            val_id: val_id.id,
+            ti_id: ti_id.id,
+            zero: zero.id,
+            one: one.id,
+            clone_fn: clone_fn.id
+        }
+    })
+
+    const r_cmp = cloneCompound({
+        context: r_ptr.context,
+        statements: r_ptr.statements,
+        loops: r_ptr.loops,
+        ids: {
+            t_id: t_id.id,
+            usize_t: usize_t.id,
+            alloc_id: alloc_id.id,
+            val_id: val_id.id,
+            ti_id: ti_id.id,
+            zero: zero.id,
+            one: one.id,
+            nil: nil.id,
+            undef: undef.id,
+            clone_fn: clone_fn.id
+        }
+    })
+
+    const s_done = result({ state: r_cmp.statements, value: val_id.id })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: r_cmp.context,
+            statements: s_done,
+            loops: r_cmp.loops
+        },
+        name: clone_effect_value_name.bytes,
+        names: ["alloc", "T", "value"],
+        types: [alloc_t.id, type_t.id, t_id.id],
+        comptime_flags: [false, true, false],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

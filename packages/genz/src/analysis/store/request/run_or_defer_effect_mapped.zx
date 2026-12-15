@@ -1,0 +1,296 @@
+import {
+    binary,
+    boolean,
+    builtin,
+    call,
+    checked,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    standardField,
+    unit
+} from "@/ast/context"
+import { binding, branch, evaluate, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { arena_name, self_name } from "../lifecycle"
+import {
+    clone_effect_value_name,
+    invoke_effect_name,
+    queue_effect_box_name,
+    run_or_defer_effect_mapped_name,
+    tx_depth_field_name
+} from "../storage/const"
+import fallible from "./fallible"
+import method from "./method"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const ret_t = fallible({ state: in, payload: in.unit })
+    const st0 = ret_t.state
+    const any_t = primitive({ state: st0.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+    const alloc_t = standardField({ state: bool_t.state, path: ["mem", "Allocator"] })
+    const zero = integer({ state: alloc_t.state, value: 0 })
+    const tr_v = boolean({ state: zero.state, value: true })
+    const fl_v = boolean({ state: tr_v.state, value: false })
+    const u_val = unit(fl_v.state)
+
+    const map_id = identifier({ state: u_val.state, name: "mapping" })
+    const fn_id = identifier({ state: map_id.state, name: "eff_fn" })
+    const hs_id = identifier({ state: fn_id.state, name: "eff_has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "eff_uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "eff_uses_process" })
+    const al_id = identifier({ state: up_id.state, name: "eff_alloc" })
+    const ev_id = identifier({ state: al_id.state, name: "env" })
+    const io_id = identifier({ state: ev_id.state, name: "io_arg" })
+    const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
+
+    const depth = field(
+        {
+            state: pr_id.state,
+            target: st0.self,
+            name: tx_depth_field_name.bytes
+        }
+    )
+
+    const is_imm = binary({
+        state: depth.state,
+        operator: Op.Equal,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const inv_fn = identifier({ state: is_imm.state, name: invoke_effect_name.bytes })
+
+    const imm_call = call({
+        state: inv_fn.state,
+        callee: inv_fn.id,
+        arguments: [
+            st0.self,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_id.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const arena = field(
+        { state: imm_call.state, target: st0.self, name: arena_name.bytes }
+    )
+
+    const ar_alloc = invoke({
+        state: arena.state,
+        target: arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const ar_al_id = identifier({ state: ar_alloc.state, name: "arena_alloc" })
+
+    const env_t = builtin(
+        {
+            state: ar_al_id.state,
+            name: Builtin.TypeOf,
+            arguments: [ev_id.id]
+        }
+    )
+
+    const cl_fn = identifier(
+        { state: env_t.state, name: clone_effect_value_name.bytes }
+    )
+
+    const cloned = checked(
+        call({
+            state: cl_fn.state,
+            callee: cl_fn.id,
+            arguments: [ar_al_id.id, env_t.id, ev_id.id],
+            fallible: false
+        })
+    )
+
+    const ce_id = identifier({ state: cloned.state, name: "cloned_env" })
+
+    const qb_fn = identifier({ state: ce_id.state, name: queue_effect_box_name.bytes })
+
+    const q_tt = call({
+        state: qb_fn.state,
+        callee: qb_fn.id,
+        arguments: [
+            st0.self,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            tr_v.id,
+            tr_v.id,
+            ar_al_id.id,
+            ce_id.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const q_tf = call({
+        state: q_tt.state,
+        callee: qb_fn.id,
+        arguments: [
+            st0.self,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            tr_v.id,
+            fl_v.id,
+            ar_al_id.id,
+            ce_id.id,
+            io_id.id,
+            u_val.id
+        ],
+        fallible: false
+    })
+
+    const q_ft = call({
+        state: q_tf.state,
+        callee: qb_fn.id,
+        arguments: [
+            st0.self,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            fl_v.id,
+            tr_v.id,
+            ar_al_id.id,
+            ce_id.id,
+            u_val.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const q_ff = call({
+        state: q_ft.state,
+        callee: qb_fn.id,
+        arguments: [
+            st0.self,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            fl_v.id,
+            fl_v.id,
+            ar_al_id.id,
+            ce_id.id,
+            u_val.id,
+            u_val.id
+        ],
+        fallible: false
+    })
+
+    const imm_sc = open(st0.statements)
+
+    const imm_done = branch({
+        scope: {
+            ...imm_sc,
+            state: result({ state: imm_sc.state, value: imm_call.id })
+        },
+        condition: is_imm.id,
+        capture: null
+    })
+
+    const s2 = binding({
+        state: imm_done,
+        name: "arena_alloc",
+        value: ar_alloc.id,
+        mutable: false
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: "cloned_env",
+        value: cloned.id,
+        mutable: false
+    })
+
+    const io_sc = open(s3)
+    const tp_sc = open(io_sc.state)
+
+    const tp_done = branch({
+        scope: { ...tp_sc, state: result({ state: tp_sc.state, value: q_tt.id }) },
+        condition: up_id.id,
+        capture: null
+    })
+
+    const tf_ret = result({ state: tp_done, value: q_tf.id })
+
+    const after_io = branch(
+        {
+            scope: { ...io_sc, state: tf_ret },
+            condition: ui_id.id,
+            capture: null
+        }
+    )
+
+    const fp_sc = open(after_io)
+
+    const fp_done = branch({
+        scope: { ...fp_sc, state: result({ state: fp_sc.state, value: q_ft.id }) },
+        condition: up_id.id,
+        capture: null
+    })
+
+    const s_end = result({ state: fp_done, value: q_ff.id })
+
+    return method({
+        state: { ...st0, context: q_ff.state, statements: s_end },
+        name: run_or_defer_effect_mapped_name.bytes,
+        names: [
+            self_name.bytes,
+            "mapping",
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process",
+            "eff_alloc",
+            "env",
+            "io_arg",
+            "proc_arg"
+        ],
+        types: [
+            st0.request_pointer,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            alloc_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: ret_t.id
+    })
+}

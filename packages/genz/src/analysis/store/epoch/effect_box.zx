@@ -1,0 +1,242 @@
+import integers from "std:integer"
+
+import {
+    builtin,
+    call,
+    field,
+    identifier,
+    method as invoke,
+    pointer,
+    primitive
+} from "@/ast/context"
+import { container } from "@/ast/expressions"
+import { appendValues as appendFields } from "@/ast/fields"
+import { binding, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { arena_name } from "../lifecycle"
+import { effect_box_name, invoke_effect_name } from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({ state: in.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+    const anyopaque_t = primitive({ state: bool_t.state, value: P.Anyopaque })
+    const anyopaque_ptr = pointer({ state: anyopaque_t.state, value: anyopaque_t.id })
+
+    const this_t = builtin(
+        { state: anyopaque_ptr.state, name: Builtin.This, arguments: [] }
+    )
+
+    const this_ptr = pointer({ state: this_t.state, value: this_t.id })
+
+    const req_t = identifier({ state: this_ptr.state, name: "ReqT" })
+    const req_ptr_t = pointer({ state: req_t.state, value: req_t.id })
+    const env_t = identifier({ state: req_ptr_t.state, name: "EnvT" })
+    const io_t = identifier({ state: env_t.state, name: "IoT" })
+    const proc_t = identifier({ state: io_t.state, name: "ProcT" })
+    const map_id = identifier({ state: proc_t.state, name: "mapping" })
+    const fn_id = identifier({ state: map_id.state, name: "eff_fn" })
+    const hs_id = identifier({ state: fn_id.state, name: "eff_has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "eff_uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "eff_uses_process" })
+
+    const decls_first =
+        in.source.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const err_ret = fallibleType({
+        state: { ...in, context: up_id.state },
+        payload: in.unit,
+        inferred: false
+    })
+
+    const rp_id = identifier({ state: err_ret.state.context, name: "req_ptr" })
+    const cp_id = identifier({ state: rp_id.state, name: "ctx_ptr" })
+
+    const r_cast_inner = builtin({
+        state: cp_id.state,
+        name: Builtin.AlignCast,
+        arguments: [rp_id.id]
+    })
+
+    const r_cast = builtin({
+        state: r_cast_inner.state,
+        name: Builtin.PtrCast,
+        arguments: [r_cast_inner.id]
+    })
+
+    const c_cast_inner = builtin({
+        state: r_cast.state,
+        name: Builtin.AlignCast,
+        arguments: [cp_id.id]
+    })
+
+    const c_cast = builtin({
+        state: c_cast_inner.state,
+        name: Builtin.PtrCast,
+        arguments: [c_cast_inner.id]
+    })
+
+    const req_v = identifier({ state: c_cast.state, name: "req" })
+    const box_v = identifier({ state: req_v.state, name: "box" })
+
+    const req_arena = field(
+        { state: box_v.state, target: req_v.id, name: arena_name.bytes }
+    )
+
+    const req_alloc = invoke({
+        state: req_arena.state,
+        target: req_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const box_env = field({ state: req_alloc.state, target: box_v.id, name: "env" })
+    const box_io = field({ state: box_env.state, target: box_v.id, name: "io" })
+    const box_proc = field({ state: box_io.state, target: box_v.id, name: "proc" })
+    const inv_fn = identifier({ state: box_proc.state, name: invoke_effect_name.bytes })
+
+    const inv_call = call({
+        state: inv_fn.state,
+        callee: inv_fn.id,
+        arguments: [
+            req_v.id,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            ui_id.id,
+            up_id.id,
+            req_alloc.id,
+            box_env.id,
+            box_io.id,
+            box_proc.id
+        ],
+        fallible: false
+    })
+
+    const rb0 = binding({
+        state: err_ret.state.statements,
+        name: "req",
+        type_expr: req_ptr_t.id,
+        value: r_cast.id,
+        mutable: false
+    })
+
+    const rb1 = binding({
+        state: rb0,
+        name: "box",
+        type_expr: this_ptr.id,
+        value: c_cast.id,
+        mutable: false
+    })
+
+    const rb2 = result({ state: rb1, value: inv_call.id })
+
+    const with_run = addFunction({
+        state: { ...err_ret.state, context: inv_call.state, statements: rb2 },
+        name: "run",
+        names: ["req_ptr", "ctx_ptr"],
+        types: [anyopaque_ptr.id, anyopaque_ptr.id],
+        comptime_flags: [false, false],
+        return_type: err_ret.id,
+        exported: true,
+        root: false
+    })
+
+    const decls_count =
+        integers.narrow(with_run.declarations.tags.length) -
+        integers.narrow(in.declarations.tags.length)
+
+    const fields_first =
+        with_run.source.bases.field_base + integers.narrow(with_run.fields.name.length)
+
+    const next_fields = appendFields({
+        table: with_run.fields,
+        names: ["env", "io", "proc"],
+        values: [env_t.id, io_t.id, proc_t.id]
+    })
+
+    const cont = container({
+        table: {
+            ...with_run.context.expressions.pick("tags", "offsets"),
+            ...with_run.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: with_run.source.bases.expression_base,
+        fields_first,
+        fields_count: 3,
+        declarations_first: decls_first,
+        declarations_count: decls_count
+    })
+
+    const b_ret = result({ state: with_run.statements, value: cont.id })
+
+    const next_ctx = {
+        ...with_run.context,
+        expressions.tags: cont.table.tags,
+        expressions.offsets: cont.table.offsets,
+        valid: with_run.context.valid && cont.valid
+    }
+
+    const next_extra = {
+        ...with_run.extra,
+        ...cont.table.omit("tags", "offsets")
+    }
+
+    return addFunction({
+        state: {
+            ...with_run,
+            context: next_ctx,
+            extra: next_extra,
+            fields: next_fields,
+            statements: b_ret
+        },
+        name: effect_box_name.bytes,
+        names: [
+            "ReqT",
+            "EnvT",
+            "IoT",
+            "ProcT",
+            "mapping",
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process"
+        ],
+        types: [
+            type_t.id,
+            type_t.id,
+            type_t.id,
+            type_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+        ],
+        return_type: type_t.id,
+        exported: false,
+        root: true
+    })
+}

@@ -1,0 +1,89 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+
+import type { BlockTree } from "@/zx/frontend/parser/body"
+
+export type Input = {
+    blocks: BlockTree,
+    si: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { blocks, si } = in
+
+    const stack_init: u64[] = [si]
+
+    return loop({
+        stmts: stack_init,
+        found: false
+    }, {
+        while: st => st.stmts.isNotEmpty && !st.found,
+        next: st => {
+            const [rest, cur] = copy(st.stmts).pop()
+
+            st.stmts = rest
+
+            if (cur.isNotNull) {
+                const s = blocks.statements[cur]
+
+                if (s.kind == StatementKind.Result) {
+                    st.found = true
+                } else if (s.kind == StatementKind.Branch) {
+                    st.stmts = pushBlkStmts(blocks, s.second, st.stmts)
+
+                    if (s.third.isNotZero) {
+                        st.stmts = pushBlkStmts(blocks, s.third - 1, st.stmts)
+                    }
+                } else if (s.kind == StatementKind.Switch) {
+                    st.stmts = pushSwitchBlkStmts(blocks, s.head, {
+                        count: s.count,
+                        out: st.stmts
+                    })
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function pushBlkStmts(blocks: BlockTree, blk_idx: u64, out: u64[]): u64[] {
+    const blk = blocks.blocks[blk_idx]
+
+    return loop({
+        pos: 0,
+        arr: out
+    }, {
+        while: c => c.pos < blk.count,
+        next: c => {
+            const idx: u64 = blocks.extra_data[blk.head + c.pos]
+
+            c.arr = c.arr.push(idx).value
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+}
+
+function pushSwitchBlkStmts(
+    blocks: BlockTree,
+    head: u64,
+    req: {
+        count: u64,
+        out: u64[]
+    }
+): u64[] {
+    return loop({
+        pos: 0,
+        arr: req.out
+    }, {
+        while: c => c.pos < req.count,
+        next: c => {
+            const ci: u64 = blocks.extra_data[head + c.pos]
+
+            c.arr = pushBlkStmts(blocks, blocks.cases[ci].body, c.arr)
+            c.pos += 1
+        },
+        return: c => c.arr
+    })
+}

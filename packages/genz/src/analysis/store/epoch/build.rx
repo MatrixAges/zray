@@ -19,13 +19,20 @@
         }}
     />
 
+    <Call fn="tx_effect_type" />
+    <Call fn="clone_effect_fields" />
+    <Call fn="clone_effect_value" />
+    <Call fn="effect_adapter" />
+    <Call fn="effect_invoke" />
+    <Call fn="effect_drain" />
+
     <If on={$ctx.policy == Lifecycle.Policy.ReadOnly}>
-        <Call fn="publish" in={$ctx.prepare} />
+        <Call fn="publish" in={$ctx.effect_drain} />
 
         <Return value={$ctx.publish} />
     </If>
 
-    <Call fn="types" in={$ctx.prepare} />
+    <Call fn="types" in={$ctx.effect_drain} />
 
     <Call fn="types_lock" />
     <Call fn="types_root" />

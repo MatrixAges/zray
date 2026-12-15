@@ -77,11 +77,14 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         }
 
         break :blk 0;
-    } else 0;
+    } else if (program.store_mode == .orchestration and program.stores.handles.len != 0 and std.mem.eql(u8, program.stores.handles[0], "__zx_eff_defer")) 5 else 0;
 
     var dispatch_module: ?[]const u8 = null;
     var dispatch_fn: []const u8 = "";
     var dispatch_has_payload = false;
+    var eff_has_stores = false;
+    var eff_uses_io = false;
+    var eff_uses_process = false;
     var txn_sym: ?usize = null;
     var commit_apply_val: ?CommitApply = null;
 
@@ -95,6 +98,17 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         }
     } else if (tx_op == 4 and !request.prototype_only) {
         commit_apply_val = try buildCommitApply(self, &txn_sym);
+    } else if (tx_op == 5 and !request.prototype_only) {
+        if (std.mem.indexOfScalar(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds, .Call)) |call_idx| {
+            const cid = program.expressions.extra[program.expressions.lhs[call_idx]];
+            const d = try resolveDispatch(self, cid, true);
+
+            dispatch_module = d.mod;
+            dispatch_fn = d.name;
+            eff_has_stores = program.functions.stores[cid].count() > 0;
+            eff_uses_io = self.entry_flags.io;
+            eff_uses_process = self.entry_flags.process;
+        }
     }
 
     var transaction_val: Transaction = .{
@@ -103,6 +117,9 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .dispatch_module = dispatch_module,
         .dispatch_fn = dispatch_fn,
         .dispatch_has_payload = dispatch_has_payload,
+        .eff_has_stores = eff_has_stores,
+        .eff_uses_io = eff_uses_io,
+        .eff_uses_process = eff_uses_process,
         .commit_apply = if (commit_apply_val) |*ca| zx.facade.ref(@FieldType(Transaction, "commit_apply"), ca) else null,
         .name = self.pending_name,
         .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
@@ -246,7 +263,18 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             scope.publish(self, &pred, .Predicate);
         } else if (outcome.read_prelude != null) {
-            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = if (tx_op == 3) false else self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context or (tx_op == 3) or (tx_op == 4), .used_input = if (tx_op == 3) dispatch_has_payload else self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
+            prelude_state = .{
+                .shared_types = self.shared_types,
+                .uses_allocator = if (tx_op == 3) false else if (tx_op == 5) true else self.uses_allocator,
+                .uses_scratch = self.placement.used,
+                .loop_scratch = self.placement.scratch_loops.len != 0,
+                .uses_io = if (tx_op == 5) self.entry_flags.io else self.uses_io,
+                .uses_process = if (tx_op == 5) self.entry_flags.process else self.uses_process,
+                .uses_context = self.uses_context or (tx_op == 3) or (tx_op == 4) or (tx_op == 5),
+                .used_input = if (tx_op == 3) dispatch_has_payload else if (tx_op == 5) true else self.used[0],
+                .auxiliary_base = @intCast(self.task_declarations.count()),
+            };
+
             reply.prelude = zx.facade.ref(@FieldType(Reply, "prelude"), &prelude_state);
         } else if (outcome.publish) |prelude| {
             _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);

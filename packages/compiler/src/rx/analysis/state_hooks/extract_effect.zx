@@ -1,0 +1,253 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import extractCaptures from "./extract_effect_captures"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ExtractCursor, Input as HooksInput } from "./model"
+
+export type Input = {
+    cur: ExtractCursor,
+    hooks: HooksInput,
+    program: Program,
+    stmt_idx: u64
+}
+
+export type Output = ExtractCursor
+
+export default function (in: Input): Output {
+    const { cur, hooks, program, stmt_idx } = in
+
+    const stmt = program.blocks.statements[stmt_idx]
+
+    if (stmt.first >= program.expressions.nodes.length) {
+        return cur
+    }
+
+    const node = program.expressions.nodes[stmt.first]
+
+    if (node.kind != ExprKind.Call) {
+        return cur
+    }
+
+    const callee = program.expressions.nodes[node.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return cur
+    }
+
+    const cname = encoding.sliceBytes(hooks.source, callee.span.start, callee.span.end)
+
+    if (cur.shadows.includes(cname) || !hooks.use_effect_names.includes(cname)) {
+        return cur
+    }
+
+    if (node.type_argument.isNotZero) {
+        return failEffect(
+            cur,
+            node.span.start,
+            "useEffect does not accept a type argument"
+        )
+    }
+
+    if (node.count != 1) {
+        return failEffect(
+            cur,
+            node.span.start,
+            "useEffect expects a single zero-parameter callback () => { ... }"
+        )
+    }
+
+    const arg_idx: u64 = program.expressions.extra_data[node.head]
+    const arg_node = program.expressions.nodes[arg_idx]
+
+    if (arg_node.kind != ExprKind.Lambda) {
+        return failEffect(
+            cur,
+            arg_node.span.start,
+            "useEffect callback must be a zero-parameter lambda () => { ... }"
+        )
+    }
+
+    if (arg_node.count.isNotZero) {
+        return failEffect(
+            cur,
+            arg_node.span.start,
+            "useEffect callback must take zero parameters () => { ... }"
+        )
+    }
+
+    const bad_ret = findNonVoidReturn(program, arg_node.first)
+
+    if (bad_ret.isNotNull) {
+        return failEffect(
+            cur,
+            bad_ret,
+            "useEffect callback must return void"
+        )
+    }
+
+    const outer = buildRuntimeOuterLocals(cur, hooks.orig_input_void)
+
+    const caps = extractCaptures({
+        source: hooks.source,
+        program,
+        root_expr: arg_node.first,
+        outer_locals: outer
+    })
+
+    return {
+        ...cur,
+        effect_hooks: copy(cur.effect_hooks).push({
+            stmt_idx,
+            stmt_pos: cur.pos,
+            body_expr: arg_node.first,
+            offset: node.span.start,
+            captures: caps.captures,
+            captures_in: caps.captures_in
+        }).value,
+        omitted_stmts: copy(cur.omitted_stmts).push(stmt_idx).value
+    }
+}
+
+function failEffect(
+    cur: ExtractCursor,
+    offset: u64,
+    message: string
+): ExtractCursor {
+    return {
+        ...cur,
+        diagnostic: {
+            code: "contract",
+            offset,
+            message
+        }
+    }
+}
+
+function buildRuntimeOuterLocals(
+    cur: ExtractCursor,
+    orig_input_void: bool
+): string[] {
+    const empty_s: string[] = []
+
+    const filtered = loop({
+        pos: 0,
+        out: empty_s
+    }, {
+        while: st => st.pos < cur.shadows.length,
+        next: st => {
+            const nm = cur.shadows[st.pos]
+
+            const is_setter =
+                cur.hooks.some(h => h.setter_name.isNotNull && h.setter_name == nm)
+            const is_bdisp = cur.bound_dispatchers.some(d => d.local_name == nm)
+            const is_dvar = cur.dispatch_vars.some(d => d.local_name == nm)
+
+            const is_disp = is_bdisp || is_dvar
+
+            if (!is_setter && !is_disp) {
+                st.out = st.out.push(nm).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    if (!orig_input_void && !filtered.includes("in")) {
+        return filtered.push("in").value
+    }
+
+    return filtered
+}
+
+function findNonVoidReturn(program: Program, expr_idx: u64): u64? {
+    const node = program.expressions.nodes[expr_idx]
+
+    if (node.kind != ExprKind.StateBlock) {
+        return null
+    }
+
+    const stack_init: u64[] = [node.first]
+    const none_u: u64? = null
+
+    return loop({
+        stack: stack_init,
+        found: none_u
+    }, {
+        while: st => st.stack.isNotEmpty && st.found.isNull,
+        next: st => {
+            const [rest, blk_idx] = copy(st.stack).pop()
+
+            st.stack = rest
+
+            if (blk_idx.isNotNull) {
+                const blk = program.blocks.blocks[blk_idx]
+
+                const scan = loop({
+                    pos: 0,
+                    stk: st.stack,
+                    hit: none_u
+                }, {
+                    while: c => c.pos < blk.count && c.hit.isNull,
+                    next: c => {
+                        const si: u64 =
+                            program.blocks.extra_data[blk.head + c.pos]
+                        const stmt = program.blocks.statements[si]
+
+                        if (stmt.kind == StatementKind.Result) {
+                            if (stmt.first.isNotZero) {
+                                const r_opt: u64? = stmt.span.start
+
+                                c.hit = r_opt
+                            }
+                        } else if (stmt.kind == StatementKind.Branch) {
+                            c.stk = c.stk.push(stmt.second).value
+
+                            if (stmt.third.isNotZero) {
+                                c.stk = c.stk.push(stmt.third - 1).value
+                            }
+                        } else if (stmt.kind == StatementKind.Switch) {
+                            c.stk = pushSwitchCases(program, stmt.head, {
+                                count: stmt.count,
+                                stk: c.stk
+                            })
+                        }
+
+                        c.pos += 1
+                    }
+                })
+
+                st.stack = scan.stk
+                st.found = scan.hit
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function pushSwitchCases(
+    program: Program,
+    head: u64,
+    req: {
+        count: u64,
+        stk: u64[]
+    }
+): u64[] {
+    return loop({
+        pos: 0,
+        stk: req.stk
+    }, {
+        while: c => c.pos < req.count,
+        next: c => {
+            const ci: u64 = program.blocks.extra_data[head + c.pos]
+
+            c.stk = c.stk.push(program.blocks.cases[ci].body).value
+            c.pos += 1
+        },
+        return: c => c.stk
+    })
+}

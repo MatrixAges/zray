@@ -62,6 +62,18 @@ export default function (in: Input): Output {
                     }
                 }
 
+                if (!shadowed && hooks.use_effect_names.includes(cname)) {
+                    return {
+                        ...cur,
+                        diagnostic: {
+                            code: "contract",
+                            offset: init_node.span.start,
+                            message:
+                                "useEffect returns void and cannot be bound to a variable"
+                        }
+                    }
+                }
+
                 if (!shadowed && hooks.use_memo_names.includes(cname)) {
                     const mres = extractUseMemo({
                         source: hooks.source,

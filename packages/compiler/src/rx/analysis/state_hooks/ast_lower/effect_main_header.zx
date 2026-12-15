@@ -1,0 +1,216 @@
+import { ImportKind } from "@/zx/frontend/parser/imports"
+import { TypeKind } from "@/zx/frontend/parser/types"
+
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Declaration } from "@/zx/frontend/parser/declarations"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { TypeTree } from "@/zx/frontend/parser/types"
+import type { AtomPool, TypeFieldArg } from "./model"
+
+export type Input = {
+    pool_in: AtomPool,
+    program: Program,
+    source: string,
+    orig_output_void: bool,
+    span: Span
+}
+
+export type Output = {
+    pool: AtomPool,
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[],
+    types: TypeTree,
+    declarations: Declaration[]
+}
+
+export default function (in: Input): Output {
+    const { pool_in, program, source, orig_output_void, span } = in
+
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const aliases = match {
+        orig_output_void => ["__ZxEffEnv"],
+        _ => ["__ZxEffOut", "__ZxEffEnv"]
+    }
+
+    const first_imp = program.import_names.length
+
+    const imp_res = loop({
+        pos: 0,
+        pool: pool_in,
+        names: copy(program.import_names),
+        sources: copy(program.import_sources)
+    }, {
+        while: c => c.pos < aliases.length,
+        next: c => {
+            const r = intern({ pool: c.pool, text: aliases[c.pos] })
+
+            c.pool = r.pool
+            c.names = c.names.push(r.span).value
+            c.sources = c.sources.push(r.span).value
+            c.pos += 1
+        }
+    })
+
+    const next_imports = copy(program.imports).push({
+        kind: ImportKind.TypeOnly,
+        exported: false,
+        wildcard: false,
+        span: zero_sp,
+        path: zero_sp,
+        first: first_imp,
+        count: aliases.length
+    }).value
+
+    const out_type_res = match {
+        orig_output_void => buildNamedType(imp_res.pool, program.types, "__ZxEffEnv"),
+        _ => buildWrappedObjType(imp_res.pool, program.types)
+    }
+
+    const filtered_decls = dropOutputDecl(source, program.declarations)
+    const ro = intern({ pool: out_type_res.pool, text: "Output" })
+
+    const final_decls = filtered_decls.push({
+        name: ro.span,
+        span,
+        enumeration: false,
+        value: out_type_res.id,
+        first: 0,
+        count: 0
+    }).value
+
+    return {
+        pool: ro.pool,
+        imports: next_imports,
+        import_names: imp_res.names,
+        import_sources: imp_res.sources,
+        types: out_type_res.types,
+        declarations: final_decls
+    }
+}
+
+function buildNamedType(
+    pool_in: AtomPool,
+    types: TypeTree,
+    name: string
+): {
+    pool: AtomPool,
+    types: TypeTree,
+    id: u64
+} {
+    const r = intern({ pool: pool_in, text: name })
+    const id = types.nodes.length
+
+    return {
+        pool: r.pool,
+        types: {
+            ...types,
+            nodes: copy(types.nodes).push({
+                kind: TypeKind.Named,
+                name: r.span,
+                child: 0,
+                head: 0,
+                count: 0
+            }).value
+        },
+        id
+    }
+}
+
+function buildWrappedObjType(
+    pool_in: AtomPool,
+    types: TypeTree
+): {
+    pool: AtomPool,
+    types: TypeTree,
+    id: u64
+} {
+    const flds: TypeFieldArg[] = [
+        { name: "__out", type_name: "__ZxEffOut" },
+        { name: "__env", type_name: "__ZxEffEnv" }
+    ]
+
+    const empty_u: u64[] = []
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const built = loop({
+        pos: 0,
+        pool: pool_in,
+        nodes: copy(types.nodes),
+        fields: copy(types.fields),
+        field_ids: empty_u
+    }, {
+        while: c => c.pos < flds.length,
+        next: c => {
+            const fld = flds[c.pos]
+            const rt = intern({ pool: c.pool, text: fld.type_name })
+            const t_id = c.nodes.length
+            const rn = intern({ pool: rt.pool, text: fld.name })
+            const fid = c.fields.length
+
+            c.pool = rn.pool
+            c.nodes = c.nodes.push({
+                kind: TypeKind.Named,
+                name: rt.span,
+                child: 0,
+                head: 0,
+                count: 0
+            }).value
+            c.fields = c.fields.push({ name: rn.span, value: t_id }).value
+            c.field_ids = c.field_ids.push(fid).value
+            c.pos += 1
+        }
+    })
+
+    const head = types.extra_data.length
+    const next_extra = pushU32s({ arr: types.extra_data, vals: built.field_ids })
+    const id = built.nodes.length
+
+    return {
+        pool: built.pool,
+        types: {
+            ...types,
+            extra_data: next_extra,
+            nodes: built.nodes.push({
+                kind: TypeKind.Object,
+                name: zero_sp,
+                child: 0,
+                head,
+                count: 2
+            }).value,
+            fields: built.fields
+        },
+        id
+    }
+}
+
+function dropOutputDecl(source: string, decls: Declaration[]): Declaration[] {
+    const empty_d: Declaration[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_d
+    }, {
+        while: st => st.pos < decls.length,
+        next: st => {
+            const d = decls[st.pos]
+
+            const nm = match {
+                d.name.end <= d.name.start || d.name.end > source.length => "",
+                _ => source.slice(d.name.start, d.name.end)
+            }
+
+            if (nm != "Output") {
+                st.out = st.out.push(d).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

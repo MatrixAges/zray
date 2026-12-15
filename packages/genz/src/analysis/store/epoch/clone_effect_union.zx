@@ -1,0 +1,313 @@
+import {
+    binary,
+    builtin,
+    call,
+    checked,
+    comptime,
+    field,
+    identifier,
+    optionalUnwrap,
+    standardField,
+    subscript
+} from "@/ast/context"
+import { binding, branch, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model"
+
+import { addFunction, fallibleType } from "./ast"
+
+import type { State as Output } from "./model"
+
+export type Input = {
+    state: Output,
+    type_t: u32,
+    usize_t: u32,
+    alloc_t: u32,
+    t_id: u32,
+    alloc_id: u32,
+    idx_id: u32,
+    val_id: u32,
+    next_idx: u32,
+    clone_fn: u32,
+    ti: u32
+}
+
+export default function (in: Input): Output {
+    const req = in
+
+    const ret_t = fallibleType({
+        state: req.state,
+        payload: req.t_id,
+        inferred: false
+    })
+
+    const ti_uni = field({
+        state: ret_t.state.context,
+        target: req.ti,
+        name: "union"
+    })
+
+    const ct_uni = comptime({
+        state: ti_uni.state,
+        value: ti_uni.id
+    })
+
+    const info_id = identifier({
+        state: ct_uni.state,
+        name: "uinfo"
+    })
+
+    const names_id = identifier({
+        state: info_id.state,
+        name: "unames"
+    })
+
+    const types_id = identifier({
+        state: names_id.state,
+        name: "utypes"
+    })
+
+    const uni_names = field({
+        state: types_id.state,
+        target: info_id.id,
+        name: "field_names"
+    })
+
+    const uni_types = field({
+        state: uni_names.state,
+        target: info_id.id,
+        name: "field_types"
+    })
+
+    const uni_len = field({
+        state: uni_types.state,
+        target: names_id.id,
+        name: "len"
+    })
+
+    const lt_uni = binary({
+        state: uni_len.state,
+        operator: Op.Less,
+        left: req.idx_id,
+        right: uni_len.id
+    })
+
+    const ct_lt_uni = comptime({
+        state: lt_uni.state,
+        value: lt_uni.id
+    })
+
+    const name_elem = subscript({
+        state: ct_lt_uni.state,
+        target: names_id.id,
+        index: req.idx_id
+    })
+
+    const ct_name = comptime({
+        state: name_elem.state,
+        value: name_elem.id
+    })
+
+    const type_elem = subscript({
+        state: ct_name.state,
+        target: types_id.id,
+        index: req.idx_id
+    })
+
+    const ct_type = comptime({
+        state: type_elem.state,
+        value: type_elem.id
+    })
+
+    const tag_name = identifier({
+        state: ct_type.state,
+        name: "utag"
+    })
+
+    const payload_t = identifier({
+        state: tag_name.state,
+        name: "utype"
+    })
+
+    const raw_tag_t = field({
+        state: payload_t.state,
+        target: info_id.id,
+        name: "tag_type"
+    })
+
+    const tag_t = optionalUnwrap({
+        state: raw_tag_t.state,
+        value: raw_tag_t.id
+    })
+
+    const active = standardField({
+        state: tag_t.state,
+        path: ["meta", "activeTag"]
+    })
+
+    const cur_tag = call({
+        state: active.state,
+        callee: active.id,
+        arguments: [req.val_id],
+        fallible: false
+    })
+
+    const exp_tag = builtin({
+        state: cur_tag.state,
+        name: Builtin.Field,
+        arguments: [tag_t.id, tag_name.id]
+    })
+
+    const tag_eq = binary({
+        state: exp_tag.state,
+        operator: Op.Equal,
+        left: cur_tag.id,
+        right: exp_tag.id
+    })
+
+    const val_pay = builtin({
+        state: tag_eq.state,
+        name: Builtin.Field,
+        arguments: [req.val_id, tag_name.id]
+    })
+
+    const copied = checked(call({
+        state: val_pay.state,
+        callee: req.clone_fn,
+        arguments: [
+            req.alloc_id,
+            payload_t.id,
+            val_pay.id
+        ],
+        fallible: false
+    }))
+
+    const uinit = builtin({
+        state: copied.state,
+        name: Builtin.UnionInit,
+        arguments: [
+            req.t_id,
+            tag_name.id,
+            copied.id
+        ]
+    })
+
+    const cu_fn = identifier({
+        state: uinit.state,
+        name: "cloneEffectUnion"
+    })
+
+    const rec_cu = checked(call({
+        state: cu_fn.state,
+        callee: cu_fn.id,
+        arguments: [
+            req.alloc_id,
+            req.t_id,
+            req.next_idx,
+            req.val_id
+        ],
+        fallible: false
+    }))
+
+    const u_b0 = binding({
+        state: ret_t.state.statements,
+        name: "uinfo",
+        value: ct_uni.id,
+        mutable: false
+    })
+
+    const u_b1 = binding({
+        state: u_b0,
+        name: "unames",
+        value: uni_names.id,
+        mutable: false
+    })
+
+    const u_b1b = binding({
+        state: u_b1,
+        name: "utypes",
+        value: uni_types.id,
+        mutable: false
+    })
+
+    const u_scope = open(u_b1b)
+
+    const u_b2 = binding({
+        state: u_scope.state,
+        name: "utag",
+        value: ct_name.id,
+        mutable: false
+    })
+
+    const u_b2b = binding({
+        state: u_b2,
+        name: "utype",
+        value: ct_type.id,
+        mutable: false
+    })
+
+    const match_scope = open(u_b2b)
+
+    const u_ret_hit = result({
+        state: match_scope.state,
+        value: uinit.id
+    })
+
+    const u_b3 = branch({
+        scope: {
+            ...match_scope,
+            state: u_ret_hit
+        },
+        condition: tag_eq.id
+    })
+
+    const u_ret_rec = result({
+        state: u_b3,
+        value: rec_cu.id
+    })
+
+    const u_done = branch({
+        scope: {
+            ...u_scope,
+            state: u_ret_rec
+        },
+        condition: ct_lt_uni.id
+    })
+
+    const u_end = result({
+        state: u_done,
+        value: req.val_id
+    })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: rec_cu.state,
+            statements: u_end
+        },
+        name: "cloneEffectUnion",
+        names: [
+            "alloc",
+            "T",
+            "idx",
+            "val"
+        ],
+        types: [
+            req.alloc_t,
+            req.type_t,
+            req.usize_t,
+            req.t_id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            false
+        ],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

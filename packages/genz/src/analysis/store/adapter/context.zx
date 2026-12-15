@@ -1,6 +1,7 @@
-import { builtin, field, identifier } from "@/ast/context"
+import { builtin, identifier } from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
+import { slotPointer } from "../claim"
 import { context_name } from "../const"
 import retainSlotName from "../retain_slot_name"
 import { parent_name } from "./const"
@@ -40,13 +41,11 @@ export default function (in: Input): Output {
             const index = current.index
 
             if (in.source.readable[index]) {
-                const pointer = field({
+                const pointer = slotPointer({
                     state: current.state.context,
-                    target: context.id,
-                    name: retainSlotName([
-                        writer,
-                        in.source.mapping[index]
-                    ])
+                    writer,
+                    context: context.id,
+                    slot: in.source.mapping[index]
                 })
 
                 const type_node = builtin({

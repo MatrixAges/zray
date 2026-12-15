@@ -18,4 +18,5 @@ comptime {
     _ = @import("slice_reclamation_test.zig");
     _ = @import("local_state_hooks_test.zig");
     _ = @import("parallel_concurrency_test.zig");
+    _ = @import("effect_hooks_test.zig");
 }

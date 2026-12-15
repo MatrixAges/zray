@@ -1,0 +1,283 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { WorkKind } from "./model"
+import pushBlock from "./push_block"
+import walkBlockStmt from "./walk_block_stmt"
+import initSingleExprBody from "./walk_effects_expr"
+import walkExprNode from "./walk_expr_node"
+import walkShadows from "./walk_shadows"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { ContextCallSite } from "./context_model"
+import type { EffectHook } from "./effect_model"
+import type {
+    DiagnosticOut,
+    Extracted,
+    HelperOut,
+    Input as HooksInput,
+    UsedSlice,
+    WalkState,
+    WriteCall
+} from "./model"
+
+export type Input = {
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted,
+    init_used_contexts: u64[]
+}
+
+export type Output = {
+    used: UsedSlice[],
+    used_contexts: u64[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    context_calls: ContextCallSite[],
+    ctx_slots: u64[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, extracted, init_used_contexts } = in
+
+    const base_used = resetSliceUsage(extracted.used)
+    const empty_h: HelperOut[] = []
+    const empty_calls: WriteCall[] = []
+    const empty_ctx_calls: ContextCallSite[] = []
+    const no_diag: DiagnosticOut? = null
+    const empty_u: u64[] = []
+
+    const done = loop({
+        pos: 0,
+        used: base_used,
+        used_contexts: copy(init_used_contexts),
+        helpers: empty_h,
+        write_calls: empty_calls,
+        context_calls: empty_ctx_calls,
+        diagnostic: no_diag
+    }, {
+        while: cur =>
+            cur.pos < extracted.effect_hooks.length && cur.diagnostic.isNull,
+        next: cur => {
+            const eff = extracted.effect_hooks[cur.pos]
+
+            const step = walkSingleEffect({
+                hooks,
+                program,
+                extracted,
+                eff,
+                used: cur.used,
+                used_contexts: cur.used_contexts,
+                helpers: cur.helpers,
+                write_calls: cur.write_calls,
+                context_calls: cur.context_calls
+            })
+
+            cur.used = step.used
+            cur.used_contexts = step.used_contexts
+            cur.helpers = step.helpers
+            cur.write_calls = step.write_calls
+            cur.context_calls = step.context_calls
+            cur.diagnostic = step.diagnostic
+            cur.pos += 1
+        }
+    })
+
+    if (done.diagnostic.isNotNull) {
+        return {
+            used: done.used,
+            used_contexts: done.used_contexts,
+            helpers: done.helpers,
+            write_calls: done.write_calls,
+            context_calls: done.context_calls,
+            ctx_slots: empty_u,
+            diagnostic: done.diagnostic
+        }
+    }
+
+    return {
+        used: done.used,
+        used_contexts: done.used_contexts,
+        helpers: done.helpers,
+        write_calls: done.write_calls,
+        context_calls: done.context_calls,
+        ctx_slots: collectEffectCtxSlots(done.context_calls),
+        diagnostic: no_diag
+    }
+}
+
+function resetSliceUsage(used: UsedSlice[]): UsedSlice[] {
+    const empty: UsedSlice[] = []
+    const no_u: u64? = null
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: c => c.pos < used.length,
+        next: c => {
+            c.out = c.out.push({
+                slice_index: used[c.pos].slice_index,
+                has_read: false,
+                has_write: false,
+                first_write_offset: no_u
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}
+
+function walkSingleEffect(req: {
+    hooks: HooksInput,
+    program: Program,
+    extracted: Extracted,
+    eff: EffectHook,
+    used: UsedSlice[],
+    used_contexts: u64[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    context_calls: ContextCallSite[]
+}): WalkState {
+    const { hooks, program, extracted, eff } = req
+
+    const no_diag: DiagnosticOut? = null
+    const body_node = program.expressions.nodes[eff.body_expr]
+
+    const start_st: WalkState = {
+        work: [],
+        shadows: copy(eff.captures),
+        used: copy(req.used),
+        used_contexts: copy(req.used_contexts),
+        helpers: copy(req.helpers),
+        write_calls: copy(req.write_calls),
+        context_calls: copy(req.context_calls),
+        in_private: false,
+        diagnostic: no_diag
+    }
+
+    const init_st: WalkState = match {
+        body_node.kind == ExprKind.StateBlock => {
+            ...start_st,
+            work: pushBlock({
+                work: [],
+                blocks: program.blocks,
+                blk_idx: body_node.first,
+                is_default_top: false,
+                in_lambda: false,
+                mark: eff.captures.length
+            })
+        },
+        _ => initSingleExprBody({
+            st: start_st,
+            hooks,
+            program,
+            extracted,
+            eff
+        })
+    }
+
+    return loop({
+        st: init_st
+    }, {
+        while: c => c.st.work.isNotEmpty && c.st.diagnostic.isNull,
+        next: c => {
+            c.st = stepOne(c.st, { hooks, program, extracted })
+        },
+        return: c => c.st
+    })
+}
+
+function stepOne(
+    st: WalkState,
+    req: {
+        hooks: HooksInput,
+        program: Program,
+        extracted: Extracted
+    }
+): WalkState {
+    const [rest, item] = copy(st.work).pop()
+
+    if (item.isNull) {
+        return {
+            ...st,
+            work: rest
+        }
+    }
+
+    const next_st: WalkState = {
+        ...st,
+        work: rest
+    }
+
+    if (item.kind == WorkKind.PopShadows) {
+        return {
+            ...next_st,
+            shadows: copy(next_st.shadows.slice(0, item.mark))
+        }
+    }
+
+    if (item.kind == WorkKind.PushStmtShadows) {
+        return {
+            ...next_st,
+            shadows: walkShadows({
+                shadows: next_st.shadows,
+                source: req.hooks.source,
+                program: req.program,
+                index: item.index,
+                is_private: false
+            })
+        }
+    }
+
+    if (item.kind == WorkKind.Expr) {
+        return walkExprNode({
+            state: next_st,
+            hooks: req.hooks,
+            program: req.program,
+            extracted: req.extracted,
+            item
+        })
+    }
+
+    return walkBlockStmt({
+        state: next_st,
+        hooks: req.hooks,
+        program: req.program,
+        extracted: req.extracted,
+        item
+    })
+}
+
+function collectEffectCtxSlots(calls: ContextCallSite[]): u64[] {
+    const empty: u64[] = []
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: st => st.pos < calls.length,
+        next: st => {
+            const site = calls[st.pos]
+
+            st.out = loop({
+                k: 0,
+                arr: st.out
+            }, {
+                while: c => c.k < site.used_ctx_slots.length,
+                next: c => {
+                    const slot = site.used_ctx_slots[c.k]
+
+                    if (!c.arr.includes(slot)) {
+                        c.arr = c.arr.push(slot).value
+                    }
+
+                    c.k += 1
+                },
+                return: c => c.arr
+            })
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

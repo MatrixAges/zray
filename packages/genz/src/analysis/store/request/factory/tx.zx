@@ -5,6 +5,8 @@ import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 import { Policy } from "../../lifecycle"
 import {
     tx_depth_field_name,
+    tx_effect_name,
+    tx_effects_field_name,
     tx_log_field_name,
     tx_op_name
 } from "../../storage/const"
@@ -12,10 +14,6 @@ import {
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    if (in.policy == Policy.ReadOnly) {
-        return in
-    }
-
     const u32_t = primitive({
         state: in.context,
         value: ExpressionsPrimitive.U32
@@ -26,8 +24,54 @@ export default function (in: Input): Output {
         value: 0
     })
 
-    const tx_op_t = identifier({
+    const tx_eff_t = identifier({
         state: zero.state,
+        name: tx_effect_name.bytes
+    })
+
+    const effects_t = standard({
+        state: tx_eff_t.state,
+        path: ["ArrayList"],
+        arguments: [tx_eff_t.id],
+        fallible: false
+    })
+
+    const empty_eff = text({
+        state: effects_t.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "empty"
+    })
+
+    if (in.policy == Policy.ReadOnly) {
+        const names = [
+            tx_depth_field_name.bytes,
+            tx_effects_field_name.bytes
+        ]
+
+        return {
+            ...in,
+            context: empty_eff.state,
+            initial: append({
+                table: in.initial,
+                names,
+                values: [
+                    zero.id,
+                    empty_eff.id
+                ]
+            }),
+            members: append({
+                table: in.members,
+                names,
+                values: [
+                    u32_t.id,
+                    effects_t.id
+                ]
+            })
+        }
+    }
+
+    const tx_op_t = identifier({
+        state: empty_eff.state,
         name: tx_op_name.bytes
     })
 
@@ -46,7 +90,8 @@ export default function (in: Input): Output {
 
     const names = [
         tx_depth_field_name.bytes,
-        tx_log_field_name.bytes
+        tx_log_field_name.bytes,
+        tx_effects_field_name.bytes
     ]
 
     return {
@@ -57,7 +102,8 @@ export default function (in: Input): Output {
             names,
             values: [
                 zero.id,
-                empty_log.id
+                empty_log.id,
+                empty_eff.id
             ]
         }),
         members: append({
@@ -65,7 +111,8 @@ export default function (in: Input): Output {
             names,
             values: [
                 u32_t.id,
-                log_t.id
+                log_t.id,
+                effects_t.id
             ]
         })
     }

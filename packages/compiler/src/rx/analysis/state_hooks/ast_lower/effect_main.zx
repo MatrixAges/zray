@@ -1,0 +1,298 @@
+import effectEnvSpec from "./effect_env_spec"
+import rewriteOutputHeader from "./effect_main_header"
+import filterMainPrivates from "./effect_main_privates"
+import stmtContainsResult from "./effect_main_scan"
+import rewriteRoot from "./effect_main_wrap"
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { BlockTree } from "@/zx/frontend/parser/body"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { Analyzed, Input as HooksInput } from "../model"
+import type { EffectEnvSpec } from "./effect_env_spec"
+import type { AstBuf, AtomPool, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    program: Program,
+    analyzed: Analyzed,
+    skip_stmt_id?: u64,
+    eff_keep_privs: bool[]
+}
+
+export type Output = {
+    pool: AtomPool,
+    program: Program,
+    effects_probe_body?: u64,
+    has_env: bool
+}
+
+export default function (in: Input): Output {
+    const { hooks, program, analyzed } = in
+
+    const env = effectEnvSpec(analyzed)
+    const no_u: u64? = null
+
+    const filtered_privs = filterMainPrivates({
+        source: hooks.source,
+        program,
+        eff_keep: in.eff_keep_privs
+    })
+
+    if (!env.has_env || program.body.isNull) {
+        return {
+            pool: in.buf.pool,
+            program: {
+                ...program,
+                private_functions: filtered_privs
+            },
+            effects_probe_body: no_u,
+            has_env: false
+        }
+    }
+
+    const root_blk = program.blocks.blocks[program.body]
+    const split_pos = findFirstReturnPos(program.blocks, program.body)
+
+    const env_stmt = buildEnvConst(in.buf, env, {
+        has_contexts: analyzed.used_contexts.isNotEmpty,
+        span: root_blk.span
+    })
+
+    const probe_stmts = collectProbePrefix({
+        blocks: env_stmt.buf.blocks,
+        blk_idx: program.body,
+        split_pos,
+        skip_id: in.skip_stmt_id
+    }).push(env_stmt.id).value
+
+    const probe_blk = stmtEmit({
+        buf: env_stmt.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: probe_stmts,
+        span: root_blk.span
+    })
+
+    const rewritten = rewriteRoot({
+        buf: probe_blk.buf,
+        blk_idx: program.body,
+        orig_output_void: hooks.orig_output_void,
+        env_stmt_id: env_stmt.id,
+        insert_pos: split_pos,
+        span: root_blk.span
+    })
+
+    const hdr = rewriteOutputHeader({
+        pool_in: rewritten.buf.pool,
+        program: {
+            ...program,
+            private_functions: filtered_privs
+        },
+        source: hooks.source,
+        orig_output_void: hooks.orig_output_void,
+        span: root_blk.span
+    })
+
+    const body_opt: u64? = rewritten.root_blk
+    const probe_opt: u64? = probe_blk.id
+
+    return {
+        pool: hdr.pool,
+        program: {
+            ...program,
+            imports: hdr.imports,
+            import_names: hdr.import_names,
+            import_sources: hdr.import_sources,
+            types: hdr.types,
+            declarations: hdr.declarations,
+            private_functions: filtered_privs,
+            expressions: rewritten.buf.expressions,
+            blocks: rewritten.buf.blocks,
+            body: body_opt
+        },
+        effects_probe_body: probe_opt,
+        has_env: true
+    }
+}
+
+function findFirstReturnPos(
+    blocks: BlockTree,
+    blk_idx: u64
+): u64 {
+    const root_blk = blocks.blocks[blk_idx]
+
+    return loop({
+        pos: 0,
+        hit: root_blk.count
+    }, {
+        while: c => c.pos < root_blk.count && c.hit == root_blk.count,
+        next: c => {
+            const si: u64 = blocks.extra_data[root_blk.head + c.pos]
+
+            if (stmtContainsResult({ blocks, si })) {
+                c.hit = c.pos
+            }
+
+            c.pos += 1
+        },
+        return: c => c.hit
+    })
+}
+
+function buildEnvConst(
+    buf: AstBuf,
+    env: EffectEnvSpec,
+    spec: {
+        has_contexts: bool,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_f: ObjectFieldArg[] = []
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const cap_res = loop({
+        pos: 0,
+        buf,
+        fields: empty_f
+    }, {
+        while: st => st.pos < env.captures.length,
+        next: st => {
+            const rf = exprRef({
+                buf: st.buf,
+                base: env.captures[st.pos],
+                field: "",
+                path: empty_s,
+                span: spec.span
+            })
+
+            st.buf = rf.buf
+            st.fields = st.fields.push({
+                name: `c${st.pos}`,
+                value: rf.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const with_in = match {
+        env.captures_in => appendInCaptureField(cap_res.buf, cap_res.fields, spec),
+        _ => {
+            buf: cap_res.buf,
+            fields: cap_res.fields
+        }
+    }
+
+    const with_ctx = loop({
+        pos: 0,
+        buf: with_in.buf,
+        fields: with_in.fields
+    }, {
+        while: st => st.pos < env.ctx_slots.length,
+        next: st => {
+            const rf = exprRef({
+                buf: st.buf,
+                base: `__zx_ctx_val_${env.ctx_slots[st.pos]}`,
+                field: "",
+                path: empty_s,
+                span: spec.span
+            })
+
+            st.buf = rf.buf
+            st.fields = st.fields.push({
+                name: `__ctx_${st.pos}`,
+                value: rf.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const obj = exprObj({
+        buf: with_ctx.buf,
+        fields: with_ctx.fields,
+        span: spec.span
+    })
+
+    return stmtEmit({
+        buf: obj.buf,
+        kind: EmitStmt.Const,
+        name: "__zx_eff_env",
+        target: obj.id,
+        values: empty_u,
+        span: spec.span
+    })
+}
+
+function appendInCaptureField(
+    buf: AstBuf,
+    fields: ObjectFieldArg[],
+    spec: {
+        has_contexts: bool,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    fields: ObjectFieldArg[]
+} {
+    const empty_s: string[] = []
+
+    const in_name = match {
+        spec.has_contexts => "__zx_orig_in",
+        _ => "in"
+    }
+
+    const rf = exprRef({
+        buf,
+        base: in_name,
+        field: "",
+        path: empty_s,
+        span: spec.span
+    })
+
+    return {
+        buf: rf.buf,
+        fields: copy(fields).push({
+            name: "c_in",
+            value: rf.id
+        }).value
+    }
+}
+
+function collectProbePrefix(req: {
+    blocks: BlockTree,
+    blk_idx: u64,
+    split_pos: u64,
+    skip_id?: u64
+}): u64[] {
+    const { blocks, blk_idx, split_pos, skip_id } = req
+
+    const root_blk = blocks.blocks[blk_idx]
+
+    const empty_u: u64[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: c => c.pos < split_pos,
+        next: c => {
+            const si: u64 = blocks.extra_data[root_blk.head + c.pos]
+
+            if (skip_id.isNull || si != skip_id) {
+                c.out = c.out.push(si).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+}

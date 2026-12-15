@@ -1,0 +1,234 @@
+import integers from "std:integer"
+
+import {
+    address,
+    builtin,
+    call,
+    checked,
+    dereference,
+    field,
+    identifier,
+    method as invoke,
+    object,
+    primitive
+} from "@/ast/context"
+import { appendValues as appendFields } from "@/ast/fields"
+import { assignment, binding, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import {
+    effect_box_name,
+    queue_effect_box_name,
+    tx_effects_field_name
+} from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+
+    const ret_t = fallibleType({
+        state: { ...in, context: bool_t.state },
+        payload: in.unit,
+        inferred: false
+    })
+
+    const req_id = identifier({ state: ret_t.state.context, name: "req" })
+    const map_id = identifier({ state: req_id.state, name: "mapping" })
+    const fn_id = identifier({ state: map_id.state, name: "eff_fn" })
+    const hs_id = identifier({ state: fn_id.state, name: "eff_has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "eff_uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "eff_uses_process" })
+    const al_id = identifier({ state: up_id.state, name: "arena_alloc" })
+    const ev_id = identifier({ state: al_id.state, name: "env" })
+    const io_id = identifier({ state: ev_id.state, name: "io_val" })
+    const pr_id = identifier({ state: io_id.state, name: "proc_val" })
+
+    const req_deref = dereference({ state: pr_id.state, value: req_id.id })
+
+    const req_t = builtin(
+        {
+            state: req_deref.state,
+            name: Builtin.TypeOf,
+            arguments: [req_deref.id]
+        }
+    )
+
+    const env_t = builtin(
+        { state: req_t.state, name: Builtin.TypeOf, arguments: [ev_id.id] }
+    )
+
+    const io_t = builtin(
+        { state: env_t.state, name: Builtin.TypeOf, arguments: [io_id.id] }
+    )
+
+    const proc_t = builtin(
+        { state: io_t.state, name: Builtin.TypeOf, arguments: [pr_id.id] }
+    )
+
+    const box_fn = identifier({ state: proc_t.state, name: effect_box_name.bytes })
+
+    const box_t = call({
+        state: box_fn.state,
+        callee: box_fn.id,
+        arguments: [
+            req_t.id,
+            env_t.id,
+            io_t.id,
+            proc_t.id,
+            map_id.id,
+            fn_id.id,
+            hs_id.id,
+            ui_id.id,
+            up_id.id
+        ],
+        fallible: false
+    })
+
+    const box_t_id = identifier({ state: box_t.state, name: "BoxT" })
+
+    const create_box = checked(
+        invoke({
+            state: box_t_id.state,
+            target: al_id.id,
+            path: ["create"],
+            arguments: [box_t_id.id]
+        })
+    )
+
+    const box_id = identifier({ state: create_box.state, name: "box" })
+    const box_deref = dereference({ state: box_id.state, value: box_id.id })
+
+    const bf_first =
+        ret_t.state.source.bases.field_base +
+        integers.narrow(ret_t.state.fields.name.length)
+
+    const fields1 = appendFields({
+        table: ret_t.state.fields,
+        names: ["env", "io", "proc"],
+        values: [ev_id.id, io_id.id, pr_id.id]
+    })
+
+    const box_val = object({
+        state: box_deref.state,
+        type_expr: null,
+        first: bf_first,
+        count: 3
+    })
+
+    const box_run = field({ state: box_val.state, target: box_t_id.id, name: "run" })
+    const run_ptr = address({ state: box_run.state, value: box_run.id })
+
+    const ctx_ptr = builtin(
+        {
+            state: run_ptr.state,
+            name: Builtin.PtrCast,
+            arguments: [box_id.id]
+        }
+    )
+
+    const ef_first =
+        ret_t.state.source.bases.field_base +
+        integers.narrow(fields1.name.length)
+
+    const fields2 = appendFields({
+        table: fields1,
+        names: ["run", "ctx"],
+        values: [run_ptr.id, ctx_ptr.id]
+    })
+
+    const eff_obj = object({
+        state: ctx_ptr.state,
+        type_expr: null,
+        first: ef_first,
+        count: 2
+    })
+
+    const tx_effs = field(
+        {
+            state: eff_obj.state,
+            target: req_id.id,
+            name: tx_effects_field_name.bytes
+        }
+    )
+
+    const app_call = checked(
+        invoke({
+            state: tx_effs.state,
+            target: tx_effs.id,
+            path: ["append"],
+            arguments: [al_id.id, eff_obj.id]
+        })
+    )
+
+    const s0 = binding({
+        state: ret_t.state.statements,
+        name: "BoxT",
+        value: box_t.id,
+        mutable: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: "box",
+        value: create_box.id,
+        mutable: false
+    })
+
+    const s2 = assignment({ state: s1, target: box_deref.id, value: box_val.id })
+    const s3 = result({ state: s2, value: app_call.id })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: app_call.state,
+            fields: fields2,
+            statements: s3
+        },
+        name: queue_effect_box_name.bytes,
+        names: [
+            "req",
+            "mapping",
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process",
+            "arena_alloc",
+            "env",
+            "io_val",
+            "proc_val"
+        ],
+        types: [
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

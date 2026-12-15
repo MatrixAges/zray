@@ -1,0 +1,175 @@
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import { EmitStmt } from "./model"
+import stmtCond from "./stmt_cond"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Case } from "@/zx/frontend/parser/body"
+import type { AstBuf } from "./model"
+
+export enum EmitAction {
+    Branch,
+    Switch,
+    RewriteResult,
+    VoidEnvReturn
+}
+
+export type Input = {
+    action: EmitAction,
+    buf: AstBuf,
+    orig_span: Span,
+    orig_first: u64,
+    orig_head: u64,
+    orig_count: u64,
+    then_blk: u64,
+    else_blk?: u64,
+    bodies: u64[],
+    si: u64,
+    orig_output_void: bool,
+    stmts: u64[]
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    return match in.action {
+        EmitAction.Branch => emitNewBranch(in),
+        EmitAction.Switch => emitNewSwitch(in),
+        EmitAction.RewriteResult => rewriteResultStmt(in),
+        _ => emitVoidEnvReturn(in),
+    }
+}
+
+function emitNewBranch(req: Input): Output {
+    const empty_c: Case[] = []
+
+    const res = stmtCond({
+        buf: req.buf,
+        is_branch: true,
+        expr_id: req.orig_first,
+        then_blk: req.then_blk,
+        else_blk: req.else_blk,
+        cases: empty_c,
+        span: req.orig_span
+    })
+
+    return { buf: res.buf, id: res.id, stmts: req.stmts }
+}
+
+function emitNewSwitch(req: Input): Output {
+    const empty_c: Case[] = []
+
+    const cases = loop({
+        pos: 0,
+        out: empty_c
+    }, {
+        while: st => st.pos < req.orig_count,
+        next: st => {
+            const orig_c =
+                req.buf.blocks.cases[req.buf.blocks.extra_data[req.orig_head + st.pos]]
+
+            st.out = st.out.push({
+                ...orig_c,
+                body: req.bodies[st.pos]
+            }).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    const no_blk: u64? = null
+
+    const res = stmtCond({
+        buf: req.buf,
+        is_branch: false,
+        expr_id: req.orig_first,
+        then_blk: 0,
+        else_blk: no_blk,
+        cases,
+        span: req.orig_span
+    })
+
+    return { buf: res.buf, id: res.id, stmts: req.stmts }
+}
+
+function rewriteResultStmt(req: Input): Output {
+    const stmt = req.buf.blocks.statements[req.si]
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const env_ref = exprRef({
+        buf: req.buf,
+        base: "__zx_eff_env",
+        field: "",
+        path: empty_s,
+        span: stmt.span
+    })
+
+    if (req.orig_output_void) {
+        const res = stmtEmit({
+            buf: env_ref.buf,
+            kind: EmitStmt.Result,
+            name: "",
+            target: env_ref.id,
+            values: empty_u,
+            span: stmt.span
+        })
+
+        return { buf: res.buf, id: res.id, stmts: req.stmts }
+    }
+
+    const out_expr = stmt.first.isPositive ? stmt.first - 1 : 0
+
+    const obj = exprObj({
+        buf: env_ref.buf,
+        fields: [
+            { name: "__out", value: out_expr },
+            { name: "__env", value: env_ref.id }
+        ],
+        span: stmt.span
+    })
+
+    const res = stmtEmit({
+        buf: obj.buf,
+        kind: EmitStmt.Result,
+        name: "",
+        target: obj.id,
+        values: empty_u,
+        span: stmt.span
+    })
+
+    return { buf: res.buf, id: res.id, stmts: req.stmts }
+}
+
+function emitVoidEnvReturn(req: Input): Output {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const env_ref = exprRef({
+        buf: req.buf,
+        base: "__zx_eff_env",
+        field: "",
+        path: empty_s,
+        span: req.orig_span
+    })
+
+    const rs = stmtEmit({
+        buf: env_ref.buf,
+        kind: EmitStmt.Result,
+        name: "",
+        target: env_ref.id,
+        values: empty_u,
+        span: req.orig_span
+    })
+
+    return {
+        buf: rs.buf,
+        id: rs.id,
+        stmts: copy(req.stmts).push(rs.id).value
+    }
+}

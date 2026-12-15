@@ -1,6 +1,7 @@
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import walkBlockStmt from "./walk_block_stmt"
+import walkEffects from "./walk_effects"
 import walkExprNode from "./walk_expr_node"
 import walkShadows from "./walk_shadows"
 
@@ -10,7 +11,9 @@ import type {
     Analyzed,
     DiagnosticOut,
     Extracted,
+    HelperOut,
     Input as HooksInput,
+    UsedSlice,
     WalkState,
     WorkItem,
     WriteCall
@@ -60,19 +63,37 @@ export default function (in: Input): Output {
         return: c => c.st
     })
 
+    const eff_walk = match {
+        done.diagnostic.isNull && extracted.effect_hooks.isNotEmpty => walkEffects({
+            hooks,
+            program,
+            extracted,
+            init_used_contexts: done.used_contexts
+        }),
+        _ => emptyEffectWalk(done.used_contexts, done.diagnostic)
+    }
+
+    const merged_used_contexts = eff_walk.used_contexts
+
     const final_ctx_calls = match {
-        done.used_contexts.isEmpty => keepLocalRefCalls(done.context_calls),
+        merged_used_contexts.isEmpty => keepLocalRefCalls(done.context_calls),
         _ => done.context_calls
     }
 
     return {
         ...extracted,
         used: done.used,
-        used_contexts: done.used_contexts,
+        used_contexts: merged_used_contexts,
         helpers: done.helpers,
         write_calls: done.write_calls,
         context_calls: final_ctx_calls,
-        diagnostic: done.diagnostic
+        effect_used: eff_walk.used,
+        effect_used_refs: [],
+        effect_helpers: eff_walk.helpers,
+        effect_write_calls: eff_walk.write_calls,
+        effect_context_calls: eff_walk.context_calls,
+        effect_ctx_slots: eff_walk.ctx_slots,
+        diagnostic: eff_walk.diagnostic
     }
 }
 
@@ -145,6 +166,35 @@ function stepWalk(
         extracted: req.extracted,
         item
     })
+}
+
+function emptyEffectWalk(
+    used_contexts: u64[],
+    diagnostic: DiagnosticOut?
+): {
+    used: UsedSlice[],
+    used_contexts: u64[],
+    helpers: HelperOut[],
+    write_calls: WriteCall[],
+    context_calls: ContextCallSite[],
+    ctx_slots: u64[],
+    diagnostic?: DiagnosticOut
+} {
+    const empty_used: UsedSlice[] = []
+    const empty_u: u64[] = []
+    const empty_h: HelperOut[] = []
+    const empty_calls: WriteCall[] = []
+    const empty_ctx_calls: ContextCallSite[] = []
+
+    return {
+        used: empty_used,
+        used_contexts: copy(used_contexts),
+        helpers: empty_h,
+        write_calls: empty_calls,
+        context_calls: empty_ctx_calls,
+        ctx_slots: empty_u,
+        diagnostic
+    }
 }
 
 function keepLocalRefCalls(calls: ContextCallSite[]): ContextCallSite[] {

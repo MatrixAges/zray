@@ -1,0 +1,157 @@
+import integers from "std:integer"
+
+import {
+    call,
+    comptime as comptimeValue,
+    field,
+    identifier,
+    primitive
+} from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import mappingArray from "../../store/begin/array"
+import {
+    run_or_defer_effect_mapped_name,
+    run_or_defer_effect_name
+} from "../../store/storage/const"
+import { request_name, self_name } from "./const"
+import method from "./method"
+import readSlot from "./read_slot"
+import syncSlots from "./sync_slots"
+
+import type { SlotRange, State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+
+    const request = field(
+        {
+            state: bool_t.state,
+            target: in.symbols.self,
+            name: request_name.bytes
+        }
+    )
+
+    const member = field(
+        {
+            state: request.state,
+            target: request.id,
+            name: run_or_defer_effect_mapped_name.bytes
+        }
+    )
+
+    const mapping = mappingArray({
+        state: member.state,
+        slots: collectMapping(in.source.slots)
+    })
+
+    const ct_map = comptimeValue({ state: mapping.state, value: mapping.id })
+
+    const fn_id = identifier({ state: ct_map.state, name: "eff_fn" })
+    const hs_id = identifier({ state: fn_id.state, name: "eff_has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "eff_uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "eff_uses_process" })
+    const al_id = identifier({ state: up_id.state, name: "eff_alloc" })
+    const ev_id = identifier({ state: al_id.state, name: "env" })
+    const io_id = identifier({ state: ev_id.state, name: "io_arg" })
+    const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
+
+    const invoked = call({
+        state: pr_id.state,
+        callee: member.id,
+        arguments: [
+            ct_map.id,
+            fn_id.id,
+            hs_id.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_id.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: true
+    })
+
+    const after_call = evaluate({
+        state: in.statements,
+        value: invoked.id,
+        discard: false
+    })
+
+    const synced = syncSlots({
+        state: {
+            ...in,
+            context: invoked.state,
+            statements: after_call
+        },
+        request_id: request.id,
+        use_loop_filter: false,
+        local_slot_id: 0
+    })
+
+    return method({
+        state: synced.state,
+        name: run_or_defer_effect_name,
+        names: [
+            self_name,
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process",
+            "eff_alloc",
+            "env",
+            "io_arg",
+            "proc_arg"
+        ],
+        types: [
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        result: synced.result,
+        first: synced.first,
+        count: synced.count,
+        exported: true,
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ]
+    })
+}
+
+function collectMapping(slots: SlotRange): u32[] {
+    const empty: u32[] = []
+
+    return loop({
+        idx: 0,
+        mapping: empty
+    }, {
+        while: c => c.idx < slots.count,
+        next: c => {
+            const slot = readSlot([
+                slots,
+                slots.first + c.idx
+            ])
+
+            c.mapping = c.mapping.push(integers.narrow(slot.index)).value
+            c.idx += 1
+        },
+        return: c => c.mapping
+    })
+}

@@ -1,0 +1,309 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime,
+    dereference,
+    field,
+    fixedArray,
+    identifier,
+    integer,
+    pointer,
+    primitive,
+    standardField,
+    subscript,
+    text,
+    tuple,
+    undefined as undefinedExpr
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { store_prefix } from "../const"
+import {
+    compose_effect_map_name,
+    fill_effect_pending_name
+} from "../storage/const"
+import { addFunction } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    return emitComposeMap(emitFillPending(in))
+}
+
+function emitFillPending(req: Input): Output {
+    const type_t = primitive({ state: req.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+    const pending_t = identifier({ state: usize_t.state, name: "PendingT" })
+    const pending_ptr = pointer({ state: pending_t.state, value: pending_t.id })
+    const map_id = identifier({ state: pending_ptr.state, name: "mapping" })
+    const idx_id = identifier({ state: map_id.state, name: "idx" })
+    const dst_id = identifier({ state: idx_id.state, name: "dst" })
+    const chg_id = identifier({ state: dst_id.state, name: "changes" })
+    const zero = integer({ state: chg_id.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const map_len = field({ state: one.state, target: map_id.id, name: "len" })
+
+    const lt_map = binary({
+        state: map_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: map_len.id
+    })
+
+    const map_el = subscript(
+        { state: lt_map.state, target: map_id.id, index: idx_id.id }
+    )
+
+    const fmt = text(
+        { state: map_el.state, kind: K.String, value: `${store_prefix}{d}` }
+    )
+
+    const cprint = standardField({ state: fmt.state, path: ["fmt", "comptimePrint"] })
+    const src_tup = tuple({ state: cprint.state, values: [idx_id.id] })
+    const dst_tup = tuple({ state: src_tup.state, values: [map_el.id] })
+
+    const src_call = call({
+        state: dst_tup.state,
+        callee: cprint.id,
+        arguments: [fmt.id, src_tup.id],
+        fallible: false
+    })
+
+    const dst_call = call({
+        state: src_call.state,
+        callee: cprint.id,
+        arguments: [fmt.id, dst_tup.id],
+        fallible: false
+    })
+
+    const src_ct = comptime({ state: dst_call.state, value: src_call.id })
+    const dst_ct = comptime({ state: src_ct.state, value: dst_call.id })
+
+    const src_nm = identifier({ state: dst_ct.state, name: "src_name" })
+    const dst_nm = identifier({ state: src_nm.state, name: "dst_name" })
+
+    const chg_t = builtin(
+        { state: dst_nm.state, name: Builtin.TypeOf, arguments: [chg_id.id] }
+    )
+
+    const has_src = builtin({
+        state: chg_t.state,
+        name: Builtin.HasField,
+        arguments: [chg_t.id, src_nm.id]
+    })
+
+    const has_dst = builtin({
+        state: has_src.state,
+        name: Builtin.HasField,
+        arguments: [pending_t.id, dst_nm.id]
+    })
+
+    const has_both = binary({
+        state: has_dst.state,
+        operator: Op.LogicalAnd,
+        left: has_src.id,
+        right: has_dst.id
+    })
+
+    const dst_deref = dereference({ state: has_both.state, value: dst_id.id })
+
+    const dst_fld = builtin({
+        state: dst_deref.state,
+        name: Builtin.Field,
+        arguments: [dst_deref.id, dst_nm.id]
+    })
+
+    const src_fld = builtin({
+        state: dst_fld.state,
+        name: Builtin.Field,
+        arguments: [chg_id.id, src_nm.id]
+    })
+
+    const next_idx = binary({
+        state: src_fld.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const self_fn = identifier(
+        { state: next_idx.state, name: fill_effect_pending_name.bytes }
+    )
+
+    const rec = call({
+        state: self_fn.state,
+        callee: self_fn.id,
+        arguments: [
+            pending_t.id,
+            map_id.id,
+            next_idx.id,
+            dst_id.id,
+            chg_id.id
+        ],
+        fallible: false
+    })
+
+    const sc = open(req.statements)
+
+    const b0 = binding({
+        state: sc.state,
+        name: "src_name",
+        value: src_ct.id,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "dst_name",
+        value: dst_ct.id,
+        mutable: false
+    })
+
+    const inner_sc = open(b1)
+
+    const asgn = assignment(
+        { state: inner_sc.state, target: dst_fld.id, value: src_fld.id }
+    )
+
+    const b2 = branch({ scope: { ...inner_sc, state: asgn }, condition: has_both.id })
+    const b3 = evaluate({ state: b2, value: rec.id, discard: false })
+    const done = branch({ scope: { ...sc, state: b3 }, condition: lt_map.id })
+
+    return addFunction({
+        state: { ...req, context: rec.state, statements: done },
+        name: fill_effect_pending_name.bytes,
+        names: [
+            "PendingT",
+            "mapping",
+            "idx",
+            "dst",
+            "changes"
+        ],
+        types: [
+            type_t.id,
+            any_t.id,
+            usize_t.id,
+            pending_ptr.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: req.unit,
+        exported: false,
+        root: true
+    })
+}
+
+function emitComposeMap(req: Input): Output {
+    const any_t = primitive({ state: req.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+    const outer_id = identifier({ state: usize_t.state, name: "outer" })
+    const inner_id = identifier({ state: outer_id.state, name: "inner" })
+
+    const inner_len = field(
+        { state: inner_id.state, target: inner_id.id, name: "len" }
+    )
+
+    const ret_t = fixedArray(
+        {
+            state: inner_len.state,
+            length: inner_len.id,
+            element: usize_t.id
+        }
+    )
+
+    const zero = integer({ state: ret_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const undef = undefinedExpr(one.state)
+    const out_id = identifier({ state: undef.state, name: "out" })
+    const i_id = identifier({ state: out_id.state, name: "i" })
+
+    const lt = binary({
+        state: i_id.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: inner_len.id
+    })
+
+    const out_el = subscript({ state: lt.state, target: out_id.id, index: i_id.id })
+
+    const in_el = subscript(
+        { state: out_el.state, target: inner_id.id, index: i_id.id }
+    )
+
+    const out_val = subscript(
+        { state: in_el.state, target: outer_id.id, index: in_el.id }
+    )
+
+    const next_i = binary({
+        state: out_val.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: one.id
+    })
+
+    const b0 = binding({
+        state: req.statements,
+        name: "out",
+        type_expr: ret_t.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const w_sc = open(b1)
+    const w0 = assignment({ state: w_sc.state, target: out_el.id, value: out_val.id })
+    const w1 = assignment({ state: w0, target: i_id.id, value: next_i.id })
+
+    const w_done = whileLoop({
+        scope: { ...w_sc, state: w1 },
+        columns: req.loops,
+        condition: lt.id
+    })
+
+    const s_ret = result({ state: w_done.state, value: out_id.id })
+
+    return addFunction({
+        state: {
+            ...req,
+            context: next_i.state,
+            statements: s_ret,
+            loops: w_done.columns
+        },
+        name: compose_effect_map_name.bytes,
+        names: ["outer", "inner"],
+        types: [any_t.id, any_t.id],
+        comptime_flags: [true, true],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

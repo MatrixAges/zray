@@ -1,0 +1,276 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import memoDepsStmt from "./memo_deps_stmt"
+import { WorkKind } from "./model"
+import patternShadows from "./pattern_shadows"
+import pushExprChildren from "./push_expr_children"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    root_expr: u64,
+    outer_locals: string[]
+}
+
+export type Output = {
+    captures: string[],
+    captures_in: bool
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    if (in.outer_locals.isEmpty) {
+        return { captures: empty_s, captures_in: false }
+    }
+
+    const init_work: WorkItem[] = [{
+        kind: WorkKind.Expr,
+        index: in.root_expr,
+        is_default_top: false,
+        in_lambda: false,
+        mark: 0
+    }]
+
+    const no_u: u64? = null
+
+    return loop({
+        work: init_work,
+        inner: empty_s,
+        captures: empty_s,
+        captures_in: false
+    }, {
+        while: st => st.work.isNotEmpty,
+        next: st => {
+            const [rest, item] = st.work.pop()
+
+            st.work = rest
+
+            if (item.isNotNull) {
+                const in_branch = item.in_lambda
+
+                if (item.kind == WorkKind.PopShadows) {
+                    st.inner = copy(st.inner).slice(0, item.mark)
+                } else if (item.kind == WorkKind.PushStmtShadows) {
+                    const s = in.program.blocks.statements[item.index]
+
+                    if (s.kind == StatementKind.Constant) {
+                        st.inner = st.inner.push(
+                            encoding.sliceBytes(
+                                in.source,
+                                s.name.start,
+                                s.name.end
+                            )
+                        ).value
+                    } else {
+                        st.inner = copy(st.inner).concat(patternShadows({
+                            source: in.source,
+                            blocks: in.program.blocks,
+                            stmt: s
+                        })).value
+                    }
+                } else if (item.kind == WorkKind.BlockStmt) {
+                    const si_opt: u64? = item.index
+
+                    st.work = memoDepsStmt({
+                        program: in.program,
+                        work: st.work,
+                        stmt_idx: si_opt,
+                        blk_idx: no_u,
+                        inner_len: st.inner.length,
+                        in_branch
+                    })
+                } else if (item.kind == WorkKind.Expr) {
+                    const node = in.program.expressions.nodes[item.index]
+
+                    if (node.kind == ExprKind.Identifier) {
+                        const nm =
+                            encoding.sliceBytes(
+                                in.source,
+                                node.span.start,
+                                node.span.end
+                            )
+
+                        if (in.outer_locals.includes(nm) && !st.inner.includes(nm)) {
+                            if (nm == "in") {
+                                st.captures_in = true
+                            } else if (!st.captures.includes(nm)) {
+                                st.captures = st.captures.push(nm).value
+                            }
+                        }
+                    } else if (node.kind == ExprKind.Field) {
+                        st.work = pushExpr(st.work, node.first, in_branch)
+                    } else if (node.kind == ExprKind.Call) {
+                        st.work = stepCall(st.work, {
+                            program: in.program,
+                            node,
+                            in_branch
+                        })
+                    } else if (node.kind == ExprKind.Lambda) {
+                        st.work = copy(st.work).push({
+                            kind: WorkKind.PopShadows,
+                            index: 0,
+                            is_default_top: false,
+                            in_lambda: false,
+                            mark: st.inner.length
+                        }).value
+
+                        st.inner = loop({
+                            pos: 0,
+                            sh: copy(st.inner)
+                        }, {
+                            while: c => c.pos < node.count,
+                            next: c => {
+                                const p_idx: u64 =
+                                    in.program.expressions.extra_data[node.head + c.pos]
+                                const sp = in.program.expressions.parameters[p_idx].name
+
+                                c.sh = c.sh.push(
+                                    encoding.sliceBytes(
+                                        in.source,
+                                        sp.start,
+                                        sp.end
+                                    )
+                                ).value
+                                c.pos += 1
+                            },
+                            return: c => c.sh
+                        })
+                        st.work = pushExpr(st.work, node.first, in_branch)
+                    } else if (node.kind == ExprKind.StateBlock) {
+                        const blk_opt: u64? = node.first
+
+                        st.work = memoDepsStmt({
+                            program: in.program,
+                            work: st.work,
+                            stmt_idx: no_u,
+                            blk_idx: blk_opt,
+                            inner_len: st.inner.length,
+                            in_branch
+                        })
+                    } else if (node.kind == ExprKind.Conditional) {
+                        st.work = pushExpr(
+                            pushExpr(
+                                pushExpr(
+                                    st.work,
+                                    node.third,
+                                    true
+                                ),
+                                node.second,
+                                true
+                            ),
+                            node.first,
+                            in_branch
+                        )
+                    } else if (node.kind == ExprKind.Match) {
+                        st.work = pushMatchExpr(st.work, {
+                            program: in.program,
+                            node,
+                            in_branch
+                        })
+                    } else {
+                        st.work = pushExprChildren({
+                            work: st.work,
+                            expressions: in.program.expressions,
+                            node,
+                            in_lambda: in_branch
+                        })
+                    }
+                }
+            }
+        },
+        return: st => ({
+            captures: st.captures,
+            captures_in: st.captures_in
+        })
+    })
+}
+
+function stepCall(
+    work: WorkItem[],
+    req: {
+        program: Program,
+        node: ExprNode,
+        in_branch: bool
+    }
+): WorkItem[] {
+    const w1 = loop({
+        rem: req.node.count,
+        items: copy(work)
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const idx: u64 = req.program.expressions.extra_data[req.node.head + pos]
+
+            cur.items = pushExpr(cur.items, idx, req.in_branch)
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+
+    const callee = req.program.expressions.nodes[req.node.first]
+
+    if (callee.kind == ExprKind.Field) {
+        return pushExpr(w1, callee.first, req.in_branch)
+    }
+
+    return pushExpr(w1, req.node.first, req.in_branch)
+}
+
+function pushExpr(work: WorkItem[], index: u64, in_branch: bool): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index,
+        is_default_top: false,
+        in_lambda: in_branch,
+        mark: 0
+    }).value
+}
+
+function pushMatchExpr(
+    work: WorkItem[],
+    req: {
+        program: Program,
+        node: ExprNode,
+        in_branch: bool
+    }
+): WorkItem[] {
+    const with_fb = match {
+        req.node.second.isNotZero => pushExpr(work, req.node.second - 1, true),
+        _ => copy(work)
+    }
+
+    const with_arms = loop({
+        rem: req.node.count,
+        items: with_fb
+    }, {
+        while: cur => cur.rem.isPositive,
+        next: cur => {
+            const pos = cur.rem - 1
+            const a_idx: u64 = req.program.expressions.extra_data[req.node.head + pos]
+            const arm = req.program.expressions.arms[a_idx]
+
+            cur.items = pushExpr(
+                pushExpr(cur.items, arm.result, true),
+                arm.condition,
+                true
+            )
+            cur.rem = pos
+        },
+        return: cur => cur.items
+    })
+
+    if (req.node.first.isNotZero) {
+        return pushExpr(with_arms, req.node.first - 1, req.in_branch)
+    }
+
+    return with_arms
+}

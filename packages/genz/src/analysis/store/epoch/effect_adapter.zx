@@ -1,0 +1,124 @@
+import integers from "std:integer"
+
+import {
+    identifier,
+    pointer,
+    primitive
+} from "@/ast/context"
+import { constant as appendConstDecl } from "@/ast/declarations/table"
+import { container } from "@/ast/expressions"
+import { append as appendField } from "@/ast/fields"
+import { result } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import { namespace_name } from "../../runtime/const"
+import { effect_adapter_name } from "../storage/const"
+import { addFunction } from "./ast"
+import addCommitMethods from "./effect_adapter_commit"
+import addHelpers from "./effect_adapter_helpers"
+import addAdapterMethods from "./effect_adapter_methods"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const with_helpers = addHelpers(in)
+    const type_t = primitive({ state: with_helpers.context, value: P.Type })
+    const any_t = primitive({ state: type_t.state, value: P.Anytype })
+    const req_t = identifier({ state: any_t.state, name: "ReqT" })
+    const req_ptr = pointer({ state: req_t.state, value: req_t.id })
+    const map_id = identifier({ state: req_ptr.state, name: "mapping" })
+
+    const base_len = integers.narrow(with_helpers.declarations.tags.length)
+    const zx_decls_first = with_helpers.source.declaration_base + base_len
+
+    const with_m1 = addAdapterMethods({ ...with_helpers, context: map_id.state })
+    const with_prep = addCommitMethods({ state: with_m1, prepared: true })
+    const zx_decls_count = integers.narrow(with_prep.declarations.tags.length) - base_len
+
+    const with_m2 = addCommitMethods({ state: with_prep, prepared: false })
+    const pub_decls_first = zx_decls_first + zx_decls_count
+
+    const pub_decls_count =
+        integers.narrow(with_m2.declarations.tags.length) - base_len - zx_decls_count
+
+    const fields_first =
+        with_m2.source.bases.field_base + integers.narrow(with_m2.fields.name.length)
+
+    const with_field = appendField({
+        table: with_m2.fields,
+        name: "parent",
+        value: req_ptr.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const zx_cont = container({
+        table: {
+            ...with_m2.context.expressions.pick("tags", "offsets"),
+            ...with_m2.extra.pick(
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            )
+        },
+        base: with_m2.source.bases.expression_base,
+        fields_first: 0,
+        fields_count: 0,
+        declarations_first: zx_decls_first,
+        declarations_count: zx_decls_count
+    })
+
+    const with_zx = appendConstDecl({
+        state: with_m2.declarations,
+        value: {
+            name: namespace_name.bytes,
+            type_expr: null,
+            value: zx_cont.id,
+            exported: true
+        }
+    })
+
+    const cont = container({
+        table: zx_cont.table,
+        base: with_m2.source.bases.expression_base,
+        fields_first,
+        fields_count: 1,
+        declarations_first: pub_decls_first,
+        declarations_count: pub_decls_count + 1
+    })
+
+    const s1 = result({ state: with_m2.statements, value: cont.id })
+
+    const all_valid = with_m2.context.valid && zx_cont.valid
+
+    const next_ctx = {
+        ...with_m2.context,
+        expressions.tags: cont.table.tags,
+        expressions.offsets: cont.table.offsets,
+        valid: all_valid && with_zx.valid && cont.valid
+    }
+
+    const next_extra = {
+        ...with_m2.extra,
+        ...cont.table.omit("tags", "offsets")
+    }
+
+    return addFunction({
+        state: {
+            ...with_m2,
+            context: next_ctx,
+            extra: next_extra,
+            fields: with_field,
+            declarations: with_zx.state,
+            statements: s1
+        },
+        name: effect_adapter_name.bytes,
+        names: ["ReqT", "mapping"],
+        types: [type_t.id, any_t.id],
+        comptime_flags: [true, true],
+        return_type: type_t.id,
+        exported: false,
+        root: true
+    })
+}

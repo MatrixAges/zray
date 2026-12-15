@@ -1,0 +1,220 @@
+import {
+    address,
+    call,
+    emptyObject,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    standardField
+} from "@/ast/context"
+import { binding, evaluate, result } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import forwardPrepared from "../adapter/forward_prepared"
+import { prepared_method, prepared_name } from "../claim"
+import { commit_name } from "../const"
+import invokeZx from "../invoke_zx"
+import {
+    application_name,
+    changes_name,
+    pending_name,
+    self_name
+} from "../lifecycle"
+import {
+    begin_tx_name,
+    commit_tx_name,
+    fill_effect_pending_name
+} from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+import addForwards from "./effect_adapter_specs"
+
+import type { State as Output } from "./model"
+
+export type Input = {
+    state: Output,
+    prepared: bool
+}
+
+export default function (in: Input): Output {
+    if (in.prepared) {
+        return emitCommitMethod(in.state, true)
+    }
+
+    return addForwards(emitTxMethods(emitCommitMethod(in.state, false)))
+}
+
+function emitCommitMethod(state: Output, prepared: bool): Output {
+    const ret_t = fallibleType({ state, payload: state.unit, inferred: false })
+    const any_t = primitive({ state: ret_t.state.context, value: P.Anytype })
+    const self_id = identifier({ state: any_t.state, name: self_name.bytes })
+    const changes_id = identifier({ state: self_id.state, name: changes_name.bytes })
+    const prep_id = identifier({ state: changes_id.state, name: prepared_name.bytes })
+    const parent = field({ state: prep_id.state, target: self_id.id, name: "parent" })
+    const map_id = identifier({ state: parent.state, name: "mapping" })
+    const app_id = identifier({ state: map_id.state, name: application_name.bytes })
+
+    const pending_t = field(
+        { state: app_id.state, target: app_id.id, name: pending_name.bytes }
+    )
+
+    const empty_obj = emptyObject(pending_t.state)
+    const zero = integer({ state: empty_obj.state, value: 0 })
+    const zero_init = standardField({ state: zero.state, path: ["mem", "zeroInit"] })
+
+    const z_call = call({
+        state: zero_init.state,
+        callee: zero_init.id,
+        arguments: [pending_t.id, empty_obj.id],
+        fallible: false
+    })
+
+    const p_var = identifier({ state: z_call.state, name: "pending" })
+    const p_addr = address({ state: p_var.state, value: p_var.id })
+
+    const fill_fn = identifier(
+        { state: p_addr.state, name: fill_effect_pending_name.bytes }
+    )
+
+    const fill_call = call({
+        state: fill_fn.state,
+        callee: fill_fn.id,
+        arguments: [
+            pending_t.id,
+            map_id.id,
+            zero.id,
+            p_addr.id,
+            changes_id.id
+        ],
+        fallible: false
+    })
+
+    const m_path = match {
+        prepared => [prepared_method],
+        _ => [commit_name]
+    }
+
+    const m_args = match {
+        prepared => [p_var.id, prep_id.id],
+        _ => [p_var.id]
+    }
+
+    const m_name = match {
+        prepared => prepared_method.bytes,
+        _ => commit_name.bytes
+    }
+
+    const m_names = match {
+        prepared => [self_name.bytes, changes_name.bytes, prepared_name.bytes],
+        _ => [self_name.bytes, changes_name.bytes]
+    }
+
+    const m_types = match {
+        prepared => [any_t.id, any_t.id, any_t.id],
+        _ => [any_t.id, any_t.id]
+    }
+
+    const m_ct = match {
+        prepared => [false, false, false],
+        _ => [false, false]
+    }
+
+    const raw_call = match {
+        prepared => invokeZx({
+            state: fill_call.state,
+            target: parent.id,
+            method: prepared_method,
+            arguments: m_args,
+            fallible: false
+        }),
+        _ => invoke({
+            state: fill_call.state,
+            target: parent.id,
+            path: m_path,
+            arguments: m_args
+        })
+    }
+
+    const p_call = match {
+        prepared => forwardPrepared([raw_call, parent.id]),
+        _ => raw_call
+    }
+
+    const s0 = binding({
+        state: ret_t.state.statements,
+        name: "pending",
+        value: z_call.id,
+        mutable: true
+    })
+
+    const s1 = evaluate({ state: s0, value: fill_call.id, discard: false })
+    const s2 = result({ state: s1, value: p_call.id })
+
+    return addFunction({
+        state: { ...ret_t.state, context: p_call.state, statements: s2 },
+        name: m_name,
+        names: m_names,
+        types: m_types,
+        comptime_flags: m_ct,
+        return_type: ret_t.id,
+        exported: true,
+        root: false
+    })
+}
+
+function emitTxMethods(state: Output): Output {
+    const any_t = primitive({ state: state.context, value: P.Anytype })
+    const self_id = identifier({ state: any_t.state, name: self_name.bytes })
+    const parent = field({ state: self_id.state, target: self_id.id, name: "parent" })
+
+    const bt_call = invoke({
+        state: parent.state,
+        target: parent.id,
+        path: [begin_tx_name],
+        arguments: []
+    })
+
+    const with_bt = addFunction({
+        state: {
+            ...state,
+            context: bt_call.state,
+            statements: result({ state: state.statements, value: bt_call.id })
+        },
+        name: begin_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [any_t.id],
+        comptime_flags: [false],
+        return_type: state.unit,
+        exported: true,
+        root: false
+    })
+
+    const err_void = fallibleType(
+        { state: with_bt, payload: with_bt.unit, inferred: false }
+    )
+
+    const ct_call = invoke({
+        state: err_void.state.context,
+        target: parent.id,
+        path: [commit_tx_name],
+        arguments: []
+    })
+
+    return addFunction({
+        state: {
+            ...err_void.state,
+            context: ct_call.state,
+            statements: result(
+                { state: err_void.state.statements, value: ct_call.id }
+            )
+        },
+        name: commit_tx_name.bytes,
+        names: [self_name.bytes],
+        types: [any_t.id],
+        comptime_flags: [false],
+        return_type: err_void.id,
+        exported: true,
+        root: false
+    })
+}

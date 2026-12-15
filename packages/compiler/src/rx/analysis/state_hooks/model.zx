@@ -7,6 +7,7 @@ import type {
     RawContextCallee,
     RawContextImport
 } from "./context_model"
+import type { EffectHook } from "./effect_model"
 import type { LocalStateHook, LocalStateSpec } from "./local_state_model"
 import type { LocalRefHook, LocalRefSpec, RefHook, RefImportMeta } from "./ref_model"
 
@@ -48,11 +49,13 @@ export type Input = {
     use_state_names: string[],
     use_reducer_names: string[],
     use_memo_names: string[],
+    use_effect_names: string[],
     use_selector_names: string[],
     use_dispatch_names: string[],
     use_context_names: string[],
     use_ref_names: string[],
     orig_input_void: bool,
+    orig_output_void: bool,
     all_slices: SliceMeta[],
     all_reducers: ReducerMeta[],
     state_imports: StateImportMeta[],
@@ -98,6 +101,13 @@ export type Output = {
     apply_written_slices: u64[],
     apply_conflicts: bool[],
     apply_has_txn: bool,
+    effects_program?: Program,
+    effects_atoms: string,
+    effects_probe_body?: u64,
+    effects_has_env: bool,
+    effect_used_slices: UsedSliceOut[],
+    effect_used_refs: u64[],
+    effect_helpers: HelperOut[],
     diagnostic?: DiagnosticOut
 }
 
@@ -157,6 +167,7 @@ export type Extracted = {
     ref_hooks: RefHook[],
     local_ref_hooks: LocalRefHook[],
     local_state_hooks: LocalStateHook[],
+    effect_hooks: EffectHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
     omitted_stmts: u64[],
@@ -170,7 +181,13 @@ export type ExtractCursor = Extracted & {
 
 export type Analyzed = Extracted & {
     write_calls: WriteCall[],
-    context_calls: ContextCallSite[]
+    context_calls: ContextCallSite[],
+    effect_used: UsedSlice[],
+    effect_used_refs: u64[],
+    effect_helpers: HelperOut[],
+    effect_write_calls: WriteCall[],
+    effect_context_calls: ContextCallSite[],
+    effect_ctx_slots: u64[]
 }
 
 export enum WorkKind {

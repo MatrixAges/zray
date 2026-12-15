@@ -1,9 +1,16 @@
-import { evaluate } from "@/ast/statements/builder"
+import { binary, call, field, identifier, integer } from "@/ast/context"
+import { assignment, evaluate, guard } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
-import { commit_tx_name } from "../storage/const"
+import {
+    commit_tx_name,
+    drain_tx_effects_name,
+    tx_depth_field_name
+} from "../storage/const"
 import fallible from "./fallible"
 import method from "./method"
+import guardReturn from "./tx_commit_guard"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -13,16 +20,84 @@ export default function (in: Input): Output {
         payload: in.unit
     })
 
-    const discard_self = evaluate({
+    const depth = field({
+        state: ret_t.state.context,
+        target: in.self,
+        name: tx_depth_field_name.bytes
+    })
+
+    const zero = integer({
+        state: depth.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const is_zero = binary({
+        state: one.state,
+        operator: Op.Equal,
+        left: depth.id,
+        right: zero.id
+    })
+
+    const next_depth = binary({
+        state: is_zero.state,
+        operator: Op.Subtract,
+        left: depth.id,
+        right: one.id
+    })
+
+    const still_nested = binary({
+        state: next_depth.state,
+        operator: Op.Greater,
+        left: depth.id,
+        right: one.id
+    })
+
+    const drain_fn = identifier({
+        state: still_nested.state,
+        name: drain_tx_effects_name.bytes
+    })
+
+    const drain_call = call({
+        state: drain_fn.state,
+        callee: drain_fn.id,
+        arguments: [in.self],
+        fallible: true
+    })
+
+    const s0 = guard({
         state: ret_t.state.statements,
-        value: ret_t.state.self,
-        discard: true
+        condition: is_zero.id
+    })
+
+    const s1 = guardReturn({
+        statements: s0,
+        condition: still_nested.id,
+        depth_target: depth.id,
+        depth_value: next_depth.id
+    })
+
+    const s2 = assignment({
+        state: s1,
+        target: depth.id,
+        value: next_depth.id
+    })
+
+    const s3 = evaluate({
+        state: s2,
+        value: drain_call.id,
+        discard: false
     })
 
     return method({
         state: {
             ...ret_t.state,
-            statements: discard_self
+            context: drain_call.state,
+            statements: s3
         },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],

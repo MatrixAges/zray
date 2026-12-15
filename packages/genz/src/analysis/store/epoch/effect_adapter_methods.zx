@@ -1,0 +1,331 @@
+import {
+    builtin,
+    call,
+    conditional,
+    field,
+    identifier,
+    primitive,
+    standardField,
+    subscript,
+    text,
+    tuple
+} from "@/ast/context"
+import { result } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { backing_method } from "../../allocator"
+import {
+    atomic_ref_method,
+    claim_method,
+    observeValue as observe,
+    observe_method,
+    read_method,
+    read_ref_method,
+    resolve_method,
+    slot_parameter,
+    version_parameter
+} from "../claim"
+import { store_prefix } from "../const"
+import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
+import { self_name } from "../lifecycle"
+import { addFunction } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+    const self_id = identifier({ state: usize_t.state, name: self_name.bytes })
+    const slot_id = identifier({ state: self_id.state, name: slot_parameter.bytes })
+    const ver_id = identifier({ state: slot_id.state, name: version_parameter.bytes })
+    const obs_id = identifier({ state: ver_id.state, name: "observed" })
+    const map_id = identifier({ state: obs_id.state, name: "mapping" })
+    const parent = field({ state: map_id.state, target: self_id.id, name: "parent" })
+
+    const mapped_slot = subscript(
+        { state: parent.state, target: map_id.id, index: slot_id.id }
+    )
+
+    const s0 = addSimpleSlotForward({
+        state: { ...in, context: mapped_slot.state },
+        name: resolve_method.bytes,
+        names: [self_name.bytes, slot_parameter.bytes, version_parameter.bytes],
+        types: [any_t.id, usize_t.id, any_t.id],
+        comptime_flags: [false, true, false],
+        parent: parent.id,
+        method_name: resolve_method,
+        args: [mapped_slot.id, ver_id.id],
+        ret_type: usize_t.id,
+        fallible: false
+    })
+
+    const s1 = addReadStoreSlot({
+        state: s0,
+        any_t: any_t.id,
+        usize_t: usize_t.id,
+        parent: parent.id,
+        mapped_slot: mapped_slot.id
+    })
+
+    const rr_call = invokeZx({
+        state: s1.context,
+        target: parent.id,
+        method: read_ref_method,
+        arguments: [mapped_slot.id],
+        fallible: false
+    })
+
+    const rr_ret = builtin(
+        {
+            state: rr_call.state,
+            name: Builtin.TypeOf,
+            arguments: [rr_call.id]
+        }
+    )
+
+    const s2 = addMethod({
+        state: { ...s1, context: rr_ret.state },
+        name: read_ref_method.bytes,
+        names: [self_name.bytes, slot_parameter.bytes],
+        types: [any_t.id, usize_t.id],
+        comptime_flags: [false, true],
+        ret_type: rr_ret.id,
+        value: rr_call.id
+    })
+
+    const ar_call = invokeZx({
+        state: s2.context,
+        target: parent.id,
+        method: atomic_ref_method,
+        arguments: [mapped_slot.id],
+        fallible: false
+    })
+
+    const ar_ret = builtin(
+        {
+            state: ar_call.state,
+            name: Builtin.TypeOf,
+            arguments: [ar_call.id]
+        }
+    )
+
+    const s3 = addMethod({
+        state: { ...s2, context: ar_ret.state },
+        name: atomic_ref_method.bytes,
+        names: [self_name.bytes, slot_parameter.bytes],
+        types: [any_t.id, usize_t.id],
+        comptime_flags: [false, true],
+        ret_type: ar_ret.id,
+        value: ar_call.id
+    })
+
+    const obs_call = observe({
+        state: s3.context,
+        receiver: parent.id,
+        slot: slot_id.id,
+        value: obs_id.id
+    })
+
+    const obs_ret = builtin(
+        {
+            state: obs_call.state,
+            name: Builtin.TypeOf,
+            arguments: [obs_id.id]
+        }
+    )
+
+    const s4 = addMethod({
+        state: { ...s3, context: obs_ret.state },
+        name: observe_method.bytes,
+        names: [self_name.bytes, slot_parameter.bytes, "observed"],
+        types: [any_t.id, usize_t.id, any_t.id],
+        comptime_flags: [false, false, false],
+        ret_type: obs_ret.id,
+        value: obs_call.id
+    })
+
+    const sb_call = invokeZx({
+        state: s4.context,
+        target: parent.id,
+        method: backing_method,
+        arguments: [],
+        fallible: false
+    })
+
+    const sb_ret = builtin(
+        {
+            state: sb_call.state,
+            name: Builtin.TypeOf,
+            arguments: [sb_call.id]
+        }
+    )
+
+    const s5 = addMethod({
+        state: { ...s4, context: sb_ret.state },
+        name: backing_method.bytes,
+        names: [self_name.bytes],
+        types: [any_t.id],
+        comptime_flags: [false],
+        ret_type: sb_ret.id,
+        value: sb_call.id
+    })
+
+    const sc_call = invokeZx({
+        state: s5.context,
+        target: parent.id,
+        method: claim_method,
+        arguments: [],
+        fallible: false
+    })
+
+    const sc_ret = builtin(
+        {
+            state: sc_call.state,
+            name: Builtin.TypeOf,
+            arguments: [sc_call.id]
+        }
+    )
+
+    return addMethod({
+        state: { ...s5, context: sc_ret.state },
+        name: claim_method.bytes,
+        names: [self_name.bytes],
+        types: [any_t.id],
+        comptime_flags: [false],
+        ret_type: sc_ret.id,
+        value: sc_call.id
+    })
+}
+
+function addReadStoreSlot(req: {
+    state: Output,
+    any_t: u32,
+    usize_t: u32,
+    parent: u32,
+    mapped_slot: u32
+}): Output {
+    const { state, any_t, usize_t, parent, mapped_slot } = req
+
+    const fmt = text({
+        state: state.context,
+        kind: K.String,
+        value: `${store_prefix}{d}`
+    })
+
+    const cprint = standardField({ state: fmt.state, path: ["fmt", "comptimePrint"] })
+    const arg_tup = tuple({ state: cprint.state, values: [mapped_slot] })
+
+    const name_expr = call({
+        state: arg_tup.state,
+        callee: cprint.id,
+        arguments: [fmt.id, arg_tup.id],
+        fallible: false
+    })
+
+    const fallback = builtin(
+        {
+            state: name_expr.state,
+            name: Builtin.Field,
+            arguments: [parent, name_expr.id]
+        }
+    )
+
+    const forwarded = invokeZx({
+        state: fallback.state,
+        target: parent,
+        method: read_method,
+        arguments: [mapped_slot],
+        fallible: false
+    })
+
+    const supported = hasMethod({
+        state: forwarded.state,
+        context: parent,
+        method: read_method
+    })
+
+    const val = conditional({
+        state: supported.state,
+        condition: supported.id,
+        yes: forwarded.id,
+        no: fallback.id
+    })
+
+    const ret_t = builtin(
+        {
+            state: val.state,
+            name: Builtin.TypeOf,
+            arguments: [val.id]
+        }
+    )
+
+    return addMethod({
+        state: { ...state, context: ret_t.state },
+        name: read_method.bytes,
+        names: [self_name.bytes, slot_parameter.bytes],
+        types: [any_t, usize_t],
+        comptime_flags: [false, true],
+        ret_type: ret_t.id,
+        value: val.id
+    })
+}
+
+function addSimpleSlotForward(req: {
+    state: Output,
+    name: u8[],
+    names: u8[][],
+    types: u32[],
+    comptime_flags: bool[],
+    parent: u32,
+    method_name: string,
+    args: u32[],
+    ret_type: u32,
+    fallible: bool
+}): Output {
+    const val = invokeZx({
+        state: req.state.context,
+        target: req.parent,
+        method: req.method_name,
+        arguments: req.args,
+        fallible: req.fallible
+    })
+
+    return addMethod({
+        state: { ...req.state, context: val.state },
+        name: req.name,
+        names: req.names,
+        types: req.types,
+        comptime_flags: req.comptime_flags,
+        ret_type: req.ret_type,
+        value: val.id
+    })
+}
+
+function addMethod(req: {
+    state: Output,
+    name: u8[],
+    names: u8[][],
+    types: u32[],
+    comptime_flags: bool[],
+    ret_type: u32,
+    value: u32
+}): Output {
+    return addFunction({
+        state: {
+            ...req.state,
+            statements: result({ state: req.state.statements, value: req.value })
+        },
+        name: req.name,
+        names: req.names,
+        types: req.types,
+        comptime_flags: req.comptime_flags,
+        return_type: req.ret_type,
+        exported: true,
+        root: false
+    })
+}

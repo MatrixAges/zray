@@ -1,0 +1,322 @@
+import { type_id_void } from "core/const"
+import block from "core/control_table/append/block"
+import constant from "core/control_table/append/constant"
+import evaluate from "core/control_table/append/evaluate"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import callExpr from "core/expression_table/append/call"
+import emptyLiteral from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    is_defer: bool,
+    input_type: u32,
+    input_void: bool,
+    orig_output_type: u32,
+    orig_output_void: bool,
+    has_env: bool,
+    env_type: u32,
+    inner_fn_id: u32,
+    inner_output_type: u32,
+    inner_slots: u32[],
+    target_fn_id: u32,
+    defer_slots: u32[],
+    out_field_idx: u32,
+    env_field_idx: u32
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    if (in.is_defer) {
+        return buildDeferIr(in)
+    }
+
+    return buildWrapperIr(in)
+}
+
+function emptySyms(unused: u8): Symbols {
+    if (unused == 255) {
+        return {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        }
+    }
+
+    return {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+}
+
+function buildDeferIr(req: Input): Output {
+    const no_res: u32? = null
+
+    const in_sym = symbolAppend({
+        table: emptySyms(0),
+        name: "in",
+        type_id: req.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const arg_res = match {
+        req.input_void => emptyLiteral({
+            table: emptyExpressions(),
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        }),
+        _ => valueExpr({
+            table: emptyExpressions(),
+            metadata: { type_id: req.input_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: in_sym.id
+        })
+    }
+
+    const eff_call = callExpr({
+        table: arg_res.table,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        function_id: req.target_fn_id,
+        argument: arg_res.id,
+        stores: req.defer_slots
+    })
+
+    const ctrl = result({
+        table: evaluate({ table: emptyControl(), value: eff_call.id }),
+        value: no_res
+    })
+
+    const blk = block({ table: ctrl, first: 0 })
+
+    return {
+        symbols: in_sym.table,
+        expressions: eff_call.table,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function buildWrapperIr(req: Input): Output {
+    const no_res: u32? = null
+
+    const in_sym = symbolAppend({
+        table: emptySyms(0),
+        name: "in",
+        type_id: req.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const arg_res = match {
+        req.input_void => emptyLiteral({
+            table: emptyExpressions(),
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        }),
+        _ => valueExpr({
+            table: emptyExpressions(),
+            metadata: { type_id: req.input_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: in_sym.id
+        })
+    }
+
+    const inner_call = callExpr({
+        table: arg_res.table,
+        metadata: { type_id: req.inner_output_type, span_start: 0, span_end: 0 },
+        function_id: req.inner_fn_id,
+        argument: arg_res.id,
+        stores: req.inner_slots
+    })
+
+    if (!req.has_env && req.orig_output_void) {
+        const unit = emptyLiteral({
+            table: inner_call.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        })
+
+        const tgt_call = callExpr({
+            table: unit.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            function_id: req.target_fn_id,
+            argument: unit.id,
+            stores: req.defer_slots
+        })
+
+        const ctrl = result({
+            table: evaluate({
+                table: evaluate({ table: emptyControl(), value: inner_call.id }),
+                value: tgt_call.id
+            }),
+            value: no_res
+        })
+
+        const blk = block({ table: ctrl, first: 0 })
+
+        return {
+            symbols: in_sym.table,
+            expressions: tgt_call.table,
+            control: blk.table,
+            root: blk.id
+        }
+    }
+
+    const res_sym = symbolAppend({
+        table: in_sym.table,
+        name: "__res",
+        type_id: req.inner_output_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const c0 = constant({
+        table: emptyControl(),
+        symbol: res_sym.id,
+        value: inner_call.id
+    })
+
+    if (!req.has_env) {
+        const unit = emptyLiteral({
+            table: inner_call.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        })
+
+        const tgt_call = callExpr({
+            table: unit.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            function_id: req.target_fn_id,
+            argument: unit.id,
+            stores: req.defer_slots
+        })
+
+        const res_ref = valueExpr({
+            table: tgt_call.table,
+            metadata: { type_id: req.orig_output_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: res_sym.id
+        })
+
+        const ctrl = result({
+            table: evaluate({ table: c0, value: tgt_call.id }),
+            value: res_ref.id
+        })
+
+        const blk = block({ table: ctrl, first: 0 })
+
+        return {
+            symbols: res_sym.table,
+            expressions: res_ref.table,
+            control: blk.table,
+            root: blk.id
+        }
+    }
+
+    if (req.orig_output_void) {
+        const env_ref = valueExpr({
+            table: inner_call.table,
+            metadata: { type_id: req.env_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: res_sym.id
+        })
+
+        const tgt_call = callExpr({
+            table: env_ref.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            function_id: req.target_fn_id,
+            argument: env_ref.id,
+            stores: req.defer_slots
+        })
+
+        const ctrl = result({
+            table: evaluate({ table: c0, value: tgt_call.id }),
+            value: no_res
+        })
+
+        const blk = block({ table: ctrl, first: 0 })
+
+        return {
+            symbols: res_sym.table,
+            expressions: tgt_call.table,
+            control: blk.table,
+            root: blk.id
+        }
+    }
+
+    const res_ref_env = valueExpr({
+        table: inner_call.table,
+        metadata: { type_id: req.inner_output_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: res_sym.id
+    })
+
+    const env_proj = projection({
+        table: res_ref_env.table,
+        metadata: { type_id: req.env_type, span_start: 0, span_end: 0 },
+        target: res_ref_env.id,
+        index: req.env_field_idx,
+        tuple: false
+    })
+
+    const tgt_call = callExpr({
+        table: env_proj.table,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        function_id: req.target_fn_id,
+        argument: env_proj.id,
+        stores: req.defer_slots
+    })
+
+    const res_ref_out = valueExpr({
+        table: tgt_call.table,
+        metadata: { type_id: req.inner_output_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: res_sym.id
+    })
+
+    const out_proj = projection({
+        table: res_ref_out.table,
+        metadata: { type_id: req.orig_output_type, span_start: 0, span_end: 0 },
+        target: res_ref_out.id,
+        index: req.out_field_idx,
+        tuple: false
+    })
+
+    const ctrl = result({
+        table: evaluate({ table: c0, value: tgt_call.id }),
+        value: out_proj.id
+    })
+
+    const blk = block({ table: ctrl, first: 0 })
+
+    return {
+        symbols: res_sym.table,
+        expressions: out_proj.table,
+        control: blk.table,
+        root: blk.id
+    }
+}

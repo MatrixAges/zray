@@ -1,0 +1,226 @@
+import strings from "std:string"
+
+import projectUsed from "../project_used"
+import effectFn from "./effect_fn"
+import effectMain from "./effect_main"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type {
+    Analyzed,
+    DiagnosticOut,
+    Input as HooksInput,
+    Output
+} from "../model"
+import type { AstBuf, AtomPool } from "./model"
+
+export type Input = {
+    diagnostic?: DiagnosticOut,
+    hooks?: HooksInput,
+    main_prog?: Program,
+    main_pool?: AtomPool,
+    used_for_main?: {
+        slice_index: u64,
+        has_read: bool,
+        has_write: bool,
+        first_write_offset?: u64
+    }[],
+    local_probe_body?: u64,
+    keep_id?: u64,
+    apply_program?: Program,
+    apply_atoms?: string,
+    apply_probe_body?: u64,
+    apply_helper_aliases?: string[],
+    apply_written_slices?: u64[],
+    apply_conflicts?: bool[],
+    apply_has_txn?: bool,
+    eff_buf?: AstBuf,
+    orig_program?: Program,
+    analyzed?: Analyzed
+}
+
+export default function (in: Input): Output {
+    if (in.diagnostic.isNotNull) {
+        return emptyErrorOutput(in.diagnostic)
+    }
+
+    const missing_main =
+        in.hooks.isNull || in.main_prog.isNull || in.main_pool.isNull
+
+    const missing_eff =
+        in.eff_buf.isNull || in.orig_program.isNull || in.analyzed.isNull
+
+    if (missing_main || missing_eff) {
+        const no_diag: DiagnosticOut? = null
+
+        return emptyErrorOutput(no_diag)
+    }
+
+    return finishLowerOutput({
+        hooks: in.hooks,
+        main_prog: in.main_prog,
+        main_pool: in.main_pool,
+        used_for_main: in.used_for_main.orEmpty,
+        local_probe_body: in.local_probe_body,
+        keep_id: in.keep_id,
+        apply_program: in.apply_program,
+        apply_atoms: in.apply_atoms.orEmpty,
+        apply_probe_body: in.apply_probe_body,
+        apply_helper_aliases: in.apply_helper_aliases.orEmpty,
+        apply_written_slices: in.apply_written_slices.orEmpty,
+        apply_conflicts: in.apply_conflicts.orEmpty,
+        apply_has_txn: in.apply_has_txn.orFalse,
+        eff_buf: in.eff_buf,
+        orig_program: in.orig_program,
+        analyzed: in.analyzed
+    })
+}
+
+function emptyErrorOutput(diag: DiagnosticOut?): Output {
+    const no_prog: Program? = null
+    const no_u: u64? = null
+    const empty_u64: u64[] = []
+    const empty_b: bool[] = []
+    const empty_s: string[] = []
+
+    return {
+        lowered_program: no_prog,
+        lowered_atoms: "",
+        used_slices: [],
+        used_context_identities: empty_s,
+        used_refs: empty_u64,
+        local_refs: [],
+        local_states: [],
+        local_probe_body: no_u,
+        helpers: [],
+        apply_program: no_prog,
+        apply_atoms: "",
+        apply_probe_body: no_u,
+        apply_helper_aliases: empty_s,
+        apply_written_slices: empty_u64,
+        apply_conflicts: empty_b,
+        apply_has_txn: false,
+        effects_program: no_prog,
+        effects_atoms: "",
+        effects_probe_body: no_u,
+        effects_has_env: false,
+        effect_used_slices: [],
+        effect_used_refs: empty_u64,
+        effect_helpers: [],
+        diagnostic: diag
+    }
+}
+
+function finishLowerOutput(req: {
+    hooks: HooksInput,
+    main_prog: Program,
+    main_pool: AtomPool,
+    used_for_main: {
+        slice_index: u64,
+        has_read: bool,
+        has_write: bool,
+        first_write_offset?: u64
+    }[],
+    local_probe_body?: u64,
+    keep_id?: u64,
+    apply_program?: Program,
+    apply_atoms: string,
+    apply_probe_body?: u64,
+    apply_helper_aliases: string[],
+    apply_written_slices: u64[],
+    apply_conflicts: bool[],
+    apply_has_txn: bool,
+    eff_buf: AstBuf,
+    orig_program: Program,
+    analyzed: Analyzed
+}): Output {
+    const { analyzed, hooks } = req
+
+    const no_diag: DiagnosticOut? = null
+    const no_prog: Program? = null
+    const no_u: u64? = null
+    const empty_u64: u64[] = []
+    const empty_s: string[] = []
+
+    if (analyzed.effect_hooks.isEmpty) {
+        const lp: Program? = req.main_prog
+
+        return {
+            lowered_program: lp,
+            lowered_atoms: strings.concatAll(req.main_pool.atoms),
+            used_slices: projectUsed(req.used_for_main),
+            used_context_identities: empty_s,
+            used_refs: empty_u64,
+            local_refs: [],
+            local_states: [],
+            local_probe_body: req.local_probe_body,
+            helpers: [],
+            apply_program: req.apply_program,
+            apply_atoms: req.apply_atoms,
+            apply_probe_body: req.apply_probe_body,
+            apply_helper_aliases: req.apply_helper_aliases,
+            apply_written_slices: req.apply_written_slices,
+            apply_conflicts: req.apply_conflicts,
+            apply_has_txn: req.apply_has_txn,
+            effects_program: no_prog,
+            effects_atoms: "",
+            effects_probe_body: no_u,
+            effects_has_env: false,
+            effect_used_slices: [],
+            effect_used_refs: empty_u64,
+            effect_helpers: [],
+            diagnostic: no_diag
+        }
+    }
+
+    const eff = effectFn({
+        buf: req.eff_buf,
+        hooks,
+        orig_program: req.orig_program,
+        analyzed
+    })
+
+    const main_buf: AstBuf = {
+        pool: req.main_pool,
+        expressions: req.main_prog.expressions,
+        blocks: req.main_prog.blocks
+    }
+
+    const em = effectMain({
+        buf: main_buf,
+        hooks,
+        program: req.main_prog,
+        analyzed,
+        skip_stmt_id: req.keep_id,
+        eff_keep_privs: eff.keep_privs
+    })
+
+    const lp: Program? = em.program
+    const ep: Program? = eff.program
+
+    return {
+        lowered_program: lp,
+        lowered_atoms: strings.concatAll(em.pool.atoms),
+        used_slices: projectUsed(req.used_for_main),
+        used_context_identities: empty_s,
+        used_refs: empty_u64,
+        local_refs: [],
+        local_states: [],
+        local_probe_body: req.local_probe_body,
+        helpers: [],
+        apply_program: req.apply_program,
+        apply_atoms: req.apply_atoms,
+        apply_probe_body: req.apply_probe_body,
+        apply_helper_aliases: req.apply_helper_aliases,
+        apply_written_slices: req.apply_written_slices,
+        apply_conflicts: req.apply_conflicts,
+        apply_has_txn: req.apply_has_txn,
+        effects_program: ep,
+        effects_atoms: strings.concatAll(eff.pool.atoms),
+        effects_probe_body: em.effects_probe_body,
+        effects_has_env: em.has_env,
+        effect_used_slices: projectUsed(analyzed.effect_used),
+        effect_used_refs: analyzed.effect_used_refs,
+        effect_helpers: analyzed.effect_helpers,
+        diagnostic: no_diag
+    }
+}

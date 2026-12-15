@@ -1,0 +1,144 @@
+import integers from "std:integer"
+
+import { builtin, identifier, pointer, primitive } from "@/ast/context"
+import { constant } from "@/ast/declarations/table"
+import { header } from "@/ast/expressions"
+import { appendValues as appendFields } from "@/ast/fields"
+import { evaluate } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { tx_effect_name, tx_effect_stub_name } from "../storage/const"
+import { addFunction, constPointer, fallibleType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const anyopaque_t = primitive({
+        state: in.context,
+        value: P.Anyopaque
+    })
+
+    const anyopaque_ptr = pointer({
+        state: anyopaque_t.state,
+        value: anyopaque_t.id
+    })
+
+    const stub_ret = fallibleType({
+        state: {
+            ...in,
+            context: anyopaque_ptr.state
+        },
+        payload: in.unit,
+        inferred: false
+    })
+
+    const a_id = identifier({
+        state: stub_ret.state.context,
+        name: "a"
+    })
+
+    const b_id = identifier({
+        state: a_id.state,
+        name: "b"
+    })
+
+    const s0 = evaluate({
+        state: stub_ret.state.statements,
+        value: a_id.id,
+        discard: true
+    })
+
+    const s1 = evaluate({
+        state: s0,
+        value: b_id.id,
+        discard: true
+    })
+
+    const with_stub = addFunction({
+        state: {
+            ...stub_ret.state,
+            context: b_id.state,
+            statements: s1
+        },
+        name: tx_effect_stub_name.bytes,
+        names: ["a", "b"],
+        types: [
+            anyopaque_ptr.id,
+            anyopaque_ptr.id
+        ],
+        return_type: stub_ret.id,
+        exported: false,
+        root: true
+    })
+
+    const stub_ref = identifier({
+        state: with_stub.context,
+        name: tx_effect_stub_name.bytes
+    })
+
+    const stub_ty = builtin({
+        state: stub_ref.state,
+        name: Builtin.TypeOf,
+        arguments: [stub_ref.id]
+    })
+
+    const run_ptr = constPointer({
+        state: {
+            ...with_stub,
+            context: stub_ty.state
+        },
+        value: stub_ty.id
+    })
+
+    const f_start =
+        run_ptr.state.source.bases.field_base +
+        integers.narrow(run_ptr.state.fields.name.length)
+
+    const next_fields = appendFields({
+        table: run_ptr.state.fields,
+        names: ["run", "ctx"],
+        values: [
+            run_ptr.id,
+            anyopaque_ptr.id
+        ]
+    })
+
+    const hdr = header({
+        ...run_ptr.state.context.expressions.pick("tags", "offsets"),
+        base: run_ptr.state.source.bases.expression_base,
+        kind: K.StructType,
+        offset: run_ptr.state.extra.struct_type_start.length
+    })
+
+    const decl_id =
+        run_ptr.state.source.declaration_base +
+        integers.narrow(run_ptr.state.declarations.tags.length)
+
+    const decl = constant({
+        state: run_ptr.state.declarations,
+        value: {
+            name: tx_effect_name.bytes,
+            value: hdr.id,
+            type_expr: null,
+            exported: true
+        }
+    })
+
+    return {
+        ...run_ptr.state,
+        context.expressions.tags: hdr.tags,
+        context.expressions.offsets: hdr.offsets,
+        context.valid: run_ptr.state.context.valid && hdr.valid,
+        fields: next_fields,
+        declarations: decl.state,
+        roots: run_ptr.state.roots.push(decl_id).value,
+        extra.struct_type_start:
+            run_ptr.state.extra.struct_type_start.push(f_start).value,
+        extra.struct_type_len: run_ptr.state.extra.struct_type_len.push(2).value,
+        valid: run_ptr.state.valid && decl.valid
+    }
+}

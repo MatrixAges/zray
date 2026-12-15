@@ -48,23 +48,8 @@ export default function (in: Input): Output {
     })
 
     if (state.policy == Policy.ReadOnly) {
-        if (!info.has_unsync) {
-            return {
-                ...state,
-                context: prep.context,
-                statements: result({
-                    state: prep.statements,
-                    value: invoked
-                })
-            }
-        }
-
         const answer_name = "zx_execute_result"
-
-        const answer = identifier({
-            state: prep.context,
-            name: answer_name
-        })
+        const answer = identifier({ state: prep.context, name: answer_name })
 
         const saved = binding({
             state: prep.statements,
@@ -73,26 +58,26 @@ export default function (in: Input): Output {
             mutable: false
         })
 
-        const rel_call = invoke({
+        const abort = invoke({
             state: answer.state,
             target: state.self,
-            path: [release_ref_sync_name],
+            path: [abort_tx_name],
             arguments: []
         })
 
-        const released = evaluate({
-            state: saved,
-            value: rel_call.id,
-            discard: false
+        const aborted = evaluate({ state: saved, value: abort.id, discard: false })
+
+        const after_ref = releaseUnsync({
+            context: abort.state,
+            statements: aborted,
+            self: state.self,
+            enabled: info.has_unsync
         })
 
         return {
             ...state,
-            context: rel_call.state,
-            statements: result({
-                state: released,
-                value: answer.id
-            })
+            context: after_ref.context,
+            statements: result({ state: after_ref.statements, value: answer.id })
         }
     }
 

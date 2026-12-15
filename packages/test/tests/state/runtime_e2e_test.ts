@@ -5064,3 +5064,539 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S5b-1 runtime E2E: immediate useEffect, Transaction FIFO ordering, nested Transaction, rollback discard, State/useRef mutation, and post-commit error propagation', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5b1-effects-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'ledger.state.zx': `import { createState } from "std:state"
+
+export type Ledger = {
+    balance: u64,
+    seen_in_effect: u64,
+    dispatches: u64,
+    trace: string
+}
+
+export const ledger = createState<Ledger>({
+    name: "ledger",
+    initialState: {
+        balance: 0,
+        seen_in_effect: 0,
+        dispatches: 0,
+        trace: ""
+    },
+    reducers: {
+        counted: state => {
+            state.dispatches += 1
+        }
+    }
+})
+`,
+            'immediate.zx': `import { useEffect, useRef, useState } from "std:state"
+
+import { ledger } from "./ledger.state"
+
+export type Input = {
+    run: bool,
+    delta: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [l, set_l] = useState(ledger)
+
+    const imm_hits = useRef<u64>(0)
+    const before = imm_hits.current
+    const seen = l.balance
+
+    useEffect(() => {
+        if (in.run) {
+            imm_hits.current += 1
+            set_l(d => {
+                d.balance += in.delta
+                d.trace = \`\${d.trace}IMM:\${imm_hits.current}|\`
+            })
+        }
+    })
+
+    return before + seen * 0
+}
+`,
+            'outer_first.zx': `import { useDispatch, useEffect, useRef, useState } from "std:state"
+
+import { ledger } from "./ledger.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [l, set_l] = useState(ledger)
+
+    const dispatch = useDispatch()
+    const tx_hits = useRef<u64>(0)
+    const hits_before = tx_hits.current
+    const snap_before = l.balance
+
+    set_l(d => {
+        d.balance += in
+    })
+
+    useEffect(() => {
+        set_l(d => {
+            d.seen_in_effect = d.balance
+            d.trace = \`\${d.trace}E1(\${snap_before}->\${d.balance})|\`
+        })
+    })
+
+    useEffect(() => {
+        tx_hits.current += 1
+        dispatch(ledger.actions.counted())
+        set_l(d => {
+            d.trace = \`\${d.trace}E2|\`
+        })
+    })
+
+    return hits_before
+}
+`,
+            'inner_step.zx': `import { useEffect, useState } from "std:state"
+
+import { ledger } from "./ledger.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [l, set_l] = useState(ledger)
+
+    set_l(d => {
+        d.balance += in
+    })
+
+    useEffect(() => {
+        set_l(d => {
+            d.trace = \`\${d.trace}E3|\`
+        })
+    })
+
+    return l.balance + in
+}
+`,
+            'outer_tail.zx': `import { useEffect, useState } from "std:state"
+
+import { ledger } from "./ledger.state"
+
+export type Input = {
+    fail_tx: bool,
+    fail_effect: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [l, set_l] = useState(ledger)
+
+    const guard: u64[] = [7]
+
+    useEffect(() => {
+        const eff_xs: u64[] = [9]
+        const mark = in.fail_effect ? eff_xs[1] : eff_xs[0]
+
+        set_l(d => {
+            d.trace = \`\${d.trace}E4:\${mark}|\`
+        })
+    })
+
+    if (in.fail_tx) {
+        return guard[1]
+    }
+
+    return l.balance
+}
+`,
+            'inner_tx.rx': `<Module>
+    <Args
+        in={{ delta: u64, fail_inner: bool }}
+        out={u64}
+    />
+
+    <State from="ledger" as="l" />
+
+    <Transaction>
+        <Call fn="inner_step" in={$in.delta} />
+        <Call
+            fn="outer_tail"
+            in={{ fail_tx: $in.fail_inner, fail_effect: false }}
+        />
+    </Transaction>
+
+    <Return value={$ctx.inner_step} />
+</Module>
+`,
+            'snapshot.zx': `export type Input = {
+    balance: u64,
+    seen_in_effect: u64,
+    dispatches: u64,
+    trace: string
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            run_immediate: bool,
+            imm_delta: u64,
+            outer_delta: u64,
+            inner_delta: u64,
+            fail_inner: bool,
+            fail_outer: bool,
+            fail_effect: bool
+        }}
+        out={{
+            imm_hits_before: u64,
+            tx_hits_before: u64,
+            balance: u64,
+            seen_in_effect: u64,
+            dispatches: u64,
+            trace: string
+        }}
+    />
+
+    <State from="ledger" as="l" />
+
+    <Call
+        fn="immediate"
+        in={{
+            run: $in.run_immediate,
+            delta: $in.imm_delta
+        }}
+    />
+
+    <Transaction>
+        <Call fn="outer_first" in={$in.outer_delta} />
+
+        <Call
+            module="inner_tx"
+            in={{
+                delta: $in.inner_delta,
+                fail_inner: $in.fail_inner
+            }}
+        />
+
+        <Call
+            fn="outer_tail"
+            in={{
+                fail_tx: $in.fail_outer,
+                fail_effect: $in.fail_effect
+            }}
+        />
+    </Transaction>
+
+    <Call
+        fn="snapshot"
+        in={{
+            balance: $state.l.ledger.balance,
+            seen_in_effect: $state.l.ledger.seen_in_effect,
+            dispatches: $state.l.ledger.dispatches,
+            trace: $state.l.ledger.trace
+        }}
+    />
+
+    <Return
+        value={{
+            imm_hits_before: $ctx.immediate,
+            tx_hits_before: $ctx.outer_first,
+            balance: $ctx.snapshot.balance,
+            seen_in_effect: $ctx.snapshot.seen_in_effect,
+            dispatches: $ctx.snapshot.dispatches,
+            trace: $ctx.snapshot.trace
+        }}
+    />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: {
+                run_immediate: boolean
+                imm_delta: bigint
+                outer_delta: bigint
+                inner_delta: bigint
+                fail_inner: boolean
+                fail_outer: boolean
+                fail_effect: boolean
+            }) => {
+                imm_hits_before: bigint
+                tx_hits_before: bigint
+                balance: bigint
+                seen_in_effect: bigint
+                dispatches: bigint
+                trace: string
+            }
+        }
+
+        // 1. Nested tx inner failure discards all effects (outer + inner); balance unchanged
+        assert.throws(() =>
+            loaded.execute({
+                run_immediate: false,
+                imm_delta: 0n,
+                outer_delta: 10n,
+                inner_delta: 5n,
+                fail_inner: true,
+                fail_outer: false,
+                fail_effect: false
+            })
+        )
+
+        // 2. Inner succeeds, outer fails: nested commit does NOT drain early; outer rollback discards E1/E2/E3
+        assert.throws(() =>
+            loaded.execute({
+                run_immediate: false,
+                imm_delta: 0n,
+                outer_delta: 10n,
+                inner_delta: 5n,
+                fail_inner: false,
+                fail_outer: true,
+                fail_effect: false
+            })
+        )
+
+        // 3. Immediate effect outside Transaction + nested Transaction commit drains FIFO E1 -> E2 -> E3 -> E4
+        const r3 = loaded.execute({
+            run_immediate: true,
+            imm_delta: 3n,
+            outer_delta: 20n,
+            inner_delta: 7n,
+            fail_inner: false,
+            fail_outer: false,
+            fail_effect: false
+        })
+
+        assert.deepEqual(r3, {
+            imm_hits_before: 0n,
+            tx_hits_before: 0n,
+            balance: 30n,
+            seen_in_effect: 30n,
+            dispatches: 1n,
+            trace: 'IMM:1|E1(3->30)|E2|E3|E4:9|E4:9|'
+        })
+
+        // 4. Subsequent call observes persisted useRef hits (1) and committed state; effect failure after commit keeps committed balance (+10 +5 -> 45)
+        assert.throws(() =>
+            loaded.execute({
+                run_immediate: false,
+                imm_delta: 0n,
+                outer_delta: 10n,
+                inner_delta: 5n,
+                fail_inner: false,
+                fail_outer: false,
+                fail_effect: true
+            })
+        )
+
+        // Note E1/E2/E3 ran before E4 threw, and main balance (45) + E1/E2/E3 mutations stayed committed while E4 threw!
+        const r5 = loaded.execute({
+            run_immediate: true,
+            imm_delta: 1n,
+            outer_delta: 4n,
+            inner_delta: 0n,
+            fail_inner: false,
+            fail_outer: false,
+            fail_effect: false
+        })
+
+        assert.deepEqual(r5, {
+            imm_hits_before: 1n,
+            tx_hits_before: 2n,
+            balance: 50n,
+            seen_in_effect: 50n,
+            dispatches: 3n,
+            trace: 'IMM:1|E1(3->30)|E2|E3|E4:9|E4:9|E1(30->45)|E2|E3|E4:9|IMM:2|E1(46->50)|E2|E3|E4:9|E4:9|'
+        })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S5b-1 CLI runtime E2E: ReadOnly / ref-only Transaction and standalone useEffect execute std:fs on commit and discard on rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5b1-ro-cli-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'config.state.zx': `import { createState } from "std:state"
+
+export type Config = {
+    code: u64
+}
+
+export const config = createState<Config>({
+    name: "config",
+    initialState: { code: 42 }
+})
+`,
+            'ro_imm_writer.zx': `import fs from "std:fs"
+import { useEffect, useRef, useState } from "std:state"
+
+import { config } from "./config.state"
+
+export type Input = {
+    path: string,
+    tag: string
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [cfg, _] = useState(config)
+
+    const counter = useRef<u64>(0)
+    const code = cfg.code
+    const next_count = counter.current + 1
+
+    counter.current = next_count
+
+    useEffect(() => {
+        fs.writeText({
+            path: in.path,
+            text: \`\${in.tag}:\${code}:ref=\${next_count}\`
+        })
+    })
+
+    return next_count
+}
+`,
+            'ro_tx_writer.zx': `import fs from "std:fs"
+import { useEffect, useRef, useState } from "std:state"
+
+import { config } from "./config.state"
+
+export type Input = {
+    path: string,
+    tag: string
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [cfg, _] = useState(config)
+
+    const counter = useRef<u64>(0)
+    const code = cfg.code
+    const next_count = counter.current + 1
+
+    counter.current = next_count
+
+    useEffect(() => {
+        fs.writeText({
+            path: in.path,
+            text: \`\${in.tag}:\${code}:ref=\${next_count}\`
+        })
+    })
+
+    return next_count
+}
+`,
+            'guard.zx': `export type Input = bool
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const xs: u64[] = [1]
+
+    if (in) {
+        return xs[1]
+    }
+
+    return xs[0]
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            tx_path: string,
+            imm_path: string,
+            fail: bool
+        }}
+        out={u64}
+    />
+
+    <State from="config" as="c" />
+
+    <Call
+        fn="ro_imm_writer"
+        in={{
+            path: $in.imm_path,
+            tag: "imm"
+        }}
+    />
+
+    <Transaction>
+        <Call
+            fn="ro_tx_writer"
+            in={{
+                path: $in.tx_path,
+                tag: "tx"
+            }}
+        />
+
+        <Call fn="guard" in={$in.fail} />
+    </Transaction>
+
+    <Return value={$ctx.ro_tx_writer} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', application], project)
+
+        const immFail = join(execution, 'imm_on_tx_fail.txt')
+        const txFail = join(execution, 'tx_rolled_back.txt')
+        const failRes = spawnSync(application, [JSON.stringify({ tx_path: txFail, imm_path: immFail, fail: true })], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 30_000
+        })
+
+        assert.notEqual(failRes.status, 0)
+        // Immediate call outside Transaction already committed & ran before Transaction aborted
+        assert.equal(readFileSync(immFail, 'utf8'), 'imm:42:ref=1')
+        // Queued effect inside ReadOnly/ref-only Transaction was discarded on rollback
+        assert.equal(readdirSync(execution).includes('tx_rolled_back.txt'), false)
+
+        const immOk = join(execution, 'imm_ok.txt')
+        const txOk = join(execution, 'tx_ok.txt')
+        const out = runCommand(
+            application,
+            [JSON.stringify({ tx_path: txOk, imm_path: immOk, fail: false })],
+            execution
+        )
+
+        assert.equal(JSON.parse(out), 1)
+        assert.equal(readFileSync(immOk, 'utf8'), 'imm:42:ref=1')
+        assert.equal(readFileSync(txOk, 'utf8'), 'tx:42:ref=1')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

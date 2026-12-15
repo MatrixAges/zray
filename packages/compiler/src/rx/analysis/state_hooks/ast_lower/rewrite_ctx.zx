@@ -1,0 +1,304 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Statement } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { ContextCallSite } from "../context_model"
+import type { AstBuf, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    calls: ContextCallSite[]
+}
+
+export type Output = AstBuf
+
+export default function (in: Input): Output {
+    const { buf, calls } = in
+
+    if (calls.isEmpty) {
+        return buf
+    }
+
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        lref_exprs: empty_u,
+        lref_slots: empty_u
+    }, {
+        while: st => st.pos < calls.length,
+        next: st => {
+            const site = calls[st.pos]
+            const step = stepCtxSite(st.buf, site)
+
+            if (site.lref_slot.isNotNull) {
+                st.lref_exprs = st.lref_exprs.push(site.expr_idx).value
+                st.lref_slots = st.lref_slots.push(site.lref_slot).value
+            }
+
+            st.buf = step.buf
+            st.buf.expressions.nodes[site.expr_idx] = step.node
+            st.pos += 1
+        }
+    })
+
+    if (built.lref_exprs.isEmpty) {
+        return built.buf
+    }
+
+    const rewritten = loop({
+        pos: 0,
+        buf: built.buf,
+        stmts: copy(built.buf.blocks.statements)
+    }, {
+        while: st => st.pos < st.stmts.length,
+        next: st => {
+            const stmt = st.stmts[st.pos]
+
+            if (stmt.kind == StatementKind.StateUpdate) {
+                const lref_slot = findLrefSlot(
+                    built.lref_exprs,
+                    built.lref_slots,
+                    stmt.first
+                )
+
+                if (lref_slot.isNotNull) {
+                    if (stmt.operator == Operator.None) {
+                        st.stmts[st.pos] = {
+                            ...stmt,
+                            kind: StatementKind.StoreSet
+                        }
+                    } else {
+                        const desugared = desugarCompoundLref(
+                            st.buf,
+                            lref_slot,
+                            stmt
+                        )
+
+                        st.buf = desugared.buf
+                        st.stmts[st.pos] = desugared.stmt
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    return {
+        ...rewritten.buf,
+        blocks.statements: rewritten.stmts
+    }
+}
+
+function findLrefSlot(exprs: u64[], slots: u64[], target: u64): u64? {
+    const no_slot: u64? = null
+
+    return loop({
+        pos: 0,
+        found: no_slot
+    }, {
+        while: st => st.pos < exprs.length && st.found.isNull,
+        next: st => {
+            if (exprs[st.pos] == target) {
+                st.found = slots[st.pos]
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}
+
+function desugarCompoundLref(
+    buf: AstBuf,
+    lref_slot: u64,
+    stmt: Statement
+): {
+    buf: AstBuf,
+    stmt: Statement
+} {
+    const empty_s: string[] = []
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const read_ref = exprRef({
+        buf,
+        base: `$__lref_${lref_slot}`,
+        field: "value",
+        path: empty_s,
+        span: stmt.span
+    })
+
+    const bin_id = read_ref.buf.expressions.nodes.length
+
+    const bin_node: ExprNode = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Binary,
+        span: stmt.span,
+        depth: 0,
+        name: zero_sp,
+        flag: false,
+        operator: stmt.operator,
+        first: read_ref.id,
+        second: stmt.second,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    const next_nodes = copy(read_ref.buf.expressions.nodes).push(bin_node).value
+
+    return {
+        buf: {
+            ...read_ref.buf,
+            expressions.nodes: next_nodes
+        },
+        stmt: {
+            ...stmt,
+            kind: StatementKind.StoreSet,
+            second: bin_id,
+            operator: Operator.None
+        }
+    }
+}
+
+function stepCtxSite(
+    buf: AstBuf,
+    site: ContextCallSite
+): {
+    buf: AstBuf,
+    node: ExprNode
+} {
+    const empty_s: string[] = []
+    const node = buf.expressions.nodes[site.expr_idx]
+
+    if (site.lref_slot.isNotNull) {
+        const ref_ident = exprRef({
+            buf,
+            base: `$__lref_${site.lref_slot}`,
+            field: "",
+            path: empty_s,
+            span: node.span
+        })
+
+        const rf = intern({ pool: ref_ident.buf.pool, text: "value" })
+
+        return {
+            buf: {
+                ...ref_ident.buf,
+                pool: rf.pool
+            },
+            node: {
+                ...node,
+                kind: ExprKind.Field,
+                first: ref_ident.id,
+                name: rf.span
+            }
+        }
+    }
+
+    if (site.is_in_ref) {
+        const ri = intern({ pool: buf.pool, text: "__zx_orig_in" })
+
+        return {
+            buf: {
+                ...buf,
+                pool: ri.pool
+            },
+            node: {
+                ...node,
+                name: ri.span
+            }
+        }
+    }
+
+    const empty_f: ObjectFieldArg[] = []
+
+    const with_orig = match {
+        !site.orig_input_void && node.count == 1 => copy(empty_f).push({
+            name: "__zx_in",
+            value: buf.expressions.extra_data[node.head]
+        }).value,
+        _ => empty_f
+    }
+
+    const obj = buildCtxCallArg(buf, {
+        base_fields: with_orig,
+        slots: site.used_ctx_slots,
+        span: node.span
+    })
+
+    const new_head = obj.buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: obj.buf.expressions.extra_data,
+        vals: [obj.id]
+    })
+
+    return {
+        buf: {
+            ...obj.buf,
+            expressions.extra_data: next_extra
+        },
+        node: {
+            ...node,
+            head: new_head,
+            count: 1
+        }
+    }
+}
+
+function buildCtxCallArg(
+    buf: AstBuf,
+    spec: {
+        base_fields: ObjectFieldArg[],
+        slots: u64[],
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_s: string[] = []
+
+    const built = loop({
+        pos: 0,
+        buf,
+        fields: spec.base_fields
+    }, {
+        while: st => st.pos < spec.slots.length,
+        next: st => {
+            const val = exprRef({
+                buf: st.buf,
+                base: `__zx_ctx_val_${spec.slots[st.pos]}`,
+                field: "",
+                path: empty_s,
+                span: spec.span
+            })
+
+            st.buf = val.buf
+            st.fields = st.fields.push({
+                name: `__zx_ctx_${st.pos}`,
+                value: val.id
+            }).value
+            st.pos += 1
+        }
+    })
+
+    return exprObj({
+        buf: built.buf,
+        fields: built.fields,
+        span: spec.span
+    })
+}

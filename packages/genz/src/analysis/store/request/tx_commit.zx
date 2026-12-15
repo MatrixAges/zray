@@ -1,5 +1,14 @@
-import { address, binary, checked, field, integer, method as invoke } from "@/ast/context"
-import { assignment, evaluate, guard } from "@/ast/statements/builder"
+import {
+    address,
+    binary,
+    call,
+    checked,
+    field,
+    identifier,
+    integer,
+    method as invoke
+} from "@/ast/context"
+import { assignment, branch, evaluate, guard, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { parent_name } from "../adapter/const"
@@ -8,6 +17,7 @@ import { arena_name, self_name, Policy } from "../lifecycle"
 import {
     commit_tx_log_name,
     commit_tx_name,
+    drain_tx_effects_name,
     tx_depth_field_name,
     tx_log_field_name
 } from "../storage/const"
@@ -89,15 +99,15 @@ export default function (in: Input): Output {
         name: "len"
     })
 
-    const is_empty = binary({
+    const has_ops = binary({
         state: log_len.state,
-        operator: Op.Equal,
+        operator: Op.NotEqual,
         left: log_len.id,
         right: zero.id
     })
 
     const parent = field({
-        state: is_empty.state,
+        state: has_ops.state,
         target: in.self,
         name: parent_name.bytes
     })
@@ -131,6 +141,18 @@ export default function (in: Input): Output {
         arguments: []
     })
 
+    const drain_fn = identifier({
+        state: clear_log.state,
+        name: drain_tx_effects_name.bytes
+    })
+
+    const drain_call = call({
+        state: drain_fn.state,
+        callee: drain_fn.id,
+        arguments: [in.self],
+        fallible: true
+    })
+
     const s0 = guard({
         state: ret_t.state.statements,
         condition: is_zero.id
@@ -143,42 +165,52 @@ export default function (in: Input): Output {
         depth_value: next_depth.id
     })
 
-    const s2 = guardReturn({
-        statements: s1,
-        condition: is_empty.id,
-        depth_target: depth.id,
-        depth_value: next_depth.id
-    })
+    const ops_scope = open(s1)
 
     const cleared = invalidate({
-        context: clear_log.state,
-        statements: s2,
+        context: drain_call.state,
+        statements: ops_scope.state,
         claim: claim.id
     })
 
-    const s3 = evaluate({
+    const ops_c = evaluate({
         state: cleared.statements,
         value: commit_call.id,
         discard: false
     })
 
-    const s4 = evaluate({
-        state: s3,
+    const ops_clr = evaluate({
+        state: ops_c,
         value: clear_log.id,
         discard: false
     })
 
-    const s5 = assignment({
-        state: s4,
+    const s2 = branch({
+        scope: {
+            ...ops_scope,
+            state: ops_clr
+        },
+        condition: has_ops.id,
+        capture: null
+    })
+
+    const s3 = assignment({
+        state: s2,
         target: depth.id,
         value: next_depth.id
+    })
+
+    const s4 = evaluate({
+        state: s3,
+        value: drain_call.id,
+        discard: false
     })
 
     return method({
         state: {
             ...ret_t.state,
             context: cleared.context,
-            statements: s5
+            statements: s4
         },
         name: commit_tx_name.bytes,
         names: [self_name.bytes],

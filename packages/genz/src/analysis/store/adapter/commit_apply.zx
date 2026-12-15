@@ -8,7 +8,9 @@ import {
     commit_apply_mapped_name,
     commit_apply_name,
     commit_reducer_mapped_name,
-    commit_reducer_name
+    commit_reducer_name,
+    run_or_defer_effect_mapped_name,
+    run_or_defer_effect_name
 } from "../storage/const"
 import appendMethod from "./commit_apply_method"
 import { parent_name, self_name } from "./const"
@@ -96,10 +98,50 @@ export default function (in: Input): Output {
         name: "has_txn"
     })
 
+    const eff_fn_id = identifier({
+        state: ht_id.state,
+        name: "eff_fn"
+    })
+
+    const eff_hs_id = identifier({
+        state: eff_fn_id.state,
+        name: "eff_has_stores"
+    })
+
+    const eff_ui_id = identifier({
+        state: eff_hs_id.state,
+        name: "eff_uses_io"
+    })
+
+    const eff_up_id = identifier({
+        state: eff_ui_id.state,
+        name: "eff_uses_process"
+    })
+
+    const eff_al_id = identifier({
+        state: eff_up_id.state,
+        name: "eff_alloc"
+    })
+
+    const eff_ev_id = identifier({
+        state: eff_al_id.state,
+        name: "env"
+    })
+
+    const eff_io_id = identifier({
+        state: eff_ev_id.state,
+        name: "io_arg"
+    })
+
+    const eff_pr_id = identifier({
+        state: eff_io_id.state,
+        name: "proc_arg"
+    })
+
     const with_apply = appendMethod({
         input: {
             ...in,
-            state.context: ht_id.state
+            state.context: eff_pr_id.state
         },
         name: commit_apply_name.bytes,
         target: parent.id,
@@ -161,7 +203,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    return appendMethod({
+    const with_apply_fn = appendMethod({
         input: with_reducer,
         name: commit_apply_fn_name.bytes,
         target: parent.id,
@@ -195,6 +237,57 @@ export default function (in: Input): Output {
             true,
             true,
             true,
+            false,
+            false
+        ]
+    })
+
+    return appendMethod({
+        input: with_apply_fn,
+        name: run_or_defer_effect_name.bytes,
+        target: parent.id,
+        path: [run_or_defer_effect_mapped_name],
+        args: [
+            ct_map.id,
+            eff_fn_id.id,
+            eff_hs_id.id,
+            eff_ui_id.id,
+            eff_up_id.id,
+            eff_al_id.id,
+            eff_ev_id.id,
+            eff_io_id.id,
+            eff_pr_id.id
+        ],
+        p_names: [
+            self_name.bytes,
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process",
+            "eff_alloc",
+            "env",
+            "io_arg",
+            "proc_arg"
+        ],
+        p_types: [
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        p_comptime: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
             false,
             false
         ]

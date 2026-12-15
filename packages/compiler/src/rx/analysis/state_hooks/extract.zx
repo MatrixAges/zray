@@ -2,9 +2,11 @@ import { StatementKind } from "@/zx/frontend/parser/body"
 
 import stepConstant from "./extract_constant"
 import stepDestructure from "./extract_destructure"
+import stepEffect from "./extract_effect"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { ContextHook } from "./context_model"
+import type { EffectHook } from "./effect_model"
 import type { LocalStateHook } from "./local_state_model"
 import type {
     BoundDispatcher,
@@ -40,6 +42,7 @@ export default function (in: Input): Output {
     const empty_ref_hooks: RefHook[] = []
     const empty_local_ref_hooks: LocalRefHook[] = []
     const empty_local_state_hooks: LocalStateHook[] = []
+    const empty_effect_hooks: EffectHook[] = []
     const empty_disps: BoundDispatcher[] = []
     const empty_dvars: DispatchVar[] = []
     const empty_omitted: u64[] = []
@@ -58,6 +61,7 @@ export default function (in: Input): Output {
             ref_hooks: empty_ref_hooks,
             local_ref_hooks: empty_local_ref_hooks,
             local_state_hooks: empty_local_state_hooks,
+            effect_hooks: empty_effect_hooks,
             bound_dispatchers: empty_disps,
             dispatch_vars: empty_dvars,
             omitted_stmts: empty_omitted,
@@ -79,6 +83,7 @@ export default function (in: Input): Output {
         ref_hooks: empty_ref_hooks,
         local_ref_hooks: empty_local_ref_hooks,
         local_state_hooks: empty_local_state_hooks,
+        effect_hooks: empty_effect_hooks,
         bound_dispatchers: empty_disps,
         dispatch_vars: empty_dvars,
         omitted_stmts: empty_omitted,
@@ -108,6 +113,12 @@ export default function (in: Input): Output {
                     program,
                     stmt_idx
                 }),
+                StatementKind.Evaluate => stepEffect({
+                    cur: { ...copy(st.cur), pos: st.idx },
+                    hooks,
+                    program,
+                    stmt_idx
+                }),
                 _ => st.cur
             }
 
@@ -125,6 +136,7 @@ export default function (in: Input): Output {
             ref_hooks: st.cur.ref_hooks,
             local_ref_hooks: st.cur.local_ref_hooks,
             local_state_hooks: st.cur.local_state_hooks,
+            effect_hooks: st.cur.effect_hooks,
             bound_dispatchers: st.cur.bound_dispatchers,
             dispatch_vars: st.cur.dispatch_vars,
             omitted_stmts: st.cur.omitted_stmts,

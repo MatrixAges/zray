@@ -1,0 +1,181 @@
+import {
+    binary,
+    boolean,
+    call,
+    checked,
+    identifier,
+    primitive
+} from "@/ast/context"
+import { branch, evaluate, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { addFunction, fallibleType } from "./ast"
+import addWithAlloc from "./effect_invoke_alloc"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    return addWithAlloc(emitInvokeCall(in))
+}
+
+function emitInvokeCall(req: Output): Output {
+    const any_t = primitive({ state: req.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+
+    const ret_t = fallibleType({
+        state: { ...req, context: bool_t.state },
+        payload: req.unit,
+        inferred: false
+    })
+
+    const fn_id = identifier({ state: ret_t.state.context, name: "eff_fn" })
+    const err_id = identifier({ state: fn_id.state, name: "is_err" })
+    const hs_id = identifier({ state: err_id.state, name: "has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "uses_proc" })
+    const al_id = identifier({ state: up_id.state, name: "alloc_arg" })
+    const ev_id = identifier({ state: al_id.state, name: "env_arg" })
+    const ct_id = identifier({ state: ev_id.state, name: "ctx_arg" })
+    const io_id = identifier({ state: ct_id.state, name: "io_arg" })
+    const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
+
+    const res = loop({ ctx: pr_id.state, stmts: ret_t.state.statements, combo: 0 }, {
+        while: c => c.combo < 8,
+        next: c => {
+            const hs = c.combo.isOdd
+            const ui = (c.combo / 2).isOdd
+            const up = (c.combo / 4).isOdd
+
+            const b_hs = boolean({ state: c.ctx, value: hs })
+            const b_ui = boolean({ state: b_hs.state, value: ui })
+            const b_up = boolean({ state: b_ui.state, value: up })
+            const c1 = binary({
+                state: b_up.state,
+                operator: Op.Equal,
+                left: hs_id.id,
+                right: b_hs.id
+            })
+            const c2 = binary({
+                state: c1.state,
+                operator: Op.Equal,
+                left: ui_id.id,
+                right: b_ui.id
+            })
+            const c3 = binary({
+                state: c2.state,
+                operator: Op.Equal,
+                left: up_id.id,
+                right: b_up.id
+            })
+            const c12 = binary({
+                state: c3.state,
+                operator: Op.LogicalAnd,
+                left: c1.id,
+                right: c2.id
+            })
+            const cond = binary({
+                state: c12.state,
+                operator: Op.LogicalAnd,
+                left: c12.id,
+                right: c3.id
+            })
+
+            const base_args: u32[] = [al_id.id, ev_id.id]
+            const a1 = match {
+                hs => copy(base_args).push(ct_id.id).value,
+                _ => base_args
+            }
+            const a2 = match {
+                ui => copy(a1).push(io_id.id).value,
+                _ => a1
+            }
+            const args = match {
+                up => copy(a2).push(pr_id.id).value,
+                _ => a2
+            }
+
+            const try_call = checked(
+                call({
+                    state: cond.state,
+                    callee: fn_id.id,
+                    arguments: args,
+                    fallible: false
+                })
+            )
+            const plain_call = call({
+                state: try_call.state,
+                callee: fn_id.id,
+                arguments: args,
+                fallible: false
+            })
+
+            const sc = open(c.stmts)
+            const esc = open(sc.state)
+            const e1 = evaluate(
+                { state: esc.state, value: try_call.id, discard: false }
+            )
+            const e2 = result({ state: e1, value: null })
+            const after_err = branch(
+                { scope: { ...esc, state: e2 }, condition: err_id.id }
+            )
+            const p1 = evaluate(
+                {
+                    state: after_err,
+                    value: plain_call.id,
+                    discard: false
+                }
+            )
+            const p2 = result({ state: p1, value: null })
+            c.ctx = plain_call.state
+            c.stmts = branch({ scope: { ...sc, state: p2 }, condition: cond.id })
+            c.combo += 1
+        }
+    })
+
+    return addFunction({
+        state: { ...ret_t.state, context: res.ctx, statements: res.stmts },
+        name: "invokeEffectCall",
+        names: [
+            "eff_fn",
+            "is_err",
+            "has_stores",
+            "uses_io",
+            "uses_proc",
+            "alloc_arg",
+            "env_arg",
+            "ctx_arg",
+            "io_arg",
+            "proc_arg"
+        ],
+        types: [
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

@@ -313,6 +313,7 @@ pub const Imports = struct {
     use_state_names: []const []const u8 = &.{},
     use_reducer_names: []const []const u8 = &.{},
     use_memo_names: []const []const u8 = &.{},
+    use_effect_names: []const []const u8 = &.{},
     use_selector_names: []const []const u8 = &.{},
     use_dispatch_names: []const []const u8 = &.{},
     use_context_names: []const []const u8 = &.{},
@@ -321,6 +322,7 @@ pub const Imports = struct {
         return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
             self.context_imports.len != 0 or self.ref_imports.len != 0 or self.context_callees.len != 0 or
             self.use_state_names.len != 0 or self.use_reducer_names.len != 0 or self.use_memo_names.len != 0 or
+            self.use_effect_names.len != 0 or
             self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0 or
             self.use_context_names.len != 0 or self.use_ref_names.len != 0;
     }
@@ -359,6 +361,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var use_state_names: std.ArrayList([]const u8) = .empty;
     var use_reducer_names: std.ArrayList([]const u8) = .empty;
     var use_memo_names: std.ArrayList([]const u8) = .empty;
+    var use_effect_names: std.ArrayList([]const u8) = .empty;
     var use_selector_names: std.ArrayList([]const u8) = .empty;
     var use_dispatch_names: std.ArrayList([]const u8) = .empty;
     var use_context_names: std.ArrayList([]const u8) = .empty;
@@ -371,6 +374,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             try use_reducer_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useMemo) {
             try use_memo_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useEffect) {
+            try use_effect_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useSelector) {
             try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useDispatch) {
@@ -660,6 +665,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .use_state_names = try use_state_names.toOwnedSlice(allocator),
         .use_reducer_names = try use_reducer_names.toOwnedSlice(allocator),
         .use_memo_names = try use_memo_names.toOwnedSlice(allocator),
+        .use_effect_names = try use_effect_names.toOwnedSlice(allocator),
         .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
         .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
         .use_context_names = try use_context_names.toOwnedSlice(allocator),

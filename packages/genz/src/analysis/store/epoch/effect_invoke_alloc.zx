@@ -1,0 +1,258 @@
+import integers from "std:integer"
+
+import {
+    address,
+    boolean,
+    builtin,
+    call,
+    dereference,
+    identifier,
+    object,
+    primitive,
+    unit
+} from "@/ast/context"
+import { append as appendField } from "@/ast/fields"
+import { binding, branch, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { effect_adapter_name } from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({ state: in.context, value: P.Anytype })
+    const bool_t = primitive({ state: any_t.state, value: P.Bool })
+
+    const ret_t = fallibleType({
+        state: { ...in, context: bool_t.state },
+        payload: in.unit,
+        inferred: false
+    })
+
+    const req_id = identifier({ state: ret_t.state.context, name: "req" })
+    const map_id = identifier({ state: req_id.state, name: "mapping" })
+    const fn_id = identifier({ state: map_id.state, name: "eff_fn" })
+    const hs_id = identifier({ state: fn_id.state, name: "eff_has_stores" })
+    const ui_id = identifier({ state: hs_id.state, name: "eff_uses_io" })
+    const up_id = identifier({ state: ui_id.state, name: "eff_uses_process" })
+    const err_id = identifier({ state: up_id.state, name: "is_err" })
+    const ptr_id = identifier({ state: err_id.state, name: "is_ptr" })
+    const al_id = identifier({ state: ptr_id.state, name: "alloc_arg" })
+    const ev_id = identifier({ state: al_id.state, name: "env" })
+    const io_id = identifier({ state: ev_id.state, name: "io_arg" })
+    const pr_id = identifier({ state: io_id.state, name: "proc_arg" })
+    const u_val = unit(pr_id.state)
+    const tr_v = boolean({ state: u_val.state, value: true })
+    const fl_v = boolean({ state: tr_v.state, value: false })
+    const req_deref = dereference({ state: fl_v.state, value: req_id.id })
+
+    const req_t = builtin(
+        {
+            state: req_deref.state,
+            name: Builtin.TypeOf,
+            arguments: [req_deref.id]
+        }
+    )
+
+    const adp_fn = identifier({ state: req_t.state, name: effect_adapter_name.bytes })
+
+    const adp_ty = call({
+        state: adp_fn.state,
+        callee: adp_fn.id,
+        arguments: [req_t.id, map_id.id],
+        fallible: false
+    })
+
+    const f_first =
+        ret_t.state.source.bases.field_base +
+        integers.narrow(ret_t.state.fields.name.length)
+
+    const next_fields = appendField({
+        table: ret_t.state.fields,
+        name: "parent",
+        value: req_id.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const adp_init = object({
+        state: adp_ty.state,
+        type_expr: adp_ty.id,
+        first: f_first,
+        count: 1
+    })
+
+    const adp_id = identifier({ state: adp_init.state, name: "adapter" })
+    const adp_addr = address({ state: adp_id.state, value: adp_id.id })
+    const ev_addr = address({ state: adp_addr.state, value: ev_id.id })
+    const ic_fn = identifier({ state: ev_addr.state, name: "invokeEffectCall" })
+
+    const c_st_ptr = call({
+        state: ic_fn.state,
+        callee: ic_fn.id,
+        arguments: [
+            fn_id.id,
+            err_id.id,
+            tr_v.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_addr.id,
+            adp_addr.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const c_st_val = call({
+        state: c_st_ptr.state,
+        callee: ic_fn.id,
+        arguments: [
+            fn_id.id,
+            err_id.id,
+            tr_v.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_id.id,
+            adp_addr.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const c_no_ptr = call({
+        state: c_st_val.state,
+        callee: ic_fn.id,
+        arguments: [
+            fn_id.id,
+            err_id.id,
+            fl_v.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_addr.id,
+            u_val.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const c_no_val = call({
+        state: c_no_ptr.state,
+        callee: ic_fn.id,
+        arguments: [
+            fn_id.id,
+            err_id.id,
+            fl_v.id,
+            ui_id.id,
+            up_id.id,
+            al_id.id,
+            ev_id.id,
+            u_val.id,
+            io_id.id,
+            pr_id.id
+        ],
+        fallible: false
+    })
+
+    const hs_sc = open(ret_t.state.statements)
+
+    const hs_b0 = binding({
+        state: hs_sc.state,
+        name: "adapter",
+        type_expr: adp_ty.id,
+        value: adp_init.id,
+        mutable: true
+    })
+
+    const hs_p_sc = open(hs_b0)
+
+    const hs_p_ret = branch({
+        scope: {
+            ...hs_p_sc,
+            state: result({ state: hs_p_sc.state, value: c_st_ptr.id })
+        },
+        condition: ptr_id.id
+    })
+
+    const hs_ret = result({ state: hs_p_ret, value: c_st_val.id })
+
+    const after_hs = branch(
+        { scope: { ...hs_sc, state: hs_ret }, condition: hs_id.id }
+    )
+
+    const no_p_sc = open(after_hs)
+
+    const no_p_ret = branch({
+        scope: {
+            ...no_p_sc,
+            state: result({ state: no_p_sc.state, value: c_no_ptr.id })
+        },
+        condition: ptr_id.id
+    })
+
+    const s_end = result({ state: no_p_ret, value: c_no_val.id })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: c_no_val.state,
+            fields: next_fields,
+            statements: s_end
+        },
+        name: "invokeEffectWithAlloc",
+        names: [
+            "req",
+            "mapping",
+            "eff_fn",
+            "eff_has_stores",
+            "eff_uses_io",
+            "eff_uses_process",
+            "is_err",
+            "is_ptr",
+            "alloc_arg",
+            "env",
+            "io_arg",
+            "proc_arg"
+        ],
+        types: [
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            bool_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}

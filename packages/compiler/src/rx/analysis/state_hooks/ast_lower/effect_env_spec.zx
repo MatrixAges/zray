@@ -1,0 +1,56 @@
+import type { Analyzed } from "../model"
+
+export type Input = Analyzed
+
+export type EffectEnvSpec = {
+    captures: string[],
+    captures_in: bool,
+    ctx_slots: u64[],
+    has_env: bool
+}
+
+export type Output = EffectEnvSpec
+
+export default function (in: Input): Output {
+    const analyzed = in
+    const empty_s: string[] = []
+
+    const walked = loop({
+        pos: 0,
+        caps: empty_s,
+        has_in: false
+    }, {
+        while: st => st.pos < analyzed.effect_hooks.length,
+        next: st => {
+            const eff = analyzed.effect_hooks[st.pos]
+
+            st.has_in = st.has_in || eff.captures_in
+            st.caps = loop({
+                k: 0,
+                out: st.caps
+            }, {
+                while: c => c.k < eff.captures.length,
+                next: c => {
+                    const nm = eff.captures[c.k]
+
+                    if (!c.out.includes(nm)) {
+                        c.out = c.out.push(nm).value
+                    }
+
+                    c.k += 1
+                },
+                return: c => c.out
+            })
+            st.pos += 1
+        }
+    })
+
+    const ctx_slots = analyzed.effect_ctx_slots
+
+    return {
+        captures: walked.caps,
+        captures_in: walked.has_in,
+        ctx_slots,
+        has_env: walked.caps.isNotEmpty || walked.has_in || ctx_slots.isNotEmpty
+    }
+}

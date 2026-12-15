@@ -1,0 +1,331 @@
+import {
+    binary,
+    builtin,
+    call,
+    checked,
+    comptime,
+    dereference,
+    field,
+    identifier,
+    integer,
+    pointer,
+    primitive,
+    standardField,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { clone_effect_value_name } from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+import buildUnion from "./clone_effect_union"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const alloc_t = standardField({
+        state: usize_t.state,
+        path: ["mem", "Allocator"]
+    })
+
+    const zero = integer({
+        state: alloc_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const t_id = identifier({
+        state: one.state,
+        name: "T"
+    })
+
+    const t_ptr = pointer({
+        state: t_id.state,
+        value: t_id.id
+    })
+
+    const ret_void = fallibleType({
+        state: {
+            ...in,
+            context: t_ptr.state
+        },
+        payload: in.unit,
+        inferred: false
+    })
+
+    const alloc_id = identifier({
+        state: ret_void.state.context,
+        name: "alloc"
+    })
+
+    const idx_id = identifier({
+        state: alloc_id.state,
+        name: "idx"
+    })
+
+    const dst_id = identifier({
+        state: idx_id.state,
+        name: "dst"
+    })
+
+    const val_id = identifier({
+        state: dst_id.state,
+        name: "val"
+    })
+
+    const ti = builtin({
+        state: val_id.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const ti_str = field({
+        state: ti.state,
+        target: ti.id,
+        name: "struct"
+    })
+
+    const ct_str = comptime({
+        state: ti_str.state,
+        value: ti_str.id
+    })
+
+    const sinfo_id = identifier({
+        state: ct_str.state,
+        name: "sinfo"
+    })
+
+    const str_names = field({
+        state: sinfo_id.state,
+        target: sinfo_id.id,
+        name: "field_names"
+    })
+
+    const str_types = field({
+        state: str_names.state,
+        target: sinfo_id.id,
+        name: "field_types"
+    })
+
+    const fld_len = field({
+        state: str_types.state,
+        target: str_names.id,
+        name: "len"
+    })
+
+    const lt_str = binary({
+        state: fld_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: fld_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_str.state,
+        value: lt_str.id
+    })
+
+    const name_elem = subscript({
+        state: ct_lt.state,
+        target: str_names.id,
+        index: idx_id.id
+    })
+
+    const ct_name = comptime({
+        state: name_elem.state,
+        value: name_elem.id
+    })
+
+    const type_elem = subscript({
+        state: ct_name.state,
+        target: str_types.id,
+        index: idx_id.id
+    })
+
+    const ct_type = comptime({
+        state: type_elem.state,
+        value: type_elem.id
+    })
+
+    const f_name = identifier({
+        state: ct_type.state,
+        name: "f_name"
+    })
+
+    const f_type = identifier({
+        state: f_name.state,
+        name: "f_type"
+    })
+
+    const dst_deref = dereference({
+        state: f_type.state,
+        value: dst_id.id
+    })
+
+    const dst_fld = builtin({
+        state: dst_deref.state,
+        name: Builtin.Field,
+        arguments: [dst_deref.id, f_name.id]
+    })
+
+    const val_fld = builtin({
+        state: dst_fld.state,
+        name: Builtin.Field,
+        arguments: [val_id.id, f_name.id]
+    })
+
+    const clone_fn = identifier({
+        state: val_fld.state,
+        name: clone_effect_value_name.bytes
+    })
+
+    const cloned_fld = checked(call({
+        state: clone_fn.state,
+        callee: clone_fn.id,
+        arguments: [
+            alloc_id.id,
+            f_type.id,
+            val_fld.id
+        ],
+        fallible: false
+    }))
+
+    const next_idx = binary({
+        state: cloned_fld.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const sf_fn = identifier({
+        state: next_idx.state,
+        name: "cloneEffectStructFields"
+    })
+
+    const rec_sf = checked(call({
+        state: sf_fn.state,
+        callee: sf_fn.id,
+        arguments: [
+            alloc_id.id,
+            t_id.id,
+            next_idx.id,
+            dst_id.id,
+            val_id.id
+        ],
+        fallible: false
+    }))
+
+    const sf_b0 = binding({
+        state: ret_void.state.statements,
+        name: "sinfo",
+        value: ct_str.id,
+        mutable: false
+    })
+
+    const sf_scope = open(sf_b0)
+
+    const sf_b1a = binding({
+        state: sf_scope.state,
+        name: "f_name",
+        value: ct_name.id,
+        mutable: false
+    })
+
+    const sf_b1 = binding({
+        state: sf_b1a,
+        name: "f_type",
+        value: ct_type.id,
+        mutable: false
+    })
+
+    const sf_s0 = assignment({
+        state: sf_b1,
+        target: dst_fld.id,
+        value: cloned_fld.id
+    })
+
+    const sf_b3 = evaluate({
+        state: sf_s0,
+        value: rec_sf.id,
+        discard: false
+    })
+
+    const sf_done = branch({
+        scope: {
+            ...sf_scope,
+            state: sf_b3
+        },
+        condition: ct_lt.id
+    })
+
+    const with_sf = addFunction({
+        state: {
+            ...ret_void.state,
+            context: rec_sf.state,
+            statements: sf_done
+        },
+        name: "cloneEffectStructFields",
+        names: [
+            "alloc",
+            "T",
+            "idx",
+            "dst",
+            "val"
+        ],
+        types: [
+            alloc_t.id,
+            type_t.id,
+            usize_t.id,
+            t_ptr.id,
+            t_id.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            true,
+            false,
+            false
+        ],
+        return_type: ret_void.id,
+        exported: false,
+        root: true
+    })
+
+    return buildUnion({
+        state: with_sf,
+        type_t: type_t.id,
+        usize_t: usize_t.id,
+        alloc_t: alloc_t.id,
+        t_id: t_id.id,
+        alloc_id: alloc_id.id,
+        idx_id: idx_id.id,
+        val_id: val_id.id,
+        next_idx: next_idx.id,
+        clone_fn: clone_fn.id,
+        ti: ti.id
+    })
+}

@@ -67,7 +67,9 @@ export default function (in: Input): Output {
             const slot = s_start + c.pos
             const orig_path = in.fn_store_paths[slot]
             const handle = in.fn_store_handles[slot]
-            const is_tx = handle == "__zx_tx_begin" || handle == "__zx_tx_commit"
+            const is_tx =
+                handle == "__zx_tx_begin" || handle == "__zx_tx_commit" ||
+                handle == "__zx_eff_defer"
 
             const res = resolveSlicePath({
                 slice_path: orig_path,

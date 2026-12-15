@@ -7,6 +7,7 @@ import { self_name, Policy } from "../lifecycle"
 import {
     begin_tx_name,
     tx_depth_field_name,
+    tx_effects_field_name,
     tx_log_field_name
 } from "../storage/const"
 import method from "./method"
@@ -14,45 +15,20 @@ import method from "./method"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.policy == Policy.ReadOnly) {
-        const discard_self = evaluate({
-            state: in.statements,
-            value: in.self,
-            discard: true
-        })
-
-        return method({
-            state: {
-                ...in,
-                statements: discard_self
-            },
-            name: begin_tx_name.bytes,
-            names: [self_name.bytes],
-            types: [in.request_pointer],
-            return_type: in.unit
-        })
-    }
-
     const depth = field({
         state: in.context,
         target: in.self,
         name: tx_depth_field_name.bytes
     })
 
-    const tx_log = field({
+    const tx_effects = field({
         state: depth.state,
         target: in.self,
-        name: tx_log_field_name.bytes
-    })
-
-    const claim = field({
-        state: tx_log.state,
-        target: in.self,
-        name: claim_field.bytes
+        name: tx_effects_field_name.bytes
     })
 
     const zero = integer({
-        state: claim.state,
+        state: tx_effects.state,
         value: 0
     })
 
@@ -75,8 +51,64 @@ export default function (in: Input): Output {
         right: one.id
     })
 
-    const clear_log = invoke({
+    const clear_effects = invoke({
         state: next_depth.state,
+        target: tx_effects.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    if (in.policy == Policy.ReadOnly) {
+        const ro_scope = open(in.statements)
+
+        const ro_clear = evaluate({
+            state: ro_scope.state,
+            value: clear_effects.id,
+            discard: false
+        })
+
+        const ro_if = branch({
+            scope: {
+                ...ro_scope,
+                state: ro_clear
+            },
+            condition: is_outer.id,
+            capture: null
+        })
+
+        const ro_inc = assignment({
+            state: ro_if,
+            target: depth.id,
+            value: next_depth.id
+        })
+
+        return method({
+            state: {
+                ...in,
+                context: clear_effects.state,
+                statements: ro_inc
+            },
+            name: begin_tx_name.bytes,
+            names: [self_name.bytes],
+            types: [in.request_pointer],
+            return_type: in.unit
+        })
+    }
+
+    const tx_log = field({
+        state: clear_effects.state,
+        target: in.self,
+        name: tx_log_field_name.bytes
+    })
+
+    const claim = field({
+        state: tx_log.state,
+        target: in.self,
+        name: claim_field.bytes
+    })
+
+    const clear_log = invoke({
+        state: claim.state,
         target: tx_log.id,
         path: ["clearRetainingCapacity"],
         arguments: []
@@ -90,9 +122,15 @@ export default function (in: Input): Output {
         discard: false
     })
 
+    const reset_effects = evaluate({
+        state: reset_log,
+        value: clear_effects.id,
+        discard: false
+    })
+
     const cleared = invalidate({
         context: clear_log.state,
-        statements: reset_log,
+        statements: reset_effects,
         claim: claim.id
     })
 

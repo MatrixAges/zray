@@ -1,0 +1,198 @@
+import exprRef from "./expr_ref"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { UsedSlice } from "../model"
+import type { EffectEnvSpec } from "./effect_env_spec"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    env: EffectEnvSpec,
+    effect_used: UsedSlice[],
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    const empty_u: u64[] = []
+
+    const unpack_caps = emitCaptureUnpacks({
+        buf: in.buf,
+        env: in.env,
+        stmts: empty_u,
+        span: in.span
+    })
+
+    return emitStateSnaps({
+        buf: unpack_caps.buf,
+        stmts: unpack_caps.stmts,
+        used: in.effect_used,
+        span: in.span
+    })
+}
+
+function emitCaptureUnpacks(req: {
+    buf: AstBuf,
+    env: EffectEnvSpec,
+    stmts: u64[],
+    span: Span
+}): Output {
+    const { buf, env, stmts, span } = req
+
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const cap_res = loop({
+        pos: 0,
+        buf,
+        stmts: copy(stmts)
+    }, {
+        while: st => st.pos < env.captures.length,
+        next: st => {
+            const fv = exprRef({
+                buf: st.buf,
+                base: "in",
+                field: `c${st.pos}`,
+                path: empty_s,
+                span
+            })
+
+            const cs = stmtEmit({
+                buf: fv.buf,
+                kind: EmitStmt.Const,
+                name: env.captures[st.pos],
+                target: fv.id,
+                values: empty_u,
+                span
+            })
+
+            st.buf = cs.buf
+            st.stmts = st.stmts.push(cs.id).value
+            st.pos += 1
+        }
+    })
+
+    const with_in = match {
+        env.captures_in => emitInUnpack(cap_res.buf, cap_res.stmts, span),
+        _ => {
+            buf: cap_res.buf,
+            stmts: cap_res.stmts
+        }
+    }
+
+    return loop({
+        pos: 0,
+        buf: with_in.buf,
+        stmts: with_in.stmts
+    }, {
+        while: st => st.pos < env.ctx_slots.length,
+        next: st => {
+            const fv = exprRef({
+                buf: st.buf,
+                base: "in",
+                field: `__ctx_${st.pos}`,
+                path: empty_s,
+                span
+            })
+
+            const cs = stmtEmit({
+                buf: fv.buf,
+                kind: EmitStmt.Const,
+                name: `__zx_ctx_val_${env.ctx_slots[st.pos]}`,
+                target: fv.id,
+                values: empty_u,
+                span
+            })
+
+            st.buf = cs.buf
+            st.stmts = st.stmts.push(cs.id).value
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
+    })
+}
+
+function emitInUnpack(buf: AstBuf, stmts: u64[], span: Span): Output {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const fv = exprRef({
+        buf,
+        base: "in",
+        field: "c_in",
+        path: empty_s,
+        span
+    })
+
+    const cs = stmtEmit({
+        buf: fv.buf,
+        kind: EmitStmt.Const,
+        name: "__zx_orig_in",
+        target: fv.id,
+        values: empty_u,
+        span
+    })
+
+    return {
+        buf: cs.buf,
+        stmts: copy(stmts).push(cs.id).value
+    }
+}
+
+function emitStateSnaps(req: {
+    buf: AstBuf,
+    stmts: u64[],
+    used: UsedSlice[],
+    span: Span
+}): Output {
+    const { buf, stmts, used, span } = req
+
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return loop({
+        pos: 0,
+        buf,
+        stmts: copy(stmts)
+    }, {
+        while: st => st.pos < used.length,
+        next: st => {
+            if (used[st.pos].has_read) {
+                const fv = exprRef({
+                    buf: st.buf,
+                    base: `$__state_${st.pos}`,
+                    field: "value",
+                    path: empty_s,
+                    span
+                })
+
+                const cs = stmtEmit({
+                    buf: fv.buf,
+                    kind: EmitStmt.Const,
+                    name: `__snap_${st.pos}`,
+                    target: fv.id,
+                    values: empty_u,
+                    span
+                })
+
+                st.buf = cs.buf
+                st.stmts = st.stmts.push(cs.id).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
+    })
+}

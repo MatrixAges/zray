@@ -1,0 +1,342 @@
+import {
+    address,
+    binary,
+    call,
+    checked,
+    field,
+    identifier,
+    optionalUnwrap,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import type { State as Context } from "@/ast/context"
+import type {
+    State as Statements,
+    WhileLoopColumns as Loops
+} from "@/ast/statements/builder"
+
+export type SharedIds = {
+    t_id: u32,
+    usize_t: u32,
+    alloc_id: u32,
+    val_id: u32,
+    ti_id: u32,
+    zero: u32,
+    one: u32,
+    nil: u32,
+    undef: u32,
+    clone_fn: u32
+}
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    ids: SharedIds
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+}
+
+export default function (in: Input): Output {
+    const r_opt = buildOptional(in.context, in.statements, in.ids)
+
+    const r_arr = buildArray({
+        ctx: r_opt.context,
+        stmts: r_opt.statements,
+        loops: in.loops,
+        ids: in.ids
+    })
+
+    const r_str = buildStruct(r_arr.context, r_arr.statements, in.ids)
+    const r_uni = buildUnion(r_str.context, r_str.statements, in.ids)
+
+    return {
+        context: r_uni.context,
+        statements: r_uni.statements,
+        loops: r_arr.loops
+    }
+}
+
+function buildOptional(ctx: Context, stmts: Statements, ids: SharedIds): {
+    context: Context,
+    statements: Statements
+} {
+    const l_opt = text({ state: ctx, kind: K.EnumLiteral, value: "optional" })
+
+    const is_opt = binary({
+        state: l_opt.state,
+        operator: Op.Equal,
+        left: ids.ti_id,
+        right: l_opt.id
+    })
+
+    const is_null = binary({
+        state: is_opt.state,
+        operator: Op.Equal,
+        left: ids.val_id,
+        right: ids.nil
+    })
+
+    const opt_info = field(
+        { state: is_null.state, target: ids.ti_id, name: "optional" }
+    )
+
+    const opt_child = field(
+        { state: opt_info.state, target: opt_info.id, name: "child" }
+    )
+
+    const unwr = optionalUnwrap({ state: opt_child.state, value: ids.val_id })
+
+    const cp_opt = checked(
+        call({
+            state: unwr.state,
+            callee: ids.clone_fn,
+            arguments: [ids.alloc_id, opt_child.id, unwr.id],
+            fallible: false
+        })
+    )
+
+    const o_sc = open(stmts)
+    const n_sc = open(o_sc.state)
+
+    const n_done = branch({
+        scope: { ...n_sc, state: result({ state: n_sc.state, value: ids.nil }) },
+        condition: is_null.id
+    })
+
+    const o_ret = result({ state: n_done, value: cp_opt.id })
+
+    return {
+        context: cp_opt.state,
+        statements: branch(
+            { scope: { ...o_sc, state: o_ret }, condition: is_opt.id }
+        )
+    }
+}
+
+function buildArray(req: {
+    ctx: Context,
+    stmts: Statements,
+    loops: Loops,
+    ids: SharedIds
+}): {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+} {
+    const { ctx, stmts, loops, ids } = req
+
+    const l_arr = text({ state: ctx, kind: K.EnumLiteral, value: "array" })
+
+    const is_arr = binary({
+        state: l_arr.state,
+        operator: Op.Equal,
+        left: ids.ti_id,
+        right: l_arr.id
+    })
+
+    const arr_info = field({ state: is_arr.state, target: ids.ti_id, name: "array" })
+    const arr_len = field({ state: arr_info.state, target: arr_info.id, name: "len" })
+
+    const arr_child = field(
+        { state: arr_len.state, target: arr_info.id, name: "child" }
+    )
+
+    const out_id = identifier({ state: arr_child.state, name: "out" })
+    const i_id = identifier({ state: out_id.state, name: "ai" })
+
+    const lt_a = binary({
+        state: i_id.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: arr_len.id
+    })
+
+    const out_el = subscript({ state: lt_a.state, target: out_id.id, index: i_id.id })
+
+    const val_el = subscript(
+        { state: out_el.state, target: ids.val_id, index: i_id.id }
+    )
+
+    const cp_a = checked(
+        call({
+            state: val_el.state,
+            callee: ids.clone_fn,
+            arguments: [ids.alloc_id, arr_child.id, val_el.id],
+            fallible: false
+        })
+    )
+
+    const next_ai = binary({
+        state: cp_a.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: ids.one
+    })
+
+    const a_sc = open(stmts)
+
+    const a_b0 = binding({
+        state: a_sc.state,
+        name: "out",
+        type_expr: ids.t_id,
+        value: ids.undef,
+        mutable: true
+    })
+
+    const a_b1 = binding({
+        state: a_b0,
+        name: "ai",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const aw_sc = open(a_b1)
+    const aw_s0 = assignment({ state: aw_sc.state, target: out_el.id, value: cp_a.id })
+    const aw_s1 = assignment({ state: aw_s0, target: i_id.id, value: next_ai.id })
+
+    const aw_done = whileLoop(
+        {
+            scope: { ...aw_sc, state: aw_s1 },
+            columns: loops,
+            condition: lt_a.id
+        }
+    )
+
+    const a_ret = result({ state: aw_done.state, value: out_id.id })
+
+    return {
+        context: next_ai.state,
+        statements: branch({ scope: { ...a_sc, state: a_ret }, condition: is_arr.id }),
+        loops: aw_done.columns
+    }
+}
+
+function buildStruct(ctx: Context, stmts: Statements, ids: SharedIds): {
+    context: Context,
+    statements: Statements
+} {
+    const l_str = text({ state: ctx, kind: K.EnumLiteral, value: "struct" })
+
+    const is_str = binary({
+        state: l_str.state,
+        operator: Op.Equal,
+        left: ids.ti_id,
+        right: l_str.id
+    })
+
+    const out_id = identifier({ state: is_str.state, name: "out_s" })
+    const out_addr = address({ state: out_id.state, value: out_id.id })
+    const sf_fn = identifier({ state: out_addr.state, name: "cloneEffectStructFields" })
+
+    const sf_call = checked(
+        call({
+            state: sf_fn.state,
+            callee: sf_fn.id,
+            arguments: [
+                ids.alloc_id,
+                ids.t_id,
+                ids.zero,
+                out_addr.id,
+                ids.val_id
+            ],
+            fallible: false
+        })
+    )
+
+    const s_sc = open(stmts)
+
+    const s_b0 = binding({
+        state: s_sc.state,
+        name: "out_s",
+        type_expr: ids.t_id,
+        value: ids.val_id,
+        mutable: true
+    })
+
+    const s_s0 = evaluate({ state: s_b0, value: sf_call.id, discard: false })
+    const s_ret = result({ state: s_s0, value: out_id.id })
+
+    return {
+        context: sf_call.state,
+        statements: branch(
+            { scope: { ...s_sc, state: s_ret }, condition: is_str.id }
+        )
+    }
+}
+
+function buildUnion(ctx: Context, stmts: Statements, ids: SharedIds): {
+    context: Context,
+    statements: Statements
+} {
+    const l_uni = text({ state: ctx, kind: K.EnumLiteral, value: "union" })
+
+    const is_uni = binary({
+        state: l_uni.state,
+        operator: Op.Equal,
+        left: ids.ti_id,
+        right: l_uni.id
+    })
+
+    const u_info = field({ state: is_uni.state, target: ids.ti_id, name: "union" })
+    const u_tag = field({ state: u_info.state, target: u_info.id, name: "tag_type" })
+
+    const has_no_tag = binary({
+        state: u_tag.state,
+        operator: Op.Equal,
+        left: u_tag.id,
+        right: ids.nil
+    })
+
+    const cu_fn = identifier({ state: has_no_tag.state, name: "cloneEffectUnion" })
+
+    const cu_call = checked(
+        call({
+            state: cu_fn.state,
+            callee: cu_fn.id,
+            arguments: [
+                ids.alloc_id,
+                ids.t_id,
+                ids.zero,
+                ids.val_id
+            ],
+            fallible: false
+        })
+    )
+
+    const u_sc = open(stmts)
+    const nt_sc = open(u_sc.state)
+
+    const nt_done = branch({
+        scope: { ...nt_sc, state: result({ state: nt_sc.state, value: ids.val_id }) },
+        condition: has_no_tag.id
+    })
+
+    const u_ret = result({ state: nt_done, value: cu_call.id })
+
+    return {
+        context: cu_call.state,
+        statements: branch(
+            { scope: { ...u_sc, state: u_ret }, condition: is_uni.id }
+        )
+    }
+}

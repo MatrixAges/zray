@@ -7,16 +7,19 @@ import {
     identifier,
     initialize,
     text,
-    tuple
+    tuple,
+    unit
 } from "@/ast/context"
 import { ExpressionsBuiltinName as Builtin, ExpressionsKind as K } from "@/printer/model"
 
-import { input_name } from "../../functions/signature"
+import { allocator_name } from "../../construction"
+import { input_name, io_name, process_name } from "../../functions/signature"
 import { context_name } from "../const"
 import {
     begin_tx_name,
     commit_reducer_name,
-    commit_tx_name
+    commit_tx_name,
+    run_or_defer_effect_name
 } from "../storage/const"
 
 import type { Input as Bases, Node, State } from "@/ast/context"
@@ -28,7 +31,10 @@ export type Dispatch = {
     tx_op: u8,
     dispatch_module?: u8[],
     dispatch_fn: u8[],
-    dispatch_has_payload: bool
+    dispatch_has_payload: bool,
+    eff_has_stores: bool,
+    eff_uses_io: bool,
+    eff_uses_process: bool
 }
 
 export type Input = [Bases, Dispatch]
@@ -104,6 +110,10 @@ export default function (in: Input): Output {
         }
     }
 
+    if (info.tx_op == 5) {
+        return emitDeferEffect(bases, info)
+    }
+
     const fallible = info.tx_op == 2
     const method_name = fallible ? commit_tx_name.bytes : begin_tx_name.bytes
 
@@ -167,4 +177,95 @@ function resolveCallee(input: {
         target: mod_imp.id,
         name: input.fn_name
     })
+}
+
+function emitDeferEffect(bases: Bases, info: Dispatch): Output {
+    const empty_mod: u8[] = []
+    const base = initialize(bases)
+
+    const callee = resolveCallee({
+        base,
+        mod_bytes: info.dispatch_module ?? empty_mod,
+        fn_name: info.dispatch_fn
+    })
+
+    const has_stores = boolean({
+        state: callee.state,
+        value: info.eff_has_stores
+    })
+
+    const uses_io = boolean({
+        state: has_stores.state,
+        value: info.eff_uses_io
+    })
+
+    const uses_proc = boolean({
+        state: uses_io.state,
+        value: info.eff_uses_process
+    })
+
+    const alloc_id = identifier({
+        state: uses_proc.state,
+        name: allocator_name.bytes
+    })
+
+    const in_id = identifier({
+        state: alloc_id.state,
+        name: input_name.bytes
+    })
+
+    const io_arg = match {
+        info.eff_uses_io => identifier({
+            state: in_id.state,
+            name: io_name.bytes
+        }),
+        _ => unit(in_id.state)
+    }
+
+    const proc_arg = match {
+        info.eff_uses_process => identifier({
+            state: io_arg.state,
+            name: process_name.bytes
+        }),
+        _ => unit(io_arg.state)
+    }
+
+    const context = identifier({
+        state: proc_arg.state,
+        name: context_name.bytes
+    })
+
+    const method = field({
+        state: context.state,
+        target: context.id,
+        name: run_or_defer_effect_name.bytes
+    })
+
+    const invoked = call({
+        state: method.state,
+        callee: method.id,
+        arguments: [
+            callee.id,
+            has_stores.id,
+            uses_io.id,
+            uses_proc.id,
+            alloc_id.id,
+            in_id.id,
+            io_arg.id,
+            proc_arg.id
+        ],
+        fallible: true
+    })
+
+    const state = expressionStatement({
+        state: invoked.state,
+        value: invoked.id
+    })
+
+    return {
+        expressions: state.expressions,
+        forms: state.forms,
+        statements: state.statements,
+        valid: state.valid
+    }
 }

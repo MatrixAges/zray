@@ -1,0 +1,219 @@
+import {
+    binary,
+    builtin,
+    call,
+    checked,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { arena_name } from "../lifecycle"
+import {
+    drain_tx_effects_name,
+    tx_effect_name,
+    tx_effects_field_name
+} from "../storage/const"
+import { addFunction, fallibleType } from "./ast"
+import addQueueBox from "./effect_queue_box"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    return addQueueBox(emitDrain(in))
+}
+
+function emitDrain(req: Output): Output {
+    const any_t = primitive({ state: req.context, value: P.Anytype })
+    const usize_t = primitive({ state: any_t.state, value: P.Usize })
+
+    const ret_t = fallibleType({
+        state: { ...req, context: usize_t.state },
+        payload: req.unit,
+        inferred: false
+    })
+
+    const zero = integer({ state: ret_t.state.context, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const req_id = identifier({ state: one.state, name: "req" })
+
+    const tx_effects = field({
+        state: req_id.state,
+        target: req_id.id,
+        name: tx_effects_field_name.bytes
+    })
+
+    const items = field(
+        { state: tx_effects.state, target: tx_effects.id, name: "items" }
+    )
+
+    const items_len = field({ state: items.state, target: items.id, name: "len" })
+
+    const has_items = binary({
+        state: items_len.state,
+        operator: Op.NotEqual,
+        left: items_len.id,
+        right: zero.id
+    })
+
+    const req_arena = field(
+        { state: has_items.state, target: req_id.id, name: arena_name.bytes }
+    )
+
+    const alloc = invoke({
+        state: req_arena.state,
+        target: req_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const alloc_id = identifier({ state: alloc.state, name: "alloc" })
+    const tx_eff_t = identifier({ state: alloc_id.state, name: tx_effect_name.bytes })
+
+    const dupe_call = checked(
+        invoke({
+            state: tx_eff_t.state,
+            target: alloc_id.id,
+            path: ["dupe"],
+            arguments: [tx_eff_t.id, items.id]
+        })
+    )
+
+    const clear_call = invoke({
+        state: dupe_call.state,
+        target: tx_effects.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    const batch_id = identifier({ state: clear_call.state, name: "batch" })
+
+    const batch_len = field(
+        { state: batch_id.state, target: batch_id.id, name: "len" }
+    )
+
+    const i_id = identifier({ state: batch_len.state, name: "i" })
+
+    const lt_i = binary({
+        state: i_id.state,
+        operator: Op.Less,
+        left: i_id.id,
+        right: batch_len.id
+    })
+
+    const item_el = subscript(
+        { state: lt_i.state, target: batch_id.id, index: i_id.id }
+    )
+
+    const next_i = binary({
+        state: item_el.state,
+        operator: Op.Add,
+        left: i_id.id,
+        right: one.id
+    })
+
+    const item_id = identifier({ state: next_i.state, name: "item" })
+    const item_run = field({ state: item_id.state, target: item_id.id, name: "run" })
+    const item_ctx = field({ state: item_run.state, target: item_id.id, name: "ctx" })
+
+    const req_any = builtin(
+        {
+            state: item_ctx.state,
+            name: Builtin.PtrCast,
+            arguments: [req_id.id]
+        }
+    )
+
+    const run_call = checked(
+        call({
+            state: req_any.state,
+            callee: item_run.id,
+            arguments: [req_any.id, item_ctx.id],
+            fallible: false
+        })
+    )
+
+    const outer_sc = open(ret_t.state.statements)
+
+    const b0 = binding({
+        state: outer_sc.state,
+        name: "alloc",
+        value: alloc.id,
+        mutable: false
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: "batch",
+        value: dupe_call.id,
+        mutable: false
+    })
+
+    const s2 = evaluate({ state: b1, value: clear_call.id, discard: false })
+
+    const b3 = binding({
+        state: s2,
+        name: "i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const inner_sc = open(b3)
+
+    const ib0 = binding({
+        state: inner_sc.state,
+        name: "item",
+        value: item_el.id,
+        mutable: false
+    })
+
+    const is1 = assignment({ state: ib0, target: i_id.id, value: next_i.id })
+    const is2 = evaluate({ state: is1, value: run_call.id, discard: false })
+
+    const inner_done = whileLoop({
+        scope: { ...inner_sc, state: is2 },
+        columns: ret_t.state.loops,
+        condition: lt_i.id
+    })
+
+    const outer_done = whileLoop({
+        scope: { ...outer_sc, state: inner_done.state },
+        columns: inner_done.columns,
+        condition: has_items.id
+    })
+
+    const s_end = result({ state: outer_done.state, value: null })
+
+    return addFunction({
+        state: {
+            ...ret_t.state,
+            context: run_call.state,
+            statements: s_end,
+            loops: outer_done.columns
+        },
+        name: drain_tx_effects_name.bytes,
+        names: ["req"],
+        types: [any_t.id],
+        comptime_flags: [false],
+        return_type: ret_t.id,
+        exported: false,
+        root: true
+    })
+}
