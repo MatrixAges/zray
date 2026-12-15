@@ -47,3 +47,18 @@
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
 - **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器集成至 `packages/genz/src/analysis/gateway/` 与 `packages/std/src/http/`，兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写，全量跑通 `test-gateway`。
 - **`GW-4`**：将 GitHub Actions 三端三档基准门禁接入正式 `zray` Gateway 编译产物，确认跨平台吞吐持平或反超 `zig_std`、0 错误且低 RSS。
+
+---
+
+## 4. `GW-1` GitHub Actions 跨平台实测结论与 `GW-3` 优化要点
+
+GitHub Actions 流水线（Run `49589374209`）已在 **Linux x86_64（`ubuntu-24.04`）、Linux ARM64（`ubuntu-24.04-arm`）、Windows x86_64（`windows-2025`）与 macOS ARM64（`macos-15`）** 4 个平台 100% 通过单元测试、7 路 SHA-256 协议一致、16 路流水线、碎片大包与断连风暴校验，并产出三档真实对比数据（全部 0 错误）：
+
+1. **Windows（`IOCP` 底座 + `RIO` 快路径实测）**：
+    - 在微基准与 2.8–5.4 KB 一般业务场景下，`RIO` 较标准 `IOCP` 领先 **+29%–47%**（Micro `98.4k` vs `76.2k` RPS，Business `85.7k` vs `61.3k` RPS），较 `zig_std` 领先 **+59%–79%** 且峰值 RSS 仅为 **9.1 MB**（`zig_std` 29.4 MB）。
+    - 在 64–128 KB 大包场景下，`IOCP`（`12,008 RPS / 1,504 MB/s`, `11.96 MB` RSS）高于当前 `8 KB` 分段版本的 `RIO`（`6,564 RPS`），原因是 `RIO` 原型把 128 KB 拆成了 16 次 `8 KB` 提交而 `WSASend` 单次直发全缓冲。
+    - **`GW-3` 结论**：正式落地保留 **`IOCP` 为底座 + `RIO` 为首选**，并在 `RIO` 路径为 `> 8 KB` 报文增加 `64–128 KB` 大槽注册缓冲或走 `IOCP` 大缓冲直发路径，即可兼得小包 +47% 与大包全速带宽。
+2. **Linux（`io_uring` 首选 + `epoll` 自动降级实测）**：
+    - 16 路流水线下 `io_uring` 与 `epoll` 在 x64/ARM64 均跑出 **2.36M–2.67M RPS**，达到 `zig_std`（573k–693k）的 **3.7–4.3 倍**，同时峰值 RSS 仅 **4.1–5.2 MB**（仅为 `zig_std` ~71–80 MB 的 **1/15**）。
+    - `io_uring` 在一般业务与高压大包场景展现出显著更优的 **p99 尾延迟**（x64 大包下载 `11.50 ms` vs `epoll` `66.08 ms`，快 **5.7x**；ARM64 业务列表 `1.19 ms` vs `2.44 ms`，快 **2x**）。
+    - 128 KB/64 KB 大包极限带宽上 `io_uring`/`epoll`（10.4k–12.2k RPS）低于 `zig_std`（20.8k RPS），根因是原型 `queueDynResponse` 对 `> 8 KB` 响应额外执行了 `gpa.alloc + @memcpy` 复制到 `dyn_write`；**`GW-3` 接入时改用零拷贝散列写出（直接从 worker `Arena` 缓冲分块发送或 `sendmsg`/`writev`）即可消除额外拷贝与堆分配。**
