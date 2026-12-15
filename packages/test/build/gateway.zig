@@ -1,7 +1,20 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
+    const reactor_step = b.step("test-gateway-reactor", "Validate cross-platform gateway Reactor and HTTP/1.1 protocol handler");
+
+    const reactor_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/standard/gateway/reactor_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "standard", .module = compiler.module("standard") }},
+    }) });
+
+    reactor_step.dependOn(&b.addRunArtifact(reactor_tests).step);
+
     const step = b.step("test-gateway", "Validate Gateway routes HTTP boundaries and shared application state");
+
+    step.dependOn(reactor_step);
 
     for ([_][]const u8{ "routes", "validation", "allocations" }) |name| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
