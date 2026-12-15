@@ -61,13 +61,11 @@ ${identityFn()}`
 
     try {
         const res = fixture.run(['lint', 'src/main.zx'])
-        assert.equal(res.status, 0, res.stderr)
+        assert.equal(res.status, 1, res.stderr)
         const lines = res.stderr.trim().split('\n').filter(Boolean)
         assert.equal(lines.length, 2, res.stderr)
         assert.ok(
-            lines.every(
-                line => line.includes('warning[barrel]: src/main.zx:') && line.includes('prefer-barrel-import')
-            ),
+            lines.every(line => line.includes('error[barrel]: src/main.zx:') && line.includes('prefer-barrel-import')),
             res.stderr
         )
         assert.ok(
@@ -78,6 +76,10 @@ ${identityFn()}`
             lines.some(line => line.includes('src/main.zx:6:')),
             res.stderr
         )
+
+        const batch_res = fixture.run(['lint', 'src'])
+        assert.equal(batch_res.status, 1, batch_res.stderr)
+        assert.match(batch_res.stderr, /error\[barrel\]: src\/main\.zx:/)
 
         const fmt_res = spawnSync(executable, ['fmt', 'src/main.zx'], {
             cwd: fixture.root,
@@ -186,15 +188,15 @@ ${identityFn('return one(two(in))')}`
 
     try {
         const single = fixture.run(['lint', 'single_bypass.zx'])
-        assert.equal(single.status, 0, single.stderr)
-        assert.match(single.stderr, /warning\[barrel\]: single_bypass\.zx:1:17: no-barrel-bypass/)
+        assert.equal(single.status, 1, single.stderr)
+        assert.match(single.stderr, /error\[barrel\]: single_bypass\.zx:1:17: no-barrel-bypass/)
 
         const multi = fixture.run(['lint', 'multi_bypass.zx'])
-        assert.equal(multi.status, 0, multi.stderr)
+        assert.equal(multi.status, 1, multi.stderr)
         const lines = multi.stderr.trim().split('\n').filter(Boolean)
         assert.equal(lines.length, 2, multi.stderr)
         assert.ok(
-            lines.every(line => line.includes('no-barrel-bypass')),
+            lines.every(line => line.includes('error[barrel]:') && line.includes('no-barrel-bypass')),
             multi.stderr
         )
         assert.ok(!multi.stderr.includes('prefer-barrel-import'), multi.stderr)
@@ -259,18 +261,18 @@ ${identityFn('return a(b(in))')}`
         assert.equal(good_index.stderr, '')
 
         const bad_min = fixture.run(['lint', 'bad_min/index.zx'])
-        assert.equal(bad_min.status, 0, bad_min.stderr)
-        assert.match(bad_min.stderr, /barrel-local-exports-only/)
-        assert.match(bad_min.stderr, /barrel-min-sources/)
+        assert.equal(bad_min.status, 1, bad_min.stderr)
+        assert.match(bad_min.stderr, /error\[barrel\]:.*barrel-local-exports-only/)
+        assert.match(bad_min.stderr, /error\[barrel\]:.*barrel-min-sources/)
 
         const single_local = fixture.run(['lint', 'single_local/index.zx'])
-        assert.equal(single_local.status, 0, single_local.stderr)
-        assert.match(single_local.stderr, /barrel-min-sources/)
+        assert.equal(single_local.status, 1, single_local.stderr)
+        assert.match(single_local.stderr, /error\[barrel\]:.*barrel-min-sources/)
 
         const sub_main = fixture.run(['lint', 'sub/main.zx'])
-        assert.equal(sub_main.status, 0, sub_main.stderr)
-        assert.match(sub_main.stderr, /warning\[barrel\]: sub\/main\.zx:1:25: barrel-explicit-index/)
-        assert.match(sub_main.stderr, /warning\[barrel\]: sub\/main\.zx:2:21: barrel-self-import/)
+        assert.equal(sub_main.status, 1, sub_main.stderr)
+        assert.match(sub_main.stderr, /error\[barrel\]: sub\/main\.zx:1:25: barrel-explicit-index/)
+        assert.match(sub_main.stderr, /error\[barrel\]: sub\/main\.zx:2:21: barrel-self-import/)
 
         const decl = fixture.run(['lint', 'native.d.zx'])
         assert.equal(decl.status, 0, decl.stderr)
@@ -278,14 +280,14 @@ ${identityFn('return a(b(in))')}`
 
         for (const file of ['rx/self_dot.rx', 'rx/self_bare.rx', 'rx/self_rel.rx']) {
             const res = fixture.run(['lint', file])
-            assert.equal(res.status, 0, `${file}: ${res.stderr}`)
-            assert.match(res.stderr, /barrel-self-import/, `${file}: ${res.stderr}`)
+            assert.equal(res.status, 1, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, /error\[barrel\]:.*barrel-self-import/, `${file}: ${res.stderr}`)
         }
 
         for (const file of ['rx/explicit_type.rx', 'rx/explicit_mod.rx', 'rx/explicit_fn.rx']) {
             const res = fixture.run(['lint', file])
-            assert.equal(res.status, 0, `${file}: ${res.stderr}`)
-            assert.match(res.stderr, /barrel-explicit-index/, `${file}: ${res.stderr}`)
+            assert.equal(res.status, 1, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, /error\[barrel\]:.*barrel-explicit-index/, `${file}: ${res.stderr}`)
         }
 
         const rx_clean = fixture.run(['lint', 'rx/clean.rx'])
@@ -297,8 +299,8 @@ ${identityFn('return a(b(in))')}`
         assert.equal(dir_ok.stderr, '')
 
         const dir_bad = fixture.run(['lint', 'consumer_bad.zx'])
-        assert.equal(dir_bad.status, 0, dir_bad.stderr)
-        assert.match(dir_bad.stderr, /warning\[barrel\]: consumer_bad\.zx:1:22: barrel-explicit-index/)
+        assert.equal(dir_bad.status, 1, dir_bad.stderr)
+        assert.match(dir_bad.stderr, /error\[barrel\]: consumer_bad\.zx:1:22: barrel-explicit-index/)
     } finally {
         fixture.cleanup()
     }
@@ -353,8 +355,8 @@ export { default as b } from "./b"
         assert.equal(sub_ok.stderr, '', sub_ok.stderr)
 
         const self_bad = fixture.run(['lint', 'self_only/child.zx'])
-        assert.equal(self_bad.status, 0, self_bad.stderr)
-        assert.match(self_bad.stderr, /warning\[barrel\]: self_only\/child\.zx:1:19: barrel-self-import/)
+        assert.equal(self_bad.status, 1, self_bad.stderr)
+        assert.match(self_bad.stderr, /error\[barrel\]: self_only\/child\.zx:1:19: barrel-self-import/)
     } finally {
         fixture.cleanup()
     }

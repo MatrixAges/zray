@@ -809,6 +809,49 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertEqual(len(errs), 1, f"unexpected gate errors: {errs}")
             self.assertIn("packages/genz/src/over.zx: length: 361 lines", errs[0])
 
+    def test_core_barrel_rules_gate(self) -> None:
+        import check_repo_rules
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            samples = {
+                "packages/genz/pkg.yaml": "name: genz\nversion: 1.0.0\nentry: src/main.zx\n",
+                "packages/genz/src/util/index.zx": 'export { default as one } from "./one"\nexport { default as two } from "./two"\n',
+                "packages/genz/src/util/one.zx": "export default function (): u64 { return 1 }\n",
+                "packages/genz/src/util/two.zx": "export default function (): u64 { return 2 }\n",
+                "packages/genz/src/bag/a.zx": "export default function (): u64 { return 1 }\n",
+                "packages/genz/src/bag/b.zx": "export default function (): u64 { return 2 }\n",
+                "packages/genz/src/types/index/index.zx": 'export { default as a } from "./a"\nexport { default as b } from "./b"\n',
+                "packages/genz/src/bad_prefer.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
+                "packages/genz/src/bad_bypass.zx": 'import one from "./util/one"\n',
+                "packages/genz/src/bad_explicit.zx": 'import { a } from "./bag/index"\n',
+                "packages/genz/src/bad_self.zx": 'import cur from "./index"\n',
+                "packages/genz/src/types/good_sub.zx": 'import { a, b } from "./index"\n',
+                "packages/genz/src/util/good_sib.zx": 'import one from "./one"\nimport two from "./two"\n',
+                "packages/genz/src/bad_shell/index.zx": 'export { default as one } from "../util/one"\n',
+                "packages/genz/src/bad.rx": '<Module><Call fn="index.run" /><Call module="../util/index" /></Module>\n',
+                "packages/genz/src/clean.d.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
+                "packages/test/src/ignored.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
+            }
+            for rel, content in samples.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            errs = check_repo_rules.check_core_barrel_rules(root, list(samples.keys()))
+            for expected in (
+                "bad_prefer.zx:2: prefer-barrel-import",
+                "bad_bypass.zx:1: no-barrel-bypass",
+                "bad_explicit.zx:1: barrel-explicit-index",
+                "bad_self.zx:1: barrel-self-import",
+                "bad_shell/index.zx:1: barrel-local-exports-only",
+                "bad_shell/index.zx:1: barrel-min-sources",
+                "bad.rx:",
+            ):
+                self.assertTrue(any(expected in e for e in errs), f"missing {expected} in {errs}")
+            for clean in ("util/index.zx", "good_sub.zx", "good_sib.zx", "clean.d.zx", "ignored.zx"):
+                self.assertFalse(any(clean in e for e in errs), f"unexpected {clean} error in {errs}")
+
 
 if __name__ == "__main__":
     unittest.main()

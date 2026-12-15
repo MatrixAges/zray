@@ -61,12 +61,11 @@ pub fn run(context: Compile.Context) !Compile.Status {
                 }
 
                 if (context.options.linting) {
-                    try reportImportWarnings(allocator, context.io, input.input_path, input.source, context.stderr);
-
+                    const has_barrel_errors = try reportImportDiagnostics(allocator, context.io, input.input_path, input.source, context.stderr);
                     _ = try @import("../shortcuts.zig").reportGeneratorFile(allocator, input.input_path, input.source, context.stderr);
                     const shortcut_spans = try @import("../shortcuts.zig").reportFile(allocator, input.input_path, input.source, true, context.stderr);
 
-                    if (shortcut_spans.len != 0) return .failed;
+                    if (has_barrel_errors or shortcut_spans.len != 0) return .failed;
                 }
 
                 return .success;
@@ -89,7 +88,9 @@ const AliasRoots = struct {
     secondary: ?[]const u8 = null,
 };
 
-fn reportImportWarnings(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !void {
+fn reportImportDiagnostics(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !bool {
+    var has_barrel_errors = false;
+
     if (std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".d.zx")) {
         for (try lint.source.collectDeepRelativeImports(allocator, source)) |w| {
             const loc = zx.source.locate(source, w.span.start);
@@ -104,16 +105,20 @@ fn reportImportWarnings(allocator: std.mem.Allocator, io: std.Io, path: []const 
 
             const loc = zx.source.locate(source, w.span.start);
 
-            try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, w.message });
+            try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, w.message });
+
+            has_barrel_errors = true;
         }
 
-        if (!is_index) try reportZxFilesystemBarrelIssues(allocator, io, path, source, stderr);
+        if (!is_index and try reportZxFilesystemBarrelIssues(allocator, io, path, source, stderr)) {
+            has_barrel_errors = true;
+        }
     } else if (std.mem.endsWith(u8, path, ".rx")) {
         var parsed = try rx.parseBorrowedIndexedXml(allocator, source);
 
         defer parsed.xml.deinit();
 
-        if (parsed.xml.value != .node) return;
+        if (parsed.xml.value != .node) return false;
 
         var stack: std.ArrayList(*const rx.ast.Node) = .empty;
 
@@ -130,15 +135,21 @@ fn reportImportWarnings(allocator: std.mem.Allocator, io: std.Io, path: []const 
                 }
 
                 if (isRxBarrelSelfImport(attr.value)) {
-                    try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, attr.value_location.line, attr.value_location.column, barrel_self_message });
+                    try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, attr.value_location.line, attr.value_location.column, barrel_self_message });
+
+                    has_barrel_errors = true;
                 } else if (isRxBarrelExplicitIndex(attr.value)) {
-                    try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, attr.value_location.line, attr.value_location.column, barrel_explicit_index_message });
+                    try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, attr.value_location.line, attr.value_location.column, barrel_explicit_index_message });
+
+                    has_barrel_errors = true;
                 }
             }
 
             for (node.children) |*child| try stack.append(allocator, child);
         }
     }
+
+    return has_barrel_errors;
 }
 
 fn isRxBarrelSelfImport(value: []const u8) bool {
@@ -313,13 +324,14 @@ fn resolveImportTarget(allocator: std.mem.Allocator, io: std.Io, current_dir: []
     return null;
 }
 
-fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !void {
+fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !bool {
     var parsed = try compiler.parse(allocator, source, path);
 
     defer parsed.deinit();
 
-    if (parsed.value != .parsed) return;
+    if (parsed.value != .parsed) return false;
 
+    var has_barrel_errors = false;
     const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", allocator);
     const abs_file = try std.fs.path.resolve(allocator, &.{ cwd, path });
     const current_dir = std.fs.path.dirname(abs_file) orelse cwd;
@@ -342,7 +354,9 @@ fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path
         const is_direct_file = try directFileExists(allocator, io, target);
 
         if (std.mem.eql(u8, target, current_dir) and !is_direct_file) {
-            try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_self_message });
+            try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_self_message });
+
+            has_barrel_errors = true;
 
             continue;
         }
@@ -353,7 +367,9 @@ fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path
         if (!is_direct_file and (try hasBarrelIndex(allocator, io, target) or try hasWorkspaceBarrelIndex(allocator, io, current_dir, norm))) continue;
 
         if (try hasBarrelIndex(allocator, io, target_dir)) {
-            try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_bypass_message });
+            try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_bypass_message });
+
+            has_barrel_errors = true;
 
             continue;
         }
@@ -367,9 +383,13 @@ fn reportZxFilesystemBarrelIssues(allocator: std.mem.Allocator, io: std.Io, path
         dir_entry.value_ptr.* += 1;
 
         if (dir_entry.value_ptr.* == 2) {
-            try stderr.print("warning[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_prefer_message });
+            try stderr.print("error[barrel]: {s}:{d}:{d}: {s}\n", .{ path, loc.line, loc.column, barrel_prefer_message });
+
+            has_barrel_errors = true;
         }
     }
+
+    return has_barrel_errors;
 }
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!Issue {

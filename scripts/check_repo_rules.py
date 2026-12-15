@@ -103,6 +103,11 @@ RX_STORE_TAG_RE = re.compile(r"<Store\b")
 RX_CALL_FN_RE = re.compile(r'<Call\b[^>]*\bfn="([^"]+)"')
 ZX_CONTRACT_RE = re.compile(r"^\s*(?:requires|ensures)\s*\(", re.M)
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+BARREL_HEADER_SPEC_RE = re.compile(
+    r'^(?:import|export)\s+(?:type\s+)?(?:\*\s+|\{[^}]*\}\s+|[A-Za-z_][A-Za-z0-9_]*\s+)from\s+"([^"\n]+)"',
+    re.M,
+)
+RX_ATTR_STRING_RE = re.compile(r'\b(from|module|fn)\s*=\s*"([^"\n]*)"')
 
 
 def run_git(workdir: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -631,6 +636,200 @@ def check_core_zx_line_limit(workdir: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def _barrel_norm_spec(raw: str) -> str:
+    return raw[:-3] if len(raw) > 3 and raw.endswith(".zx") else raw
+
+
+def _barrel_is_local_export(norm: str) -> bool:
+    if not norm.startswith("./"):
+        return False
+    tail = norm[2:]
+    if not tail:
+        return False
+    return "../" not in tail and not tail.endswith("/..") and tail != ".."
+
+
+def _barrel_is_ancestor_or_equal(ancestor: Path, candidate: Path) -> bool:
+    return ancestor == candidate or ancestor in candidate.parents
+
+
+def _barrel_resolve_alias_roots(current_dir: Path) -> tuple[Path, Path | None]:
+    for cursor in (current_dir, *current_dir.parents):
+        if (cursor / "pkg.yaml").is_file():
+            pkg_src = cursor / "src"
+            if _barrel_is_ancestor_or_equal(pkg_src, current_dir):
+                return pkg_src, cursor
+            return cursor, None
+    for cursor in (current_dir, *current_dir.parents):
+        if cursor.name == "src":
+            try:
+                rel_parts = current_dir.relative_to(cursor).parts
+            except ValueError:
+                rel_parts = ()
+            if rel_parts:
+                return cursor, cursor / rel_parts[0]
+            return cursor, None
+    return current_dir, None
+
+
+def _barrel_module_exists(base: Path) -> bool:
+    return Path(f"{base}.zx").is_file() or (base / "index.zx").is_file()
+
+
+def _barrel_resolve_target(current_dir: Path, norm: str) -> Path | None:
+    if norm.startswith("@/"):
+        primary, secondary = _barrel_resolve_alias_roots(current_dir)
+        tail = norm[2:]
+        cand = Path(os.path.normpath(primary / tail))
+        if not _barrel_is_ancestor_or_equal(primary, cand):
+            return None
+        if secondary is not None and not _barrel_module_exists(cand):
+            sec_cand = Path(os.path.normpath(secondary / tail))
+            if _barrel_is_ancestor_or_equal(secondary, sec_cand) and _barrel_module_exists(sec_cand):
+                return sec_cand
+        return cand
+    if norm.startswith(("./", "../")):
+        return Path(os.path.normpath(current_dir / norm))
+    return None
+
+
+def _barrel_has_workspace_index(current_dir: Path, norm: str) -> bool:
+    if norm.startswith(("./", "@/")):
+        return False
+    stripped = norm
+    while stripped.startswith("../"):
+        stripped = stripped[3:]
+    if "/" not in stripped:
+        return False
+    pkg_name, sub_path = stripped.split("/", 1)
+    if not pkg_name or not sub_path:
+        return False
+    for cursor in (current_dir, *current_dir.parents):
+        if (cursor / "packages" / pkg_name / "src" / sub_path / "index.zx").is_file():
+            return True
+    return False
+
+
+def _extract_zx_header_specs(source: str) -> list[tuple[int, str]]:
+    specs: list[tuple[int, str]] = []
+    for m in BARREL_HEADER_SPEC_RE.finditer(source):
+        line = source[: m.start()].count("\n") + 1
+        specs.append((line, m.group(1)))
+    return specs
+
+
+def check_core_barrel_rules(workdir: Path, files: list[str]) -> list[str]:
+    """Enforces the 6 barrel import/export rules across core ZX/RX packages."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
+            continue
+        if rel.endswith(".d.zx") or not rel.endswith((".zx", ".rx")):
+            continue
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        txt = fp.read_text(encoding="utf-8", errors="replace")
+
+        if rel.endswith(".rx"):
+            in_tag = False
+            quote = ""
+            pos = 0
+            n = len(txt)
+            while pos < n:
+                ch = txt[pos]
+                if quote:
+                    if ch == quote:
+                        quote = ""
+                    pos += 1
+                elif in_tag:
+                    m_attr = RX_ATTR_STRING_RE.match(txt, pos)
+                    if m_attr:
+                        val = m_attr.group(2)
+                        line, col = _locate_line_col(txt, m_attr.start(2))
+                        if val in (".", "./", "index", "./index") or val.startswith(("index.", "./index.")):
+                            errors.append(f"{rel}:{line}:{col}: barrel-self-import")
+                        elif val.endswith("/index") or "/index." in val:
+                            errors.append(f"{rel}:{line}:{col}: barrel-explicit-index")
+                        pos = m_attr.end()
+                        continue
+                    if ch in ('"', "'"):
+                        quote = ch
+                    elif ch == ">":
+                        in_tag = False
+                    pos += 1
+                elif ch == "<":
+                    in_tag = True
+                    pos += 1
+                else:
+                    pos += 1
+            continue
+
+        current_dir = fp.resolve().parent
+        header_specs = _extract_zx_header_specs(txt)
+        is_index = fp.name == "index.zx"
+
+        if is_index:
+            local_sources: set[str] = set()
+            for line, raw in header_specs:
+                norm = _barrel_norm_spec(raw)
+                if not _barrel_is_local_export(norm):
+                    errors.append(f"{rel}:{line}: barrel-local-exports-only: {raw!r}")
+                else:
+                    local_sources.add(norm)
+            if len(local_sources) < 2:
+                errors.append(f"{rel}:1: barrel-min-sources: found {len(local_sources)} local source(s)")
+            continue
+
+        seen_targets: set[Path] = set()
+        dir_counts: dict[Path, int] = {}
+        for line, raw in header_specs:
+            norm = _barrel_norm_spec(raw)
+            if norm.startswith(("std:", "zig:", "c:")):
+                continue
+            if norm in (".", "./"):
+                errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
+                continue
+            if norm == "./index":
+                if not (current_dir / "index" / "index.zx").is_file():
+                    errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
+                continue
+            if norm.endswith("/index"):
+                tgt = _barrel_resolve_target(current_dir, norm)
+                exempt = (tgt is not None and (tgt / "index.zx").is_file()) or _barrel_has_workspace_index(
+                    current_dir, norm
+                )
+                if not exempt:
+                    errors.append(f"{rel}:{line}: barrel-explicit-index: {raw!r}")
+                continue
+
+            target = _barrel_resolve_target(current_dir, norm)
+            if target is None:
+                continue
+            is_direct_file = Path(f"{target}.zx").is_file()
+            if target == current_dir and not is_direct_file:
+                errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
+                continue
+            target_dir = target.parent
+            if _barrel_is_ancestor_or_equal(target_dir, current_dir):
+                continue
+            if not is_direct_file and (
+                (target / "index.zx").is_file() or _barrel_has_workspace_index(current_dir, norm)
+            ):
+                continue
+            if (target_dir / "index.zx").is_file():
+                errors.append(f"{rel}:{line}: no-barrel-bypass: {raw!r}")
+                continue
+            if target in seen_targets:
+                continue
+            seen_targets.add(target)
+            count = dir_counts.get(target_dir, 0) + 1
+            dir_counts[target_dir] = count
+            if count == 2:
+                errors.append(f"{rel}:{line}: prefer-barrel-import: {raw!r}")
+    return errors
+
+
 def check_core_no_comments(workdir: Path, files: list[str]) -> list[str]:
     """Enforces zero comments across core ZX/D.ZX/RX packages."""
     errors: list[str] = []
@@ -911,6 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_core_no_comments(workdir, files))
         errors.extend(check_core_no_byte_strings(workdir, files))
         errors.extend(check_core_zx_line_limit(workdir, files))
+        errors.extend(check_core_barrel_rules(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))
