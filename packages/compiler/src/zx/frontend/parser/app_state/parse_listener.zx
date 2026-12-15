@@ -1,0 +1,191 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+
+import parseListenerOptions from "./parse_listener_options"
+import parseRefType from "./parse_ref_type"
+
+import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+import type { TypeTree } from "@/zx/frontend/parser/types"
+import type { ListenerDecl } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeTree,
+    opening: u64,
+    is_default: bool,
+    export_name?: Span,
+    index: u64
+}
+
+export type Output = {
+    listener?: ListenerDecl,
+    types: TypeTree,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const callee_tok = tokenAt(tokens, in.index)
+
+    if (callee_tok.kind != Kind.Identifier) {
+        return fail(in.types, {
+            index: in.index,
+            code: "syntax",
+            span: callee_tok.span,
+            message: "expected createListener(...) call"
+        })
+    }
+
+    const no_type: u64? = null
+    const after_callee = in.index + 1
+    const maybe_angle = tokenAt(tokens, after_callee)
+
+    const type_res = match {
+        maybe_angle.symbol == Symbol.Less => parseRefType({
+            tokens,
+            types: in.types,
+            less_idx: after_callee
+        }),
+        _ => {
+            types: in.types,
+            value_type: no_type,
+            next_index: after_callee,
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
+    }
+
+    if (type_res.diagnostic.message.isNotEmpty) {
+        return {
+            listener: null,
+            types: type_res.types,
+            index: type_res.next_index,
+            diagnostic: type_res.diagnostic
+        }
+    }
+
+    const open_paren_index = type_res.next_index
+    const open_paren = tokenAt(tokens, open_paren_index)
+
+    if (open_paren.symbol != Symbol.OpenParen) {
+        return fail(type_res.types, {
+            index: open_paren_index,
+            code: "syntax",
+            span: open_paren.span,
+            message: "expected ("
+        })
+    }
+
+    const open_brace_index = open_paren_index + 1
+    const open_brace = tokenAt(tokens, open_brace_index)
+
+    if (open_brace.symbol != Symbol.OpenBrace) {
+        return fail(type_res.types, {
+            index: open_brace_index,
+            code: "syntax",
+            span: open_brace.span,
+            message: "expected {"
+        })
+    }
+
+    const opts = parseListenerOptions({
+        prepared: in.prepared,
+        index: open_brace_index
+    })
+
+    if (opts.diagnostic.message.isNotEmpty) {
+        return {
+            listener: null,
+            types: type_res.types,
+            index: opts.index,
+            diagnostic: opts.diagnostic
+        }
+    }
+
+    const close_paren = tokenAt(tokens, opts.index)
+
+    if (close_paren.symbol != Symbol.CloseParen) {
+        return fail(type_res.types, {
+            index: opts.index,
+            code: "syntax",
+            span: close_paren.span,
+            message: "expected )"
+        })
+    }
+
+    const end_index = opts.index + 1
+    const next_tok = tokenAt(tokens, end_index)
+
+    if (next_tok.symbol == Symbol.Semicolon) {
+        return fail(type_res.types, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "semicolons are not allowed in ZX"
+        })
+    }
+
+    if (next_tok.kind != Kind.Eof && !next_tok.line_break) {
+        return fail(type_res.types, {
+            index: end_index,
+            code: "syntax",
+            span: next_tok.span,
+            message: "expected a newline or end of source"
+        })
+    }
+
+    return {
+        listener: {
+            span: { start: in.opening, end: close_paren.span.end },
+            is_default: in.is_default,
+            export_name: in.export_name,
+            callee: callee_tok.span,
+            type_node: type_res.value_type,
+            target_kind: opts.target_kind,
+            target_root: opts.target_root,
+            target_member: opts.target_member,
+            param_name: opts.param_name,
+            body_span: opts.body_span,
+            is_block: opts.is_block
+        },
+        types: type_res.types,
+        index: end_index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function fail(
+    types: TypeTree,
+    args: {
+        index: u64,
+        code: string,
+        span: Span,
+        message: string
+    }
+): Output {
+    return {
+        listener: null,
+        types,
+        index: args.index,
+        diagnostic: {
+            code: args.code,
+            start: args.span.start,
+            end: args.span.end,
+            message: args.message
+        }
+    }
+}

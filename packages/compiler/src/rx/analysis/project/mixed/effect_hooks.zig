@@ -103,6 +103,7 @@ pub fn compileWithEffects(
     flat_reducers: []const *const AppState.SliceReducer,
     local_objects: []const @import("../../store.zig").Object,
     local_refs: []const AppState.StateRef,
+    listened_events: []const StateHooks.ListenedEventMeta,
     f_bindings: []const frontend.project.FunctionImport,
     store_bindings: @FieldType(frontend.Context, "stores"),
     lowered_parsed_in: *const frontend.ModuleResult,
@@ -121,7 +122,7 @@ pub fn compileWithEffects(
     else
         null;
 
-    const eff_loaded = try compileEffectsFn(temp, state, scratch, path, prepared, filtered_prepared_in, flat_slices, flat_reducers, local_objects, local_refs, f_bindings, env_type, res);
+    const eff_loaded = try compileEffectsFn(temp, state, scratch, path, prepared, filtered_prepared_in, flat_slices, flat_reducers, local_objects, local_refs, listened_events, f_bindings, env_type, res);
     var inner_prep = filtered_prepared_in;
     const inner_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_inner", .{path});
     const inner_parsed = frontend.ModuleResult.fromProgram(temp, lowered_src, inner_path, &res.lowered_program.?);
@@ -156,6 +157,14 @@ pub fn compileWithEffects(
     var inner_loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
     try Zx.link(state, inner_outcome.analyzed, .{ .value = inner_loaded.destination() });
+
+    if (res.used_listeners.len != 0 and StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(inner_loaded.function.?)])) {
+        var wrapped_inner: frontend.project.artifact.source_link.Loaded = undefined;
+
+        try StateHooks.wrapTxIfNeededPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_inner_tx", .{path}), inner_loaded.function.?, inner_loaded.surface.input_type, inner_loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped_inner.destination() });
+
+        inner_loaded = wrapped_inner;
+    }
 
     const inner_fn_id = inner_loaded.function.?;
     const eff_fn_id = eff_loaded.function.?;
@@ -299,16 +308,18 @@ fn compileEffectsFn(
     flat_reducers: []const *const AppState.SliceReducer,
     local_objects: []const @import("../../store.zig").Object,
     local_refs: []const AppState.StateRef,
+    listened_events: []const StateHooks.ListenedEventMeta,
     f_bindings: []const frontend.project.FunctionImport,
     env_type: ?zx.ir.TypeId,
     res: anytype,
 ) State.Error!frontend.project.artifact.source_link.Loaded {
-    const eff_synths = try StateHooks.registerHelpersPub(temp, state, prepared.bindings.selector_imports, flat_reducers, res.effect_helpers);
+    const eff_helper_synths = try StateHooks.registerHelpersPub(temp, state, prepared.bindings.selector_imports, flat_reducers, res.effect_helpers);
+    const eff_synths = try StateHooks.appendListenerSynthsPub(temp, state, listened_events, res.effect_used_listeners, eff_helper_synths);
     const base_keep = try temp.alloc(frontend.project.FunctionImport, f_bindings.len + eff_synths.len);
     var n: usize = 0;
 
     for (f_bindings) |b| {
-        if (std.mem.startsWith(u8, b.name, "__zx_sh_") or std.mem.eql(u8, b.name, "__zx_apply_fn")) continue;
+        if (std.mem.startsWith(u8, b.name, "__zx_sh_") or std.mem.startsWith(u8, b.name, "__zx_lst_") or std.mem.eql(u8, b.name, "__zx_apply_fn")) continue;
 
         base_keep[n], n = .{ b, n + 1 };
     }
@@ -317,7 +328,7 @@ fn compileEffectsFn(
         base_keep[n], n = .{ .{ .name = s.alias, .namespace = null, .id = s.id, .input_type = s.input_type, .output_type = s.output_type, .intrinsic = null }, n + 1 };
     }
 
-    const eff_stores = try StateHooks.buildStoreBindingsPub(temp, flat_slices, local_objects, res.effect_used_slices, prepared.bindings.ref_imports, res.effect_used_refs, local_refs);
+    const eff_stores = try StateHooks.buildStoreBindingsPub(temp, state, flat_slices, local_objects, res.effect_used_slices, prepared.bindings.ref_imports, res.effect_used_refs, local_refs, res.effect_used_listeners);
     const eff_src = try StateHooks.joinSourcePub(temp, prepared.source, res.effects_atoms);
     const eff_path = try std.fmt.allocPrint(state.allocator, "{s}::__zx_effects", .{path});
     const eff_parsed = frontend.ModuleResult.fromProgram(temp, eff_src, eff_path, &res.effects_program.?);
@@ -344,6 +355,14 @@ fn compileEffectsFn(
 
     try Zx.link(state, outcome.analyzed, .{ .value = loaded.destination() });
 
+    if (res.effect_used_listeners.len != 0 and StateHooks.hasWritableSlice(state.functions.stores.items[@intCast(loaded.function.?)])) {
+        var wrapped_eff: frontend.project.artifact.source_link.Loaded = undefined;
+
+        try StateHooks.wrapTxIfNeededPub(temp, state, try std.fmt.allocPrint(state.allocator, "{s}::__zx_effects_tx", .{path}), loaded.function.?, loaded.surface.input_type, loaded.surface.output_type, &.{}, &.{}, .{ .value = wrapped_eff.destination() });
+
+        return wrapped_eff;
+    }
+
     return loaded;
 }
 
@@ -360,11 +379,15 @@ fn appendEffectAliases(temp: std.mem.Allocator, base: []const zx.ir.Export, env_
     return out;
 }
 
-const UnionStores = struct {
+pub const UnionStores = struct {
     stores: zx.ir.StoreTable,
     inner_slots: []const u32,
     defer_slots: []const u32,
 };
+
+pub fn buildUnionStoresPub(temp: std.mem.Allocator, a: zx.ir.StoreTable, b: zx.ir.StoreTable) !UnionStores {
+    return buildUnionStores(temp, a, b);
+}
 
 fn buildUnionStores(temp: std.mem.Allocator, a: zx.ir.StoreTable, b: zx.ir.StoreTable) !UnionStores {
     var paths: std.ArrayList([]const u8) = .empty;
@@ -430,6 +453,18 @@ fn isCalledByRx(state: *const State, index: usize) bool {
     }
 
     return false;
+}
+
+pub fn linkSyntheticProgramPub(temp: std.mem.Allocator, state: *State, file_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, exports: []const zx.ir.Export, constant_exports: []const zx.ir.Constant, res: anytype, destination: State.Finished.Destination) State.Error!void {
+    return linkSyntheticProgram(temp, state, file_name, input_type, output_type, store_mode, stores, exports, constant_exports, res, destination);
+}
+
+pub fn executeWrapperRulePub(temp: std.mem.Allocator, arg: wrapper_rule.ValueInput) !wrapper_rule.ValueOutput {
+    return executeWrapperRule(temp, arg);
+}
+
+pub fn mapWrapperErrPub(err: anyerror) State.Error {
+    return mapWrapperErr(err);
 }
 
 fn linkSyntheticProgram(temp: std.mem.Allocator, state: *State, file_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, exports: []const zx.ir.Export, constant_exports: []const zx.ir.Constant, res: anytype, destination: State.Finished.Destination) State.Error!void {

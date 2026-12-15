@@ -1,4 +1,6 @@
-import { app_state_suffix } from "@/const"
+import bytes from "std:bytes"
+
+import { app_listener_suffix, app_state_suffix } from "@/const"
 import { text } from "@/zx/analysis/semantic/resolving/source"
 
 export type Input = string
@@ -26,10 +28,17 @@ export default function (in: Input): Output {
 
     const start = last_slash.has ? last_slash.found + 1 : 0
 
-    const end = match {
-        in.length > app_state_suffix.length => in.length - app_state_suffix.length,
-        _ => in.length
+    const suffix_len = match {
+        in.length > app_listener_suffix.length && bytes.startsWithText(
+            raw,
+            in.length - app_listener_suffix.length,
+            app_listener_suffix
+        ) => app_listener_suffix.length,
+        in.length > app_state_suffix.length => app_state_suffix.length,
+        _ => 0
     }
+
+    const end = in.length - suffix_len
 
     if (end <= start) {
         return in

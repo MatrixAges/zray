@@ -1,0 +1,359 @@
+import { frame, Operation, run } from "@/zx/analysis/semantic/resolving"
+import { text } from "@/zx/analysis/semantic/resolving/source"
+import { ListenerTargetKind } from "@/zx/frontend/parser/app_state/model"
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import unquote from "./unquote"
+
+import type { State } from "@/zx/analysis/semantic/resolving"
+import type { Output as Parsed } from "@/zx/frontend/parser/app_state/model"
+import type {
+    PreparedContext,
+    PreparedListener,
+    PreparedRef,
+    PreparedSelector
+} from "./model"
+import type { RawAction } from "./validate_extras"
+import type { ValidatedSlice } from "./validate_slices"
+
+export type Input = {
+    owner: string,
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    contexts: PreparedContext[],
+    refs: PreparedRef[],
+    state: State
+}
+
+export type Output = {
+    state: State,
+    listeners: PreparedListener[]
+}
+
+export default function (in: Input): Output {
+    const {
+        owner,
+        source,
+        parsed,
+        slices,
+        raw_selectors,
+        raw_actions,
+        contexts,
+        refs
+    } = in
+
+    const empty_listeners: PreparedListener[] = []
+
+    return loop({
+        state: copy(in.state),
+        pos: 0,
+        listeners: empty_listeners
+    }, {
+        while: cur =>
+            cur.pos < parsed.listeners.length &&
+            cur.state.diagnostic.message.isEmpty,
+        next: cur => {
+            const decl = parsed.listeners[cur.pos]
+            const no_str: string? = null
+
+            const export_name: string? = match {
+                decl.export_name.isNull => no_str,
+                _ => text({ source, span: decl.export_name }).text
+            }
+
+            const name = export_name ?? "default"
+
+            if (hasCollision({
+                source,
+                parsed,
+                slices,
+                raw_selectors,
+                raw_actions,
+                contexts,
+                refs,
+                listeners: cur.listeners,
+                is_default: decl.is_default,
+                name
+            })) {
+                cur.state = failState(cur.state, {
+                    start: decl.span.start,
+                    end: decl.span.end,
+                    code: "name",
+                    message: "duplicate state module export name"
+                })
+            } else {
+                const target_root = match decl.target_kind {
+                    ListenerTargetKind.EventName => unquote({
+                        source,
+                        span: decl.target_root
+                    }),
+                    _ => text({ source, span: decl.target_root }).text
+                }
+
+                if (
+                    decl.target_kind == ListenerTargetKind.EventName &&
+                        target_root.isEmpty
+                ) {
+                    cur.state = failState(cur.state, {
+                        start: decl.target_root.start,
+                        end: decl.target_root.end,
+                        code: "contract",
+                        message: "createListener event name cannot be empty"
+                    })
+                } else {
+                    const is_ev = decl.target_kind == ListenerTargetKind.EventName
+                    const missing_t = decl.param_name.isNotNull && decl.type_node.isNull
+
+                    if (is_ev && missing_t) {
+                        cur.state = failState(cur.state, {
+                            start: decl.span.start,
+                            end: decl.span.end,
+                            code: "contract",
+                            message:
+                                "string event listener with a parameter requires an explicit payload type argument, e.g. createListener<Payload>(...)"
+                        })
+                    } else {
+                        const resolved = match {
+                            decl.type_node.isNotNull =>
+                                resolveNode(cur.state, decl.type_node),
+                            _ => cur.state
+                        }
+
+                        cur.state = resolved
+
+                        if (resolved.diagnostic.message.isEmpty) {
+                            const no_u32: u32? = null
+
+                            const payload_type: u32? = match {
+                                decl.type_node.isNotNull => resolved.result,
+                                _ => no_u32
+                            }
+
+                            const imp = match decl.target_kind {
+                                ListenerTargetKind.EventName => {
+                                    import_source: no_str,
+                                    import_export: no_str,
+                                    import_is_default: false
+                                },
+                                _ => findImportOrigin(source, parsed, target_root)
+                            }
+
+                            const target_member: string? = match {
+                                decl.target_member.isNotNull =>
+                                    text({ source, span: decl.target_member }).text,
+                                _ => no_str
+                            }
+
+                            const param_name: string? = match {
+                                decl.param_name.isNotNull =>
+                                    text({ source, span: decl.param_name }).text,
+                                _ => no_str
+                            }
+
+                            const kind_u8: u8 = match decl.target_kind {
+                                ListenerTargetKind.SliceAction => 0,
+                                ListenerTargetKind.ActionRef => 1,
+                                _ => 2
+                            }
+
+                            cur.listeners = cur.listeners.push({
+                                name,
+                                export_name,
+                                is_default: decl.is_default,
+                                identity: `${owner}:${name}`,
+                                target_kind: kind_u8,
+                                target_root,
+                                target_member,
+                                target_import_source: imp.import_source,
+                                target_import_export: imp.import_export,
+                                target_import_is_default: imp.import_is_default,
+                                payload_type,
+                                param_name,
+                                body_span: decl.body_span,
+                                is_block: decl.is_block,
+                                span: decl.span
+                            }).value
+                        }
+                    }
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({ state: cur.state, listeners: cur.listeners })
+    })
+}
+
+function findImportOrigin(
+    source: u8[],
+    parsed: Parsed,
+    local_name: string
+): {
+    import_source?: string,
+    import_export?: string,
+    import_is_default: bool
+} {
+    const no_str: string? = null
+
+    return loop({
+        pos: 0,
+        import_source: no_str,
+        import_export: no_str,
+        import_is_default: false,
+        done: false
+    }, {
+        while: c => c.pos < parsed.imports.length && !c.done,
+        next: c => {
+            const imp = parsed.imports[c.pos]
+
+            if (imp.kind == ImportKind.Function && imp.count.isPositive) {
+                const imp_local = text({
+                    source,
+                    span: parsed.import_names[imp.first]
+                }).text
+
+                if (imp_local == local_name) {
+                    c.import_source = unquote({ source, span: imp.path })
+                    c.import_is_default = true
+                    c.done = true
+                }
+            } else if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
+                const inner = loop({
+                    i: 0,
+                    matched: false,
+                    exp: no_str
+                }, {
+                    while: x => x.i < imp.count && !x.matched,
+                    next: x => {
+                        const slot = imp.first + x.i
+                        const imp_local = text({
+                            source,
+                            span: parsed.import_names[slot]
+                        }).text
+
+                        if (imp_local == local_name) {
+                            x.matched = true
+                            x.exp = text({
+                                source,
+                                span: parsed.import_sources[slot]
+                            }).text
+                        }
+
+                        x.i += 1
+                    }
+                })
+
+                if (inner.matched) {
+                    c.import_source = unquote({ source, span: imp.path })
+                    c.import_export = inner.exp
+                    c.import_is_default = false
+                    c.done = true
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => ({
+            import_source: c.import_source,
+            import_export: c.import_export,
+            import_is_default: c.import_is_default
+        })
+    })
+}
+
+function hasCollision(req: {
+    source: u8[],
+    parsed: Parsed,
+    slices: ValidatedSlice[],
+    raw_selectors: PreparedSelector[],
+    raw_actions: RawAction[],
+    contexts: PreparedContext[],
+    refs: PreparedRef[],
+    listeners: PreparedListener[],
+    is_default: bool,
+    name: string
+}): bool {
+    const {
+        source,
+        parsed,
+        slices,
+        raw_selectors,
+        raw_actions,
+        contexts,
+        refs,
+        listeners,
+        is_default,
+        name
+    } = req
+
+    if (is_default) {
+        const has_slice = slices.some(s => s.export_name.isNull)
+        const has_ctx = contexts.some(c => c.is_default)
+        const has_ref = refs.some(r => r.is_default)
+        const has_lst = listeners.some(l => l.is_default)
+
+        return (
+            - has_slice
+            - or has_ctx
+            - or has_ref
+            - or has_lst
+        )
+    }
+
+    const dup_base =
+        slices.some(s => s.export_name.isNotNull && s.export_name == name) ||
+        raw_selectors.some(s => s.name == name) ||
+        raw_actions.some(a => a.name == name)
+
+    const dup_meta =
+        contexts.some(c => c.export_name.isNotNull && c.export_name == name) ||
+        refs.some(r => r.export_name.isNotNull && r.export_name == name) ||
+        listeners.some(l => l.export_name.isNotNull && l.export_name == name)
+
+    if (dup_base || dup_meta) {
+        return true
+    }
+
+    return parsed.roots.some(
+        r => r.export_name.isNotNull &&
+            text({ source, span: r.export_name }).text == name
+    )
+}
+
+function resolveNode(state: State, node_index: u64): State {
+    const entry = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: {
+            enumeration: false,
+            index: node_index
+        }
+    })
+
+    return run({
+        ...state,
+        frames: copy(state.frames).push(entry).value
+    })
+}
+
+function failState(
+    state: State,
+    err: {
+        start: u64,
+        end: u64,
+        code: string,
+        message: string
+    }
+): State {
+    return {
+        ...state,
+        diagnostic: err
+    }
+}

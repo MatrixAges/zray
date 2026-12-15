@@ -60,6 +60,7 @@ pub const Definition = struct {
     contexts: []const @import("app_state.zig").Context = &.{},
     refs: []const @import("app_state.zig").StateRef = &.{},
     roots: []@import("app_state.zig").StateRoot = &.{},
+    listeners: []const @import("app_state.zig").StateListener = &.{},
 };
 
 pub const Value = union(enum) { definition: Definition, diagnostic: target.Diagnostic };

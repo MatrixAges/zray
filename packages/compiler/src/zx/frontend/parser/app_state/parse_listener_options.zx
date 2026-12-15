@@ -1,0 +1,301 @@
+import bytes from "std:bytes"
+
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+
+import { ListenerTargetKind } from "./model"
+import parseRunLambda from "./parse_listener_run"
+
+import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+
+export type Input = {
+    prepared: PreparedInput,
+    index: u64
+}
+
+export type Output = {
+    index: u64,
+    target_kind: ListenerTargetKind,
+    target_root: Span,
+    target_member?: Span,
+    param_name?: Span,
+    body_span: Span,
+    is_block: bool,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const source = in.prepared.source
+    const empty_sp: Span = { start: 0, end: 0 }
+    const no_sp: Span? = null
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const res = loop({
+        pos: in.index + 1,
+        has_on: false,
+        has_run: false,
+        target_kind: ListenerTargetKind.EventName,
+        target_root: empty_sp,
+        target_member: no_sp,
+        param_name: no_sp,
+        body_span: empty_sp,
+        is_block: false,
+        done: false,
+        diagnostic: empty_diag
+    }, {
+        while: c => !c.done && c.diagnostic.message.isEmpty,
+        next: c => {
+            const tok = tokenAt(tokens, c.pos)
+
+            if (tok.kind == Kind.Eof) {
+                c.diagnostic = diagAt("syntax", tok.span, "expected }")
+            } else if (tok.symbol == Symbol.CloseBrace) {
+                c.done = true
+            } else if (tok.kind != Kind.Identifier) {
+                c.diagnostic = diagAt(
+                    "syntax",
+                    tok.span,
+                    "expected on or run field in createListener options"
+                )
+            } else if (tokenAt(tokens, c.pos + 1).symbol != Symbol.Colon) {
+                c.diagnostic =
+                    diagAt("syntax", tokenAt(tokens, c.pos + 1).span, "expected :")
+            } else {
+                const key = source.slice(tok.span.start, tok.span.end)
+                const val_idx = c.pos + 2
+
+                if (bytes.equals(key, "on")) {
+                    if (c.has_on) {
+                        c.diagnostic = diagAt(
+                            "syntax",
+                            tok.span,
+                            "duplicate on field in createListener"
+                        )
+                    } else {
+                        const on_res = parseOnTarget(source, tokens, val_idx)
+
+                        if (on_res.diagnostic.message.isNotEmpty) {
+                            c.diagnostic = on_res.diagnostic
+                        } else {
+                            const sep = checkSep(tokens, on_res.next)
+
+                            c.has_on = true
+                            c.target_kind = on_res.kind
+                            c.target_root = on_res.root
+                            c.target_member = on_res.member
+                            c.pos = sep.next
+                            c.diagnostic = sep.diag
+                        }
+                    }
+                } else if (bytes.equals(key, "run")) {
+                    if (c.has_run) {
+                        c.diagnostic = diagAt(
+                            "syntax",
+                            tok.span,
+                            "duplicate run field in createListener"
+                        )
+                    } else {
+                        const run_res = parseRunLambda({
+                            prepared: in.prepared,
+                            start: val_idx
+                        })
+
+                        if (run_res.diagnostic.message.isNotEmpty) {
+                            c.diagnostic = run_res.diagnostic
+                        } else {
+                            const sep = checkSep(tokens, run_res.next)
+
+                            c.has_run = true
+                            c.param_name = run_res.param
+                            c.body_span = run_res.body_span
+                            c.is_block = run_res.is_block
+                            c.pos = sep.next
+                            c.diagnostic = sep.diag
+                        }
+                    }
+                } else {
+                    c.diagnostic = diagAt(
+                        "contract",
+                        tok.span,
+                        "unknown field in createListener options"
+                    )
+                }
+            }
+        }
+    })
+
+    const open_tok = tokenAt(tokens, in.index)
+
+    const final_diag = match {
+        res.diagnostic.message.isNotEmpty => res.diagnostic,
+        !res.has_on => diagAt(
+            "contract",
+            open_tok.span,
+            "createListener requires an on field"
+        ),
+        !res.has_run => diagAt(
+            "contract",
+            open_tok.span,
+            "createListener requires a run field"
+        ),
+        _ => empty_diag
+    }
+
+    return {
+        index: final_diag.message.isNotEmpty ? res.pos : res.pos + 1,
+        target_kind: res.target_kind,
+        target_root: res.target_root,
+        target_member: res.target_member,
+        param_name: res.param_name,
+        body_span: res.body_span,
+        is_block: res.is_block,
+        diagnostic: final_diag
+    }
+}
+
+function parseOnTarget(
+    source: u8[],
+    tokens: Token[],
+    start: u64
+): {
+    kind: ListenerTargetKind,
+    root: Span,
+    member?: Span,
+    next: u64,
+    diagnostic: Diagnostic
+} {
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const no_sp: Span? = null
+    const tok0 = tokenAt(tokens, start)
+
+    if (tok0.kind == Kind.String) {
+        return {
+            kind: ListenerTargetKind.EventName,
+            root: tok0.span,
+            member: no_sp,
+            next: start + 1,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (tok0.kind != Kind.Identifier) {
+        return {
+            kind: ListenerTargetKind.EventName,
+            root: tok0.span,
+            member: no_sp,
+            next: start,
+            diagnostic: diagAt(
+                "contract",
+                tok0.span,
+                "createListener on must be a string event name, slice.actions.<reducer>, or createAction reference"
+            )
+        }
+    }
+
+    const tok1 = tokenAt(tokens, start + 1)
+
+    if (tok1.symbol != Symbol.Dot) {
+        return {
+            kind: ListenerTargetKind.ActionRef,
+            root: tok0.span,
+            member: no_sp,
+            next: start + 1,
+            diagnostic: empty_diag
+        }
+    }
+
+    const tok2 = tokenAt(tokens, start + 2)
+    const tok3 = tokenAt(tokens, start + 3)
+    const tok4 = tokenAt(tokens, start + 4)
+
+    const tok2_is_act = tok2.kind == Kind.Identifier &&
+        bytes.equals(source.slice(tok2.span.start, tok2.span.end), "actions")
+
+    const tok4_ident = tok4.kind == Kind.Identifier
+
+    const valid_slice_action =
+        tok2_is_act && tok3.symbol == Symbol.Dot && tok4_ident
+
+    if (!valid_slice_action) {
+        return {
+            kind: ListenerTargetKind.SliceAction,
+            root: tok0.span,
+            member: no_sp,
+            next: start + 1,
+            diagnostic: diagAt(
+                "contract",
+                tok0.span,
+                "createListener on must be a string event name, slice.actions.<reducer>, or createAction reference"
+            )
+        }
+    }
+
+    return {
+        kind: ListenerTargetKind.SliceAction,
+        root: tok0.span,
+        member: tok4.span,
+        next: start + 5,
+        diagnostic: empty_diag
+    }
+}
+
+function checkSep(tokens: Token[], index: u64): { next: u64, diag: Diagnostic } {
+    const empty_diag: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const sep = tokenAt(tokens, index)
+
+    if (sep.symbol == Symbol.Comma) {
+        return { next: index + 1, diag: empty_diag }
+    }
+
+    if (sep.symbol == Symbol.Semicolon) {
+        return {
+            next: index,
+            diag: diagAt("syntax", sep.span, "semicolons are not allowed in ZX")
+        }
+    }
+
+    if (sep.symbol == Symbol.CloseBrace || sep.line_break) {
+        return { next: index, diag: empty_diag }
+    }
+
+    if (sep.kind == Kind.Eof) {
+        return { next: index, diag: diagAt("syntax", sep.span, "expected }") }
+    }
+
+    return {
+        next: index,
+        diag: diagAt("syntax", sep.span, "expected ',', newline or }")
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function diagAt(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

@@ -176,6 +176,41 @@ export default function (in: Input): Output {
                     }
                 }
 
+                if (!shadowed && hooks.use_emit_names.includes(cname)) {
+                    if (init_node.count.isNotZero) {
+                        return {
+                            ...cur,
+                            diagnostic: {
+                                code: "contract",
+                                offset: init_node.span.start,
+                                message: "useEmit takes no arguments"
+                            }
+                        }
+                    }
+
+                    if (stmt.annotation.isNotZero) {
+                        return {
+                            ...cur,
+                            diagnostic: {
+                                code: "contract",
+                                offset: stmt.span.start,
+                                message:
+                                    "useEmit binding cannot have a type annotation"
+                            }
+                        }
+                    }
+
+                    return {
+                        ...cur,
+                        emit_vars: copy(cur.emit_vars).push({
+                            local_name: vname,
+                            stmt_idx
+                        }).value,
+                        omitted_stmts: copy(cur.omitted_stmts).push(stmt_idx).value,
+                        shadows: copy(cur.shadows).push(vname).value
+                    }
+                }
+
                 if (!shadowed && hooks.use_context_names.includes(cname)) {
                     const ctx_res = extractContext({
                         source: hooks.source,

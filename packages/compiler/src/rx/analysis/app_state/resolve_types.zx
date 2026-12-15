@@ -3,6 +3,7 @@ import resolveAdapterSelectors from "./resolve_adapter_selectors"
 import resolveAdapters from "./resolve_adapters"
 import resolveConstants from "./resolve_constants"
 import resolveContexts from "./resolve_contexts"
+import resolveListeners from "./resolve_listeners"
 import resolveReducers from "./resolve_reducers"
 import resolveRefs from "./resolve_refs"
 import resolveSlices from "./resolve_slices"
@@ -16,6 +17,7 @@ import type {
     PreparedAction,
     PreparedConstant,
     PreparedContext,
+    PreparedListener,
     PreparedReducer,
     PreparedRef,
     PreparedSelector,
@@ -45,6 +47,7 @@ export type Output = {
     actions: PreparedAction[],
     contexts: PreparedContext[],
     refs: PreparedRef[],
+    listeners: PreparedListener[],
     diagnostic?: Diagnostic
 }
 
@@ -156,11 +159,27 @@ export default function (in: Input): Output {
         state: ctx_res.state
     })
 
+    if (ref_res.state.diagnostic.message.isNotEmpty) {
+        return failOutput(ref_res.state.delta, in.exports, ref_res.state.diagnostic)
+    }
+
+    const lst_res = resolveListeners({
+        owner,
+        source,
+        parsed,
+        slices: in.slices,
+        raw_selectors: in.raw_selectors,
+        raw_actions: in.raw_actions,
+        contexts: ctx_res.contexts,
+        refs: ref_res.refs,
+        state: ref_res.state
+    })
+
     const final_diag: Diagnostic? =
-        ref_res.state.diagnostic.message.isNotEmpty ? ref_res.state.diagnostic : null
+        lst_res.state.diagnostic.message.isNotEmpty ? lst_res.state.diagnostic : null
 
     return {
-        delta: ref_res.state.delta,
+        delta: lst_res.state.delta,
         exports: in.exports,
         constants: const_res.constants,
         slices: slice_res.slices,
@@ -169,6 +188,7 @@ export default function (in: Input): Output {
         actions: act_res.actions,
         contexts: ctx_res.contexts,
         refs: ref_res.refs,
+        listeners: lst_res.listeners,
         diagnostic: final_diag
     }
 }
@@ -181,6 +201,7 @@ function failOutput(delta: Table, exports: Export[], diagnostic: Diagnostic): Ou
     const empty_actions: PreparedAction[] = []
     const empty_contexts: PreparedContext[] = []
     const empty_refs: PreparedRef[] = []
+    const empty_listeners: PreparedListener[] = []
 
     return {
         delta,
@@ -192,6 +213,7 @@ function failOutput(delta: Table, exports: Export[], diagnostic: Diagnostic): Ou
         actions: empty_actions,
         contexts: empty_contexts,
         refs: empty_refs,
+        listeners: empty_listeners,
         diagnostic
     }
 }

@@ -8,6 +8,7 @@ const target = @import("call/target.zig");
 
 pub const Options = struct {
     aliases: []const zx.ir.Export = &.{},
+    imported_alias_count: usize = 0,
     constants: []const zx.ir.Constant = &.{},
     owner: []const u8,
     source: []const u8,
@@ -68,6 +69,31 @@ pub const Context = struct {
 pub const RootSliceRef = struct { local_name: []const u8, import_source: ?[]const u8 = null, import_export: ?[]const u8 = null, import_is_default: bool = false, location: rx.ast.Location };
 pub const StateRoot = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, slice_refs: []const RootSliceRef = &.{}, slice_identities: [][]const u8 = &.{}, location: rx.ast.Location };
 pub const StateRef = struct { name: []const u8, export_name: ?[]const u8 = null, is_default: bool, identity: []const u8, value_type: ?zx.ir.TypeId = null, owned: bool, sync: bool = false, is_atomic: bool = false, init_param: ?[]const u8 = null, init_param_type: ?zx.ir.TypeId = null, init_body_source: ?[]const u8 = null, init_is_block: bool = false, dispose_local: ?[]const u8 = null, dispose_source: ?[]const u8 = null, dispose_export: ?[]const u8 = null, dispose_fn_id: ?zx.ir.FunctionId = null, init_program: ?zx.ir.Program = null, dispose_program: ?zx.ir.Program = null, location: rx.ast.Location };
+pub const ListenerTargetKind = enum(u8) { slice_action = 0, action_ref = 1, event_name = 2 };
+
+pub const StateListener = struct {
+    name: []const u8,
+    export_name: ?[]const u8 = null,
+    is_default: bool,
+    identity: []const u8,
+    owner_path: []const u8,
+    source: []const u8,
+    aliases: []const zx.ir.Export = &.{},
+    imported_alias_count: usize = 0,
+    constants: []const zx.ir.Constant = &.{},
+    target_kind: ListenerTargetKind,
+    target_root: []const u8,
+    target_member: ?[]const u8 = null,
+    target_import_source: ?[]const u8 = null,
+    target_import_export: ?[]const u8 = null,
+    target_import_is_default: bool = false,
+    payload_type: ?zx.ir.TypeId = null,
+    param_name: ?[]const u8 = null,
+    body_source: []const u8,
+    body_start: usize,
+    is_block: bool,
+    location: rx.ast.Location,
+};
 
 pub const Analyzed = struct {
     definition: Store.Definition,
@@ -78,6 +104,7 @@ pub const Analyzed = struct {
     contexts: []Context = &.{},
     roots: []StateRoot = &.{},
     refs: []StateRef = &.{},
+    listeners: []StateListener = &.{},
 };
 
 pub const Value = union(enum) {
@@ -484,6 +511,42 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         };
     }
 
+    const listeners_out = try allocator.alloc(StateListener, prepared.listeners.len);
+
+    if (prepared.listeners.len > 0) {
+        const dup_source = try allocator.dupe(u8, options.source);
+        const dup_aliases = try allocator.dupe(zx.ir.Export, all_aliases);
+        const dup_consts = try allocator.dupe(zx.ir.Constant, options.constants);
+
+        for (prepared.listeners, listeners_out) |lst, *lst_slot| {
+            const body_src = try allocator.dupe(u8, options.source[@intCast(lst.body_span.start)..@intCast(lst.body_span.end)]);
+
+            lst_slot.* = .{
+                .name = try allocator.dupe(u8, lst.name),
+                .export_name = if (lst.export_name) |e| try allocator.dupe(u8, e) else null,
+                .is_default = lst.is_default,
+                .identity = try allocator.dupe(u8, lst.identity),
+                .owner_path = path,
+                .source = dup_source,
+                .aliases = dup_aliases,
+                .imported_alias_count = options.aliases.len,
+                .constants = dup_consts,
+                .target_kind = @fromBackingInt(@intCast(lst.target_kind)),
+                .target_root = try allocator.dupe(u8, lst.target_root),
+                .target_member = if (lst.target_member) |m| try allocator.dupe(u8, m) else null,
+                .target_import_source = if (lst.target_import_source) |s| try allocator.dupe(u8, s) else null,
+                .target_import_export = if (lst.target_import_export) |e| try allocator.dupe(u8, e) else null,
+                .target_import_is_default = lst.target_import_is_default,
+                .payload_type = if (lst.payload_type) |pt| @fromBackingInt(pt) else null,
+                .param_name = if (lst.param_name) |pn| try allocator.dupe(u8, pn) else null,
+                .body_source = body_src,
+                .body_start = @intCast(lst.body_span.start),
+                .is_block = lst.is_block,
+                .location = locate(options.source, lst.span.start),
+            };
+        }
+    }
+
     return .{ .analyzed = .{
         .definition = .{
             .source_path = path,
@@ -495,6 +558,7 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
             .contexts = contexts,
             .roots = roots,
             .refs = refs_out,
+            .listeners = listeners_out,
         },
         .exports = exports,
         .slices = slices,
@@ -503,5 +567,6 @@ pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, optio
         .contexts = contexts,
         .roots = roots,
         .refs = refs_out,
+        .listeners = listeners_out,
     } };
 }

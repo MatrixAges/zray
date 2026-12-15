@@ -10,6 +10,7 @@ import type { ContextCallSite } from "./context_model"
 import type {
     Analyzed,
     DiagnosticOut,
+    EmitCall,
     Extracted,
     HelperOut,
     Input as HooksInput,
@@ -32,6 +33,8 @@ export default function (in: Input): Output {
 
     const empty_sh: string[] = []
     const empty_calls: WriteCall[] = []
+    const empty_emits: EmitCall[] = []
+    const empty_u64: u64[] = []
     const empty_ctx_calls: ContextCallSite[] = []
     const no_diag: DiagnosticOut? = null
 
@@ -42,6 +45,8 @@ export default function (in: Input): Output {
         used_contexts: copy(extracted.used_contexts),
         helpers: copy(extracted.helpers),
         write_calls: empty_calls,
+        emit_calls: empty_emits,
+        used_listeners: empty_u64,
         context_calls: empty_ctx_calls,
         in_private: false,
         diagnostic: no_diag
@@ -86,11 +91,15 @@ export default function (in: Input): Output {
         used_contexts: merged_used_contexts,
         helpers: done.helpers,
         write_calls: done.write_calls,
+        emit_calls: done.emit_calls,
+        used_listeners: done.used_listeners,
         context_calls: final_ctx_calls,
         effect_used: eff_walk.used,
         effect_used_refs: [],
         effect_helpers: eff_walk.helpers,
         effect_write_calls: eff_walk.write_calls,
+        effect_emit_calls: eff_walk.emit_calls,
+        effect_used_listeners: eff_walk.used_listeners,
         effect_context_calls: eff_walk.context_calls,
         effect_ctx_slots: eff_walk.ctx_slots,
         diagnostic: eff_walk.diagnostic
@@ -176,6 +185,8 @@ function emptyEffectWalk(
     used_contexts: u64[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    emit_calls: EmitCall[],
+    used_listeners: u64[],
     context_calls: ContextCallSite[],
     ctx_slots: u64[],
     diagnostic?: DiagnosticOut
@@ -184,6 +195,7 @@ function emptyEffectWalk(
     const empty_u: u64[] = []
     const empty_h: HelperOut[] = []
     const empty_calls: WriteCall[] = []
+    const empty_emits: EmitCall[] = []
     const empty_ctx_calls: ContextCallSite[] = []
 
     return {
@@ -191,6 +203,8 @@ function emptyEffectWalk(
         used_contexts: copy(used_contexts),
         helpers: empty_h,
         write_calls: empty_calls,
+        emit_calls: empty_emits,
+        used_listeners: empty_u,
         context_calls: empty_ctx_calls,
         ctx_slots: empty_u,
         diagnostic

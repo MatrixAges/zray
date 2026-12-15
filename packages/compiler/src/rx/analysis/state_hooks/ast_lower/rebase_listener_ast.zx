@@ -1,0 +1,128 @@
+import type { Span } from "@/zx/frontend/lexer"
+import type { BlockTree } from "@/zx/frontend/parser/body"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { TypeTree } from "@/zx/frontend/parser/types"
+
+export type Input = {
+    delta: u64,
+    expressions: ExprTree,
+    blocks: BlockTree,
+    types: TypeTree
+}
+
+export type Output = {
+    expressions: ExprTree,
+    blocks: BlockTree,
+    types: TypeTree
+}
+
+export default function (in: Input): Output {
+    return {
+        expressions: rebaseExprs(in.expressions, in.delta),
+        blocks: rebaseBlocks(in.blocks, in.delta),
+        types: rebaseTypes(in.types, in.delta)
+    }
+}
+
+function shiftSpan(sp: Span, delta: u64): Span {
+    if (delta.isZero || sp.end <= sp.start) {
+        return sp
+    }
+
+    return {
+        start: sp.start + delta,
+        end: sp.end + delta
+    }
+}
+
+function rebaseExprs(tree: ExprTree, delta: u64): ExprTree {
+    if (delta.isZero) {
+        return tree
+    }
+
+    return {
+        ...tree,
+        nodes: tree.nodes.map(
+            n => ({
+                ...n,
+                span: shiftSpan(n.span, delta),
+                name: shiftSpan(n.name, delta)
+            })
+        ).value,
+        fields: tree.fields.map(
+            f => ({
+                ...f,
+                name: shiftSpan(f.name, delta)
+            })
+        ).value,
+        parameters: tree.parameters.map(
+            p => ({
+                name: shiftSpan(p.name, delta)
+            })
+        ).value,
+        parts: tree.parts.map(
+            p => ({
+                ...p,
+                span: shiftSpan(p.span, delta)
+            })
+        ).value
+    }
+}
+
+function rebaseBlocks(tree: BlockTree, delta: u64): BlockTree {
+    if (delta.isZero) {
+        return tree
+    }
+
+    return {
+        ...tree,
+        statements: tree.statements.map(
+            s => ({
+                ...s,
+                span: shiftSpan(s.span, delta),
+                name: shiftSpan(s.name, delta)
+            })
+        ).value,
+        blocks: tree.blocks.map(
+            b => ({
+                ...b,
+                span: shiftSpan(b.span, delta)
+            })
+        ).value,
+        names: tree.names.map(
+            n => ({
+                ...n,
+                span: shiftSpan(n.span, delta),
+                key: shiftSpan(n.key, delta)
+            })
+        ).value,
+        cases: tree.cases.map(
+            c => ({
+                ...c,
+                span: shiftSpan(c.span, delta)
+            })
+        ).value
+    }
+}
+
+function rebaseTypes(tree: TypeTree, delta: u64): TypeTree {
+    if (delta.isZero) {
+        return tree
+    }
+
+    return {
+        ...tree,
+        nodes: tree.nodes.map(
+            n => ({
+                ...n,
+                name: shiftSpan(n.name, delta)
+            })
+        ).value,
+        fields: tree.fields.map(
+            f => ({
+                ...f,
+                name: shiftSpan(f.name, delta)
+            })
+        ).value
+    }
+}

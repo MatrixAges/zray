@@ -145,8 +145,9 @@ function buildRuntimeOuterLocals(
                 cur.hooks.some(h => h.setter_name.isNotNull && h.setter_name == nm)
             const is_bdisp = cur.bound_dispatchers.some(d => d.local_name == nm)
             const is_dvar = cur.dispatch_vars.some(d => d.local_name == nm)
+            const is_evar = cur.emit_vars.some(e => e.local_name == nm)
 
-            const is_disp = is_bdisp || is_dvar
+            const is_disp = is_bdisp || is_dvar || is_evar
 
             if (!is_setter && !is_disp) {
                 st.out = st.out.push(nm).value

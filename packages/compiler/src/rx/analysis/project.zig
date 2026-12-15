@@ -270,7 +270,7 @@ const InferencePhase = struct {
             var state_count: usize = 0;
 
             for (prepared) |item| {
-                if (std.mem.endsWith(u8, item.path, ".state.zx")) state_count += 1;
+                if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) state_count += 1;
             }
 
             if (state_count == 0) {
@@ -286,7 +286,7 @@ const InferencePhase = struct {
             var state_i: usize = 0;
 
             for (prepared) |item| {
-                if (std.mem.endsWith(u8, item.path, ".state.zx")) {
+                if (std.mem.endsWith(u8, item.path, ".state.zx") or std.mem.endsWith(u8, item.path, ".listener.zx")) {
                     var normalized_item = item;
 
                     if (std.fs.path.isAbsolute(item.path) and self.options.project.root_dir.len > 0) {

@@ -15,6 +15,7 @@ import type {
     AdapterSelectorDecl,
     Constant,
     ContextDecl,
+    ListenerDecl,
     ParseResult,
     Reducer,
     RefDecl,
@@ -54,6 +55,7 @@ export default function (in: Input): Output {
     const empty_contexts: ContextDecl[] = []
     const empty_roots: RootDecl[] = []
     const empty_refs: RefDecl[] = []
+    const empty_listeners: ListenerDecl[] = []
 
     if (prior_diag.message.isNotEmpty) {
         return {
@@ -74,6 +76,7 @@ export default function (in: Input): Output {
             contexts: empty_contexts,
             roots: empty_roots,
             refs: empty_refs,
+            listeners: empty_listeners,
             diagnostic: prior_diag
         }
     }
@@ -86,6 +89,9 @@ export default function (in: Input): Output {
 
     const ref_callees =
         collectStateCallees(prepared.source, in.imports, "createRef")
+
+    const listener_callees =
+        collectStateCallees(prepared.source, in.imports, "createListener")
 
     const result = loop({
         prepared,
@@ -103,9 +109,11 @@ export default function (in: Input): Output {
         contexts: empty_contexts,
         roots: empty_roots,
         refs: empty_refs,
+        listeners: empty_listeners,
         context_callees,
         root_callees,
         ref_callees,
+        listener_callees,
         has_default: false,
         has_named_slice: false,
         index: in.imports.control.index,
@@ -124,7 +132,9 @@ export default function (in: Input): Output {
     const empty_slices_acts = result.slices.isEmpty && result.actions.isEmpty
     const empty_ctx_roots = result.contexts.isEmpty && result.roots.isEmpty
     const empty_ctx_roots_refs = empty_ctx_roots && result.refs.isEmpty
-    const empty_mod = empty_slices_acts && empty_ctx_roots_refs
+
+    const empty_mod =
+        empty_slices_acts && empty_ctx_roots_refs && result.listeners.isEmpty
 
     const final_diag: Diagnostic = match {
         result.diagnostic.message.isNotEmpty => result.diagnostic,
@@ -156,6 +166,7 @@ export default function (in: Input): Output {
         contexts: result.contexts,
         roots: result.roots,
         refs: result.refs,
+        listeners: result.listeners,
         diagnostic: final_diag
     }
 }

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 
 import addNeededInit from "./add_needed_init"
 import resolveSlicePath from "./resolve_slice_path"
@@ -67,9 +68,13 @@ export default function (in: Input): Output {
             const slot = s_start + c.pos
             const orig_path = in.fn_store_paths[slot]
             const handle = in.fn_store_handles[slot]
-            const is_tx =
-                handle == "__zx_tx_begin" || handle == "__zx_tx_commit" ||
-                handle == "__zx_eff_defer"
+            const is_tx_h =
+                handle == "__zx_tx_begin" || handle == "__zx_tx_commit"
+
+            const is_defer_h = strings.startsWith(handle, "__zx_eff_defer")
+            const is_lst_h = strings.startsWith(handle, "__zx_listener_") ||
+                strings.startsWith(handle, "$__zx_listener_")
+            const is_tx = is_tx_h || is_defer_h || is_lst_h
 
             const res = resolveSlicePath({
                 slice_path: orig_path,

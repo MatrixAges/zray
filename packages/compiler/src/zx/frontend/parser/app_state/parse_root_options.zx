@@ -16,6 +16,7 @@ export type Output = {
     pos: u64,
     has_slices: bool,
     refs: Span[],
+    listener_refs: Span[],
     diag: Diagnostic
 }
 
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
     const { source, tokens } = in
 
     const empty_refs: Span[] = []
+    const empty_lrefs: Span[] = []
 
     const empty_diag: Diagnostic = {
         code: "",
@@ -34,9 +36,11 @@ export default function (in: Input): Output {
     return loop({
         pos: in.start,
         has_slices: false,
+        has_listeners: false,
         has_mw: false,
         has_preloaded: false,
         refs: empty_refs,
+        listener_refs: empty_lrefs,
         done: false,
         diag: empty_diag
     }, {
@@ -67,6 +71,21 @@ export default function (in: Input): Output {
                         const arr = parseRootSlices({ tokens, start: val_idx })
                         c.has_slices = true
                         c.refs = arr.refs
+                        c.pos = arr.next_pos
+                        c.diag = arr.diag
+                    }
+                } else if (bytes.equals(key, "listeners")) {
+                    if (c.has_listeners) {
+                        c.diag = makeDiag(
+                            "syntax",
+                            key_tok.span,
+                            "duplicate configureState property"
+                        )
+                    } else {
+                        const arr = parseRootSlices({ tokens, start: val_idx })
+
+                        c.has_listeners = true
+                        c.listener_refs = arr.refs
                         c.pos = arr.next_pos
                         c.diag = arr.diag
                     }
@@ -128,6 +147,7 @@ export default function (in: Input): Output {
             pos: c.pos,
             has_slices: c.has_slices,
             refs: c.refs,
+            listener_refs: c.listener_refs,
             diag: c.diag
         })
     })

@@ -1,0 +1,180 @@
+import { type_id_void } from "core/const"
+import block from "core/control_table/append/block"
+import constant from "core/control_table/append/constant"
+import evaluate from "core/control_table/append/evaluate"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import callExpr from "core/expression_table/append/call"
+import emptyLiteral from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    input_type: u32,
+    input_void: bool,
+    output_type: u32,
+    output_void: bool,
+    tx_begin_fn_id: u32,
+    inner_fn_id: u32,
+    tx_commit_fn_id: u32,
+    tx_slot: u32,
+    inner_slots: u32[]
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    const no_res: u32? = null
+    const empty_slots: u32[] = [in.tx_slot]
+
+    const in_sym = symbolAppend({
+        table: {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        },
+        name: "in",
+        type_id: in.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const unit_begin = emptyLiteral({
+        table: emptyExpressions(),
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        optional: false
+    })
+
+    const begin_call = callExpr({
+        table: unit_begin.table,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        function_id: in.tx_begin_fn_id,
+        argument: unit_begin.id,
+        stores: empty_slots
+    })
+
+    const c0 = evaluate({ table: emptyControl(), value: begin_call.id })
+
+    const inner_arg = match {
+        in.input_void => emptyLiteral({
+            table: begin_call.table,
+            metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+            optional: false
+        }),
+        _ => valueExpr({
+            table: begin_call.table,
+            metadata: { type_id: in.input_type, span_start: 0, span_end: 0 },
+            kind: ValueKind.Reference,
+            value: in_sym.id
+        })
+    }
+
+    const inner_call = callExpr({
+        table: inner_arg.table,
+        metadata: { type_id: in.output_type, span_start: 0, span_end: 0 },
+        function_id: in.inner_fn_id,
+        argument: inner_arg.id,
+        stores: in.inner_slots
+    })
+
+    const mid = match {
+        in.output_void => {
+            syms: in_sym.table,
+            ctrl: evaluate({ table: c0, value: inner_call.id }),
+            exprs: inner_call.table,
+            res_expr: no_res
+        },
+        _ => bindWrapResult(in_sym.table, {
+            ctrl: c0,
+            exprs: inner_call.table,
+            call_id: inner_call.id,
+            output_type: in.output_type
+        })
+    }
+
+    const unit_commit = emptyLiteral({
+        table: mid.exprs,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        optional: false
+    })
+
+    const commit_call = callExpr({
+        table: unit_commit.table,
+        metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+        function_id: in.tx_commit_fn_id,
+        argument: unit_commit.id,
+        stores: empty_slots
+    })
+
+    const c2 = evaluate({ table: mid.ctrl, value: commit_call.id })
+    const c3 = result({ table: c2, value: mid.res_expr })
+    const blk = block({ table: c3, first: 0 })
+
+    return {
+        symbols: mid.syms,
+        expressions: commit_call.table,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function bindWrapResult(
+    syms: Symbols,
+    req: {
+        ctrl: Control,
+        exprs: Expressions,
+        call_id: u32,
+        output_type: u32
+    }
+): {
+    syms: Symbols,
+    ctrl: Control,
+    exprs: Expressions,
+    res_expr?: u32
+} {
+    const res_sym = symbolAppend({
+        table: syms,
+        name: "__tx_res",
+        type_id: req.output_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const cs = constant({
+        table: req.ctrl,
+        symbol: res_sym.id,
+        value: req.call_id
+    })
+
+    const rv = valueExpr({
+        table: req.exprs,
+        metadata: { type_id: req.output_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: res_sym.id
+    })
+
+    const opt_r: u32? = rv.id
+
+    return {
+        syms: res_sym.table,
+        ctrl: cs,
+        exprs: rv.table,
+        res_expr: opt_r
+    }
+}

@@ -24,6 +24,14 @@ pub const ContextMeta = struct {
     wrap_kind: ContextWrapKind,
 };
 
+pub const ListenerDispatcher = struct {
+    dispatch_fn_id: ir.FunctionId,
+    defer_fn_id: ir.FunctionId,
+    payload_type: ?ir.TypeId,
+    event_name: ?[]const u8 = null,
+    stores: ir.StoreTable,
+};
+
 allocator: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
 import_scratch: std.heap.ArenaAllocator,
@@ -48,6 +56,9 @@ fn_contexts: std.AutoHashMapUnmanaged(u32, []const ContextReq) = .{},
 fn_context_meta: std.AutoHashMapUnmanaged(u32, ContextMeta) = .{},
 provider_identity_fns: std.AutoHashMapUnmanaged(u32, u32) = .{},
 context_default_fns: std.StringHashMapUnmanaged(u32) = .{},
+listener_dispatchers: std.StringHashMapUnmanaged(ListenerDispatcher) = .{},
+listener_keys: std.ArrayList([]const u8) = .empty,
+listeners_ready: bool = false,
 pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: SourceGraph, signatures: frontend.project.signature_project.Data, signature_indices: []const i64, types: ir.TypeTable, options: frontend.project.Options, definitions: []const @import("../../store.zig").Definition) Error!Self {
     var self = Self{
         .allocator = allocator,

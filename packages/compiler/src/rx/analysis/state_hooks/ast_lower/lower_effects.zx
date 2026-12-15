@@ -88,6 +88,7 @@ function emptyErrorOutput(diag: DiagnosticOut?): Output {
         used_slices: [],
         used_context_identities: empty_s,
         used_refs: empty_u64,
+        used_listeners: empty_u64,
         local_refs: [],
         local_states: [],
         local_probe_body: no_u,
@@ -105,6 +106,7 @@ function emptyErrorOutput(diag: DiagnosticOut?): Output {
         effects_has_env: false,
         effect_used_slices: [],
         effect_used_refs: empty_u64,
+        effect_used_listeners: empty_u64,
         effect_helpers: [],
         diagnostic: diag
     }
@@ -150,6 +152,7 @@ function finishLowerOutput(req: {
             used_slices: projectUsed(req.used_for_main),
             used_context_identities: empty_s,
             used_refs: empty_u64,
+            used_listeners: analyzed.used_listeners,
             local_refs: [],
             local_states: [],
             local_probe_body: req.local_probe_body,
@@ -167,6 +170,7 @@ function finishLowerOutput(req: {
             effects_has_env: false,
             effect_used_slices: [],
             effect_used_refs: empty_u64,
+            effect_used_listeners: empty_u64,
             effect_helpers: [],
             diagnostic: no_diag
         }
@@ -203,6 +207,7 @@ function finishLowerOutput(req: {
         used_slices: projectUsed(req.used_for_main),
         used_context_identities: empty_s,
         used_refs: empty_u64,
+        used_listeners: analyzed.used_listeners,
         local_refs: [],
         local_states: [],
         local_probe_body: req.local_probe_body,
@@ -220,6 +225,7 @@ function finishLowerOutput(req: {
         effects_has_env: em.has_env,
         effect_used_slices: projectUsed(analyzed.effect_used),
         effect_used_refs: analyzed.effect_used_refs,
+        effect_used_listeners: analyzed.effect_used_listeners,
         effect_helpers: analyzed.effect_helpers,
         diagnostic: no_diag
     }

@@ -113,14 +113,20 @@ pub const State = struct {
         const allocator = self.temporary.allocator();
 
         const row = Event.executeIn(allocator, .{
-            .kind = kind, .path = path, .member = member, .line = at.line, .column = at.column, .offset = at.offset,
-            .role = @fromBackingInt(@intCast(@backingInt(role))), .selected = known != null,
-            .first = if (known) |match| match.first else null, .duplicate = if (known) |match| match.duplicate else false,
+            .kind = kind,
+            .path = path,
+            .member = member,
+            .line = at.line,
+            .column = at.column,
+            .offset = at.offset,
+            .role = @fromBackingInt(@intCast(@backingInt(role))),
+            .selected = known != null,
+            .first = if (known) |match| match.first else null,
+            .duplicate = if (known) |match| match.duplicate else false,
         }) catch return error.OutOfMemory;
 
         try self.reference_rows.append(allocator, row);
     }
-
     pub const Document = union(enum) {
         pending,
         zx: compiler.project.Source,
@@ -131,7 +137,9 @@ pub const State = struct {
         const root = try std.fs.path.resolve(allocator, &.{options.root});
         var project = options.project;
         project.root_dir = root;
+
         const physical_root = try std.Io.Dir.cwd().realPathFileAlloc(options.io, root, allocator);
+        const listener_paths = try collectListenerPaths(options.io, allocator, root);
         var local_cache = compiler.project.ParseCache{ .allocator = allocator };
 
         defer local_cache.deinit();
@@ -162,6 +170,7 @@ pub const State = struct {
             .root = root,
             .physical_root = physical_root,
             .gateway_execution = options.gateway_execution,
+            .listener_paths = listener_paths,
         });
 
         while (true) {
@@ -246,6 +255,36 @@ pub const State = struct {
     }
 };
 
+fn collectListenerPaths(io: std.Io, allocator: std.mem.Allocator, root_dir: []const u8) ![]const []const u8 {
+    var directory = std.Io.Dir.cwd().openDir(io, root_dir, .{ .iterate = true }) catch |err| switch (err) {
+        error.FileNotFound, error.NotDir => return &.{},
+        else => return err,
+    };
+
+    defer directory.close(io);
+
+    var walker = try directory.walk(allocator);
+
+    defer walker.deinit();
+
+    var paths: std.ArrayList([]const u8) = .empty;
+
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        if (@import("../loop_copy.zig").isIgnoredProjectSubpath(entry.path)) continue;
+        if (!std.mem.endsWith(u8, entry.path, ".listener.zx")) continue;
+        try paths.append(allocator, try std.fs.path.resolve(allocator, &.{ root_dir, entry.path }));
+    }
+
+    std.mem.sort([]const u8, paths.items, {}, struct {
+        fn lt(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.lt);
+
+    return paths.toOwnedSlice(allocator);
+}
+
 fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx: bool) ![]const u8 {
     const allocator = self.allocator;
     const options = self.options;
@@ -319,7 +358,7 @@ fn collectReferenceEvents(self: *State, file: CollectionDocument, is_zx: bool) !
     if (is_zx) {
         self.documents.items[row] = .{ .zx = .{ .path = try self.allocator.dupe(u8, file.relative), .source = file.source } };
 
-        if (std.mem.endsWith(u8, file.relative, ".state.zx")) {
+        if (std.mem.endsWith(u8, file.relative, ".state.zx") or std.mem.endsWith(u8, file.relative, ".listener.zx")) {
             scanner.collectAppStateSource(self, self.temporary.allocator(), file.source) catch |err| switch (err) {
                 error.ReferenceDiagnostic => {},
                 else => return err,
@@ -356,7 +395,14 @@ fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.R
 
     const target = compiler.project.resolveScopedTarget(
         .{ .source = self.temporary.allocator(), .compiled = self.allocator },
-        owner, event.path, if (file) .File else .Package, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
+        owner,
+        event.path,
+        if (file) .File else .Package,
+        self.project,
+        self.import_scope,
+        known,
+        &reporter,
+        .{ .start = offset, .end = offset },
     ) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
@@ -369,7 +415,8 @@ fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.R
             const executable: ?bool = if (module and event.type_import) null else if (self.options.libraries) |libraries|
                 (try libraries.add(self.options.io, compiled, self.project, self.options.inputs)).function != null
 
-            else null;
+            else
+                null;
 
             return .{ .path = null, .executable = executable, .diagnostic = null, .compiled = true };
         },
@@ -443,7 +490,10 @@ fn prepareCollectionGateway(self: *State, row: u64) !?GatewayRoutes {
 
 fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
     try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.temporary.allocator(), .{
-        .path = path, .code = code, .message = message, .source = null,
+        .path = path,
+        .code = code,
+        .message = message,
+        .source = null,
         .position = .{ .line = line, .column = column },
     }));
 

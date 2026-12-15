@@ -29,7 +29,8 @@ export default function (in: Input): Output {
 
     const helper_names = makeHelperNames(analyzed.helpers.length)
     const lru_names = makeLruHelperNames(analyzed)
-    const all_helpers = helper_names.concat(lru_names).value
+    const lst_names = makeListenerNames(hooks, analyzed.used_listeners)
+    const all_helpers = helper_names.concat(lru_names).value.concat(lst_names).value
 
     const extra_funcs = match {
         in.tail_func.isNotEmpty => all_helpers.push(in.tail_func).value,
@@ -189,6 +190,23 @@ function makeHelperNames(count: u64): string[] {
         while: st => st.pos < count,
         next: st => {
             st.out = st.out.push(`__zx_sh_${st.pos}`).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function makeListenerNames(hooks: HooksInput, used: u64[]): string[] {
+    const empty_s: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_s
+    }, {
+        while: st => st.pos < used.length,
+        next: st => {
+            st.out =
+                st.out.push(hooks.listened_events[used[st.pos]].alias).value
             st.pos += 1
         },
         return: st => st.out

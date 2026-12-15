@@ -1,3 +1,5 @@
+import strings from "std:string"
+
 import validate from "./validate"
 
 import type { Stores } from "core/store_table/model"
@@ -16,7 +18,14 @@ export type Output = bool
 export default function (in: Input): Output {
     const not_length = in.count != in.required.paths.length
 
-    const valid_count = in.count.isNotZero && !in.orchestration
+    const allow_internal =
+        in.required.handles.isNotEmpty && (
+            strings.startsWith(in.required.handles[0], "__zx_eff_defer") ||
+                strings.startsWith(in.required.handles[0], "__zx_listener_")
+        )
+
+    const valid_count =
+        in.count.isNotZero && !in.orchestration && !allow_internal
 
     const condition = match {
         !validate(in.available) => true,

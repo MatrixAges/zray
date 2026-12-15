@@ -1,12 +1,14 @@
 import encoding from "std:encoding"
 
 import ensureUsedSlice from "./ensure_used_slice"
+import matchListener from "./match_listener"
 import registerHelper from "./register_helper"
 
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type {
     ActionImportMeta,
     DiagnosticOut,
+    EmitCall,
     ExtraTarget,
     HelperOut,
     Input as HooksInput,
@@ -24,13 +26,17 @@ export type Input = {
     act_callee: ExprNode,
     used: UsedSlice[],
     helpers: HelperOut[],
-    calls: WriteCall[]
+    calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[]
 }
 
 export type Output = {
     used: UsedSlice[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[],
     arg_to_walk?: u64,
     diagnostic?: DiagnosticOut
 }
@@ -73,7 +79,33 @@ export default function (in: Input): Output {
 
     const targets = resolveExtraTargets(hooks, act_imp.action_type)
 
+    const ml = matchListener({
+        listened_events: hooks.listened_events,
+        used_listeners: in.used_listeners,
+        key: `event::${act_imp.action_type}`
+    })
+
     if (targets.isEmpty) {
+        if (ml.listener_idx.isNotNull) {
+            const next_emits = copy(in.emit_calls).push({
+                stmt_idx: in.stmt_idx,
+                listener_idx: ml.listener_idx,
+                listener_alias: ml.listener_alias,
+                takes_payload: ml.listener_takes_payload,
+                arg_node: ml.listener_takes_payload ? payload_opt : no_arg
+            }).value
+
+            return {
+                used: copy(in.used),
+                helpers: copy(in.helpers),
+                write_calls: copy(in.calls),
+                used_listeners: ml.used_listeners,
+                emit_calls: next_emits,
+                arg_to_walk: payload_opt,
+                diagnostic: null
+            }
+        }
+
         return fail(
             in,
             act_call.span.start,
@@ -114,18 +146,52 @@ export default function (in: Input): Output {
             used: copy(in.used),
             helpers: copy(in.helpers),
             write_calls: copy(in.calls),
+            used_listeners: copy(in.used_listeners),
+            emit_calls: copy(in.emit_calls),
             arg_to_walk: no_arg,
             diagnostic: res.diag
         }
     }
 
+    const final_calls = match {
+        ml.listener_idx.isNotNull && res.calls.isNotEmpty =>
+            attachLastListener(res.calls, ml),
+        _ => res.calls
+    }
+
+    const out_used_listeners = match {
+        ml.listener_idx.isNotNull => ml.used_listeners,
+        _ => copy(in.used_listeners)
+    }
+
     return {
         used: res.used,
         helpers: res.helpers,
-        write_calls: res.calls,
+        write_calls: final_calls,
+        used_listeners: out_used_listeners,
+        emit_calls: copy(in.emit_calls),
         arg_to_walk: payload_opt,
         diagnostic: null
     }
+}
+
+function attachLastListener(
+    calls: WriteCall[],
+    ml: {
+        listener_idx?: u64,
+        listener_alias: string,
+        listener_takes_payload: bool,
+        used_listeners: u64[]
+    }
+): WriteCall[] {
+    const last = calls.length - 1
+
+    return copy(calls).with(last, {
+        ...calls[last],
+        listener_idx: ml.listener_idx,
+        listener_alias: ml.listener_alias,
+        listener_takes_payload: ml.listener_takes_payload
+    })
 }
 
 function resolveExtraTargets(hooks: HooksInput, action_type: string): ExtraTarget[] {
@@ -258,7 +324,10 @@ function stepExtraTarget(
         is_dispatch: true,
         hook_idx: 0,
         helper_alias: reg.alias,
-        arg_node: red.has_payload ? req.payload_opt : no_arg
+        arg_node: red.has_payload ? req.payload_opt : no_arg,
+        listener_idx: null,
+        listener_alias: "",
+        listener_takes_payload: false
     }).value
 
     return {
@@ -276,6 +345,8 @@ function fail(input: Input, offset: u64, message: string): Output {
         used: copy(input.used),
         helpers: copy(input.helpers),
         write_calls: copy(input.calls),
+        used_listeners: copy(input.used_listeners),
+        emit_calls: copy(input.emit_calls),
         arg_to_walk: no_arg,
         diagnostic: {
             code: "contract",

@@ -1,0 +1,56 @@
+<Module>
+    <Type from="listener_op_model" as="ListenerOp" />
+
+    <Args in={ListenerOp.Request} out={ListenerOp.Response} />
+
+    <Switch on={$in}>
+        <Case value={ListenerOp.Request.CheckCycles}>
+            <Call fn="check_listener_cycles" in={$in.CheckCycles} />
+
+            <Return
+                value={ListenerOp.Response.CheckCycles(
+                    $ctx.check_listener_cycles
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildDispatchIr}>
+            <Call fn="listener_dispatch_ir" in={$in.BuildDispatchIr} />
+
+            <Return
+                value={ListenerOp.Response.BuildDispatchIr(
+                    $ctx.listener_dispatch_ir
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.BuildAst}>
+            <Call
+                fn="ast_lower/build_listener_ast"
+                in={$in.BuildAst}
+            />
+
+            <Return
+                value={ListenerOp.Response.BuildAst($ctx.build_listener_ast)}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.ScanTriggers}>
+            <Call fn="scan_listener_triggers" in={$in.ScanTriggers} />
+
+            <Return
+                value={ListenerOp.Response.ScanTriggers(
+                    $ctx.scan_listener_triggers
+                )}
+            />
+        </Case>
+
+        <Case value={ListenerOp.Request.WrapTx}>
+            <Call fn="listener_tx_wrap_ir" in={$in.WrapTx} />
+
+            <Return
+                value={ListenerOp.Response.WrapTx($ctx.listener_tx_wrap_ir)}
+            />
+        </Case>
+    </Switch>
+</Module>

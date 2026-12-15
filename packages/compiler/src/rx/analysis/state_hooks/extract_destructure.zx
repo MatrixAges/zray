@@ -159,6 +159,17 @@ export default function (in: Input): Output {
         }
     }
 
+    if (hooks.use_emit_names.includes(cname)) {
+        return {
+            ...cur,
+            diagnostic: {
+                code: "contract",
+                offset: init_node.span.start,
+                message: "useEmit result must be bound to a const identifier"
+            }
+        }
+    }
+
     if (hooks.use_memo_names.includes(cname)) {
         return {
             ...cur,

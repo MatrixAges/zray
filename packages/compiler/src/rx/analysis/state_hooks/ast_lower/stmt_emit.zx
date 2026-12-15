@@ -43,6 +43,13 @@ export default function (in: Input): Output {
             second: in.values[0]
         }),
         EmitStmt.Block => emitBlock(in.buf, in.values, in.span),
+        EmitStmt.Evaluate => pushStmt(in.buf, {
+            kind: StatementKind.Evaluate,
+            span: in.span,
+            name: { start: 0, end: 0 },
+            first: in.target,
+            second: 0
+        }),
         _ => pushStmt(in.buf, {
             kind: StatementKind.Result,
             span: in.span,

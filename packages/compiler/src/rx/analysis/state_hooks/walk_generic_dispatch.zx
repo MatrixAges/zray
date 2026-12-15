@@ -6,6 +6,7 @@ import handleSliceAction from "./walk_slice_action"
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type {
     DiagnosticOut,
+    EmitCall,
     HelperOut,
     Input as HooksInput,
     UsedSlice,
@@ -21,13 +22,17 @@ export type Input = {
     in_lambda: bool,
     used: UsedSlice[],
     helpers: HelperOut[],
-    write_calls: WriteCall[]
+    write_calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[]
 }
 
 export type Output = {
     used: UsedSlice[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[],
     arg_to_walk?: u64,
     diagnostic?: DiagnosticOut
 }
@@ -37,12 +42,16 @@ export default function (in: Input): Output {
     const next_used = copy(in.used)
     const next_helpers = copy(in.helpers)
     const next_calls = copy(in.write_calls)
+    const next_ul = copy(in.used_listeners)
+    const next_ec = copy(in.emit_calls)
 
     if (in.in_lambda) {
         return {
             used: next_used,
             helpers: next_helpers,
             write_calls: next_calls,
+            used_listeners: next_ul,
+            emit_calls: next_ec,
             arg_to_walk: no_arg,
             diagnostic: {
                 code: "capability",
@@ -57,6 +66,8 @@ export default function (in: Input): Output {
             used: next_used,
             helpers: next_helpers,
             write_calls: next_calls,
+            used_listeners: next_ul,
+            emit_calls: next_ec,
             arg_to_walk: no_arg,
             diagnostic: {
                 code: "contract",
@@ -74,6 +85,8 @@ export default function (in: Input): Output {
             used: next_used,
             helpers: next_helpers,
             write_calls: next_calls,
+            used_listeners: next_ul,
+            emit_calls: next_ec,
             arg_to_walk: no_arg,
             diagnostic: {
                 code: "contract",
@@ -97,7 +110,9 @@ export default function (in: Input): Output {
             act_callee,
             used: next_used,
             helpers: next_helpers,
-            calls: next_calls
+            calls: next_calls,
+            used_listeners: next_ul,
+            emit_calls: next_ec
         })
     }
 
@@ -112,7 +127,9 @@ export default function (in: Input): Output {
             act_callee,
             used: next_used,
             helpers: next_helpers,
-            calls: next_calls
+            calls: next_calls,
+            used_listeners: next_ul,
+            emit_calls: next_ec
         })
     }
 
@@ -120,6 +137,8 @@ export default function (in: Input): Output {
         used: next_used,
         helpers: next_helpers,
         write_calls: next_calls,
+        used_listeners: next_ul,
+        emit_calls: next_ec,
         arg_to_walk: no_arg,
         diagnostic: {
             code: "contract",

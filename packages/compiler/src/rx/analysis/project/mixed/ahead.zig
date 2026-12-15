@@ -573,6 +573,8 @@ pub fn publishZX(self: *Self, state: *State, selected: ?usize, index: usize) Sta
 
     defer item.release();
 
+    if (state.finished.present[index]) return true;
+
     const outcome = item.outcome orelse return false;
 
     if (outcome != .analyzed or !Zx.current(state, outcome.analyzed)) return false;

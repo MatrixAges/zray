@@ -36,11 +36,15 @@ export default function (in: Input): Output {
     const has_kr =
         analyzed.local_state_hooks.some(h => h.is_keyed || h.is_reducer || h.is_memo)
 
+    const has_lst =
+        analyzed.used_listeners.isNotEmpty || analyzed.emit_calls.isNotEmpty
+
     const blocked_env = (
         - has_ctx
         - or has_refs
         - or has_lrefs
         - or has_kr
+        - or has_lst
     )
 
     const blocked =

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const { tag, capacity } = in
 
     const direct_call = tag == Tag.Call && !in.loop_body
-    const state_call = tag == Tag.Dispatch || tag == Tag.Provider
+    const state_call = tag == Tag.Dispatch || tag == Tag.Provider || tag == Tag.Emit
     const call = tag == Tag.Loop || state_call || direct_call
 
     const result = in.implicit || tag == Tag.Return

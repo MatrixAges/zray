@@ -1,0 +1,355 @@
+import strings from "std:string"
+
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ImportKind } from "@/zx/frontend/parser/imports"
+import { TypeKind } from "@/zx/frontend/parser/types"
+
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { EmitStmt } from "./model"
+import rebaseListenerAst from "./rebase_listener_ast"
+import stmtEmit from "./stmt_emit"
+
+import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { BlockTree, Statement } from "@/zx/frontend/parser/body"
+import type { Constant } from "@/zx/frontend/parser/constants/model"
+import type { Declaration } from "@/zx/frontend/parser/declarations"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Contract } from "@/zx/frontend/parser/header/model"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type {
+    PrivateFunction,
+    PrivateParameter,
+    Program
+} from "@/zx/frontend/parser/syntax/model"
+import type { TypeTree } from "@/zx/frontend/parser/types"
+import type { AstBuf, AtomPool } from "./model"
+
+export type Input = {
+    body_start: u64,
+    source_len: u64,
+    expressions: ExprTree,
+    blocks: BlockTree,
+    types: TypeTree,
+    root: u64,
+    is_block: bool,
+    imports: Import[],
+    import_names: Span[],
+    import_sources: Span[],
+    extra_aliases: string[],
+    param_name?: string,
+    has_payload: bool
+}
+
+export type Output = {
+    atoms: string,
+    program: Program
+}
+
+export default function (in: Input): Output {
+    const rebased = rebaseListenerAst({
+        delta: in.body_start,
+        expressions: in.expressions,
+        blocks: in.blocks,
+        types: in.types
+    })
+
+    const init_pool: AtomPool = {
+        orig_len: in.source_len,
+        atoms: [],
+        atom_starts: [],
+        atom_total: 0
+    }
+
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const aliases_to_add = match {
+        in.has_payload => copy(in.extra_aliases).push("__ZxLstIn").value,
+        _ => in.extra_aliases
+    }
+
+    const with_extra_aliases = loop({
+        pos: 0,
+        acc: {
+            pool: init_pool,
+            imports: copy(in.imports),
+            names: copy(in.import_names),
+            sources: copy(in.import_sources)
+        }
+    }, {
+        while: st => st.pos < aliases_to_add.length,
+        next: st => {
+            st.acc = addTypeAlias(st.acc.pool, {
+                imports: st.acc.imports,
+                names: st.acc.names,
+                sources: st.acc.sources,
+                alias: aliases_to_add[st.pos],
+                span: zero_sp
+            })
+            st.pos += 1
+        },
+        return: st => st.acc
+    })
+
+    const in_type_name = in.has_payload ? "__ZxLstIn" : "void"
+    const r_in_t = intern({ pool: with_extra_aliases.pool, text: in_type_name })
+    const r_out_t = intern({ pool: r_in_t.pool, text: "void" })
+    const ri = intern({ pool: r_out_t.pool, text: "Input" })
+    const ro = intern({ pool: ri.pool, text: "Output" })
+
+    const in_tid = rebased.types.nodes.length
+    const out_tid = in_tid + 1
+
+    const next_type_nodes = copy(rebased.types.nodes).push({
+        kind: TypeKind.Named,
+        name: r_in_t.span,
+        child: 0,
+        head: 0,
+        count: 0
+    }).value.push({
+        kind: TypeKind.Named,
+        name: r_out_t.span,
+        child: 0,
+        head: 0,
+        count: 0
+    }).value
+
+    const decls: Declaration[] = [
+        {
+            name: ri.span,
+            span: zero_sp,
+            enumeration: false,
+            value: in_tid,
+            first: 0,
+            count: 0
+        },
+        {
+            name: ro.span,
+            span: zero_sp,
+            enumeration: false,
+            value: out_tid,
+            first: 0,
+            count: 0
+        }
+    ]
+
+    const buf0: AstBuf = {
+        pool: ro.pool,
+        expressions: rebased.expressions,
+        blocks: rebased.blocks
+    }
+
+    const built = buildRootBlock(buf0, {
+        root: in.root,
+        is_block: in.is_block,
+        param_name: in.param_name,
+        has_payload: in.has_payload,
+        span: zero_sp
+    })
+
+    const no_diag: Diagnostic? = null
+    const no_span: Span? = null
+    const no_u: u64? = null
+    const empty_toks: Token[] = []
+    const empty_sp: Span[] = []
+    const empty_consts: Constant[] = []
+    const empty_mts: u64?[] = []
+    const empty_ctrs: Contract[] = []
+    const empty_privs: PrivateFunction[] = []
+    const empty_pparams: PrivateParameter[] = []
+    const body_opt: u64? = built.root_blk
+
+    return {
+        atoms: strings.concatAll(built.buf.pool.atoms),
+        program: {
+            types: {
+                ...rebased.types,
+                nodes: next_type_nodes
+            },
+            expressions: built.buf.expressions,
+            blocks: built.buf.blocks,
+            tokens: empty_toks,
+            comments: empty_sp,
+            imports: with_extra_aliases.imports,
+            import_names: with_extra_aliases.names,
+            import_sources: with_extra_aliases.sources,
+            declarations: decls,
+            constants: empty_consts,
+            members: empty_sp,
+            member_types: empty_mts,
+            contracts: empty_ctrs,
+            private_functions: empty_privs,
+            private_parameters: empty_pparams,
+            has_store: false,
+            generator: false,
+            generator_return_type: no_u,
+            function_start: 0,
+            function_name: no_span,
+            local_span: no_span,
+            body: body_opt,
+            diagnostic: no_diag
+        }
+    }
+}
+
+function buildRootBlock(
+    buf: AstBuf,
+    spec: {
+        root: u64,
+        is_block: bool,
+        param_name?: string,
+        has_payload: bool,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    root_blk: u64
+} {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const seed = match {
+        spec.is_block => extractBlockStmts(buf, spec.root),
+        _ => wrapExprStmt(buf, spec.root, spec.span)
+    }
+
+    const with_param = match {
+        spec.has_payload && spec.param_name.isNotNull => bindParam(seed, {
+            param_name: spec.param_name,
+            span: spec.span
+        }),
+        _ => seed
+    }
+
+    const blk = stmtEmit({
+        buf: with_param.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: with_param.stmts,
+        span: spec.span
+    })
+
+    return {
+        buf: blk.buf,
+        root_blk: blk.id
+    }
+}
+
+function bindParam(
+    seed: { buf: AstBuf, stmts: u64[] },
+    req: { param_name: string, span: Span }
+): { buf: AstBuf, stmts: u64[] } {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const ref_in = exprRef({
+        buf: seed.buf,
+        base: "in",
+        field: "",
+        path: empty_s,
+        span: req.span
+    })
+
+    const cs = stmtEmit({
+        buf: ref_in.buf,
+        kind: EmitStmt.Const,
+        name: req.param_name,
+        target: ref_in.id,
+        values: empty_u,
+        span: req.span
+    })
+
+    return {
+        buf: cs.buf,
+        stmts: copy(empty_u).push(cs.id).value.concat(seed.stmts).value
+    }
+}
+
+function extractBlockStmts(buf: AstBuf, blk_idx: u64): { buf: AstBuf, stmts: u64[] } {
+    const blk = buf.blocks.blocks[blk_idx]
+    const empty_u: u64[] = []
+
+    const stmts = loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: st => st.pos < blk.count,
+        next: st => {
+            const si: u64 = buf.blocks.extra_data[blk.head + st.pos]
+
+            st.out = st.out.push(si).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    return { buf, stmts }
+}
+
+function wrapExprStmt(
+    buf: AstBuf,
+    expr_idx: u64,
+    span: Span
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const new_si = buf.blocks.statements.length
+
+    const eval_stmt: Statement = {
+        kind: StatementKind.Evaluate,
+        span: buf.expressions.nodes[expr_idx].span,
+        name: span,
+        annotation: 0,
+        first: expr_idx,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...buf,
+            blocks.statements: copy(buf.blocks.statements).push(eval_stmt).value
+        },
+        stmts: [new_si]
+    }
+}
+
+function addTypeAlias(
+    pool: AtomPool,
+    req: {
+        imports: Import[],
+        names: Span[],
+        sources: Span[],
+        alias: string,
+        span: Span
+    }
+): {
+    pool: AtomPool,
+    imports: Import[],
+    names: Span[],
+    sources: Span[]
+} {
+    const r = intern({ pool, text: req.alias })
+    const first = req.names.length
+
+    return {
+        pool: r.pool,
+        imports: copy(req.imports).push({
+            kind: ImportKind.TypeOnly,
+            exported: false,
+            wildcard: false,
+            span: req.span,
+            path: req.span,
+            first,
+            count: 1
+        }).value,
+        names: copy(req.names).push(r.span).value,
+        sources: copy(req.sources).push(r.span).value
+    }
+}

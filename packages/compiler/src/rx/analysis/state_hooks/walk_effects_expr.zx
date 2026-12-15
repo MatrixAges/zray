@@ -2,8 +2,10 @@ import encoding from "std:encoding"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
+import matchListener from "./match_listener"
 import { WorkKind } from "./model"
 import registerHelper from "./register_helper"
+import walkEmitCall from "./walk_emit_call"
 import walkGenericDispatch from "./walk_generic_dispatch"
 import walkSetterCall from "./walk_setter_call"
 
@@ -89,13 +91,25 @@ export default function (in: Input): Output {
                         target_index: bd.reducer_idx
                     })
 
+                    const slice = hooks.all_slices[next_used[bd.used_idx].slice_index]
+                    const red = hooks.all_reducers[bd.reducer_idx]
+
+                    const ml = matchListener({
+                        listened_events: hooks.listened_events,
+                        used_listeners: st.used_listeners,
+                        key: `action::${slice.identity}::${red.name}`
+                    })
+
                     const next_calls = copy(st.write_calls).push({
                         stmt_idx: eff.stmt_idx,
                         used_idx: bd.used_idx,
                         is_dispatch: true,
                         hook_idx: 0,
                         helper_alias: reg.alias,
-                        arg_node: arg_opt
+                        arg_node: arg_opt,
+                        listener_idx: ml.listener_idx,
+                        listener_alias: ml.listener_alias,
+                        listener_takes_payload: ml.listener_takes_payload
                     }).value
 
                     const next_work = match {
@@ -114,6 +128,7 @@ export default function (in: Input): Output {
                         used: next_used,
                         helpers: reg.helpers,
                         write_calls: next_calls,
+                        used_listeners: ml.used_listeners,
                         work: next_work
                     }
                 }
@@ -128,7 +143,9 @@ export default function (in: Input): Output {
                         in_lambda: false,
                         used: st.used,
                         helpers: st.helpers,
-                        write_calls: st.write_calls
+                        write_calls: st.write_calls,
+                        used_listeners: st.used_listeners,
+                        emit_calls: st.emit_calls
                     })
 
                     const next_work = match {
@@ -147,9 +164,22 @@ export default function (in: Input): Output {
                         used: res.used,
                         helpers: res.helpers,
                         write_calls: res.write_calls,
+                        used_listeners: res.used_listeners,
+                        emit_calls: res.emit_calls,
                         work: next_work,
                         diagnostic: res.diagnostic
                     }
+                }
+
+                if (extracted.emit_vars.some(e => e.local_name == cname)) {
+                    return walkEmitCall({
+                        state: st,
+                        hooks,
+                        expressions: program.expressions,
+                        stmt_idx: eff.stmt_idx,
+                        node,
+                        in_lambda: false
+                    })
                 }
 
                 const hook_idx = extracted.hooks.findIndex(

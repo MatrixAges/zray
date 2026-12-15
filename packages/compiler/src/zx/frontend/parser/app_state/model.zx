@@ -20,9 +20,11 @@ export type Cursor = {
     contexts: ContextDecl[],
     roots: RootDecl[],
     refs: RefDecl[],
+    listeners: ListenerDecl[],
     context_callees: Span[],
     root_callees: Span[],
     ref_callees: Span[],
+    listener_callees: Span[],
     has_default: bool,
     has_named_slice: bool,
     index: u64,
@@ -114,7 +116,28 @@ export type RootDecl = {
     is_default: bool,
     export_name?: Span,
     callee: Span,
-    slice_refs: Span[]
+    slice_refs: Span[],
+    listener_refs: Span[]
+}
+
+export enum ListenerTargetKind {
+    SliceAction,
+    ActionRef,
+    EventName
+}
+
+export type ListenerDecl = {
+    span: Span,
+    is_default: bool,
+    export_name?: Span,
+    callee: Span,
+    type_node?: u64,
+    target_kind: ListenerTargetKind,
+    target_root: Span,
+    target_member?: Span,
+    param_name?: Span,
+    body_span: Span,
+    is_block: bool
 }
 
 export type RefDecl = {
@@ -149,6 +172,7 @@ export type ParseResult = {
     contexts: ContextDecl[],
     roots: RootDecl[],
     refs: RefDecl[],
+    listeners: ListenerDecl[],
     diagnostic: Diagnostic
 }
 
@@ -170,5 +194,6 @@ export type Output = {
     contexts: ContextDecl[],
     roots: RootDecl[],
     refs: RefDecl[],
+    listeners: ListenerDecl[],
     diagnostic?: Diagnostic
 }

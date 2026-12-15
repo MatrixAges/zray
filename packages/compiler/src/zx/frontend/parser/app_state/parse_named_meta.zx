@@ -1,4 +1,5 @@
 import parseContext from "./parse_context"
+import parseListener from "./parse_listener"
 import parseRef from "./parse_ref"
 import parseRoot from "./parse_root"
 
@@ -62,6 +63,31 @@ export default function (in: Input): Output {
             ...cur,
             types: parsed.types,
             refs,
+            index: parsed.index,
+            diagnostic: parsed.diagnostic
+        }
+    }
+
+    if (kind == 7) {
+        const parsed = parseListener({
+            prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: false,
+            export_name: name_span,
+            index: cur.index + 4
+        })
+
+        const listeners = match {
+            parsed.listener.isNotNull =>
+                copy(cur.listeners).push(parsed.listener).value,
+            _ => cur.listeners
+        }
+
+        return {
+            ...cur,
+            types: parsed.types,
+            listeners,
             index: parsed.index,
             diagnostic: parsed.diagnostic
         }

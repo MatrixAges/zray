@@ -1,3 +1,4 @@
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -61,13 +62,25 @@ export default function (in: Input): Output {
     }
 
     if (stores.types.isNotEmpty) {
-        return fail(work, {
-            code: "capability",
-            message:
-                "Store functions require an explicitly authorized orchestration Call",
-            start: node.span.start,
-            end: node.span.end
-        })
+        const allow_internal =
+            stores.handles.isNotEmpty && (
+                strings.startsWith(stores.handles[0], "__zx_eff_defer") ||
+                    strings.startsWith(stores.handles[0], "__zx_listener_")
+            )
+
+        const all_bound =
+            allow_internal &&
+            allStorePathsBound(stores.paths, work.state.local.stores.paths)
+
+        if (!all_bound) {
+            return fail(work, {
+                code: "capability",
+                message:
+                    "Store functions require an explicitly authorized orchestration Call",
+                start: node.span.start,
+                end: node.span.end
+            })
+        }
     }
 
     const external_slot = match {
@@ -217,4 +230,21 @@ function fail(work: Work, diag: Diagnostic): Work {
         ...work,
         state.diagnostic: diag
     }
+}
+
+function allStorePathsBound(
+    needed: string[],
+    available: string[]
+): bool {
+    return loop({
+        pos: 0,
+        ok: true
+    }, {
+        while: cur => cur.ok && cur.pos < needed.length,
+        next: cur => {
+            cur.ok = available.includes(needed[cur.pos])
+            cur.pos += 1
+        },
+        return: cur => cur.ok
+    })
 }

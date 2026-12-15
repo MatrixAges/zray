@@ -336,7 +336,7 @@ pub const Paths = struct {
         return switch (kind) {
             .module => validateKind(path, .ModuleFile, ""),
             .store => validateKind(path, .SpecialFile, ".store.rx"),
-            .app_state => validateKind(path, .SpecialFile, ".state.zx"),
+            .app_state => validateKind(path, .SpecialFile, if (std.mem.endsWith(u8, path, ".listener.zx")) ".listener.zx" else ".state.zx"),
         };
     }
     pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
@@ -346,7 +346,7 @@ pub const Paths = struct {
         return resolvePath(allocator, path, .SpecialFile, ".store.rx");
     }
     pub fn normalizeAppState(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        return resolvePath(allocator, path, .SpecialFile, ".state.zx");
+        return resolvePath(allocator, path, .SpecialFile, if (std.mem.endsWith(u8, path, ".listener.zx")) ".listener.zx" else ".state.zx");
     }
 
     const path_rule = zx.facade.Operation(@import("generated_rx_facade"), "Paths", "paths");

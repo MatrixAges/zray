@@ -1,0 +1,120 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import matchListener from "./match_listener"
+import { WorkKind } from "./model"
+
+import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Input as HooksInput, WalkState } from "./model"
+
+export type Input = {
+    state: WalkState,
+    hooks: HooksInput,
+    expressions: ExprTree,
+    stmt_idx: u64,
+    node: ExprNode,
+    in_lambda: bool
+}
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { state, hooks, expressions, stmt_idx, node, in_lambda } = in
+
+    if (in_lambda) {
+        return fail(state, node.span.start, {
+            code: "capability",
+            message: "State emitters cannot be called inside a lambda"
+        })
+    }
+
+    if (node.count < 1 || node.count > 2) {
+        return fail(state, node.span.start, {
+            code: "contract",
+            message: "emit requires an event name and optional payload"
+        })
+    }
+
+    const arg0_idx: u64 = expressions.extra_data[node.head]
+    const arg0 = expressions.nodes[arg0_idx]
+
+    if (arg0.kind != ExprKind.String) {
+        return fail(state, arg0.span.start, {
+            code: "contract",
+            message: "emit event name must be a string literal"
+        })
+    }
+
+    const raw = encoding.sliceBytes(hooks.source, arg0.span.start, arg0.span.end)
+
+    if (raw.length < 3) {
+        return fail(state, arg0.span.start, {
+            code: "contract",
+            message: "emit event name cannot be empty"
+        })
+    }
+
+    const event_name = encoding.sliceBytes(raw, 1, raw.length - 1)
+
+    const matched = matchListener({
+        listened_events: hooks.listened_events,
+        used_listeners: state.used_listeners,
+        key: `event::${event_name}`
+    })
+
+    if (matched.listener_takes_payload && node.count != 2) {
+        return fail(state, node.span.start, {
+            code: "contract",
+            message: "emit requires a payload argument matching the listener payload type"
+        })
+    }
+
+    const no_arg: u64? = null
+
+    const raw_arg1: u64? = match {
+        node.count == 2 => expressions.extra_data[node.head + 1],
+        _ => no_arg
+    }
+
+    const arg_node = matched.listener_takes_payload ? raw_arg1 : no_arg
+
+    const next_work = match {
+        raw_arg1.isNotNull => copy(state.work).push({
+            kind: WorkKind.Expr,
+            index: raw_arg1,
+            is_default_top: false,
+            in_lambda,
+            mark: 0
+        }).value,
+        _ => state.work
+    }
+
+    return {
+        ...state,
+        work: next_work,
+        emit_calls: copy(state.emit_calls).push({
+            stmt_idx,
+            listener_idx: matched.listener_idx,
+            listener_alias: matched.listener_alias,
+            takes_payload: matched.listener_takes_payload,
+            arg_node
+        }).value,
+        used_listeners: matched.used_listeners
+    }
+}
+
+function fail(
+    state: WalkState,
+    offset: u64,
+    info: { code: string, message: string }
+): WalkState {
+    return {
+        ...state,
+        diagnostic: {
+            code: info.code,
+            offset,
+            message: info.message
+        }
+    }
+}

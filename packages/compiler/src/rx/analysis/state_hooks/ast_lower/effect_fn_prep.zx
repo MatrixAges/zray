@@ -7,6 +7,7 @@ import { WorkKind } from "../model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type {
     Analyzed,
+    EmitCall,
     HelperOut,
     Input as HooksInput,
     UsedSlice,
@@ -21,7 +22,8 @@ export type Input = {
     stmts: u64[],
     buf: AstBuf,
     analyzed: Analyzed,
-    writes: WriteCall[]
+    writes: WriteCall[],
+    emits: EmitCall[]
 }
 
 export type Output = {
@@ -39,8 +41,14 @@ export default function (in: Input): Output {
         buf: in.buf
     })
 
-    const helper_aliases = collectHelperAliases(in.analyzed.effect_helpers)
-    const eff_analyzed = buildEffectAnalyzed(in.analyzed, in.writes)
+    const helper_aliases = collectHelperAliases(in.analyzed.effect_helpers).concat(
+        collectListenerAliases(
+            in.hooks,
+            in.analyzed.effect_used_listeners
+        )
+    ).value
+
+    const eff_analyzed = buildEffectAnalyzed(in.analyzed, in.writes, in.emits)
     const roots = initEffRootLists(in.analyzed.effect_used)
 
     return {
@@ -138,9 +146,27 @@ function collectHelperAliases(helpers: HelperOut[]): string[] {
     })
 }
 
+function collectListenerAliases(hooks: HooksInput, used: u64[]): string[] {
+    const empty_s: string[] = []
+
+    return loop({
+        pos: 0,
+        out: empty_s
+    }, {
+        while: st => st.pos < used.length,
+        next: st => {
+            st.out =
+                st.out.push(hooks.listened_events[used[st.pos]].alias).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
 function buildEffectAnalyzed(
     analyzed: Analyzed,
-    writes: WriteCall[]
+    writes: WriteCall[],
+    emits: EmitCall[]
 ): Analyzed {
     const empty_om: u64[] = []
 
@@ -148,9 +174,11 @@ function buildEffectAnalyzed(
         ...analyzed,
         used: analyzed.effect_used,
         used_refs: analyzed.effect_used_refs,
+        used_listeners: analyzed.effect_used_listeners,
         helpers: analyzed.effect_helpers,
         omitted_stmts: empty_om,
         write_calls: writes,
+        emit_calls: emits,
         context_calls: analyzed.effect_context_calls
     }
 }

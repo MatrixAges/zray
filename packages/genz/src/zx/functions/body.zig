@@ -77,7 +77,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         }
 
         break :blk 0;
-    } else if (program.store_mode == .orchestration and program.stores.handles.len != 0 and std.mem.eql(u8, program.stores.handles[0], "__zx_eff_defer")) 5 else 0;
+    } else if (program.store_mode == .orchestration and program.stores.handles.len != 0 and std.mem.startsWith(u8, program.stores.handles[0], "__zx_eff_defer")) 5 else 0;
 
     var dispatch_module: ?[]const u8 = null;
     var dispatch_fn: []const u8 = "";

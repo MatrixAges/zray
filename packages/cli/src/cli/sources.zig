@@ -109,7 +109,11 @@ pub const Traversal = struct {
         var observed = try Inputs.StoreHost(admission, null).init(execution, traversal.inputs);
 
         switch (try admission.executeIn(execution, .{
-            .path = path, .source = source, .recorded = recorded, .scope_roots = zx.columns.columns(@FieldType(admission.Input, "scope_roots"), roots), .windows = windows,
+            .path = path,
+            .source = source,
+            .recorded = recorded,
+            .scope_roots = zx.columns.columns(@FieldType(admission.Input, "scope_roots"), roots),
+            .windows = windows,
             .registration = if (traversal.inputs != null) registration else null,
         }, &observed, traversal.io)) {
             .Valid => {},
@@ -199,7 +203,7 @@ fn openHeader(self: *Discovery, row: u64, owner: []const u8) !u64 {
 
     self.app_state_imports = null;
 
-    if (std.mem.endsWith(u8, owner, ".state.zx")) {
+    if (std.mem.endsWith(u8, owner, ".state.zx") or std.mem.endsWith(u8, owner, ".listener.zx")) {
         const imports = try rx_analysis.project.source_graph.references.scanAppStateImports(traversal.allocator, item.source);
 
         self.app_state_imports = imports;

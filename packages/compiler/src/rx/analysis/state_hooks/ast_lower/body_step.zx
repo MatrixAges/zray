@@ -2,8 +2,9 @@ import { StatementKind } from "@/zx/frontend/parser/body"
 
 import condDeliver from "./cond_deliver"
 import condPlan from "./cond_plan"
+import exprCall from "./expr_call"
 import hookStmt from "./hook_stmt"
-import { EmitStmt, FrameKind } from "./model"
+import { CallMode, EmitStmt, FrameKind } from "./model"
 import stmtEmit from "./stmt_emit"
 import write from "./write"
 
@@ -12,6 +13,7 @@ import type {
     Analyzed,
     ControlFacts,
     DiagnosticOut,
+    EmitCall,
     Input as HooksInput,
     WriteCall
 } from "../model"
@@ -168,6 +170,52 @@ function stepSingleFrame(
             ver: w.ver,
             stmts_out: copy(top.stmts_out).concat(w.stmts).value,
             cur_exprs: w.cur_exprs
+        }
+    }
+
+    const emit_call = req.analyzed.emit_calls.find(ec => ec.stmt_idx == stmt_idx)
+
+    if (emit_call.isNotNull) {
+        if (emit_call.listener_alias.isEmpty) {
+            return {
+                buf: req.buf,
+                ver: req.ver,
+                stmts_out: top.stmts_out,
+                cur_exprs: top.cur_exprs
+            }
+        }
+
+        const span = req.buf.blocks.statements[stmt_idx].span
+        const empty_u: u64[] = []
+
+        const args: u64[] = match {
+            emit_call.takes_payload && emit_call.arg_node.isNotNull =>
+                [emit_call.arg_node],
+            _ => empty_u
+        }
+
+        const ce = exprCall({
+            buf: req.buf,
+            callee: emit_call.listener_alias,
+            args,
+            mode: CallMode.Call,
+            span
+        })
+
+        const es = stmtEmit({
+            buf: ce.buf,
+            kind: EmitStmt.Evaluate,
+            name: "",
+            target: ce.id,
+            values: empty_u,
+            span
+        })
+
+        return {
+            buf: es.buf,
+            ver: req.ver,
+            stmts_out: copy(top.stmts_out).push(es.id).value,
+            cur_exprs: top.cur_exprs
         }
     }
 

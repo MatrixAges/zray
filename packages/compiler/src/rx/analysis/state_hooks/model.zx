@@ -43,6 +43,25 @@ export type ActionImportMeta = {
     payload_type?: u32
 }
 
+export type ListenedEventMeta = {
+    key: string,
+    alias: string,
+    takes_payload: bool
+}
+
+export type EmitVar = {
+    local_name: string,
+    stmt_idx: u64
+}
+
+export type EmitCall = {
+    stmt_idx: u64,
+    listener_idx?: u64,
+    listener_alias: string,
+    takes_payload: bool,
+    arg_node?: u64
+}
+
 export type Input = {
     source: string,
     state_source_edges: bool[],
@@ -50,6 +69,7 @@ export type Input = {
     use_reducer_names: string[],
     use_memo_names: string[],
     use_effect_names: string[],
+    use_emit_names: string[],
     use_selector_names: string[],
     use_dispatch_names: string[],
     use_context_names: string[],
@@ -58,6 +78,7 @@ export type Input = {
     orig_output_void: bool,
     all_slices: SliceMeta[],
     all_reducers: ReducerMeta[],
+    listened_events: ListenedEventMeta[],
     state_imports: StateImportMeta[],
     selector_imports: SelectorImportMeta[],
     action_imports: ActionImportMeta[],
@@ -90,6 +111,7 @@ export type Output = {
     used_slices: UsedSliceOut[],
     used_context_identities: string[],
     used_refs: u64[],
+    used_listeners: u64[],
     local_refs: LocalRefSpec[],
     local_states: LocalStateSpec[],
     local_probe_body?: u64,
@@ -107,6 +129,7 @@ export type Output = {
     effects_has_env: bool,
     effect_used_slices: UsedSliceOut[],
     effect_used_refs: u64[],
+    effect_used_listeners: u64[],
     effect_helpers: HelperOut[],
     diagnostic?: DiagnosticOut
 }
@@ -153,7 +176,10 @@ export type WriteCall = {
     is_dispatch: bool,
     hook_idx: u64,
     helper_alias: string,
-    arg_node?: u64
+    arg_node?: u64,
+    listener_idx?: u64,
+    listener_alias: string,
+    listener_takes_payload: bool
 }
 
 export type Extracted = {
@@ -170,6 +196,7 @@ export type Extracted = {
     effect_hooks: EffectHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
+    emit_vars: EmitVar[],
     omitted_stmts: u64[],
     diagnostic?: DiagnosticOut
 }
@@ -181,11 +208,15 @@ export type ExtractCursor = Extracted & {
 
 export type Analyzed = Extracted & {
     write_calls: WriteCall[],
+    emit_calls: EmitCall[],
+    used_listeners: u64[],
     context_calls: ContextCallSite[],
     effect_used: UsedSlice[],
     effect_used_refs: u64[],
     effect_helpers: HelperOut[],
     effect_write_calls: WriteCall[],
+    effect_emit_calls: EmitCall[],
+    effect_used_listeners: u64[],
     effect_context_calls: ContextCallSite[],
     effect_ctx_slots: u64[]
 }
@@ -214,6 +245,8 @@ export type WalkState = {
     used_contexts: u64[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    emit_calls: EmitCall[],
+    used_listeners: u64[],
     context_calls: ContextCallSite[],
     in_private: bool,
     diagnostic?: DiagnosticOut

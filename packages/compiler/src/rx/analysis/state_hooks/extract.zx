@@ -12,6 +12,7 @@ import type {
     BoundDispatcher,
     DiagnosticOut,
     DispatchVar,
+    EmitVar,
     ExtractCursor,
     Extracted,
     HelperOut,
@@ -45,6 +46,7 @@ export default function (in: Input): Output {
     const empty_effect_hooks: EffectHook[] = []
     const empty_disps: BoundDispatcher[] = []
     const empty_dvars: DispatchVar[] = []
+    const empty_evars: EmitVar[] = []
     const empty_omitted: u64[] = []
     const empty_shadows: string[] = []
     const no_diag: DiagnosticOut? = null
@@ -64,6 +66,7 @@ export default function (in: Input): Output {
             effect_hooks: empty_effect_hooks,
             bound_dispatchers: empty_disps,
             dispatch_vars: empty_dvars,
+            emit_vars: empty_evars,
             omitted_stmts: empty_omitted,
             diagnostic: no_diag
         }
@@ -86,6 +89,7 @@ export default function (in: Input): Output {
         effect_hooks: empty_effect_hooks,
         bound_dispatchers: empty_disps,
         dispatch_vars: empty_dvars,
+        emit_vars: empty_evars,
         omitted_stmts: empty_omitted,
         shadows: empty_shadows,
         diagnostic: no_diag
@@ -139,6 +143,7 @@ export default function (in: Input): Output {
             effect_hooks: st.cur.effect_hooks,
             bound_dispatchers: st.cur.bound_dispatchers,
             dispatch_vars: st.cur.dispatch_vars,
+            emit_vars: st.cur.emit_vars,
             omitted_stmts: st.cur.omitted_stmts,
             diagnostic: st.cur.diagnostic
         })

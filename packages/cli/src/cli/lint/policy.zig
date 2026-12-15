@@ -91,7 +91,7 @@ pub fn reportFileChecks(
         return has_errors;
     }
 
-    if (std.mem.endsWith(u8, norm_path, ".state.zx")) {
+    if (std.mem.endsWith(u8, norm_path, ".state.zx") or std.mem.endsWith(u8, norm_path, ".listener.zx")) {
         return has_errors;
     }
 
@@ -172,6 +172,7 @@ fn checkFilename(allocator: std.mem.Allocator, path: []const u8, stderr: *std.Io
 
         if (std.mem.endsWith(u8, without_ext, ".d")) break :zx_stem without_ext[0 .. without_ext.len - 2];
         if (std.mem.endsWith(u8, without_ext, ".state")) break :zx_stem without_ext[0 .. without_ext.len - 6];
+        if (std.mem.endsWith(u8, without_ext, ".listener")) break :zx_stem without_ext[0 .. without_ext.len - 9];
 
         break :zx_stem without_ext;
     } else rx_stem: {
@@ -187,7 +188,7 @@ fn checkFilename(allocator: std.mem.Allocator, path: []const u8, stderr: *std.Io
     if (isSnakeCaseStem(stem)) return false;
 
     try stderr.print(
-        "error[filename]: {s}:1:1: source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .rx, .store.rx, .gateway.rx, .entry.rx)\n",
+        "error[filename]: {s}:1:1: source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .listener.zx, .rx, .store.rx, .gateway.rx, .entry.rx)\n",
         .{path},
     );
 
@@ -336,7 +337,7 @@ fn checkMicroWrapper(
 ) !bool {
     const base = std.fs.path.basename(norm_path);
 
-    if (std.mem.endsWith(u8, base, ".state.zx")) return false;
+    if (std.mem.endsWith(u8, base, ".state.zx") or std.mem.endsWith(u8, base, ".listener.zx")) return false;
 
     for (exempt_wrapper_names) |exempt| {
         if (std.mem.eql(u8, base, exempt)) return false;

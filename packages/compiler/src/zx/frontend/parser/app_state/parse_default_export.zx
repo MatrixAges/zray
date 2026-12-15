@@ -3,6 +3,7 @@ import bytes from "std:bytes"
 import { Keyword } from "@/zx/frontend/lexer"
 
 import parseContext from "./parse_context"
+import parseListener from "./parse_listener"
 import parseRef from "./parse_ref"
 import parseRoot from "./parse_root"
 import parseSlice from "./parse_slice"
@@ -130,6 +131,36 @@ export default function (in: Input): Output {
             has_default: cur.has_default || parsed_ref.ref_decl.isNotNull,
             index: parsed_ref.index,
             diagnostic: parsed_ref.diagnostic
+        }
+    }
+
+    const is_listener = cur.listener_callees.some(item =>
+        bytes.equals(source.slice(item.start, item.end), next_bytes)
+    ) || bytes.equals(next_bytes, "createListener")
+
+    if (is_listener) {
+        const parsed_lst = parseListener({
+            prepared: cur.prepared,
+            types: cur.types,
+            opening: tok.span.start,
+            is_default: true,
+            export_name: no_name,
+            index: cur.index + 2
+        })
+
+        const listeners = match {
+            parsed_lst.listener.isNotNull =>
+                copy(cur.listeners).push(parsed_lst.listener).value,
+            _ => cur.listeners
+        }
+
+        return {
+            ...cur,
+            types: parsed_lst.types,
+            listeners,
+            has_default: cur.has_default || parsed_lst.listener.isNotNull,
+            index: parsed_lst.index,
+            diagnostic: parsed_lst.diagnostic
         }
     }
 

@@ -314,6 +314,7 @@ pub const Imports = struct {
     use_reducer_names: []const []const u8 = &.{},
     use_memo_names: []const []const u8 = &.{},
     use_effect_names: []const []const u8 = &.{},
+    use_emit_names: []const []const u8 = &.{},
     use_selector_names: []const []const u8 = &.{},
     use_dispatch_names: []const []const u8 = &.{},
     use_context_names: []const []const u8 = &.{},
@@ -322,7 +323,7 @@ pub const Imports = struct {
         return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
             self.context_imports.len != 0 or self.ref_imports.len != 0 or self.context_callees.len != 0 or
             self.use_state_names.len != 0 or self.use_reducer_names.len != 0 or self.use_memo_names.len != 0 or
-            self.use_effect_names.len != 0 or
+            self.use_effect_names.len != 0 or self.use_emit_names.len != 0 or
             self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0 or
             self.use_context_names.len != 0 or self.use_ref_names.len != 0;
     }
@@ -362,6 +363,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var use_reducer_names: std.ArrayList([]const u8) = .empty;
     var use_memo_names: std.ArrayList([]const u8) = .empty;
     var use_effect_names: std.ArrayList([]const u8) = .empty;
+    var use_emit_names: std.ArrayList([]const u8) = .empty;
     var use_selector_names: std.ArrayList([]const u8) = .empty;
     var use_dispatch_names: std.ArrayList([]const u8) = .empty;
     var use_context_names: std.ArrayList([]const u8) = .empty;
@@ -376,6 +378,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             try use_memo_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useEffect) {
             try use_effect_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useEmit) {
+            try use_emit_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useSelector) {
             try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useDispatch) {
@@ -404,7 +408,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 const def_idx = edge.target.source - state.graph.sources.rx_end;
 
-                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0 and state.definitions[def_idx].refs.len == 0)) {
+                if (def_idx >= state.definitions.len or (state.definitions[def_idx].slices.len == 0 and state.definitions[def_idx].selectors.len == 0 and state.definitions[def_idx].actions.len == 0 and state.definitions[def_idx].contexts.len == 0 and state.definitions[def_idx].refs.len == 0 and state.definitions[def_idx].listeners.len == 0)) {
                     return state.fail(edge.locate(source_text), "cannot import .store.rx directly from ZX; use .state.zx");
                 }
 
@@ -416,127 +420,21 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                     return state.fail(edge.locate(source_text), "namespace import of a state module is not supported");
                 }
 
-                const def = &state.definitions[def_idx];
-                const first: usize = @intCast(declaration.first);
-                const count: usize = @intCast(declaration.count);
-
-                if (declaration.kind == .Function) {
-                    const tok = names_slice[first];
-
-                    if (count == 1) {
-                        const matched_default_ctx = for (def.contexts) |*ctx| {
-                            if (ctx.is_default) break ctx;
-                        } else null;
-
-                        if (matched_default_ctx) |dctx| {
-                            try context_imports.append(allocator, .{
-                                .local_name = try allocator.dupe(u8, source[tok.start..tok.end]),
-                                .context = dctx,
-                                .location = edge.locate(source_text),
-                            });
-
-                            continue;
-                        }
-
-                        if (for (def.refs) |*rf| {
-                            if (rf.is_default) break rf;
-                        } else null) |drf| {
-                            try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, source[tok.start..tok.end]), .ref = drf, .location = edge.locate(source_text) });
-
-                            continue;
-                        }
-                    }
-
-                    if (!def.default_slice or count != 1) {
-                        return state.fail(edge.locate(source_text), "state module has no default createState export");
-                    }
-
-                    try state_imports.append(allocator, .{
-                        .local_name = try allocator.dupe(u8, source[tok.start..tok.end]),
-                        .slice = &def.slices[0],
-                        .location = edge.locate(source_text),
-                    });
-                } else {
-                    for (0..count) |k| {
-                        const orig_tok = originals_slice[first + k];
-                        const name_tok = names_slice[first + k];
-                        const orig_name = source[orig_tok.start..orig_tok.end];
-                        const local_name = source[name_tok.start..name_tok.end];
-
-                        const matched_slice = for (def.slices) |*s| {
-                            if (s.export_name) |en| {
-                                if (std.mem.eql(u8, en, orig_name)) break s;
-                            }
-                        } else null;
-
-                        if (matched_slice) |sl| {
-                            try state_imports.append(allocator, .{
-                                .local_name = try allocator.dupe(u8, local_name),
-                                .slice = sl,
-                                .location = edge.locate(source_text),
-                            });
-
-                            continue;
-                        }
-
-                        const matched_sel = for (def.selectors) |*sel| {
-                            if (std.mem.eql(u8, sel.name, orig_name)) break sel;
-                        } else null;
-
-                        if (matched_sel) |sel| {
-                            try selector_imports.append(allocator, .{
-                                .local_name = try allocator.dupe(u8, local_name),
-                                .selector = sel,
-                                .slice = &def.slices[sel.slice_index],
-                                .location = edge.locate(source_text),
-                            });
-
-                            continue;
-                        }
-
-                        const matched_act = for (def.actions) |*act| {
-                            if (std.mem.eql(u8, act.name, orig_name)) break act;
-                        } else null;
-
-                        if (matched_act) |act| {
-                            try action_imports.append(allocator, .{
-                                .local_name = try allocator.dupe(u8, local_name),
-                                .action = act,
-                                .location = edge.locate(source_text),
-                            });
-
-                            continue;
-                        }
-
-                        const matched_ctx = for (def.contexts) |*ctx| {
-                            if (ctx.export_name) |en| {
-                                if (std.mem.eql(u8, en, orig_name)) break ctx;
-                            }
-                        } else null;
-
-                        if (matched_ctx) |ctx| {
-                            try context_imports.append(allocator, .{
-                                .local_name = try allocator.dupe(u8, local_name),
-                                .context = ctx,
-                                .location = edge.locate(source_text),
-                            });
-
-                            continue;
-                        }
-
-                        if (for (def.refs) |*rf| {
-                            if (rf.export_name) |en| {
-                                if (std.mem.eql(u8, en, orig_name)) break rf;
-                            }
-                        } else null) |rf| {
-                            try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .ref = rf, .location = edge.locate(source_text) });
-
-                            continue;
-                        }
-
-                        return state.fail(edge.locate(source_text), "unknown exported state member");
-                    }
-                }
+                try bindDefImportPub(
+                    state,
+                    allocator,
+                    source,
+                    edge.locate(source_text),
+                    declaration,
+                    names_slice,
+                    originals_slice,
+                    &state.definitions[def_idx],
+                    &state_imports,
+                    &selector_imports,
+                    &action_imports,
+                    &context_imports,
+                    &ref_imports,
+                );
 
                 continue;
             }
@@ -666,11 +564,127 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .use_reducer_names = try use_reducer_names.toOwnedSlice(allocator),
         .use_memo_names = try use_memo_names.toOwnedSlice(allocator),
         .use_effect_names = try use_effect_names.toOwnedSlice(allocator),
+        .use_emit_names = try use_emit_names.toOwnedSlice(allocator),
         .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
         .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
         .use_context_names = try use_context_names.toOwnedSlice(allocator),
         .use_ref_names = try use_ref_names.toOwnedSlice(allocator),
     };
+}
+
+pub fn bindDefImportPub(
+    state: *State,
+    allocator: std.mem.Allocator,
+    source: []const u8,
+    loc: rx.ast.Location,
+    declaration: anytype,
+    names_slice: anytype,
+    originals_slice: anytype,
+    def: *const @import("../../store.zig").Definition,
+    state_imports: *std.ArrayList(StateImport),
+    selector_imports: *std.ArrayList(SelectorImport),
+    action_imports: *std.ArrayList(ActionImport),
+    context_imports: *std.ArrayList(ContextImport),
+    ref_imports: *std.ArrayList(RefImport),
+) State.Error!void {
+    const first: usize = @intCast(declaration.first);
+    const count: usize = @intCast(declaration.count);
+
+    if (declaration.kind == .Function) {
+        const tok = names_slice[first];
+        const local_name = source[@intCast(tok.start)..@intCast(tok.end)];
+
+        if (count == 1) {
+            const matched_default_ctx = for (def.contexts) |*ctx| {
+                if (ctx.is_default) break ctx;
+            } else null;
+
+            if (matched_default_ctx) |dctx| {
+                try context_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .context = dctx, .location = loc });
+
+                return;
+            }
+
+            if (for (def.refs) |*rf| {
+                if (rf.is_default) break rf;
+            } else null) |drf| {
+                try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .ref = drf, .location = loc });
+
+                return;
+            }
+        }
+
+        if (!def.default_slice or count != 1) {
+            return state.fail(loc, "state module has no default createState export");
+        }
+
+        try state_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .slice = &def.slices[0], .location = loc });
+
+        return;
+    }
+
+    for (0..count) |k| {
+        const orig_tok = originals_slice[first + k];
+        const name_tok = names_slice[first + k];
+        const orig_name = source[@intCast(orig_tok.start)..@intCast(orig_tok.end)];
+        const local_name = source[@intCast(name_tok.start)..@intCast(name_tok.end)];
+
+        const matched_slice = for (def.slices) |*s| {
+            if (s.export_name) |en| {
+                if (std.mem.eql(u8, en, orig_name)) break s;
+            }
+        } else null;
+
+        if (matched_slice) |sl| {
+            try state_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .slice = sl, .location = loc });
+
+            continue;
+        }
+
+        const matched_sel = for (def.selectors) |*sel| {
+            if (std.mem.eql(u8, sel.name, orig_name)) break sel;
+        } else null;
+
+        if (matched_sel) |sel| {
+            try selector_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .selector = sel, .slice = &def.slices[sel.slice_index], .location = loc });
+
+            continue;
+        }
+
+        const matched_act = for (def.actions) |*act| {
+            if (std.mem.eql(u8, act.name, orig_name)) break act;
+        } else null;
+
+        if (matched_act) |act| {
+            try action_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .action = act, .location = loc });
+
+            continue;
+        }
+
+        const matched_ctx = for (def.contexts) |*ctx| {
+            if (ctx.export_name) |en| {
+                if (std.mem.eql(u8, en, orig_name)) break ctx;
+            }
+        } else null;
+
+        if (matched_ctx) |ctx| {
+            try context_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .context = ctx, .location = loc });
+
+            continue;
+        }
+
+        if (for (def.refs) |*rf| {
+            if (rf.export_name) |en| {
+                if (std.mem.eql(u8, en, orig_name)) break rf;
+            }
+        } else null) |rf| {
+            try ref_imports.append(allocator, .{ .local_name = try allocator.dupe(u8, local_name), .ref = rf, .location = loc });
+
+            continue;
+        }
+
+        return state.fail(loc, "unknown exported state member");
+    }
 }
 
 fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) std.mem.Allocator.Error![]const Binding {
@@ -776,8 +790,9 @@ pub const Callees = struct {
                         if (calls.items(.target)[call_row] < state.graph.sources.zx_count) {
                             const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
 
-                            for (fn_stores.paths) |slice_identity| {
+                            for (fn_stores.paths, fn_stores.handles) |slice_identity, handle| {
                                 if (std.mem.startsWith(u8, slice_identity, "$lref.") or std.mem.startsWith(u8, slice_identity, "$store.$hooks/")) continue;
+                                if (std.mem.startsWith(u8, handle, "$__zx_listener_") or std.mem.startsWith(u8, handle, "__zx_listener_") or std.mem.eql(u8, handle, "__zx_eff_defer_lst")) continue;
 
                                 const check_id = if (std.mem.startsWith(u8, slice_identity, "$store.@root("))
                                     if (std.mem.indexOf(u8, slice_identity, ")/")) |m| try std.fmt.allocPrint(allocator, "$store.{s}", .{slice_identity[m + 2 ..]}) else slice_identity
@@ -964,6 +979,36 @@ pub const Callees = struct {
             return @intCast(fn_id);
         }
 
+        if (dispatch.emit_event) |ev_name| {
+            const temp = state.scratch.allocator();
+            const key = try std.fmt.allocPrint(temp, "event::{s}", .{ev_name});
+
+            if (state.listener_dispatchers.get(key)) |disp| {
+                return @backingInt(disp.defer_fn_id);
+            }
+
+            if (state.context_default_fns.get("__zx_emit_noop")) |cached| return cached;
+
+            var exprs: zx.ir.ExpressionStorage = .{};
+            const unit_expr: zx.ir.ExprId = @fromBackingInt(try exprs.append(alloc, .{ .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .value = .unit }));
+            const symbols = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = void_type, .span = .{ .start = 0, .end = 0 }, .ownership = .copy }});
+            const fn_id: u32 = @intCast(state.functions.count());
+
+            try state.functions.append(alloc, .{
+                .file_name = try std.fmt.allocPrint(alloc, "__zx_emit_noop_{d}", .{fn_id}),
+                .input_type = void_type,
+                .output_type = void_type,
+                .output_ownership = .copy,
+                .symbols = symbols,
+                .expressions = exprs.view(),
+                .body = try zx.ir.ControlBody.fromValues(alloc, &.{.{ .result = unit_expr }}),
+            });
+
+            try state.context_default_fns.put(alloc, "__zx_emit_noop", fn_id);
+
+            return fn_id;
+        }
+
         const reducer = dispatch.reducer.?;
         const red = reducer.program;
         const red_id = state.functions.count();
@@ -1015,6 +1060,66 @@ pub const Callees = struct {
             .stores = store_table,
         });
 
-        return @intCast(fn_id);
+        const inner_id: u32 = @intCast(fn_id);
+        const temp = state.scratch.allocator();
+        const act_key = try std.fmt.allocPrint(temp, "action::{s}::{s}", .{ dispatch.slice_identity, reducer.name });
+
+        if (state.listener_dispatchers.get(act_key)) |disp| {
+            return compileDispatchWithListener(alloc, temp, state, inner_id, wrapper_in_type, store_table, disp, fn_name);
+        }
+
+        return inner_id;
+    }
+    fn compileDispatchWithListener(
+        alloc: std.mem.Allocator,
+        temp: std.mem.Allocator,
+        state: *State,
+        inner_id: u32,
+        wrapper_in_type: zx.ir.TypeId,
+        inner_stores: zx.ir.StoreTable,
+        disp: State.ListenerDispatcher,
+        fn_name: []const u8,
+    ) State.Error!u32 {
+        const void_type = frontend.types.scalarId(.void);
+        const union_stores = try @import("effect_hooks.zig").buildUnionStoresPub(alloc, inner_stores, disp.stores);
+        const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
+        var slots_flat: std.ArrayList(u32) = .empty;
+
+        try slots_flat.appendSlice(temp, union_stores.inner_slots);
+        try slots_flat.appendSlice(temp, union_stores.defer_slots);
+
+        const req: op_rule.ValueInput = .{ .BuildDispatchIr = .{
+            .input_type = @backingInt(wrapper_in_type),
+            .input_void = @backingInt(wrapper_in_type) == @backingInt(void_type),
+            .callee_fn_ids = &.{ inner_id, @backingInt(disp.defer_fn_id) },
+            .callee_takes_payload = &.{ @backingInt(wrapper_in_type) != @backingInt(void_type), disp.payload_type != null },
+            .slot_first = &.{ 0, @intCast(union_stores.inner_slots.len) },
+            .slot_count = &.{ @intCast(union_stores.inner_slots.len), @intCast(union_stores.defer_slots.len) },
+            .slot_indices = slots_flat.items,
+        } };
+
+        const ir_res = (op_rule.executeCanonical(temp, req) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        }).BuildDispatchIr;
+
+        var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+
+        try @import("effect_hooks.zig").linkSyntheticProgramPub(
+            temp,
+            state,
+            try std.fmt.allocPrint(alloc, "{s}::__zx_lst_wrap", .{fn_name}),
+            wrapper_in_type,
+            void_type,
+            .orchestration,
+            union_stores.stores,
+            &.{},
+            &.{},
+            ir_res,
+            .{ .value = loaded.destination() },
+        );
+
+        return loaded.function.?;
     }
 };

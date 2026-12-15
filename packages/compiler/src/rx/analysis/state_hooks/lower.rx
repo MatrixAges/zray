@@ -22,6 +22,7 @@
                 used_slices: [],
                 used_context_identities: [],
                 used_refs: [],
+                used_listeners: [],
                 local_refs: [],
                 local_states: [],
                 local_probe_body: null,
@@ -39,6 +40,7 @@
                 effects_has_env: false,
                 effect_used_slices: [],
                 effect_used_refs: [],
+                effect_used_listeners: [],
                 effect_helpers: [],
                 diagnostic: $ctx.extract.diagnostic
             }}
@@ -62,6 +64,7 @@
                 used_slices: [],
                 used_context_identities: [],
                 used_refs: [],
+                used_listeners: [],
                 local_refs: [],
                 local_states: [],
                 local_probe_body: null,
@@ -79,6 +82,7 @@
                 effects_has_env: false,
                 effect_used_slices: [],
                 effect_used_refs: [],
+                effect_used_listeners: [],
                 effect_helpers: [],
                 diagnostic: $ctx.walk.diagnostic
             }}
@@ -90,7 +94,8 @@
         in={{
             blocks: $in.program.blocks,
             body: $in.program.body,
-            write_calls: $ctx.walk.write_calls
+            write_calls: $ctx.walk.write_calls,
+            emit_calls: $ctx.walk.emit_calls
         }}
     />
 
@@ -129,6 +134,7 @@
             used_slices: $ctx.lower_ast.used_slices,
             used_context_identities: $ctx.used_contexts,
             used_refs: $ctx.walk.used_refs,
+            used_listeners: $ctx.lower_ast.used_listeners,
             local_refs: $ctx.project_local_refs,
             local_states: $ctx.project_local_states,
             local_probe_body: $ctx.lower_ast.local_probe_body,
@@ -146,6 +152,7 @@
             effects_has_env: $ctx.lower_ast.effects_has_env,
             effect_used_slices: $ctx.lower_ast.effect_used_slices,
             effect_used_refs: $ctx.lower_ast.effect_used_refs,
+            effect_used_listeners: $ctx.lower_ast.effect_used_listeners,
             effect_helpers: $ctx.lower_ast.effect_helpers,
             diagnostic: $ctx.lower_ast.diagnostic
         }}

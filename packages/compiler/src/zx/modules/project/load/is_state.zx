@@ -6,12 +6,18 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const state_suffix: string = ".state.zx"
+    const listener_suffix: string = ".listener.zx"
     const source = in.bytes
-    const width = state_suffix.length
+
+    return hasSuffix(source, state_suffix) || hasSuffix(source, listener_suffix)
+}
+
+function hasSuffix(source: u8[], suffix: string): bool {
+    const width = suffix.length
 
     return source.length > width && bytes.startsWithText(
         source,
         source.length - width,
-        state_suffix
+        suffix
     )
 }

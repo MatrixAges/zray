@@ -1,0 +1,251 @@
+export type Input = {
+    trigger_keys: string[],
+    outbound_first: u64[],
+    outbound_count: u64[],
+    outbound_keys: string[],
+    names: string[]
+}
+
+export type Output = {
+    ok: bool,
+    cycle_listener: u64,
+    cycle_desc: string,
+    order: u64[]
+}
+
+export type DfsFrame = {
+    node: u64,
+    adj_cur: u64,
+    adj_end: u64
+}
+
+export default function (in: Input): Output {
+    const n = in.trigger_keys.length
+    const empty_order: u64[] = []
+
+    if (n.isZero) {
+        return {
+            ok: true,
+            cycle_listener: 0,
+            cycle_desc: "",
+            order: empty_order
+        }
+    }
+
+    const adj = buildAdjacency(in, n)
+    const zero: u8 = 0
+    const empty_u8: u8[] = []
+
+    const init_colors = loop({
+        pos: 0,
+        arr: empty_u8
+    }, {
+        while: st => st.pos < n,
+        next: st => {
+            st.arr = st.arr.push(zero).value
+            st.pos += 1
+        },
+        return: st => st.arr
+    })
+
+    const res = loop({
+        seed: 0,
+        colors: init_colors,
+        order: empty_order,
+        ok: true,
+        cycle_listener: 0,
+        cycle_desc: ""
+    }, {
+        while: st => st.ok && st.seed < n,
+        next: st => {
+            if (st.colors[st.seed].isZero) {
+                const stepped = visitComponent({
+                    seed: st.seed,
+                    colors: st.colors,
+                    order: st.order,
+                    adj_first: adj.first,
+                    adj_count: adj.count,
+                    adj_targets: adj.targets,
+                    names: in.names
+                })
+
+                st.colors = stepped.colors
+                st.order = stepped.order
+                st.ok = stepped.ok
+                st.cycle_listener = stepped.cycle_listener
+                st.cycle_desc = stepped.cycle_desc
+            }
+
+            st.seed += 1
+        }
+    })
+
+    return {
+        ok: res.ok,
+        cycle_listener: res.cycle_listener,
+        cycle_desc: res.cycle_desc,
+        order: res.order
+    }
+}
+
+function buildAdjacency(
+    spec: Input,
+    n: u64
+): {
+    first: u64[],
+    count: u64[],
+    targets: u64[]
+} {
+    const empty_u: u64[] = []
+
+    return loop({
+        u: 0,
+        first: empty_u,
+        count: empty_u,
+        targets: empty_u
+    }, {
+        while: st => st.u < n,
+        next: st => {
+            const f = st.targets.length
+            const ob_first = spec.outbound_first[st.u]
+            const ob_end = ob_first + spec.outbound_count[st.u]
+
+            const added = loop({
+                k: ob_first,
+                targets: st.targets
+            }, {
+                while: x => x.k < ob_end,
+                next: x => {
+                    const key = spec.outbound_keys[x.k]
+
+                    x.targets = loop({
+                        v: 0,
+                        out: x.targets
+                    }, {
+                        while: y => y.v < n,
+                        next: y => {
+                            if (spec.trigger_keys[y.v] == key) {
+                                y.out = y.out.push(y.v).value
+                            }
+
+                            y.v += 1
+                        },
+                        return: y => y.out
+                    })
+
+                    x.k += 1
+                },
+                return: x => x.targets
+            })
+
+            st.first = st.first.push(f).value
+            st.count = st.count.push(added.length - f).value
+            st.targets = added
+            st.u += 1
+        },
+        return: st => ({
+            first: st.first,
+            count: st.count,
+            targets: st.targets
+        })
+    })
+}
+
+function visitComponent(req: {
+    seed: u64,
+    colors: u8[],
+    order: u64[],
+    adj_first: u64[],
+    adj_count: u64[],
+    adj_targets: u64[],
+    names: string[]
+}): {
+    colors: u8[],
+    order: u64[],
+    ok: bool,
+    cycle_listener: u64,
+    cycle_desc: string
+} {
+    const one: u8 = 1
+    const two: u8 = 2
+    const colors = copy(req.colors).with(req.seed, one)
+
+    const init_stack: DfsFrame[] = [{
+        node: req.seed,
+        adj_cur: req.adj_first[req.seed],
+        adj_end: req.adj_first[req.seed] + req.adj_count[req.seed]
+    }]
+
+    return loop({
+        colors,
+        order: copy(req.order),
+        stack: init_stack,
+        ok: true,
+        cycle_listener: 0,
+        cycle_desc: ""
+    }, {
+        while: st => st.ok && st.stack.isNotEmpty,
+        next: st => {
+            const top_idx = st.stack.length - 1
+            const top = st.stack[top_idx]
+
+            if (top.adj_cur >= top.adj_end) {
+                const [rest, _] = st.stack.pop()
+
+                st.stack = rest
+                st.colors = copy(st.colors).with(top.node, two)
+                st.order = st.order.push(top.node).value
+            } else {
+                const v = req.adj_targets[top.adj_cur]
+
+                st.stack = copy(st.stack).with(top_idx, {
+                    ...top,
+                    adj_cur: top.adj_cur + 1
+                })
+
+                if (st.colors[v] == 1) {
+                    st.ok = false
+                    st.cycle_listener = v
+                    st.cycle_desc = formatCycle(st.stack, req.names, v)
+                } else if (st.colors[v].isZero) {
+                    st.colors = copy(st.colors).with(v, one)
+                    st.stack = st.stack.push({
+                        node: v,
+                        adj_cur: req.adj_first[v],
+                        adj_end: req.adj_first[v] + req.adj_count[v]
+                    }).value
+                }
+            }
+        },
+        return: st => ({
+            colors: st.colors,
+            order: st.order,
+            ok: st.ok,
+            cycle_listener: st.cycle_listener,
+            cycle_desc: st.cycle_desc
+        })
+    })
+}
+
+function formatCycle(stack: DfsFrame[], names: string[], target: u64): string {
+    const start_idx = stack.findIndex(f => f.node == target).orZero
+
+    const path = loop({
+        pos: start_idx,
+        acc: ""
+    }, {
+        while: st => st.pos < stack.length,
+        next: st => {
+            const nm = names[stack[st.pos].node]
+
+            st.acc = match {
+                st.acc.isEmpty => nm,
+                _ => `${st.acc} -> ${nm}`
+            }
+            st.pos += 1
+        },
+        return: st => st.acc
+    })
+
+    return `${path} -> ${names[target]}`
+}

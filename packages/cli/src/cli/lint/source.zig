@@ -61,7 +61,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
                 }
 
                 if (context.options.linting) {
-                    const is_state = std.mem.endsWith(u8, input.input_path, ".state.zx");
+                    const is_state = std.mem.endsWith(u8, input.input_path, ".state.zx") or std.mem.endsWith(u8, input.input_path, ".listener.zx");
                     const has_policy_errors = try @import("policy.zig").reportFileChecks(allocator, context.io, input.input_path, input.source, context.stderr);
                     var shortcut_count: usize = 0;
 
@@ -143,7 +143,7 @@ pub const Syntax = struct {
             .CheckZx => {
                 self.deinit();
 
-                if (std.mem.endsWith(u8, input.input_path, ".state.zx")) {
+                if (std.mem.endsWith(u8, input.input_path, ".state.zx") or std.mem.endsWith(u8, input.input_path, ".listener.zx")) {
                     self.formatted_zx = try allocator.dupe(u8, input.source);
 
                     return;
@@ -182,7 +182,7 @@ fn sourceIssue(allocator: std.mem.Allocator, source: []const u8, issue: anytype)
 }
 
 pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!Formatted {
-    if (std.mem.endsWith(u8, path, ".state.zx")) {
+    if (std.mem.endsWith(u8, path, ".state.zx") or std.mem.endsWith(u8, path, ".listener.zx")) {
         return .{ .source = try allocator.dupe(u8, source), .issue = null };
     }
 

@@ -1,0 +1,37 @@
+import type { SourceReference } from "rx_collection_host"
+
+export type Input = {
+    entry: string,
+    listeners: string[]
+}
+
+export type Output = SourceReference[]
+
+export default function (in: Input): Output {
+    const empty_refs: SourceReference[] = []
+    const no_owner: string? = null
+
+    const init = empty_refs.push({
+        path: in.entry,
+        line: 0,
+        column: 0,
+        owner: no_owner
+    }).value
+
+    return loop({
+        pos: 0,
+        out: init
+    }, {
+        while: st => st.pos < in.listeners.length,
+        next: st => {
+            st.out = st.out.push({
+                path: in.listeners[st.pos],
+                line: 0,
+                column: 0,
+                owner: no_owner
+            }).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

@@ -103,6 +103,9 @@ const Transaction = struct {
         defer dispatch_scratch.deinit();
 
         const temp = scratch.allocator();
+
+        try @import("mixed/listeners.zig").ensureCompiled(state, self.cache, self.sources);
+
         const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end };
         const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = sources_val, .signatures = state.signature_indices };
 
@@ -234,6 +237,7 @@ const Transaction = struct {
     }
     fn analyzeMixedZX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {
         if (try self.ahead.publishZX(self.state, prepared_row, index)) return;
+        if (self.state.finished.present[index]) return;
         try Zx.compile(self.state, self.cache, self.sources, index, null, self.state.finished.destination(index));
     }
     fn lowerMixedRX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {

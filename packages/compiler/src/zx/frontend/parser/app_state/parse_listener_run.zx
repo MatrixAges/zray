@@ -1,0 +1,123 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+
+import parseBlockSpan from "./parse_block_span"
+import parseExprSpan from "./parse_expr_span"
+
+import type { Diagnostic, Span, Token } from "@/zx/frontend/lexer"
+import type { PreparedInput } from "@/zx/frontend/parser/expressions/prepare"
+
+export type Input = {
+    prepared: PreparedInput,
+    start: u64
+}
+
+export type Output = {
+    param?: Span,
+    body_span: Span,
+    is_block: bool,
+    next: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+    const empty_sp: Span = { start: 0, end: 0 }
+    const no_sp: Span? = null
+    const tok0 = tokenAt(tokens, in.start)
+
+    const opt_p0: Span? = tok0.span
+    const opt_p1: Span? = tokenAt(tokens, in.start + 1).span
+
+    const head = match {
+        tok0.kind == Kind.Identifier => {
+            param: opt_p0,
+            arrow_idx: in.start + 1,
+            bad_span: no_sp
+        },
+        tok0.symbol == Symbol.OpenParen &&
+            tokenAt(tokens, in.start + 1).symbol == Symbol.CloseParen => {
+                param: no_sp,
+                arrow_idx: in.start + 2,
+                bad_span: no_sp
+            },
+        tok0.symbol == Symbol.OpenParen &&
+            tokenAt(tokens, in.start + 1).kind == Kind.Identifier &&
+            tokenAt(tokens, in.start + 2).symbol == Symbol.CloseParen => {
+                param: opt_p1,
+                arrow_idx: in.start + 3,
+                bad_span: no_sp
+            },
+        _ => {
+            param: no_sp,
+            arrow_idx: in.start,
+            bad_span: opt_p0
+        }
+    }
+
+    if (head.bad_span.isNotNull) {
+        return {
+            param: no_sp,
+            body_span: empty_sp,
+            is_block: false,
+            next: in.start,
+            diagnostic: diagAt(
+                "contract",
+                head.bad_span,
+                "createListener run expects (), (param), or param => ..."
+            )
+        }
+    }
+
+    const arrow = tokenAt(tokens, head.arrow_idx)
+
+    if (arrow.symbol != Symbol.Arrow) {
+        return {
+            param: no_sp,
+            body_span: empty_sp,
+            is_block: false,
+            next: head.arrow_idx,
+            diagnostic: diagAt(
+                "syntax",
+                arrow.span,
+                "createListener run must be an arrow function"
+            )
+        }
+    }
+
+    const body_idx = head.arrow_idx + 1
+
+    if (tokenAt(tokens, body_idx).symbol == Symbol.OpenBrace) {
+        const blk = parseBlockSpan({ prepared: in.prepared, brace_idx: body_idx })
+
+        return {
+            param: head.param,
+            body_span: blk.span,
+            is_block: true,
+            next: blk.index,
+            diagnostic: blk.diagnostic
+        }
+    }
+
+    const expr = parseExprSpan({ prepared: in.prepared, start: body_idx })
+
+    return {
+        param: head.param,
+        body_span: expr.span,
+        is_block: false,
+        next: expr.index,
+        diagnostic: expr.diagnostic
+    }
+}
+
+function tokenAt(tokens: Token[], index: u64): Token {
+    return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function diagAt(code: string, span: Span, message: string): Diagnostic {
+    return {
+        code,
+        start: span.start,
+        end: span.end,
+        message
+    }
+}

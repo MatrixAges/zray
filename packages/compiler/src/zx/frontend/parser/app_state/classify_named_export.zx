@@ -12,6 +12,7 @@ import type {
     AdapterDecl,
     AdapterSelectorDecl,
     ContextDecl,
+    ListenerDecl,
     RefDecl,
     RootDecl,
     Selector,
@@ -32,9 +33,11 @@ export type Input = {
     contexts: ContextDecl[],
     roots: RootDecl[],
     refs: RefDecl[],
+    listeners: ListenerDecl[],
     context_callees: Span[],
     root_callees: Span[],
-    ref_callees: Span[]
+    ref_callees: Span[],
+    listener_callees: Span[]
 }
 
 export type Output = {
@@ -53,7 +56,8 @@ export default function (in: Input): Output {
         adapter_selectors: in.adapter_selectors,
         contexts: in.contexts,
         roots: in.roots,
-        refs: in.refs
+        refs: in.refs,
+        listeners: in.listeners
     })
 
     if (duplicate) {
@@ -96,6 +100,17 @@ export default function (in: Input): Output {
         return {
             duplicate: false,
             kind: 6
+        }
+    }
+
+    const is_listener = in.listener_callees.some(item =>
+        bytes.equals(in.source.slice(item.start, item.end), callee_bytes)
+    ) || bytes.equals(callee_bytes, "createListener")
+
+    if (is_listener) {
+        return {
+            duplicate: false,
+            kind: 7
         }
     }
 

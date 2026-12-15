@@ -1,8 +1,9 @@
 import nextUncondSetter from "../next_uncond_setter"
 import commitWrite from "./commit_write"
 import dispatchCall from "./dispatch_call"
+import exprCall from "./expr_call"
 import exprRef from "./expr_ref"
-import { EmitStmt } from "./model"
+import { CallMode, EmitStmt } from "./model"
 import stmtEmit from "./stmt_emit"
 import writeSetter from "./write_setter"
 
@@ -134,43 +135,123 @@ function emitDispatchWrite(
         span: req.span
     })
 
-    if (req.draft_target.base_name.isNotEmpty) {
-        const tgt = exprRef({
+    const base = match {
+        req.draft_target.base_name.isNotEmpty =>
+            emitDraftDispatchUpdate(call.buf, {
+                draft_target: req.draft_target,
+                call_id: call.id,
+                cur_expr: req.cur_expr,
+                ver: req.ver,
+                span: req.span
+            }),
+        _ => commitWrite({
             buf: call.buf,
-            base: req.draft_target.base_name,
-            field: req.draft_target.field_name,
-            path: empty_s,
+            u: req.wc.used_idx,
+            rhs: call.id,
+            ver: req.ver,
+            next_ver: req.ver + 1,
+            commit_after: req.commit_after,
+            is_wrap: false,
+            wrap_opt: no_wrap,
             span: req.span
         })
-
-        const up = stmtEmit({
-            buf: tgt.buf,
-            kind: EmitStmt.StateUpdate,
-            name: "",
-            target: tgt.id,
-            values: [call.id],
-            span: req.span
-        })
-
-        return {
-            buf: up.buf,
-            stmts: [up.id],
-            next_cur: req.cur_expr,
-            next_ver: req.ver
-        }
     }
 
-    return commitWrite({
-        buf: call.buf,
-        u: req.wc.used_idx,
-        rhs: call.id,
-        ver: req.ver,
-        next_ver: req.ver + 1,
-        commit_after: req.commit_after,
-        is_wrap: false,
-        wrap_opt: no_wrap,
+    if (req.wc.listener_alias.isEmpty) {
+        return base
+    }
+
+    const empty_u: u64[] = []
+
+    const arg_prep = match {
+        req.wc.listener_takes_payload && req.shared_var.isNotEmpty =>
+            buildListenerPayloadArgs(base.buf, req.shared_var, req.span),
+        _ => { buf: base.buf, args: empty_u }
+    }
+
+    const lc = exprCall({
+        buf: arg_prep.buf,
+        callee: req.wc.listener_alias,
+        args: arg_prep.args,
+        mode: CallMode.Call,
         span: req.span
     })
+
+    const es = stmtEmit({
+        buf: lc.buf,
+        kind: EmitStmt.Evaluate,
+        name: "",
+        target: lc.id,
+        values: empty_u,
+        span: req.span
+    })
+
+    return {
+        buf: es.buf,
+        stmts: copy(base.stmts).push(es.id).value,
+        next_cur: base.next_cur,
+        next_ver: base.next_ver
+    }
+}
+
+function emitDraftDispatchUpdate(
+    buf: AstBuf,
+    req: {
+        draft_target: ExprRef,
+        call_id: u64,
+        cur_expr: ExprRef,
+        ver: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[],
+    next_cur: ExprRef,
+    next_ver: u64
+} {
+    const empty_s: string[] = []
+
+    const tgt = exprRef({
+        buf,
+        base: req.draft_target.base_name,
+        field: req.draft_target.field_name,
+        path: empty_s,
+        span: req.span
+    })
+
+    const up = stmtEmit({
+        buf: tgt.buf,
+        kind: EmitStmt.StateUpdate,
+        name: "",
+        target: tgt.id,
+        values: [req.call_id],
+        span: req.span
+    })
+
+    return {
+        buf: up.buf,
+        stmts: [up.id],
+        next_cur: req.cur_expr,
+        next_ver: req.ver
+    }
+}
+
+function buildListenerPayloadArgs(
+    buf: AstBuf,
+    var_name: string,
+    span: Span
+): { buf: AstBuf, args: u64[] } {
+    const empty_s: string[] = []
+
+    const ar = exprRef({
+        buf,
+        base: var_name,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    return { buf: ar.buf, args: [ar.id] }
 }
 
 function prepareSharedArg(
@@ -189,11 +270,13 @@ function prepareSharedArg(
     const stats = loop({
         pos: 0,
         count: 0,
-        first: no_idx
+        first: no_idx,
+        need_lst: false
     }, {
         while: st => st.pos < calls.length,
         next: st => {
-            const arg = calls[st.pos].arg_node
+            const wc = calls[st.pos]
+            const arg = wc.arg_node
 
             if (arg.isNotNull) {
                 if (st.first.isNull) {
@@ -201,13 +284,20 @@ function prepareSharedArg(
                 }
 
                 st.count += 1
+
+                if (wc.listener_alias.isNotEmpty && wc.listener_takes_payload) {
+                    st.need_lst = true
+                }
             }
 
             st.pos += 1
         }
     })
 
-    if (stats.count < 2 || stats.first.isNull) {
+    const no_shared = !stats.need_lst && stats.count < 2
+    const no_arg = stats.first.isNull
+
+    if (no_shared || no_arg) {
         return {
             buf,
             stmts: empty_u,

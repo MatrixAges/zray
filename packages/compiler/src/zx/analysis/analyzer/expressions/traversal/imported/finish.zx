@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import call from "core/expression_table/append/call"
 import empty from "core/expression_table/append/empty"
 import { SequenceKind } from "core/expression_table/append/model"
@@ -68,7 +69,7 @@ export default function (in: Input): Output {
         },
         function_id,
         argument: argument.id,
-        stores: []
+        stores: resolveCallStoreSlots(in, function_id)
     })
 
     return {
@@ -103,4 +104,46 @@ function resolvePorts(
         output: imported.output_type,
         function_id: imported.id
     }
+}
+
+function resolveCallStoreSlots(
+    work: Work,
+    function_id: u32
+): u32[] {
+    const empty_u: u32[] = []
+    const self_call = work.state.local.self_function == function_id
+    const fn_row: u64 = function_id
+    const base_len = work.functions.stores.length
+    const in_extra = fn_row >= base_len
+    const extra = work.extra_functions
+
+    const callee_stores = match {
+        self_call => work.state.local.stores,
+        in_extra && extra.isNotNull => extra.stores[fn_row - base_len],
+        fn_row < base_len => work.functions.stores[fn_row],
+        _ => work.state.local.stores
+    }
+
+    if (self_call || callee_stores.paths.isEmpty) {
+        return empty_u
+    }
+
+    const avail = work.state.local.stores.paths
+
+    return loop({
+        pos: 0,
+        slots: empty_u
+    }, {
+        while: cur => cur.pos < callee_stores.paths.length,
+        next: cur => {
+            const found = avail.findIndex(p => p == callee_stores.paths[cur.pos])
+
+            if (found.isNotNull) {
+                cur.slots = cur.slots.push(integers.narrow(found)).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.slots
+    })
 }

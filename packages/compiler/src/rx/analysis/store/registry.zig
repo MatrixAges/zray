@@ -97,6 +97,7 @@ pub fn loadSignaturesWithStates(
 
         data.definitions[row].types = data.context.types;
         data.definitions[row].refs = result.analyzed.refs;
+        data.definitions[row].listeners = result.analyzed.listeners;
         _ = values.reset(.retain_capacity);
     }
 

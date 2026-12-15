@@ -13,7 +13,12 @@ import stmtEmit from "./stmt_emit"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Contract } from "@/zx/frontend/parser/header/model"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { Analyzed, Input as HooksInput, WriteCall } from "../model"
+import type {
+    Analyzed,
+    EmitCall,
+    Input as HooksInput,
+    WriteCall
+} from "../model"
 import type { AstBuf, AtomPool, LowerFrame } from "./model"
 
 export type Input = {
@@ -45,7 +50,8 @@ export default function (in: Input): Output {
     const eff_facts = controlFlow({
         blocks: built_body.buf.blocks,
         body: built_body.blk_id,
-        write_calls: built_body.writes
+        write_calls: built_body.writes,
+        emit_calls: built_body.emits
     })
 
     const prep = effectFnPrep({
@@ -54,7 +60,8 @@ export default function (in: Input): Output {
         stmts: built_body.seed_stmts,
         buf: built_body.buf,
         analyzed,
-        writes: built_body.writes
+        writes: built_body.writes,
+        emits: built_body.emits
     })
 
     const keep_privs = prep.keep_privs
@@ -160,18 +167,21 @@ function buildCombinedBody(req: {
     buf: AstBuf,
     blk_id: u64,
     seed_stmts: u64[],
-    writes: WriteCall[]
+    writes: WriteCall[],
+    emits: EmitCall[]
 } {
     const { buf, orig_program, analyzed, span } = req
 
     const empty_u: u64[] = []
     const writes = copy(analyzed.effect_write_calls)
+    const emits = copy(analyzed.effect_emit_calls)
 
     const built = loop({
         pos: 0,
         buf,
         stmts: empty_u,
-        writes
+        writes,
+        emits
     }, {
         while: st => st.pos < analyzed.effect_hooks.length,
         next: st => {
@@ -216,6 +226,7 @@ function buildCombinedBody(req: {
                 }
                 st.stmts = st.stmts.push(new_si).value
                 st.writes = remapStmtIndex(st.writes, eff.stmt_idx, new_si)
+                st.emits = remapEmitStmtIndex(st.emits, eff.stmt_idx, new_si)
             }
 
             st.pos += 1
@@ -235,8 +246,33 @@ function buildCombinedBody(req: {
         buf: blk.buf,
         blk_id: blk.id,
         seed_stmts: built.stmts,
-        writes: built.writes
+        writes: built.writes,
+        emits: built.emits
     }
+}
+
+function remapEmitStmtIndex(
+    emits: EmitCall[],
+    old_idx: u64,
+    new_idx: u64
+): EmitCall[] {
+    return loop({
+        pos: 0,
+        out: copy(emits)
+    }, {
+        while: st => st.pos < st.out.length,
+        next: st => {
+            if (st.out[st.pos].stmt_idx == old_idx) {
+                st.out[st.pos] = {
+                    ...st.out[st.pos],
+                    stmt_idx: new_idx
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
 }
 
 function remapStmtIndex(

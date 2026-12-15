@@ -33,6 +33,7 @@ export default function (in: Input): Output {
         contexts: empty_spans,
         roots: empty_spans,
         refs: empty_spans,
+        listeners: empty_spans,
         diagnostic: no_diag
     }, {
         while: cur => cur.pos < parsed.imports.length && cur.diagnostic.isNull,
@@ -59,6 +60,7 @@ export default function (in: Input): Output {
                         contexts: cur.contexts,
                         roots: cur.roots,
                         refs: cur.refs,
+                        listeners: cur.listeners,
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
@@ -95,6 +97,8 @@ export default function (in: Input): Output {
                                 inner.roots = inner.roots.push(local_span).value
                             } else if (src_name == "createRef") {
                                 inner.refs = inner.refs.push(local_span).value
+                            } else if (src_name == "createListener") {
+                                inner.listeners = inner.listeners.push(local_span).value
                             }
 
                             inner.idx += 1
@@ -108,6 +112,7 @@ export default function (in: Input): Output {
                     cur.contexts = checked.contexts
                     cur.roots = checked.roots
                     cur.refs = checked.refs
+                    cur.listeners = checked.listeners
                     cur.diagnostic = checked.diagnostic
                 }
             }
@@ -179,7 +184,16 @@ export default function (in: Input): Output {
         msg: "createRef must be imported from \"std:state\""
     })
 
-    return { diagnostic: ref_diag }
+    if (ref_diag.isNotNull) {
+        return { diagnostic: ref_diag }
+    }
+
+    const lst_diag = checkList(source, scan.listeners, {
+        callees: parsed.listeners.map(s => s.callee).value,
+        msg: "createListener must be imported from \"std:state\""
+    })
+
+    return { diagnostic: lst_diag }
 }
 
 function checkList(

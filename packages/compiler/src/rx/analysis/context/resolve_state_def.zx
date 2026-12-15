@@ -36,8 +36,10 @@ export default function (in: Input): Output {
     }
 
     const with_ext = match {
-        strings.endsWith(in.mod_ref, ".state.zx") => in.mod_ref,
-        strings.endsWith(in.mod_ref, ".state") => `${in.mod_ref}.zx`,
+        strings.endsWith(in.mod_ref, ".state.zx") ||
+            strings.endsWith(in.mod_ref, ".listener.zx") => in.mod_ref,
+        strings.endsWith(in.mod_ref, ".state") ||
+            strings.endsWith(in.mod_ref, ".listener") => `${in.mod_ref}.zx`,
         _ => `${in.mod_ref}.state.zx`
     }
 

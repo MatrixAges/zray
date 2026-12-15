@@ -150,6 +150,24 @@ export type PreparedRef = {
     span: Span
 }
 
+export type PreparedListener = {
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    identity: string,
+    target_kind: u8,
+    target_root: string,
+    target_member?: string,
+    target_import_source?: string,
+    target_import_export?: string,
+    target_import_is_default: bool,
+    payload_type?: u32,
+    param_name?: string,
+    body_span: Span,
+    is_block: bool,
+    span: Span
+}
+
 export type ResolvedAdapter = AdapterTypes & {
     name: string,
     id_field: string,
@@ -168,6 +186,7 @@ export type Output = {
     contexts: PreparedContext[],
     roots: PreparedRoot[],
     refs: PreparedRef[],
+    listeners: PreparedListener[],
     publication?: Plan,
     diagnostic?: Diagnostic
 }

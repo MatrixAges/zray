@@ -1,0 +1,121 @@
+import { type_id_void } from "core/const"
+import block from "core/control_table/append/block"
+import evaluate from "core/control_table/append/evaluate"
+import result from "core/control_table/append/result"
+import emptyControl from "core/control_table/empty"
+import callExpr from "core/expression_table/append/call"
+import emptyLiteral from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import valueExpr from "core/expression_table/append/value"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    input_type: u32,
+    input_void: bool,
+    callee_fn_ids: u32[],
+    callee_takes_payload: bool[],
+    slot_first: u32[],
+    slot_count: u32[],
+    slot_indices: u32[]
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
+}
+
+export default function (in: Input): Output {
+    const no_res: u32? = null
+
+    const sym_res = symbolAppend({
+        table: {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        },
+        name: "in",
+        type_id: in.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const built = loop({
+        pos: 0,
+        exprs: emptyExpressions(),
+        ctrl: emptyControl()
+    }, {
+        while: st => st.pos < in.callee_fn_ids.length,
+        next: st => {
+            const arg = match {
+                !in.input_void && in.callee_takes_payload[st.pos] => valueExpr({
+                    table: st.exprs,
+                    metadata: { type_id: in.input_type, span_start: 0, span_end: 0 },
+                    kind: ValueKind.Reference,
+                    value: sym_res.id
+                }),
+                _ => emptyLiteral({
+                    table: st.exprs,
+                    metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+                    optional: false
+                })
+            }
+
+            const stores = sliceSlots(
+                in.slot_indices,
+                in.slot_first[st.pos],
+                in.slot_count[st.pos]
+            )
+
+            const ce = callExpr({
+                table: arg.table,
+                metadata: { type_id: type_id_void, span_start: 0, span_end: 0 },
+                function_id: in.callee_fn_ids[st.pos],
+                argument: arg.id,
+                stores
+            })
+
+            st.exprs = ce.table
+            st.ctrl = evaluate({ table: st.ctrl, value: ce.id })
+            st.pos += 1
+        }
+    })
+
+    const end_ctrl = result({ table: built.ctrl, value: no_res })
+    const blk = block({ table: end_ctrl, first: 0 })
+
+    return {
+        symbols: sym_res.table,
+        expressions: built.exprs,
+        control: blk.table,
+        root: blk.id
+    }
+}
+
+function sliceSlots(all: u32[], first: u32, count: u32): u32[] {
+    const empty_u: u32[] = []
+    const f_u64: u64 = first
+    const end_u64: u64 = f_u64 + count
+
+    return loop({
+        pos: f_u64,
+        out: empty_u
+    }, {
+        while: st => st.pos < end_u64,
+        next: st => {
+            st.out = st.out.push(all[st.pos]).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

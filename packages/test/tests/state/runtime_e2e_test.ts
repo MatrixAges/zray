@@ -5600,3 +5600,373 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S5b-2 runtime E2E: Emit, Dispatch, useEmit/useDispatch, chained listener DAG, and Transaction commit/rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5b2-node-'))
+    const project = join(directory, 'project')
+    const addon_path = join(directory, 'app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'counter.state.zx': `import { createAction, createListener, createState, useDispatch, useState } from "std:state"
+
+export type Counter = {
+    count: u64,
+    trace: string
+}
+
+export const ping = createAction<u64>("ping")
+export const notify_only = createAction<u64>("notify_only")
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: {
+        count: 0,
+        trace: ""
+    },
+    reducers: {
+        bumped: (state, delta: u64) => {
+            state.count += delta
+        },
+        append_trace: (state, entry: string) => {
+            state.trace = \`\${state.trace}\${entry}|\`
+        }
+    },
+    extraReducers: {
+        "ping": (state, val: u64) => {
+            state.count += val
+            state.trace = \`\${state.trace}extra_ping:\${val}|\`
+        }
+    }
+})
+
+export const on_bumped = createListener({
+    on: counter.actions.bumped,
+    run: delta => {
+        const [c, _] = useState(counter)
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`on_bumped:\${delta}@c=\${c.count}\`)
+    }
+})
+`,
+            'chain.listener.zx': `import { createListener, useDispatch, useEmit } from "std:state"
+
+import { counter, notify_only, ping } from "./counter.state"
+
+export const on_ready_1 = createListener<u64>({
+    on: "ready",
+    run: v => {
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`ready1:\${v}\`)
+    }
+})
+
+export const on_ready_2 = createListener<u64>({
+    on: "ready",
+    run: v => {
+        const dispatch = useDispatch()
+
+        dispatch(counter.actions.append_trace(\`ready2:\${v}\`))
+    }
+})
+
+export const on_a = createListener<u64>({
+    on: "stepA",
+    run: v => {
+        const emit = useEmit()
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`A:\${v}\`)
+        emit("stepB", v + 1)
+    }
+})
+
+export const on_b = createListener<u64>({
+    on: "stepB",
+    run: v => {
+        const dispatch = useDispatch()
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`B:\${v}\`)
+        dispatch(ping(v + 2))
+    }
+})
+
+export const on_ping = createListener({
+    on: ping,
+    run: v => {
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`L_ping:\${v}\`)
+    }
+})
+
+export const on_notify = createListener({
+    on: notify_only,
+    run: v => {
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`notify:\${v}\`)
+    }
+})
+
+export const on_after_effect = createListener<u64>({
+    on: "afterEffect",
+    run: v => {
+        const { append_trace } = useDispatch(counter)
+
+        append_trace(\`afterEffect:\${v}\`)
+    }
+})
+`,
+            'worker.zx': `import { useDispatch, useEffect, useEmit } from "std:state"
+
+import { counter, notify_only } from "./counter.state"
+
+export type Input = {
+    delta: u64,
+    fail: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const emit = useEmit()
+    const dispatch = useDispatch()
+
+    const { append_trace } = useDispatch(counter)
+
+    const guard: u64[] = [1]
+
+    emit("stepA", in.delta)
+
+    if (in.delta > 0) {
+        dispatch(notify_only(in.delta * 10))
+    }
+
+    useEffect(() => {
+        emit("afterEffect", in.delta + 100)
+        append_trace("eff")
+    })
+
+    if (in.fail) {
+        return guard[1]
+    }
+
+    return in.delta
+}
+`,
+            'snapshot.zx': `export type Input = {
+    count: u64,
+    trace: string
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            ready_val: u64,
+            delta: u64,
+            fail: bool
+        }}
+        out={{
+            count: u64,
+            trace: string
+        }}
+    />
+
+    <State from="counter" as="c" />
+
+    <Emit event="unheard" value={1} />
+    <Emit event="ready" value={$in.ready_val} />
+
+    <Transaction>
+        <Dispatch action="c.counter.bumped" payload={$in.delta} />
+
+        <Call
+            fn="worker"
+            in={{
+                delta: $in.delta,
+                fail: $in.fail
+            }}
+        />
+    </Transaction>
+
+    <Call
+        fn="snapshot"
+        in={{
+            count: $state.c.counter.count,
+            trace: $state.c.counter.trace
+        }}
+    />
+
+    <Return value={$ctx.snapshot} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--out', addon_path], project)
+
+        const loaded = require(addon_path) as {
+            execute: (input: { ready_val: bigint; delta: bigint; fail: boolean }) => {
+                count: bigint
+                trace: string
+            }
+        }
+
+        // 1. Failing Transaction rolls back Dispatch state & discards queued listeners (pre-tx Emit still ran)
+        assert.throws(() => loaded.execute({ ready_val: 7n, delta: 5n, fail: true }))
+
+        // 2. Clean commit sees count started at 0 (rollback verified) -> +5 +8 (ping) = 13 and deterministic trace
+        const res = loaded.execute({ ready_val: 8n, delta: 5n, fail: false })
+
+        assert.equal(res.count, 13n)
+        assert.equal(
+            res.trace,
+            'ready1:7|ready2:7|ready1:8|ready2:8|on_bumped:5@c=5|A:5|B:6|extra_ping:8|L_ping:8|notify:50|eff|afterEffect:105|'
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S5b-2 CLI runtime E2E: Emit and useEmit listeners execute std:fs on commit and discard on Transaction rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5b2-cli-'))
+    const project = join(directory, 'project')
+    const execution = join(directory, 'run')
+    const application = join(directory, process.platform === 'win32' ? 'app.exe' : 'app')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(execution)
+
+        writeProjectFiles(project, {
+            'config.state.zx': `import { createState } from "std:state"
+
+export type Config = {
+    code: u64
+}
+
+export const config = createState<Config>({
+    name: "config",
+    initialState: { code: 42 }
+})
+`,
+            'audit.listener.zx': `import fs from "std:fs"
+import { createListener } from "std:state"
+
+export type AuditMsg = {
+    path: string,
+    text: string
+}
+
+export const on_write_audit = createListener<AuditMsg>({
+    on: "write_audit",
+    run: msg => {
+        fs.writeText({
+            path: msg.path,
+            text: msg.text
+        })
+    }
+})
+`,
+            'tx_worker.zx': `import { useEmit } from "std:state"
+
+export type Input = {
+    path: string,
+    text: string,
+    fail: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const emit = useEmit()
+    const guard: u64[] = [1]
+
+    emit("write_audit", {
+        path: in.path,
+        text: in.text
+    })
+
+    if (in.fail) {
+        return guard[1]
+    }
+
+    return 42
+}
+`,
+            'main.rx': `<Module>
+    <Args
+        in={{
+            imm_path: string,
+            tx_path: string,
+            fail: bool
+        }}
+        out={u64}
+    />
+
+    <State from="config" as="c" />
+
+    <Emit
+        event="write_audit"
+        value={{
+            path: $in.imm_path,
+            text: "immediate"
+        }}
+    />
+
+    <Transaction>
+        <Call
+            fn="tx_worker"
+            in={{
+                path: $in.tx_path,
+                text: "committed",
+                fail: $in.fail
+            }}
+        />
+    </Transaction>
+
+    <Return value={$ctx.tx_worker} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--out', application], project)
+
+        const immFail = join(execution, 'imm_on_fail.txt')
+        const txFail = join(execution, 'tx_rolled_back.txt')
+        const failRes = spawnSync(application, [JSON.stringify({ imm_path: immFail, tx_path: txFail, fail: true })], {
+            cwd: execution,
+            encoding: 'utf8',
+            timeout: 30_000
+        })
+
+        assert.notEqual(failRes.status, 0)
+        assert.equal(readFileSync(immFail, 'utf8'), 'immediate')
+        assert.equal(readdirSync(execution).includes('tx_rolled_back.txt'), false)
+
+        const immOk = join(execution, 'imm_ok.txt')
+        const txOk = join(execution, 'tx_ok.txt')
+        const out = runCommand(
+            application,
+            [JSON.stringify({ imm_path: immOk, tx_path: txOk, fail: false })],
+            execution
+        )
+
+        assert.equal(JSON.parse(out), 42)
+        assert.equal(readFileSync(immOk, 'utf8'), 'immediate')
+        assert.equal(readFileSync(txOk, 'utf8'), 'committed')
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

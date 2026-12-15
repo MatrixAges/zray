@@ -201,7 +201,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         var deferred: [1]Signature = undefined;
         const target = binding_out.target;
 
-        if (target.kind == .Deferred and std.mem.endsWith(u8, target.path.?, ".state.zx")) {
+        if (target.kind == .Deferred and (std.mem.endsWith(u8, target.path.?, ".state.zx") or std.mem.endsWith(u8, target.path.?, ".listener.zx"))) {
             const resolver = project.options.app_state_resolver orelse {
                 return @errorCast(project.reporter.fail(.module, frame.itemSpan(), "State modules can only be imported inside an RX module context"));
             };

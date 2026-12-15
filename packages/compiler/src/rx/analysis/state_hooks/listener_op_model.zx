@@ -1,0 +1,36 @@
+import type {
+    Input as BuildAstInput,
+    Output as BuildAstOutput
+} from "./ast_lower/build_listener_ast"
+import type {
+    Input as CheckCyclesInput,
+    Output as CheckCyclesOutput
+} from "./check_listener_cycles"
+import type {
+    Input as DispatchIrInput,
+    Output as DispatchIrOutput
+} from "./listener_dispatch_ir"
+import type {
+    Input as WrapTxInput,
+    Output as WrapTxOutput
+} from "./listener_tx_wrap_ir"
+import type {
+    Input as ScanTriggersInput,
+    Output as ScanTriggersOutput
+} from "./scan_listener_triggers"
+
+export enum Request {
+    CheckCycles(CheckCyclesInput),
+    BuildDispatchIr(DispatchIrInput),
+    BuildAst(BuildAstInput),
+    ScanTriggers(ScanTriggersInput),
+    WrapTx(WrapTxInput)
+}
+
+export enum Response {
+    CheckCycles(CheckCyclesOutput),
+    BuildDispatchIr(DispatchIrOutput),
+    BuildAst(BuildAstOutput),
+    ScanTriggers(ScanTriggersOutput),
+    WrapTx(WrapTxOutput)
+}

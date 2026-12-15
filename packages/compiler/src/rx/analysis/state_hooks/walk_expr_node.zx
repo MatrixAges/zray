@@ -208,6 +208,8 @@ function walkExprIdent(
             "useMemo must be called directly at the top level of the function",
         hooks.use_effect_names.includes(name) =>
             "useEffect must be called directly at the top level of the function",
+        hooks.use_emit_names.includes(name) =>
+            "useEmit must be called directly at the top level of the function",
         hooks.use_selector_names.includes(name) =>
             "useSelector must be called directly at the top level of the function",
         hooks.use_dispatch_names.includes(name) =>
@@ -218,6 +220,8 @@ function walkExprIdent(
             "useRef must be called directly at the top level of the function",
         has_setter => "State setter cannot be used as a value or escaped",
         has_disp => "State dispatcher cannot be used as a value or escaped",
+        extracted.emit_vars.some(e => e.local_name == name) =>
+            "State emitter cannot be used as a value or escaped",
         hooks.state_imports.some(s => s.local_name == name) =>
             "State slice cannot be used directly as a value; read or update it via useState",
         hooks.selector_imports.some(s => s.local_name == name) =>

@@ -2,8 +2,10 @@ import encoding from "std:encoding"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
+import matchListener from "./match_listener"
 import { WorkKind } from "./model"
 import registerHelper from "./register_helper"
+import walkEmitCall from "./walk_emit_call"
 import walkGenericDispatch from "./walk_generic_dispatch"
 import walkSetterCall from "./walk_setter_call"
 
@@ -79,6 +81,8 @@ function handleIdentCall(req: {
             "useSelector result must be bound to a const identifier",
         hooks.use_dispatch_names.includes(cname) =>
             "useDispatch result must be bound to a const or destructured",
+        hooks.use_emit_names.includes(cname) =>
+            "useEmit result must be bound to a const identifier",
         hooks.use_context_names.includes(cname) =>
             "useContext result must be bound to a const or destructured",
         _ => ""
@@ -150,13 +154,25 @@ function handleIdentCall(req: {
             target_index: bd.reducer_idx
         })
 
+        const slice = hooks.all_slices[next_used[bd.used_idx].slice_index]
+        const red = hooks.all_reducers[bd.reducer_idx]
+
+        const ml = matchListener({
+            listened_events: hooks.listened_events,
+            used_listeners: state.used_listeners,
+            key: `action::${slice.identity}::${red.name}`
+        })
+
         const next_calls = copy(state.write_calls).push({
             stmt_idx: item.index,
             used_idx: bd.used_idx,
             is_dispatch: true,
             hook_idx: 0,
             helper_alias: reg.alias,
-            arg_node: arg_opt
+            arg_node: arg_opt,
+            listener_idx: ml.listener_idx,
+            listener_alias: ml.listener_alias,
+            listener_takes_payload: ml.listener_takes_payload
         }).value
 
         const next_work = match {
@@ -169,6 +185,7 @@ function handleIdentCall(req: {
             used: next_used,
             helpers: reg.helpers,
             write_calls: next_calls,
+            used_listeners: ml.used_listeners,
             work: next_work
         }
     }
@@ -183,7 +200,9 @@ function handleIdentCall(req: {
             in_lambda: item.in_lambda,
             used: state.used,
             helpers: state.helpers,
-            write_calls: state.write_calls
+            write_calls: state.write_calls,
+            used_listeners: state.used_listeners,
+            emit_calls: state.emit_calls
         })
 
         const next_work = match {
@@ -197,9 +216,22 @@ function handleIdentCall(req: {
             used: res.used,
             helpers: res.helpers,
             write_calls: res.write_calls,
+            used_listeners: res.used_listeners,
+            emit_calls: res.emit_calls,
             work: next_work,
             diagnostic: res.diagnostic
         }
+    }
+
+    if (extracted.emit_vars.some(e => e.local_name == cname)) {
+        return walkEmitCall({
+            state,
+            hooks,
+            expressions: program.expressions,
+            stmt_idx: item.index,
+            node,
+            in_lambda: item.in_lambda
+        })
     }
 
     const hook_idx =

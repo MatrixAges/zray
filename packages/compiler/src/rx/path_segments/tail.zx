@@ -1,6 +1,8 @@
 import { ascii_slash } from "core/ascii/const"
 
 import {
+    app_listener_name_suffix,
+    app_listener_suffix,
     app_state_name_suffix,
     app_state_suffix,
     current_directory,
@@ -80,6 +82,19 @@ export default function (in: Input): Output {
             }
         }
 
+        const has_listener_full = ends({
+            source: in.path,
+            pattern: app_listener_suffix
+        })
+
+        if (has_listener_full) {
+            return {
+                valid: in.path.length - start > app_listener_suffix.length,
+                suffix: "",
+                attached: false
+            }
+        }
+
         const has_stem = ends({
             source: in.path,
             pattern: app_state_name_suffix
@@ -88,6 +103,19 @@ export default function (in: Input): Output {
         if (has_stem) {
             return {
                 valid: in.path.length - start > app_state_name_suffix.length,
+                suffix: module_extension,
+                attached: true
+            }
+        }
+
+        const has_listener_stem = ends({
+            source: in.path,
+            pattern: app_listener_name_suffix
+        })
+
+        if (has_listener_stem) {
+            return {
+                valid: in.path.length - start > app_listener_name_suffix.length,
                 suffix: module_extension,
                 attached: true
             }

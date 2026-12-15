@@ -3,11 +3,13 @@ import encoding from "std:encoding"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import ensureUsedSlice from "./ensure_used_slice"
+import matchListener from "./match_listener"
 import registerHelper from "./register_helper"
 
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type {
     DiagnosticOut,
+    EmitCall,
     HelperOut,
     Input as HooksInput,
     SliceMeta,
@@ -26,13 +28,17 @@ export type Input = {
     act_callee: ExprNode,
     used: UsedSlice[],
     helpers: HelperOut[],
-    calls: WriteCall[]
+    calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[]
 }
 
 export type Output = {
     used: UsedSlice[],
     helpers: HelperOut[],
     write_calls: WriteCall[],
+    used_listeners: u64[],
+    emit_calls: EmitCall[],
     arg_to_walk?: u64,
     diagnostic?: DiagnosticOut
 }
@@ -130,19 +136,30 @@ export default function (in: Input): Output {
         target_index: red_idx
     })
 
+    const ml = matchListener({
+        listened_events: hooks.listened_events,
+        used_listeners: in.used_listeners,
+        key: `action::${slice.identity}::${red_name}`
+    })
+
     const next_calls = copy(in.calls).push({
         stmt_idx: in.stmt_idx,
         used_idx: ensured.used_idx,
         is_dispatch: true,
         hook_idx: 0,
         helper_alias: reg.alias,
-        arg_node: arg_opt
+        arg_node: arg_opt,
+        listener_idx: ml.listener_idx,
+        listener_alias: ml.listener_alias,
+        listener_takes_payload: ml.listener_takes_payload
     }).value
 
     return {
         used: next_used,
         helpers: reg.helpers,
         write_calls: next_calls,
+        used_listeners: ml.used_listeners,
+        emit_calls: copy(in.emit_calls),
         arg_to_walk: arg_opt,
         diagnostic: null
     }
@@ -177,6 +194,8 @@ function fail(input: Input, offset: u64, message: string): Output {
         used: copy(input.used),
         helpers: copy(input.helpers),
         write_calls: copy(input.calls),
+        used_listeners: copy(input.used_listeners),
+        emit_calls: copy(input.emit_calls),
         arg_to_walk: no_arg,
         diagnostic: {
             code: "contract",

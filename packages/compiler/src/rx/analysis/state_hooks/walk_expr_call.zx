@@ -106,6 +106,22 @@ export default function (in: Input): Output {
         }
     }
 
+    if (extracted.emit_vars.some(e => e.local_name == cname)) {
+        const msg = match {
+            in_lambda => "State emitters cannot be called inside a lambda",
+            _ => "State emitter call returns void and must be a statement"
+        }
+
+        return {
+            ...state,
+            diagnostic: {
+                code: in_lambda ? "capability" : "contract",
+                offset: node.span.start,
+                message: msg
+            }
+        }
+    }
+
     const err_msg = match {
         hooks.use_state_names.includes(cname) =>
             "useState must be called at the top level of the function",
@@ -115,6 +131,8 @@ export default function (in: Input): Output {
             "useMemo must be called at the top level of the function",
         hooks.use_effect_names.includes(cname) =>
             "useEffect must be called at the top level of the function",
+        hooks.use_emit_names.includes(cname) =>
+            "useEmit must be called at the top level of the function",
         hooks.use_selector_names.includes(cname) =>
             "useSelector must be called at the top level of the function",
         hooks.use_dispatch_names.includes(cname) =>

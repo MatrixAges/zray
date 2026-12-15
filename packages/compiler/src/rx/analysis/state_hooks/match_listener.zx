@@ -1,0 +1,41 @@
+import type { ListenedEventMeta } from "./model"
+
+export type Input = {
+    listened_events: ListenedEventMeta[],
+    used_listeners: u64[],
+    key: string
+}
+
+export type Output = {
+    listener_idx?: u64,
+    listener_alias: string,
+    listener_takes_payload: bool,
+    used_listeners: u64[]
+}
+
+export default function (in: Input): Output {
+    const idx = in.listened_events.findIndex(item => item.key == in.key)
+
+    if (idx.isNull) {
+        return {
+            listener_idx: null,
+            listener_alias: "",
+            listener_takes_payload: false,
+            used_listeners: in.used_listeners
+        }
+    }
+
+    const ev = in.listened_events[idx]
+
+    const next_used = match {
+        in.used_listeners.includes(idx) => in.used_listeners,
+        _ => copy(in.used_listeners).push(idx).value
+    }
+
+    return {
+        listener_idx: idx,
+        listener_alias: ev.alias,
+        listener_takes_payload: ev.takes_payload,
+        used_listeners: next_used
+    }
+}

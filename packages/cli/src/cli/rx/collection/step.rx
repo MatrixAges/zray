@@ -28,14 +28,18 @@
                 />
 
                 <Call
+                    fn="start_paths"
+                    in={{
+                        entry: $ctx.resolvePathParts,
+                        listeners: $in.listener_paths
+                    }}
+                />
+
+                <Call
                     fn="enqueue"
                     in={{
                         work: $store.work.pending,
-                        paths: [{
-                            path: $ctx.resolvePathParts,
-                            line: 0,
-                            column: 0
-                        }]
+                        paths: $ctx.start_paths
                     }}
                     setter={[$store.work.pending]}
                 />

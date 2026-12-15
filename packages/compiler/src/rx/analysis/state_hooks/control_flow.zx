@@ -1,29 +1,42 @@
 import { StatementKind } from "@/zx/frontend/parser/body"
 
 import type { Tree } from "@/zx/frontend/parser/body"
-import type { ControlFacts, DfsNode, FlowState, WriteCall } from "./model"
+import type { ControlFacts, DfsNode, EmitCall, FlowState, WriteCall } from "./model"
 
 export type Input = {
     blocks: Tree,
     body?: u64,
-    write_calls: WriteCall[]
+    write_calls: WriteCall[],
+    emit_calls: EmitCall[]
 }
 
 export type Output = ControlFacts
 
 export default function (in: Input): Output {
-    const { blocks, body, write_calls } = in
+    const { blocks, body, write_calls, emit_calls } = in
 
     const stmt_n = blocks.statements.length
     const blk_n = blocks.blocks.length
 
-    const stmt_has_write = loop({
+    const base_writes = loop({
         pos: 0,
         arr: initBoolArray(stmt_n)
     }, {
         while: cur => cur.pos < write_calls.length,
         next: cur => {
             cur.arr[write_calls[cur.pos].stmt_idx] = true
+            cur.pos += 1
+        },
+        return: cur => cur.arr
+    })
+
+    const stmt_has_write = loop({
+        pos: 0,
+        arr: base_writes
+    }, {
+        while: cur => cur.pos < emit_calls.length,
+        next: cur => {
+            cur.arr[emit_calls[cur.pos].stmt_idx] = true
             cur.pos += 1
         },
         return: cur => cur.arr
