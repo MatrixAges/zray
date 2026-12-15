@@ -102,6 +102,26 @@ def run_suite(manifest: Path, suite: str, concurrencies: str, out_json: Path, ex
     return json.loads(out_json.read_text(encoding="utf-8"))
 
 
+def collect_tier_errors(data: dict[str, Any]) -> list[str]:
+    failures: list[str] = []
+    for srv in data.get("servers", []):
+        name = srv["name"]
+        for tool in ("oha", "wrk"):
+            tool_map = srv.get(tool, {})
+            if not isinstance(tool_map, dict):
+                continue
+            for route, concs_map in tool_map.items():
+                if not isinstance(concs_map, dict):
+                    continue
+                for conc, entry in concs_map.items():
+                    if not isinstance(entry, dict):
+                        continue
+                    errs = int(entry.get("errors_total", 0))
+                    if errs > 0:
+                        failures.append(f"{name}/{tool}/{route}/c={conc}: errors_total={errs}")
+    return failures
+
+
 def summarize_tier(title: str, data: dict[str, Any], tool: str, routes: list[str], conc: str) -> list[str]:
     lines = [
         f"### {title} (`{tool}`, `c={conc}`)",
@@ -159,7 +179,7 @@ def main() -> int:
             servers.append(
                 {
                     "name": f"zray_{b}",
-                    "label": f"zray Native Reactor ({b})",
+                    "label": f"zray Gateway ({b})",
                     "port": free_port(),
                     "bin": str(Path(args.reactor).resolve()),
                     "args": [f"--workers={args.workers}", f"--backend={b}"],
@@ -248,6 +268,15 @@ def main() -> int:
         out_json.parent.mkdir(parents=True, exist_ok=True)
         out_json.write_text(json.dumps(combined, indent=2), encoding="utf-8")
         print(md_text, flush=True)
+
+        err_failures: list[str] = []
+        err_failures.extend(collect_tier_errors(micro))
+        err_failures.extend(collect_tier_errors(business))
+        err_failures.extend(collect_tier_errors(large))
+        if pipe16 is not None:
+            err_failures.extend(collect_tier_errors(pipe16))
+        if err_failures:
+            raise RuntimeError("CI benchmark observed non-zero server errors: " + "; ".join(err_failures))
     return 0
 
 

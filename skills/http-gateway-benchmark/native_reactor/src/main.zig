@@ -1,33 +1,144 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const gateway = @import("zxc_gateway");
+const core = @import("http_core.zig");
 
-const kqueue_backend = if (builtin.os.tag.isDarwin() or builtin.os.tag == .freebsd)
-    @import("backend_kqueue.zig")
-else
-    struct {};
+const json_headers = [_]gateway.Header{
+    .{ .name = "content-type", .value = "application/json" },
+};
 
-const linux_backend = if (builtin.os.tag == .linux)
-    @import("backend_linux.zig")
-
-else
-    struct {};
-
-const windows_backend = if (builtin.os.tag == .windows)
-    @import("backend_windows.zig")
-
-else
-    struct {};
-
-fn announceReady(io: std.Io, backend_name: []const u8, port: u16, workers: usize) void {
+fn announceReady(ctx: ?*anyopaque, actual_port: u16, backend_name: []const u8, workers: usize) void {
+    const io_ptr: *const std.Io = @ptrCast(@alignCast(ctx.?));
     var buf: [128]u8 = undefined;
 
     const msg = std.fmt.bufPrint(&buf, "READY backend={s} port={d} workers={d}\n", .{
         backend_name,
-        port,
+        actual_port,
         workers,
     }) catch return;
 
-    std.Io.File.stdout().writeStreamingAll(io, msg) catch {};
+    std.Io.File.stdout().writeStreamingAll(io_ptr.*, msg) catch {};
+}
+
+fn benchDispatch(
+    _: ?*anyopaque,
+    allocator: std.mem.Allocator,
+    req: *const gateway.HttpRequest,
+    res: *gateway.HttpResponse,
+) !void {
+    if (req.method == .GET and std.mem.eql(u8, req.path, "/plaintext")) {
+        return res.send(200, "OK", &json_headers, "\"Hello, World!\"");
+    }
+
+    if (req.method == .GET and std.mem.eql(u8, req.path, "/json")) {
+        return res.send(200, "OK", &json_headers, "{\"message\":\"Hello, World!\"}");
+    }
+
+    if (req.method == .POST and std.mem.eql(u8, req.path, "/echo")) {
+        const parsed = std.json.parseFromSliceLeaky(core.EchoPayload, allocator, req.body, .{ .ignore_unknown_fields = true }) catch {
+            return res.respond(.bad_request, "{\"error\":\"json\"}", &json_headers);
+        };
+
+        const out_json = try std.json.Stringify.valueAlloc(allocator, parsed, .{});
+
+        return res.send(200, "OK", &json_headers, out_json);
+    }
+
+    if (req.method == .GET and std.mem.eql(u8, req.path, "/biz/list")) {
+        var items: [32]core.OrderItem = undefined;
+
+        for (&items, 0..) |*slot, idx| {
+            const id: u64 = idx + 1;
+
+            slot.* = .{
+                .active = (idx % 2) == 0,
+                .category = core.categories[idx % 4],
+                .id = id,
+                .price_cents = 1000 + id * 125,
+                .qty = (idx % 4) + 1,
+                .sku = "SKU-BENCH-ITEM-0001",
+                .title = "High-performance zray Gateway cloud compute instance unit",
+            };
+        }
+
+        const out_json = try std.json.Stringify.valueAlloc(allocator, core.BizListResponse{
+            .items = &items,
+            .page = 1,
+            .total = 32,
+        }, .{});
+
+        return res.send(200, "OK", &json_headers, out_json);
+    }
+
+    if (req.method == .POST and std.mem.eql(u8, req.path, "/biz/submit")) {
+        const parsed = std.json.parseFromSliceLeaky(core.BizSubmitInput, allocator, req.body, .{ .ignore_unknown_fields = true }) catch {
+            return res.respond(.bad_request, "{\"error\":\"json\"}", &json_headers);
+        };
+
+        var total_cents: u64 = 0;
+
+        for (parsed.items) |it| {
+            total_cents += it.price_cents * it.qty;
+        }
+
+        const out_json = try std.json.Stringify.valueAlloc(allocator, core.BizSubmitOutput{
+            .customer_id = parsed.customer_id,
+            .item_count = parsed.items.len,
+            .items = parsed.items,
+            .order_id = parsed.order_id,
+            .status = "accepted",
+            .total_cents = total_cents,
+        }, .{});
+
+        return res.send(200, "OK", &json_headers, out_json);
+    }
+
+    if (req.method == .GET and std.mem.eql(u8, req.path, "/large")) {
+        const out_json = try std.json.Stringify.valueAlloc(allocator, core.LargeGetOutput{
+            .bytes = core.large_128k.len,
+            .data = core.large_128k,
+        }, .{});
+
+        return res.send(200, "OK", &json_headers, out_json);
+    }
+
+    if (req.method == .POST and std.mem.eql(u8, req.path, "/large")) {
+        const parsed = std.json.parseFromSliceLeaky(core.LargePostInput, allocator, req.body, .{ .ignore_unknown_fields = true }) catch {
+            return res.respond(.bad_request, "{\"error\":\"json\"}", &json_headers);
+        };
+
+        const out_json = try std.json.Stringify.valueAlloc(allocator, core.LargePostOutput{
+            .bytes = parsed.data.len,
+            .data = parsed.data,
+            .id = parsed.id,
+        }, .{});
+
+        return res.send(200, "OK", &json_headers, out_json);
+    }
+
+    return res.send(404, "Not Found", &.{}, "Not Found");
+}
+
+fn parseBackendMode(backend_arg: []const u8) !gateway.BackendMode {
+    if (std.mem.eql(u8, backend_arg, "auto")) return .auto;
+
+    if (comptime builtin.os.tag.isDarwin() or builtin.os.tag == .freebsd) {
+        if (std.mem.eql(u8, backend_arg, "kqueue")) return .primary;
+
+        return error.UnsupportedBackend;
+    } else if (comptime builtin.os.tag == .linux) {
+        if (std.mem.eql(u8, backend_arg, "io_uring")) return .primary;
+        if (std.mem.eql(u8, backend_arg, "epoll")) return .fallback;
+
+        return error.UnsupportedBackend;
+    } else if (comptime builtin.os.tag == .windows) {
+        if (std.mem.eql(u8, backend_arg, "rio")) return .primary;
+        if (std.mem.eql(u8, backend_arg, "iocp")) return .fallback;
+
+        return error.UnsupportedBackend;
+    } else {
+        @compileError("Unsupported operating system for zray_reactor");
+    }
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -62,37 +173,19 @@ pub fn main(init: std.process.Init) !void {
         workers = @min(@max(cpus, 2), 8);
     }
 
-    if (comptime builtin.os.tag.isDarwin() or builtin.os.tag == .freebsd) {
-        if (!std.mem.eql(u8, backend_arg, "auto") and !std.mem.eql(u8, backend_arg, "kqueue")) {
-            return error.UnsupportedBackend;
-        }
+    const mode = try parseBackendMode(backend_arg);
+    const listen_addr = try std.fmt.allocPrint(init.arena.allocator(), "127.0.0.1:{d}", .{port});
+    const io_val = init.io;
 
-        try kqueue_backend.serve(init.io, init.gpa, port, workers, announceReady);
-    } else if (comptime builtin.os.tag == .linux) {
-        const mode: linux_backend.Mode = if (std.mem.eql(u8, backend_arg, "auto"))
-            .auto
-
-        else if (std.mem.eql(u8, backend_arg, "io_uring"))
-            .io_uring
-        else if (std.mem.eql(u8, backend_arg, "epoll"))
-            .epoll
-        else
-            return error.UnsupportedBackend;
-
-        try linux_backend.serve(init.io, init.gpa, port, workers, mode, announceReady);
-    } else if (comptime builtin.os.tag == .windows) {
-        const mode: windows_backend.Mode = if (std.mem.eql(u8, backend_arg, "auto"))
-            .auto
-
-        else if (std.mem.eql(u8, backend_arg, "rio"))
-            .rio
-        else if (std.mem.eql(u8, backend_arg, "iocp"))
-            .iocp
-        else
-            return error.UnsupportedBackend;
-
-        try windows_backend.serve(init.io, init.gpa, port, workers, mode, announceReady);
-    } else {
-        @compileError("Unsupported operating system for zray_reactor");
-    }
+    try gateway.serveHttp(init.gpa, .{
+        .listen = listen_addr,
+        .worker_count = workers,
+        .backend_mode = mode,
+        .ready_cb = announceReady,
+        .ready_ctx = @ptrCast(@constCast(&io_val)),
+    }, .{
+        .max_header_bytes = 8192,
+        .max_body_bytes = core.MAX_BODY_SIZE,
+        .dispatch = benchDispatch,
+    });
 }

@@ -13,5 +13,6 @@ pub fn build(b: *std.Build) void {
 
     if (abi) |source| module.addImport("zxc_abi", b.createModule(.{ .root_source_file = source, .target = target, .optimize = optimize }));
 
+    _ = b.addModule("gateway", .{ .root_source_file = b.path("src/gateway/root.zig"), .target = target, .optimize = optimize });
     _ = b.addModule("string", .{ .root_source_file = b.path("src/string.zig"), .target = target, .optimize = optimize });
 }

@@ -1,10 +1,13 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const standard = @import("standard");
 const gateway = standard.gateway;
 const types = gateway.types;
 const pool = gateway.pool;
 const parse = gateway.http1_parse;
 const posix = std.posix;
+const is_windows = builtin.os.tag == .windows;
+const Sock = if (is_windows) usize else c_int;
 
 test "ChunkedConnPool grows across chunks, reuses slots, and frees without leaks" {
     var conn_pool = try pool.ChunkedConnPool.init(std.testing.allocator);
@@ -259,7 +262,80 @@ const ServerHarness = struct {
     }
 };
 
-fn connectLoopback(port: u16) !c_int {
+const win_net = if (is_windows) struct {
+    const AF_INET: i32 = 2;
+    const SOCK_STREAM: i32 = 1;
+    const INVALID_SOCKET: usize = ~@as(usize, 0);
+    const SD_SEND: i32 = 1;
+
+    const SockAddrIn = extern struct {
+        sin_family: i16,
+        sin_port: u16,
+        sin_addr: u32,
+        sin_zero: [8]u8 = @splat(0),
+    };
+
+    extern "ws2_32" fn WSAStartup(wVersionRequested: u16, lpWSAData: *anyopaque) callconv(.winapi) i32;
+    extern "ws2_32" fn socket(af: i32, kind: i32, protocol: i32) callconv(.winapi) usize;
+    extern "ws2_32" fn connect(s: usize, name: *const anyopaque, namelen: i32) callconv(.winapi) i32;
+    extern "ws2_32" fn send(s: usize, buf: [*]const u8, len: i32, flags: i32) callconv(.winapi) i32;
+    extern "ws2_32" fn recv(s: usize, buf: [*]u8, len: i32, flags: i32) callconv(.winapi) i32;
+    extern "ws2_32" fn closesocket(s: usize) callconv(.winapi) i32;
+    extern "ws2_32" fn shutdown(s: usize, how: i32) callconv(.winapi) i32;
+} else struct {};
+
+var wsa_initialized: std.atomic.Value(bool) = .init(false);
+
+fn ensureWsa() !void {
+    if (!is_windows) return;
+    if (wsa_initialized.load(.acquire)) return;
+
+    var data: [512]u8 align(8) = undefined;
+
+    if (win_net.WSAStartup(0x0202, &data) != 0) return error.WsaStartupFailed;
+
+    wsa_initialized.store(true, .release);
+}
+
+fn closeSock(sock: Sock) void {
+    if (comptime is_windows) {
+        _ = win_net.closesocket(sock);
+    } else {
+        _ = std.c.close(sock);
+    }
+}
+
+fn shutdownWrite(sock: Sock) void {
+    if (comptime is_windows) {
+        _ = win_net.shutdown(sock, win_net.SD_SEND);
+    } else {
+        _ = std.c.shutdown(sock, std.c.SHUT.WR);
+    }
+}
+
+fn connectLoopback(port: u16) !Sock {
+    if (comptime is_windows) {
+        try ensureWsa();
+
+        const sock = win_net.socket(win_net.AF_INET, win_net.SOCK_STREAM, 0);
+
+        if (sock == win_net.INVALID_SOCKET) return error.SocketFailed;
+
+        errdefer closeSock(sock);
+
+        const addr = win_net.SockAddrIn{
+            .sin_family = win_net.AF_INET,
+            .sin_port = std.mem.nativeToBig(u16, port),
+            .sin_addr = std.mem.nativeToBig(u32, 0x7f000001),
+        };
+
+        if (win_net.connect(sock, &addr, @sizeOf(win_net.SockAddrIn)) != 0) {
+            return error.ConnectFailed;
+        }
+
+        return sock;
+    }
+
     const c = std.c;
     const sock = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
 
@@ -281,12 +357,27 @@ fn connectLoopback(port: u16) !c_int {
     return sock;
 }
 
-fn sendAll(sock: c_int, bytes: []const u8) !void {
-    const c = std.c;
+fn sockSend(sock: Sock, slice: []const u8) isize {
+    if (comptime is_windows) {
+        return @intCast(win_net.send(sock, slice.ptr, @intCast(slice.len), 0));
+    }
+
+    return std.c.send(sock, slice.ptr, slice.len, 0);
+}
+
+fn sockRecv(sock: Sock, slice: []u8) isize {
+    if (comptime is_windows) {
+        return @intCast(win_net.recv(sock, slice.ptr, @intCast(slice.len), 0));
+    }
+
+    return std.c.recv(sock, slice.ptr, slice.len, 0);
+}
+
+fn sendAll(sock: Sock, bytes: []const u8) !void {
     var sent: usize = 0;
 
     while (sent < bytes.len) {
-        const n = c.send(sock, bytes[sent..].ptr, bytes.len - sent, 0);
+        const n = sockSend(sock, bytes[sent..]);
 
         if (n > 0) {
             sent += @intCast(n);
@@ -294,14 +385,13 @@ fn sendAll(sock: c_int, bytes: []const u8) !void {
             continue;
         }
 
-        if (n < 0 and posix.errno(n) == .INTR) continue;
+        if (!is_windows and n < 0 and posix.errno(n) == .INTR) continue;
 
         return error.SendFailed;
     }
 }
 
-fn recvUntilEof(allocator: std.mem.Allocator, sock: c_int) ![]u8 {
-    const c = std.c;
+fn recvUntilEof(allocator: std.mem.Allocator, sock: Sock) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
 
     errdefer out.deinit(allocator);
@@ -309,7 +399,7 @@ fn recvUntilEof(allocator: std.mem.Allocator, sock: c_int) ![]u8 {
     var buf: [16384]u8 = undefined;
 
     while (true) {
-        const n = c.recv(sock, &buf, buf.len, 0);
+        const n = sockRecv(sock, &buf);
 
         if (n > 0) {
             try out.appendSlice(allocator, buf[0..@intCast(n)]);
@@ -318,7 +408,7 @@ fn recvUntilEof(allocator: std.mem.Allocator, sock: c_int) ![]u8 {
         }
 
         if (n == 0) break;
-        if (posix.errno(n) == .INTR) continue;
+        if (!is_windows and posix.errno(n) == .INTR) continue;
 
         return error.RecvFailed;
     }
@@ -326,17 +416,16 @@ fn recvUntilEof(allocator: std.mem.Allocator, sock: c_int) ![]u8 {
     return out.toOwnedSlice(allocator);
 }
 
-fn recvExactPrefix(sock: c_int, buf: []u8, needle: []const u8) !usize {
-    const c = std.c;
+fn recvExactPrefix(sock: Sock, buf: []u8, needle: []const u8) !usize {
     var total: usize = 0;
 
     while (total < buf.len) {
-        const n = c.recv(sock, buf[total..].ptr, buf.len - total, 0);
+        const n = sockRecv(sock, buf[total..]);
 
         if (n == 0) break;
 
         if (n < 0) {
-            if (posix.errno(n) == .INTR) continue;
+            if (!is_windows and posix.errno(n) == .INTR) continue;
 
             return error.RecvFailed;
         }
@@ -357,12 +446,13 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     defer harness.stop();
 
     const port = harness.ready.port;
-    const c = std.c;
 
     // 1. 16-way pipelining + HEAD + Content-Length & no Transfer-Encoding
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
+
         var req_buf: [16 * 64]u8 = undefined;
         var pos: usize = 0;
         const single = "GET /void HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
@@ -398,7 +488,8 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 2. 128 KB large GET zero-copy scatter-gather response
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "GET /large128k HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
 
@@ -418,7 +509,9 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 3. 64 KB large POST dynamic body echo + chunked trailer POST
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
+
         const payload = try std.testing.allocator.alloc(u8, 65536);
 
         defer std.testing.allocator.free(payload);
@@ -447,7 +540,8 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 4. Expect: 100-continue live handshake + oversized 413 refusal
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nExpect: 100-continue\r\n\r\n");
 
@@ -465,7 +559,8 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
 
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 70000\r\nExpect: 100-continue\r\n\r\n");
 
@@ -479,13 +574,15 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 5. Slowloris partial header held open while concurrent requests finish
     {
         const slow = try connectLoopback(port);
-        defer _ = c.close(slow);
+
+        defer closeSock(slow);
 
         try sendAll(slow, "GET /void HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ");
 
         for (0..12) |_| {
             const s = try connectLoopback(port);
-            defer _ = c.close(s);
+
+            defer closeSock(s);
 
             try sendAll(s, "GET /void HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
 
@@ -500,7 +597,9 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 6. Chunked POST + trailers, truncated EOF -> 400, and trailing bytes -> 200 + 400
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
+
         try sendAll(sock, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n42\r\n0\r\nX-End: 1\r\n\r\n");
 
         const raw = try recvUntilEof(std.testing.allocator, sock);
@@ -512,11 +611,12 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
 
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 10\r\n\r\n42");
 
-        _ = c.shutdown(sock, c.SHUT.WR);
+        shutdownWrite(sock);
 
         const raw = try recvUntilEof(std.testing.allocator, sock);
 
@@ -527,11 +627,12 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
 
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "GET /void HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nignored");
 
-        _ = c.shutdown(sock, c.SHUT.WR);
+        shutdownWrite(sock);
 
         const raw = try recvUntilEof(std.testing.allocator, sock);
 
@@ -544,7 +645,8 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
     // 7. HttpResponse.respond keep-alive vs close semantics, closeAfterSend, and 20 KB scratch response
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "GET /large20k-scratch HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 
@@ -558,7 +660,7 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
         var tmp: [32768]u8 = undefined;
 
         while (got_len < 20480) {
-            const nr = c.recv(sock, &tmp, tmp.len, 0);
+            const nr = sockRecv(sock, &tmp);
 
             if (nr > 0) got_len += @intCast(nr) else break;
         }
@@ -585,7 +687,8 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
 
     {
         const sock = try connectLoopback(port);
-        defer _ = c.close(sock);
+
+        defer closeSock(sock);
 
         try sendAll(sock, "GET /silent-close HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 

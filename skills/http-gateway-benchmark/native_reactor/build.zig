@@ -5,11 +5,20 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const os_tag = target.result.os.tag;
 
+    const std_dep = b.dependency("zxc_std", .{
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const gateway_mod = std_dep.module("gateway");
+
     const reactor_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
     });
+
+    reactor_mod.addImport("zxc_gateway", gateway_mod);
 
     if (os_tag == .windows) {
         reactor_mod.linkSystemLibrary("ws2_32", .{});
@@ -42,16 +51,27 @@ pub fn build(b: *std.Build) void {
 
     b.installArtifact(baseline_exe);
 
-    const core_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/http_core.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("src/gateway_test.zig"),
+        .target = target,
+        .optimize = optimize,
     });
 
-    const run_core_tests = b.addRunArtifact(core_tests);
-    const test_step = b.step("test", "Run HTTP core unit tests");
+    test_mod.addImport("zxc_gateway", gateway_mod);
 
-    test_step.dependOn(&run_core_tests.step);
+    if (os_tag == .windows) {
+        test_mod.linkSystemLibrary("ws2_32", .{});
+        test_mod.linkSystemLibrary("kernel32", .{});
+    } else {
+        test_mod.link_libc = true;
+    }
+
+    const gateway_tests = b.addTest(.{
+        .root_module = test_mod,
+    });
+
+    const run_gateway_tests = b.addRunArtifact(gateway_tests);
+    const test_step = b.step("test", "Run production std.gateway cross-platform unit & loopback tests");
+
+    test_step.dependOn(&run_gateway_tests.step);
 }

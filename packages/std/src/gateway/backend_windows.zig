@@ -22,7 +22,7 @@ const SIO_GET_MULTIPLE_EXTENSION_FUNCTION_POINTER: u32 = 0xC8000024;
 const WSAEWOULDBLOCK: i32 = 10035;
 const WSA_IO_PENDING: i32 = 997;
 const LARGE_SLAB_COUNT: usize = 8;
-const LARGE_SLAB_SIZE: usize = 131072;
+const LARGE_SLAB_SIZE: usize = 139264;
 
 const WSAID_MULTIPLE_RIO: GUID = .{
     .Data1 = 0x8509e081,
@@ -132,6 +132,16 @@ const RIO_EXTENSION_FUNCTION_TABLE = extern struct {
     RIOResizeRequestQueue: ?FnRIOResizeRequestQueue = null,
 };
 
+const TIMEVAL = extern struct {
+    tv_sec: i32,
+    tv_usec: i32,
+};
+
+const FD_SET = extern struct {
+    fd_count: u32,
+    fd_array: [64]SOCKET,
+};
+
 extern "ws2_32" fn WSAStartup(wVersionRequested: u16, lpWSAData: *anyopaque) callconv(.winapi) i32;
 extern "ws2_32" fn WSAGetLastError() callconv(.winapi) i32;
 extern "ws2_32" fn WSASocketW(af: i32, kind: i32, protocol: i32, lpProtocolInfo: ?*anyopaque, g: u32, dwFlags: u32) callconv(.winapi) SOCKET;
@@ -142,6 +152,7 @@ extern "ws2_32" fn getsockname(s: SOCKET, name: *anyopaque, namelen: *i32) callc
 extern "ws2_32" fn closesocket(s: SOCKET) callconv(.winapi) i32;
 extern "ws2_32" fn setsockopt(s: SOCKET, level: i32, optname: i32, optval: *const anyopaque, optlen: i32) callconv(.winapi) i32;
 extern "ws2_32" fn ioctlsocket(s: SOCKET, cmd: i32, argp: *u32) callconv(.winapi) i32;
+extern "ws2_32" fn select(nfds: i32, readfds: ?*FD_SET, writefds: ?*FD_SET, exceptfds: ?*FD_SET, timeout: ?*const TIMEVAL) callconv(.winapi) i32;
 
 extern "ws2_32" fn WSAIoctl(
     s: SOCKET,
@@ -197,8 +208,6 @@ extern "kernel32" fn PostQueuedCompletionStatus(
     dwCompletionKey: usize,
     lpOverlapped: ?*OVERLAPPED,
 ) callconv(.winapi) BOOL;
-
-extern "kernel32" fn Sleep(dwMilliseconds: DWORD) callconv(.winapi) void;
 
 const WAKE_ACCEPT: usize = 0xFFFF_FFFE;
 const WAKE_RIO: usize = 0xFFFF_FFFD;
@@ -504,10 +513,17 @@ pub fn WindowsReactor(comptime Handler: type) type {
                                 packed_len += btake;
                             }
 
-                            if (hdr.len + body.len > packed_len and !conn.spillScatterToDyn(self.gpa)) {
-                                self.closeConn(conn);
+                            if (hdr.len + body.len > packed_len) {
+                                if (!conn.spillScatterToDyn(self.gpa)) {
+                                    self.closeConn(conn);
 
-                                return;
+                                    return;
+                                }
+                            } else {
+                                conn.write_sent = 0;
+                                conn.write_len = 0;
+                                conn.scatter_body = slab[0..packed_len];
+                                conn.scatter_sent = 0;
                             }
                         }
 
@@ -602,10 +618,16 @@ pub fn WindowsReactor(comptime Handler: type) type {
                             const conn = self.pool.get(slot_idx) orelse continue;
 
                             if (conn.in_flight > 0) conn.in_flight -= 1;
-                            if (res.RequestContext == RIO_CTX_SEND) self.releaseLargeSlot(conn);
-                            if (!conn.active) continue;
+
+                            if (!conn.active) {
+                                if (res.RequestContext == RIO_CTX_SEND) self.releaseLargeSlot(conn);
+
+                                continue;
+                            }
 
                             if (conn.closing or res.Status != 0 or res.BytesTransferred == 0) {
+                                if (res.RequestContext == RIO_CTX_SEND) self.releaseLargeSlot(conn);
+
                                 self.closeConn(conn);
 
                                 continue;
@@ -620,14 +642,27 @@ pub fn WindowsReactor(comptime Handler: type) type {
                                     .close_now => self.closeConn(conn),
                                 }
                             } else if (res.RequestContext == RIO_CTX_SEND) {
-                                switch (Handler.onWrite(self.ctx, self.gpa, conn, &self.states[slot_idx], bytes, &self.scratch)) {
+                                const action = Handler.onWrite(self.ctx, self.gpa, conn, &self.states[slot_idx], bytes, &self.scratch);
+
+                                if (conn.scatter_body != null and conn.large_send_slot != pool.INVALID_LARGE_SLOT) {
+                                    if (!conn.spillScatterToDyn(self.gpa)) {
+                                        self.releaseLargeSlot(conn);
+                                        self.closeConn(conn);
+
+                                        continue;
+                                    }
+                                }
+
+                                self.releaseLargeSlot(conn);
+
+                                switch (action) {
                                     .continue_write, .send_ready => self.issueSend(conn),
                                     .need_read => self.issueRecv(conn),
                                     .close_now => self.closeConn(conn),
                                 }
                             }
 
-                            if (conn.active and conn.scatter_body != null and !conn.spillScatterToDyn(self.gpa)) {
+                            if (conn.active and conn.scatter_body != null and conn.large_send_slot == pool.INVALID_LARGE_SLOT and !conn.spillScatterToDyn(self.gpa)) {
                                 self.closeConn(conn);
                             }
                         }
@@ -1060,7 +1095,16 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 const client_sock = accept(listen_sock, null, null);
 
                 if (client_sock == INVALID_SOCKET) {
-                    if (WSAGetLastError() == WSAEWOULDBLOCK) Sleep(5);
+                    if (WSAGetLastError() == WSAEWOULDBLOCK) {
+                        var rfds = FD_SET{
+                            .fd_count = 1,
+                            .fd_array = @splat(0),
+                        };
+
+                        rfds.fd_array[0] = listen_sock;
+                        const tv = TIMEVAL{ .tv_sec = 0, .tv_usec = 50_000 };
+                        _ = select(0, &rfds, null, null, &tv);
+                    }
 
                     continue;
                 }
