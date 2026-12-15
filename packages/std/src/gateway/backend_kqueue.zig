@@ -213,6 +213,12 @@ pub fn KqueueReactor(comptime Handler: type) type {
                     if (err == .INTR) continue;
 
                     if (err == .AGAIN) {
+                        if (conn.scatter_body != null and !conn.spillScatterToDyn(self.allocator)) {
+                            self.closeFd(fd);
+
+                            return false;
+                        }
+
                         self.armWrite(conn);
 
                         return true;
@@ -261,7 +267,11 @@ pub fn KqueueReactor(comptime Handler: type) type {
                         switch (act) {
                             .need_more_read => continue,
                             .send_ready => {
-                                if (!self.flushWrite(conn)) return;
+                                const flushed = self.flushWrite(conn);
+
+                                self.scratch.resetRequest();
+
+                                if (!flushed) return;
 
                                 continue;
                             },
@@ -291,6 +301,8 @@ pub fn KqueueReactor(comptime Handler: type) type {
 
                 if (conn.hasPendingWrite()) {
                     _ = self.flushWrite(conn);
+
+                    self.scratch.resetRequest();
                 } else if (conn.peer_eof or conn.close_after_write) {
                     self.closeFd(fd);
                 }

@@ -625,7 +625,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                                 continue;
                             }
 
-                            if (conn.closing or res.Status != 0 or res.BytesTransferred == 0) {
+                            if (conn.closing or res.Status != 0 or (res.BytesTransferred == 0 and res.RequestContext == RIO_CTX_SEND)) {
                                 if (res.RequestContext == RIO_CTX_SEND) self.releaseLargeSlot(conn);
 
                                 self.closeConn(conn);
@@ -913,7 +913,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                         const bytes: usize = ent.dwNumberOfBytesTransferred;
                         const nt_err = (ent.Internal & 0x8000_0000) != 0;
 
-                        if (conn.closing or nt_err or bytes == 0) {
+                        if (conn.closing or nt_err or (bytes == 0 and ext.op != 1)) {
                             self.closeConn(conn);
 
                             continue;

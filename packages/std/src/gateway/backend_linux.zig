@@ -650,7 +650,11 @@ pub fn LinuxReactor(comptime Handler: type) type {
                     switch (Handler.onRead(ctx, gpa, conn, &states[conn.slot_idx], rc, scratch, false)) {
                         .need_more_read => continue,
                         .send_ready => {
-                            if (!epollFlushWrite(ctx, gpa, epfd, conn_pool, states, conn, scratch)) return;
+                            const flushed = epollFlushWrite(ctx, gpa, epfd, conn_pool, states, conn, scratch);
+
+                            scratch.resetRequest();
+
+                            if (!flushed) return;
 
                             continue;
                         },
@@ -672,6 +676,8 @@ pub fn LinuxReactor(comptime Handler: type) type {
 
             if (conn.hasPendingWrite()) {
                 _ = epollFlushWrite(ctx, gpa, epfd, conn_pool, states, conn, scratch);
+
+                scratch.resetRequest();
             } else if (conn.peer_eof or conn.close_after_write) {
                 epollCloseConn(ctx, gpa, epfd, conn_pool, states, conn);
             }

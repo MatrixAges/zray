@@ -122,6 +122,18 @@ def collect_tier_errors(data: dict[str, Any]) -> list[str]:
     return failures
 
 
+def collect_tier_rss_failures(data: dict[str, Any], max_rss_mb: float = 256.0) -> list[str]:
+    failures: list[str] = []
+    for srv in data.get("servers", []):
+        name = str(srv.get("name", ""))
+        if not name.startswith("zray_"):
+            continue
+        peak_mb = float(srv.get("rss_mb", {}).get("peak", 0.0))
+        if peak_mb > max_rss_mb:
+            failures.append(f"{name}: peak_rss_mb={peak_mb:.2f} > {max_rss_mb:.2f}")
+    return failures
+
+
 def summarize_tier(title: str, data: dict[str, Any], tool: str, routes: list[str], conc: str) -> list[str]:
     lines = [
         f"### {title} (`{tool}`, `c={conc}`)",
@@ -270,13 +282,16 @@ def main() -> int:
         print(md_text, flush=True)
 
         err_failures: list[str] = []
-        err_failures.extend(collect_tier_errors(micro))
-        err_failures.extend(collect_tier_errors(business))
-        err_failures.extend(collect_tier_errors(large))
-        if pipe16 is not None:
-            err_failures.extend(collect_tier_errors(pipe16))
+        rss_failures: list[str] = []
+        for suite_name, suite_data in (("micro", micro), ("business", business), ("large", large), ("pipe16", pipe16)):
+            if suite_data is None:
+                continue
+            err_failures.extend(collect_tier_errors(suite_data))
+            rss_failures.extend([f"{suite_name}/{item}" for item in collect_tier_rss_failures(suite_data)])
         if err_failures:
             raise RuntimeError("CI benchmark observed non-zero server errors: " + "; ".join(err_failures))
+        if rss_failures:
+            raise RuntimeError("CI benchmark exceeded zray RSS budget: " + "; ".join(rss_failures))
     return 0
 
 
