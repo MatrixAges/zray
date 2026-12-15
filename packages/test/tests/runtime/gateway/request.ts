@@ -102,8 +102,18 @@ export default async function exchange(args: {
             return { status, headers, body: Buffer.concat(parts), interim, raw }
         }
 
-        assert.equal(raw_body.length, Number(headers.get('content-length')), raw.toString())
+        const content_length = Number(headers.get('content-length'))
 
-        return { status, headers, body: raw_body, interim, raw }
+        assert.ok(!Number.isNaN(content_length), raw.toString())
+        assert.ok(raw_body.length >= content_length, raw.toString())
+
+        const body = raw_body.subarray(0, content_length)
+        const trailing = raw_body.subarray(content_length)
+
+        if (trailing.length > 0) {
+            assert.equal(trailing.subarray(0, 9).toString('latin1'), 'HTTP/1.1 ', raw.toString())
+        }
+
+        return { status, headers, body, interim, raw }
     }
 }

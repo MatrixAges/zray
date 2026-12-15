@@ -1,53 +1,34 @@
-import { address, integer } from "@/ast/context"
-import { assignment } from "@/ast/statements/builder"
+import { integer } from "@/ast/context"
+import { assignment, evaluate, open } from "@/ast/statements/builder"
 
+import { arena_allocator_name, heap_name } from "../../store/storage/const"
 import binding from "./binding"
 import call from "./call"
 import {
-    state_name,
+    arena_name,
+    conn_arena_name,
+    conn_arena_retain_limit,
+    deinit_name,
+    init_name,
     release_retired_name,
     request_name,
+    reset_name,
+    retain_with_limit_name,
     scope_name,
-    arena_name,
-    deinit_name
+    state_name,
+    std_name
 } from "./const"
 import defer from "./defer"
-import {
-    limited_init_name,
-    limited_allocator_fn_name,
-    quota_name,
-    child_allocator_name,
-    max_request_memory
-} from "./limited_const"
+import deferScope from "./defer_scope"
+import evalStmt from "./evaluate"
+import object from "./object"
 import path from "./path"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const limit = integer({
-        state: in.context,
-        value: max_request_memory
-    })
-
-    const quota = binding({
-        node: call({
-            state: {
-                ...in,
-                context: limit.state
-            },
-            path: [limited_init_name],
-            arguments: [
-                in.symbols.gpa,
-                limit.id
-            ],
-            fallible: false
-        }),
-        name: quota_name,
-        mutable: true
-    })
-
     const retired = call({
-        state: quota,
+        state: in,
         path: [
             state_name,
             release_retired_name
@@ -76,57 +57,122 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const child_target = path({
+    const scope_arena = path({
         state: scope,
         path: [
             scope_name,
-            arena_name,
-            child_allocator_name
+            arena_name
         ]
     })
 
-    const quota_sym = path({
-        state: child_target.state,
-        path: [quota_name]
-    })
-
-    const quota_ref = address({
-        state: quota_sym.state.context,
-        value: quota_sym.id
-    })
-
-    const quota_alloc = call({
-        state: {
-            ...quota_sym.state,
-            context: quota_ref.state
-        },
-        path: [limited_allocator_fn_name],
-        arguments: [quota_ref.id],
-        fallible: false
+    const conn_src = path({
+        state: scope_arena.state,
+        path: [conn_arena_name]
     })
 
     const assigned = {
-        ...quota_alloc.state,
+        ...conn_src.state,
         statements: assignment({
-            state: quota_alloc.state.statements,
-            target: child_target.id,
-            value: quota_alloc.id
+            state: conn_src.state.statements,
+            target: scope_arena.id,
+            value: conn_src.id
         })
     }
 
-    const release = call({
-        state: assigned,
+    const cleanup = open(assigned.statements)
+
+    const conn_dst = path({
+        state: {
+            ...assigned,
+            statements: cleanup.state
+        },
+        path: [conn_arena_name]
+    })
+
+    const scope_arena_src = path({
+        state: conn_dst.state,
+        path: [
+            scope_name,
+            arena_name
+        ]
+    })
+
+    const saved = assignment({
+        state: scope_arena_src.state.statements,
+        target: conn_dst.id,
+        value: scope_arena_src.id
+    })
+
+    const empty_arena = call({
+        state: {
+            ...scope_arena_src.state,
+            statements: saved
+        },
+        path: [
+            std_name,
+            heap_name,
+            arena_allocator_name,
+            init_name
+        ],
+        arguments: [assigned.symbols.gpa],
+        fallible: false
+    })
+
+    const reset_scope = assignment({
+        state: empty_arena.state.statements,
+        target: scope_arena_src.id,
+        value: empty_arena.id
+    })
+
+    const scope_deinit = evalStmt(call({
+        state: {
+            ...empty_arena.state,
+            statements: reset_scope
+        },
         path: [
             scope_name,
             deinit_name
         ],
         arguments: [],
         fallible: false
+    }))
+
+    const limit = integer({
+        state: scope_deinit.context,
+        value: conn_arena_retain_limit
     })
 
-    return defer({
-        state: release.state,
-        value: release.id,
-        discard_error: false
+    const retain_mode = object({
+        state: {
+            ...scope_deinit,
+            context: limit.state
+        },
+        name: retain_with_limit_name,
+        value: limit.id,
+        type_expr: null
+    })
+
+    const reset_call = call({
+        state: retain_mode.state,
+        path: [
+            conn_arena_name,
+            reset_name
+        ],
+        arguments: [retain_mode.id],
+        fallible: false
+    })
+
+    const reset_done = {
+        ...reset_call.state,
+        statements: evaluate({
+            state: reset_call.state.statements,
+            value: reset_call.id,
+            discard: true
+        })
+    }
+
+    return deferScope({
+        state: reset_done,
+        scope: cleanup
     })
 }

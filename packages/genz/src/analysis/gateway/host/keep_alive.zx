@@ -1,21 +1,35 @@
-import { binary, integer, unary } from "@/ast/context"
+import { address, binary, integer, unary } from "@/ast/context"
 import { assignment, branch, open, whileLoop } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
 
+import { arena_allocator_name, heap_name } from "../../store/storage/const"
 import binding from "./binding"
-import bodyTimeout from "./body_timeout"
-import { request_name } from "./const"
+import call from "./call"
+import {
+    conn_arena_name,
+    deinit_name,
+    init_name,
+    request_name,
+    std_name,
+    stream_name
+} from "./const"
+import defer from "./defer"
 import dispatch from "./dispatch"
-import headerTimeout from "./header_timeout"
+import evaluate from "./evaluate"
 import finishStep from "./keep_alive_end"
 import {
-    requests_served_name,
-    max_requests_per_conn,
+    configure_socket_name,
+    head_name,
     keep_alive_name,
-    head_name
+    limited_allocator_fn_name,
+    limited_init_name,
+    max_request_memory,
+    max_requests_per_conn,
+    quota_name,
+    requests_served_name
 } from "./limited_const"
 import path from "./path"
 import receive from "./receive"
@@ -24,21 +38,23 @@ import requestScope from "./request_scope"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const with_arena = initConnectionArena(in)
+
     const zero = integer({
-        state: in.context,
+        state: with_arena.context,
         value: 0
     })
 
     const counter = binding({
         node: {
             state: {
-                ...in,
+                ...with_arena,
                 context: zero.state
             },
             id: zero.id
         },
         name: requests_served_name,
-        type_expr: in.types.u32_type,
+        type_expr: with_arena.types.u32_type,
         mutable: true
     })
 
@@ -61,27 +77,14 @@ export default function (in: Input): Output {
 
     const loop_scope = open(served.state.statements)
 
-    const hdr = headerTimeout({
-        state: {
-            ...served.state,
-            context: cond.state,
-            statements: loop_scope.state
-        },
-        served: served.id,
-        zero: zero.id
-    })
-
-    const received = receive(hdr.state)
-
-    const timed = bodyTimeout({
-        state: received,
-        stream_sym: hdr.stream_sym,
-        rcv_opt: hdr.rcv_opt,
-        snd_opt: hdr.snd_opt
+    const received = receive({
+        ...served.state,
+        context: cond.state,
+        statements: loop_scope.state
     })
 
     const one = integer({
-        state: timed.context,
+        state: received.context,
         value: 1
     })
 
@@ -101,7 +104,7 @@ export default function (in: Input): Output {
 
     const req_ka = path({
         state: {
-            ...timed,
+            ...received,
             context: under_limit.state
         },
         path: [
@@ -192,4 +195,92 @@ export default function (in: Input): Output {
             ...loop.columns
         }
     }
+}
+
+function initConnectionArena(state: Input): Input {
+    const stream_sym = path({
+        state,
+        path: [stream_name]
+    })
+
+    const configured = evaluate(call({
+        state: stream_sym.state,
+        path: [configure_socket_name],
+        arguments: [stream_sym.id],
+        fallible: false
+    }))
+
+    const limit = integer({
+        state: configured.context,
+        value: max_request_memory
+    })
+
+    const quota = binding({
+        node: call({
+            state: {
+                ...configured,
+                context: limit.state
+            },
+            path: [limited_init_name],
+            arguments: [
+                configured.symbols.gpa,
+                limit.id
+            ],
+            fallible: false
+        }),
+        name: quota_name,
+        mutable: true
+    })
+
+    const quota_sym = path({
+        state: quota,
+        path: [quota_name]
+    })
+
+    const quota_ref = address({
+        state: quota_sym.state.context,
+        value: quota_sym.id
+    })
+
+    const quota_alloc = call({
+        state: {
+            ...quota_sym.state,
+            context: quota_ref.state
+        },
+        path: [limited_allocator_fn_name],
+        arguments: [quota_ref.id],
+        fallible: false
+    })
+
+    const conn_arena = binding({
+        node: call({
+            state: quota_alloc.state,
+            path: [
+                std_name,
+                heap_name,
+                arena_allocator_name,
+                init_name
+            ],
+            arguments: [quota_alloc.id],
+            fallible: false
+        }),
+        name: conn_arena_name,
+        mutable: true
+    })
+
+    const release = call({
+        state: conn_arena,
+        path: [
+            conn_arena_name,
+            deinit_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    return defer({
+        state: release.state,
+        value: release.id,
+        discard_error: false
+    })
 }

@@ -1,0 +1,67 @@
+import { address } from "@/ast/context"
+
+import call from "./call"
+import { std_name } from "./const"
+import defer from "./defer"
+import { as_bytes_name, mem_name, posix_name, setsockopt_name } from "./limited_const"
+import path from "./path"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    fd: u32,
+    level: u32,
+    opt: u32,
+    value_name: string
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const val_sym = path({
+        state: in.state,
+        path: [in.value_name]
+    })
+
+    const val_ref = address({
+        state: val_sym.state.context,
+        value: val_sym.id
+    })
+
+    const bytes = call({
+        state: {
+            ...val_sym.state,
+            context: val_ref.state
+        },
+        path: [
+            std_name,
+            mem_name,
+            as_bytes_name
+        ],
+        arguments: [val_ref.id],
+        fallible: false
+    })
+
+    const applied = call({
+        state: bytes.state,
+        path: [
+            std_name,
+            posix_name,
+            setsockopt_name
+        ],
+        arguments: [
+            in.fd,
+            in.level,
+            in.opt,
+            bytes.id
+        ],
+        fallible: false
+    })
+
+    return defer({
+        state: applied.state,
+        value: applied.id,
+        discard_error: true
+    })
+}

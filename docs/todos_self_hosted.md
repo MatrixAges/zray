@@ -115,8 +115,8 @@ flowchart TD
 - [x] **`GW-1`：独立跨平台原生反应器验证实现与 GitHub Actions 三端测试/基准流水线**
     - [x] 在 `skills/http-gateway-benchmark/native_reactor/` 实现统一 HTTP/1.1 协议核心（动态 64 槽分块池 + worker 级上限保留 `ArenaAllocator`）及三端后端：macOS `kqueue`、Linux `io_uring`（首选）+ `epoll`（自动降级）、Windows Winsock `RIO` over `IOCP`（首选）+ 标准重叠 `IOCP`（自动降级）
     - [x] 拆分为独立的 `.github/workflows/gateway-test.yml`（快速测试）与 `.github/workflows/gateway-bench.yml`（按需三档压测）配合 `test_reactor.py` / `run_ci_bench.py`，并在 Linux（x86_64/arm64）、Windows（x86_64）与 macOS（arm64）一次性跑通原型测试与基准对比
-- [ ] **`GW-2`：消除现行 `genz` Gateway 5 项热路径瓶颈**
-    - [ ] 移除 `keep_alive.zx` / `header_timeout.zx` / `body_timeout.zx` / `timeout.zx` 每请求 3 次 `setsockopt`；已知响应体长度直走 `Content-Length` 替代强制 `respondStreaming`；开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开 `max_requests_per_conn` 并复用连接级/worker 级请求缓冲
+- [x] **`GW-2`：消除现行 `genz` Gateway 5 项热路径瓶颈**
+    - [x] 移除 `keep_alive.zx` / `header_timeout.zx` / `body_timeout.zx` / `timeout.zx` 每请求 3 次 `setsockopt`；已知响应体长度直走 `Content-Length` 替代强制 `respondStreaming`；开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开 `max_requests_per_conn` 并复用连接级/worker 级请求缓冲
 - [ ] **`GW-3`：在 `packages/genz/src/analysis/gateway/` 与 `packages/std/` 正式接入三端编译期静态分派原生事件反应器（协议无关底座 + `http` 适配器）**
     - [ ] 将底层抽象为协议无关通用传输反应堆 `Reactor(comptime ProtocolHandler)`（统一复用 `io_uring`/`epoll`、`kqueue`、`RIO`/`IOCP` 事件循环、64 槽动态池、`WorkerScratch`、背压与超时取消），在其上零开销单态化接入 `http` 适配器，完整对接 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发读写，通过本地 macOS + 三端交叉编译检查
     - [ ] 落地 `GW-1` CI 实测定位的两项大包专项优化：Windows `RIO` 为 `> 8 KB` 报文配 `64–128 KB` 注册大槽或直连 `IOCP` 发送路径；Linux 消除 `dyn_write` 二次堆分配与复制，改为 worker 缓冲直接分段/`writev` 零拷贝写出

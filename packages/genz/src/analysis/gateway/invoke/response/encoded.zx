@@ -1,7 +1,6 @@
 import { identifier, method } from "@/ast/context"
 
-import { end_name, response_writer_name, written_name } from "../const"
-import hasFloat from "./has_float"
+import { response_writer_name, written_name } from "../const"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -11,20 +10,10 @@ export default function (in: Input): Output {
         name: response_writer_name.bytes
     })
 
-    const is_buffered = hasFloat({
-        types: in.source.types,
-        output_type: in.source.output_type
-    })
-
-    const action = match is_buffered {
-        true => written_name,
-        _ => end_name
-    }
-
     const finished = method({
         state: writer.state,
         target: writer.id,
-        path: [action],
+        path: [written_name],
         arguments: []
     })
 

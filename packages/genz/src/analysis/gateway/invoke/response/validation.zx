@@ -1,129 +1,73 @@
 import {
     address,
-    fixedArray,
     identifier,
-    integer,
     memberPath as member,
     method,
-    nullValue,
-    primitive,
-    tryValue,
-    undefined as undefinedValue
+    standard
 } from "@/ast/context"
-import { assignment, binding, open } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { binding, header, open } from "@/ast/statements/builder"
+import { StatementsKind as S } from "@/printer/model"
 
 import {
-    expect_name,
-    head_name,
-    respond_streaming_name,
+    allocating_name,
+    allocator_name,
+    deinit_name,
+    init_name,
+    io_type_name,
     response_writer_name,
-    stream_buffer_capacity,
-    stream_buffer_name,
-    writer_name
+    writer_name,
+    writer_type_name
 } from "../const"
-import buffered from "./buffered"
-import hasFloat from "./has_float"
-import streamOptions from "./stream_options"
 
 import type { State as Input, Validation as Output } from "../model"
 
 export default function (in: Input): Output {
-    if (hasFloat({
-        types: in.source.types,
-        output_type: in.source.output_type
-    })) {
-        return buffered(in)
-    }
-
-    const byte = primitive({
+    const allocator = method({
         state: in.context,
-        value: P.U8
+        target: in.symbols.arena,
+        path: [allocator_name],
+        arguments: []
     })
 
-    const size = integer({
-        state: byte.state,
-        value: stream_buffer_capacity
-    })
-
-    const buffer_type = fixedArray({
-        state: size.state,
-        length: size.id,
-        element: byte.id
-    })
-
-    const undef = undefinedValue(buffer_type.state)
-
-    const buf_decl = binding({
-        state: in.statements,
-        name: stream_buffer_name.bytes,
-        type_expr: buffer_type.id,
-        value: undef.id,
-        mutable: true
-    })
-
-    const expect = member({
-        state: undef.state,
-        target: in.symbols.request,
+    const created = standard({
+        state: allocator.state,
         path: [
-            head_name,
-            expect_name
-        ]
-    })
-
-    const none = nullValue(expect.state)
-
-    const cleared = assignment({
-        state: buf_decl,
-        target: expect.id,
-        value: none.id
-    })
-
-    const options = streamOptions({
-        ...in,
-        context: none.state,
-        statements: cleared
-    })
-
-    const buf_sym = identifier({
-        state: options.state.context,
-        name: stream_buffer_name.bytes
-    })
-
-    const buf_ref = address({
-        state: buf_sym.state,
-        value: buf_sym.id
-    })
-
-    const started = method({
-        state: buf_ref.state,
-        target: in.symbols.request,
-        path: [respond_streaming_name],
-        arguments: [
-            buf_ref.id,
-            options.id
-        ]
-    })
-
-    const tried = tryValue({
-        state: started.state,
-        value: started.id
-    })
-
-    const declared = binding({
-        state: options.state.statements,
-        name: response_writer_name.bytes,
-        value: tried.id,
-        mutable: true
+            io_type_name,
+            writer_type_name,
+            allocating_name,
+            init_name
+        ],
+        arguments: [allocator.id],
+        fallible: false
     })
 
     const writer = identifier({
-        state: tried.state,
+        state: created.state,
         name: response_writer_name.bytes
     })
 
-    const interface = member({
+    const declared = binding({
+        state: in.statements,
+        name: response_writer_name.bytes,
+        value: created.id,
+        mutable: true
+    })
+
+    const cleanup = method({
         state: writer.state,
+        target: writer.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const deferred = header({
+        state: declared,
+        kind: S.DeferExpression,
+        offset: in.deferred.length
+    })
+
+    const interface = member({
+        state: cleanup.state,
         target: writer.id,
         path: [writer_name]
     })
@@ -133,13 +77,14 @@ export default function (in: Input): Output {
         value: interface.id
     })
 
-    const scope = open(declared)
+    const scope = open(deferred)
 
     return {
         state: {
-            ...options.state,
+            ...in,
             context: destination.state,
-            statements: scope.state
+            statements: scope.state,
+            deferred: in.deferred.push(cleanup.id).value
         },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,

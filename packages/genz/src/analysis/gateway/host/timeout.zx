@@ -1,31 +1,42 @@
-import { address, binary, text } from "@/ast/context"
+import { binary, builtin, integer, primitive, text } from "@/ast/context"
 import { branch, open } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as B, ExpressionsKind as K } from "@/printer/model"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
 
-import call from "./call"
+import binding from "./binding"
 import complete from "./complete"
 import { std_name, stream_name } from "./const"
-import defer from "./defer"
 import {
+    body_write_timeout_secs,
     builtin_name,
-    os_name,
-    tag_name,
-    windows_name,
-    set_socket_timeout_name,
-    optname_name,
-    timeout_ms_name,
-    posix_name,
-    tv_name,
-    setsockopt_name,
-    socket_name,
+    configure_socket_name,
     handle_field_name,
-    sol_name,
+    idle_timeout_secs,
+    ipproto_name,
+    nodelay_name,
+    nosigpipe_name,
+    one_name,
+    os_name,
+    posix_name,
+    rcv_tv_name,
+    rcvtimeo_name,
+    snd_tv_name,
+    sndtimeo_name,
+    so_name,
     socket_level_name,
-    mem_name,
-    as_bytes_name
+    socket_name,
+    sol_name,
+    tag_name,
+    tcp_name,
+    windows_name
 } from "./limited_const"
 import path from "./path"
-import buildTv from "./timeout_tv"
+import applySockopt from "./sockopt"
+import applyTimevalSockopt from "./timeval_sockopt"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -52,40 +63,34 @@ export default function (in: Input): Output {
         right: windows.id
     })
 
-    const scope = open(os_tag.state.statements)
+    const outer = open(os_tag.state.statements)
 
-    const tv_bound = buildTv({
-        ...os_tag.state,
-        context: not_windows.state,
-        statements: scope.state
+    const one_lit = integer({
+        state: not_windows.state,
+        value: 1
     })
 
-    const tv_sym = path({
-        state: tv_bound,
-        path: [tv_name]
+    const c_int_t = primitive({
+        state: one_lit.state,
+        value: P.CInt
     })
 
-    const tv_ref = address({
-        state: tv_sym.state.context,
-        value: tv_sym.id
-    })
-
-    const tv_bytes = call({
-        state: {
-            ...tv_sym.state,
-            context: tv_ref.state
+    const one_bound = binding({
+        node: {
+            state: {
+                ...os_tag.state,
+                context: c_int_t.state,
+                statements: outer.state
+            },
+            id: one_lit.id
         },
-        path: [
-            std_name,
-            mem_name,
-            as_bytes_name
-        ],
-        arguments: [tv_ref.id],
-        fallible: false
+        name: one_name,
+        type_expr: c_int_t.id,
+        mutable: false
     })
 
     const fd = path({
-        state: tv_bytes.state,
+        state: one_bound,
         path: [
             stream_name,
             socket_name,
@@ -93,8 +98,45 @@ export default function (in: Input): Output {
         ]
     })
 
-    const level = path({
+    const tcp_level = path({
         state: fd.state,
+        path: [
+            std_name,
+            posix_name,
+            ipproto_name,
+            tcp_name
+        ]
+    })
+
+    const tcp_nodelay = path({
+        state: tcp_level.state,
+        path: [
+            std_name,
+            posix_name,
+            tcp_name,
+            nodelay_name
+        ]
+    })
+
+    const after_nodelay = applySockopt({
+        state: tcp_nodelay.state,
+        fd: fd.id,
+        level: tcp_level.id,
+        opt: tcp_nodelay.id,
+        value_name: one_name
+    })
+
+    const so_ns = path({
+        state: after_nodelay,
+        path: [
+            std_name,
+            posix_name,
+            so_name
+        ]
+    })
+
+    const sol_level = path({
+        state: so_ns.state,
         path: [
             std_name,
             posix_name,
@@ -103,57 +145,90 @@ export default function (in: Input): Output {
         ]
     })
 
-    const opt = path({
-        state: level.state,
-        path: [optname_name]
+    const nosig_str = text({
+        state: sol_level.state.context,
+        kind: K.String,
+        value: nosigpipe_name.bytes
     })
 
-    const applied = call({
-        state: opt.state,
+    const has_nosig = builtin({
+        state: nosig_str.state,
+        name: Builtin.HasDecl,
+        arguments: [
+            so_ns.id,
+            nosig_str.id
+        ]
+    })
+
+    const nosig_scope = open(sol_level.state.statements)
+
+    const nosig_opt = path({
+        state: {
+            ...sol_level.state,
+            context: has_nosig.state,
+            statements: nosig_scope.state
+        },
         path: [
             std_name,
             posix_name,
-            setsockopt_name
-        ],
-        arguments: [
-            fd.id,
-            level.id,
-            opt.id,
-            tv_bytes.id
-        ],
-        fallible: false
+            so_name,
+            nosigpipe_name
+        ]
     })
 
-    const ignored = defer({
-        state: applied.state,
-        value: applied.id,
-        discard_error: true
+    const after_nosig = applySockopt({
+        state: nosig_opt.state,
+        fd: fd.id,
+        level: sol_level.id,
+        opt: nosig_opt.id,
+        value_name: one_name
+    })
+
+    const with_nosig_branch = {
+        ...after_nosig,
+        statements: branch({
+            scope: {
+                ...nosig_scope,
+                state: after_nosig.statements
+            },
+            condition: has_nosig.id
+        })
+    }
+
+    const with_rcv = applyTimevalSockopt({
+        state: with_nosig_branch,
+        fd: fd.id,
+        level: sol_level.id,
+        tv_name: rcv_tv_name,
+        opt_name: rcvtimeo_name,
+        seconds: idle_timeout_secs
+    })
+
+    const with_snd = applyTimevalSockopt({
+        state: with_rcv,
+        fd: fd.id,
+        level: sol_level.id,
+        tv_name: snd_tv_name,
+        opt_name: sndtimeo_name,
+        seconds: body_write_timeout_secs
     })
 
     const guarded = branch({
         scope: {
-            ...scope,
-            state: ignored.statements
+            ...outer,
+            state: with_snd.statements
         },
         condition: not_windows.id
     })
 
     return complete({
         state: {
-            ...ignored,
+            ...with_snd,
             statements: guarded
         },
-        name: set_socket_timeout_name,
-        names: [
-            stream_name,
-            optname_name,
-            timeout_ms_name
-        ],
-        types: [
-            in.types.stream,
-            in.types.u32_type,
-            in.types.u32_type
-        ],
+        name: configure_socket_name,
+        names: [stream_name],
+        types: [in.types.stream],
         result: in.types.unit,
         exported: false
     })
