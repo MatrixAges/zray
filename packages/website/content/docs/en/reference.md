@@ -52,7 +52,7 @@ For examples see [branches and tasks](/docs/control-flow). Gateway and Store roo
 
 ```sh
 zxc input.zx --out output.zig
-zxc fmt input.zx --check
+zxc format input.zx --check
 ```
 
 Use the path to the locally built `zxc` binary if it is not on `PATH`. The CLI resolves `@/` imports from its current working directory. Ordinary relative imports resolve against their importing file.

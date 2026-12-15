@@ -52,7 +52,7 @@ Gateway と Store の名前は業務境界を表します。通常モジュー�
 
 ```sh
 zxc input.zx --out output.zig
-zxc fmt input.zx --check
+zxc format input.zx --check
 ```
 
 `zxc` が `PATH` にない場合は、ローカルでビルドしたバイナリへのパスを使います。CLI の `@/` インポートは現在の作業ディレクトリから、通常の相対インポートはインポート元ファイルから解決されます。

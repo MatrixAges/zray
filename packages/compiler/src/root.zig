@@ -118,6 +118,14 @@ pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file
 }
 
 pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
+    return checkAndFormatSourceImpl(allocator, source, file_name, false);
+}
+
+pub fn lintAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
+    return checkAndFormatSourceImpl(allocator, source, file_name, true);
+}
+
+fn checkAndFormatSourceImpl(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8, check_spacing: bool) zx.HostError!Result {
     if (std.mem.endsWith(u8, file_name, ".d.zx")) {
         return switch (try frontend.formatNative(allocator, source)) {
             .diagnostic => |issue| .{ .diagnostic = issue },
@@ -128,7 +136,7 @@ pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, fi
                     break :block .{ .diagnostic = .{
                         .code = .style,
                         .span = span,
-                        .message = "enum declarations must use one member per line; run zxc fmt",
+                        .message = "enum declarations must use one member per line; run zxc format",
                     } };
                 }
 
@@ -147,7 +155,9 @@ pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, fi
         if (parsed.checkBarrel()) |issue| return .{ .diagnostic = issue };
     }
 
-    if (try parsed.checkStyle(allocator)) |issue| return .{ .diagnostic = try issue.clone(allocator) };
+    const style_issue = if (check_spacing) try parsed.check(allocator) else try parsed.checkStyle(allocator);
+
+    if (style_issue) |issue| return .{ .diagnostic = try issue.clone(allocator) };
 
     return .{ .source = try parsed.format(allocator) };
 }

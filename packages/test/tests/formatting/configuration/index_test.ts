@@ -15,7 +15,7 @@ for (const entry of cases) {
             writeFileSync(path, entry.source)
 
             if (entry.diagnostic) {
-                for (const mode of [['fmt'], ['fmt', '--check'], ['fmt', '--write'], ['lint']]) {
+                for (const mode of [['format'], ['format', '--check'], ['format', '--write'], ['lint']]) {
                     const result = fixture.run([mode[0], file, '--kind', 'index', ...mode.slice(1)])
                     assert.equal(result.status, 1, result.stderr)
                     assert.equal(result.stderr, `${file}: configuration: ${entry.diagnostic}\n`)
@@ -27,31 +27,31 @@ for (const entry of cases) {
             }
 
             const expected = JSON.stringify(JSON.parse(entry.source), null, 4) + '\n'
-            const formatted = fixture.run(['fmt', file, '--kind', 'index'])
+            const formatted = fixture.run(['format', file, '--kind', 'index'])
             assert.equal(formatted.status, 0, formatted.stderr)
             assert.equal(formatted.stdout, expected)
             assert.equal(formatted.stderr, '')
             assert.deepEqual(JSON.parse(formatted.stdout), JSON.parse(entry.source))
             assert.equal(readFileSync(path, 'utf8'), entry.source)
 
-            for (const mode of [['fmt', '--check'], ['lint']]) {
+            for (const mode of [['format', '--check'], ['lint']]) {
                 const checked = fixture.run([mode[0], file, '--kind', 'index', ...mode.slice(1)])
                 assert.equal(checked.status, 1, checked.stderr)
                 assert.match(checked.stderr, /configuration formatting required/)
                 assert.equal(checked.stdout, '')
                 assert.equal(readFileSync(path, 'utf8'), entry.source)
             }
-            const written = fixture.run(['fmt', file, '--kind', 'index', '--write'])
+            const written = fixture.run(['format', file, '--kind', 'index', '--write'])
             assert.equal(written.status, 0, written.stderr)
             assert.equal(written.stdout, '')
             assert.equal(written.stderr, '')
             assert.equal(readFileSync(path, 'utf8'), expected)
-            const repeated = fixture.run(['fmt', file, '--kind', 'index'])
+            const repeated = fixture.run(['format', file, '--kind', 'index'])
             assert.equal(repeated.status, 0, repeated.stderr)
             assert.equal(repeated.stdout, expected)
             for (const argv of [
                 ['lint', file, '--kind', 'index'],
-                ['fmt', file, '--kind', 'index', '--check']
+                ['format', file, '--kind', 'index', '--check']
             ]) {
                 const clean = fixture.run(argv)
                 assert.equal(clean.status, 0, clean.stderr)
@@ -73,11 +73,11 @@ test('configuration kind must be explicit for an index and invalid choices prese
         writeFileSync(path, source)
 
         for (const argv of [
-            ['fmt', 'registry.json', '--write'],
+            ['format', 'registry.json', '--write'],
             ['lint', 'registry.json'],
-            ['fmt', 'registry.json', '--kind', 'unknown', '--write'],
+            ['format', 'registry.json', '--kind', 'unknown', '--write'],
             ['lint', 'registry.json', '--kind', 'index', '--write'],
-            ['fmt', 'registry.json', '--kind', 'index', '--kind', 'manifest']
+            ['format', 'registry.json', '--kind', 'index', '--kind', 'manifest']
         ]) {
             const result = fixture.run(argv)
             assert.equal(result.status, 1, result.stderr)

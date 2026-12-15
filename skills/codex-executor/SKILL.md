@@ -41,7 +41,7 @@ independent verification, and completion accounting.
 - **Worker (Codex — Scoped Coding & Rework Mode)**: executes assigned
   self-hosting migrations, refactorings, and targeted bugfixes/rework inside
   `WORKDIR` (strictly within declared `--owns`) plus pre-exit static checks
-  (`zig ast-check`, per-file `zxc fmt --write`, `zxc lint`, `git diff --check`),
+  (`zig ast-check`, per-file `zxc format --write`, `zxc lint`, `git diff --check`),
   and reports an explicit structured outcome. Workers must set
   `export ZXC_RESIDENT_GENERATOR=0` on compiler/build commands and must never
   leave persistent daemons, watchers, or orphaned background jobs running.
@@ -93,7 +93,7 @@ independent verification, and completion accounting.
   (`zig build`, `bootstrap-stage`), full test suites (`zig build test`,
   `test-verification`), 3-stage bootstraps, or benchmarks simultaneously—concurrent
   workers only edit code and run fast narrow static checks (`zig ast-check`,
-  `zxc fmt --check`, `zxc lint`, `git diff --check`). All full builds, full
+  `zxc format --check`, `zxc lint`, `git diff --check`). All full builds, full
   test suites, 3-stage bootstraps, and cold benchmarks MUST execute **solo (single
   active slot)** only after all concurrent workers complete, supervised by
   Orchestrator `<= 15m` checkpoints. `run_codex.sh` disables `sleep_tool`,

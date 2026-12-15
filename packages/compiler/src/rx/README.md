@@ -127,7 +127,7 @@ Call.fn 相对当前 RX 文件目录解析，省略后缀时补 `.zx`，普通�
 
 写 `<Call fn="operations.normalize" in={$in} />` 时，先按完整名称查找 `operations.normalize.zx` 和 `operations.normalize/index.zx`，命中后调用其默认函数。完整名称未命中时，再在 `operations.zx` 或 `operations/index.zx` 中选择公开函数 `normalize`。两种情况下都用 `$ctx.normalize` 引用输出。显式写出 `.zx` 后缀即可限定为文件调用。目录可以通过 `export { default as normalize } from "./normalize"` 归集函数。
 
-顺序编排中的 Call 可以省略 `in`，有输入的 Call 会接收同层紧邻前一个 Call、Loop 或带 `out` 的 Task 的输出。首个有输入的 Call 显式传参。并行分支和条件分支分别建立各自的顺序，分支之间不传递默认输入。使用 `zxc fmt --write` 时，直接引用前一步输出的 `in` 会被省略，`zxc lint` 提示需要格式化。
+顺序编排中的 Call 可以省略 `in`，有输入的 Call 会接收同层紧邻前一个 Call、Loop 或带 `out` 的 Task 的输出。首个有输入的 Call 显式传参。并行分支和条件分支分别建立各自的顺序，分支之间不传递默认输入。使用 `zxc format --write` 时，直接引用前一步输出的 `in` 会被省略，`zxc lint` 提示需要格式化。
 
 Call.module 先匹配当前 RX 文件所属包中已声明的公开模块引用；源码导出进入统一 RX/ZX 源码依赖图，编译库导出按实例装载统一库产物；未命中包引用时按当前文件目录解析本地 RX（可省略 .rx）。本地引用与包引用同名时显式加 ./。`Call.module="package/public-module"` 始终通过依赖和公开导出解析，不能穿透私有源码路径；编译库消费不要求原始源码。例如：
 

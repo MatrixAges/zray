@@ -81,7 +81,7 @@ ${identityFn()}`
         assert.equal(batch_res.status, 1, batch_res.stderr)
         assert.match(batch_res.stderr, /error\[barrel\]: src\/main\.zx:/)
 
-        const fmt_res = spawnSync(executable, ['fmt', 'src/main.zx'], {
+        const fmt_res = spawnSync(executable, ['format', 'src/main.zx'], {
             cwd: fixture.root,
             encoding: 'utf8',
             timeout: 60_000,

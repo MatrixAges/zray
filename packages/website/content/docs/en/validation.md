@@ -22,7 +22,7 @@ List changed behavior and file responsibilities, commands actually run and their
 
 | Check                    | Supports                                  | Does not establish                        |
 | ------------------------ | ----------------------------------------- | ----------------------------------------- |
-| `zxc fmt ... --check`    | Source matches formatter output           | Type safety or execution                  |
+| `zxc format ... --check` | Source matches formatter output           | Type safety or execution                  |
 | ZX compilation           | Parsing, semantic checks, generated Zig   | Host integration or business correctness  |
 | Host build               | Generated code integrates with that build | All runtime paths behave correctly        |
 | Host execution           | Observed behavior for supplied inputs     | Behavior of unexecuted paths              |

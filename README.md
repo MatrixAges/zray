@@ -181,7 +181,7 @@ See [typed errors](docs/2026-10-06/类型化错误参考.md) and [ZX async and p
 | `zxc build ... --target --cpu --optimize`  | Cross-compile and tune the output                      |
 | `zxc build ... --asm <file>`               | Also write the generated assembly                      |
 | `zxc <file.zx> --out <file.zig>`           | Emit Zig source only                                   |
-| `zxc fmt <source>`                         | Format ZX, RX or package configuration                 |
+| `zxc format <source>`                      | Format ZX, RX or package configuration                 |
 | `zxc verify <file.zx> --solver <z3>`       | Prove contracts and safety obligations                 |
 | `zxc fpga <file.zx> --out <file.sv>`       | Generate a SystemVerilog kernel                        |
 | `zxc check-rx --entry <file.rx>`           | Check RX structure and call targets                    |

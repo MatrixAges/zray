@@ -31,7 +31,7 @@ path:line:column:code:message
 
 ### 格式检查失败
 
-运行 `zxc fmt file.zx` 查看格式化输出，确认需要覆盖文件时再使用 `--write`。文件存在格式差异时，`--check` 以状态码 1 退出。格式化器主要处理 ZX 支持的空白规则，不是通用 TypeScript 格式化器。
+运行 `zxc format file.zx` 查看格式化输出，确认需要覆盖文件时再使用 `--write`。文件存在格式差异时，`--check` 以状态码 1 退出。格式化器主要处理 ZX 支持的空白规则，不是通用 TypeScript 格式化器。
 
 ### XML 校验通过，应用却无法运行
 

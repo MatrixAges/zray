@@ -17,9 +17,26 @@ export default function (in: Input): Output {
         }
     }
 
+    const diagnostic = result.diagnostic
+
+    if (diagnostic.isNull) {
+        return {
+            valid: result.valid,
+            output: result.output
+        }
+    }
+
+    if (diagnostic.bytes.isNotEmpty && diagnostic.bytes.last == '\n') {
+        return {
+            valid: result.valid,
+            diagnostic,
+            output: result.output
+        }
+    }
+
     return {
         valid: result.valid,
-        diagnostic: result.diagnostic,
+        diagnostic: `${diagnostic}\n`,
         output: result.output
     }
 }

@@ -383,8 +383,8 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 "}\n",
                 encoding="utf-8",
             )
-            fmt_res = self._run_zxc(["fmt", "--check", str(legacy_fmt)], root)
-            self.assertEqual(fmt_res.returncode, 0, f"zxc fmt --check must ignore shortcuts: {fmt_res.stderr}")
+            fmt_res = self._run_zxc(["format", "--check", str(legacy_fmt)], root)
+            self.assertEqual(fmt_res.returncode, 0, f"zxc format --check must ignore shortcuts: {fmt_res.stderr}")
 
     def test_semantic_shortcuts_rejected_by_default_semantic_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -422,13 +422,15 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             res = self._run_zxc(["check-rx", "--entry", str(f)], root)
             self.assertNotEqual(res.returncode, 0, "Call.out must be rejected by zxc check-rx")
 
-    def test_fmt_check_detects_unformatted_zx(self) -> None:
+    def test_format_check_detects_unformatted_zx_and_rejects_legacy_fmt(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             f = root / "unformatted.zx"
             f.write_text("export default function (in: u64): u64 {\nreturn in\n}\n", encoding="utf-8")
-            res = self._run_zxc(["fmt", str(f), "--check"], root)
-            self.assertNotEqual(res.returncode, 0, "zxc fmt --check must reject bad indentation")
+            res = self._run_zxc(["format", str(f), "--check"], root)
+            self.assertNotEqual(res.returncode, 0, "zxc format --check must reject bad indentation")
+            legacy = self._run_zxc(["fmt", str(f)], root)
+            self.assertNotEqual(legacy.returncode, 0, "legacy zxc fmt subcommand must be rejected")
 
     def test_store_rx_calling_contract_zx_rejected_by_build(self) -> None:
         with tempfile.TemporaryDirectory() as td:

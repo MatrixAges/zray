@@ -89,7 +89,7 @@ zig build test
 zig build zx-example
 
 zig-out/bin/zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --check
+zig-out/bin/zxc format packages/cli/examples/quote.zx --check
 
 zig-out/bin/zxc build packages/cli/examples/quote.zx --out .zxc/quote --asm .zxc/quote.s
 ```

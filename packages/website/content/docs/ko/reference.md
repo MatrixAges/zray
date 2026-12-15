@@ -52,7 +52,7 @@ Gateway와 Store 이름은 비즈니스 경계를 설명합니다. 일반 모듈
 
 ```sh
 zxc input.zx --out output.zig
-zxc fmt input.zx --check
+zxc format input.zx --check
 ```
 
 `zxc`가 `PATH`에 없다면 로컬에서 빌드한 바이너리의 경로를 사용하세요. CLI는 현재 작업 디렉터리에서 `@/` 가져오기를 해석합니다. 일반 상대 가져오기는 가져오는 파일을 기준으로 합니다.

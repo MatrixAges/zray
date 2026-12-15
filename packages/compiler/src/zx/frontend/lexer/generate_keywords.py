@@ -31,7 +31,7 @@ def writeSource(path, lines):
         raise ValueError(f"ZX source exceeds 120 lines: {path}")
 
     path.write_text(source)
-    subprocess.run([str(formatter), "fmt", str(path), "--write"], check=True)
+    subprocess.run([str(formatter), "format", str(path), "--write"], check=True)
 
 
 def children(prefix):

@@ -9,7 +9,7 @@ worktrees.
 Delegate end-to-end execution cleanly while preventing orphan daemons and resource contention:
 
 - **Delegate to Codex executors**:
-    - _During parallel waves (2–4 concurrent slots)_: coding, refactoring, and fast narrow static checks (`zig ast-check`, `zxc fmt --check`, `zxc lint`, `git diff --check`) ONLY—**no concurrent full builds (`zig build`, `bootstrap-stage`), full tests (`zig build test`, `test-verification`), 3-stage bootstraps, or benchmarks**.
+    - _During parallel waves (2–4 concurrent slots)_: coding, refactoring, and fast narrow static checks (`zig ast-check`, `zxc format --check`, `zxc lint`, `git diff --check`) ONLY—**no concurrent full builds (`zig build`, `bootstrap-stage`), full tests (`zig build test`, `test-verification`), 3-stage bootstraps, or benchmarks**.
     - _Solo (single active slot, after all parallel workers finish)_: debugging/reproducers requiring builds, `zig build`, `bootstrap-stage`, full package tests (`zig build test`, `test-verification`), 3-stage bootstraps, cold benchmarks, governance audits, cleanup, and wave doc updates — always setting `export ZXC_RESIDENT_GENERATOR=0` and cleaning up child processes before exit.
 - **Keep on the Orchestrator**: high-level wave decomposition, disjoint
   `--owns` / serial scheduling, `<= 15m` liveness checkpoints, independent final

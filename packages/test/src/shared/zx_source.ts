@@ -12,7 +12,7 @@ export default function zxSource(source: string, verbatim = false): string {
 
     try {
         writeFileSync(input_path, source)
-        execFileSync(tool_path, ['fmt', input_path, '--write'])
+        execFileSync(tool_path, ['format', input_path, '--write'])
 
         return readFileSync(input_path, 'utf8')
     } finally {

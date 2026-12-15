@@ -6,11 +6,11 @@ Shared operational, architecture, governance, verification, and response rules f
 
 ## 1. Execution Mode & Anti-Hang Safety Redlines
 
-- **Coding & Targeted Rework Scope**: You are authorized to execute assigned code migrations, refactors, and targeted debugging/builds inside your `--owns` scope, plus pre-exit static checks (`zig ast-check`, `zxc fmt --write`, `zxc lint`, `git diff --check`). **Wave closeout (manifest integration closeout, 3-stage self-compilation, cold benchmarks, artifact cleanup, and wave documentation) is owned directly by the Orchestrator (main session) and is NEVER delegated to Codex workers.**
+- **Coding & Targeted Rework Scope**: You are authorized to execute assigned code migrations, refactors, and targeted debugging/builds inside your `--owns` scope, plus pre-exit static checks (`zig ast-check`, `zxc format --write`, `zxc lint`, `git diff --check`). **Wave closeout (manifest integration closeout, 3-stage self-compilation, cold benchmarks, artifact cleanup, and wave documentation) is owned directly by the Orchestrator (main session) and is NEVER delegated to Codex workers.**
 - **Bold End-to-End Subsystem Batching (No Merging, No Early Stop)**: Migrate ALL unblocked logic/state/orchestration in your enumerated subsystem targets **end-to-end into RX/ZX/`<Store>`** to achieve **genuine net Zig line reduction** BEFORE running narrow checks once at the end — NEVER chase "deleted `.zig` file count" by merging Zig into Zig, NEVER stop after shallow stubs, and NEVER re-run narrow generation after every 1–2 edits. Leave genuine cross-owner blockers untouched and report exact progress.
 - **Multi-Pass Parallel Accumulation Gate**: Do not attempt wave closeout inside a coding slot; the Orchestrator resumes/rotates `-t <topic>` parallel slots across passes until mega-batch volume lands, and then executes closeout directly in the main session.
 - **Parallel vs. Orchestrator Closeout Gate**:
-    - **Subagent / Worker Build Ban (ALL coding slots)**: ONLY edit code inside your `--owns` scope and BEFORE exiting run `zig ast-check` (on modified/new `.zig` files), per-file `zxc fmt --write "$f"` & `zxc lint "$f"` (on every modified/new `.rx`/`.zx` file outside `docs/`), and `git diff --check` so zero formatting or syntax lint issues leak into closeout. **NEVER** run `zig build`, `zig build test`, `bootstrap-stage`, `test-verification`, 3-stage bootstraps, or benchmarks inside a worker/subagent — ALL `zig build` and test commands are executed exclusively and serially by the main Orchestrator agent via `scripts/run_bounded.py`.
+    - **Subagent / Worker Build Ban (ALL coding slots)**: ONLY edit code inside your `--owns` scope and BEFORE exiting run `zig ast-check` (on modified/new `.zig` files), per-file `zxc format --write "$f"` & `zxc lint "$f"` (on every modified/new `.rx`/`.zx` file outside `docs/`), and `git diff --check` so zero formatting or syntax lint issues leak into closeout. **NEVER** run `zig build`, `zig build test`, `bootstrap-stage`, `test-verification`, 3-stage bootstraps, or benchmarks inside a worker/subagent — ALL `zig build` and test commands are executed exclusively and serially by the main Orchestrator agent via `scripts/run_bounded.py`.
     - **Closeout (main session, after all parallel workers finish)**: Full closeout builds, regression suites, 3-stage bootstraps, cold benchmarks, cleanup, and wave docs are executed directly by the Orchestrator in the main session with zero active Codex slots.
 - **Always Non-Resident (`ZXC_RESIDENT_GENERATOR=0`)**:
     - Set `export ZXC_RESIDENT_GENERATOR=0` before running any `zig`, `zxc`, or `zxc-bootstrap` command so no `--serve` daemon leaks.
@@ -36,7 +36,7 @@ Shared operational, architecture, governance, verification, and response rules f
 - **Protected Directories (Do Not Touch Unless Explicitly Authorized)**:
     - `packages/genz/src/analysis/uniqueness/atomic/` (`AtomicRows` / `memory.loadAtomicCell` / `Metadata` — never introduce `storeAtomicCell` or write escapes)
 - **ZX & RX Rules & Common Repo Gotchas**:
-    - `zxc fmt "$f" --check`, `zxc fmt "$f" --write`, and `zxc lint "$f"` accept **ONE file path per invocation** with the file path **BEFORE** `--check` / `--write` (`zxc fmt --write "$f"` fails); always loop per file and skip `docs/`.
+    - `zxc format "$f" --check`, `zxc format "$f" --write`, and `zxc lint "$f"` accept **ONE file path per invocation** with the file path **BEFORE** `--check` / `--write` (`zxc format --write "$f"` fails); always loop per file and skip `docs/`.
     - **Zig 0.17 type reflection**: `std.meta.fields` is deprecated and `Type.Struct` has `.field_names` (not `.fields`); use `inline for (@typeInfo(T).@"struct".field_names) |name| { const FT = @FieldType(T, name); ... }`.
     - **Directory-merged `.d.zx` files**: all `.d.zx` files in a directory merge alphabetically, and all `export type` / `export enum` MUST precede all `export declare function`.
     - **Generated ABI structs**: `zxc` emits generated struct fields in alphabetical order; prefer using generated ABI struct types directly on the Zig side rather than duplicating matching hand-written Zig structs for `zx.columns.pointer`.
@@ -55,7 +55,7 @@ Every wave closeout is executed **directly by the Orchestrator (main session)**�
 
 ### 3.1 Tier 1 Fast-Track Closeout (Default Normal Waves, ~3–5 min)
 
-1. **Static & Hygiene Checks**: `git diff --check`, `zig ast-check` on changed/new `.zig`, per-file `zxc fmt "$f" --check` & `zxc lint "$f"` (or `zxc fmt --write` if needed) outside `docs/`.
+1. **Static & Hygiene Checks**: `git diff --check`, `zig ast-check` on changed/new `.zig`, per-file `zxc format "$f" --check` & `zxc lint "$f"` (or `zxc format --write` if needed) outside `docs/`.
 2. **Governance & PoW Gate**: Run `python3 skills/codex-executor/scripts/audit_wave.py --base <BASE_SHA> --wave-gate --check-serve` and require `AUDIT=PASS POW=PASS`. Record exact `audit_wave.py` stats for `wave-NNN.md`.
 3. **Incremental Bootstrap (ONLY if `packages/{compiler,genz,core,lint}` changed)**:
     - Clean stale `.zig-cache/verification-tmp/waveNNN` and reuse warm compiler cache to build `waveNNN/stage1` -> 30s-bounded `main.json` smoke probe -> optionally `waveNNN/stage2` (if advancing pinned `stage0`).
@@ -72,7 +72,7 @@ Executed directly by the Orchestrator (main session) with baseline commit `<BASE
 1. **Static & Lint Checks**:
     - `git diff --check`
     - `zig ast-check` on all modified/new `.zig` files under `packages/`
-    - Per-file `zxc fmt "$f" --check` and `zxc lint "$f"` on all modified/new `.rx`/`.zx` files outside `docs/` (confirm zero new lint errors; verify any `rc=134` panics are pre-existing at `<BASE_SHA>`).
+    - Per-file `zxc format "$f" --check` and `zxc lint "$f"` on all modified/new `.rx`/`.zx` files outside `docs/` (confirm zero new lint errors; verify any `rc=134` panics are pre-existing at `<BASE_SHA>`).
 2. **Exact Apples-to-Apples Governance, Anti-Merge & Proof-of-Work Release Gate (`<BASE_SHA>` vs working tree)**:
     - Run `python3 skills/codex-executor/scripts/audit_wave.py --base <BASE_SHA> --wave-gate --check-serve` FIRST and require **`AUDIT=PASS POW=PASS`** (enforces `PROD_ZIG_NET <= -1000`, `MAX_SINGLE_ZIG_NET_ADD <= +50`, `SEED_ZIG_NET <= 0`, `EFF_RX_ZX >= +1500` net, `unref=0`, and `DELETED_PROD_ZIG >= 2` [or monolith exempt `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +1500`]; `RATIO` is observational only while the Orchestrator validates substantive workload & positive direction). Also measure across `packages/{cli,compiler,genz,core,pkgs,std}`: `mutable_opaque` (total & per-package), `opaque` (total & per-package), business `.d.zx` `export declare function` decls (excl. `packages/std`), RX `fn="host.*"`, `.store.rx` (total & non-cli), `.zx` `U32Buffer` (total & per-package), `void` ZX (authorized `$store` setters vs non-setter), zeroed invariants, and empty diff on protected directories. Fail immediately with `OUTCOME: failed` on any governance regression, single-file Zig bloat violation, or unmet PoW release gate.
 3. **3-Stage Self-Compilation (`ReleaseSmall -Dgenerated-partitions=4`)**:

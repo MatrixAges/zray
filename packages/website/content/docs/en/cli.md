@@ -17,9 +17,9 @@ Compilation includes import analysis and the compiler's semantic checks. Output 
 ### Format
 
 ```sh
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --check
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --write
+zig-out/bin/zxc format packages/cli/examples/quote.zx
+zig-out/bin/zxc format packages/cli/examples/quote.zx --check
+zig-out/bin/zxc format packages/cli/examples/quote.zx --write
 ```
 
 | Mode      | Effect                                                            |

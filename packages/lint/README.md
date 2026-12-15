@@ -25,7 +25,7 @@ ZX/RX 表达式风格、名称检查与四空格格式化包，依赖 core 的 Z
 - 普通值、回调参数和解构绑定使用 snake_case，类型使用 PascalCase，函数导入使用 camelCase；入口函数匿名。Call 注入的 $句柄不属于普通局部变量。
 - 名称使用 ASCII 字母与数字；snake_case 禁止开头/结尾下划线及连续下划线。字段和外部协议名称不因内部绑定规则而重命名。
 - `zxc lint` 要求 `index.zx` 只用带 `from` 的再导出语句归集同目录或其他模块的公开接口。实现和本地声明放入按职责命名的 ZX 文件。
-- 顺序 RX Call 的 `in` 如果直接引用同层紧邻 Call 或 Task.out 的完整输出，`zxc fmt --write` 会省略该属性，`zxc lint` 提示格式化。
+- 顺序 RX Call 的 `in` 如果直接引用同层紧邻 Call 或 Task.out 的完整输出，`zxc format --write` 会省略该属性，`zxc lint` 提示格式化。
 
 形状比较不使用语义职责、固定长度阈值或跨语言类型白名单。参数数目等局部差异可能使判断保持未定，未定不等于强制拆组。该策略落实规则明确覆盖的边界，不保证与 gcs 模型输出或任意人工审美逐字相同。
 
@@ -44,13 +44,13 @@ ZX/RX 表达式风格、名称检查与四空格格式化包，依赖 core 的 Z
 调用方分别 free 编辑切片和格式化文本。编辑的 replacement 使用静态字符串，不需要逐条释放。直接执行：
 
 ```sh
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --check
-zig-out/bin/zxc fmt application.zx --write
+zig-out/bin/zxc format packages/cli/examples/quote.zx --check
+zig-out/bin/zxc format application.zx --write
 ```
 
 默认 fmt 输出到标准输出；`--write` 才写回文件。compile 与 fmt 共用导入／空行 edits；官方 fmt 在应用这些编辑后，必要时重新解析位置，再按 token 规划四空格缩进。CLI lint 同时核对默认格式。表达式风格检查与格式化分离，fmt 可以整理尚未满足风格或语义规则的源码，不自动把判断转换成其它控制流。
 
-仓库通用 GCS 格式化钩子跳过 ZX/RX 文件；两种源码使用 `zxc fmt`，避免模型格式化结果覆盖编译器的格式契约。
+仓库通用 GCS 格式化钩子跳过 ZX/RX 文件；两种源码使用 `zxc format`，避免模型格式化结果覆盖编译器的格式契约。
 
 ## RX 元素空行
 
@@ -59,9 +59,9 @@ zig-out/bin/zxc fmt application.zx --write
 只修改已有换行处的空白，不拆分同一行上的多个标签，不重排属性。元素、独立属性续行与结构注释按四空格层级缩进；保留 LF/CRLF、注释正文、属性值与实体写法。CDATA 和非空白文本不参与替换，含混合文本的父元素不调整自身间隔。格式化不要求 RX Schema、命名、依赖或类型检查通过，也不构成这些检查。此阶段未将 RX 空行规则加入构建门禁。
 
 ```sh
-zxc fmt module.rx
-zxc fmt state.store.rx --check
-zxc fmt http.gateway.rx --write
+zxc format module.rx
+zxc format state.store.rx --check
+zxc format http.gateway.rx --write
 ```
 
 统一入口 `compiler.format` 根据 .rx 后缀使用 XML 解析与上述格式规则，XML 语法错误返回带位置的诊断。实现与实际执行见 [RX 格式化参考](../../docs/2026-10-05/RX格式化参考.md)。
@@ -70,7 +70,7 @@ zxc fmt http.gateway.rx --write
 
 `configuration.json.format(allocator, source)` 校验 JSON 语法并返回四空格缩进文本；保留数字词法值与数组顺序。`configuration.yaml.format(allocator, source, fields)` 接收同一 UTF-8 源码上已验证、按顺序且互不重叠的完整字段字节范围，只编辑字段间空行。Field.preserve_trailing 用于保护块标量的尾部内容。字段范围由使用既有 YAML parser 的调用方提供，不在 lint 中复制 YAML 或包清单 schema。
 
-CLI 的 `zxc lint` 复用 ZX 名称／格式、RX 单文件 Schema／格式与各包配置 validator；`zxc fmt pkg.yaml` 和显式 `--kind index` 复用本包格式器。锁文件只读检查，由安装器维护。完整范围与命令见 [配置检查参考](../../docs/2026-10-05/配置检查参考.md)。
+CLI 的 `zxc lint` 复用 ZX 名称／格式、RX 单文件 Schema／格式与各包配置 validator；`zxc format pkg.yaml` 和显式 `--kind index` 复用本包格式器。锁文件只读检查，由安装器维护。完整范围与命令见 [配置检查参考](../../docs/2026-10-05/配置检查参考.md)。
 
 ## RX 判断的组织方式
 

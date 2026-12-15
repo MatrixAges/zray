@@ -52,7 +52,7 @@ Gateway 和 Store 的名称描述业务边界，不能替代普通模块的文�
 
 ```sh
 zxc input.zx --out output.zig
-zxc fmt input.zx --check
+zxc format input.zx --check
 ```
 
 如果 `zxc` 不在 `PATH` 中，请使用本地构建的二进制路径。CLI 的 `@/` 导入相对于当前工作目录，普通相对导入则相对于导入方文件。

@@ -48,7 +48,7 @@ service 相对当前模块文件解析；同一个服务文件在所有调用处
 
 RX 与直接函数路径受项目根边界约束。已声明依赖包沿既有 package scope 解析；无包配置时导入闭包也检查物理路径。默认构建不启动业务程序；显式 `--watch --run` 提供开发期进程重启，参数、Store 重置和进程清理边界见 [开发热重载 reference](../../docs/2026-10-05/开发热重载参考.md)。
 
-RX 支持独立 verify 与 fpga 命令，使用与 ZX 相同的证明和硬件后端；详见 [RX 证明与硬件 reference](../../docs/2026-10-05/RX证明与硬件参考.md)。RX 支持 `zxc fmt file.rx --check/--write`，规则与边界见 [RX 格式化参考](../../docs/2026-10-05/RX格式化参考.md)。源码包现在支持统一 lib 发布，可在同一公开集合中包含 RX 与 ZX 模块；单 entry 或直接文件构建归一为默认公开模块，见 [统一库设计](../../docs/2026-10-05/统一库设计.md)。Store 声明、Call.in 读取视图与单 Object setter 支持源码生成及原生 app；应用启动时初始化共享内存，进程结束后释放，不自动落盘。纯计算 Parallel Call/Task 与 HTTP Gateway 已接通；事件订阅和调度尚未实现。语法和公开库接口见 [RX reference](../compiler/src/rx/README.md)。
+RX 支持独立 verify 与 fpga 命令，使用与 ZX 相同的证明和硬件后端；详见 [RX 证明与硬件 reference](../../docs/2026-10-05/RX证明与硬件参考.md)。RX 支持 `zxc format file.rx --check/--write`，规则与边界见 [RX 格式化参考](../../docs/2026-10-05/RX格式化参考.md)。源码包现在支持统一 lib 发布，可在同一公开集合中包含 RX 与 ZX 模块；单 entry 或直接文件构建归一为默认公开模块，见 [统一库设计](../../docs/2026-10-05/统一库设计.md)。Store 声明、Call.in 读取视图与单 Object setter 支持源码生成及原生 app；应用启动时初始化共享内存，进程结束后释放，不自动落盘。纯计算 Parallel Call/Task 与 HTTP Gateway 已接通；事件订阅和调度尚未实现。语法和公开库接口见 [RX reference](../compiler/src/rx/README.md)。
 
 `zxc verify path/to/pkg.yaml --solver /path/to/z3 --out build/proof` 加载源码清单的全部 `exports`，统一联结后逐个验证公开可调用模块；纯类型模块仅报告接口校验通过。清单必须声明 exports。`--out` 在此作为文件名前缀，每个模块使用 `前缀.公开名称摘要.smt2` 及配套证据文件，避免多个导出相互覆盖；省略时沿用默认证明缓存路径。任一公开入口存在反例、不支持的证明语义或求解失败，命令退出非零。该命令沿用现有证明范围，不证明任意业务意图，包级发布使用下面的 build 命令。
 

@@ -5,7 +5,7 @@ description: zray 仓库按需查阅约束集：涵盖无法被自动脚本/lint
 
 # zray 按需约束与实战陷阱
 
-> 已被 `zxc` / `zxc lint` / `zxc fmt` / `scripts/check_repo_rules.py` 机械强制执行的规则（提交格式、`snake_case` 命名、禁 `src/` 内嵌 Zig `test`、`.d.zx` 声明顺序、TS 禁 `any`/`void fn()`/`#private`、零越界逃生口子、禁 `std.meta.fields`、Store+契约混用、断链等）不在此重复。
+> 已被 `zxc` / `zxc lint` / `zxc format` / `scripts/check_repo_rules.py` 机械强制执行的规则（提交格式、`snake_case` 命名、禁 `src/` 内嵌 Zig `test`、`.d.zx` 声明顺序、TS 禁 `any`/`void fn()`/`#private`、零越界逃生口子、禁 `std.meta.fields`、Store+契约混用、断链等）不在此重复。
 
 ## 1. 核心架构与语义边界（设计/重构模块时核对）
 
@@ -35,7 +35,7 @@ description: zray 仓库按需查阅约束集：涵盖无法被自动脚本/lint
 - **1-Entry Manifest 隔离排障法**：多入口 manifest（`execution.json`/`main.json`）在**未改动的旁观者 `.rx`** 上报 `type_mismatch: input uses require different concrete types` 时，**切勿修改旁观者文件**——先逐入口构造 1-entry manifest 对 `$STAGE0`（`zxc-bootstrap --manifest`）隔离定位真正出错的波次改动入口。
 - **Auto-rooted `.store.rx`**：`packages/compiler/src` 下的 `.store.rx` 会被所有 manifest 自动纳根，其 `<Type>` 导入必须仅为纯 ZX 类型。
 - **CLI 与语法细节**：
-    - `zxc fmt <file> --check|--write` 与 `zxc lint <file>` **每次仅接受单个文件路径且路径必须在标志之前**（`zxc fmt --write a.zx` 会失败）。
+    - `zxc format <file> --check|--write` 与 `zxc lint <file>` **每次仅接受单个文件路径且路径必须在标志之前**（`zxc format --write a.zx` 会失败）。
     - `loop(initial, { while, next })` 回调不得修改外层绑定、消耗外层 Task 或逃逸闭包；数组操作（`push`/`pop`/`concat`/`map`/`filter`/`reduce`）返回不可变二元组 `[new_list, value]`。
 
 ## 4. Zig 0.17.1 & macOS 工具链与产物管理（构建/测试/调试时核对）

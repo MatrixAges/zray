@@ -257,7 +257,7 @@ for (const argv of [
     ['lint', 'main.zx', '--no-comments', '--allow-comments'],
     ['lint', 'main.zx', '--no-comments', '--no-comments'],
     ['lint', 'main.zx', '--allow-comments', '--allow-comments'],
-    ['fmt', 'main.zx', '--no-comments']
+    ['format', 'main.zx', '--no-comments']
 ]) {
     test(`lint comments / invalid options / ${argv.join(' ')}`, () => {
         const fixture = createFixture({ 'main.zx': identityZx, 'pkg.yaml': 'name: options\nversion: 1.0.0\n' })

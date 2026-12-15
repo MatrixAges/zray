@@ -17,9 +17,9 @@ zig-out/bin/zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
 ### 整形
 
 ```sh
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --check
-zig-out/bin/zxc fmt packages/cli/examples/quote.zx --write
+zig-out/bin/zxc format packages/cli/examples/quote.zx
+zig-out/bin/zxc format packages/cli/examples/quote.zx --check
+zig-out/bin/zxc format packages/cli/examples/quote.zx --write
 ```
 
 | モード     | 効果                                                |

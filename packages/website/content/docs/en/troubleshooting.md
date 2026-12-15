@@ -31,7 +31,7 @@ Find the first operation that consumed the binding. Continue with that operation
 
 ### Formatting fails
 
-Run `zxc fmt file.zx` to inspect formatted output, then use `--write` when you intend to replace the file. `--check` exits with status 1 when the file differs. The formatter is focused on ZX's supported spacing rules; it is not a general TypeScript formatter.
+Run `zxc format file.zx` to inspect formatted output, then use `--write` when you intend to replace the file. `--check` exits with status 1 when the file differs. The formatter is focused on ZX's supported spacing rules; it is not a general TypeScript formatter.
 
 ### XML validates but the application does not run
 

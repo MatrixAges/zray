@@ -149,7 +149,7 @@ pub const Syntax = struct {
                     return;
                 }
 
-                switch (try compiler.checkAndFormatSource(allocator, input.source, input.input_path)) {
+                switch (try compiler.lintAndFormatSource(allocator, input.source, input.input_path)) {
                     .diagnostic => |issue| {
                         defer issue.deinit();
 
@@ -182,6 +182,10 @@ fn sourceIssue(allocator: std.mem.Allocator, source: []const u8, issue: anytype)
 }
 
 pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!Formatted {
+    if (std.mem.endsWith(u8, path, ".state.zx")) {
+        return .{ .source = try allocator.dupe(u8, source), .issue = null };
+    }
+
     switch (try compiler.format(allocator, source, path)) {
         .diagnostic => |issue| {
             defer issue.deinit();

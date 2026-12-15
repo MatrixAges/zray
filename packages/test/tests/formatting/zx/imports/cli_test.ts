@@ -17,6 +17,12 @@ for (const entry of cases) {
 
                 writeFileSync(path, source)
                 writeFileSync(join(fixture.root, 'pkg.yaml'), 'malformed: [ project\n')
+                if (source.includes('zig:zeta')) {
+                    writeFileSync(
+                        join(fixture.root, 'zeta.d.zx'),
+                        'export type ZigType = u64\n\nexport declare function zigFn(in: u64): u64\n'
+                    )
+                }
 
                 const original_lint = fixture.run(['lint', 'imports.zx'])
 
@@ -26,18 +32,18 @@ for (const entry of cases) {
                 if (source !== expected)
                     assert.match(
                         original_lint.stderr,
-                        /^imports\.zx:\d+:\d+: spacing: import order or blank lines do not match built-in rules; run zxc fmt\n$/
+                        /^imports\.zx:\d+:\d+: spacing: import order or blank lines do not match built-in rules; run zxc format\n$/
                     )
                 else assert.equal(original_lint.stderr, '')
 
-                const formatted = fixture.run(['fmt', 'imports.zx'])
+                const formatted = fixture.run(['format', 'imports.zx'])
 
                 assert.equal(formatted.status, 0, formatted.stderr)
                 assert.equal(formatted.stderr, '')
                 assert.equal(formatted.stdout, expected)
                 assert.equal(readFileSync(path, 'utf8'), source)
 
-                const checked = fixture.run(['fmt', 'imports.zx', '--check'])
+                const checked = fixture.run(['format', 'imports.zx', '--check'])
 
                 assert.equal(checked.status, source === expected ? 0 : 1, checked.stderr)
                 assert.equal(checked.stdout, '')
@@ -48,13 +54,13 @@ for (const entry of cases) {
 
                 assert.equal(readFileSync(path, 'utf8'), source)
 
-                const written = fixture.run(['fmt', 'imports.zx', '--write'])
+                const written = fixture.run(['format', 'imports.zx', '--write'])
 
                 assert.equal(written.status, 0, written.stderr)
                 assert.equal(written.stdout, '')
                 assert.equal(readFileSync(path, 'utf8'), expected)
 
-                const repeated = fixture.run(['fmt', 'imports.zx'])
+                const repeated = fixture.run(['format', 'imports.zx'])
 
                 assert.equal(repeated.status, 0, repeated.stderr)
                 assert.equal(repeated.stdout, expected)
@@ -62,7 +68,7 @@ for (const entry of cases) {
 
                 for (const argv of [
                     ['lint', 'imports.zx'],
-                    ['fmt', 'imports.zx', '--check']
+                    ['format', 'imports.zx', '--check']
                 ]) {
                     const clean = fixture.run(argv)
 
@@ -77,3 +83,16 @@ for (const entry of cases) {
         })
     }
 }
+
+test('legacy zxc fmt subcommand is rejected', () => {
+    const fixture = createFixture()
+
+    try {
+        const path = join(fixture.root, 'main.zx')
+        writeFileSync(path, 'export default function (in: u64): u64 {\n    return in\n}\n')
+        const legacy = fixture.run(['fmt', 'main.zx'])
+        assert.notEqual(legacy.status, 0)
+    } finally {
+        fixture.cleanup()
+    }
+})
