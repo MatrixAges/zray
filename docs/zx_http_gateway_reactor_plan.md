@@ -47,7 +47,7 @@
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
 - **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器集成至 `packages/genz/src/analysis/gateway/` 与 `packages/std/src/http/`，兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写，全量跑通 `test-gateway`。
 - **`GW-4`**：将 GitHub Actions 三端三档基准门禁接入正式 `zray` Gateway 编译产物，确认跨平台吞吐持平或反超 `zig_std`、0 错误且低 RSS。
-- **`GW-5`（WebSocket 支持）**：复用同一套跨平台原生反应器与动态连接池，补齐 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`）、全双工 RFC 6455 帧状态机及 `<Gateway protocol="websocket">` 运行时适配（紧随 `GW-2`–`GW-4` 或经确认后同批实施）。
+- **`GW-5`（WebSocket 支持）**：**紧随 `GW-4` HTTP 全量验收完成后实施**——复用同一套跨平台原生反应器与动态连接池，补齐 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`）、全双工 RFC 6455 帧状态机及 `<Gateway protocol="websocket">` 运行时适配。
 
 ---
 
