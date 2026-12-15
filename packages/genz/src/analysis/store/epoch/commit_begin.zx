@@ -70,8 +70,24 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const st3 = binding({
+    const st2b = binding({
         state: st2,
+        name: "commit_scratch",
+        type_expr: null,
+        value: calls.cs_init,
+        mutable: true
+    })
+
+    const st2c = deferExpr({
+        state: {
+            ...st1,
+            statements: st2b
+        },
+        value: calls.cs_deinit
+    })
+
+    const st3 = binding({
+        state: st2c.statements,
         name: "counting",
         type_expr: ids.ca_t,
         value: calls.ca_obj,
@@ -88,7 +104,7 @@ export default function (in: Input): Output {
 
     const st5 = errdeferExpr({
         state: {
-            ...st1,
+            ...st2c,
             statements: st4
         },
         value: calls.adb_c

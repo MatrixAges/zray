@@ -1,0 +1,234 @@
+import {
+    call,
+    comptime as comptimeValue,
+    field,
+    identifier,
+    primitive
+} from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import {
+    commit_apply_fn_mapped_name,
+    commit_apply_mapped_name,
+    commit_reducer_mapped_name
+} from "../../store/storage/const"
+import {
+    map_slots_name,
+    request_name,
+    self_name,
+    slots_param_name
+} from "./const"
+import method from "./method"
+import syncSlots from "./sync_slots"
+
+import type { State as Ast } from "@/ast/context"
+import type { ForwardSpec, State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const specs: ForwardSpec[] = [
+        {
+            method_name: commit_apply_mapped_name,
+            extra_names: [
+                "local_apply",
+                "txn",
+                "local_conflicts"
+            ],
+            extra_is_bool: [false, false, false],
+            extra_comptime: [true, false, false]
+        },
+        {
+            method_name: commit_reducer_mapped_name,
+            extra_names: [
+                "reducer_fn",
+                "has_payload",
+                "payload"
+            ],
+            extra_is_bool: [false, true, false],
+            extra_comptime: [true, true, false]
+        },
+        {
+            method_name: commit_apply_fn_mapped_name,
+            extra_names: [
+                "apply_fn",
+                "write_slots",
+                "has_txn",
+                "txn",
+                "local_conflicts"
+            ],
+            extra_is_bool: [
+                false,
+                false,
+                true,
+                false,
+                false
+            ],
+            extra_comptime: [
+                true,
+                true,
+                true,
+                false,
+                false
+            ]
+        }
+    ]
+
+    return loop({
+        pos: 0,
+        st: in
+    }, {
+        while: c => c.pos < specs.length,
+        next: c => {
+            c.st = appendForward(c.st, specs[c.pos])
+            c.pos += 1
+        },
+        return: c => c.st
+    })
+}
+
+function makeIds(ast: Ast, names: string[]): {
+    ast: Ast,
+    ids: u32[]
+} {
+    const empty: u32[] = []
+
+    return loop({
+        idx: 0,
+        ast,
+        ids: empty
+    }, {
+        while: c => c.idx < names.length,
+        next: c => {
+            const node = identifier({
+                state: c.ast,
+                name: names[c.idx].bytes
+            })
+
+            c.ast = node.state
+            c.ids = c.ids.push(node.id).value
+            c.idx += 1
+        },
+        return: c => ({
+            ast: c.ast,
+            ids: c.ids
+        })
+    })
+}
+
+function appendForward(st: Input, spec: ForwardSpec): Output {
+    const request = field({
+        state: st.context,
+        target: st.symbols.self,
+        name: request_name.bytes
+    })
+
+    const member = field({
+        state: request.state,
+        target: request.id,
+        name: spec.method_name.bytes
+    })
+
+    const slots_id = identifier({
+        state: member.state,
+        name: slots_param_name.bytes
+    })
+
+    const helper_id = identifier({
+        state: slots_id.state,
+        name: map_slots_name.bytes
+    })
+
+    const mapped_call = call({
+        state: helper_id.state,
+        callee: helper_id.id,
+        arguments: [slots_id.id],
+        fallible: false
+    })
+
+    const ct_mapped = comptimeValue({
+        state: mapped_call.state,
+        value: mapped_call.id
+    })
+
+    const any_t = primitive({
+        state: ct_mapped.state,
+        value: P.Anytype
+    })
+
+    const bool_t = primitive({
+        state: any_t.state,
+        value: P.Bool
+    })
+
+    const extras = makeIds(bool_t.state, spec.extra_names)
+    const call_args: u32[] = [ct_mapped.id]
+    const p_names: string[] = [self_name, slots_param_name]
+    const p_types: u32[] = [any_t.id, any_t.id]
+    const p_ct: bool[] = [false, true]
+
+    const packed = loop({
+        pos: 0,
+        call_args,
+        p_names,
+        p_types,
+        p_ct
+    }, {
+        while: c => c.pos < spec.extra_names.length,
+        next: c => {
+            c.call_args = c.call_args.push(extras.ids[c.pos]).value
+            c.p_names = c.p_names.push(spec.extra_names[c.pos]).value
+            c.p_types = c.p_types.push(
+                spec.extra_is_bool[c.pos] ? bool_t.id : any_t.id
+            ).value
+            c.p_ct = c.p_ct.push(spec.extra_comptime[c.pos]).value
+            c.pos += 1
+        },
+        return: c => ({
+            call_args: c.call_args,
+            p_names: c.p_names,
+            p_types: c.p_types,
+            p_ct: c.p_ct
+        })
+    })
+
+    const invoked = call({
+        state: extras.ast,
+        callee: member.id,
+        arguments: packed.call_args,
+        fallible: true
+    })
+
+    const after_call = evaluate({
+        state: st.statements,
+        value: invoked.id,
+        discard: false
+    })
+
+    const local_slot = identifier({
+        state: invoked.state,
+        name: "local_slot"
+    })
+
+    const synced = syncSlots({
+        state: {
+            ...st,
+            context: local_slot.state,
+            statements: after_call
+        },
+        request_id: request.id,
+        use_loop_filter: true,
+        local_slot_id: local_slot.id
+    })
+
+    return method({
+        state: synced.state,
+        name: spec.method_name,
+        names: packed.p_names,
+        types: packed.p_types,
+        result: synced.result,
+        first: synced.first,
+        count: synced.count,
+        exported: true,
+        comptime_flags: packed.p_ct
+    })
+}

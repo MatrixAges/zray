@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import strings from "std:string"
 
 import type { Stores } from "core/store_table/model"
@@ -24,15 +25,25 @@ export default function (in: Input): Output {
                 const handle = in.stores.handles[state.index]
                 const path = in.stores.paths[state.index]
 
-                const is_root = strings.startsWith(path, "$store.@root(")
+                const is_state = isStatePath(path)
                 const is_lref = strings.startsWith(path, "$lref.")
-                state.ok = (is_root || is_lref) && isStateHandle(handle)
+                state.ok = (is_state || is_lref) && isStateHandle(handle)
             }
 
             state.index += 1
         },
         return: state => state.ok
     })
+}
+
+function isStatePath(path: string): bool {
+    return match {
+        strings.startsWith(path, "$store.@root(") => true,
+        strings.startsWith(path, "$store.$hooks/") => true,
+        strings.startsWith(path, "$store.") =>
+            bytes.indexOfText(path.bytes, 7, ".state.zx:").isNotNull,
+        _ => false
+    }
 }
 
 function isStateHandle(handle: string): bool {

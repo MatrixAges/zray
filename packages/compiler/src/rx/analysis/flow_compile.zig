@@ -54,7 +54,9 @@ pub const TaskOutput = struct {
     body: u32,
     value: ?*const zx.ir.Program = null,
     result: ?Result = null,
-    pub fn name(self: *const TaskOutput) ?[]const u8 { return if (self.result) |binding| binding.name else null; }
+    pub fn name(self: *const TaskOutput) ?[]const u8 {
+        return if (self.result) |binding| binding.name else null;
+    }
 
     pub fn evaluate(self: *TaskOutput, compiler: *Self, attribute: rx.ast.Attribute, result: Result) Error!void {
         self.value = try compiler.keep(try compiler.value(attribute, result.type_id, false));
@@ -82,6 +84,25 @@ pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
 
 pub fn checkParallelGroup(self: *Self, first_call: usize, unit: Prepared.Unit) Error!void {
     const calls_slice = self.calls.items[first_call..];
+
+    if (calls_slice.len > 128) {
+        const uses_state = for (calls_slice) |c| {
+            if (c.callee.stores.paths.len > 0) break true;
+        } else false;
+
+        if (uses_state) {
+            const loc = if (unit.count == 0)
+                self.inputs.calls.items(.node)[0].location
+
+            else switch (self.plan.kinds[@min(unit.first + 128, unit.first + unit.count - 1)]) {
+                .Call => self.inputs.calls.items(.node)[self.plan.items[@min(unit.first + 128, unit.first + unit.count - 1)]].location,
+                .ParallelTask => self.plan.tasks[self.plan.items[@min(unit.first + 128, unit.first + unit.count - 1)]].node.location,
+                else => self.inputs.calls.items(.node)[0].location,
+            };
+
+            return self.failAt(loc, .contract, "Parallel branch count exceeds MAX_READER_SLOTS (128)");
+        }
+    }
 
     if (calls_slice.len == 0 or (self.tx_depth == 0 and calls_slice.len < 2)) return;
 

@@ -1,0 +1,240 @@
+import { binary, field, identifier, integer } from "@/ast/context"
+import { errorUnion as construct } from "@/ast/expressions"
+import { assignment, branch, close, forLoop, open } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as B } from "@/printer/model"
+
+import { slotName } from "../../store"
+import { slots_param_name } from "./const"
+import readSlot from "./read_slot"
+
+import type { State as Ast } from "@/ast/context"
+import type { ForLoopColumns, State as Statements } from "@/ast/statements/builder"
+import type { SlotRange, State, SyncInput as Input } from "./model"
+
+export type Output = {
+    state: State,
+    first: u32,
+    count: u32,
+    result: u32
+}
+
+export default function (in: Input): Output {
+    const st = in.state
+    const has_writable = anyWritable(st.source.slots)
+
+    const synced = match {
+        !has_writable => {
+            ast: st.context,
+            statements: st.statements,
+            fors: st.fors
+        },
+        !in.use_loop_filter => syncDirect(st, in.request_id),
+        _ => syncFiltered(st, in.request_id, in.local_slot_id)
+    }
+
+    const body = close(synced.statements)
+
+    const err = construct({
+        table: {
+            ...synced.ast.expressions.pick("tags", "offsets"),
+            ...st.extra.pick(
+                "error_union_payload",
+                "error_union_errors",
+                "error_union_inferred"
+            )
+        },
+        base: st.source.bases.expression_base,
+        payload: st.symbols.unit,
+        inferred: true
+    })
+
+    return {
+        state: {
+            ...st,
+            context: {
+                ...synced.ast,
+                expressions.tags: err.table.tags,
+                expressions.offsets: err.table.offsets,
+                valid: synced.ast.valid && err.valid
+            },
+            statements: body.state,
+            fors: synced.fors,
+            extra: {
+                ...st.extra,
+                ...err.table.omit("tags", "offsets")
+            }
+        },
+        first: body.first,
+        count: body.count,
+        result: err.id
+    }
+}
+
+function syncDirect(st: State, request_id: u32): {
+    ast: Ast,
+    statements: Statements,
+    fors: ForLoopColumns
+} {
+    const direct = appendWritableSync({
+        ast: st.context,
+        statements: st.statements,
+        slots: st.source.slots,
+        self_id: st.symbols.self,
+        request_id,
+        use_loop_filter: false,
+        local_slot_id: 0
+    })
+
+    return {
+        ast: direct.ast,
+        statements: direct.statements,
+        fors: st.fors
+    }
+}
+
+function syncFiltered(st: State, request_id: u32, local_slot_id: u32): {
+    ast: Ast,
+    statements: Statements,
+    fors: ForLoopColumns
+} {
+    const slots_id = identifier({
+        state: st.context,
+        name: slots_param_name.bytes
+    })
+
+    const outer = open(st.statements)
+
+    const branches = appendWritableSync({
+        ast: slots_id.state,
+        statements: outer.state,
+        slots: st.source.slots,
+        self_id: st.symbols.self,
+        request_id,
+        use_loop_filter: true,
+        local_slot_id
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...outer,
+            state: branches.statements
+        },
+        columns: st.fors,
+        iterable: slots_id.id,
+        capture: "local_slot"
+    })
+
+    return {
+        ast: branches.ast,
+        statements: looped.state,
+        fors: looped.columns
+    }
+}
+
+function anyWritable(slots: SlotRange): bool {
+    return loop({
+        idx: 0,
+        any: false
+    }, {
+        while: c => !c.any && c.idx < slots.count,
+        next: c => {
+            const slot = readSlot([
+                slots,
+                slots.first + c.idx
+            ])
+
+            c.any = slot.writable
+            c.idx += 1
+        },
+        return: c => c.any
+    })
+}
+
+function appendWritableSync(req: {
+    ast: Ast,
+    statements: Statements,
+    slots: SlotRange,
+    self_id: u32,
+    request_id: u32,
+    use_loop_filter: bool,
+    local_slot_id: u32
+}): {
+    ast: Ast,
+    statements: Statements
+} {
+    const {
+        slots,
+        self_id,
+        request_id,
+        use_loop_filter,
+        local_slot_id
+    } = req
+
+    return loop({
+        ast: req.ast,
+        statements: req.statements,
+        idx: 0
+    }, {
+        while: c => c.idx < slots.count,
+        next: c => {
+            const slot = readSlot([
+                slots,
+                slots.first + c.idx
+            ])
+
+            if (slot.writable) {
+                const l_slot = field({
+                    state: c.ast,
+                    target: self_id,
+                    name: slotName(c.idx)
+                })
+                const r_slot = field({
+                    state: l_slot.state,
+                    target: request_id,
+                    name: slotName(slot.index)
+                })
+
+                if (!use_loop_filter) {
+                    c.ast = r_slot.state
+                    c.statements = assignment({
+                        state: c.statements,
+                        target: l_slot.id,
+                        value: r_slot.id
+                    })
+                } else {
+                    const slot_idx = integer({
+                        state: r_slot.state,
+                        value: c.idx
+                    })
+                    const cond = binary({
+                        state: slot_idx.state,
+                        operator: B.Equal,
+                        left: local_slot_id,
+                        right: slot_idx.id
+                    })
+                    const scope = open(c.statements)
+                    const assigned = assignment({
+                        state: scope.state,
+                        target: l_slot.id,
+                        value: r_slot.id
+                    })
+
+                    c.ast = cond.state
+                    c.statements = branch({
+                        scope: {
+                            ...scope,
+                            state: assigned
+                        },
+                        condition: cond.id
+                    })
+                }
+            }
+
+            c.idx += 1
+        },
+        return: c => ({
+            ast: c.ast,
+            statements: c.statements
+        })
+    })
+}

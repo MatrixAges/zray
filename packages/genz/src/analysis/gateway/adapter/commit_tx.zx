@@ -1,0 +1,102 @@
+import { call, field, primitive } from "@/ast/context"
+import { close, evaluate } from "@/ast/statements/builder"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import { begin_tx_name, commit_tx_name } from "../../store/storage/const"
+import { request_name, self_name } from "./const"
+import method from "./method"
+import syncSlots from "./sync_slots"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({
+        state: in.context,
+        value: P.Anytype
+    })
+
+    const request = field({
+        state: any_t.state,
+        target: in.symbols.self,
+        name: request_name.bytes
+    })
+
+    const begin_member = field({
+        state: request.state,
+        target: request.id,
+        name: begin_tx_name.bytes
+    })
+
+    const begin_call = call({
+        state: begin_member.state,
+        callee: begin_member.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const begin_body = close(
+        evaluate({
+            state: in.statements,
+            value: begin_call.id,
+            discard: false
+        })
+    )
+
+    const with_begin = method({
+        state: {
+            ...in,
+            context: begin_call.state,
+            statements: begin_body.state
+        },
+        name: begin_tx_name,
+        names: [self_name],
+        types: [any_t.id],
+        result: in.symbols.unit,
+        first: begin_body.first,
+        count: begin_body.count,
+        exported: true,
+        comptime_flags: [false]
+    })
+
+    const commit_member = field({
+        state: with_begin.context,
+        target: request.id,
+        name: commit_tx_name.bytes
+    })
+
+    const commit_call = call({
+        state: commit_member.state,
+        callee: commit_member.id,
+        arguments: [],
+        fallible: true
+    })
+
+    const after_commit = evaluate({
+        state: with_begin.statements,
+        value: commit_call.id,
+        discard: false
+    })
+
+    const synced = syncSlots({
+        state: {
+            ...with_begin,
+            context: commit_call.state,
+            statements: after_commit
+        },
+        request_id: request.id,
+        use_loop_filter: false,
+        local_slot_id: 0
+    })
+
+    return method({
+        state: synced.state,
+        name: commit_tx_name,
+        names: [self_name],
+        types: [any_t.id],
+        result: synced.result,
+        first: synced.first,
+        count: synced.count,
+        exported: true,
+        comptime_flags: [false]
+    })
+}

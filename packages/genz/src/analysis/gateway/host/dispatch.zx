@@ -17,6 +17,7 @@ import {
     application_name,
     dispatch_name,
     out_of_memory_name,
+    too_many_reader_slots_name,
     oom_response,
     output_name,
     interface_name,
@@ -98,10 +99,30 @@ export default function (in: Input): Output {
         right: oom.id
     })
 
+    const too_slots = text({
+        state: is_oom.state,
+        kind: K.ErrorValue,
+        value: too_many_reader_slots_name.bytes
+    })
+
+    const is_too_slots = binary({
+        state: too_slots.state,
+        operator: B.Equal,
+        left: in.symbols.err,
+        right: too_slots.id
+    })
+
+    const is_unavail = binary({
+        state: is_too_slots.state,
+        operator: B.LogicalOr,
+        left: is_oom.id,
+        right: is_too_slots.id
+    })
+
     const oom_scope = open(failure_scope.state)
 
     const oom_body = text({
-        state: is_oom.state,
+        state: is_unavail.state,
         kind: K.String,
         value: oom_response.bytes
     })
@@ -152,7 +173,7 @@ export default function (in: Input): Output {
                 value: null
             })
         },
-        condition: is_oom.id
+        condition: is_unavail.id
     })
 
     const format = text({

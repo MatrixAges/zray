@@ -1,9 +1,11 @@
 import {
     binary,
+    dereference,
     field,
     identifier,
     integer,
-    method as invoke
+    method as invoke,
+    subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
@@ -18,6 +20,7 @@ export type Input = {
     r_id: u32,
     cell_r: u32,
     req_id: u32,
+    dirty_id: u32,
     did_evac_id: u32,
     mono_lit: u32
 }
@@ -51,14 +54,29 @@ export default function (in: Input): Output {
         next: c => {
             if (objects.writable[c.i]) {
                 const sn = name({ prefix: store_prefix.bytes, index: c.i })
-                const root_l = integer({ state: c.ctx, value: objects.roots[c.i] })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const root_l = integer(
+                    { state: idx_l.state, value: objects.roots[c.i] }
+                )
+                const d_deref = dereference({ state: root_l.state, value: in.dirty_id })
+                const is_d = subscript({
+                    state: d_deref.state,
+                    target: d_deref.id,
+                    index: idx_l.id
+                })
                 const eq_r = binary({
-                    state: root_l.state,
+                    state: is_d.state,
                     operator: Op.Equal,
                     left: in.r_id,
                     right: root_l.id
                 })
-                const req_s = field({ state: eq_r.state, target: in.req_id, name: sn })
+                const cond = binary({
+                    state: eq_r.state,
+                    operator: Op.LogicalAnd,
+                    left: is_d.id,
+                    right: eq_r.id
+                })
+                const req_s = field({ state: cond.state, target: in.req_id, name: sn })
                 const post_s = field(
                     { state: req_s.state, target: post_id.id, name: sn }
                 )
@@ -75,7 +93,7 @@ export default function (in: Input): Output {
                             }
                         )
                     },
-                    condition: eq_r.id
+                    condition: cond.id
                 })
             }
             c.i += 1

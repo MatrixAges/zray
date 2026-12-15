@@ -3,7 +3,10 @@ import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
-import type { State as Statements } from "@/ast/statements/builder"
+import type {
+    ForLoopColumns,
+    State as Statements
+} from "@/ast/statements/builder"
 
 export type SlotColumns = {
     indices: u64[],
@@ -55,6 +58,7 @@ export type State = {
     source: Input,
     context: Context,
     statements: Statements,
+    fors: ForLoopColumns,
     fields: Fields,
     members: Fields,
     initial: Fields,
@@ -69,12 +73,27 @@ export type State = {
 export type Fragment = {
     context: Context,
     statements: StatementColumns,
+    fors: ForLoopColumns,
     variables: Variables,
     fields: Fields,
     declarations: Declarations,
     extra: Extra,
     root: u32,
     valid: bool
+}
+
+export type ForwardSpec = {
+    method_name: string,
+    extra_names: string[],
+    extra_is_bool: bool[],
+    extra_comptime: bool[]
+}
+
+export type SyncInput = {
+    state: State,
+    request_id: u32,
+    use_loop_filter: bool,
+    local_slot_id: u32
 }
 
 export type Output = Fragment?

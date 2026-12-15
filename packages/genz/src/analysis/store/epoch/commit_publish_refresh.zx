@@ -1,5 +1,5 @@
-import { field } from "@/ast/context"
-import { assignment } from "@/ast/statements/builder"
+import { field, integer, subscript } from "@/ast/context"
+import { assignment, branch, open } from "@/ast/statements/builder"
 
 import { store_prefix, name } from "../lifecycle"
 
@@ -8,7 +8,8 @@ import type { State } from "./model"
 export type Input = {
     state: State,
     req_id: u32,
-    post_id: u32
+    post_id: u32,
+    dirty_id: u32
 }
 
 export type Output = State
@@ -28,8 +29,17 @@ export default function (in: Input): Output {
                 prefix: store_prefix.bytes,
                 index: c.i
             })
-            const req_s = field({
+            const idx_l = integer({
                 state: c.ctx,
+                value: c.i
+            })
+            const dirty_at = subscript({
+                state: idx_l.state,
+                target: in.dirty_id,
+                index: idx_l.id
+            })
+            const req_s = field({
+                state: dirty_at.state,
                 target: in.req_id,
                 name: sn
             })
@@ -38,11 +48,19 @@ export default function (in: Input): Output {
                 target: in.post_id,
                 name: sn
             })
+            const sc = open(c.stmts)
+
             c.ctx = pr_s.state
-            c.stmts = assignment({
-                state: c.stmts,
-                target: req_s.id,
-                value: pr_s.id
+            c.stmts = branch({
+                scope: {
+                    ...sc,
+                    state: assignment({
+                        state: sc.state,
+                        target: req_s.id,
+                        value: pr_s.id
+                    })
+                },
+                condition: dirty_at.id
             })
             c.i += 1
         }

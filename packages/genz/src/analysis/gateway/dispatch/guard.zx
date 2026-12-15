@@ -1,5 +1,6 @@
-import { call, field, identifier, unary } from "@/ast/context"
-import { branch, open, result } from "@/ast/statements/builder"
+import { check_reader_slots_name } from "@/analysis/store/storage/const"
+import { call, checked, field, identifier, method, unary } from "@/ast/context"
+import { branch, evaluate, open, result } from "@/ast/statements/builder"
 import { ExpressionsUnaryOperator as U } from "@/printer/model"
 
 import { bad_request_name } from "../const"
@@ -9,8 +10,21 @@ import reply from "./reply"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const valid_head = identifier({
+    const slots_call = checked(method({
         state: in.context,
+        target: in.symbols.scope,
+        path: [check_reader_slots_name],
+        arguments: []
+    }))
+
+    const slots_checked = evaluate({
+        state: in.statements,
+        value: slots_call.id,
+        discard: false
+    })
+
+    const valid_head = identifier({
+        state: slots_call.state,
         name: valid_head_name.bytes
     })
 
@@ -36,7 +50,8 @@ export default function (in: Input): Output {
     const sent = reply({
         state: {
             ...in,
-            context: invalid.state
+            context: invalid.state,
+            statements: slots_checked
         },
         status: bad_request_name,
         message: invalid_headers_message,

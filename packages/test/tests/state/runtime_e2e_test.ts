@@ -4835,3 +4835,232 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S5a runtime E2E: HTTP Gateway multithreaded State read/write & disjoint-slice Parallel benchmark', async () => {
+    const { createConnection, createServer } = await import('node:net')
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s5a-gateway-'))
+    const project = join(directory, 'project')
+    const binary = join(directory, process.platform === 'win32' ? 's5a_gw.exe' : 's5a_gw')
+
+    const reservation = createServer()
+    await new Promise<void>((resolveReady, rejectReady) => {
+        reservation.once('error', rejectReady)
+        reservation.listen(0, '127.0.0.1', resolveReady)
+    })
+    const addr = reservation.address()
+    assert.ok(addr && typeof addr !== 'string')
+    const port = addr.port
+    await new Promise<void>((resolveClose, rejectClose) =>
+        reservation.close(err => (err ? rejectClose(err) : resolveClose()))
+    )
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'counter.state.zx': `import { createSelector, createState } from "std:state"
+
+export type Counter = {
+    count: u64
+}
+
+export const counter = createState<Counter>({
+    name: "counter",
+    initialState: { count: 0 },
+    reducers: {
+        added: (state, delta: u64) => {
+            state.count += delta
+        }
+    }
+})
+
+export const select_count = createSelector(counter, s => s.count)
+`,
+            'metrics.state.zx': `import { createSelector, createState } from "std:state"
+
+export type Metrics = {
+    ops: u64
+}
+
+export const metrics = createState<Metrics>({
+    name: "metrics",
+    initialState: { ops: 0 },
+    reducers: {
+        bumped: (state, delta: u64) => {
+            state.ops += delta
+        }
+    }
+})
+
+export const select_ops = createSelector(metrics, s => s.ops)
+`,
+            'get_count.zx': `import { useSelector } from "std:state"
+
+import { select_count } from "./counter.state"
+import { select_ops } from "./metrics.state"
+
+export type Input = void
+
+export type Output = {
+    count: u64,
+    ops: u64
+}
+
+export default function (in: Input): Output {
+    const count = useSelector(select_count)
+    const ops = useSelector(select_ops)
+
+    return {
+        count,
+        ops
+    }
+}
+`,
+            'inc.zx': `import { useDispatch, useSelector } from "std:state"
+
+import { counter, select_count } from "./counter.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const before = useSelector(select_count)
+
+    const { added } = useDispatch(counter)
+
+    added(in)
+
+    return before
+}
+`,
+            'bump_metrics.zx': `import { useDispatch, useSelector } from "std:state"
+
+import { metrics, select_ops } from "./metrics.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const before = useSelector(select_ops)
+
+    const { bumped } = useDispatch(metrics)
+
+    bumped(in)
+
+    return before
+}
+`,
+            'get_count.rx': `<Module>
+    <Args in={void} out={{ count: u64, ops: u64 }} />
+    <State from="counter" as="counter" />
+    <State from="metrics" as="metrics" />
+    <Call fn="get_count" in={$in} />
+    <Return value={$ctx.get_count} />
+</Module>
+`,
+            'inc_one.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="counter" as="counter" />
+    <Call fn="inc" in={$in} />
+    <Return value={$ctx.inc} />
+</Module>
+`,
+            'par_both.rx': `<Module>
+    <Args in={u64} out={{ count: u64, ops: u64 }} />
+    <State from="counter" as="counter" />
+    <State from="metrics" as="metrics" />
+    <Parallel>
+        <Call fn="inc" in={$in} />
+        <Call fn="bump_metrics" in={$in} />
+    </Parallel>
+    <Return value={{ count: $ctx.inc, ops: $ctx.bump_metrics }} />
+</Module>
+`,
+            'main.gateway.rx': `<Gateway name="s5a_gw" listen="127.0.0.1:${port}" max_header_bytes={4096} max_body_bytes={4096}>
+    <Route method="GET" path="/count" service="get_count" />
+    <Route method="POST" path="/inc" service="inc_one" />
+    <Route method="POST" path="/parallel" service="par_both" />
+</Gateway>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.gateway.rx', '--optimize', 'fast', '--out', binary], project)
+
+        const child = spawn(binary, [], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] })
+        const errors: Array<Buffer> = []
+        let exited = false
+        const closed = new Promise<void>((resExit, rejExit) => {
+            child.on('error', rejExit)
+            child.on('close', () => {
+                exited = true
+                resExit()
+            })
+        })
+        child.stderr.on('data', (chunk: Buffer) => errors.push(chunk))
+
+        try {
+            const deadline = Date.now() + 15_000
+            while (true) {
+                assert.equal(exited, false, Buffer.concat(errors).toString())
+                const ready = await new Promise<boolean>((resReady, rejReady) => {
+                    const sock = createConnection({ host: '127.0.0.1', port })
+                    sock.on('connect', () => {
+                        sock.end()
+                        resReady(true)
+                    })
+                    sock.on('error', (err: NodeJS.ErrnoException) =>
+                        err.code === 'ECONNREFUSED' ? resReady(false) : rejReady(err)
+                    )
+                })
+                if (ready) break
+                assert.ok(Date.now() < deadline, 'S5a HTTP Gateway startup timed out')
+                await setTimeout(25)
+            }
+
+            const base = `http://127.0.0.1:${port}`
+            const started = performance.now()
+
+            const writerTasks = Array.from({ length: 8 }, () =>
+                (async () => {
+                    for (let i = 0; i < 40; i += 1) {
+                        const r1 = await fetch(`${base}/inc`, { method: 'POST', body: '1' })
+                        assert.equal(r1.status, 200)
+                        await r1.text()
+                        const r2 = await fetch(`${base}/parallel`, { method: 'POST', body: '1' })
+                        assert.equal(r2.status, 200)
+                        await r2.text()
+                    }
+                })()
+            )
+            const readerTasks = Array.from({ length: 8 }, () =>
+                (async () => {
+                    for (let i = 0; i < 40; i += 1) {
+                        const r = await fetch(`${base}/count`)
+                        assert.equal(r.status, 200)
+                        const body = (await r.json()) as { count: number; ops: number }
+                        assert.ok(body.count >= body.ops)
+                    }
+                })()
+            )
+
+            await Promise.all([...writerTasks, ...readerTasks])
+            const elapsed_ms = Math.max(1, performance.now() - started)
+            const total_reqs = 8 * 40 * 3
+            const rps = Math.round((total_reqs * 1000) / elapsed_ms)
+
+            const finalRes = await fetch(`${base}/count`)
+            assert.equal(finalRes.status, 200)
+            assert.deepEqual(await finalRes.json(), { count: 640, ops: 320 })
+            console.log(`[S5a HTTP Gateway bench] reqs=${total_reqs} elapsed_ms=${Math.round(elapsed_ms)} rps=${rps}`)
+        } finally {
+            if (!exited) {
+                child.kill('SIGTERM')
+                await closed
+            }
+        }
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

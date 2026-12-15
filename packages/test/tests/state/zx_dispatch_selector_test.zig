@@ -592,14 +592,19 @@ test "hooks and capability rules reject invalid useSelector and useDispatch usag
         },
     }, "capability", "<State>");
 
-    // <Parallel> write ban with useDispatch
+    // <Parallel> conflicting same-slice write with useDispatch
     const parallel_write_rx =
         \\<Module>
         \\    <State from="counter" as="counter" />
         \\    <Parallel>
-        \\        <Call fn="bad" in={$in} />
+        \\        <Task name="a" out={$ctx.bad}>
+        \\            <Call fn="bad" in={$in} />
+        \\        </Task>
+        \\        <Task name="b" out={$ctx.bad}>
+        \\            <Call fn="bad" in={$in} />
+        \\        </Task>
         \\    </Parallel>
-        \\    <Return value={$ctx.bad} />
+        \\    <Return value={$ctx.task.a} />
         \\</Module>
         \\
     ;
@@ -625,7 +630,7 @@ test "hooks and capability rules reject invalid useSelector and useDispatch usag
             \\}
             \\
         },
-    }, "unsupported", "Parallel");
+    }, "contract", "concurrently write the same State root slice");
 }
 
 test "selector and dispatch diagnostics cover unknown names payload mismatches multi-slice and missing imports" {

@@ -1,6 +1,7 @@
 import { io_name, process_name } from "@/analysis/functions/signature"
 import {
     address,
+    checked,
     field,
     identifier,
     method as invoke,
@@ -17,6 +18,7 @@ import { refsInfo } from "../../objects"
 import { child_allocator_name, deinit_name } from "../../regions/const"
 import {
     abort_tx_name,
+    check_reader_slots_name,
     ref_io_field_name,
     ref_process_field_name,
     release_ref_sync_name
@@ -94,8 +96,21 @@ export default function (in: Input): Output {
         }
     }
 
-    const type_node = claimType({
+    const slots_call = checked(invoke({
         state: prep.context,
+        target: state.self,
+        path: [check_reader_slots_name],
+        arguments: []
+    }))
+
+    const slots_checked = evaluate({
+        state: prep.statements,
+        value: slots_call.id,
+        discard: false
+    })
+
+    const type_node = claimType({
+        state: slots_call.state,
         types: [],
         address: false
     })
@@ -125,7 +140,7 @@ export default function (in: Input): Output {
     })
 
     const declared = binding({
-        state: prep.statements,
+        state: slots_checked,
         name: local_name,
         type_expr: type_node.id,
         value: empty.id,

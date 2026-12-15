@@ -130,7 +130,7 @@ export default function (in: Input): Output {
 
     const pr_done = result({
         state: pr_loop.state,
-        value: ids.nil
+        value: ids.max_slots
     })
 
     const state1 = addFunction({
@@ -167,15 +167,24 @@ export default function (in: Input): Output {
     })
 
     const ur_if = open(state1.statements)
+    const ur_inner = open(ur_if.state)
+
+    const ur_guarded = branch({
+        scope: {
+            ...ur_inner,
+            state: evaluate({
+                state: ur_inner.state,
+                value: store_unpinned.id,
+                discard: false
+            })
+        },
+        condition: ids.idx_lt
+    })
 
     const ur_done = branch({
         scope: {
             ...ur_if,
-            state: evaluate({
-                state: ur_if.state,
-                value: store_unpinned.id,
-                discard: false
-            })
+            state: ur_guarded
         },
         condition: slot_param.id,
         capture: "idx"

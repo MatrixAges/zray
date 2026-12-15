@@ -14,7 +14,8 @@ export type Input = {
     result: u32,
     first: u32,
     count: u32,
-    exported: bool
+    exported: bool,
+    comptime_flags?: bool[]
 }
 
 export type Output = State
@@ -29,11 +30,13 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.names.length,
         next: current => {
+            const flags = in.comptime_flags
+
             current.fields = appendField({
                 table: current.fields,
                 name: in.names[current.index].bytes,
                 value: in.types[current.index],
-                comptime_parameter: false
+                comptime_parameter: flags.isNotNull && flags[current.index]
             })
             current.index += 1
         },

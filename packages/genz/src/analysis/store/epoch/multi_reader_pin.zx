@@ -188,7 +188,7 @@ export default function (in: Input): Output {
             ...opt_u.state,
             context: i_next.state,
             loops: lp1.columns,
-            statements: result({ state: lp1.state, value: nil.id })
+            statements: result({ state: lp1.state, value: max_slots.id })
         },
         name: "pinReaderRoot",
         names: ["self", "r"],
@@ -211,23 +211,39 @@ export default function (in: Input): Output {
         arguments: [unpinned.id, rel.id]
     })
 
+    const idx_lt_u = binary({
+        state: rs_st.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: max_slots.id
+    })
+
     const u_sc = open(st1.statements)
+    const u_inner = open(u_sc.state)
+
+    const u_guarded = branch({
+        scope: {
+            ...u_inner,
+            state: evaluate({
+                state: u_inner.state,
+                value: rs_st.id,
+                discard: false
+            })
+        },
+        condition: idx_lt_u.id
+    })
 
     const u_br = branch({
         scope: {
             ...u_sc,
-            state: evaluate({
-                state: u_sc.state,
-                value: rs_st.id,
-                discard: false
-            })
+            state: u_guarded
         },
         condition: slot_opt.id,
         capture: "idx"
     })
 
     return addFunction({
-        state: { ...st1, context: rs_st.state, statements: u_br },
+        state: { ...st1, context: idx_lt_u.state, statements: u_br },
         name: "unpinReaderRoot",
         names: ["self", "r", "slot_opt"],
         types: [in.self_type, usize_t.id, opt_u.id],

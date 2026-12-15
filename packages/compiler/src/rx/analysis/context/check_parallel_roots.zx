@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-import encoding from "std:encoding"
 import integers from "std:integer"
 import strings from "std:string"
 
@@ -38,6 +36,17 @@ export default function (in: Input): Output {
         },
         return: st => st.items
     })
+
+    if (
+        branch_roots.length > 128 &&
+            branch_roots.some(b => b.reads.isNotEmpty || b.writes.isNotEmpty)
+    ) {
+        return fail(
+            128,
+            "contract",
+            "Parallel branch count exceeds MAX_READER_SLOTS (128)"
+        )
+    }
 
     if (in.in_transaction) {
         const empty_tx: u64? = null
@@ -91,7 +100,7 @@ export default function (in: Input): Output {
                     st.result = fail(
                         st.j,
                         "contract",
-                        "Parallel branches cannot concurrently write the same State root"
+                        "Parallel branches cannot concurrently write the same State root slice"
                     )
                 } else if (
                     hasOverlap(left.writes, right.reads) ||
@@ -100,7 +109,7 @@ export default function (in: Input): Output {
                     st.result = fail(
                         st.j,
                         "contract",
-                        "Parallel branches cannot concurrently read and write the same State root"
+                        "Parallel branches cannot concurrently read and write the same State root slice"
                     )
                 } else {
                     st.j += 1
@@ -179,17 +188,7 @@ function collectSlot(req: {
 }
 
 function extractKey(path: string): string {
-    if (!strings.startsWith(path, "$store.@root(")) {
-        return ""
-    }
-
-    const marker = bytes.indexOfText(path.bytes, 13, ")/")
-
-    if (marker.isNull) {
-        return ""
-    }
-
-    return encoding.sliceBytes(path, 13, marker)
+    return path
 }
 
 function hasOverlap(left: string[], right: string[]): bool {

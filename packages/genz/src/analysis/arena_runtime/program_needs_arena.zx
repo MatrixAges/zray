@@ -20,6 +20,10 @@ export default function (in: Input): Output {
         return false
     }
 
+    if (scan.functions.stores.some(stores => stores.paths.isNotEmpty)) {
+        return true
+    }
+
     if (scan.body_expressions.kinds.some(
         kind => kind == ExpressionKind.Iteration
     )) {

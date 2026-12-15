@@ -607,12 +607,12 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
         .{ .path = "w.zx", .source = valid_writer_zx },
     }, &.{}, "capability", "not declared by <State>");
 
-    // 2. Writable useState inside <Parallel>
-    try expectDiagnostic(allocator, "<Module><State from='cart' as='c' /><Parallel><Call fn='w' in={0} /></Parallel><Return value={$ctx.w} /></Module>", &.{
+    // 2. Conflicting same-slice writable useState inside <Parallel>
+    try expectDiagnostic(allocator, "<Module><State from='cart' as='c' /><Parallel><Task name='a' out={$ctx.w}><Call fn='w' in={0} /></Task><Task name='b' out={$ctx.w}><Call fn='w' in={1} /></Task></Parallel><Return value={$ctx.task.a + $ctx.task.b} /></Module>", &.{
         .{ .path = "model.zx", .source = model_zx },
         .{ .path = "cart.state.zx", .source = cart_state_zx },
         .{ .path = "w.zx", .source = valid_writer_zx },
-    }, &.{}, "unsupported", "Parallel");
+    }, &.{}, "contract", "concurrently write the same State root slice");
 
     // 3. Legacy Store instead of <State>
     var parsed_legacy = try rx.parseXml(allocator, legacy_store_rx);

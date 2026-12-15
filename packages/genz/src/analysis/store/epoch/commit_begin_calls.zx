@@ -7,15 +7,21 @@ import {
     identifier,
     method as invoke,
     object,
+    standardField,
     subscript
 } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
 
+import { arena_name } from "../lifecycle"
+import { child_allocator_name, deinit_name } from "../regions/const"
 import {
     active_name,
+    arena_allocator_name,
     commit_lock_field_name,
     counting_alloc_fn_name,
     finalize_root_name,
+    heap_name,
+    init_name,
     published_root_field_name,
     regions_name
 } from "../storage/const"
@@ -47,6 +53,8 @@ export type Output = {
     empty_map: u32,
     empty_stats: u32,
     prev_load: u32,
+    cs_init: u32,
+    cs_deinit: u32,
     scr_alloc: u32,
     fin_call: u32
 }
@@ -153,9 +161,48 @@ export default function (in: Input): Output {
         arguments: [in.mono_l]
     })
 
-    const scr_alloc = invoke({
+    const arena_t = standardField({
         state: prev_load.state,
-        target: in.scr_id,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const self_arena = field({
+        state: arena_t.state,
+        target: s.self,
+        name: arena_name.bytes
+    })
+
+    const backing = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: child_allocator_name.bytes
+    })
+
+    const cs_init = invoke({
+        state: backing.state,
+        target: arena_t.id,
+        path: [init_name],
+        arguments: [backing.id]
+    })
+
+    const cs_id = identifier({
+        state: cs_init.state,
+        name: "commit_scratch"
+    })
+
+    const cs_deinit = invoke({
+        state: cs_id.state,
+        target: cs_id.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const scr_alloc = invoke({
+        state: cs_deinit.state,
+        target: cs_id.id,
         path: ["allocator"],
         arguments: []
     })
@@ -189,6 +236,8 @@ export default function (in: Input): Output {
         empty_map: empty_map.id,
         empty_stats: empty_stats.id,
         prev_load: prev_load.id,
+        cs_init: cs_init.id,
+        cs_deinit: cs_deinit.id,
         scr_alloc: scr_alloc.id,
         fin_call: fin_call.id
     }
