@@ -43,7 +43,7 @@
 
 ---
 
-## 3. 分阶段实施路线（`GW-1` – `GW-5`）
+## 3. 分阶段实施路线（`GW-1` – `GW-6`）
 
 - **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
@@ -55,6 +55,7 @@
     - `GW-5c`（`mqtt`）：MQTT 3.1.1/5.0 可变长报头/主题路由与低内存海量长连接心跳；
     - `GW-5d`（`grpc`）：HTTP/2 多路复用帧、HPACK 头部压缩与 gRPC 5B 前缀载荷帧；
     - `GW-5e`（`udp` / `kcp` / `quic`）：扩展三端批量 UDP 数据报通道（Linux `io_uring`/`recvmmsg`、`kqueue`、Windows `RIO` `RIOReceiveEx`/`RIOSendEx`），接入原生 `udp`、游戏实时低延迟 `kcp` 与 `quic`（含 WebTransport Datagram）。
+- **`GW-6`（可选后量子加密传输与协议上层安全信封）**：基于 Zig 0.17.1 内置 `std.crypto`（零第三方 C 依赖）实现 `X25519 + ML-KEM-768/1024` 混合抗量子密钥协商、`ML-DSA` 抗量子签名与 `AEGIS-256`/`AES-256-GCM` 256-bit 加密，同时提供**跨全协议通用的上层可选加密信封（Overlay）**与**标准混合 PQC TLS 1.3 / QUIC** 两种模式，未开启时 `comptime` 零开销。
 
 ---
 
@@ -69,7 +70,21 @@
 
 ---
 
-## 5. `GW-1` GitHub Actions 跨平台实测结论与 `GW-3` 优化要点
+## 5. 可选后量子加密特性（`GW-6`）：协议上层安全信封与混合 PQC 传输
+
+1. **为什么做双保险“混合后量子密码（PQC）”**：
+    - 面对 AI 与算力加速背景下“先截获密文（Harvest Now, Decrypt Later）、待未来大型量子计算机成熟再解密”的风险，传统 RSA / 单纯 ECDH 已不足以保障长期机密性。
+    - 业界最佳实践是在**不降低传统密码学强度的前提下**，采用**经典 + 后量子双算法混合（Hybrid）**：密钥协商使用 **`X25519 + ML-KEM-768/1024`（NIST FIPS 203）**，身份认证使用 **`ML-DSA`（NIST FIPS 204）**，对称数据加密选用 **256-bit AEAD（`AEGIS-256` / `AES-256-GCM`）** 抵御 Grover 量子搜索减半。
+2. **零外部依赖、直接基于 Zig 0.17.1 内置 `std.crypto`**：
+    - Zig 0.17.1 标准库已原生内置 `ml_kem`、`hybrid_kem`（`X25519MLKEM768`）、`ml_dsa`、`aead.aegis.Aegis256`、`aes_gcm` 与 `tls` 混合 PQC 组协商，**无需引入 OpenSSL / BoringSSL / 第三方 C 运行库**，100% 符合 `zray` 零运行时与静态链接架构红线。
+3. **协议之上可选叠加（Overlay）与传输层标准混合并存**：
+    - **协议上层可选加密信封（`security="pqc_envelope"`）**：在 `Reactor` 载荷分帧层上方透明插入一层前向保密对称加密信封（带周期 Rekey 与零拷贝就地加密），**同时通用于 `http`、`websocket`、`tcp`、`mqtt`、`grpc`、`udp`、`kcp` 与 `quic`**——即便业务报文需要穿越外部 CDN/明文负载均衡器，核心数据依然保持端到端抗量子机密性；
+    - **传输层标准混合 PQC（`security="tls_pqc_hybrid"`）**：对公网标准 HTTPS / QUIC / gRPC 入口提供标准 `TLS 1.3 (X25519MLKEM768)` 与 PQC-QUIC；
+    - **零开销按需启用**：默认关闭（`security="none"`），经 Zig `comptime` 编译期裁剪保证不开启服务绝无任何握手、内存或加解密性能损耗。
+
+---
+
+## 6. `GW-1` GitHub Actions 跨平台实测结论与 `GW-3` 优化要点
 
 GitHub Actions 流水线（Run `49589374209`）已在 **Linux x86_64（`ubuntu-24.04`）、Linux ARM64（`ubuntu-24.04-arm`）、Windows x86_64（`windows-2025`）与 macOS ARM64（`macos-15`）** 4 个平台 100% 通过单元测试、7 路 SHA-256 协议一致、16 路流水线、碎片大包与断连风暴校验，并产出三档真实对比数据（全部 0 错误）：
 
