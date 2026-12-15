@@ -18,17 +18,19 @@
 
 ---
 
-## 2. 三端统一架构（90% 共用协议核心 + 10% 编译期静态分派后端）
+## 2. 三端统一架构（90% 协议无关传输反应堆 + 10% 静态分派内核后端）
 
-### 2.1 上层 90% OS 无关共享协议核心（`http_core`）
+### 2.1 上层核心设计：协议无关传输反应堆 `Reactor(comptime ProtocolHandler)` + 协议适配器
+
+底层 **100% 与具体应用层协议解耦**：事件循环、动态连接池、背压队列与生命周期管理组成单一传输底座，上层每种协议只需实现极简的编译期静态接口（`onRead` / `onClose` / `pendingWrite`），由 Zig `comptime` 零虚表开销单态化实例化：
 
 1. **按需分块动态连接池（`ChunkedConnPool`）**：
     - 每个 Worker 初始仅分配 1 块（64 槽，约 1 MB），并发升高时按块增量扩容（上限 16 块 = 1,024 槽/worker）。
-    - 每槽固定 8 KB 读缓冲与 8 KB 写缓冲；遇到 >8 KB 业务/大包负载时动态借用/释放 `dyn_read` 与 `dyn_write`，连接空闲或关闭后及时回收，稳态峰值 RSS 控制在 11–24 MB 区间。
-    - 维护显式 `in_flight` 计数器与 `close_after_write` 标志，确保异步完成端口（`io_uring` / `IOCP` / `RIO`）下 `close` 与槽位复用绝无 UAF/ABA 竞态。
+    - 每槽固定 8 KB 读缓冲与 8 KB 写缓冲；遇到 >8 KB 业务/大包负载时动态借用/释放 `dyn_read` 与 `dyn_write`，连接空闲或关闭后及时回收，稳态峰值 RSS 控制在 11–24 MB 区间（万级空闲长连接亦仅 ~16 KB/连接）。
+    - 维护显式 `in_flight` 计数器与 `close_after_write` / `protocol_mode` 标志，确保异步完成端口（`io_uring` / `IOCP` / `RIO`）下 `close`、协议切换与槽位复用绝无 UAF/ABA 竞态。
 2. **Worker 级可复用临时分配器（`WorkerScratch`）**：
-    - 每个 Worker 持有一个持久化 `std.heap.ArenaAllocator`，每次请求结束后执行 `reset(.{ .retain_with_limit = 512 * 1024 })`：既保留已提交物理页消除 128 KB 大包场景每请求反复 `mmap`/`munmap` 的开支，又防止突发超大报文永久锁死 RSS。
-3. **零拷贝 HTTP/1.1 解析与流水线批量序列化**：
+    - 每个 Worker 持有一个持久化 `std.heap.ArenaAllocator`，每次消息/请求结束后执行 `reset(.{ .retain_with_limit = 512 * 1024 })`：既保留已提交物理页消除大包场景每请求反复 `mmap`/`munmap` 的开支，又防止突发超大报文永久锁死 RSS。
+3. **内置首个消费适配器（零拷贝 HTTP/1.1 + 流水线）**：
     - 支持单个读缓冲内连续解析与执行多条 HTTP/1.1 流水线请求并合批写入写缓冲，单次系统调用发出；不完整的半包头/大包体自动无缝续接。
 
 ### 2.2 底层 10% 编译期 OS 静态分派后端
@@ -45,20 +47,24 @@
 
 - **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
-- **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器集成至 `packages/genz/src/analysis/gateway/` 与 `packages/std/src/http/`，兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写，全量跑通 `test-gateway`。
+- **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器抽离为协议无关通用传输底座 `Reactor(comptime ProtocolHandler)` 接入 `packages/std/` 与 `packages/genz/src/analysis/gateway/`，先挂载 `http` 适配器，完整兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写并落地两项大包专项优化，全量跑通 `test-gateway`。
 - **`GW-4`**：将 GitHub Actions 三端三档基准门禁接入正式 `zray` Gateway 编译产物，确认跨平台吞吐持平或反超 `zig_std`、0 错误且低 RSS。
-- **`GW-5`（WebSocket 支持）**：**紧随 `GW-4` HTTP 全量验收完成后实施**——复用同一套跨平台原生反应器与动态连接池，补齐 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`）、全双工 RFC 6455 帧状态机及 `<Gateway protocol="websocket">` 运行时适配。
+- **`GW-5`（全协议扩展 `websocket` / `tcp` / `mqtt` / `grpc`）**：**紧随 `GW-4` HTTP 全量验收完成后推进**——零改动复用同一套 `Reactor`、动态连接池与 `kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP` 后端，依次接入：
+    - `GW-5a`（`websocket`）：`HTTP/1.1 Upgrade: websocket`（`101` 握手）与全双工 RFC 6455 帧状态机；
+    - `GW-5b`（`tcp`）：零拷贝原始/定界二进制流字节流适配器与背压控制；
+    - `GW-5c`（`mqtt`）：MQTT 3.1.1/5.0 可变长报头/主题路由与低内存海量长连接心跳；
+    - `GW-5d`（`grpc`）：HTTP/2 多路复用帧、HPACK 头部压缩与 gRPC 5B 前缀载荷帧。
 
 ---
 
-## 4. WebSocket（WS）现状与扩展兼容性说明
+## 4. 全协议扩展架构（覆盖 RX 已预留的全部 5 类协议）
 
-1. **当前现状（仅 HTTP/1.1，尚无 WebSocket 运行时）**：
-    - `GW-1` 已验证的原生反应器、`packages/std/src/http/root.zig`（显式返回 `error.HttpUpgradeUnsupported`）及现行 `genz` Gateway 目前均**仅支持 HTTP/1.1**；
-    - 不过编译器 RX 语法层（`packages/compiler/src/rx/root.zig` `Protocol` 枚举）已预先保留 `websocket` 协议标识。
-2. **复用同一原生反应器扩展 WS 的天然优势**：
-    - 本反应器底层连接池与三端事件循环（`kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP`）本就面向全双工异步字节流设计，无需像 `std.http.Server` 那样每条长连接独占阻塞线程与大栈；
-    - `GW-5` 只需在 `Conn` 上增加协议模式位（`http1` → 收到 `Upgrade: websocket` 并完成 SHA-1 `Sec-WebSocket-Accept` 握手回复 `101` 后就地切换为 `websocket` 帧状态机），即可零重连无缝支持双向推送与单机万级 WebSocket 长连接。
+1. **当前实现边界与 RX 协议枚举对齐**：
+    - `GW-1` 已验证的原生反应器与现行 `packages/std/src/http/root.zig`（显式返回 `error.HttpUpgradeUnsupported`）目前仅执行 HTTP/1.1 适配；
+    - 编译器 RX 语法层（`packages/compiler/src/rx/root.zig` `Protocol` 枚举）已完整预留 **`http`、`websocket`、`tcp`、`mqtt`、`grpc`** 5 类 `<Gateway protocol="...">` 协议标识，当前只缺对应的高性能运行时适配器，不存在语法设计阻碍。
+2. **协议无关底座一次成型、上层协议零开销叠加**：
+    - 这套跨平台事件反应器（`kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP`）本质上是**全双工异步字节流 + 批处理连接池**：对操作系统内核而言，HTTP 流水线、WebSocket 帧、MQTT 报文、原始 TCP 流或 HTTP/2 gRPC 帧共享完全相同的 accept / recv / send / EOF / 背压 / 定时器语义；
+    - 因此直接在 `GW-3` 把传输调度引擎抽象为协议无关模块后，后续 `GW-5a..5d` 只需各自实现纯粹无系统调用的协议帧状态机即可直接继承三端高吞吐与低 RSS 收益，无需重复编写任何平台网络代码。
 
 ---
 
