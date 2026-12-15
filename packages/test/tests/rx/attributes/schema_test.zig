@@ -120,27 +120,27 @@ test "emit-event-expression" {
     );
 }
 
-test "store-from-string" {
+test "state-from-string" {
     try fixture.check(
-        \\{"source":"<Module><Store from=\"state\"/></Module>","path":"flow.rx"}
+        \\{"source":"<Module><State from=\"state\"/></Module>","path":"flow.rx"}
     );
 }
 
-test "store-from-expression" {
+test "state-from-expression" {
     try fixture.check(
-        \\{"source":"<Module><Store from={state}/></Module>","path":"flow.rx","attribute":"from","offset":21}
+        \\{"source":"<Module><State from={state}/></Module>","path":"flow.rx","attribute":"from","offset":21}
     );
 }
 
-test "store-as-string" {
+test "state-as-string" {
     try fixture.check(
-        \\{"source":"<Module><Store from=\"state\" as=\"jobs\"/></Module>","path":"flow.rx"}
+        \\{"source":"<Module><State from=\"state\" as=\"jobs\"/></Module>","path":"flow.rx"}
     );
 }
 
-test "store-as-expression" {
+test "state-as-expression" {
     try fixture.check(
-        \\{"source":"<Module><Store from=\"state\" as={jobs}/></Module>","path":"flow.rx","attribute":"as","offset":32}
+        \\{"source":"<Module><State from=\"state\" as={jobs}/></Module>","path":"flow.rx","attribute":"as","offset":32}
     );
 }
 
@@ -225,78 +225,6 @@ test "route-method-string" {
 test "route-method-expression" {
     try fixture.check(
         \\{"source":"<Gateway name=\"web\"><Route path=\"/\" service=\"worker\" method={POST}/></Gateway>","path":"flow.gateway.rx","attribute":"method","offset":61}
-    );
-}
-
-test "store-name-string" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "store-name-expression" {
-    try fixture.check(
-        \\{"source":"<Store name={jobs} version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx","attribute":"name","offset":13}
-    );
-}
-
-test "object-name-string" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "object-name-expression" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name={state}><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx","attribute":"name","offset":45}
-    );
-}
-
-test "field-name-string" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "field-name-expression" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name={value} type={string} value=\"\"/></Object></Store>","path":"flow.store.rx","attribute":"name","offset":65}
-    );
-}
-
-test "field-type-string" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type=\"string\" value=\"\"/></Object></Store>","path":"flow.store.rx","attribute":"type","offset":78}
-    );
-}
-
-test "field-type-expression" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "setter-string" {
-    try fixture.check(
-        \\{"source":"<Module><Call fn=\"echo\" in=\"text\" setter=\"[$store.jobs.state]\"/></Module>","path":"flow.rx","attribute":"setter","offset":42}
-    );
-}
-
-test "setter-expression" {
-    try fixture.check(
-        \\{"source":"<Module><Call fn=\"echo\" in=\"text\" setter={[$store.jobs.state]}/></Module>","path":"flow.rx"}
-    );
-}
-
-test "version-string" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version=\"1\"><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx","attribute":"version","offset":28}
-    );
-}
-
-test "version-expression" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
     );
 }
 
@@ -441,29 +369,5 @@ test "emit-value-72" {
 test "emit-value-73" {
     try fixture.check(
         \\{"source":"<Module><Emit event=\"ready\" value={{value: 1}}/></Module>","path":"flow.rx"}
-    );
-}
-
-test "field-value-74" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"literal\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "field-value-75" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value=\"\"/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "field-value-76" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value={$in}/></Object></Store>","path":"flow.store.rx"}
-    );
-}
-
-test "field-value-77" {
-    try fixture.check(
-        \\{"source":"<Store name=\"jobs\" version={1}><Object name=\"state\"><Field name=\"value\" type={string} value={{value: 1}}/></Object></Store>","path":"flow.store.rx"}
     );
 }

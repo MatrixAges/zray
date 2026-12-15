@@ -38,7 +38,7 @@ const cases = [
     {
         name: 'module cannot grant a setter',
         call: '<Call module="bundle/advance" in={$in} setter={[$store.fake.counter]} />',
-        diagnostic: /Store authorization belongs inside the called RX module/
+        diagnostic: /unknown_attribute/
     },
     {
         name: 'input must match compiled public signature',

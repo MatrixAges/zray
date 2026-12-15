@@ -750,15 +750,26 @@ pub const Derivation = struct {
         options.scratch_allocator = self.backing;
 
         var resolver: AppStateResolver = undefined;
+        var resolver_exports: []?[]const zx.ir.Export = &.{};
+
+        defer if (resolver_exports.len != 0) self.backing.free(resolver_exports);
+
+        var resolver_visiting: []bool = &.{};
+
+        defer if (resolver_visiting.len != 0) self.backing.free(resolver_visiting);
+
         var state_native_specs: std.ArrayList([]const u8) = .empty;
 
         defer state_native_specs.deinit(self.backing);
 
         if (self.app_states.len != 0) {
+            resolver_exports = try self.backing.alloc(?[]const zx.ir.Export, self.app_states.len);
+            resolver_visiting = try self.backing.alloc(bool, self.app_states.len);
+
             resolver = .{
                 .derivation = self,
-                .exports = try self.backing.alloc(?[]const zx.ir.Export, self.app_states.len),
-                .visiting = try self.backing.alloc(bool, self.app_states.len),
+                .exports = resolver_exports,
+                .visiting = resolver_visiting,
             };
 
             @memset(resolver.exports, null);
@@ -779,11 +790,6 @@ pub const Derivation = struct {
 
             options.app_state_native_specifiers = state_native_specs.items;
         }
-
-        defer if (self.app_states.len != 0) {
-            self.backing.free(resolver.exports);
-            self.backing.free(resolver.visiting);
-        };
 
         const result = try frontend.project.analyzePrefetchedSignatures(self.allocator, self.prefetched, self.entries, options, &self.paths);
 

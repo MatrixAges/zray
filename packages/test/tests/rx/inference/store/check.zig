@@ -11,18 +11,6 @@ const legacy_store_xml =
     \\    </Object>
     \\</Store>
 ;
-const legacy_write_zx =
-    \\export type Input = u64
-    \\
-    \\export type Output = u64
-    \\
-    \\export default function (in: Input, { $store }): Output {
-    \\    $store.jobs.counter = { value: in, history: [8] }
-    \\
-    \\    return in
-    \\}
-;
-
 pub const Case = struct {
     source: []const u8,
     code: ?[]const u8 = null,
@@ -30,7 +18,7 @@ pub const Case = struct {
     last: bool = false,
     other_store: bool = false,
     other_state_path: []const u8 = "other.state.zx",
-    legacy_store: bool = false,
+    reject_store_file: bool = false,
     slots: usize = 0,
 };
 
@@ -60,13 +48,13 @@ pub fn run(case: Case) !void {
         .{ .path = "store.jobs.zx", .source = @embedFile("fixtures/read.zx") },
         .{ .path = "store.jobs.counter.zx", .source = @embedFile("fixtures/read.zx") },
         .{ .path = "storehouse_value.zx", .source = @embedFile("fixtures/read.zx") },
-        .{ .path = "write.zx", .source = if (case.legacy_store) legacy_write_zx else @embedFile("fixtures/write.zx") },
+        .{ .path = "write.zx", .source = @embedFile("fixtures/write.zx") },
         .{ .path = "state.state.zx", .source = @embedFile("fixtures/state.state.zx") },
         .{ .path = case.other_state_path, .source = @embedFile("fixtures/state.state.zx") },
     };
 
-    const active_sources = sources[0 .. sources.len - (if (case.legacy_store) @as(usize, 2) else if (case.other_store) @as(usize, 0) else @as(usize, 1))];
-    const active_stores = if (case.legacy_store) stores[0 .. if (case.other_store) @as(usize, 2) else 1] else &.{};
+    const active_sources = sources[0 .. sources.len - (if (case.other_store) @as(usize, 0) else @as(usize, 1))];
+    const active_stores = if (case.reject_store_file) stores[0..1] else &.{};
 
     var result = try analysis.project.infer(allocator, .{
         .entry = "main.rx",
@@ -81,13 +69,19 @@ pub fn run(case: Case) !void {
         try std.testing.expect(result.value == .diagnostic);
 
         const issue = result.value.diagnostic;
-        const offset = if (case.last) std.mem.lastIndexOf(u8, case.source, case.marker).? else std.mem.indexOf(u8, case.source, case.marker).?;
 
         try std.testing.expectEqualStrings(code, issue.code);
-        try std.testing.expectEqualStrings("main.rx", issue.path);
-        try std.testing.expectEqual(offset, issue.location.offset);
-        try std.testing.expectEqual(@as(usize, 1), issue.location.line);
-        try std.testing.expectEqual(offset + 1, issue.location.column);
+
+        if (case.reject_store_file) {
+            try std.testing.expect(std.mem.indexOf(u8, issue.message, ".store.rx has been removed") != null);
+        } else {
+            const offset = if (case.last) std.mem.lastIndexOf(u8, case.source, case.marker).? else std.mem.indexOf(u8, case.source, case.marker).?;
+
+            try std.testing.expectEqualStrings("main.rx", issue.path);
+            try std.testing.expectEqual(offset, issue.location.offset);
+            try std.testing.expectEqual(@as(usize, 1), issue.location.line);
+            try std.testing.expectEqual(offset + 1, issue.location.column);
+        }
     } else {
         try std.testing.expect(result.value == .contract);
         try std.testing.expectEqual(case.slots, result.value.contract.program.stores.count());

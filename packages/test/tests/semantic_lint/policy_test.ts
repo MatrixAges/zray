@@ -71,12 +71,6 @@ export const counter = createState<Counter>({
     initialState: { count: 0 }
 })
 `
-    const valid_store = `<Store name="legacy" version={1}>
-    <Object name="box">
-        <Field name="n" type={u64} value={1} />
-    </Object>
-</Store>
-`
     const valid_rx = `<Module>
     <Args in={u64} out={u64} />
 
@@ -91,7 +85,6 @@ ${identityFn('return helper(in) + 1')}`,
         'sub_helper.zx': identityFn(),
         'native_api.d.zx': 'export declare function ping(in: u64): u64 concurrent\n',
         'app.state.zx': valid_state,
-        'legacy.store.rx': valid_store,
         'flow.rx': valid_rx,
         'app.entry.rx': valid_rx,
         'labels/PascalLabel.zx': identityFn()
@@ -103,7 +96,6 @@ ${identityFn('return helper(in) + 1')}`,
             'sub_helper.zx',
             'native_api.d.zx',
             'app.state.zx',
-            'legacy.store.rx',
             'flow.rx',
             'app.entry.rx',
             'labels/PascalLabel.zx'
@@ -127,6 +119,19 @@ ${identityFn('return helper(in) + 1')}`,
         } finally {
             bad_fixture.cleanup()
         }
+    }
+
+    const removed_store_fixture = createFixture({
+        'legacy.store.rx':
+            '<Store name="legacy" version={1}><Object name="box"><Field name="n" type={u64} value={1} /></Object></Store>\n'
+    })
+
+    try {
+        const res = removed_store_fixture.run(['lint', 'legacy.store.rx'])
+        assert.equal(res.status, 1, res.stderr)
+        assert.match(res.stderr, /\.store\.rx has been removed/, res.stderr)
+    } finally {
+        removed_store_fixture.cleanup()
     }
 
     const sem_bad = createFixture({

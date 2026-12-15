@@ -134,18 +134,6 @@ test "RX value call input rejection releases every allocation failure" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, check.allocated, .{"call_input"});
 }
 
-test "RX values reject store call" {
-    try check.run("store_call");
-}
-
-test "RX values reject store callback" {
-    try check.run("store_callback");
-}
-
-test "RX Store initializer rejection releases every allocation failure" {
-    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, check.allocated, .{"store_call"});
-}
-
 test "RX values reject task out call" {
     try check.run("task_out_call");
 }

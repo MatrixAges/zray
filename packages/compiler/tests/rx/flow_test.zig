@@ -10,11 +10,11 @@ test "ordinary RX tags compose directly inside a typed Module" {
 
     const root = h.module(&.{
         h.node("Args", .{ .in = "u64", .out = "bool" }, &.{}),
-        h.node("Store", .{ .from = "scheduler", .as = "jobs" }, &.{}),
+        h.node("State", .{ .from = "scheduler", .as = "jobs" }, &.{}),
         h.node("Task", .{ .name = "validate" }, &.{branch}),
         h.node("Parallel", .{}, &.{ h.call(), h.node("Task", .{ .name = "query" }, &.{h.call()}) }),
         h.node("Emit", .{ .event = "order.created", .value = "$ctx.create_order" }, &.{}),
-        h.node("Call", .{ .@"fn" = "advance", .in = "$in", .setter = "[$store.jobs.dispatcher]" }, &.{}),
+        h.node("Call", .{ .@"fn" = "advance", .in = "$in" }, &.{}),
     });
 
     var result = try rx.validate(std.testing.allocator, "orders.rx", root);
@@ -27,15 +27,15 @@ test "ordinary RX tags compose directly inside a typed Module" {
 
     try std.testing.expectEqualStrings("u64", data.children[0].args.attributes.in);
     try std.testing.expectEqualStrings("bool", data.children[0].args.attributes.out);
-    try std.testing.expectEqualStrings("jobs", data.children[1].store.attributes.as.?);
+    try std.testing.expectEqualStrings("jobs", data.children[1].state.attributes.as.?);
     try std.testing.expectEqualStrings("$ctx.status", data.children[2].task.children[0].@"switch".attributes.on);
-    try std.testing.expectEqualStrings("[$store.jobs.dispatcher]", data.children[5].call.attributes.setter.?);
+    try std.testing.expectEqualStrings("advance", data.children[5].call.attributes.@"fn".?);
 }
 
 test "nesting table rejects misplaced flow elements" {
     const invalid = [_]rx.ast.Node{
         h.module(&.{h.node("Task", .{ .name = "outer" }, &.{h.node("Task", .{ .name = "inner" }, &.{h.call()})})}),
-        h.module(&.{h.node("Task", .{ .name = "outer" }, &.{h.node("Store", .{ .from = "jobs" }, &.{})})}),
+        h.module(&.{h.node("Task", .{ .name = "outer" }, &.{h.node("State", .{ .from = "jobs" }, &.{})})}),
         h.module(&.{h.node("Parallel", .{}, &.{h.node("Return", .{ .value = "true" }, &.{})})}),
         h.module(&.{h.node("Switch", .{ .on = "$in" }, &.{h.call()})}),
         h.module(&.{h.node("Case", .{ .value = "a" }, &.{h.call()})}),
@@ -76,10 +76,10 @@ test "switch case values and default branches are unique" {
     _ = try h.expectError("orders.rx", h.module(&.{h.node("Switch", .{ .on = "$in" }, &.{ fallback, fallback })}), .context);
 }
 
-test "module rejects duplicate Store namespaces" {
+test "module rejects duplicate State namespaces" {
     _ = try h.expectError("orders.rx", h.module(&.{
-        h.node("Store", .{ .from = "jobs" }, &.{}),
-        h.node("Store", .{ .from = "backup", .as = "jobs" }, &.{}),
+        h.node("State", .{ .from = "jobs" }, &.{}),
+        h.node("State", .{ .from = "backup", .as = "jobs" }, &.{}),
     }), .context);
 }
 

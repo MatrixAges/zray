@@ -178,7 +178,6 @@ fn checkFilename(allocator: std.mem.Allocator, path: []const u8, stderr: *std.Io
     } else rx_stem: {
         const without_ext = base[0 .. base.len - 3];
 
-        if (std.mem.endsWith(u8, without_ext, ".store")) break :rx_stem without_ext[0 .. without_ext.len - 6];
         if (std.mem.endsWith(u8, without_ext, ".gateway")) break :rx_stem without_ext[0 .. without_ext.len - 8];
         if (std.mem.endsWith(u8, without_ext, ".entry")) break :rx_stem without_ext[0 .. without_ext.len - 6];
 
@@ -188,7 +187,7 @@ fn checkFilename(allocator: std.mem.Allocator, path: []const u8, stderr: *std.Io
     if (isSnakeCaseStem(stem)) return false;
 
     try stderr.print(
-        "error[filename]: {s}:1:1: source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .listener.zx, .rx, .store.rx, .gateway.rx, .entry.rx)\n",
+        "error[filename]: {s}:1:1: source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .listener.zx, .rx, .gateway.rx, .entry.rx)\n",
         .{path},
     );
 

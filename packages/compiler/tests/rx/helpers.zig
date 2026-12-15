@@ -26,15 +26,13 @@ pub fn node(comptime name: []const u8, comptime attributes: anytype, children: [
 }
 
 fn expressionAttribute(comptime name: []const u8, comptime field: []const u8) bool {
-    if (std.mem.eql(u8, name, "Call")) return std.mem.eql(u8, field, "in") or std.mem.eql(u8, field, "setter");
+    if (std.mem.eql(u8, name, "Call")) return std.mem.eql(u8, field, "in");
     if (std.mem.eql(u8, name, "Switch")) return std.mem.eql(u8, field, "on");
     if (std.mem.eql(u8, name, "Args")) return std.mem.eql(u8, field, "in") or std.mem.eql(u8, field, "out");
-    if (std.mem.eql(u8, name, "Field") and std.mem.eql(u8, field, "type")) return true;
-    if (std.mem.eql(u8, name, "Store")) return std.mem.eql(u8, field, "version");
     if (std.mem.eql(u8, name, "Gateway")) return std.mem.eql(u8, field, "max_header_bytes") or std.mem.eql(u8, field, "max_body_bytes") or std.mem.eql(u8, field, "timeout_ms");
     if (std.mem.eql(u8, name, "Route")) return std.mem.eql(u8, field, "timeout_ms");
 
-    inline for (.{ "Return", "Case", "Emit", "Field" }) |tag| {
+    inline for (.{ "Return", "Case", "Emit" }) |tag| {
         if (std.mem.eql(u8, name, tag)) return std.mem.eql(u8, field, "value");
     }
 

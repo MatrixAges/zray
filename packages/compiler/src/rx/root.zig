@@ -32,8 +32,7 @@ pub const execution = @import("steps.zig");
 pub const Step = @import("steps.zig").Step;
 pub const Module = flow.Module;
 pub const Gateway = gateway.Gateway;
-pub const Store = store.Store;
-pub const Document = schema.choice(.{ .module = Module, .gateway = Gateway, .store = Store });
+pub const Document = schema.choice(.{ .module = Module, .gateway = Gateway });
 pub const Result = dsl.Result(File);
 pub const ModuleResult = @import("modules.zig").Result;
 pub const ModuleSource = @import("modules.zig").Source;
@@ -231,104 +230,10 @@ pub const GatewaySchema = struct {
 };
 
 pub const StoreSchema = struct {
-    const tree = @import("schema.zig").Tree;
-    const Type = flow.Type;
-
-    pub const StoreReference = label("Store", struct {
-        from: []const u8,
-        as: ?[]const u8 = null,
-    }, schema.empty);
-
     pub const StateReference = label("State", struct {
         from: []const u8,
         as: ?[]const u8 = null,
     }, schema.empty);
-
-    pub const Field = rx_schema.attributeSchema(schema.element("Field", struct {
-        name: []const u8,
-        type: []const u8,
-        value: []const u8,
-    }, schema.empty), true);
-
-    pub const Groups = struct {
-        first: usize,
-        starts: []const u32,
-        next: []const ?u32,
-        offsets: ?[]const u64 = null,
-        pub fn singleton(first: usize) Groups {
-            return .{ .first = first, .starts = &.{0}, .next = &.{null} };
-        }
-    };
-
-    const StoreBase = schema.element("Store", struct {
-        name: []const u8,
-        version: u32,
-    }, schema.list(schema.choice(.{ .type = Type, .object = Object }), .{ .min = 1 }));
-
-    pub const Store = dsl.refineAlloc(StoreBase, checkStore);
-
-    fn checkStore(allocator: std.mem.Allocator, data: StoreBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-        const node = dsl.ast.view(input);
-
-        try rx_schema.validateAttributes(node, false, reporter);
-
-        const groups = try validateGroups(allocator, data.children, node, reporter);
-
-        if (comptime @TypeOf(context) == *?Groups) context.* = groups;
-    }
-    fn validateGroups(allocator: std.mem.Allocator, children: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!Groups {
-        if (children.len == 1 and children[0] == .object) return .singleton(0);
-        if (children.len > std.math.maxInt(u32)) return error.OutOfMemory;
-
-        var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-        var arena = std.heap.ArenaAllocator.init(scratch.allocator());
-
-        defer arena.deinit();
-
-        const temporary = arena.allocator();
-        const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxStoreSchema", "rx_store_schema");
-        var input: rule.ValueInput = undefined;
-        const result = try tree.invoke(rule, temporary, node, &input);
-
-        if (result.diagnostic) |issue| {
-            if (issue.where) |cursor| return rx_schema.failAttribute(tree.at(node, cursor), issue.attribute, issue.message, reporter);
-
-            return rx_schema.failAttribute(node, issue.attribute, issue.message, reporter);
-        }
-
-        const first: usize = @intCast(result.first);
-
-        if (result.singleton) return .singleton(first);
-
-        return .{
-            .first = first,
-            .starts = try allocator.dupe(u32, result.starts),
-            .next = try allocator.dupe(?u32, result.next),
-            .offsets = try allocator.dupe(u64, result.offsets),
-        };
-    }
-
-    const ObjectBase = schema.element("Object", struct { name: []const u8 }, schema.list(Field, .{ .min = 1 }));
-    pub const Object = dsl.refineAlloc(ObjectBase, checkObject);
-
-    fn checkObject(allocator: std.mem.Allocator, _: ObjectBase.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-        const view = dsl.ast.view(node);
-
-        try rx_schema.validateAttributes(view, false, reporter);
-
-        return uniqueFields(allocator, view, reporter);
-    }
-    fn uniqueFields(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-        const count = node.childCount();
-
-        if (count < 2) return;
-        if (count > std.math.maxInt(u32)) return error.OutOfMemory;
-
-        const found = try tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxStoreUnique", "rx_store_unique", .{ .wrap_out = true }), allocator, node) orelse return;
-
-        return rx_schema.failAttribute(tree.at(node, found), "name", "Duplicate RX declaration", reporter);
-    }
 };
 
 pub const Paths = struct {

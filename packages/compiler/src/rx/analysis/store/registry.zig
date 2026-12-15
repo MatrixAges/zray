@@ -8,7 +8,7 @@ const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
 const Signatures = @import("../project/signatures.zig").SignatureIndex;
 const Contract = @import("../module.zig").Contract;
-const Imports = @import("../project/prepare.zig").TypeImports;
+
 pub const Data = struct { definitions: []Store.Definition, context: frontend.Context };
 pub const Value = union(enum) { data: Data, diagnostic: target.Diagnostic };
 
@@ -42,26 +42,8 @@ pub fn loadSignaturesWithStates(
 
     var issue: ?target.Diagnostic = null;
 
-    for (sources, 0..) |source, row| {
-        const aliases = Imports.collect(allocator, values.allocator(), source, edges[row], signatures, data.context.types.kinds, &issue) catch |err| switch (err) {
-            error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
-            error.InvalidFlow => return .{ .diagnostic = issue.? },
-        };
-
-        const result = try Store.analyzeWithValues(allocator, backing, .{
-            .owner = source.path,
-            .node = source.node,
-            .types = data.context.types,
-            .nominal_types = data.context.nominal_types,
-            .native_modules = data.context.native_modules,
-            .aliases = aliases.types,
-        }, aliases.values);
-
-        if (result == .diagnostic) return .{ .diagnostic = result.diagnostic };
-
-        data.definitions[row] = result.definition;
-        data.context.types = result.definition.types;
-        _ = values.reset(.retain_capacity);
+    if (sources.len != 0) {
+        return .{ .diagnostic = (try Store.failure(allocator, sources[0].path, sources[0].node.location, "module", ".store.rx has been removed; use .state.zx with createState and <State>")).diagnostic };
     }
 
     for (app_states, 0..) |doc, offset| {

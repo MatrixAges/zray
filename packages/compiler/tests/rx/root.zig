@@ -19,10 +19,10 @@ test "file suffix selects the root schema and reserves app.rx" {
     _ = try h.expectError("orders.zx", module, .context);
 
     const gateway_issue = try h.expectError("orders.gateway.rx", module, .unexpected_element);
-    const store_issue = try h.expectError("orders.store.rx", module, .unexpected_element);
+    const store_issue = try h.expectError("orders.store.rx", module, .context);
 
     try std.testing.expectEqualStrings("Gateway", gateway_issue.expected.?);
-    try std.testing.expectEqualStrings("Store", store_issue.expected.?);
+    try std.testing.expect(std.mem.indexOf(u8, store_issue.message, ".store.rx has been removed") != null);
 }
 
 test "root diagnostics preserve source position" {

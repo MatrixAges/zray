@@ -105,6 +105,18 @@ const add_pair_zx =
     \\
 ;
 
+const extra_state_zx =
+    \\import { createState } from "std:state"
+    \\
+    \\export type Extra = { value: u64 }
+    \\
+    \\export default createState<Extra>({
+    \\    name: "extra",
+    \\    initialState: { value: 5 }
+    \\})
+    \\
+;
+
 const legacy_store_rx =
     \\<Store name="legacy" version={1}>
     \\    <Object name="counter">
@@ -220,14 +232,14 @@ test "RX State supports default alias omission and normalized path sharing acros
     try std.testing.expect(try compiler.validateIr(allocator, result.value.contract.program) == null);
 }
 
-test "RX State binds multi-slice named exports as $state.<alias>.<slice> and coexists with legacy Store" {
+test "RX State binds multi-slice named exports and coexists across multiple State files while rejecting legacy .store.rx" {
     const allocator = std.testing.allocator;
 
     const main_rx =
         \\<Module>
         \\    <State from="metrics" as="m" />
-        \\    <Store from="legacy" as="old" />
-        \\    <Call fn="add_pair" in={{ left: $state.m.counter.value + $state.m.audit.writes, right: $store.old.counter.value }} />
+        \\    <State from="extra" as="extra" />
+        \\    <Call fn="add_pair" in={{ left: $state.m.counter.value + $state.m.audit.writes, right: $state.extra.value }} />
         \\    <Return value={$ctx.add_pair} />
         \\</Module>
     ;
@@ -236,18 +248,15 @@ test "RX State binds multi-slice named exports as $state.<alias>.<slice> and coe
 
     defer parsed_main.deinit();
 
-    var parsed_store = try rx.parseXml(allocator, legacy_store_rx);
-
-    defer parsed_store.deinit();
-
-    try std.testing.expect(parsed_main.value == .node and parsed_store.value == .node);
+    try std.testing.expect(parsed_main.value == .node);
 
     var result = try rx_analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
-        .stores = &.{.{ .path = "legacy.store.rx", .node = parsed_store.value.node }},
+        .stores = &.{},
         .sources = &.{
             .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+            .{ .path = "extra.state.zx", .source = extra_state_zx },
             .{ .path = "add_pair.zx", .source = add_pair_zx },
         },
     });
@@ -270,6 +279,29 @@ test "RX State binds multi-slice named exports as $state.<alias>.<slice> and coe
     defer allocator.free(emitted);
 
     try std.testing.expect(emitted.len > 0);
+
+    var parsed_store = try rx.parseXml(allocator, legacy_store_rx);
+
+    defer parsed_store.deinit();
+
+    try std.testing.expect(parsed_store.value == .node);
+
+    var rejected = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .stores = &.{.{ .path = "legacy.store.rx", .node = parsed_store.value.node }},
+        .sources = &.{
+            .{ .path = "metrics.state.zx", .source = metrics_state_zx },
+            .{ .path = "extra.state.zx", .source = extra_state_zx },
+            .{ .path = "add_pair.zx", .source = add_pair_zx },
+        },
+    });
+
+    defer rejected.deinit();
+
+    try std.testing.expect(rejected.value == .diagnostic);
+    try std.testing.expectEqualStrings("module", rejected.value.diagnostic.code);
+    try std.testing.expect(std.mem.indexOf(u8, rejected.value.diagnostic.message, ".store.rx has been removed") != null);
 }
 
 test "RX State diagnostics reject missing definitions and duplicate aliases" {

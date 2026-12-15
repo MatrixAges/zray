@@ -75,6 +75,7 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
         .{ .path = "alpha.x.zx", .source = @embedFile("fixtures/number.zx") },
         .{ .path = "1x.zx", .source = @embedFile("fixtures/number.zx") },
         .{ .path = "write.zx", .source = @embedFile("fixtures/write.zx") },
+        .{ .path = "write_other.zx", .source = @embedFile("fixtures/write.zx") },
         .{ .path = "native.zx", .source = @embedFile("fixtures/native.zx") },
         .{ .path = "bridge.zx", .source = @embedFile("fixtures/bridge.zx") },
         .{ .path = "unused.zx", .source = @embedFile("fixtures/unused.zx") },

@@ -600,31 +600,28 @@ fn countStoreOps(program: compiler.ir.Program) struct { gets: usize, sets: usize
     return .{ .gets = gets, .sets = sets };
 }
 
-fn compileFixture(
-    allocator: std.mem.Allocator,
-    use_state_syntax: bool,
-) !DriverSummary {
-    var parsed_main = try rx.parseXml(allocator, if (use_state_syntax) new_main_rx else legacy_main_rx);
+fn compileFixture(allocator: std.mem.Allocator) !DriverSummary {
+    var parsed_main = try rx.parseXml(allocator, new_main_rx);
 
     defer parsed_main.deinit();
 
-    var parsed_wait = try rx.parseXml(allocator, if (use_state_syntax) new_wait_rx else legacy_wait_rx);
+    var parsed_wait = try rx.parseXml(allocator, new_wait_rx);
 
     defer parsed_wait.deinit();
 
-    var parsed_compile = try rx.parseXml(allocator, if (use_state_syntax) new_compile_rx else legacy_compile_rx);
+    var parsed_compile = try rx.parseXml(allocator, new_compile_rx);
 
     defer parsed_compile.deinit();
 
-    var parsed_diagnostic = try rx.parseXml(allocator, if (use_state_syntax) new_diagnostic_rx else legacy_diagnostic_rx);
+    var parsed_diagnostic = try rx.parseXml(allocator, new_diagnostic_rx);
 
     defer parsed_diagnostic.deinit();
 
-    var parsed_reobserve = try rx.parseXml(allocator, if (use_state_syntax) new_reobserve_step_rx else legacy_reobserve_step_rx);
+    var parsed_reobserve = try rx.parseXml(allocator, new_reobserve_step_rx);
 
     defer parsed_reobserve.deinit();
 
-    var parsed_after = try rx.parseXml(allocator, if (use_state_syntax) new_after_capture_rx else legacy_after_capture_rx);
+    var parsed_after = try rx.parseXml(allocator, new_after_capture_rx);
 
     defer parsed_after.deinit();
 
@@ -635,25 +632,6 @@ fn compileFixture(
         .{ .path = "diagnostic.rx", .node = parsed_diagnostic.value.node },
         .{ .path = "reobserve_step.rx", .node = parsed_reobserve.value.node },
         .{ .path = "after_capture.rx", .node = parsed_after.value.node },
-    };
-
-    var parsed_store = try rx.parseXml(allocator, legacy_state_store_rx);
-
-    defer parsed_store.deinit();
-
-    const legacy_stores = [_]rx.ModuleSource{
-        .{ .path = "state.store.rx", .node = parsed_store.value.node },
-    };
-
-    const legacy_sources = [_]ProjectSource{
-        .{ .path = "model.zx", .source = driver_model_zx },
-        .{ .path = "compile_request.zx", .source = compile_request_zx },
-        .{ .path = "observation.zx", .source = observation_zx },
-        .{ .path = "read_summary.zx", .source = read_summary_zx },
-        .{ .path = "clear_diagnostic.zx", .source = legacy_clear_diagnostic_zx },
-        .{ .path = "record_diagnostic.zx", .source = legacy_record_diagnostic_zx },
-        .{ .path = "record_backend.zx", .source = legacy_record_backend_zx },
-        .{ .path = "record_snapshot.zx", .source = legacy_record_snapshot_zx },
     };
 
     const new_sources = [_]ProjectSource{
@@ -671,8 +649,8 @@ fn compileFixture(
     var result = try rx_analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = &modules,
-        .stores = if (use_state_syntax) &.{} else &legacy_stores,
-        .sources = if (use_state_syntax) &new_sources else &legacy_sources,
+        .stores = &.{},
+        .sources = &new_sources,
     });
 
     defer result.deinit();
@@ -763,50 +741,43 @@ fn compileFixture(
     };
 }
 
-test "cli/watch/driver State + useState lowering matches legacy Store + setter Zig output structure" {
+test "cli/watch/driver State + useState lowering emits valid Store slots and rejects legacy .store.rx" {
     const allocator = std.testing.allocator;
-    const legacy = try compileFixture(allocator, false);
-
-    defer legacy.deinit(allocator);
-
-    const modern = try compileFixture(allocator, true);
+    const modern = try compileFixture(allocator);
 
     defer modern.deinit(allocator);
 
-    try std.testing.expectEqual(legacy.store_handles, modern.store_handles);
     try std.testing.expectEqual(@as(usize, 2), modern.store_handles);
-    try std.testing.expectEqual(legacy.fn_count, modern.fn_count);
-    try std.testing.expectEqual(@as(usize, 7), legacy.store_get_count);
+    try std.testing.expect(modern.fn_count > 0);
     try std.testing.expectEqual(@as(usize, 9), modern.store_get_count);
-    try std.testing.expectEqual(legacy.store_set_count, modern.store_set_count);
-
-    for (legacy.initials, modern.initials) |l_init, m_init| {
-        try std.testing.expectEqualStrings(l_init.name, m_init.name);
-        try std.testing.expectEqual(l_init.field_names.len, m_init.field_names.len);
-
-        for (l_init.field_names, m_init.field_names, l_init.field_tags, m_init.field_tags) |ln, mn, lt, mt| {
-            try std.testing.expectEqualStrings(ln, mn);
-            try std.testing.expectEqual(lt, mt);
-        }
-
-        const needle = "\n\nconst zx_native_0 = @import(\"zxc_standard\");";
-
-        const l_norm = if (std.mem.indexOf(u8, l_init.zig, needle)) |idx|
-            try std.mem.concat(allocator, u8, &.{ l_init.zig[0..idx], l_init.zig[idx + needle.len ..] })
-        else
-            try allocator.dupe(u8, l_init.zig);
-
-        defer allocator.free(l_norm);
-
-        const m_norm = if (std.mem.indexOf(u8, m_init.zig, needle)) |idx|
-            try std.mem.concat(allocator, u8, &.{ m_init.zig[0..idx], m_init.zig[idx + needle.len ..] })
-        else
-            try allocator.dupe(u8, m_init.zig);
-
-        defer allocator.free(m_norm);
-
-        try std.testing.expectEqualStrings(l_norm, m_norm);
-    }
-
+    try std.testing.expect(modern.store_set_count > 0);
+    try std.testing.expectEqualStrings("diagnostics", modern.initials[0].name);
+    try std.testing.expectEqualStrings("snapshots", modern.initials[1].name);
+    try std.testing.expect(modern.initials[0].field_names.len > 0);
+    try std.testing.expect(modern.initials[1].field_names.len > 0);
     try std.testing.expect(modern.bundle_source.len > 0);
+
+    var parsed_main = try rx.parseXml(allocator, "<Module><Call fn='id' in={0}/><Return value={$ctx.id}/></Module>");
+
+    defer parsed_main.deinit();
+
+    var parsed_store = try rx.parseXml(allocator, legacy_state_store_rx);
+
+    defer parsed_store.deinit();
+
+    var rejected = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed_main.value.node }},
+        .stores = &.{.{ .path = "state.store.rx", .node = parsed_store.value.node }},
+        .sources = &.{
+            .{ .path = "model.zx", .source = driver_model_zx },
+            .{ .path = "id.zx", .source = "export type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n    return in\n}\n" },
+        },
+    });
+
+    defer rejected.deinit();
+
+    try std.testing.expect(rejected.value == .diagnostic);
+    try std.testing.expectEqualStrings("module", rejected.value.diagnostic.code);
+    try std.testing.expect(std.mem.indexOf(u8, rejected.value.diagnostic.message, ".store.rx has been removed") != null);
 }

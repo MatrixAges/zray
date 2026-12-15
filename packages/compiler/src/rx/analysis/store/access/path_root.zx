@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
-import { namespace, state_namespace } from "../const"
+import { state_namespace } from "../const"
 
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
 
@@ -27,8 +27,7 @@ export default function (in: Input): Output {
 
     const root = in.nodes[alias.first]
 
-    return isNamespace(in.source, root, namespace) ||
-        isNamespace(in.source, root, state_namespace)
+    return isNamespace(in.source, root, state_namespace)
 }
 
 function isNamespace(source: u8[], node: ExprNode, prefix: string): bool {

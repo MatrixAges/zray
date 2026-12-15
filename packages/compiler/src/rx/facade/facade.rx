@@ -49,21 +49,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxStoreSchema}>
-            <If on={$in.rx_store_schema.isNotNull}>
-                <Call
-                    module="../features/store/schema/check.rx"
-                    in={$in.rx_store_schema}
-                />
-
-                <Return
-                    value={{
-                        rx_store_schema: $ctx.check
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.RxExecutionTag}>
             <If on={$in.rx_execution_tag.isNotNull}>
                 <Call
@@ -258,23 +243,6 @@
                     value={{
                         rx_validate_tree: {
                             value: $ctx.validate
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxStoreUnique}>
-            <If on={$in.rx_store_unique.isNotNull}>
-                <Call
-                    fn="../features/store/schema/unique_field"
-                    in={$in.rx_store_unique}
-                />
-
-                <Return
-                    value={{
-                        rx_store_unique: {
-                            value: $ctx.unique_field
                         }
                     }}
                 />

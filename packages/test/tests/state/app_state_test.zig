@@ -75,16 +75,6 @@ const counter_state_source =
     \\
 ;
 
-const counter_store_xml =
-    \\<Store name="counter" version={2}>
-    \\    <Object name="counter">
-    \\        <Field name="value" type={u64} value={7} />
-    \\        <Field name="label" type={string} value={"ready"} />
-    \\    </Object>
-    \\</Store>
-    \\
-;
-
 const multi_slice_source =
     \\import { createState as makeState } from "std:state"
     \\
@@ -238,26 +228,8 @@ test "inline initialState object literal lowers without explicit type annotation
     try std.testing.expect(try compiler.validateIr(allocator, obj.initial) == null);
 }
 
-test "createState lowering produces equivalent Store.Definition and generated initializer to store.rx" {
+test "createState lowering produces Store.Definition and valid generated initializer" {
     const allocator = std.testing.allocator;
-    var parsed_xml = try rx.parseXml(allocator, counter_store_xml);
-
-    defer parsed_xml.deinit();
-
-    try std.testing.expect(parsed_xml.value == .node);
-
-    var old_store = try rx_analysis.store.analyze(allocator, .{
-        .owner = "counter.store.rx",
-        .node = parsed_xml.value.node,
-    });
-
-    defer old_store.deinit();
-
-    if (old_store.value == .diagnostic) {
-        std.debug.print("old_store diag ({s}): {s}\n", .{ old_store.value.diagnostic.code, old_store.value.diagnostic.message });
-    }
-
-    try std.testing.expect(old_store.value == .definition);
 
     var new_state = try rx_analysis.app_state.analyze(allocator, .{
         .owner = "counter.state.zx",
@@ -268,39 +240,27 @@ test "createState lowering produces equivalent Store.Definition and generated in
 
     try std.testing.expect(new_state.value == .analyzed);
 
-    const old_def = old_store.value.definition;
     const new_def = new_state.value.analyzed.definition;
 
-    try std.testing.expectEqualStrings(old_def.name, new_def.name);
-    try std.testing.expectEqual(old_def.version, new_def.version);
-    try std.testing.expectEqual(old_def.objects.len, new_def.objects.len);
-    try std.testing.expectEqualStrings(old_def.objects[0].name, new_def.objects[0].name);
+    try std.testing.expectEqualStrings("counter", new_def.name);
+    try std.testing.expectEqual(@as(u32, 2), new_def.version);
+    try std.testing.expectEqual(@as(usize, 1), new_def.objects.len);
+    try std.testing.expectEqualStrings("counter", new_def.objects[0].name);
 
-    const old_init = old_def.objects[0].initial;
     const new_init = new_def.objects[0].initial;
-    const old_obj = old_init.types.get(old_init.output_type).object;
     const new_obj = new_init.types.get(new_init.output_type).object;
 
-    try std.testing.expectEqual(old_obj.names.len, new_obj.names.len);
-
-    for (old_obj.names, new_obj.names, old_obj.types, new_obj.types) |oname, nname, otype, ntype| {
-        try std.testing.expectEqualStrings(oname, nname);
-
-        try std.testing.expectEqual(
-            std.meta.activeTag(old_init.types.get(@fromBackingInt(otype))),
-            std.meta.activeTag(new_init.types.get(@fromBackingInt(ntype))),
-        );
-    }
-
-    const old_zig = try compiler.zig.emit(allocator, old_init);
-
-    defer allocator.free(old_zig);
+    try std.testing.expectEqual(@as(usize, 2), new_obj.names.len);
+    try std.testing.expectEqualStrings("label", new_obj.names[0]);
+    try std.testing.expectEqualStrings("value", new_obj.names[1]);
+    try std.testing.expectEqual(compiler.ir.Type{ .scalar = .string }, new_init.types.get(@fromBackingInt(new_obj.types[0])));
+    try std.testing.expectEqual(compiler.ir.Type{ .scalar = .u64 }, new_init.types.get(@fromBackingInt(new_obj.types[1])));
 
     const new_zig = try compiler.zig.emit(allocator, new_init);
 
     defer allocator.free(new_zig);
 
-    try std.testing.expectEqualStrings(old_zig, new_zig);
+    try std.testing.expect(new_zig.len > 0);
 }
 
 test "createState diagnostics reject invalid paths, imports, declarations, and non-object initialState" {

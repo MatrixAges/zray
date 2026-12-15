@@ -120,12 +120,12 @@ test "zx-switch: preserve case boundaries and default" {
     try std.testing.expectEqual(@as(usize, 1), cases[0].body.statements.len);
 }
 
-test "zx-store-signature: setter and spread retain their syntax" {
+test "zx-spread: object spread retains its syntax and store header param is rejected" {
     var result = try h.parseValid(
         \\export type Input = { count: u64 }
         \\export type Output = void
-        \\export default function (in: Input, { $store },): Output {
-        \\  $store.state.counter = { ...in, count: in.count + 1 }
+        \\export default function (in: Input): Output {
+        \\  $state.counter = { ...in, count: in.count + 1 }
         \\}
     );
 
@@ -133,8 +133,16 @@ test "zx-store-signature: setter and spread retain their syntax" {
 
     const program = result.value.parsed.ast;
 
-    try std.testing.expect(program.has_store);
+    try std.testing.expect(!program.has_store);
     try std.testing.expect(program.body.?.statements[0].value.store_set.value.value.object[0].spread);
+
+    try h.parseInvalid(
+        \\export type Input = { count: u64 }
+        \\export type Output = void
+        \\export default function (in: Input, { $store }): Output {}
+        ,
+        .syntax,
+    );
 }
 
 test "zx-negative-parse: const requires an initializer" {

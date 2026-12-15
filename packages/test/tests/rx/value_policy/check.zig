@@ -1,7 +1,7 @@
 const std = @import("std");
 const rx = @import("rx");
 const analysis = @import("rx_analysis");
-const Case = struct { name: []const u8, source: []const u8, marker: []const u8, store_source: ?[]const u8 = null };
+const Case = struct { name: []const u8, source: []const u8, marker: []const u8 };
 const message = "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module";
 const number = "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  return in\n}\n";
 
@@ -23,21 +23,11 @@ pub fn allocated(allocator: std.mem.Allocator, name: []const u8) !void {
 
         try std.testing.expect(parsed.value == .node);
 
-        var state: ?rx.XmlResult = null;
-
-        defer if (state) |*parsed_state| parsed_state.deinit();
-
-        if (case.store_source) |source| {
-            state = try rx.parseXml(allocator, source);
-
-            try std.testing.expect(state.?.value == .node);
-        }
-
         var result = try analysis.module.infer(allocator, .{
             .owner = "main.rx",
             .module = parsed.value.node,
             .sources = &.{.{ .path = "number.zx", .source = number }},
-            .stores = if (state) |parsed_state| &.{.{ .path = "state.store.rx", .node = parsed_state.value.node }} else &.{},
+            .stores = &.{},
         });
 
         defer result.deinit();
@@ -45,7 +35,7 @@ pub fn allocated(allocator: std.mem.Allocator, name: []const u8) !void {
         if (result.value != .diagnostic) return error.ExpectedDiagnostic;
 
         const issue = result.value.diagnostic;
-        const text = case.store_source orelse case.source;
+        const text = case.source;
         const offset = std.mem.indexOf(u8, text, case.marker) orelse return error.MissingMarker;
         var line: usize = 1;
         var column: usize = 1;
@@ -62,7 +52,7 @@ pub fn allocated(allocator: std.mem.Allocator, name: []const u8) !void {
 
         try std.testing.expectEqualStrings("unsupported", issue.code);
         try std.testing.expectEqualStrings(message, issue.message);
-        try std.testing.expectEqualStrings(if (state != null) "state.store.rx" else "main.rx", issue.path);
+        try std.testing.expectEqualStrings("main.rx", issue.path);
         try std.testing.expectEqual(offset, issue.location.offset);
         try std.testing.expectEqual(line, issue.location.line);
         try std.testing.expectEqual(column, issue.location.column);

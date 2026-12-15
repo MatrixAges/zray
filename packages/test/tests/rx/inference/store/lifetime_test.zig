@@ -75,10 +75,10 @@ fn check(allocator: std.mem.Allocator, mode: Mode) !void {
 
     try std.testing.expectEqual(@as(usize, 1), contract.program.stores.count());
     try std.testing.expectEqualStrings("$store.state.state.zx:counter", contract.program.stores.at(0).path);
-    try std.testing.expectEqual(@as(usize, 1), contract.state_definitions.len);
-    try std.testing.expectEqual(@as(usize, 1), contract.state_definitions[0].slices.len);
+    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions.len);
+    try std.testing.expectEqual(@as(usize, 1), contract.store_definitions[0].objects.len);
 
-    const slice = contract.state_definitions[0].slices[0];
+    const slice = contract.store_definitions[0].objects[0];
 
     try std.testing.expectEqualStrings("counter", slice.name);
 

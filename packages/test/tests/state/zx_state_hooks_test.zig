@@ -619,11 +619,11 @@ test "ZX useState diagnostics enforce RX State capability, Hooks rules, and Para
 
     defer parsed_legacy.deinit();
 
-    try expectDiagnostic(allocator, "<Module><Store from='legacy' as='legacy' /><Call fn='w' in={0} /><Return value={$ctx.w} /></Module>", &.{
+    try expectDiagnostic(allocator, "<Module><State from='cart' /><Call fn='w' in={0} /><Return value={$ctx.w} /></Module>", &.{
         .{ .path = "model.zx", .source = model_zx },
         .{ .path = "cart.state.zx", .source = cart_state_zx },
         .{ .path = "w.zx", .source = valid_writer_zx },
-    }, &.{.{ .path = "legacy.store.rx", .node = parsed_legacy.value.node }}, "capability", "not declared by <State>");
+    }, &.{.{ .path = "legacy.store.rx", .node = parsed_legacy.value.node }}, "module", ".store.rx has been removed");
 
     // 4. Conditional useState inside if
     try expectDiagnostic(allocator, "<Module><State from='cart' /><Call fn='bad' in={true} /><Return value={$ctx.bad} /></Module>", &.{

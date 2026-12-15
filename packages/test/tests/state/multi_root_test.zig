@@ -877,7 +877,7 @@ test "Disjoint-root Parallel branches (Call, Task, Dispatch) pass while conflict
         "cannot write State inside <Transaction>",
     );
 
-    // 5. Legacy <Store> setter inside <Parallel> still rejected
+    // 5. Legacy .store.rx is cleanly rejected
     try expectDiagnosticMulti(
         allocator,
         "main.rx",
@@ -897,34 +897,13 @@ test "Disjoint-root Parallel branches (Call, Task, Dispatch) pass while conflict
                 .text =
                 \\<Module>
                 \\    <Args in={u64} out={u64} />
-                \\    <Store from="legacy.store.rx" as="s" />
-                \\    <Parallel>
-                \\        <Call fn="inc_store" setter={[$store.s.box]} in={$in} />
-                \\        <Call fn="pure_math" in={$in} />
-                \\    </Parallel>
-                \\    <Return value={$ctx.pure_math} />
+                \\    <Return value={$in} />
                 \\</Module>
                 ,
             },
         },
-        &.{
-            .{
-                .path = "inc_store.zx",
-                .source =
-                \\export type Input = u64
-                \\
-                \\export type Output = u64
-                \\
-                \\export default function (in: Input, { $store }): Output {
-                \\    $store.s.box = { n: in }
-                \\
-                \\    return in
-                \\}
-                ,
-            },
-            .{ .path = "pure_math.zx", .source = pure_math_zx },
-        },
-        "unsupported",
-        "store setter capabilities",
+        &.{},
+        "module",
+        ".store.rx has been removed",
     );
 }

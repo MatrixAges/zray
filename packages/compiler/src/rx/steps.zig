@@ -106,7 +106,6 @@ pub const flow = struct {
         @"fn": ?[]const u8 = null,
         module: ?[]const u8 = null,
         in: ?[]const u8 = null,
-        setter: ?[]const u8 = null,
     }, schema.empty);
 
     pub const Dispatch = schema.element("Dispatch", struct {
@@ -129,7 +128,6 @@ pub const flow = struct {
     pub const Case = schema.element("Case", struct { value: []const u8 }, children(.Body));
     pub const Default = schema.element("Default", struct {}, children(.Body));
     pub const Else = schema.element("Else", struct {}, children(.Body));
-    pub const StoreReference = @import("root.zig").store.StoreReference;
     pub const StateReference = @import("root.zig").store.StateReference;
     pub const If = schema.element("If", struct { on: []const u8 }, schema.list(IfChild, .{ .min = 1 }));
 
@@ -141,7 +139,6 @@ pub const flow = struct {
     const ModuleBase = schema.element("Module", struct { @"fn": ?[]const u8 = null }, schema.list(schema.choice(.{
         .type = Type,
         .args = Args,
-        .store = StoreReference,
         .state = StateReference,
         .import = Import,
         .call = Call,

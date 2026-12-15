@@ -4,8 +4,8 @@ test "RX Store normalized aliases share one slot" {
     try h.run(.{ .source = "<Module><State from='state' as='jobs'/><State from='./state.state.zx' as='other'/><Call fn='write' in={1}/><Call fn='read' in={$state.other.value}/><Return value={$ctx.read}/></Module>", .slots = 1 });
 }
 
-test "RX Store default namespace uses State stem" {
-    try h.run(.{ .source = "<Module><State from='state'/><Call fn='read' in={$state.state.value}/><Return value={$ctx.read}/></Module>", .slots = 1 });
+test "RX Store default namespace uses State name" {
+    try h.run(.{ .source = "<Module><State from='state'/><Call fn='read' in={$state.counter.value}/><Return value={$ctx.read}/></Module>", .slots = 1 });
 }
 
 test "RX Store missing definition" {

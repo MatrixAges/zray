@@ -9,9 +9,9 @@ const native_case = h.Case{
 };
 
 const setter_case = h.Case{
-    .source = "<Module><State from='state' as='jobs'/><Parallel><Call fn='write' in={1}/></Parallel><Return value={$ctx.write}/></Module>",
+    .source = "<Module><State from='state' as='jobs'/><Parallel><Call fn='write' in={1}/><Call fn='write_other' in={2}/></Parallel><Return value={$ctx.write}/></Module>",
     .store = true,
-    .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
+    .expected = .{ .code = "contract", .marker = "<Call fn='write_other'", .message = "concurrently write the same State root slice" },
 };
 
 test "RX parallel rejects direct native external call" {
@@ -77,12 +77,15 @@ test "RX parallel allows read-only Store access performed inside service" {
     });
 }
 
-test "RX parallel rejects Store write performed inside service" {
+test "RX parallel rejects conflicting Store write performed inside services" {
     try h.run(.{
-        .source = "<Module><Parallel><Call module='child.rx' in={1}/></Parallel><Return value={$ctx.child}/></Module>",
-        .modules = &.{.{ .path = "child.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='write' in={$in}/><Return value={$ctx.write}/></Module>" }},
+        .source = "<Module><Parallel><Call module='child.rx' in={1}/><Call module='other.rx' in={2}/></Parallel><Return value={$ctx.child}/></Module>",
+        .modules = &.{
+            .{ .path = "child.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='write' in={$in}/><Return value={$ctx.write}/></Module>" },
+            .{ .path = "other.rx", .text = "<Module><State from='state' as='jobs'/><Call fn='write_other' in={$in}/><Return value={$ctx.write_other}/></Module>" },
+        },
         .store = true,
-        .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
+        .expected = .{ .code = "contract", .marker = "<Call module='other.rx'", .message = "concurrently write the same State root slice" },
     });
 }
 

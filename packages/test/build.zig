@@ -1140,15 +1140,21 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    const rx_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "rx-tests", target, optimize, &.{
-        .{ .name = "rx-inference", .module = rx_inference_mod },
-        .{ .name = "xml-expression", .module = xml_expression_mod },
-        .{ .name = "rx-text", .module = rx_text_mod },
-    })).step;
+    rx_inference_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .name = "rx-inference-tests",
+        .root_module = rx_inference_mod,
+    })).step);
 
-    rx_inference_step.dependOn(rx_tests_run);
-    xml_expression_step.dependOn(rx_tests_run);
-    text_step.dependOn(rx_tests_run);
+    xml_expression_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .name = "xml-expression-tests",
+        .root_module = xml_expression_mod,
+    })).step);
+
+    text_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .name = "rx-text-tests",
+        .root_module = rx_text_mod,
+    })).step);
+
     test_step.dependOn(text_step);
     test_step.dependOn(@import("build/rx_attributes.zig").add(b, compiler, cli_dependency, target, optimize));
 

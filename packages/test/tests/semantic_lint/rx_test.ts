@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import files from './rx_cases.ts'
 import createFixture from './fixture.ts'
 
-for (const input of ['main.gateway.rx', 'empty.gateway.rx', 'state.store.rx', 'read.rx', 'pkg.yaml']) {
+for (const input of ['main.gateway.rx', 'empty.gateway.rx', 'read.rx', 'pkg.yaml']) {
     test(`semantic lint / RX valid / ${input}`, () => {
         const fixture = createFixture(files)
 
@@ -17,15 +17,15 @@ for (const input of ['main.gateway.rx', 'empty.gateway.rx', 'state.store.rx', 'r
     })
 }
 
-for (const input of ['state.store.rx', 'read.rx', 'main.gateway.rx', 'pkg.yaml']) {
-    test(`semantic lint / Store initial type / ${input}`, () => {
+for (const input of ['read.rx', 'main.gateway.rx', 'pkg.yaml']) {
+    test(`semantic lint / State initial type / ${input}`, () => {
         const fixture = createFixture({
             ...files,
-            'state.store.rx': files['state.store.rx'].replace('value={3}', 'value={true}')
+            'state.state.zx': files['state.state.zx'].replace('value: 3', 'value: true')
         })
 
         try {
-            const ordinary = fixture.run(['lint', 'state.store.rx'])
+            const ordinary = fixture.run(['lint', 'state.state.zx'])
             assert.equal(ordinary.status, 0, ordinary.stderr)
 
             const result = fixture.run(['lint', input, '--semantic'])
@@ -73,22 +73,22 @@ for (const entry of [
     })
 }
 
-for (const input of ['state.store.rx', 'read.rx', 'main.gateway.rx', 'pkg.yaml']) {
-    test(`semantic lint / reachable Store formatting / ${input}`, () => {
-        const fixture = createFixture({ ...files, 'state.store.rx': files['state.store.rx'].replace('\n', '\n\n') })
+for (const input of ['read.rx', 'main.gateway.rx', 'pkg.yaml']) {
+    test(`semantic lint / reachable ZX formatting / ${input}`, () => {
+        const fixture = createFixture({ ...files, 'read.zx': files['read.zx'].replace('\n', '\n\n') })
 
         try {
             const result = fixture.run(['lint', input, '--semantic'])
             assert.equal(result.status, 1, result.stderr)
             assert.match(result.stderr, /format|blank/i)
-            assert.match(result.stderr, /state\.store\.rx/)
+            assert.match(result.stderr, /read\.zx/)
         } finally {
             fixture.cleanup()
         }
     })
 }
 
-for (const input of ['state.store.rx', 'empty.gateway.rx']) {
+for (const input of ['read.rx', 'empty.gateway.rx']) {
     test(`semantic lint / dedicated manifest entry / ${input}`, () => {
         const fixture = createFixture({ ...files, 'pkg.yaml': files['pkg.yaml'].replace('main.gateway.rx', input) })
 

@@ -10,11 +10,7 @@ export type Output = Role
 export default function (in: Input): Output {
     switch (in.element) {
         case "Call":
-            return match in.attribute {
-                "in" => Role.Value,
-                "setter" => Role.Expression,
-                _ => Role.Static
-            }
+            return in.attribute == "in" ? Role.Value : Role.Static
         case "Switch":
             return in.attribute == "on" ? Role.Value : Role.Static
         case "Loop":
@@ -34,12 +30,6 @@ export default function (in: Input): Output {
                 in.attribute == "value" || in.attribute == "state" => Role.Value,
                 _ => Role.Static
             }
-        case "Field":
-            return match in.attribute {
-                "type" => Role.Type,
-                "value" => Role.Value,
-                _ => Role.Static
-            }
         case "Task":
             return in.attribute == "out" ? Role.Expression : Role.Static
         case "Args":
@@ -47,8 +37,6 @@ export default function (in: Input): Output {
                 in.attribute == "in" || in.attribute == "out" => Role.Type,
                 _ => Role.Static
             }
-        case "Store":
-            return in.attribute == "version" ? Role.Expression : Role.Static
         case "Gateway":
             return match {
                 in.attribute == "max_header_bytes" ||

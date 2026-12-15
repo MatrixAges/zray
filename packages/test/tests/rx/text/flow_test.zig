@@ -27,7 +27,7 @@ test "RX text Call rejects absolute module" {
 }
 
 test "RX text module Call rejects setter" {
-    try h.reject("<Module><Call module='./load' in={$in} setter={$store.jobs}/></Module>", .context, "setter");
+    try h.reject("<Module><Call module='./load' in={$in} setter={$store.jobs}/></Module>", .unknown_attribute, "setter");
 }
 
 test "RX text Call rejects blank function" {
@@ -71,7 +71,7 @@ test "RX text Task rejects direct Task" {
 }
 
 test "RX text Task rejects Store" {
-    try h.reject("<Module><Task name='work'><Store from='jobs'/></Task></Module>", .unexpected_element, null);
+    try h.reject("<Module><Task name='work'><State from='jobs'/></Task></Module>", .unexpected_element, null);
 }
 
 test "RX text Parallel rejects Return" {
@@ -103,7 +103,7 @@ test "RX text Switch rejects duplicate Default" {
 }
 
 test "RX text Module rejects duplicate Store alias" {
-    try h.reject("<Module><Store from='jobs'/><Store from='backup' as='jobs'/></Module>", .context, "as");
+    try h.reject("<Module><State from='jobs'/><State from='backup' as='jobs'/></Module>", .context, "as");
 }
 
 test "RX text Call rejects child" {
@@ -118,7 +118,7 @@ test "RX text preserves composed flow data" {
     const source =
         \\<Module>
         \\  <Args in={u64} out={bool}/>
-        \\  <Store from="scheduler" as="jobs"/>
+        \\  <State from="scheduler" as="jobs"/>
         \\  <Task name="validate">
         \\    <Switch on={$ctx.status}>
         \\      <Case value={blocked}><Return value={false}/></Case>
@@ -127,7 +127,7 @@ test "RX text preserves composed flow data" {
         \\  </Task>
         \\  <Parallel><Call fn="load" in={$in}/><Task name="query"><Call fn="load" in={$in}/></Task></Parallel>
         \\  <Emit event="order.created" value={$ctx.order}/>
-        \\  <Call fn="advance" in={$in} setter={[$store.jobs.dispatcher]}/>
+        \\  <Call fn="advance" in={$in}/>
         \\</Module>
     ;
     var parsed = try rx.parseXml(std.testing.allocator, source);
@@ -146,11 +146,11 @@ test "RX text preserves composed flow data" {
 
     try std.testing.expectEqualStrings("u64", data.children[0].args.attributes.in);
     try std.testing.expectEqualStrings("bool", data.children[0].args.attributes.out);
-    try std.testing.expectEqualStrings("jobs", data.children[1].store.attributes.as.?);
+    try std.testing.expectEqualStrings("jobs", data.children[1].state.attributes.as.?);
     try std.testing.expectEqualStrings("$ctx.status", data.children[2].task.children[0].@"switch".attributes.on);
     try std.testing.expectEqual(@as(usize, 2), data.children[3].parallel.children.len);
     try std.testing.expectEqualStrings("order.created", data.children[4].emit.attributes.event);
-    try std.testing.expectEqualStrings("[$store.jobs.dispatcher]", data.children[5].call.attributes.setter.?);
+    try std.testing.expectEqualStrings("advance", data.children[5].call.attributes.@"fn".?);
 }
 
 test "RX text empty attribute reports original value position" {

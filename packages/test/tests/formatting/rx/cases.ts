@@ -88,10 +88,10 @@ const cases: Array<Case> = [
     },
     {
         name: 'Store suffix does not trigger orchestration build',
-        file: 'state.store.rx',
-        source: '<Store version="1">\n <Object name="counter">\n  <Field name="value" type={u64} value="0" />\n\n </Object>\n <Object name="settings">\n  <Field name="enabled" type={bool} value="true" />\n </Object>\n</Store>\n',
+        file: 'state.rx',
+        source: '<Module>\n <State from="./counter.state" as="counter" />\n\n <Call fn="increment" in={$state.counter.value} />\n <Return value={$ctx.increment} />\n</Module>\n',
         expected:
-            '<Store version="1">\n    <Object name="counter">\n        <Field name="value" type={u64} value="0" />\n    </Object>\n\n    <Object name="settings">\n        <Field name="enabled" type={bool} value="true" />\n    </Object>\n</Store>\n'
+            '<Module>\n    <State from="./counter.state" as="counter" />\n\n    <Call fn="increment" in={$state.counter.value} />\n\n    <Return value={$ctx.increment} />\n</Module>\n'
     },
     {
         name: 'Gateway suffix and nonexistent services remain formatable',

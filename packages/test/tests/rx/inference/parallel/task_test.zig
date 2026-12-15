@@ -55,11 +55,11 @@ test "RX parallel Task allows read-only Store read inside worker input expressio
     });
 }
 
-test "RX parallel Task rejects Store setter inside worker" {
+test "RX parallel Task rejects conflicting State write inside workers" {
     try h.run(.{
-        .source = "<Module><State from='state' as='jobs'/><Parallel><Task name='result'><Call fn='write' in={1}/><Return value={$ctx.write}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
+        .source = "<Module><State from='state' as='jobs'/><Parallel><Task name='left'><Call fn='write' in={1}/><Return value={$ctx.write}/></Task><Task name='right'><Call fn='write' in={2}/><Return value={$ctx.write}/></Task></Parallel><Return value={$ctx.task.left}/></Module>",
         .store = true,
-        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" },
+        .expected = .{ .code = "contract", .marker = "<Task name='right'", .message = "concurrently write the same State root slice" },
     });
 }
 

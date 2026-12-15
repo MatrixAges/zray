@@ -24,9 +24,15 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == Kind.Store) {
+        return {
+            message:
+                ".store.rx has been removed; use .state.zx with createState and <State>"
+        }
+    }
+
     const expected = match kind {
         Kind.Gateway => "Gateway",
-        Kind.Store => "Store",
         _ => "Module"
     }
 

@@ -5,15 +5,15 @@ export type State = { values: i64[], count: u64, index: u64 }
 export type Output = { original: i64[], result: State }
 
 export default function (in: Input): Output {
-  const initial: State = { values: in.values, count: in.count, index: 0 }
+    const initial: State = { values: copy(in.values), count: in.count, index: 0 }
 
-  const result = loop(initial, {
-    while: state => state.index < state.count,
-    next: state => {
-      state.values[state.index] += 1
-      state.index += 1
-    }
-  })
+    const result = loop(initial, {
+        while: state => state.index < state.count,
+        next: state => {
+            state.values[state.index] += 1
+            state.index += 1
+        }
+    })
 
-  return { original: in.values, result }
+    return { original: in.values, result }
 }

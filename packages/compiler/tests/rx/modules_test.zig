@@ -65,10 +65,10 @@ test "Call requires exactly one function or module target" {
     }
 }
 
-test "module calls cannot grant Store setters belonging to another module" {
+test "call rejects legacy setter attribute" {
     const invalid = h.node("Call", .{ .module = "users", .in = "$in", .setter = "[$store.users.state]" }, &.{});
 
-    _ = try h.expectError("orders.rx", h.module(&.{invalid}), .context);
+    _ = try h.expectError("orders.rx", h.module(&.{invalid}), .unknown_attribute);
 }
 
 test "Import is optional composition metadata and has no alias" {
