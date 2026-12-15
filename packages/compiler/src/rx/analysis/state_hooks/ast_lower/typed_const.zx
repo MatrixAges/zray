@@ -1,0 +1,47 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+
+import intern from "./intern"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    name: string,
+    annotation: u64,
+    value: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const r = intern({ pool: in.buf.pool, text: in.name })
+    const id = in.buf.blocks.statements.length
+
+    const stmt = {
+        kind: StatementKind.Constant,
+        span: in.span,
+        name: r.span,
+        annotation: in.annotation,
+        first: in.value,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...in.buf,
+            pool: r.pool,
+            blocks.statements: copy(in.buf.blocks.statements).push(stmt).value
+        },
+        id
+    }
+}

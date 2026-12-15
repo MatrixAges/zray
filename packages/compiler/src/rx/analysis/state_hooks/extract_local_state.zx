@@ -3,6 +3,7 @@ import encoding from "std:encoding"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import hookDestructure from "./hook_destructure"
+import parseOptions from "./parse_local_options"
 
 import type { Statement } from "@/zx/frontend/parser/body"
 import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
@@ -123,12 +124,14 @@ export default function (in: Input): Output {
             slot,
             used_idx,
             is_reducer: in.is_reducer,
+            is_memo: false,
             is_keyed: opts.is_keyed,
             capacity: opts.capacity,
             type_arg: in.init_node.type_argument,
             init_expr,
             init_source,
             key_expr: opts.key_expr,
+            dep_exprs: [],
             reducer_expr: in.reducer_expr,
             reducer_is_ident: in.reducer_is_ident,
             value_name: slots.value_name,
@@ -159,160 +162,4 @@ function failExtract(
             message
         }
     }
-}
-
-function parseOptions(req: {
-    source: string,
-    program: Program,
-    init_node: ExprNode,
-    options_arg_pos: u64
-}): {
-    is_keyed: bool,
-    key_expr?: u64,
-    capacity: u64,
-    diagnostic?: DiagnosticOut
-} {
-    const { source, program, init_node, options_arg_pos } = req
-
-    const no_u64: u64? = null
-    const no_diag: DiagnosticOut? = null
-
-    if (init_node.count <= options_arg_pos) {
-        return {
-            is_keyed: false,
-            key_expr: no_u64,
-            capacity: 0,
-            diagnostic: no_diag
-        }
-    }
-
-    const opt_idx: u64 = program.expressions.extra_data[init_node.head + options_arg_pos]
-    const opt_node = program.expressions.nodes[opt_idx]
-
-    if (opt_node.kind != ExprKind.Object || opt_node.count != 2) {
-        return {
-            is_keyed: false,
-            key_expr: no_u64,
-            capacity: 0,
-            diagnostic: {
-                code: "contract",
-                offset: opt_node.span.start,
-                message: "Local state options require exact { key, capacity } fields"
-            }
-        }
-    }
-
-    const f0_idx: u64 = program.expressions.extra_data[opt_node.head]
-    const f1_idx: u64 = program.expressions.extra_data[opt_node.head + 1]
-    const f0 = program.expressions.fields[f0_idx]
-    const f1 = program.expressions.fields[f1_idx]
-
-    if (f0.spread || f1.spread) {
-        return {
-            is_keyed: false,
-            key_expr: no_u64,
-            capacity: 0,
-            diagnostic: {
-                code: "contract",
-                offset: opt_node.span.start,
-                message: "Local state options require exact { key, capacity } fields"
-            }
-        }
-    }
-
-    const n0 = encoding.sliceBytes(source, f0.name.start, f0.name.end)
-    const n1 = encoding.sliceBytes(source, f1.name.start, f1.name.end)
-
-    const is_kc = n0 == "key" && n1 == "capacity"
-    const is_ck = n0 == "capacity" && n1 == "key"
-    const valid_names = is_kc || is_ck
-
-    if (!valid_names) {
-        return {
-            is_keyed: false,
-            key_expr: no_u64,
-            capacity: 0,
-            diagnostic: {
-                code: "contract",
-                offset: opt_node.span.start,
-                message: "Local state options require exact { key, capacity } fields"
-            }
-        }
-    }
-
-    const key_val = n0 == "key" ? f0.value : f1.value
-    const cap_val = n0 == "capacity" ? f0.value : f1.value
-    const cap_node = program.expressions.nodes[cap_val]
-
-    const parsed_cap = match {
-        cap_node.kind == ExprKind.Number => parseCapacityLiteral(
-            encoding.sliceBytes(
-                source,
-                cap_node.span.start,
-                cap_node.span.end
-            )
-        ),
-        _ => no_u64
-    }
-
-    if (parsed_cap.isNull) {
-        return {
-            is_keyed: false,
-            key_expr: no_u64,
-            capacity: 0,
-            diagnostic: {
-                code: "contract",
-                offset: cap_node.span.start,
-                message: "Local state capacity must be a positive integer literal"
-            }
-        }
-    }
-
-    const key_opt: u64? = key_val
-
-    return {
-        is_keyed: true,
-        key_expr: key_opt,
-        capacity: parsed_cap,
-        diagnostic: no_diag
-    }
-}
-
-function parseCapacityLiteral(text: string): u64? {
-    if (text.isEmpty) {
-        return null
-    }
-
-    const raw = text.bytes
-
-    const parsed = loop({
-        pos: 0,
-        acc: 0,
-        ok: true
-    }, {
-        while: st => st.ok && st.pos < raw.length,
-        next: st => {
-            const b = raw[st.pos]
-
-            if (b >= '0' && b <= '9') {
-                const d: u64 = b - '0'
-
-                if (st.acc > 100000000) {
-                    st.ok = false
-                } else {
-                    st.acc = st.acc * 10 + d
-                }
-            } else {
-                st.ok = false
-            }
-
-            st.pos += 1
-        }
-    })
-
-    if (!parsed.ok || parsed.acc.isZero) {
-        return null
-    }
-
-    return parsed.acc
 }

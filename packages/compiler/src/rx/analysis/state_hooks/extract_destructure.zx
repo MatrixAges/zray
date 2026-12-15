@@ -159,6 +159,17 @@ export default function (in: Input): Output {
         }
     }
 
+    if (hooks.use_memo_names.includes(cname)) {
+        return {
+            ...cur,
+            diagnostic: {
+                code: "contract",
+                offset: init_node.span.start,
+                message: "useMemo result must be bound to a const identifier"
+            }
+        }
+    }
+
     if (hooks.use_reducer_names.includes(cname)) {
         return recordStateHookResult(
             cur,

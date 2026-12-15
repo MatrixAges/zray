@@ -3,6 +3,7 @@ import exprObj from "./expr_obj"
 import exprRef from "./expr_ref"
 import hitOrInit from "./hit_or_init"
 import mapGet from "./map_get"
+import memoStmt from "./memo_stmt"
 import { CallMode, EmitStmt } from "./model"
 import mruTouch from "./mru_touch"
 import stmtEmit from "./stmt_emit"
@@ -53,12 +54,12 @@ export default function (in: Input): Output {
         if (hook.local_state_idx.isNotNull) {
             const ls = analyzed.local_state_hooks[hook.local_state_idx]
 
+            if (ls.is_memo) {
+                return memoStmt({ buf: in.buf, ls, orig_stmt })
+            }
+
             if (ls.is_keyed) {
-                return emitKeyedHook(in.buf, {
-                    analyzed,
-                    ls,
-                    orig_stmt
-                })
+                return emitKeyedHook(in.buf, { analyzed, ls, orig_stmt })
             }
         }
 

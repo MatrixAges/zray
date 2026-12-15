@@ -153,6 +153,7 @@ pub fn compile(
         .state_source_edges = state_source_edges,
         .use_state_names = prepared.bindings.use_state_names,
         .use_reducer_names = prepared.bindings.use_reducer_names,
+        .use_memo_names = prepared.bindings.use_memo_names,
         .use_selector_names = prepared.bindings.use_selector_names,
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
@@ -543,5 +544,5 @@ fn compileEntryContextWrapper(
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
     const tag = intrinsic orelse return false;
 
-    return tag == .useState or tag == .useReducer or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
+    return tag == .useState or tag == .useReducer or tag == .useMemo or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
 }

@@ -1,0 +1,151 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprRef from "./expr_ref"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    slot: u64,
+    dep_count: u64,
+    hit_name: string,
+    ok_name: string,
+    nn_id: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    cond_id: u64,
+    ok_stmt?: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        buf: in.buf,
+        acc: in.nn_id
+    }, {
+        while: st => st.pos < in.dep_count,
+        next: st => {
+            const hf = exprRef({
+                buf: st.buf,
+                base: in.hit_name,
+                field: `d${st.pos}`,
+                path: empty_s,
+                span: in.span
+            })
+
+            const dr = exprRef({
+                buf: hf.buf,
+                base: `__md_${in.slot}_${st.pos}`,
+                field: "",
+                path: empty_s,
+                span: in.span
+            })
+
+            const eq = binNode(dr.buf, {
+                op: Operator.Equal,
+                left: hf.id,
+                right: dr.id,
+                span: in.span
+            })
+
+            const joined = binNode(eq.buf, {
+                op: Operator.And,
+                left: st.acc,
+                right: eq.id,
+                span: in.span
+            })
+
+            st.buf = joined.buf
+            st.acc = joined.id
+            st.pos += 1
+        }
+    })
+
+    const ok_st = stmtEmit({
+        buf: built.buf,
+        kind: EmitStmt.Const,
+        name: in.ok_name,
+        target: built.acc,
+        values: empty_u,
+        span: in.span
+    })
+
+    const nn2 = exprRef({
+        buf: ok_st.buf,
+        base: in.hit_name,
+        field: "isNotNull",
+        path: empty_s,
+        span: in.span
+    })
+
+    const ok_ref = exprRef({
+        buf: nn2.buf,
+        base: in.ok_name,
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    const cond = binNode(ok_ref.buf, {
+        op: Operator.And,
+        left: nn2.id,
+        right: ok_ref.id,
+        span: in.span
+    })
+
+    const ok_opt: u64? = ok_st.id
+
+    return {
+        buf: cond.buf,
+        cond_id: cond.id,
+        ok_stmt: ok_opt
+    }
+}
+
+function binNode(
+    buf: AstBuf,
+    spec: {
+        op: Operator,
+        left: u64,
+        right: u64,
+        span: Span
+    }
+): { buf: AstBuf, id: u64 } {
+    const id = buf.expressions.nodes.length
+
+    const node: ExprNode = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Binary,
+        span: spec.span,
+        depth: 0,
+        name: { start: 0, end: 0 },
+        flag: false,
+        operator: spec.op,
+        first: spec.left,
+        second: spec.right,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    return {
+        buf: {
+            ...buf,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

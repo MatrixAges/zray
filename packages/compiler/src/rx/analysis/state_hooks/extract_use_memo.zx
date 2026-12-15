@@ -1,0 +1,180 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import extractMemoDeps from "./extract_memo_deps"
+import parseOptions from "./parse_local_options"
+
+import type { Statement } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalStateHook } from "./local_state_model"
+import type { DiagnosticOut, Hook, SliceMeta, UsedSlice } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    vname: string,
+    shadows: string[],
+    orig_input_void: bool,
+    all_slices: SliceMeta[],
+    used: UsedSlice[],
+    local_state_count: u64
+}
+
+export type Output = {
+    hook?: Hook,
+    local_hook?: LocalStateHook,
+    used: UsedSlice[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_used = copy(in.used)
+    const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+    const no_diag: DiagnosticOut? = null
+    const no_u: u64? = null
+    const no_s: string? = null
+
+    if (in.init_node.count < 1 || in.init_node.count > 2) {
+        return failMemo(
+            empty_used,
+            in.init_node.span.start,
+            "useMemo expects (factory) or (factory, { key, capacity })"
+        )
+    }
+
+    if (in.init_node.type_argument.isNotZero && in.stmt.annotation.isNotZero) {
+        return failMemo(
+            empty_used,
+            in.stmt.span.start,
+            "useMemo cannot specify both a type argument and a variable type annotation"
+        )
+    }
+
+    const raw_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
+    const raw_node = in.program.expressions.nodes[raw_idx]
+
+    if (raw_node.kind != ExprKind.Lambda) {
+        return failMemo(
+            empty_used,
+            raw_node.span.start,
+            "useMemo factory must be a zero-parameter lambda () => value"
+        )
+    }
+
+    if (raw_node.count.isNotZero) {
+        return failMemo(
+            empty_used,
+            raw_node.span.start,
+            "useMemo factory lambda must take zero parameters () => value"
+        )
+    }
+
+    const opts = parseOptions({
+        source: in.source,
+        program: in.program,
+        init_node: in.init_node,
+        options_arg_pos: 1
+    })
+
+    if (opts.diagnostic.isNotNull) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: opts.diagnostic
+        }
+    }
+
+    const empty_u: u64[] = []
+    const empty_s: string[] = []
+
+    const base_locals = match {
+        !opts.is_keyed && !in.orig_input_void => ["in"],
+        _ => empty_s
+    }
+
+    const dep_exprs: u64[] = match {
+        opts.is_keyed => empty_u,
+        _ => extractMemoDeps({
+            source: in.source,
+            program: in.program,
+            root_expr: raw_node.first,
+            outer_locals: copy(base_locals).concat(in.shadows).value
+        })
+    }
+
+    const type_arg = match {
+        in.init_node.type_argument.isNotZero => in.init_node.type_argument,
+        _ => in.stmt.annotation
+    }
+
+    const slot = in.local_state_count
+    const used_idx = in.used.length
+    const local_opt: u64? = slot
+    const w_off: u64? = in.stmt.span.start
+    const v_opt: string? = in.vname
+    const empty_fields: string[] = []
+
+    const next_used = empty_used.push({
+        slice_index: in.all_slices.length + slot,
+        has_read: true,
+        has_write: true,
+        first_write_offset: w_off
+    }).value
+
+    return {
+        hook: {
+            used_idx,
+            field_path: empty_fields,
+            value_name: v_opt,
+            setter_name: no_s,
+            local_state_idx: local_opt,
+            stmt_idx: in.stmt_idx
+        },
+        local_hook: {
+            slot,
+            used_idx,
+            is_reducer: false,
+            is_memo: true,
+            is_keyed: opts.is_keyed,
+            capacity: opts.capacity,
+            type_arg,
+            init_expr: raw_node.first,
+            init_source: "",
+            key_expr: opts.key_expr,
+            dep_exprs,
+            reducer_expr: no_u,
+            reducer_is_ident: false,
+            value_name: v_opt,
+            setter_name: no_s,
+            stmt_idx: in.stmt_idx,
+            offset: in.init_node.span.start
+        },
+        used: next_used,
+        diagnostic: no_diag
+    }
+}
+
+function failMemo(
+    used: UsedSlice[],
+    offset: u64,
+    message: string
+): Output {
+    const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+
+    return {
+        hook: no_hook,
+        local_hook: no_local,
+        used,
+        diagnostic: {
+            code: "contract",
+            offset,
+            message
+        }
+    }
+}

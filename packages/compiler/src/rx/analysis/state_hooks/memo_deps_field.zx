@@ -1,0 +1,101 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    node: ExprNode,
+    expr_idx: u64,
+    outer: string[],
+    inner: string[],
+    in_branch: bool
+}
+
+export type Output = {
+    dep_idx?: u64,
+    dep_text: string,
+    next_expr?: u64
+}
+
+export default function (in: Input): Output {
+    const no_u: u64? = null
+    const prop = encoding.sliceBytes(in.source, in.node.name.start, in.node.name.end)
+
+    const is_builtin = (
+        - prop == "isNull"
+        - or prop == "isNotNull"
+        - or prop == "orZero"
+        - or prop == "isEmpty"
+        - or prop == "isNotEmpty"
+    )
+
+    if (is_builtin) {
+        const next_opt: u64? = in.node.first
+
+        return {
+            dep_idx: no_u,
+            dep_text: "",
+            next_expr: next_opt
+        }
+    }
+
+    const chain = loop({
+        cur: in.expr_idx,
+        prev: no_u,
+        depth: 0,
+        done: false
+    }, {
+        while: c => !c.done,
+        next: c => {
+            const nd = in.program.expressions.nodes[c.cur]
+
+            if (nd.kind == ExprKind.Field) {
+                c.prev = c.cur
+                c.cur = nd.first
+                c.depth += 1
+            } else {
+                c.done = true
+            }
+        }
+    })
+
+    const root = in.program.expressions.nodes[chain.cur]
+
+    if (root.kind != ExprKind.Identifier) {
+        const next_opt: u64? = in.node.first
+
+        return {
+            dep_idx: no_u,
+            dep_text: "",
+            next_expr: next_opt
+        }
+    }
+
+    const rname = encoding.sliceBytes(in.source, root.span.start, root.span.end)
+
+    if (!in.outer.includes(rname) || in.inner.includes(rname)) {
+        return {
+            dep_idx: no_u,
+            dep_text: "",
+            next_expr: no_u
+        }
+    }
+
+    const picked: u64 = match {
+        in.in_branch && chain.depth > 1 => chain.prev ?? in.expr_idx,
+        _ => in.expr_idx
+    }
+
+    const pnode = in.program.expressions.nodes[picked]
+    const p_opt: u64? = picked
+
+    return {
+        dep_idx: p_opt,
+        dep_text: encoding.sliceBytes(in.source, pnode.span.start, pnode.span.end),
+        next_expr: no_u
+    }
+}

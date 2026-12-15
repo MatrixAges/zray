@@ -27,11 +27,13 @@ export default function (in: Input): Output {
                 slot: h.slot,
                 used_idx: h.used_idx,
                 is_reducer: h.is_reducer,
+                is_memo: h.is_memo,
                 is_keyed: h.is_keyed,
                 capacity: h.capacity,
+                dep_count: h.dep_exprs.length,
                 init_source: h.init_source,
                 offset: h.offset,
-                has_write: in.used[h.used_idx].has_write
+                has_write: h.is_memo || in.used[h.used_idx].has_write
             }).value
             cur.pos += 1
         },

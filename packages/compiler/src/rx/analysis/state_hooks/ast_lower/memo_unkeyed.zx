@@ -1,0 +1,264 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprObj from "./expr_obj"
+import exprRef from "./expr_ref"
+import buildDepsCheck from "./memo_unkeyed_deps"
+import { EmitStmt } from "./model"
+import stmtCond from "./stmt_cond"
+import stmtEmit from "./stmt_emit"
+import emitTypedConst from "./typed_const"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Case, Statement } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { LocalStateHook } from "../local_state_model"
+import type { AstBuf, ObjectFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    ls: LocalStateHook,
+    orig_stmt: Statement
+}
+
+export type Output = {
+    buf: AstBuf,
+    handled: bool,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    const { buf, ls, orig_stmt } = in
+
+    const empty_u: u64[] = []
+    const empty_s: string[] = []
+    const empty_c: Case[] = []
+    const empty_f: ObjectFieldArg[] = []
+    const no_u: u64? = null
+    const span = orig_stmt.span
+    const snap_name = `__snap_${ls.used_idx}`
+    const hit_name = `__mhit_${ls.slot}`
+    const ok_name = `__mok_${ls.slot}`
+    const vname = ls.value_name ?? `__lval_${ls.slot}`
+    const dep_count = ls.dep_exprs.length
+
+    const deps = loop({
+        pos: 0,
+        buf,
+        stmts: empty_u
+    }, {
+        while: st => st.pos < dep_count,
+        next: st => {
+            const ds = stmtEmit({
+                buf: st.buf,
+                kind: EmitStmt.Const,
+                name: `__md_${ls.slot}_${st.pos}`,
+                target: ls.dep_exprs[st.pos],
+                values: empty_u,
+                span
+            })
+
+            st.buf = ds.buf
+            st.stmts = st.stmts.push(ds.id).value
+            st.pos += 1
+        }
+    })
+
+    const ent_ref = exprRef({
+        buf: deps.buf,
+        base: snap_name,
+        field: "entry",
+        path: empty_s,
+        span
+    })
+
+    const hit_stmt = stmtEmit({
+        buf: ent_ref.buf,
+        kind: EmitStmt.Const,
+        name: hit_name,
+        target: ent_ref.id,
+        values: empty_u,
+        span
+    })
+
+    const stmts1 = deps.stmts.push(hit_stmt.id).value
+
+    const hit_nn = exprRef({
+        buf: hit_stmt.buf,
+        base: hit_name,
+        field: "isNotNull",
+        path: empty_s,
+        span
+    })
+
+    const ok_prep = match {
+        dep_count.isZero => {
+            buf: hit_nn.buf,
+            cond_id: hit_nn.id,
+            ok_stmt: no_u
+        },
+        _ => buildDepsCheck({
+            buf: hit_nn.buf,
+            slot: ls.slot,
+            dep_count,
+            hit_name,
+            ok_name,
+            nn_id: hit_nn.id,
+            span
+        })
+    }
+
+    const stmts2 = match {
+        ok_prep.ok_stmt.isNotNull => stmts1.push(ok_prep.ok_stmt).value,
+        _ => stmts1
+    }
+
+    const hv = exprRef({
+        buf: ok_prep.buf,
+        base: hit_name,
+        field: "value",
+        path: empty_s,
+        span
+    })
+
+    const val_cond = pushNode(hv.buf, {
+        ...baseExpr(ExprKind.Conditional, span),
+        first: ok_prep.cond_id,
+        second: hv.id,
+        third: ls.init_expr
+    })
+
+    const val_stmt = emitTypedConst({
+        buf: val_cond.buf,
+        name: vname,
+        annotation: ls.type_arg,
+        value: val_cond.id,
+        span
+    })
+
+    const entry_fields = loop({
+        pos: 0,
+        buf: val_stmt.buf,
+        fields: empty_f
+    }, {
+        while: st => st.pos < dep_count,
+        next: st => {
+            const dr = exprRef({
+                buf: st.buf,
+                base: `__md_${ls.slot}_${st.pos}`,
+                field: "",
+                path: empty_s,
+                span
+            })
+
+            st.buf = dr.buf
+            st.fields = st.fields.push({ name: `d${st.pos}`, value: dr.id }).value
+            st.pos += 1
+        }
+    })
+
+    const vr = exprRef({
+        buf: entry_fields.buf,
+        base: vname,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const inner_obj = exprObj(
+        {
+            buf: vr.buf,
+            fields: entry_fields.fields.push({ name: "value", value: vr.id }).value,
+            span
+        }
+    )
+
+    const outer_obj = exprObj(
+        {
+            buf: inner_obj.buf,
+            fields: [{ name: "entry", value: inner_obj.id }],
+            span
+        }
+    )
+
+    const set_miss = stmtEmit({
+        buf: outer_obj.buf,
+        kind: EmitStmt.StoreSet,
+        name: `$__state_${ls.used_idx}`,
+        target: outer_obj.id,
+        values: empty_u,
+        span
+    })
+
+    const miss_blk = stmtEmit({
+        buf: set_miss.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [set_miss.id],
+        span
+    })
+
+    const ok_ref = exprRef({
+        buf: miss_blk.buf,
+        base: dep_count.isZero ? hit_name : ok_name,
+        field: dep_count.isZero ? "isNull" : "",
+        path: empty_s,
+        span
+    })
+
+    const miss_cond_expr = match {
+        dep_count.isZero => ok_ref,
+        _ => pushNode(ok_ref.buf, {
+            ...baseExpr(ExprKind.Unary, span),
+            first: ok_ref.id
+        })
+    }
+
+    const miss_br = stmtCond({
+        buf: miss_cond_expr.buf,
+        is_branch: true,
+        expr_id: miss_cond_expr.id,
+        then_blk: miss_blk.id,
+        else_blk: no_u,
+        cases: empty_c,
+        span
+    })
+
+    return {
+        buf: miss_br.buf,
+        handled: true,
+        stmts: stmts2.push(val_stmt.id).value.push(miss_br.id).value
+    }
+}
+
+function baseExpr(kind: ExprKind, span: Span): ExprNode {
+    return {
+        condition_list: false,
+        condition_terms: 0,
+        kind,
+        span,
+        depth: 0,
+        name: { start: 0, end: 0 },
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+}
+
+function pushNode(buf: AstBuf, node: ExprNode): { buf: AstBuf, id: u64 } {
+    const id = buf.expressions.nodes.length
+
+    return {
+        buf: {
+            ...buf,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

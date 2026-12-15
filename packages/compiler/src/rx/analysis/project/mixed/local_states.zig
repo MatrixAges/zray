@@ -28,6 +28,7 @@ pub const Output = struct {
 const ProbeTypes = struct {
     val_type: zx.ir.TypeId,
     key_type: ?zx.ir.TypeId = null,
+    dep_types: []const zx.ir.TypeId = &.{},
 };
 
 pub fn compile(
@@ -67,10 +68,32 @@ pub fn compile(
             return state.reject(rloc, "contract", "Local state cannot store void, ref, or capability values");
         }
 
-        const pure_init = try compilePureInit(temp, state, path, spec.init_source, pt.val_type, aliases.items, consts, funcs.items, rloc);
         const identity = try std.fmt.allocPrint(state.allocator, "$store.$hooks/{s}:{d}", .{ path, spec.slot });
 
-        if (!spec.is_keyed) {
+        if (spec.is_memo and !spec.is_keyed) {
+            const fc = pt.dep_types.len + 1;
+            const fnames = try temp.alloc([]const u8, fc);
+            const ftids = try temp.alloc(u32, fc);
+
+            for (pt.dep_types, 0..) |dt, di| {
+                fnames[di], ftids[di] = .{ try std.fmt.allocPrint(temp, "d{d}", .{di}), @backingInt(dt) };
+            }
+
+            fnames[fc - 1], ftids[fc - 1] = .{ "value", @backingInt(pt.val_type) };
+
+            const entry_type = try internObject(state, temp, fnames, ftids);
+            const opt_entry = try internOneChild(state, .{ .optional = entry_type }, .optional, @backingInt(entry_type), 0);
+            const slice_type = try internObject(state, temp, &.{"entry"}, &.{@backingInt(opt_entry)});
+            const init_prog = try buildMemoInitialProgram(state, temp, path, slice_type, opt_entry, rloc);
+            dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lstate_{d}", .{spec.slot}), .identity = identity, .initial = init_prog };
+
+            try state.local_states.append(state.allocator, dst.*);
+
+            continue;
+        }
+
+        if (!spec.is_memo and !spec.is_keyed) {
+            const pure_init = try compilePureInit(temp, state, path, spec.init_source, pt.val_type, aliases.items, consts, funcs.items, rloc);
             const wrap_type = try internObject(state, temp, &.{"value"}, &.{@backingInt(pt.val_type)});
             const init_prog = try wrapInValueObject(state, temp, pure_init, wrap_type, rloc);
             dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lstate_{d}", .{spec.slot}), .identity = identity, .initial = init_prog };
@@ -208,21 +231,167 @@ fn probeLocalTypes(
     if (state.types.items.count() > prev_types) state.types.base_index.invalidate();
 
     const out = try temp.alloc(ProbeTypes, specs.len);
+    const view = state.types.items.view();
 
     for (specs, out) |spec, *dst| {
+        const loc = zx.source.locate(prepared.source, @intCast(spec.offset));
+        const rloc: rx.ast.Location = .{ .offset = @intCast(spec.offset), .line = loc.line, .column = loc.column };
         const vn = try std.fmt.allocPrint(temp, "__ls_val_{d}", .{spec.slot});
         const vt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, vn, map).?;
         var kt: ?zx.ir.TypeId = null;
+        var dts: []zx.ir.TypeId = &.{};
+
+        if (spec.is_memo) {
+            if (isMemoValImpure(p.value.ir, vn)) {
+                return state.reject(rloc, "contract", "useMemo factory must be pure and cannot call capabilities");
+            }
+
+            if (!spec.is_keyed and spec.dep_count > 0) {
+                dts = try temp.alloc(zx.ir.TypeId, @intCast(spec.dep_count));
+
+                for (0..@intCast(spec.dep_count)) |di| {
+                    const dn = try std.fmt.allocPrint(temp, "__ls_dep_{d}_{d}", .{ spec.slot, di });
+                    const dt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, dn, map).?;
+
+                    if (!isComparableDep(view, dt)) {
+                        return state.reject(rloc, "contract", "useMemo inferred dependency must have a comparable type (scalar, string, enum, or optional), or pass { key, capacity }");
+                    }
+
+                    dts[di] = dt;
+                }
+            }
+        }
 
         if (spec.is_keyed) {
             const kn = try std.fmt.allocPrint(temp, "__ls_key_{d}", .{spec.slot});
             kt = findSymType(p.value.ir.symbols.names, p.value.ir.symbols.types, kn, map);
         }
 
-        dst.* = .{ .val_type = vt, .key_type = kt };
+        dst.* = .{ .val_type = vt, .key_type = kt, .dep_types = dts };
     }
 
     return out;
+}
+
+fn isMemoValImpure(prog: zx.ir.Program, target_name: []const u8) bool {
+    const ctrl = prog.body.control;
+    const root_idx = @intFromEnum(prog.body.root orelse return false);
+    const first = ctrl.block_first[root_idx];
+    const count = ctrl.block_count[root_idx];
+    var prev_end: usize = 0;
+
+    for (first..first + count) |si| {
+        const pl = ctrl.statement_payloads[si];
+
+        switch (ctrl.statement_kinds[si]) {
+            .Destructure => prev_end = @max(prev_end, @min(@as(usize, @intCast(ctrl.destructure_values[pl])) + 1, prog.expressions.kinds.len)),
+            .Evaluate => prev_end = @max(prev_end, @min(@as(usize, @intCast(ctrl.evaluations[pl])) + 1, prog.expressions.kinds.len)),
+            .Constant => {},
+            else => continue,
+        }
+
+        if (ctrl.statement_kinds[si] != .Constant) continue;
+
+        const val_expr: usize = @intCast(ctrl.constant_values[pl]);
+        const sym_idx: usize = @intCast(ctrl.constant_symbols[pl]);
+        const end = @min(val_expr + 1, prog.expressions.kinds.len);
+        const start = @min(prev_end, end);
+
+        if (std.mem.eql(u8, prog.symbols.names[sym_idx], target_name)) {
+            return hasImpureRange(prog.functions, prog.expressions, start, end);
+        }
+
+        prev_end = @max(prev_end, end);
+    }
+
+    return false;
+}
+
+fn hasImpureRange(fns: zx.ir.FunctionTable, exprs: zx.ir.ExpressionTable, start: usize, end: usize) bool {
+    for (exprs.kinds[start..end], exprs.lhs[start..end]) |ek, l| {
+        if (ek == .StoreGet) return true;
+        if (ek != .Call) continue;
+
+        const fid = exprs.extra[l];
+
+        if (fid >= fns.count()) continue;
+        if (fns.stores[fid].count() != 0 or fns.contracts[fid].kinds.len != 0) return true;
+
+        if (fns.readExternal(fid)) |ext| {
+            if (ext.io_argument or ext.process_argument) return true;
+        } else if (init_helper.hasIoOrProc(fns, fns.expressions[fid])) return true;
+    }
+
+    return false;
+}
+
+fn isComparableDep(view: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
+    var cur = tid;
+
+    for (0..32) |_| {
+        const t = view.get(cur);
+
+        switch (t) {
+            .optional => |child| cur = child,
+            .scalar => |sc| return sc != .void,
+            .enumeration => |e| return !(e.members.len == 1 and std.mem.startsWith(u8, e.members[0], "__capability")),
+            .error_set => return true,
+            else => return false,
+        }
+    }
+
+    return false;
+}
+
+fn buildMemoInitialProgram(
+    state: *State,
+    temp: std.mem.Allocator,
+    path: []const u8,
+    slice_type: zx.ir.TypeId,
+    opt_entry: zx.ir.TypeId,
+    rloc: rx.ast.Location,
+) State.Error!zx.ir.Program {
+    const a = state.allocator;
+    const void_id = frontend.types.scalarId(.void);
+
+    const syms = try zx.ir.SymbolTable.fromValues(a, &.{.{
+        .name = "@environment",
+        .type_id = void_id,
+        .span = .{ .start = 0, .end = 0 },
+        .ownership = .copy,
+    }});
+
+    const kinds = try a.dupe(std.meta.Elem(@FieldType(zx.ir.ExpressionTable, "kinds")), &.{ .None, .Object });
+    const types = try a.dupe(u32, &.{ @backingInt(opt_entry), @backingInt(slice_type) });
+    const spans = try a.dupe(u64, &.{ 0, 0, 0, 0 });
+    const lhs = try a.dupe(u32, &.{ 0, 0 });
+    const rhs = try a.dupe(u32, &.{ 0, 1 });
+    const extra = try a.dupe(u32, &.{ 0, 0, 0 });
+    const ctrl = try a.create(zx.ir.ControlTable);
+
+    ctrl.* = .{
+        .block_count = try a.dupe(u32, &.{1}),
+        .block_first = try a.dupe(u32, &.{0}),
+        .results = try a.dupe(?u32, &.{1}),
+        .statement_kinds = try a.dupe(std.meta.Elem(@FieldType(zx.ir.ControlTable, "statement_kinds")), &.{.Result}),
+        .statement_payloads = try a.dupe(u32, &.{0}),
+    };
+
+    var prog: zx.ir.Program = .{
+        .file_name = path,
+        .types = state.types.items.view(),
+        .functions = .{},
+        .native_modules = state.native_modules.view(),
+        .input_type = void_id,
+        .output_type = slice_type,
+        .symbols = syms,
+        .expressions = .{ .kinds = kinds, .types = types, .spans = spans, .lhs = lhs, .rhs = rhs, .extra = extra },
+        .body = .{ .control = ctrl, .root = @fromBackingInt(@as(u32, 0)) },
+    };
+
+    try validateLocalProg(temp, state, &prog, rloc);
+
+    return prog;
 }
 
 fn findSymType(names: []const []const u8, types: []const u32, target: []const u8, map: []const zx.ir.TypeId) ?zx.ir.TypeId {

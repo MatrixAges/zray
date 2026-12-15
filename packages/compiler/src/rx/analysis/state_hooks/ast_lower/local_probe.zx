@@ -1,11 +1,10 @@
 import { StatementKind } from "@/zx/frontend/parser/body"
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 
 import exprRef from "./expr_ref"
 import hookStmt from "./hook_stmt"
-import intern from "./intern"
 import { EmitStmt } from "./model"
 import stmtEmit from "./stmt_emit"
+import emitConstTyped from "./typed_const"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
@@ -220,36 +219,50 @@ function stepProbeStmt(
     }
 }
 
-function emitKeyProbe(
-    buf: AstBuf,
-    ls: LocalStateHook,
-    span: Span
-): {
+function emitKeyProbe(buf: AstBuf, ls: LocalStateHook, span: Span): {
     buf: AstBuf,
     stmts: u64[]
 } {
     const empty_u: u64[] = []
 
-    if (!ls.is_keyed) {
-        return {
+    if (ls.is_keyed) {
+        const ks = stmtEmit({
             buf,
-            stmts: empty_u
-        }
+            kind: EmitStmt.Const,
+            name: `__ls_key_${ls.slot}`,
+            target: ls.key_expr.orZero,
+            values: empty_u,
+            span
+        })
+
+        return { buf: ks.buf, stmts: [ks.id] }
     }
 
-    const ks = stmtEmit({
-        buf,
-        kind: EmitStmt.Const,
-        name: `__ls_key_${ls.slot}`,
-        target: ls.key_expr.orZero,
-        values: empty_u,
-        span
+    if (!ls.is_memo || ls.dep_exprs.isEmpty) {
+        return { buf, stmts: empty_u }
+    }
+
+    return loop({ pos: 0, buf, stmts: empty_u }, {
+        while: st => st.pos < ls.dep_exprs.length,
+        next: st => {
+            const ds = stmtEmit({
+                buf: st.buf,
+                kind: EmitStmt.Const,
+                name: `__ls_dep_${ls.slot}_${st.pos}`,
+                target: ls.dep_exprs[st.pos],
+                values: empty_u,
+                span
+            })
+
+            st.buf = ds.buf
+            st.stmts = st.stmts.push(ds.id).value
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
     })
-
-    return {
-        buf: ks.buf,
-        stmts: [ks.id]
-    }
 }
 
 function emitLocalProbeStmts(
@@ -267,7 +280,8 @@ function emitLocalProbeStmts(
 
     const v_name = `__ls_val_${ls.slot}`
 
-    const vs = emitConstTyped(k_res.buf, {
+    const vs = emitConstTyped({
+        buf: k_res.buf,
         name: v_name,
         annotation: ls.type_arg,
         value: ls.init_expr,
@@ -303,43 +317,5 @@ function emitLocalProbeStmts(
     return {
         buf: alias_st.buf,
         stmts: stmts1.push(alias_st.id).value
-    }
-}
-
-function emitConstTyped(
-    buf: AstBuf,
-    spec: {
-        name: string,
-        annotation: u64,
-        value: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
-    const r = intern({ pool: buf.pool, text: spec.name })
-    const id = buf.blocks.statements.length
-
-    const stmt = {
-        kind: StatementKind.Constant,
-        span: spec.span,
-        name: r.span,
-        annotation: spec.annotation,
-        first: spec.value,
-        second: 0,
-        third: 0,
-        head: 0,
-        count: 0,
-        operator: Operator.None
-    }
-
-    return {
-        buf: {
-            ...buf,
-            pool: r.pool,
-            blocks.statements: copy(buf.blocks.statements).push(stmt).value
-        },
-        id
     }
 }

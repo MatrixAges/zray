@@ -1,0 +1,176 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+
+import { WorkKind } from "./model"
+
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { WorkItem } from "./model"
+
+export type Input = {
+    program: Program,
+    work: WorkItem[],
+    stmt_idx?: u64,
+    blk_idx?: u64,
+    inner_len: u64,
+    in_branch: bool
+}
+
+export type Output = WorkItem[]
+
+export default function (in: Input): Output {
+    if (in.blk_idx.isNotNull) {
+        return pushBlk({
+            work: in.work,
+            program: in.program,
+            blk_idx: in.blk_idx,
+            inner_len: in.inner_len,
+            in_branch: in.in_branch
+        })
+    }
+
+    const s = in.program.blocks.statements[in.stmt_idx.orZero]
+    const k = s.kind
+
+    if (k == StatementKind.Constant || k == StatementKind.Destructure) {
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PushStmtShadows,
+            index: in.stmt_idx.orZero,
+            is_default_top: false,
+            in_lambda: in.in_branch,
+            mark: 0
+        }).value
+
+        return match {
+            s.first < in.program.expressions.nodes.length =>
+                pushExpr(w1, s.first, in.in_branch),
+            _ => w1
+        }
+    }
+
+    if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
+        return pushExpr(
+            pushExpr(in.work, s.second, in.in_branch),
+            s.first,
+            in.in_branch
+        )
+    }
+
+    if (k == StatementKind.Evaluate) {
+        return pushExpr(in.work, s.first, in.in_branch)
+    }
+
+    const is_ret =
+        k == StatementKind.Result || k == StatementKind.Yield ||
+        k == StatementKind.YieldAll
+
+    if (is_ret) {
+        return match {
+            s.first.isNotZero => pushExpr(in.work, s.first - 1, in.in_branch),
+            _ => in.work
+        }
+    }
+
+    if (k == StatementKind.Branch) {
+        const w1 = match {
+            s.third.isNotZero => pushBlk({
+                work: in.work,
+                program: in.program,
+                blk_idx: s.third - 1,
+                inner_len: in.inner_len,
+                in_branch: true
+            }),
+            _ => copy(in.work)
+        }
+
+        const w2 = pushBlk({
+            work: w1,
+            program: in.program,
+            blk_idx: s.second,
+            inner_len: in.inner_len,
+            in_branch: true
+        })
+
+        return pushExpr(w2, s.first, in.in_branch)
+    }
+
+    if (k == StatementKind.Switch) {
+        const with_cases = loop({
+            rem: s.count,
+            items: copy(in.work)
+        }, {
+            while: c => c.rem.isPositive,
+            next: c => {
+                const pos = c.rem - 1
+                const ci: u64 = in.program.blocks.extra_data[s.head + pos]
+                const sc = in.program.blocks.cases[ci]
+
+                c.items = pushBlk({
+                    work: c.items,
+                    program: in.program,
+                    blk_idx: sc.body,
+                    inner_len: in.inner_len,
+                    in_branch: true
+                })
+
+                if (sc.value.isNotZero) {
+                    c.items = pushExpr(c.items, sc.value - 1, true)
+                }
+
+                c.rem = pos
+            },
+            return: c => c.items
+        })
+
+        return pushExpr(with_cases, s.first, in.in_branch)
+    }
+
+    return in.work
+}
+
+function pushExpr(work: WorkItem[], index: u64, in_branch: bool): WorkItem[] {
+    return copy(work).push({
+        kind: WorkKind.Expr,
+        index,
+        is_default_top: false,
+        in_lambda: in_branch,
+        mark: 0
+    }).value
+}
+
+function pushBlk(req: {
+    work: WorkItem[],
+    program: Program,
+    blk_idx: u64,
+    inner_len: u64,
+    in_branch: bool
+}): WorkItem[] {
+    const blk = req.program.blocks.blocks[req.blk_idx]
+
+    const w1 = copy(req.work).push({
+        kind: WorkKind.PopShadows,
+        index: 0,
+        is_default_top: false,
+        in_lambda: false,
+        mark: req.inner_len
+    }).value
+
+    return loop({
+        rem: blk.count,
+        items: w1
+    }, {
+        while: c => c.rem.isPositive,
+        next: c => {
+            const pos = c.rem - 1
+            const si: u64 = req.program.blocks.extra_data[blk.head + pos]
+
+            c.items = c.items.push({
+                kind: WorkKind.BlockStmt,
+                index: si,
+                is_default_top: false,
+                in_lambda: req.in_branch,
+                mark: 0
+            }).value
+            c.rem = pos
+        },
+        return: c => c.items
+    })
+}

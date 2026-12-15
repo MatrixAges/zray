@@ -4707,3 +4707,131 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S4b-2 runtime E2E: useMemo auto-deps, keyed bounded LRU memoization, positional isolation, and Transaction rollback', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s4b2-memo-e2e-'))
+    const project = join(directory, 'project')
+    const addon = join(directory, 'app.node')
+    try {
+        mkdirSync(project)
+        writeProjectFiles(project, {
+            'memo_worker.zx': `import { useMemo } from "std:state"
+
+export type Input = {
+    x: u64,
+    key: string,
+    payload: u64,
+    fail: bool
+}
+
+export type Output = {
+    auto: u64,
+    keyed: u64
+}
+
+export default function (in: Input): Output {
+    const auto = useMemo(() => in.x * 100 + 7)
+    const keyed = useMemo(() => in.payload * 10 + 1, { key: in.key, capacity: 2 })
+
+    if (in.fail) {
+        const items: u64[] = [auto]
+
+        return {
+            auto: items[1],
+            keyed
+        }
+    }
+
+    return {
+        auto,
+        keyed
+    }
+}
+`,
+            'sub_a.rx': `<Module>
+    <Args in={{ x: u64, key: string, payload: u64, fail: bool }} out={{ auto: u64, keyed: u64 }} />
+    <Call fn="memo_worker" in={$in} />
+    <Return value={$ctx.memo_worker} />
+</Module>
+`,
+            'sub_b.rx': `<Module>
+    <Args in={{ x: u64, key: string, payload: u64, fail: bool }} out={{ auto: u64, keyed: u64 }} />
+    <Call fn="memo_worker" in={$in} />
+    <Return value={$ctx.memo_worker} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args in={{ x_a: u64, x_b: u64, key: string, payload_a: u64, payload_b: u64, fail: bool }} out={{ a_auto: u64, a_keyed: u64, b_auto: u64, b_keyed: u64 }} />
+    <Transaction>
+        <Call module="sub_a.rx" in={{ x: $in.x_a, key: $in.key, payload: $in.payload_a, fail: false }} />
+        <Call module="sub_b.rx" in={{ x: $in.x_b, key: $in.key, payload: $in.payload_b, fail: $in.fail }} />
+    </Transaction>
+    <Return value={{ a_auto: $ctx.sub_a.auto, a_keyed: $ctx.sub_a.keyed, b_auto: $ctx.sub_b.auto, b_keyed: $ctx.sub_b.keyed }} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--optimize', 'fast', '--out', addon], project)
+
+        const loaded = require(addon) as {
+            execute: (input: {
+                x_a: bigint
+                x_b: bigint
+                key: string
+                payload_a: bigint
+                payload_b: bigint
+                fail: boolean
+            }) => {
+                a_auto: bigint
+                a_keyed: bigint
+                b_auto: bigint
+                b_keyed: bigint
+            }
+        }
+
+        // First call caches both sub_a and sub_b independently under positional hooks
+        assert.deepEqual(
+            loaded.execute({ x_a: 2n, x_b: 5n, key: 'alpha', payload_a: 3n, payload_b: 8n, fail: false }),
+            { a_auto: 207n, a_keyed: 31n, b_auto: 507n, b_keyed: 81n }
+        )
+
+        // Same key skips factory even when payload changes
+        assert.deepEqual(
+            loaded.execute({ x_a: 2n, x_b: 5n, key: 'alpha', payload_a: 999n, payload_b: 999n, fail: false }),
+            { a_auto: 207n, a_keyed: 31n, b_auto: 507n, b_keyed: 81n }
+        )
+
+        // Transaction rollback when cache miss in sub_a precedes throw in sub_b
+        assert.throws(() =>
+            loaded.execute({ x_a: 9n, x_b: 5n, key: 'k_fail', payload_a: 44n, payload_b: 1n, fail: true })
+        )
+
+        // After rollback, k_fail was NOT cached (recomputes with new payload_a=7), while alpha stayed intact
+        assert.deepEqual(
+            loaded.execute({ x_a: 9n, x_b: 5n, key: 'k_fail', payload_a: 7n, payload_b: 9n, fail: false }),
+            { a_auto: 907n, a_keyed: 71n, b_auto: 507n, b_keyed: 91n }
+        )
+
+        // Touch alpha -> inserts beta -> evicts k_fail (capacity=2)
+        assert.deepEqual(
+            loaded.execute({ x_a: 9n, x_b: 5n, key: 'alpha', payload_a: 111n, payload_b: 222n, fail: false }),
+            { a_auto: 907n, a_keyed: 31n, b_auto: 507n, b_keyed: 81n }
+        )
+        assert.deepEqual(loaded.execute({ x_a: 9n, x_b: 5n, key: 'beta', payload_a: 4n, payload_b: 5n, fail: false }), {
+            a_auto: 907n,
+            a_keyed: 41n,
+            b_auto: 507n,
+            b_keyed: 51n
+        })
+        assert.deepEqual(
+            loaded.execute({ x_a: 9n, x_b: 5n, key: 'alpha', payload_a: 0n, payload_b: 0n, fail: false }),
+            { a_auto: 907n, a_keyed: 31n, b_auto: 507n, b_keyed: 81n }
+        )
+        assert.deepEqual(
+            loaded.execute({ x_a: 9n, x_b: 5n, key: 'k_fail', payload_a: 12n, payload_b: 13n, fail: false }),
+            { a_auto: 907n, a_keyed: 121n, b_auto: 507n, b_keyed: 131n }
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

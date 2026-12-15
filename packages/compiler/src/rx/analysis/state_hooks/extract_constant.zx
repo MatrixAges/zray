@@ -5,6 +5,7 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import extractContext from "./extract_context"
 import extractRef from "./extract_ref"
 import extractSelector from "./extract_selector"
+import extractUseMemo from "./extract_use_memo"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { ExtractCursor, Input as HooksInput } from "./model"
@@ -58,6 +59,42 @@ export default function (in: Input): Output {
                             message:
                                 "useReducer result must be destructured as const [state, dispatch] = useReducer(reducer, initial)"
                         }
+                    }
+                }
+
+                if (!shadowed && hooks.use_memo_names.includes(cname)) {
+                    const mres = extractUseMemo({
+                        source: hooks.source,
+                        program,
+                        stmt_idx,
+                        stmt,
+                        init_node,
+                        vname,
+                        shadows: cur.shadows,
+                        orig_input_void: hooks.orig_input_void,
+                        all_slices: hooks.all_slices,
+                        used: cur.used,
+                        local_state_count: cur.local_state_hooks.length
+                    })
+
+                    const next_hooks = match {
+                        mres.hook.isNotNull => copy(cur.hooks).push(mres.hook).value,
+                        _ => cur.hooks
+                    }
+
+                    const next_locals = match {
+                        mres.local_hook.isNotNull =>
+                            copy(cur.local_state_hooks).push(mres.local_hook).value,
+                        _ => cur.local_state_hooks
+                    }
+
+                    return {
+                        ...cur,
+                        used: mres.used,
+                        hooks: next_hooks,
+                        local_state_hooks: next_locals,
+                        shadows: copy(cur.shadows).push(vname).value,
+                        diagnostic: mres.diagnostic
                     }
                 }
 

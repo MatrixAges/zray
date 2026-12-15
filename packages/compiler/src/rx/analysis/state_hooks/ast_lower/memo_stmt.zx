@@ -1,0 +1,177 @@
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import hitOrInit from "./hit_or_init"
+import mapGet from "./map_get"
+import memoUnkeyed from "./memo_unkeyed"
+import { CallMode, EmitStmt } from "./model"
+import mruTouch from "./mru_touch"
+import stmtCond from "./stmt_cond"
+import stmtEmit from "./stmt_emit"
+import emitTypedConst from "./typed_const"
+
+import type { Case, Statement } from "@/zx/frontend/parser/body"
+import type { LocalStateHook } from "../local_state_model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    ls: LocalStateHook,
+    orig_stmt: Statement
+}
+
+export type Output = {
+    buf: AstBuf,
+    handled: bool,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    if (!in.ls.is_keyed) {
+        return memoUnkeyed(in)
+    }
+
+    const { buf, ls, orig_stmt } = in
+
+    const empty_u: u64[] = []
+    const empty_s: string[] = []
+    const empty_c: Case[] = []
+    const no_u: u64? = null
+    const span = orig_stmt.span
+    const key_name = `__lkey_${ls.slot}`
+    const snap_name = `__snap_${ls.used_idx}`
+    const hit_name = `__lhit_${ls.slot}`
+    const vname = ls.value_name ?? `__lval_${ls.slot}`
+
+    const key_stmt = stmtEmit({
+        buf,
+        kind: EmitStmt.Const,
+        name: key_name,
+        target: ls.key_expr.orZero,
+        values: empty_u,
+        span
+    })
+
+    const get_expr = mapGet({
+        buf: key_stmt.buf,
+        slice_base: snap_name,
+        slice_field: "",
+        key_name,
+        span
+    })
+
+    const hit_stmt = stmtEmit({
+        buf: get_expr.buf,
+        kind: EmitStmt.Const,
+        name: hit_name,
+        target: get_expr.id,
+        values: empty_u,
+        span
+    })
+
+    const val_expr = hitOrInit({
+        buf: hit_stmt.buf,
+        hit_name,
+        init_expr: ls.init_expr,
+        span
+    })
+
+    const val_stmt = emitTypedConst({
+        buf: val_expr.buf,
+        name: vname,
+        annotation: ls.type_arg,
+        value: val_expr.id,
+        span
+    })
+
+    const state_handle = `$__state_${ls.used_idx}`
+
+    const touch = mruTouch({
+        buf: val_stmt.buf,
+        snap_name,
+        hit_name,
+        key_name,
+        state_handle,
+        helper_name: `__zx_lru_touch_${ls.slot}`,
+        span
+    })
+
+    const s_ref = exprRef({
+        buf: touch.buf,
+        base: snap_name,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const k_ref = exprRef({
+        buf: s_ref.buf,
+        base: key_name,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const v_ref = exprRef({
+        buf: k_ref.buf,
+        base: vname,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const up_call = exprCall({
+        buf: v_ref.buf,
+        callee: `__zx_lru_upsert_${ls.slot}`,
+        args: [s_ref.id, k_ref.id, v_ref.id],
+        mode: CallMode.TupleCall,
+        span
+    })
+
+    const set_miss = stmtEmit({
+        buf: up_call.buf,
+        kind: EmitStmt.StoreSet,
+        name: state_handle,
+        target: up_call.id,
+        values: empty_u,
+        span
+    })
+
+    const miss_blk = stmtEmit({
+        buf: set_miss.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [set_miss.id],
+        span
+    })
+
+    const is_miss = exprRef({
+        buf: miss_blk.buf,
+        base: hit_name,
+        field: "isNull",
+        path: empty_s,
+        span
+    })
+
+    const miss_cond = stmtCond({
+        buf: is_miss.buf,
+        is_branch: true,
+        expr_id: is_miss.id,
+        then_blk: miss_blk.id,
+        else_blk: no_u,
+        cases: empty_c,
+        span
+    })
+
+    return {
+        buf: miss_cond.buf,
+        handled: true,
+        stmts: [
+            key_stmt.id,
+            hit_stmt.id,
+            val_stmt.id,
+            touch.id,
+            miss_cond.id
+        ]
+    }
+}
