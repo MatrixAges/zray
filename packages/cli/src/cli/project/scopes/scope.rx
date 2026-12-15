@@ -1,6 +1,6 @@
 <Module>
     <Type from="workflow" as="Scopes" />
-    <Type from="index" as="Host" />
+    <Type from="ops" as="Host" />
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
@@ -17,7 +17,7 @@
 
         <If on={$ctx.native_artifact.isNotNull}>
             <Call
-                fn="index.resolvePath"
+                fn="ops.resolvePath"
                 in={[
                     $in.window.scope.owner,
                     $ctx.native_artifact
@@ -36,14 +36,14 @@
     </If>
 
     <If on={$in.manifest.isNotNull && $in.window.isNotNull}>
-        <Call fn="index.checkExternals" in={$in.manifest.externals} />
+        <Call fn="rules/admission/externals" in={$in.manifest.externals} />
 
-        <If on={$ctx.checkExternals != Host.Admission.Valid}>
+        <If on={$ctx.externals != Host.Admission.Valid}>
             <Return
                 value={{
                     ...$in,
                     phase: Scopes.Phase.Done,
-                    status: $ctx.checkExternals
+                    status: $ctx.externals
                 }}
             />
         </If>

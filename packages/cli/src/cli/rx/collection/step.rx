@@ -1,6 +1,6 @@
 <Module>
     <Type from="workflow" as="Collection" />
-    <Type from="index" as="IO" />
+    <Type from="ops" as="IO" />
 
     <Args in={Collection.Input} out={Collection.Input} />
 
@@ -20,7 +20,7 @@
 
             <If on={$ctx.entry_path.isNotNull}>
                 <Call
-                    fn="index.resolvePathParts"
+                    fn="ops.resolvePathParts"
                     in={[
                         $in.root,
                         $ctx.entry_path
@@ -70,7 +70,7 @@
         <Case value={Collection.Phase.ChoosePath}>
             <If on={$in.chosen.isNotNull}>
                 <Call
-                    fn="index.relativeFrom"
+                    fn="ops.relativeFrom"
                     in={[
                         $in.root,
                         $in.chosen

@@ -4,7 +4,7 @@
     <Args in={Toolchain.Locked} out={Toolchain.Locked} />
 
     <If on={$in.phase == Toolchain.CachePhase.ClearStaging}>
-        <Call fn="index.clearToolchainStaging" in={$in.cache.paths.staging} />
+        <Call fn="ops.clearToolchainStaging" in={$in.cache.paths.staging} />
 
         <Call module="extract" in={$in} />
 
@@ -15,7 +15,7 @@
         on={$in.phase == Toolchain.CachePhase.ZigArchive ||
             $in.phase == Toolchain.CachePhase.StandardArchive}
     >
-        <Call fn="index.extractArchive" in={$in.archive} />
+        <Call fn="ops.extractArchive" in={$in.archive} />
 
         <Call module="extract" in={$in} />
 

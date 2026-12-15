@@ -1,17 +1,17 @@
 <Module>
     <Type from="destination" as="Destination" />
-    <Type from="index" as="IO" />
+    <Type from="ops" as="IO" />
 
     <Args in={Destination.Input} out={string} />
 
-    <Call fn="index.readPublicationFileKind" in={$in.logical} />
+    <Call fn="ops.readPublicationFileKind" in={$in.logical} />
 
     <If
         on={$ctx.readPublicationFileKind != IO.PublicationFileKind.Missing &&
             $ctx.readPublicationFileKind != IO.PublicationFileKind.Symlink}
     >
         <Call
-            fn="index.resolvePublicationPath"
+            fn="ops.resolvePublicationPath"
             in={[
                 $in.logical,
                 false

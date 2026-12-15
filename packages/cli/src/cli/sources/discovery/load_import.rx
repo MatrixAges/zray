@@ -1,12 +1,11 @@
 <Module>
     <Type from="model" as="Discovery" />
-    <Type from="index" as="IO" />
 
     <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
     <Store from="seen" as="seen" />
 
-    <If on={$in.resolved.isNotNull && $in.resolved.target != IO.Target.Deferred}>
+    <If on={$in.resolved.isNotNull && $in.resolved.target != Discovery.Target.Deferred}>
         <If on={$in.resolved.compiled.isNotNull}>
             <Return
                 value={{

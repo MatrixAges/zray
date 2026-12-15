@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Cache" />
-    <Type from="../download/index" as="Transport" />
+    <Type from="../download/ops" as="Transport" />
 
     <Args in={Cache.Archive} out={Cache.Payload} />
 
     <Call fn="archive_request" in={$in.path} />
 
-    <Call fn="index.readPackageFile" />
+    <Call fn="ops.readPackageFile" />
 
     <If on={$ctx.readPackageFile.bytes.isNotNull}>
         <Return
@@ -46,7 +46,7 @@
         />
     </If>
 
-    <Call fn="../download/index.transport" in={$in.source} />
+    <Call fn="../download/ops.transport" in={$in.source} />
 
     <If on={$ctx.transport == Transport.Action.Local}>
         <Call

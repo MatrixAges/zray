@@ -1,7 +1,7 @@
 <Module>
     <Type from="../workflow" as="Collection" />
     <Type from="model" as="Reference" />
-    <Type from="../index" as="Import" />
+    <Type from="../ops" as="Import" />
 
     <Args in={Collection.Input} out={Collection.Input} />
 
@@ -49,7 +49,7 @@
         </Case>
 
         <Case value={Reference.Kind.Import}>
-            <Call fn="../index.classifyImport" in={$ctx.current.path} />
+            <Call fn="../ops.classifyImport" in={$ctx.current.path} />
 
             <If on={$ctx.classifyImport == Import.SpecifierKind.Invalid}>
                 <Task name="invalid_import" out={$ctx.reject}>
@@ -94,7 +94,7 @@
 
         <Case value={Reference.Kind.Qualified}>
             <Call
-                fn="../index.resolvePathParts"
+                fn="../ops.resolvePathParts"
                 in={[
                     $in.root,
                     $ctx.current.path

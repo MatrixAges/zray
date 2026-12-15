@@ -1,5 +1,5 @@
 <Module>
-    <Type from="index" as="IO" />
+    <Type from="ops" as="IO" />
     <Type from="turn" as="Backend" />
 
     <Args in={Backend.StagedExecution} out={Backend.Step} />
@@ -44,7 +44,7 @@
 
                 <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size.isNotNull}>
                     <Call
-                        fn="@/publication/index.copyPublishedFile"
+                        fn="@/publication/ops.copyPublishedFile"
                         in={[
                             $ctx.artifact_cache.binary_path,
                             $in.output,
@@ -65,7 +65,7 @@
         <Call module="write_command" in={$in.prepared} />
 
         <Call
-            fn="index.spawnBackend"
+            fn="ops.spawnBackend"
             in={{
                 argv: $in.prepared.arguments,
                 environment: $in.environment
@@ -103,7 +103,7 @@
 
         <If on={$in.files.assembly.isNotNull && $in.assembly.isNotNull}>
             <Call
-                fn="@/publication/index.copyPublishedFile"
+                fn="@/publication/ops.copyPublishedFile"
                 in={[
                     $in.files.assembly,
                     $in.assembly,
@@ -114,7 +114,7 @@
 
         <If on={$ctx.artifact_cache.cacheable}>
             <Call
-                fn="@/publication/index.copyPublishedFile"
+                fn="@/publication/ops.copyPublishedFile"
                 in={[
                     $in.files.binary,
                     $ctx.artifact_cache.binary_path,

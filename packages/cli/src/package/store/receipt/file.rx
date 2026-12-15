@@ -5,10 +5,10 @@
 
     <Call fn="file_request" in={$in} />
 
-    <Call fn="index.observe" />
+    <Call fn="ops.observe" />
 
     <If on={$ctx.observe.length.isNotNull}>
-        <Call fn="index.encodeHex" in={$ctx.observe.digest} />
+        <Call fn="ops.encodeHex" in={$ctx.observe.digest} />
 
         <If on={$ctx.encodeHex == $in.expected}>
             <Return value={$ctx.observe.length} />

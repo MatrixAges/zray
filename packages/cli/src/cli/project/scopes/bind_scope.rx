@@ -1,18 +1,18 @@
 <Module>
     <Type from="workflow" as="Scopes" />
-    <Type from="index" as="Host" />
+    <Type from="ops" as="Host" />
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
     <If on={$in.window.isNotNull && $in.manifest.isNotNull}>
-        <Call fn="index.checkModules" in={$in.manifest.native_modules} />
+        <Call fn="rules/admission/modules" in={$in.manifest.native_modules} />
 
-        <If on={$ctx.checkModules.status != Host.Admission.Valid}>
+        <If on={$ctx.modules.status != Host.Admission.Valid}>
             <Return
                 value={{
                     ...$in,
                     phase: Scopes.Phase.Done,
-                    status: $ctx.checkModules.status
+                    status: $ctx.modules.status
                 }}
             />
         </If>
@@ -38,7 +38,7 @@
                         window: $in.window,
                         library: $in.library,
                         registry: {
-                            index: $ctx.checkModules.index,
+                            index: $ctx.modules.index,
                             names: $ctx.resolve_names
                         }
                     },

@@ -8,13 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-414.md](waves/wave-414.md)：完成 `H-barrel-4a`——清零 `core`（`1 -> 0`）、`compiler`（`41 -> 0`）与 `genz`（`164 -> 0`）共 `206` 条剩余 `warning[barrel]`（`core`/`lint`/`pkgs`/`std`/`genz`/`compiler` 均已全面归零，`unref=0`）；`w414-stage1` `BIN=12.97 MB`（`Segment __TEXT=13,400,667 B < 13,418,496 B`）、`smoke_stage1.py` `wall=9.88s max_rss=282MB`、`4-manifest ownership total=0`、`TIER1_VERIFY=PASS (12/12, 215.0s)`、`test-shortcut-lint`/`test-semantic-lint` 全绿、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-415.md](waves/wave-415.md)：完成 `H-barrel-4b` 并勾选 `[x] H-barrel-4`——清零 `packages/cli` 余留全部 `329` 条 `warning[barrel]`（3 处特殊目录 + 5 个多调用目录合规 `index.zx`/`ops.zx` + 23 个 RX 跳板重命名 `ops.zx` + 120 处 `.rx` 引用更新），至此 `core`/`lint`/`pkgs`/`std`/`genz`/`compiler`/`cli` 全仓 7 包 `zxc lint --no-comments` 实现 **`0` barrel 警告**；`w415-stage1` `BIN=12.97 MB`（`Segment __TEXT=13,400,667 B < 13,418,496 B`）、`smoke_stage1.py` `wall=9.19s max_rss=281MB`、`8-manifest ownership total=0`、`TIER1_VERIFY=PASS (12/12, 103.8s)`、`test-shortcut-lint`/`test-semantic-lint` 全绿、`REPO_RULES=PASS`、`AUDIT=PASS (unref=0, ptrCast=+0, bad_mem=0)`。
 
 ## Next Queue
 
-1. **`H-barrel`（置顶于 `S2-rev` 第二波之前，见 [zx_barrel_lint_and_remediation_plan.md](../zx_barrel_lint_and_remediation_plan.md)）**：
-    - **`H-barrel-4b`（立即开工）**：清理 `packages/cli` 剩余 **`329`** 条 `warning[barrel]`（30/31 历史 RX 跳板及 `< 2` 来源 `index.zx`、109 处 RX `barrel-self-import`、71 处 RX `barrel-explicit-index`、56 处 `no-barrel-bypass`、4 处 `prefer-barrel-import`），顺带核查跨包 VFS `no-barrel-bypass`，全部清零后勾选 `[x] H-barrel-4`。
-    - **`H-barrel-5`**：确认全仓 7 核心包 0 条 `warning[barrel]` 后升级为阻断式 `error[barrel]`，在 `scripts/check_repo_rules.py` 启用静态硬门禁并同步 `rules/代码规范.md` 与用户文档。
+1. **`H-barrel-5`（立即开工收官 `H-barrel`）**：
+    - 将 6 条 `warning[barrel]` 升级为阻断式 `error[barrel]`（`zxc lint` 退出 1），更新 `packages/test` 单测与 E2E、在 `scripts/check_repo_rules.py` 启用仓规硬门禁，同步 `rules/代码规范.md` 与 `packages/skills/rx/编码约定.md`（用户文档禁泄内部路径），全部验证通过后勾选 `[x] H-barrel-5` 与 `[x] H-barrel`。
 2. **S2-rev（紧接 `[x] H-barrel` 收口后，分两波完成，见 [zx_state_hooks_plan.md](../zx_state_hooks_plan.md) §15.3）**：
     - **第一波（已完成，见 [wave-403.md](waves/wave-403.md)）**：编译器直调支持、双形态窗口与 Tier 2 晋升。
     - **第二波（紧接 `[x] H-barrel` 收口后执行）**：迁移全仓直调、删 `packages/std` 无参能力 `use*` hooks 并精简 `S3` `.zig`，再次 Tier 2 晋升 `stage0` 并勾选 `[x] S2-rev`。
