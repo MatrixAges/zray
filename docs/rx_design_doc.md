@@ -22,30 +22,28 @@ RX 是配置驱动的应用描述语言。
 
 整个系统分为六层：
 
-| 层                  | 职责                                              | 是否持有状态                   |
-| ------------------- | ------------------------------------------------- | ------------------------------ |
-| `app.rx`            | 定义程序总体配置，具体字段待定                    | 否                             |
-| 特殊 `*.gateway.rx` | 定义 API、RPC、Socket 等对外接口及其 Service 映射 | 否                             |
-| 普通 `*.rx`         | Pipeline 编排、分支、并行、事件                   | 否                             |
-| 特殊 `*.store.rx`   | 定义应用运行期间的共享内存状态                    | 定义状态，实际状态由运行时持有 |
-| `*.zx`              | 单次计算、数据转换、数据库 effect 描述            | 否                             |
-| Runtime             | 调度、执行 effect、发布 Store 内存值              | 是                             |
+| 层                   | 职责                                                  | 是否持有状态                     |
+| -------------------- | ----------------------------------------------------- | -------------------------------- |
+| `app.rx`             | 定义程序总体配置，具体字段待定                        | 否                               |
+| 特殊 `*.gateway.rx`  | 定义 API、RPC、Socket 等对外接口及其 Service 映射     | 否                               |
+| 普通 `*.rx`          | Pipeline 编排、分支、并行、事件                       | 否                               |
+| 特殊 `*.state.zx`    | 定义应用共享 State 切片、动作与选择器                 | 定义状态，实际状态由运行时持有   |
+| 特殊 `*.listener.zx` | 定义 commit 后触发的事件监听器                        | 否（按订阅读写指定 State）       |
+| `*.zx`               | 单次计算、数据转换、hooks/State 与 Effect Module 调用 | 否（通过 State/useRef 保持状态） |
+| Runtime              | 调度、执行 Effect Module、原子发布 State 内存值       | 是                               |
 
 最重要的边界是：
 
-1. 普通函数无内部状态、无隐藏副作用；每次调用结束后，其局部数据全部销毁。
-2. 唯一允许跨调用常驻内存的应用状态是 Store object。
-3. Store 由 `*.store.rx` 定义，由生成的应用代码在应用生命周期内持有；更新只发布内存值，不自动落盘或重启恢复。
-4. Store 不是业务数据模型、数据库 schema、实体、DTO 或表映射。
+1. 普通函数无内部隐藏全局变量；每次调用结束后，其局部数据全部销毁。
+2. 唯一允许跨调用常驻内存的应用状态是 State（`*.state.zx` / 位置局部 `useState` / `useReducer` / `useMemo`）与 `ref`/`useRef` 资源句柄。
+3. State 由 `*.state.zx`（`createState`）定义，由生成的应用代码在应用生命周期内持有；更新只发布内存值，不自动落盘或重启恢复（历史 Store 设计已归档至 [Store 设计](archive/Store设计.md)，现行体系见 [State 与 Hooks 重设计方案](zx_state_hooks_plan.md)）。
+4. State 不是业务数据模型、数据库 schema、实体、DTO 或表映射。
 5. 所有 API、RPC、Socket、WebSocket 等对外接口统一由 `*.gateway.rx` 定义并自动合并。
-
-> **待实现（2026-12-10 定案）**：上述 Store 边界将由 [State 与 Hooks 重设计](zx_state_hooks_plan.md) 取代：`*.store.rx` 改为 `*.state.zx` + `createState`，Module 级 `<Store from as>` 改为 `<State from as>` 能力边界，`setter` 授权由编译器推断的读写集合取代，新增 `<Dispatch>`、`<Transaction>`、`<Provider>`。在方案 S6 完成前，本节及 §3.3 的 Store 规则继续有效。
-
 6. `app.rx` 是程序唯一的总体配置入口。
 7. 数据库能力在 `.zx` 中使用，不为数据库操作增加 `.rx` 标签。
-8. 所有外部副作用都必须是 Runtime 可识别、可限制、可观测的显式 effect。
+8. 所有外部副作用都必须是编译器与 Runtime 可静态识别、推导 effect 行、可 `<Provider>` 替换、可限制与观测的显式能力（`export declare capability` Effect Module 或 `use*` hooks）。
 
-因此，“函数无副作用”的准确含义是：函数不能自行修改全局状态、文件、Store 或数据库；它只能返回新数据或声明一个受控 effect，真正的状态提交与 I/O 由 Runtime 完成。
+因此，“函数无隐藏副作用”的准确含义是：函数不能自行持有隐式可变全局状态或暗中修改外部内存；所有 State 读写与环境能力均须导入并受 RX 模块 `<State from as>`、`<Provider>` 及编译器自动推导的 effect 行静态约束，真正的状态原子提交与 I/O 由生成的宿主驱动完成。
 
 ---
 
@@ -55,7 +53,7 @@ RX 的能力集合应当小而稳定。系统的扩展性不来自增加更多�
 
 - **组合扩展**：用有限语法构造更多 Pipeline、Gateway 接口和并行拓扑；
 - **内容扩展**：由 `.zx` 实现新的领域计算，并保持统一的输入输出约束；
-- **运行时状态扩展**：通过多个 `*.store.rx` 横向增加必须常驻内存的 Store object，而不改变运行时语义。
+- **运行时状态扩展**：通过多个 `*.state.zx`（`createState`）横向增加常驻内存的 State slice，而不改变运行时语义。
 
 AI 可以在这些边界内生成大量业务内容，但不能自行创造新的权限、生命周期或副作用类型。
 
@@ -66,11 +64,11 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 - Pipeline 的每条路径是否有有效输出；
 - Gateway 自动合并后的监听与路由是否冲突；
 - `.zx` 输入输出类型是否匹配；
-- Store object 是否冲突；
-- effect 是否属于项目允许的能力；
-- 数据库和 Store 提交是否可追踪。
+- State 切片读写集合与 `<Parallel>` / `<Transaction>` 冲突；
+- effect 行是否属于项目或 `<Provider>` 允许的能力；
+- 数据库和 State 原子提交是否可追踪。
 
-原则上，新增业务需求应优先通过“已有 Pipeline 语法的组合 + 新的 `*.gateway.rx` + 新的 `.zx` 内容 + 新的 `*.store.rx`”完成。只有出现无法由现有语义表达的新执行模型时，才考虑扩展语言本身。
+原则上，新增业务需求应优先通过“已有 RX 编排标签（含 `<State>`/`<Dispatch>`/`<Transaction>`/`<Provider>`）的组合 + 新的 `*.gateway.rx` + 新的 `.zx` 内容 + 新的 `*.state.zx`”完成。只有出现无法由现有语义表达的新执行模型时，才考虑扩展语言本身。
 
 ---
 
@@ -112,37 +110,33 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 | `<Default>`  | 定义兜底分支                 | 只能出现在 `<Switch>` 内             |
 | `<Emit>`     | 发出业务事件                 | 外部订阅者需要接收事件时             |
 
-### 3.3 Module 级 Store 注册
+### 3.3 Module 级 State 能力声明（`<State>` / `<Provider>` / `<Dispatch>` / `<Transaction>`）
 
-需要访问 Store 的 Module，在根节点内统一注册所需 object：
+需要访问共享 State 的 Module，在根节点内统一声明所需 `*.state.zx`（旧 `<Store>` 与 `.store.rx` 已彻底移除）：
 
 ```xml
-<Module name="scheduler">
-  <Store from="scheduler" />
+<Module>
+  <State from="./scheduler.state" as="scheduler" />
 
-  <Pipeline name="next_batch" in="NextBatchInput" out="DispatchRange">
-    <!-- Pipeline 中 Call 调用的 .zx 可使用 store.scheduler.dispatcher -->
-  </Pipeline>
+  <Call fn="next_batch" in={{ batch_size: $in.batch_size }} />
+  <Return value={$ctx.next_batch} />
 </Module>
 ```
 
-这里的 `<Store>` 是 Module 级引用声明，不是执行节点：
+这里的 `<State>` 是 Module 级能力边界声明，不是执行节点：
 
-- `from` 相对当前 Module 引用 Store 定义文件，省略后缀时补 `.store.rx`，不按显示 name 搜索状态；
-- 引入后的变量名默认就是 Store 名，例如 `scheduler`；
-- `as` 是可选别名；省略时 `from="scheduler"` 通过 `store.scheduler.*` 访问；
-- 显式写 `as="jobs"` 时，通过 `store.jobs.*` 访问；
-- 一个 Module 可以注册多个逻辑 Store；
-- 注册结果对该 Module 内的所有 Pipeline 和 Task 可见；
-- 未注册的 Store object 不能通过路径绕过 Module 边界访问；
-- 两个被引入 object 的最终变量名相同时产生编译错误，可以通过 `as` 消解冲突。
+- `from` 相对当前 Module 引用 `.state.zx` 定义文件（省略后缀时补 `.state.zx`），导出默认/具名 `createState` slice 与 `createAction`/`createSelector`；
+- 引入后的命名空间默认由 State 定义名决定，可用 `as` 显式重命名；
+- 在 RX 表达式中可通过 `$state.<alias>.<field>`（单 slice）或 `$state.<alias>.<slice>.<field>`（多导出 slice）只读读取当前值；
+- 被调用的 `.zx` 通过 `useState`/`setState`/`useSelector`/`useDispatch` 访问状态，编译器自动推断函数级读写集合，若访问了当前 `<Module>` 未声明 `<State>` 授予的 slice，编译期直接拒绝；
+- `<Provider state={...} context={...} capability={...} with={...} />` 用于切换多根 State（`configureState`）、覆盖 Context 或对 Effect Module 做静态单态化替换；`<Dispatch action=... payload=... />` 用于在 RX 层直接派发状态动作；`<Transaction>` 用于包裹多个步骤实现单事务原子提交与失败回滚。
 
-编译器为这些引用生成有类型的访问位置和 Call 授权。同一应用实例中的相同 Object 共用一份状态，Module 初始化不会新建副本；调用时不创建动态权限表，也不解析字符串路径。
+编译器为这些引用生成有类型的静态访问位置与三纪元无锁快照读（按 slice 独立增量回收）。同一根下的相同 State slice 共用一份内存状态，不创建动态权限表，也不解析字符串路径。
 
 ```xml
-<Module name="scheduler">
-  <Store from="scheduler" />
-  <Store from="backup" as="backup_state" />
+<Module>
+  <State from="./scheduler.state" as="scheduler" />
+  <State from="./backup.state" as="backup_state" />
 </Module>
 ```
 
@@ -199,50 +193,40 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 普通 RX 只使用少量固定引用域：
 
-| 引用      | 含义                                                                                 |
-| --------- | ------------------------------------------------------------------------------------ |
-| `$in`     | 当前 Pipeline 或 Task 的输入                                                         |
-| `ctx.*`   | 当前执行上下文中已经产生的数据                                                       |
-| `store.*` | 当前 Module 已注册 Store 的 getter；只能在 `in` 中读取，或在 `setter` 中声明写入路径 |
-| `$item`   | 并行映射或集合处理中的当前元素                                                       |
-| `$error`  | 当前错误处理边界捕获到的错误                                                         |
+| 引用       | 含义                                                                                |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `$in`      | 当前 Module、Task 或 Loop 的输入                                                    |
+| `$ctx.*`   | 当前执行上下文中已经产生的数据                                                      |
+| `$state.*` | 当前 Module 已声明 `<State>` 的只读快照；只能在值表达式/参数中读取（禁止 `setter`） |
+| `$item`    | 并行映射或集合处理中的当前元素                                                      |
+| `$error`   | 当前错误处理边界捕获到的错误                                                        |
 
-Store object 只在 Module 根节点注册，不在 `<Call>` 上重复声明。声明会向该 Module 调用的 `.zx` 授予 Store capability：
+State 只在 Module 根节点经 `<State from="..." as="..." />` 声明，不在 `<Call>` 上写旧式 `setter`。编译器自动从 `.zx` 的 `useState` / `setState` / `useDispatch` / `useSelector` 调用推断读写集合：
 
 ```xml
-<Module name="scheduler">
-  <Store from="scheduler" />
+<Module>
+  <State from="./scheduler.state" as="scheduler" />
 
-  <Pipeline name="next_batch" in="NextBatchInput" out="DispatchRange">
-    <Call
-      fn="advance_dispatch_cursor"
-      in="{batch_size:$in.batch_size,state:store.scheduler.dispatcher}"
-      out="ctx.range"
-      setter="[store.scheduler.dispatcher]"
-    />
-  </Pipeline>
+  <Call
+    fn="advance_dispatch_cursor"
+    in={{ batch_size: $in.batch_size }}
+  />
+  <Return value={$ctx.advance_dispatch_cursor} />
 </Module>
 ```
 
-Store 的 getter/setter 具有两种固定入口：
+State 访问遵循统一规则：
 
-- **getter**：在 `<Call in="...">` 中读取 Object 的不可变快照，并作为普通 Input 字段传入 `.zx`；
-- **setter**：在 `<Call setter="[...]">` 中列出可写路径，Runtime 仅把这些路径的只写能力注入 `.zx` 第二参数 `{ store }`。
-
-`setter` 不是 Store 注册；它只引用 Module 初始化时已经建立的 setter。`.zx` 不能导入任何 `.rx` 文件；Store namespace 和 Object 类型由 `zxc` 根据 Module 声明、Call `in` 和 `setter` 联合校验。
+- **RX 只读视图**：在 `<Call in={...}>` 等表达式中通过 `$state.<alias>...` 读取不可变快照；
+- **ZX 读写授权**：在 `.zx` 中通过 `useState(slice)` / `setState` / `useSelector` / `useDispatch` 读写状态，编译器结合调用图与 Module `<State>` 校验权限（旧 `<Call setter={...}>`、`$store` 与 `{ $store }` 已移除）。
 
 编译期与调用期的职责是：
 
-1. 编译期把 Store 路径和权限解析为具体访问位置；
-2. Call 开始时按 in 映射读取当前内存值，形成不可变输入视图；
-3. 传入静态确定的 setter 能力，执行 ZX 计算并暂存新 Object；
-4. 成功时按权限发布新内存值，不写文件；
-5. 成功完成后把普通返回值交给后续流程；
-6. 失败时丢弃本次尚未发布的更新。
-
-`in` 可以读取整个 Object，也可以读取字段，例如 `store.scheduler.dispatcher.cursor`。`.zx` 中的 setter 只能整体替换 Object，不能读取 Store 或直接修改嵌套字段。
-
-一个 `<Call>` 可以读取多个已注册 Store Object，但最多设置一个 Object。需要共同原子更新的字段必须位于同一个 Object；跨 Object 事务不进入基础语义。
+1. 编译期把 State 读写集合与 effect 行静态推断并解析为具体访问槽位；
+2. 无锁读取当前 epoch 快照，Call 内 `setState`/`useDispatch` 更新形成待提交切片；
+3. `<Parallel>` 按编译期 State effect 行允许只读或互不相交 slice 并发写，拦截同 slice 并发读写冲突；
+4. `<Transaction>` 与单次顶层 Call 成功返回时原子提交，失败时自动丢弃未提交更新；
+5. 提交后按序调度匹配的 `useEffect` 与 `<Emit>` / `*.listener.zx` 监听 DAG。
 
 ---
 
@@ -257,9 +241,9 @@ Store 的 getter/setter 具有两种固定入口：
 - Runtime 参数；
 - capability 或权限结构；
 - 环境、构建、部署和插件配置；
-- 与 `app.gateway.rx`、`app.store.rx` 的显式引用方式。
+- 与 `app.gateway.rx`、`*.state.zx` 的显式引用方式。
 
-已确定的边界只有：`app.rx` 不承载 Pipeline、Gateway Route、Store 运行值或业务逻辑，Runtime 也不得把运行数据写回 `app.rx`。其余语法等待后续设计决定。
+已确定的边界只有：`app.rx` 不承载 Pipeline、Gateway Route、State 运行值或业务逻辑，Runtime 也不得把运行数据写回 `app.rx`。其余语法等待后续设计决定。
 
 ---
 
@@ -397,89 +381,92 @@ Gateway 的所有请求、连接和消息入口都统一使用 `<Route>`，并�
 
 ---
 
-## 8. `*.store.rx`：显式共享内存状态
+## 8. `*.state.zx`：显式共享内存状态（Redux 单向数据流）
 
 ### 8.1 设计目的
 
-Store 用来解决 zxc 没有普通可变全局变量的共享状态需求。它是应用显式声明、受控访问的全局内存状态，供多个模块、函数调用和请求持续使用。完整约束见 [Store 设计](2026-10-05/Store设计.md)。
+State 用来解决 zxc 不允许普通可变全局变量的共享状态需求。它是应用显式声明、受控访问的全局内存状态，供多个模块、函数调用和请求持续使用。历史旧 Store 规范已归档至 [Store 设计](archive/Store设计.md)，完整现代设计见 [State 与 Hooks 重设计方案](zx_state_hooks_plan.md)。
 
-“持续”表示值跨调用、跨请求保留到应用结束，不表示跨进程或跨重启保存。Store 不自动写文件、同步配置快照、恢复旧值或提供数据库事务。
+“持续”表示值跨调用、跨请求保留到应用结束，不表示跨进程或跨重启保存。State 不自动写文件、同步配置快照、恢复旧值或提供数据库事务。
 
 ### 8.2 身份与共享范围
 
-- `*.store.rx` 声明类型和初值，Module 通过 from 引用实际定义文件。
-- Object 身份为规范化定义文件路径与 Object 名。同一应用实例中，不同模块和别名引用同一 Object 时共享同一份内存值。
-- Store.name 是显示与命名信息，不按同名 Store 跨文件自动合并状态；不同文件中的同名 Object 独立。
-- 编译器沿实际依赖装载定义，不要求中央可变全局表或运行时字符串查找。
+- `*.state.zx` 通过 `createState`（及 `createAction` / `createSelector` / `createAdapter`）声明类型、动作与编译期初值，Module 通过 `<State from="..." as="..." />` 声明可访问范围，或通过 `configureState` + `<Provider state={...} />` 隔离多根实例。
+- Slice 身份为规范化 `.state.zx` 路径、导出 slice 名与根实例。同一根实例中，不同模块引用同一 slice 时共享同一份三纪元无锁内存状态。
+- State `name` 是显示与命名信息，不按同名跨文件自动合并状态；不同文件中的同名 slice 独立。
+- 编译器沿实际依赖静态推断所有读写集合，不要求中央可变全局表或运行时字符串查找。
 - 不同应用实例相互隔离，不自动进行跨进程同步。
 
 ### 8.3 定义与初始化
 
-```xml
-<Store name="scheduler" version="1">
-  <Object name="dispatcher">
-    <Field name="cursor" type="u64" value="0" />
-    <Field name="in_flight" type="u32" value="0" />
-  </Object>
-</Store>
+```ts
+import { createState } from 'std:state'
+
+export type Dispatcher = {
+    cursor: u64
+    in_flight: u32
+}
+
+export default createState<Dispatcher>({
+    name: 'dispatcher',
+    initialState: {
+        cursor: 0,
+        in_flight: 0
+    }
+})
 ```
 
-Field 声明有类型的内存值与初值。实际使用的 Object 在应用启动时初始化一次，不因每个 Module、Call 或请求而重新初始化。现有 version 字段不意味着磁盘格式、恢复或迁移机制。Store 值不以“可以序列化”为准入条件。
+`initialState` 声明编译期静态初值（生成只读常量段初值，应用启动按需初始化一次，不因每次 Module、Call 或请求而重新初始化）。位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）按 RX `<Call>` 调用点 + hook 序号隔离与回收。
 
 ### 8.4 生命周期与数据归属
 
-| 数据                         | 归属               |
-| ---------------------------- | ------------------ |
-| 单次计算中的中间值           | ZX 局部绑定        |
-| 单次流程的输入和结果         | in / ctx           |
-| 应用运行期间共享且可更新的值 | Store              |
-| 程序级不可变参数             | 显式配置或常量     |
-| 必须跨重启保存的数据         | 独立外部持久化能力 |
+| 数据                         | 归属                  |
+| ---------------------------- | --------------------- |
+| 单次计算中的中间值           | ZX 局部绑定           |
+| 单次流程的输入和结果         | in / ctx              |
+| 应用运行期间共享且可更新的值 | State（`*.state.zx`） |
+| 跨调用局部缓存/计数器        | 位置局部 State hooks  |
+| 程序级不可变参数             | 显式配置或常量        |
+| 必须跨重启保存的数据         | 独立外部持久化能力    |
 
-Store 在应用结束时释放，重启后使用声明初值。例如计数器从 0 经两个请求更新到 2，重启后重新为 0。连接、文件句柄和线程仍按各自资源协议管理，不因需要跨调用就自动成为普通 Store 值。
+State 在应用结束时释放，重启后恢复声明初值。外部连接、文件句柄等资源通过 `createRef` / `useRef`（按作用域或应用生命周期逆序释放）管理，不再引入 `mutable_opaque`。
 
-长期状态不能借用已经释放的请求内存。编译器必须保证存储归属、所有权和读取视图的有效期；不能默认深拷贝，也不能把 Store 实现为每次请求新建的局部变量。
+长期状态不能借用已经释放的请求内存。编译器通过三纪元无锁快照读（`promote_T`）与按 slice 独立增量疏散压缩保证存储归属、所有权和读取视图的有效期；不默认深拷贝。
 
 ### 8.5 读取与发布
 
-Module 显式注册访问范围，Call 精确传入读取值和 setter 权限。普通 ZX import 不继承 Store 权限。
+Module 通过 `<State>` 显式声明可访问边界，ZX 通过 `useState`/`setState`/`useSelector`/`useDispatch` 读写（`createListener` / `useEffect` 在提交后执行，`<Emit>` 触发静态监听 DAG）。编译器按读写集合校验权限、`<Parallel>` 冲突与 `<Transaction>` 原子回滚。
 
-Call 读取当前共享值，形成内存中的不可变视图。setter 暂存完整的新 Object，成功时发布，失败时丢弃本次未提交更新。单 Call 最多更新一个 Object；需要共同原子更新的字段放在同一个 Object。后续调用失败不回滚已经成功发布的值。
-
-这里的“快照”是读取视图，“提交”是共享内存值的发布，均不表示磁盘操作。旧视图仍被输入、ctx 或输出引用时必须有效。并发访问的同步按实际执行模型生成，不把自动重试或数据库事务作为 Store 的默认功能。
+这里的“快照”是三纪元无锁读取视图，“提交”是共享内存值向新 epoch 的原子发布，均不表示磁盘操作。
 
 ### 8.6 zero runtime 实现边界
 
-类型、初值、访问位置和授权由编译器静态确定，生成普通 Zig 状态字段及操作代码。应用入口持有应用生命周期状态，不引入专用 runtime 包、动态注册表或解释器。
-
-此前磁盘快照方案已撤回。当前代码仍含文件保存与 --state-dir，属于待修正的实现偏差；本次设计更新不代表代码已经完成纠正。
+类型、初值、读写位置、effect 行与 `<Provider>` 替换由编译器静态确定并单态化，生成普通 Zig 状态槽位及提交/回收代码。应用入口直接持有状态，不引入专用动态解释器。
 
 ---
 
 ## 9. `.zx` 函数模型
 
-### 9.1 普通函数
+### 9.1 普通函数与状态函数
 
 每个 `.zx` 函数遵循统一约束：
 
-- 只有一个业务输入值和一个输出值，二者都不强制为对象；Call 声明 `setter` 时使用固定第二参数 `{ store }`；
-- 不允许模块级可变变量、静态缓存或单例状态；
-- 不保存连接、会话、文件句柄或后台任务；
-- 不直接修改传入数据；
-- 调用结束后局部状态全部销毁；
-- 没有 Store 或其他 effect 时，相同输入必须得到相同输出。
+- 业务输入仅通过第一参数 `in: Input` 传入（无 `{ $store }` 第二参数）；
+- 不允许模块级可变全局变量或隐式单例；
+- 不保存裸可变指针或跨调用逃逸局部切片；
+- 不直接修改传入不可变数据；
+- 通过 `useState`/`setState`/`useSelector`/`useDispatch`、`useContext`、`useRef`、`useEffect`/`useEmit`、`useRequest`/`useSignal`/`useDeadline` 等导入式 hooks 或 `import fs from "std:fs"` 直调 Effect Module 获取受控状态与能力，由编译器自动推导 effect 行；
+- 无状态和效应时为纯函数，相同输入必得相同输出。
 
-需要更新 Store 的 `.zx` 从 `in` 读取快照，并使用 Call 授权的只写 `store.*` setter：
+需要更新 State 的 `.zx` 通过 `import { useState } from "std:state"` 读写：
 
 ```ts
-export type DispatcherSnapshot = {
-  cursor: u64;
-  in_flight: u32;
-};
+import { useState } from "std:state";
+
+import dispatcher from "./scheduler.state";
 
 export type Input = {
   batch_size: u64;
-  state: DispatcherSnapshot;
 };
 
 export type Output = {
@@ -487,14 +474,15 @@ export type Output = {
   end: u64;
 };
 
-export default function (in: Input, { store }): Output {
-  const start = in.state.cursor;
+export default function (in: Input): Output {
+  const [state, set_state] = useState(dispatcher);
+  const start = state.cursor;
   const end = start + in.batch_size;
 
-  store.scheduler.dispatcher = {
-    ...in.state,
+  set_state({
+    ...state,
     cursor: end,
-  };
+  });
 
   return {
     start: start,
@@ -503,7 +491,7 @@ export default function (in: Input, { store }): Output {
 }
 ```
 
-`.zx` 对 `.rx` 保持零导入依赖。`ctx.*` 和 Store getter 通过 Call `in` 精确传入；只有 `setter` 列出的 Store 写入能力通过第二参数注入。生成代码负责按授权发布共享内存值；Store 不包含快照文件或自动持久化。
+`.zx` 对 `.rx` 保持零导入依赖，State 访问权限与读写集合由编译器结合 Module `<State>` 与函数调用图静态证明。生成代码按单调事务/原子发布新内存值；State 不包含快照文件或自动持久化。
 
 ### 9.2 数据库操作
 
@@ -593,18 +581,17 @@ export default function (in: Input): Output {
 
 ## 11. 嵌套约束
 
-| 父级                   | 允许的直接子级                                                     |
-| ---------------------- | ------------------------------------------------------------------ |
-| `<Module>`             | `<Store>`、`<Pipeline>`                                            |
-| `<Pipeline>`           | `<Task>`、`<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>` |
-| `<Task>`               | `<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>`           |
-| `<Parallel>`           | `<Task>`、`<Call>`                                                 |
-| `<Switch>`             | `<Case>`、`<Default>`                                              |
-| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>` |
+| 父级                   | 允许的直接子级                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Module>`             | `<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
+| `<Task>`               | `<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>`                                                                                     |
+| `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                           |
+| `<Switch>`             | `<Case>`、`<Default>`                                                                                                                        |
+| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<Switch>`、`<Emit>`、`<Return>`                                                                           |
 
-Module 内的 `<Store from="..." as="..." />` 是可选引用声明；`*.store.rx` 中的 `<Store>` 是 object 定义根节点。两者由所在文件和父级上下文区分。
+Module 内的 `<State from="..." as="..." />` 是能力声明；已彻底移除旧版 `.store.rx`、`<Store>`、`$store` 与 `setter`。
 
-`*.gateway.rx` 和 `*.store.rx` 使用各自的专用 XML 定义语法，不参与其他普通 RX 嵌套规则。`app.rx` 的定义语法尚未确定。
+`*.gateway.rx` 使用 Gateway 专用 XML 定义语法，不参与其他普通 RX 嵌套规则。
 
 ---
 
@@ -612,69 +599,50 @@ Module 内的 `<Store from="..." as="..." />` 是可选引用声明；`*.store.r
 
 基础版本不引入以下能力：
 
-- 手动状态读取或写入标签；
+- 手动底层内存指针与原子并发原语逃逸；
 - 在 RX 中直接编写 SQL 或数据库事务；
 - 在普通 RX 中声明监听端口、API 路由或 Socket 事件；
-- 函数级全局变量、单例、静态缓存和隐式会话；
-- 在 `<Call>` 上声明 Store object；
-- 未经 Module 注册直接访问 `store.*`；
-- `.zx` 导入普通 `*.rx`、`*.store.rx`、`*.gateway.rx` 或 `app.rx`；
-- Store 自动落盘或读取恢复文件；
-- 使用 Store 定义领域实体、数据库 schema、DTO 或通用数据模型；
+- 函数级未受控可变全局变量、单例和隐式会话；
+- 在 `<Call>` 上写旧式 `setter={...}` 或函数参数 `{ $store }`；
+- 未经 `<Module>` `<State>` 边界声明访问外部根 State；
+- `.zx` 导入普通 `*.rx`、`*.gateway.rx` 或 `app.rx`；
+- State 自动落盘或读取恢复文件；
+- 使用 State 定义领域实体、数据库 schema、DTO 或通用数据模型；
 - Runtime 无法识别的任意文件或网络副作用；
-- 跨多个 Store object 的基础事务；
-- 为每个业务动作创造新的 RX 标签；
+- 为每个业务动作创造新的专用 RX 标签；
 - 通过隐式规则猜测缺失的 Pipeline 输出。
 
 历史设计中的业务语义应统一收束到：
 
-- 可计算内容 → `.zx` 普通函数；
+- 可计算内容与 Effect Module / State hooks 调用 → `.zx` 函数；
 - 领域实体、持久记录和数据库操作 → 数据库 + `.zx` 数据库 effect；
 - 程序总体配置 → `app.rx`；
-- 应用级共享内存状态 → `*.store.rx` + 编译器生成的状态代码；
-- 执行关系 → 普通 RX；
+- 应用级共享内存状态 → `*.state.zx`（`createState`）+ 编译器生成的状态代码；
+- 执行关系、事务与事件派发 → 普通 RX（含 `<State>`/`<Dispatch>`/`<Transaction>`/`<Provider>`）；
 - API、RPC、Socket 等对外接口 → `app.gateway.rx` + `*.gateway.rx` + Runtime adapter。
 
 ---
 
 ## 13. 最终核心集合
 
-绝对核心只有 3 个普通 RX 标签：
+核心编排与状态控制标签为：
 
 ```text
-Module / Pipeline / Call
+Module / Call / Return / Task / Parallel / If / Else / Switch / Case / Default / Loop / State / Dispatch / Transaction / Provider / Emit
 ```
 
-按需控制能力为：
+状态声明与模块访问边界遵循：
 
 ```text
-Return / Task / Parallel / Switch / Case / Default / Emit
-```
-
-需要 Store 的 Module 使用一个可选的引用声明和固定命名空间：
-
-```text
-<Store from="store_name" as="optional_name" />
-Call in → Store getter
-Call setter + .zx { store } → Store setter
+*.state.zx (createState / createAction / createSelector) + *.listener.zx (createListener)
+<State from="..." as="..." /> + $state.<alias>... (read-only snapshot)
+useState / setState / useSelector / useDispatch + compiler effect-row inference
 ```
 
 对外接口不增加普通 RX 标签，而由另一种特殊定义文件承载：
 
 ```text
-app.gateway.rx + *.gateway.rx → Gateway / Route / Group
+app.gateway.rx + *.gateway.rx → Gateway / Group / Route
 ```
 
-需要在应用运行期间跨调用持续存在的共享值，由特殊 Store 定义文件承载：
-
-```text
-app.store.rx + *.store.rx → Store / Object / Field
-```
-
-程序总体配置只有一个固定文件名，但内部 schema 尚未定义：
-
-```text
-app.rx → program configuration (schema TBD)
-```
-
-这套设计把语言表面积限制在稳定范围内，同时为 AI 留出四种开放扩展空间：组合更多 Pipeline、自动合并更多 Gateway 接口、实现更多 `.zx` 内容、按文件引用组合更多显式 Store 定义。
+这套设计把语言表面积限制在正交、可静态推导的范围内，同时支持模块化 State/hooks、Effect Module 能力替换（`<Provider>`）、RX 编排组合与自动合并 Gateway 接口。

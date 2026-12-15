@@ -49,7 +49,7 @@ flowchart TD
 
 1. **正向语义归属与多维验收红线（最高优先级，严禁反向撤回）**：`entries.zig` 入口数、`.d.zx` 原生函数数、`@ptrCast`/`anyopaque` 与 `Zig 换手率` 均为辅助指标，**绝对禁止通过删除已有 RX/ZX 编排或逻辑、把控制流或状态退回手写 Zig 来换取上述指标下降**；每批必须同步验证 **RX/ZX 实际接管的业务/编排范围净扩大 + 非平台手写 Zig 净退出 + 正确性/三阶段自编译/性能达标**。
 2. **绝对工作量与正向方向评估（`Zig 换手率` 仅作参考，不作硬卡点）**：以生产 Zig 净删除绝对量、物理退役 `.zig` 文件数、有效 RX/ZX 实质净增以及主控对交付工作量充实度与迁移方向的判定为准，不为了压低增删比回避深水区，也不为了凑行数堆砌注水代码或机械拆碎上层调用链。
-3. **边界只减不增红线**：在正向吸收底层 Zig 的前提下，`compiler/build/entries.zig`、`cli/build/*.json`、全仓 `.d.zx` `declare function` 及 `@ptrCast`/`anyopaque` 数量每阶段应同步净下降；不得以删 RX/ZX 退回 Zig 伪装“降边界”，亦不得新增纯选项/路径 `.d.zx` getter 或在 ZX 内使用 `mutable_opaque` 副作用回调（纯值直接入参，运行期共享可变对象由 `.store.rx` `<Store>` 显式承载）。
+3. **边界只减不增红线**：在正向吸收底层 Zig 的前提下，`compiler/build/entries.zig`、`cli/build/*.json`、全仓 `.d.zx` `declare function` 及 `@ptrCast`/`anyopaque` 数量每阶段应同步净下降；不得以删 RX/ZX 退回 Zig 伪装“降边界”，亦不得新增纯选项/路径 `.d.zx` getter 或在 ZX 内使用 `mutable_opaque` 副作用回调（纯值直接入参，运行期共享可变对象由 `.state.zx` `createState` 与 `<State>` 显式承载）。
 4. **禁止“活体双轨”继续生长**：停止新增 `*_seed.zig` 与 `if (generated)` 分支；阶段收口切换固定 `stage0` 引导器，旧实现直接物理删除。
 5. **禁止 UB 换通过**：严禁使用 `*const anyopaque` + `@constCast` 写入宿主内存，严禁以 `noinline` 掩盖 `ReleaseSmall` 优化错误。
 6. **1,500–3,000 行大步垂直收口与分层验证**：开发期仅跑受影响包/最小复现；禁止每微批跑全量 17,560 文件对照与三轮交错计时，仅在大阶段收口时集中验收并更新本目录各分包计划与总览。

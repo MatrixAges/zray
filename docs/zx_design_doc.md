@@ -119,30 +119,30 @@ export default function (in: Input): Output {
 }
 ```
 
-### 3.2 Call 输入与 Store 句柄注入
+### 3.2 Call 输入与 State / Hooks 访问
 
-普通业务数据通过 Call 的 `in` 映射传入。Store 使用由 Call 直接注入的命名句柄，例如 `$store_v`，不在 ZX 中声明句柄绑定，也不通过 import 获得能力。
+普通业务数据通过 Call 的 `in` 映射传入。共享应用 State 与局部状态不再通过 `{ $store }` 或隐式 `$store_*` 句柄注入，而是通过显式导入 `std:state` hooks（`useState` / `setState` / `useSelector` / `useDispatch`）读写由 `*.state.zx`（`createState`）定义的 slice：
 
 ```ts
+import { useState } from "std:state";
+
+import counter from "./counter.state";
+
 export default function (in: Input): Output {
-  const current = $store_v.value;
+  const [current, set_current] = useState(counter);
 
-  $store_v.value = { ...current, count: current.count + in.increment };
+  set_current({ ...current, count: current.count + in.increment });
 
-  return $store_v.value.count;
+  return current.count + in.increment;
 }
 ```
 
-Call 的编译上下文必须提供句柄名、完整 Store Object 路径、对象类型，以及独立的读写权限。编译器把句柄解析为静态 slot；未注入句柄、越权读写和类型不匹配均在编译期拒绝。
+编译器沿整个调用图自动推断 State 读写集合与 effect 行，并结合 RX `<Module>` 中声明的 `<State from="..." as="..." />` 边界与 `<Provider>` 根覆盖静态证明访问合法性（未声明边界访问在编译期直接拒绝）。
 
-- `$store_v.value` 是只读 getter；不深拷贝列表和字符串。
-- `$store_v.value = next_value` 是整体 Object setter；禁止 `$store_v.value.field = ...`。
-- getter 先读取本次调用已暂存的新值，否则读取调用快照。
-- 句柄不能被保存、返回、传入普通函数或被集合回调捕获。
-- 普通 const 仍不可变；setter 是受授权能力，不是普通对象字段写入。
-- 旧 `{ store }` 参数及 `store.namespace.object = ...` 形式仅保留兼容；新代码使用 Call 注入的命名句柄。
-
-这是 ZX 编译器的调用上下文契约。RX 的完整文本加载与 Runtime 调度不是通过本节示例自动实现的；宿主负责把已授权 Call 配置转换为该上下文。
+- `useState(slice)` / `useSelector(selector)` 读取当前事务或当前 epoch 的无锁快照；不深拷贝未改动列表和字符串；
+- `setState` / `useDispatch` 在当前事务或顶层 Call 成功后原子提交到新 epoch，失败自动丢弃；
+- hook 仅允许在顶层顺序调用（禁止条件/循环内条件式调用 `use*`），且状态句柄或 `setState`/`dispatch` 不可作为一等值逃逸；
+- 无状态环境能力（如 `std:fs` / `std:time` / `std:http` / `std:log`）通过 `export declare capability` Effect Module 直调（如 `import fs from "std:fs"`），并支持 RX `<Provider capability=... with=...>` 静态替换；生命周期与请求上下文分别由 `useEffect`/`useEmit` 与 `useRequest`/`useSignal`/`useDeadline` 承担。
 
 ### 3.3 纯类型文件
 
@@ -305,7 +305,7 @@ DbEffect<Order?>
 | `lib:`      | 已声明的第三方 Zig 库                                          | `import crypto from "lib:crypto"`            |
 | `zig:`      | Zig 内置库的受限纯计算接口                                     | `import std from "zig:std"`                  |
 
-项目 `.zx` 导入可以省略 `.zx` 后缀。`.zx` 不能导入任何 `.rx` 文件，包括普通 `*.rx`、`*.store.rx`、`*.gateway.rx` 和 `app.rx`。`zx:` 不是合法的导入协议。
+项目 `.zx` 导入可以省略 `.zx` 后缀（`.state.zx` / `.listener.zx` 通过 `<path>.state` / `<path>.listener` 导入）。`.zx` 不能导入任何 `.rx` 文件，包括普通 `*.rx`、`*.gateway.rx` 和 `app.rx`。`zx:` 不是合法的导入协议。
 
 ### 5.2 允许的导入形式
 
@@ -315,7 +315,7 @@ DbEffect<Order?>
 import type { Money, User } from '@/types/models'
 ```
 
-`import type` 只能读取纯类型 `.zx` 文件。Store layout 不会变成可导入的 `.zx` 类型；`.zx` 仍需显式声明自己的 `Input` 契约，`zxc` 再根据调用者 Module、Call `in` 和 `setter` 对两侧结构进行静态兼容性检查。
+`import type` 只能读取纯类型或模块导出契约 `.zx` 文件；State 切片、选择器与动作由 `*.state.zx` 导出供 `useState` / `useSelector` / `useDispatch` 引用，`.zx` 仍需显式声明 `Input` / `Output` 契约，编译器根据调用者 Module、`<State>` 与 Call `in` 进行静态检查。
 
 默认函数导入：
 
@@ -342,7 +342,7 @@ import crypto from 'lib:crypto'
 - 命名导出只用于类型和枚举，不用于定义多个 helper 函数；
 - 普通函数只能调用纯函数；
 - `lib:` 中会访问文件、网络、时钟、随机源或全局状态的 API 不能作为普通纯函数调用；
-- 普通 Runtime 数据通过 Call 的 in 映射传入；Store getter/setter 通过 Call 注入的命名句柄提供；
+- 普通 Runtime 数据通过 Call 的 `in` 映射传入；共享 State 与环境能力通过 `std:state` hooks 与 `std:*` Effect Module 导入，并由编译器结合 `<State>` / `<Provider>` 静态校验；
 - 导入任何 `.rx` 配置文件都属于编译错误；
 - 动态导入、运行时模块解析和循环依赖不进入最小语法。
 
@@ -414,7 +414,7 @@ const next_state = {
 in.state.cursor = 10; // 非法
 ```
 
-唯一允许的赋值语句是注入句柄的完整 Store Object setter，见第 7.5 节和第 10 节。
+唯一需要更新共享状态时通过 `std:state` 提供的 `setState` / `useDispatch`（及位置局部 `useState` / `useReducer` / `useRef`）提交，见第 7.5 节和第 10 节。
 
 ### 6.5 函数调用
 
@@ -429,7 +429,7 @@ const normalized_price = normalizePrice({
 });
 ```
 
-项目函数不能自行定义多个位置参数、默认参数、剩余参数或重载。Store 句柄仅由调用上下文注入；`zig:`、`lib:` 提供的编译器已知 API 可以拥有各自固定签名。
+文件内私有纯函数允许声明 1–3 个具名位置参数；`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
 
 ---
 
@@ -441,7 +441,7 @@ const normalized_price = normalizePrice({
 2. `if / else`；
 3. `switch / case / default`；
 4. `return`；
-5. Store setter。
+5. `loop` / State hooks 更新调用。
 
 ### 7.1 const
 
@@ -509,16 +509,18 @@ const label = match status {
 - `void` 函数可以使用 `return;`，也可以在函数末尾隐式结束；
 - 每次 return 返回一个值；多个业务结果可以组成对象或显式元组。
 
-### 7.5 Store setter
+### 7.5 State 更新与原子提交
 
 ```ts
-$store_v.value = {
-    ...$store_v.value,
-    count: $store_v.value.count + 1
-}
+const [state, set_state] = useState(counter)
+
+set_state({
+    ...state,
+    count: state.count + 1
+})
 ```
 
-右侧必须与该句柄对应的完整 Object 类型一致。赋值只暂存新值，成功返回时才调用宿主的统一提交接口。发布本地所有者之后，该绑定仍可只读访问，但不能再执行消费操作，以免改动已发布的状态。
+新状态或动作载荷必须与对应 slice 契约一致。更新先暂存于当前请求/事务视图，在单次 Call 或 `<Transaction>` 成功返回时原子发布新 epoch，失败自动丢弃，不保留已释放调用 arena 指针。
 
 ---
 
@@ -643,23 +645,18 @@ export default function (in: Input): Output {
 
 ---
 
-## 10. Store getter 与 setter
+## 10. State 与 Hooks 运行时语义
 
-Store Object 属于应用实例的共享内存，ZX 不持有模块私有状态。Call 直接注入命名句柄，独立授权读和写；ZX 只通过 `.value` 访问，不解析路径字符串。
+应用级共享 State 切片归属应用根实例（或 `<Provider state={...}>` 指定根），普通 ZX 模块不持有隐藏全局可变变量。编译器静态解析 `<State>` 能力边界与 `useState`/`setState`/`useSelector`/`useDispatch` 调用并生成无锁三纪元读取、per-slice 增量疏散压缩与事务提交代码：
 
-生成的执行函数接收有类型快照指针和宿主提交接口。每次调用持有独立的暂存结构：
+1. 读取通过当前 epoch 无锁快照借用切片；未写入前看到快照视图，同一事务内更新后可实现 read-your-writes；
+2. 不可变对象展开仅更新变化字段，未修改的列表共享只读切片，不做默认深拷贝；
+3. 单次 Call 顶层或 `<Transaction>` 成功返回时原子发布新 epoch 与版本槽位，检测并拒绝并发冲突；
+4. 失败时回滚丢弃本次事务暂存更新（含副作用 `useEffect` / `<Emit>` 不触发）；
+5. 支持位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）与 `useRef` 资源生命周期管理；
+6. 状态仅跨调用与请求保留于内存，不自动生成配置同步、文件锁、磁盘快照或重启恢复逻辑；旧规范已归档至 [Store 设计](archive/Store设计.md)。
 
-1. getter 未写入前借用快照，写入后读取本次暂存值；
-2. setter 整体替换一个 Object，不原地修改原快照；
-3. 对象展开复制字段描述，未修改的列表继续共享只读切片，不做深拷贝；
-4. 成功返回之前，生成代码只调用一次 `context.commit(pending)`；
-5. 生成代码在计算失败时不调用 commit，暂存值随调用丢弃；
-6. 生成代码先完成本次授权和完整 Object 校验，再发布新内存值；单次 Call 最多更新一个 Object，失败不能部分发布；
-7. 状态跨 Call 和请求保留，不生成配置同步、文件锁、序列化或恢复逻辑；旧读取视图在借用结束前保持有效。
-
-输入快照必须活到 getter 借用结束，调用 Arena 必须覆盖输出和暂存值的使用周期。宿主在长期保存新状态前，需要把其存储所有权提升到 Store 生命周期，不能保存已经释放的调用 Arena 指针。
-
-具体存储与访问由编译器生成，不引入专用 runtime 包，也不默认采用通用引用计数框架或深拷贝。当前生成测试验证了：标量字段更新可在零分配预算下成功，未修改列表保持原指针，失败不提交，宿主冲突不返回成功。
+编译期通过生命周期分析保证长期状态只晋升持久存储（`promote_T`）与受控疏散（`SliceArena`），绝不悬挂已释放的请求 arena 指针，且不引入通用引用计数框架或专有动态 runtime。
 
 ---
 
@@ -773,9 +770,9 @@ Runtime 负责：
 - 重新赋值；
 - 普通对象的属性或索引赋值；
 - `++`、`--`、`+=` 等复合赋值；
-- 函数自行持有的可变全局变量、静态变量、单例和隐藏缓存；应用级共享状态必须通过 Store 显式声明和授权。
+- 函数自行持有的可变全局变量、静态变量、单例和隐藏缓存；应用级共享状态必须通过 `*.state.zx` 与 `<State>` 显式声明。
 
-唯一例外是完整 Store Object 的 `store.<namespace>.<object> = value` setter。
+旧版 `{ $store }` / `$store.*` 语法已完全退役并禁止使用。
 
 ### 14.2 TypeScript 复杂类型
 
@@ -798,7 +795,7 @@ Runtime 负责：
 - 反射、`eval`、动态属性；
 - 动态 import 和 CommonJS 模块加载。
 
-这里禁止的是用户定义对象成员中的 getter/setter，不影响 RX 的 Store getter 和语言内置的 `store.*` setter。
+这里禁止的是用户定义对象成员中的 getter/setter，不影响 RX `$state.*` 只读视图与 `std:state` hooks。
 
 ### 14.4 控制流与函数
 
@@ -812,15 +809,14 @@ Runtime 负责：
 
 ### 14.5 隐式能力
 
-- 访问当前 Module 未声明的 Store；
-- 写入当前 Call 的 `setter` 未列出的 Store；
-- 读取未由 Call 注入或未授予读权限的 Store 句柄；
-- 动态计算 Store 路径或修改 Store Object 的嵌套字段；
-- 直接读写数据库、文件或网络；
-- 直接读取环境变量、系统时钟或随机源；
+- 在未于 `<Module>` 声明 `<State>` 的作用域中读取或写入该 State 切片；
+- 在条件/循环分支内有条件地调用 `use*` hooks，或将 State 写能力函数逃逸出作用域；
+- 在 `createSelector` / `reducer` / `updater` / 私有纯函数内执行 State 写操作或 Effect Module 副作用；
+- 在已退役旧语法中使用 `$store`、`setter` 或 `{ $store }`；
+- 直接读写底层裸指针或未声明 capability 的文件、网络、时钟或随机源；
 - 使用 `zx:` 或其他伪造协议导入 Runtime 能力；
-- 启动线程、Fiber、定时器或后台任务；
-- 调用未经允许的 Zig/第三方副作用 API。
+- 绕过 RX `<Parallel>` / `<Task>` 自行启动未受控裸线程或隐式共享可变状态；
+- 调用未经允许的 `zig:` / 第三方副作用 API。
 
 ---
 
@@ -828,26 +824,22 @@ Runtime 负责：
 
 `zxc` 至少执行以下检查：
 
-1. 文件角色只能是可执行文件或纯类型文件；
-2. 可执行文件必须且只能导出一个 `Input`、一个 `Output` 和一个默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 1–3 个简单位置参数、呈无环 DAG 且均被默认导出可达调用；
-3. 默认函数使用 `(in: Input): Output`，Store 句柄由 Call 单独注入；旧 `{ store }` 参数保留兼容；
+1. 文件角色只能是可执行文件、纯类型/导出文件或 `*.state.zx` / `*.listener.zx`；
+2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 1–3 个简单位置参数、呈无环 DAG 且均被默认导出可达调用；
+3. 默认函数统一使用 `(in: Input): Output`（不支持旧 `{ $store }` 参数）；
 4. `Input` 和 `Output` 都是受支持的有效类型，不要求对象结构；
 5. 所有非 `void` 路径都返回与 `Output` 匹配的值；
 6. 只出现允许的类型、语句、表达式和操作符；
-7. 所有局部绑定均为 `const`，不存在写后修改；
+7. 所有局部绑定均为 `const`（允许受控 `loop` 状态参数更新与显式可变引用除外），不存在任意变量重新赋值；
 8. 项目函数导入不存在循环依赖；
-9. 所有项目文件导入都指向 `.zx`，不存在任何指向 `.rx` 的依赖；
-10. 枚举 `switch` 的覆盖情况可静态确定；
-11. 集合 lambda 无捕获、不逃逸且不产生 effect；
-12. Runtime 数据与 capability 只来自 Call 的 in 映射或已授权命名句柄，不存在 Runtime capability import；
-13. Store 句柄由 Call 注入，每个句柄的读写权限独立检查；
-14. 每个句柄都映射到当前调用者授权的完整 Store Object；
-15. 每条 Store 写入都必须获得当前 Call 的写权限；
-16. Store setter 只允许 `.value` 整体替换，右侧类型必须完全匹配；
-17. 同一个 `.zx` 调用不同时包含 Store setter 和数据库 effect；
-18. effect 文件只使用 Call `in` 显式传入的 Runtime capability；
-19. 数据库 effect 与声明的解析类型一致；
-20. 输出不包含 Runtime 资源或非法生命周期引用。
+9. 所有项目文件导入都指向 `.zx` / `.state` / `.listener`，不存在任何指向 `.rx` 的依赖；
+10. 枚举与标签联合 `switch` 的覆盖情况可静态确定；
+11. 集合 lambda 无捕获、不逃逸且不产生受禁副作用；
+12. 所有 hooks 与无状态环境能力（Effect Module）必须从 `std:*` / 本地模块显式导入，且效应边界在 `<Module>` `<State>` / `<Provider>` 下合法；
+13. State 读写集合由编译器自动推断，`<Parallel>` 并发切片冲突与 `<Transaction>` 语义静态校验；
+14. `createSelector`、`reducer`、`updater` 与私有纯函数严格保持无写入与无环境副作用；
+15. 输出与写入提升符合所有权与生命周期契约，不包含非法悬挂引用；
+16. 数据库 effect 与契约类型一致（保留边界）。
 
 编译错误应包含文件、行列、规则编号、实际语法和允许的修复方式，使 AI 能根据诊断直接重写失败文件。
 
@@ -865,7 +857,6 @@ InputDecl      := "export type Input =" Type ";"
 OutputDecl     := "export type Output =" Type ";"
 DefaultFunction:= "export default function" FunctionParams ": Output" Block
 FunctionParams := "(in: Input)"
-                | "(in: Input, { store })"
 
 Type           := Scalar
                 | "string"
@@ -882,11 +873,8 @@ Statement      := ConstDecl
                 | IfStatement
                 | SwitchStatement
                 | ReturnStatement
-                | StoreSetStatement
-
-StoreSetStatement := InjectedHandle ".value =" Expression ";"
-                   | StoreObjectPath "=" Expression ";"
-StoreObjectPath   := "store." Namespace "." ObjectName
+                | LoopStatement
+                | ExpressionStatement
 
 Expression     := Literal
                 | Identifier
@@ -908,18 +896,19 @@ Expression     := Literal
 
 ```text
 Input / Output / export default function
-Call-injected Store handles: $name.value
-const / tuple destructuring / if / switch / return / Store setter
-scalar / string / optional / object / enum / immutable list / tuple
-operators / template string / map / filter / reduce / clone / consuming list operations
+const / tuple destructuring / if / switch / match / loop / walk / return / yield (Seq<T>)
+std:state hooks (useState / useSelector / useDispatch) & useContext / useRef / useEffect / useEmit
+Direct Effect Modules (std:fs / std:time / std:http / ...)
+scalar / string / optional / object / enum / immutable list / tuple / Map / Set
+operators / template string / map / filter / reduce / copy / consuming list operations
 import / import type
 ```
 
-按需能力只有：
+按需能力包括：
 
 ```text
-Store getter     = Call 注入句柄的 .value 只读视图
-Store setter     = 对同一句柄的 .value 整体赋值，成功后统一提交
+State & Hooks    = createState + <State> 边界 + useState/useDispatch/useSelector + 三纪元无锁提交
+Effect Modules   = export declare capability + 自动 effect 行推断 + <Provider> 静态替换
 Database         = 保留设计，当前不实现
 ```
 

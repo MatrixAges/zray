@@ -1,7 +1,7 @@
 # Store 设计：显式共享内存状态
 
-> [!IMPORTANT]
-> **待实现的重设计（2026-12-10 用户定案）**：Store 将改名为 State，按 Redux 单向数据流重新设计，见 [State 与 Hooks 重设计方案](../zx_state_hooks_plan.md)。主要变化：定义改为 `*.state.zx` + `createState`；ZX 通过 `useState` / `setState` / `useSelector` / `useDispatch` 读写，读写集合由编译器推断，废弃 `setter={[…]}` 与 `{ $store }`；一个 Call 可原子更新多个 slice；补齐事件订阅；外部句柄改用 `ref` / `useRef`。**以上均未实现**。另注意：本文下方“实现状态”段落已过时——三纪元无锁快照读、提交时增量晋升（`promote_T`）与双缓冲疏散压缩已由 Carbon 诊断 S3-A1 实现（见 [carbon_diagnosis.md](../carbon_diagnosis.md) §1.3），在方案 S6 一次性迁移完成前，本文仍是现行规范；S6 完成后本文归档。
+> [!NOTE]
+> **已归档历史设计（2026-12-15 随 `S6` 完成正式归档）**：本文记录的旧 Store 语法（`*.store.rx` / `<Store>` / `$store` / `setter`）已全面下线并替换为基于 Redux 单向数据流的 **State & Hooks** 体系（`*.state.zx` + `createState` + `<State from as>` + `useState`/`setState`/`useSelector`/`useDispatch` + `<Dispatch>`/`<Transaction>`/`<Provider>`），现行规范请见 [State 与 Hooks 重设计方案](../zx_state_hooks_plan.md)。下文中“应用生命周期内显式共享内存、禁止自动落盘与持久化”的内存边界语义已由 `State` 继承。
 
 ## Intent：最终目标
 

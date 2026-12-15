@@ -130,24 +130,25 @@ Remove the `requires` and verification fails with a concrete counterexample: the
 
 ## RX Tags
 
-| Tag          | Purpose                                                          |
-| ------------ | ---------------------------------------------------------------- |
-| `<Module>`   | Root of an `.rx` file; the module is identified by its file path |
-| `<Call>`     | Call a ZX function (`fn`) or another RX module (`module`)        |
-| `<Return>`   | Return a value from the module                                   |
-| `<Task>`     | Group steps; optional `out={...}` exposes `$ctx.task.<name>`     |
-| `<Switch>`   | Branch on a value                                                |
-| `<Case>`     | A branch of `Switch` matching one value                          |
-| `<Default>`  | The fallback branch of `Switch`                                  |
-| `<Import>`   | Declare a module dependency without calling it                   |
-| `<Parallel>` | Run supported pure Call/Task branches concurrently               |
-| `<Emit>`     | Reserved event syntax; execution is not implemented              |
-| `<Store>`    | Define application-lifetime shared memory in `*.store.rx`        |
-| `<Object>`   | A state object inside `Store`                                    |
-| `<Field>`    | A typed field with an initial value inside `Object`              |
-| `<Gateway>`  | Expose modules over HTTP in `*.gateway.rx`                       |
-| `<Group>`    | A route prefix inside `Gateway`                                  |
-| `<Route>`    | Map a path and method to a module                                |
+| Tag             | Purpose                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `<Module>`      | Root of an `.rx` file; the module is identified by its file path        |
+| `<Call>`        | Call a ZX function (`fn`) or another RX module (`module`)               |
+| `<Return>`      | Return a value from the module                                          |
+| `<Task>`        | Group steps; optional `out={...}` exposes `$ctx.task.<name>`            |
+| `<Switch>`      | Branch on a value                                                       |
+| `<Case>`        | A branch of `Switch` matching one value                                 |
+| `<Default>`     | The fallback branch of `Switch`                                         |
+| `<Import>`      | Declare a module dependency without calling it                          |
+| `<Parallel>`    | Run supported pure Call/Task branches concurrently                      |
+| `<Emit>`        | Emit a State listener event for commit-time `<Listener>` execution      |
+| `<State>`       | Declare application-lifetime shared State from `*.state.zx`             |
+| `<Dispatch>`    | Dispatch a registered State action within the RX flow                   |
+| `<Transaction>` | Run nested Steps with atomic State commit and rollback                  |
+| `<Provider>`    | Scope a State root or override a context / capability module (`with=…`) |
+| `<Gateway>`     | Expose modules over HTTP in `*.gateway.rx`                              |
+| `<Group>`       | A route prefix inside `Gateway`                                         |
+| `<Route>`       | Map a path and method to a module                                       |
 
 See the [RX Reference](packages/compiler/src/rx/README.md) for attributes and nesting rules.
 

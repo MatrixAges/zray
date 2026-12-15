@@ -23,11 +23,11 @@ closeout and before commit/push — fails with exit code 1 if unmet):
 
 Always-on architectural anti-regression gates (HARD_FAIL):
   - Zero net increase in custom host `pub fn commit(` across non-test .zig under packages/
-  - Zero net increase in `.store.rx` files under `packages/compiler/` or `packages/genz/`
+  - Zero net increase in `.state.zx` (or retired `.store.rx`) files under `packages/compiler/` or `packages/genz/`
   - Zero net increase in opcode `switch (x.operation/step/kind/action)` across non-test .zig
   - Zero net increase in registered entry count (`.path =`) in `packages/compiler/build/entries.zig`
   - Monolith assault (`analyzer.zig`/`parser.zig`/`uniqueness/function.zig` net < 0 with
-    entries.zig net < 0 and compiler/genz .store.rx net < 0, or `--monolith-exempt`) exempts
+    entries.zig net < 0 and compiler/genz `.state.zx` net < 0, or `--monolith-exempt`) exempts
     the +50 single-file cap for transitional bridges.
 
 Usage:
