@@ -91,7 +91,7 @@ flowchart TD
 | **FS-4**    | `FS-4`    | `core/src/{utf8,memory/arena,parallel}.zig` + `packages/napi`                                      |         底座 + N-API 全清 | `FS-2`（建议 `FS-3` 后）                       | 2 轨并行       | `[ ]` |
 | **FS-5**    | `FS-5`    | 构建自举（`zxc` 编 `zxc`）+ 全栈依赖闭包终审 + 三阶段不动点                                        |              构建编排全清 | `FS-3` + `FS-4`                                | 串行收口       | `[ ]` |
 | **CB-1/2**  | `CB-1/2`  | 冷构建并行化、开发态 Zig `-fno-llvm` 借力与 `packages/simd`                                        |        性能专项（独立波） | 无（与功能/删 Zig 波分离）                     | **2–3 轨并行** | `[ ]` |
-| **GW-1..5** | `GW-1..5` | Gateway 统一跨平台原生事件反应器（HTTP 优先 + `ws`/`tcp`/`mqtt`/`grpc` 全协议底座）                | **优先接入**（紧随 `S6`） | 无（`GW-1` `[x]`，优先于 `CLI-brocli`/`SH-0`） | **2–3 轨并行** | `[ ]` |
+| **GW-1..5** | `GW-1..5` | Gateway 统一跨平台原生事件反应器（HTTP 优先 + `ws`/`tcp`/`mqtt`/`grpc`/`udp`/`kcp`/`quic`）        | **优先接入**（紧随 `S6`） | 无（`GW-1` `[x]`，优先于 `CLI-brocli`/`SH-0`） | **2–3 轨并行** | `[ ]` |
 | **CB-3**    | `CB-3`    | 双层原生后端（TPDE / Copy-and-Patch，快冷通道 `< 10s`）                                            |      原生后端（纯 RX/ZX） | `FS-5` `[x]`（排在完全自举之后）               | 2–3 轨并行     | `[ ]` |
 
 ---
@@ -124,6 +124,7 @@ flowchart TD
     - [ ] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
     - [ ] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
     - [ ] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
+    - [ ] `GW-5e`（`udp` / `kcp` / `quic` 游戏与超低延迟 UDP 协议簇）：扩展 RX `Protocol` 枚举加入 `udp`、`kcp`、`quic`；在统一反应器扩展三端批量 UDP 数据报通道（Linux `io_uring` `recvmsg`/`sendmsg` + `recvmmsg`/`sendmmsg` 兜底、`kqueue` UDP、Windows `RIO` `RIOReceiveEx`/`RIOSendEx` over `IOCP`），依次落地原生 `udp`、游戏实时 `kcp`（快速重传/非延迟 ACK ARQ）与 `quic`（多路复用流 + 不可靠 Datagram / HTTP/3 / WebTransport）
 - [ ] **通用 CLI 标准库 `std:cli`（参考 Brocli）与 `zxc` 命令注册/帮助自动生成重构（[方案](zx_cli_brocli_plan.md)；`B1` 打通纯 RX/ZX 源码型 `std:*` 加载机制并晋升 `stage0`，同步为 `FS-1` 铺路，`B2`–`B4` 无需新 `stage0`；排在 `S4`–`S6` 收口之后、`SH-5.2`/`SH-5.3` 之前执行，严禁与编译器主干功能/性能波混编）**
     - [ ] `B1`：扩展 `packages/std/modules.json` 与标准库加载器支持纯 RX/ZX 源码型 `std:*` 模块，在 `packages/std/src/cli/` 实现 `std:cli`（Schema 声明、扁平无递归命令树、通用解析与跨选项校验、Brocli 风格自动帮助/Usage/精准报错与 `commandsInfo` 元数据，0 新增 Zig/0 `.d.zx`）、补齐 `packages/test/tests/std/cli/**` 单测快照并晋升 `stage0`
     - [ ] `B2`：在 `packages/cli` 通过 `import ... from "std:cli"` 小范围试点迁移 `zxc pkg`（7 个子命令）、`check-rx` 与 `report-unreferenced`，同步消除 `main.zig` `check-rx` 硬编码用法、`package/manifest/init/options.zx` 原始 `in[1]` 下标及 `compiler/build/report_unreferenced.zig` 重复参数循环/`forward_args` 二次解析，实测编译耗时、峰值 RSS、产物体积与回归测试无回退

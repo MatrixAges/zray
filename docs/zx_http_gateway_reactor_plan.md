@@ -53,7 +53,8 @@
     - `GW-5a`（`websocket`）：`HTTP/1.1 Upgrade: websocket`（`101` 握手）与全双工 RFC 6455 帧状态机；
     - `GW-5b`（`tcp`）：零拷贝原始/定界二进制流字节流适配器与背压控制；
     - `GW-5c`（`mqtt`）：MQTT 3.1.1/5.0 可变长报头/主题路由与低内存海量长连接心跳；
-    - `GW-5d`（`grpc`）：HTTP/2 多路复用帧、HPACK 头部压缩与 gRPC 5B 前缀载荷帧。
+    - `GW-5d`（`grpc`）：HTTP/2 多路复用帧、HPACK 头部压缩与 gRPC 5B 前缀载荷帧；
+    - `GW-5e`（`udp` / `kcp` / `quic`）：扩展三端批量 UDP 数据报通道（Linux `io_uring`/`recvmmsg`、`kqueue`、Windows `RIO` `RIOReceiveEx`/`RIOSendEx`），接入原生 `udp`、游戏实时低延迟 `kcp` 与 `quic`（含 WebTransport Datagram）。
 
 ---
 
@@ -61,10 +62,10 @@
 
 1. **当前实现边界与 RX 协议枚举对齐**：
     - `GW-1` 已验证的原生反应器与现行 `packages/std/src/http/root.zig`（显式返回 `error.HttpUpgradeUnsupported`）目前仅执行 HTTP/1.1 适配；
-    - 编译器 RX 语法层（`packages/compiler/src/rx/root.zig` `Protocol` 枚举）已完整预留 **`http`、`websocket`、`tcp`、`mqtt`、`grpc`** 5 类 `<Gateway protocol="...">` 协议标识，当前只缺对应的高性能运行时适配器，不存在语法设计阻碍。
-2. **协议无关底座一次成型、上层协议零开销叠加**：
-    - 这套跨平台事件反应器（`kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP`）本质上是**全双工异步字节流 + 批处理连接池**：对操作系统内核而言，HTTP 流水线、WebSocket 帧、MQTT 报文、原始 TCP 流或 HTTP/2 gRPC 帧共享完全相同的 accept / recv / send / EOF / 背压 / 定时器语义；
-    - 因此直接在 `GW-3` 把传输调度引擎抽象为协议无关模块后，后续 `GW-5a..5d` 只需各自实现纯粹无系统调用的协议帧状态机即可直接继承三端高吞吐与低 RSS 收益，无需重复编写任何平台网络代码。
+    - 编译器 RX 语法层（`packages/compiler/src/rx/root.zig` `Protocol` 枚举）已完整预留 **`http`、`websocket`、`tcp`、`mqtt`、`grpc`** 5 类 `<Gateway protocol="...">` 协议标识，`GW-5e` 将进一步扩展 **`udp`、`kcp`、`quic`**（涵盖实时游戏快速可靠传输与 WebTransport / HTTP/3）。
+2. **协议无关底座一次成型、TCP/UDP 全协议族零重写复用**：
+    - 这套跨平台事件反应器（`kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP`）同时天然兼容**面向连接流（TCP）**与**无连接批量数据报（UDP）**：特别是 Windows `RIO` 原生提供的 `RIOReceiveEx` / `RIOSendEx` 与 Linux `io_uring` / `recvmmsg` 批量数据报能力，是高并发游戏 `KCP` 与 `QUIC` 的理想零拷贝底座；
+    - 因此直接在 `GW-3` 把传输调度引擎抽象为协议无关模块后，后续 `GW-5a..5e` 只需各自实现纯粹无系统调用的协议帧/ARQ 状态机即可直接继承三端高吞吐与低 RSS 收益，无需重复编写任何平台网络代码。
 
 ---
 
