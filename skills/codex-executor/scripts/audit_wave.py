@@ -7,8 +7,8 @@ Hard gates always enforced:
   - SEED_ZIG_NET <= 0 (all *seed*.zig files, overall and per-file)
   - PROD_ZIG add/del RATIO is observational only by default (--max-ratio 0 disables;
     Orchestrator evaluates absolute workload and positive migration direction instead)
-  - Zero new governance escapes (memory write/atomic/arena, zig:* imports in rx/zx,
-    mutable_opaque/atomic in packages/std)
+  - Language/boundary escapes (memory write/atomic/arena, zig:* in rx/zx, std atomics/mutable_opaque)
+    are enforced natively by zxc lint via check_repo_rules.py
   - Protected directory untouched (packages/genz/src/analysis/uniqueness/atomic)
   - Clean `git diff --check`
 
@@ -52,17 +52,6 @@ PROTECTED_PATHS = [
     "packages/genz/src/analysis/uniqueness/atomic",
 ]
 
-BAD_MEM_RE = re.compile(
-    r"^\+.*(?:"
-    r"memory\.(?:write|copyBytes|fill|selectAllocator|resetArena|releaseArena|rewindScratch|"
-    r"loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake|"
-    r"[A-Za-z0-9_]*(?:Relaxed|Acquire|Release|Sequential))"
-    r"|bytes\.loadAtomic"
-    r"|<Call\b[^>]*\bfn=\"memory\."
-    r")",
-    re.M,
-)
-BAD_ZIG_IMP_RE = re.compile(r'^\+.*\bfrom\s+"zig:', re.M)
 OP_SWITCH_RE = re.compile(r"^\+.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
 OP_SWITCH_MINUS_RE = re.compile(r"^-.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
 COMMIT_FN_PLUS_RE = re.compile(r"^\+\s*pub\s+fn\s+commit\s*\(", re.M)
@@ -73,10 +62,6 @@ MONOLITH_FILES = (
     "packages/compiler/src/zx/analysis/analyzer.zig",
     "packages/compiler/src/zx/frontend/parser.zig",
     "packages/genz/src/zx/uniqueness/function.zig",
-)
-STD_OPAQUE_RE = re.compile(
-    r"^\+.*\b(?:mutable_opaque|loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake)\b",
-    re.M,
 )
 
 # Effective RX/ZX line filter: exclude blanks, comments, pure punctuation/braces, closing tags,
@@ -376,16 +361,11 @@ def main() -> int:
     eff_rx_net = eff_rx_a - eff_rx_d
 
     diff_pkg = run_git(workdir, ["diff"] + diff_range + ["--", "packages/"]).stdout
-    diff_rxzx = run_git(workdir, ["diff"] + diff_range + ["--", "packages/**/*.rx", "packages/**/*.zx"], check=False).stdout
-    diff_std = run_git(workdir, ["diff"] + diff_range + ["--", "packages/std"], check=False).stdout
     prot_diff = run_git(workdir, ["diff"] + diff_range + ["--"] + PROTECTED_PATHS, check=False).stdout
     diff_check_proc = run_git(workdir, ["diff", "--check"] + (diff_range if args.commit else []), check=False)
 
     ptrcast_plus = len(re.findall(r"^\+.*@ptrCast", diff_pkg, re.M))
     ptrcast_minus = len(re.findall(r"^-.*@ptrCast", diff_pkg, re.M))
-    bad_mem = BAD_MEM_RE.findall(diff_rxzx)
-    bad_zig_imp = BAD_ZIG_IMP_RE.findall(diff_rxzx)
-    std_opaque = STD_OPAQUE_RE.findall(diff_std)
 
     commit_plus = 0
     commit_minus = 0
@@ -441,13 +421,8 @@ def main() -> int:
         if not fp.is_file():
             continue
         txt = fp.read_text(encoding="utf-8", errors="replace")
-        prefixed = "\n".join("+" + ln for ln in txt.splitlines())
-        if p.endswith((".rx", ".zx")):
-            bad_mem.extend(BAD_MEM_RE.findall(prefixed))
-            bad_zig_imp.extend(BAD_ZIG_IMP_RE.findall(prefixed))
-            if p.startswith("packages/std/"):
-                std_opaque.extend(STD_OPAQUE_RE.findall(prefixed))
-        elif p.endswith(".zig") and not is_test_path(p):
+        if p.endswith(".zig") and not is_test_path(p):
+            prefixed = "\n".join("+" + ln for ln in txt.splitlines())
             commit_plus += len(COMMIT_FN_PLUS_RE.findall(prefixed))
             op_switch_plus += len(OP_SWITCH_RE.findall(prefixed))
 
@@ -496,12 +471,6 @@ def main() -> int:
         hard_fails.append(f"op_switch_net({op_switch_net:+d}, +{op_switch_plus}/-{op_switch_minus})")
     if entries_net > 0:
         hard_fails.append(f"entries_zig_net({entries_net:+d}, +{entries_plus}/-{entries_minus})")
-    if bad_mem:
-        hard_fails.append(f"bad_mem({len(bad_mem)})")
-    if bad_zig_imp:
-        hard_fails.append(f"zig_import_in_rxzx({len(bad_zig_imp)})")
-    if std_opaque:
-        hard_fails.append(f"std_opaque_or_atomic({len(std_opaque)})")
     if prot_diff.strip():
         hard_fails.append("protected_dir_modified")
     if diff_check_proc.returncode != 0:
@@ -588,9 +557,6 @@ def main() -> int:
         "deleted_rx": del_rx,
         "ptrcast_delta": {"net": ptrcast_plus - ptrcast_minus, "add": ptrcast_plus, "del": ptrcast_minus},
         "governance": {
-            "bad_mem": len(bad_mem),
-            "bad_zig_imp": len(bad_zig_imp),
-            "std_opaque": len(std_opaque),
             "commit_fn_net": commit_fn_net,
             "cg_store_net": cg_store_net,
             "op_switch_net": op_switch_net,
@@ -624,7 +590,6 @@ def main() -> int:
     )
     print(
         f"GOV: ptrCast={ptrcast_plus - ptrcast_minus:+d}(+{ptrcast_plus}/-{ptrcast_minus}) "
-        f"bad_mem={len(bad_mem)} zig_imp={len(bad_zig_imp)} std_opaque={len(std_opaque)} "
         f"commit_fn={commit_fn_net:+d} cg_store={cg_store_net:+d} op_switch={op_switch_net:+d}(+{op_switch_plus}/-{op_switch_minus}) entries={entries_net:+d} "
         f"prot_empty={not bool(prot_diff.strip())} "
         f"diff_check={'ok' if diff_check_proc.returncode == 0 else 'FAIL'} "

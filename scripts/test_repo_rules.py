@@ -45,8 +45,9 @@ class StaticFileRuleTests(unittest.TestCase):
         errs = rules.check_file_naming(
             [
                 "packages/compiler/src/rx/labels/Module.zig",
-                "packages/compiler/src/zx/good_name.zx",
+                "packages/compiler/src/zx/good_name.zig",
                 "packages/compiler/src/zx/BadName.zig",
+                "packages/compiler/src/zx/BadName.zx",
             ]
         )
         self.assertEqual(len(errs), 1)
@@ -59,18 +60,6 @@ class StaticFileRuleTests(unittest.TestCase):
             p.parent.mkdir(parents=True)
             p.write_text('pub fn x() void {}\ntest "bad" {}\n', encoding="utf-8")
             errs = rules.check_inline_zig_tests(root, ["packages/dsl/src/foo.zig"])
-            self.assertEqual(len(errs), 1)
-
-    def test_dzx_declaration_order(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            p = root / "packages/compiler/src/bad.d.zx"
-            p.parent.mkdir(parents=True)
-            p.write_text(
-                "export declare function foo(x: u64): u64\nexport type Late = { a: u64 }\n",
-                encoding="utf-8",
-            )
-            errs = rules.check_dzx_declaration_order(root, ["packages/compiler/src/bad.d.zx"])
             self.assertEqual(len(errs), 1)
 
     def test_ts_conventions(self) -> None:
@@ -181,21 +170,6 @@ class StaticFileRuleTests(unittest.TestCase):
                 len(rules.check_overflow_to_oom_files(root, ["packages/compiler/src/sample.zig"])),
                 1,
             )
-
-    def test_store_contract_mixing_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "app/main.rx").parent.mkdir(parents=True)
-            (root / "app/main.rx").write_text(
-                '<Module><Store from="s" as="s" /><Call fn="calc" in={$in} /><Return value={$ctx.calc} /></Module>\n',
-                encoding="utf-8",
-            )
-            (root / "app/calc.zx").write_text(
-                "export default function (in: u64): u64\n    requires (in > 0)\n{\n    return in\n}\n",
-                encoding="utf-8",
-            )
-            errs = rules.check_store_contract_mixing(root, ["app/main.rx", "app/calc.zx"])
-            self.assertEqual(len(errs), 1)
 
     def test_readme_broken_link_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -743,142 +717,128 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertTrue(any("bad_parse.zig:2" in e for e in errs))
             self.assertFalse(any("foo_test.zig" in e or "clean.zx" in e for e in errs))
 
-    def test_core_no_comments_gate(self) -> None:
-        import check_repo_rules
-
+    def test_dzx_declaration_order_and_comments_enforced_by_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            samples = {
-                "packages/genz/src/bad_line.zx": "// bad\nexport type X = u64\n",
-                "packages/compiler/src/bad_block.zx": "export type X = /* bad */ u64\n",
-                "packages/std/interfaces/bad.d.zx": "/// doc\nexport type X = u64\n",
-                "packages/cli/src/bad_tpl.zx": "export default function (v: string): string {\n    return `ok ${/* c */ v}`\n}\n",
-                "packages/lint/src/bad.rx": "<!-- rx -->\n<Module><Return value={1} /></Module>\n",
-                "packages/core/src/bad_expr.rx": "<Module><Return value={/* x */ 1} /></Module>\n",
-                "packages/genz/src/clean.zx": (
-                    'import bytes from "std:bytes"\n'
-                    "export default function (v: string): string {\n"
-                    '    const a = "https://example.com /* ok */"\n'
-                    '    const b = b"// bytes"\n'
-                    "    const s: u8 = '/'\n"
-                    "    const t = `// ${v} /* ok */`\n"
-                    "    const n = `outer ${`// inner`} end`\n"
-                    "    return bytes.isEmpty(b) && s == '/' ? t : a\n"
-                    "}\n"
-                ),
-                "packages/cli/src/clean.rx": '<Module><Call fn="x" in={{ u: "<!-- ok -->", s: `// ${1}` }} /></Module>\n',
-                "packages/test/tests/ignored.zx": "// allowed in tests\nexport type X = u64\n",
-            }
-            for rel, content in samples.items():
-                p = root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            late = root / "bad_order.d.zx"
+            late.write_text(
+                "export declare function foo(x: u64): u64\n\nexport type Late = { a: u64 }\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["lint", str(late)], root)
+            self.assertNotEqual(res.returncode, 0, "zxc lint must reject type declared after function in .d.zx")
 
-            errs = check_repo_rules.check_core_no_comments(root, list(samples.keys()))
-            self.assertEqual(len(errs), 6, f"unexpected gate errors: {errs}")
-            for bad in ("bad_line.zx:1:1:", "bad_block.zx:1:17:", "bad.d.zx:1:1:", "bad_tpl.zx:2:18:", "bad.rx:1:1:", "bad_expr.rx:1:24:"):
-                self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
-            self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
+            commented = root / "commented.d.zx"
+            commented.write_text("// doc\nexport type Ok = u64\n", encoding="utf-8")
+            res_c = self._run_zxc(["lint", "--no-comments", str(commented)], root)
+            self.assertNotEqual(res_c.returncode, 0, "zxc lint --no-comments must reject comments in .d.zx")
 
-    def test_core_no_byte_strings_gate(self) -> None:
-        import check_repo_rules
-
+    def test_retired_byte_string_literal_rejected_by_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            samples = {
-                "packages/genz/src/bad.zx": 'export default function (): u8[] {\n    return b"GET "\n}\n',
-                "packages/cli/src/bad.rx": '<Module><Call fn="x" in={{ bs: b"ok" }} /></Module>\n',
-                "packages/compiler/src/bad_tpl.zx": 'export default function (s: string): u8[] {\n    return `x ${b"ok"}` .bytes\n}\n',
-                "packages/genz/src/clean.zx": (
-                    "export default function (): u8[] {\n"
-                    '    const label = "b\\"quoted\\""\n'
-                    '    const ch: u8 = \'"\'\n'
-                    '    const sub_id = label.bytes\n'
-                    "    const t = `ok ${sub_id.length}`\n"
-                    '    const xs: u8[] = "hello"\n'
-                    "    return xs.length.isPositive && t.isNotEmpty && ch != 0 ? xs : label.bytes\n"
-                    "}\n"
-                ),
-                "packages/cli/src/clean.rx": '<Module><Call fn="x" in={{ s: "b\\"ok\\"", xs: "hello".bytes }} /></Module>\n',
-                "packages/test/tests/ignored.zx": 'export default function (): u8[] {\n    return b"allowed_in_tests"\n}\n',
-            }
-            for rel, content in samples.items():
-                p = root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            zx_file = root / "bad_bytes.zx"
+            zx_file.write_text('export default function (): u8[] {\n    return b"GET "\n}\n', encoding="utf-8")
+            res_zx = self._run_zxc(["lint", str(zx_file)], root)
+            self.assertNotEqual(res_zx.returncode, 0, 'zxc lint must reject b"..." in .zx')
 
-            errs = check_repo_rules.check_core_no_byte_strings(root, list(samples.keys()))
-            self.assertEqual(len(errs), 3, f"unexpected gate errors: {errs}")
-            for bad in ("bad.zx:2:12:", "bad.rx:1:32:", "bad_tpl.zx:2:17:"):
-                self.assertTrue(any(bad in e for e in errs), f"missing {bad} in {errs}")
-            self.assertFalse(any("clean.zx" in e or "clean.rx" in e or "ignored.zx" in e for e in errs))
+            rx_file = root / "bad_bytes.rx"
+            rx_file.write_text('<Module>\n    <Return value={b"ok"} />\n</Module>\n', encoding="utf-8")
+            res_rx = self._run_zxc(["lint", str(rx_file)], root)
+            self.assertNotEqual(res_rx.returncode, 0, 'zxc lint must reject b"..." in .rx')
 
-    def test_core_zx_line_limit_gate(self) -> None:
-        import check_repo_rules
-
-        def lines_text(n: int) -> str:
-            return "".join(f"const v{i}: u64 = {i}\n" for i in range(n))
-
+    def test_default_360_line_limit_enforced_by_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            samples = {
-                "packages/genz/src/over.zx": lines_text(361),
-                "packages/genz/src/exact.zx": lines_text(360),
-                "packages/std/interfaces/long.d.zx": lines_text(400),
-                "packages/cli/src/long.rx": lines_text(400),
-                "packages/test/tests/long.zx": lines_text(400),
-            }
-            for rel, content in samples.items():
-                p = root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            over = root / "over.zx"
+            over_src = "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(180)) + "export const end: u64 = 1\n"
+            self.assertEqual(len(over_src.splitlines()), 361)
+            over.write_text(over_src, encoding="utf-8")
+            res_over = self._run_zxc(["lint", str(over)], root)
+            self.assertNotEqual(res_over.returncode, 0, "zxc lint must reject 361-line .zx file")
+            self.assertIn("360", res_over.stderr)
 
-            errs = check_repo_rules.check_core_zx_line_limit(root, list(samples.keys()))
-            self.assertEqual(len(errs), 1, f"unexpected gate errors: {errs}")
-            self.assertIn("packages/genz/src/over.zx: length: 361 lines", errs[0])
+            exact = root / "exact.zx"
+            exact_src = "".join(f"export const v{i}: u64 = {i}\n\n" for i in range(178)) + "export enum E {\n    A,\n    B\n}\n"
+            self.assertEqual(len(exact_src.splitlines()), 360)
+            exact.write_text(exact_src, encoding="utf-8")
+            res_exact = self._run_zxc(["lint", str(exact)], root)
+            self.assertEqual(res_exact.returncode, 0, f"360-line .zx file must pass: {res_exact.stderr}")
 
-    def test_core_barrel_rules_gate(self) -> None:
-        import check_repo_rules
-
+    def test_barrel_filename_micro_wrapper_and_boundary_enforced_by_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            samples = {
-                "packages/genz/pkg.yaml": "name: genz\nversion: 1.0.0\nentry: src/main.zx\n",
-                "packages/genz/src/util/index.zx": 'export { default as one } from "./one"\nexport { default as two } from "./two"\n',
-                "packages/genz/src/util/one.zx": "export default function (): u64 { return 1 }\n",
-                "packages/genz/src/util/two.zx": "export default function (): u64 { return 2 }\n",
-                "packages/genz/src/bag/a.zx": "export default function (): u64 { return 1 }\n",
-                "packages/genz/src/bag/b.zx": "export default function (): u64 { return 2 }\n",
-                "packages/genz/src/types/index/index.zx": 'export { default as a } from "./a"\nexport { default as b } from "./b"\n',
-                "packages/genz/src/bad_prefer.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
-                "packages/genz/src/bad_bypass.zx": 'import one from "./util/one"\n',
-                "packages/genz/src/bad_explicit.zx": 'import { a } from "./bag/index"\n',
-                "packages/genz/src/bad_self.zx": 'import cur from "./index"\n',
-                "packages/genz/src/types/good_sub.zx": 'import { a, b } from "./index"\n',
-                "packages/genz/src/util/good_sib.zx": 'import one from "./one"\nimport two from "./two"\n',
-                "packages/genz/src/bad_shell/index.zx": 'export { default as one } from "../util/one"\n',
-                "packages/genz/src/bad.rx": '<Module><Call fn="index.run" /><Call module="../util/index" /></Module>\n',
-                "packages/genz/src/clean.d.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
-                "packages/test/src/ignored.zx": 'import a from "./bag/a"\nimport b from "./bag/b"\n',
-            }
-            for rel, content in samples.items():
-                p = root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            (root / "pkg.yaml").write_text("name: proof\nversion: 1.0.0\nentry: src/main.zx\n", encoding="utf-8")
+            (root / "src/util").mkdir(parents=True)
+            (root / "src/util/index.zx").write_text(
+                'export { default as one } from "./one"\nexport { default as two } from "./two"\n',
+                encoding="utf-8",
+            )
+            (root / "src/util/one.zx").write_text(
+                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in + 1\n}\n",
+                encoding="utf-8",
+            )
+            (root / "src/util/two.zx").write_text(
+                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in + 2\n}\n",
+                encoding="utf-8",
+            )
+            (root / "src/main.zx").write_text(
+                'import one from "./util/one"\n\n'
+                "export type Input = u64\n\nexport type Output = u64\n\n"
+                "export default function (in: Input): Output {\n    return one(in)\n}\n",
+                encoding="utf-8",
+            )
+            res_sem = self._run_zxc(["lint", "pkg.yaml", "--semantic"], root)
+            self.assertNotEqual(res_sem.returncode, 0, "zxc lint --semantic must enforce barrel bypass")
+            self.assertIn("no-barrel-bypass", res_sem.stderr)
 
-            errs = check_repo_rules.check_core_barrel_rules(root, list(samples.keys()))
-            for expected in (
-                "bad_prefer.zx:2: prefer-barrel-import",
-                "bad_bypass.zx:1: no-barrel-bypass",
-                "bad_explicit.zx:1: barrel-explicit-index",
-                "bad_self.zx:1: barrel-self-import",
-                "bad_shell/index.zx:1: barrel-local-exports-only",
-                "bad_shell/index.zx:1: barrel-min-sources",
-                "bad.rx:",
-            ):
-                self.assertTrue(any(expected in e for e in errs), f"missing {expected} in {errs}")
-            for clean in ("util/index.zx", "good_sub.zx", "good_sib.zx", "clean.d.zx", "ignored.zx"):
-                self.assertFalse(any(clean in e for e in errs), f"unexpected {clean} error in {errs}")
+            bad_name = root / "src/BadName.zx"
+            bad_name.write_text("export type Ok = u64\n", encoding="utf-8")
+            res_name = self._run_zxc(["lint", str(bad_name)], root)
+            self.assertNotEqual(res_name.returncode, 0, "zxc lint must reject PascalCase .zx outside labels/")
+
+            wrapper = root / "src/forwarder.zx"
+            wrapper.write_text(
+                'import { one } from "./util"\n\n'
+                "export type Input = u64\n\nexport type Output = u64\n\n"
+                "export default function (in: Input): Output {\n    return one(in)\n}\n",
+                encoding="utf-8",
+            )
+            res_wrap = self._run_zxc(["lint", str(wrapper)], root)
+            self.assertNotEqual(res_wrap.returncode, 0, "zxc lint must reject pure forwarding micro-wrapper")
+
+            bad_rx = root / "src/bad_mem.rx"
+            bad_rx.write_text('<Module>\n    <Args in={u64} out={u64} />\n    <Call fn="memory.writeU64" in={$in} />\n    <Return value={$in} />\n</Module>\n', encoding="utf-8")
+            res_rx = self._run_zxc(["lint", str(bad_rx)], root)
+            self.assertNotEqual(res_rx.returncode, 0, 'zxc lint must reject <Call fn="memory.*"> in RX')
+
+
+@unittest.skipUnless(ZXC_BIN.is_file(), "zxc binary not built")
+class CheckZxcLintDelegationTests(unittest.TestCase):
+    def test_check_zxc_lint_pass_fail_missing_and_skip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src_dir = root / "packages/sample/src"
+            src_dir.mkdir(parents=True)
+            good = src_dir / "good.zx"
+            good.write_text(
+                "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(rules.check_zxc_lint(root, ["packages/sample/src"], str(ZXC_BIN)), [])
+
+            bad = src_dir / "commented.zx"
+            bad.write_text(
+                "// disallowed\nexport type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+                encoding="utf-8",
+            )
+            errs = rules.check_zxc_lint(root, ["packages/sample/src"], str(ZXC_BIN))
+            self.assertNotEqual(errs, [], "check_zxc_lint must fail when zxc lint reports violation")
+            self.assertTrue(any("commented.zx" in e for e in errs), f"missing diagnostic path in {errs}")
+
+            missing = rules.check_zxc_lint(root, ["packages/sample/src"], "/nonexistent/zxc")
+            self.assertNotEqual(missing, [], "missing zxc binary must block unless --skip-zxc-lint")
+
+            self.assertEqual(rules.check_zxc_lint(root, ["packages/sample/src"], "/nonexistent/zxc", skip=True), [])
 
 
 if __name__ == "__main__":

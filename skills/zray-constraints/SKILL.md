@@ -35,7 +35,7 @@ description: zray 仓库按需查阅约束集：涵盖无法被自动脚本/lint
 - **1-Entry Manifest 隔离排障法**：多入口 manifest（`execution.json`/`main.json`）在**未改动的旁观者 `.rx`** 上报 `type_mismatch: input uses require different concrete types` 时，**切勿修改旁观者文件**——先逐入口构造 1-entry manifest 对 `$STAGE0`（`zxc-bootstrap --manifest`）隔离定位真正出错的波次改动入口。
 - **Auto-rooted `.store.rx`**：`packages/compiler/src` 下的 `.store.rx` 会被所有 manifest 自动纳根，其 `<Type>` 导入必须仅为纯 ZX 类型。
 - **CLI 与语法细节**：
-    - `zxc format <file> --check|--write` 与 `zxc lint <file>` **每次仅接受单个文件路径且路径必须在标志之前**（`zxc format --write a.zx` 会失败）。
+    - `zxc format` 与 `zxc lint` 支持单文件与多目录批量执行（内置多线程扫描并自动跳过 `docs/`；`--write`、`--check`、`--no-comments` 等标志可写在文件/目录前或后）。
     - `loop(initial, { while, next })` 回调不得修改外层绑定、消耗外层 Task 或逃逸闭包；数组操作（`push`/`pop`/`concat`/`map`/`filter`/`reduce`）返回不可变二元组 `[new_list, value]`。
 
 ## 4. Zig 0.17.1 & macOS 工具链与产物管理（构建/测试/调试时核对）

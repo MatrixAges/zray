@@ -36,7 +36,7 @@ Shared operational, architecture, governance, verification, and response rules f
 - **Protected Directories (Do Not Touch Unless Explicitly Authorized)**:
     - `packages/genz/src/analysis/uniqueness/atomic/` (`AtomicRows` / `memory.loadAtomicCell` / `Metadata` — never introduce `storeAtomicCell` or write escapes)
 - **ZX & RX Rules & Common Repo Gotchas**:
-    - `zxc format "$f" --check`, `zxc format "$f" --write`, and `zxc lint "$f"` accept **ONE file path per invocation** with the file path **BEFORE** `--check` / `--write` (`zxc format --write "$f"` fails); always loop per file and skip `docs/`.
+    - `zxc format --check`, `zxc format --write`, and `zxc lint --no-comments` support batch file/directory arguments and flexible flag placement (always verify modified `.rx`/`.zx` files outside `docs/`).
     - **Zig 0.17 type reflection**: `std.meta.fields` is deprecated and `Type.Struct` has `.field_names` (not `.fields`); use `inline for (@typeInfo(T).@"struct".field_names) |name| { const FT = @FieldType(T, name); ... }`.
     - **Directory-merged `.d.zx` files**: all `.d.zx` files in a directory merge alphabetically, and all `export type` / `export enum` MUST precede all `export declare function`.
     - **Generated ABI structs**: `zxc` emits generated struct fields in alphabetical order; prefer using generated ABI struct types directly on the Zig side rather than duplicating matching hand-written Zig structs for `zx.columns.pointer`.

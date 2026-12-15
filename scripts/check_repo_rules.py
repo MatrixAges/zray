@@ -37,18 +37,18 @@ SELF_HOSTED_PKGS = (
     "packages/pkgs/",
 )
 
-CORE_NO_COMMENT_PREFIXES = (
-    "packages/cli/",
-    "packages/compiler/",
-    "packages/core/",
-    "packages/genz/",
-    "packages/lint/",
-    "packages/pkgs/",
-    "packages/std/",
+CORE_LINT_TARGETS = (
+    "packages/cli/src",
+    "packages/compiler/src",
+    "packages/core/src",
+    "packages/core/interfaces",
+    "packages/genz/src",
+    "packages/lint/src",
+    "packages/pkgs/src",
+    "packages/std/interfaces",
 )
-CORE_MAX_ZX_LINES = 360
 
-SNAKE_SRC_RE = re.compile(r"^[a-z0-9_]+(\.(d|store|gateway|entry))?\.(zig|rx|zx)$")
+SNAKE_ZIG_RE = re.compile(r"^[a-z0-9_]+\.zig$")
 INLINE_TEST_RE = re.compile(r'^\s*test\s+"', re.M)
 
 COMMIT_HEADER_RE = re.compile(
@@ -58,21 +58,6 @@ COMMIT_HEADER_RE = re.compile(
 WAVE_NOISE_RE = re.compile(r"\bwave\s+\d+\b", re.I)
 NON_ASCII_RE = re.compile(r"[^\x00-\x7f]")
 
-BAD_MEM_RE = re.compile(
-    r"^\+.*(?:"
-    r"memory\.(?:write|copyBytes|fill|selectAllocator|resetArena|releaseArena|rewindScratch|"
-    r"loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake|"
-    r"[A-Za-z0-9_]*(?:Relaxed|Acquire|Release|Sequential))"
-    r"|bytes\.loadAtomic"
-    r'|<Call\b[^>]*\bfn="memory\.'
-    r")",
-    re.M,
-)
-BAD_ZIG_IMP_RE = re.compile(r'^\+.*\bfrom\s+"zig:', re.M)
-STD_OPAQUE_RE = re.compile(
-    r"^\+.*\b(?:mutable_opaque|loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake)\b",
-    re.M,
-)
 CONSTCAST_ANYOPAQUE_RE = re.compile(r"^\+.*@constCast\([^)]*anyopaque", re.M)
 RAWCODE_BYPASS_RE = re.compile(r"^\+.*\bRawCode\b", re.M)
 OVERFLOW_TO_OOM_LINE_PATTERN = (
@@ -102,15 +87,7 @@ COMPILER_TEMPLATE_LITERAL_RE = re.compile(
     r")"
 )
 RX_ANALYSIS_PARSE_MODULE_RE = re.compile(r"\bparseModule\s*\(")
-RX_STORE_TAG_RE = re.compile(r"<Store\b")
-RX_CALL_FN_RE = re.compile(r'<Call\b[^>]*\bfn="([^"]+)"')
-ZX_CONTRACT_RE = re.compile(r"^\s*(?:requires|ensures)\s*\(", re.M)
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
-BARREL_HEADER_SPEC_RE = re.compile(
-    r'^(?:import|export)\s+(?:type\s+)?(?:\*\s+|\{[^}]*\}\s+|[A-Za-z_][A-Za-z0-9_]*\s+)from\s+"([^"\n]+)"',
-    re.M,
-)
-RX_ATTR_STRING_RE = re.compile(r'\b(from|module|fn)\s*=\s*"([^"\n]*)"')
 
 
 def run_git(workdir: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -175,15 +152,16 @@ def check_commit_message_text(msg: str, staged_files: list[str] | None = None) -
 
 
 def check_file_naming(files: list[str]) -> list[str]:
+    """Enforce lowercase snake_case naming on .zig source files (excluding labels/)."""
     errors: list[str] = []
     for rel in files:
         parts = Path(rel).parts
         if len(parts) >= 4 and parts[0] == "packages" and parts[2] == "src":
-            if rel.endswith((".zig", ".rx", ".zx")):
+            if rel.endswith(".zig"):
                 if "labels" in parts[:-1]:
                     continue
-                if not SNAKE_SRC_RE.match(parts[-1]):
-                    errors.append(f"non-snake_case source filename outside labels/: {rel}")
+                if not SNAKE_ZIG_RE.match(parts[-1]):
+                    errors.append(f"non-snake_case .zig source filename outside labels/: {rel}")
     return errors
 
 
@@ -194,26 +172,6 @@ def check_inline_zig_tests(workdir: Path, files: list[str]) -> list[str]:
             txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
             if INLINE_TEST_RE.search(txt):
                 errors.append(f"inline Zig test block in src/ (move to tests/): {rel}")
-    return errors
-
-
-def check_dzx_declaration_order(workdir: Path, files: list[str]) -> list[str]:
-    errors: list[str] = []
-    for rel in files:
-        if not rel.endswith(".d.zx") or not rel.startswith("packages/"):
-            continue
-        seen_fn = False
-        for i, ln in enumerate(
-            (workdir / rel).read_text(encoding="utf-8", errors="replace").splitlines(), 1
-        ):
-            s = ln.strip()
-            if s.startswith("export declare function"):
-                seen_fn = True
-            elif seen_fn and (s.startswith("export type ") or s.startswith("export enum ")):
-                errors.append(
-                    f".d.zx declares type/enum after 'export declare function': {rel}:{i}"
-                )
-                break
     return errors
 
 
@@ -284,29 +242,6 @@ def check_deprecated_zig_reflection(workdir: Path, files: list[str]) -> list[str
     return errors
 
 
-def check_store_contract_mixing(workdir: Path, files: list[str]) -> list[str]:
-    """Flags <Store>-bearing .rx modules that directly call a sibling .zx file with requires/ensures contracts."""
-    errors: list[str] = []
-    for rel in files:
-        if not rel.endswith(".rx") or rel.endswith((".store.rx", ".gateway.rx")) or rel.startswith("docs/"):
-            continue
-        rx_path = workdir / rel
-        txt = rx_path.read_text(encoding="utf-8", errors="replace")
-        if not RX_STORE_TAG_RE.search(txt):
-            continue
-        for fn_ref in RX_CALL_FN_RE.findall(txt):
-            base_ref = fn_ref.lstrip("./")
-            cand = rx_path.parent / (base_ref if base_ref.endswith(".zx") else f"{base_ref}.zx")
-            if cand.is_file():
-                zx_txt = cand.read_text(encoding="utf-8", errors="replace")
-                if ZX_CONTRACT_RE.search(zx_txt):
-                    errors.append(
-                        f"<Store> module {rel} calls contract-bearing ZX {cand.name} "
-                        f"(zxc build rejects contract verification with Store capabilities)"
-                    )
-    return errors
-
-
 def check_readme_local_links(workdir: Path) -> list[str]:
     readme = workdir / "README.md"
     if not readme.is_file():
@@ -364,504 +299,9 @@ def check_compiler_source_templates(workdir: Path, files: list[str]) -> list[str
     return errors
 
 
-def _locate_line_col(source: str, offset: int) -> tuple[int, int]:
-    prefix = source[:offset]
-    line = prefix.count("\n") + 1
-    last_nl = prefix.rfind("\n")
-    return line, offset - last_nl
-
-
-def _scan_zx_code_comment(
-    source: str, start: int = 0, stop_on_closing_brace: bool = False
-) -> tuple[tuple[int, int, str] | None, int]:
-    n = len(source)
-    i = start
-    quote = ""
-    escaped = False
-    in_template = False
-    brace_stack: list[bool] = []
-    while i < n:
-        ch = source[i]
-        if quote:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = ""
-            i += 1
-        elif in_template:
-            if escaped:
-                escaped = False
-                i += 1
-            elif ch == "\\":
-                escaped = True
-                i += 1
-            elif ch == "`":
-                in_template = False
-                i += 1
-            elif ch == "$" and i + 1 < n and source[i + 1] == "{":
-                brace_stack.append(True)
-                in_template = False
-                i += 2
-            else:
-                i += 1
-        elif ch == "/" and i + 1 < n and source[i + 1] in ("/", "*"):
-            line, col = _locate_line_col(source, i)
-            kind = "line" if source[i + 1] == "/" else "block"
-            return (line, col, kind), i
-        elif ch in ('"', "'"):
-            quote = ch
-            escaped = False
-            i += 1
-        elif ch == "`":
-            in_template = True
-            escaped = False
-            i += 1
-        elif ch == "{":
-            brace_stack.append(False)
-            i += 1
-        elif ch == "}":
-            if not brace_stack:
-                if stop_on_closing_brace:
-                    return None, i + 1
-                i += 1
-            else:
-                in_template = brace_stack.pop()
-                i += 1
-        else:
-            i += 1
-    return None, n
-
-
-def find_first_zx_comment(source: str) -> tuple[int, int, str] | None:
-    finding, _ = _scan_zx_code_comment(source, 0, False)
-    return finding
-
-
-def find_first_rx_comment(source: str) -> tuple[int, int, str] | None:
-    n = len(source)
-    i = 0
-    in_tag = False
-    quote = ""
-    while i < n:
-        ch = source[i]
-        if quote:
-            if ch == quote:
-                quote = ""
-            i += 1
-        elif in_tag:
-            if ch in ('"', "'"):
-                quote = ch
-                i += 1
-            elif ch == "{":
-                finding, resume = _scan_zx_code_comment(source, i + 1, True)
-                if finding is not None:
-                    return finding
-                i = resume
-            elif ch == ">":
-                in_tag = False
-                i += 1
-            else:
-                i += 1
-        elif source.startswith("<!--", i):
-            line, col = _locate_line_col(source, i)
-            return line, col, "html"
-        elif ch == "<":
-            in_tag = True
-            i += 1
-        elif ch == "{":
-            finding, resume = _scan_zx_code_comment(source, i + 1, True)
-            if finding is not None:
-                return finding
-            i = resume
-        else:
-            i += 1
-    return None
-
-
-def _scan_zx_byte_string(
-    source: str, start: int = 0, stop_on_closing_brace: bool = False
-) -> tuple[tuple[int, int] | None, int]:
-    n = len(source)
-    i = start
-    quote = ""
-    escaped = False
-    in_template = False
-    brace_stack: list[bool] = []
-    while i < n:
-        ch = source[i]
-        if quote:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = ""
-            i += 1
-        elif in_template:
-            if escaped:
-                escaped = False
-                i += 1
-            elif ch == "\\":
-                escaped = True
-                i += 1
-            elif ch == "`":
-                in_template = False
-                i += 1
-            elif ch == "$" and i + 1 < n and source[i + 1] == "{":
-                brace_stack.append(True)
-                in_template = False
-                i += 2
-            else:
-                i += 1
-        elif ch == "b" and i + 1 < n and source[i + 1] == '"' and (
-            i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")
-        ):
-            return _locate_line_col(source, i), i
-        elif ch in ('"', "'"):
-            quote = ch
-            escaped = False
-            i += 1
-        elif ch == "`":
-            in_template = True
-            escaped = False
-            i += 1
-        elif ch == "{":
-            brace_stack.append(False)
-            i += 1
-        elif ch == "}":
-            if not brace_stack:
-                if stop_on_closing_brace:
-                    return None, i + 1
-                i += 1
-            else:
-                in_template = brace_stack.pop()
-                i += 1
-        else:
-            i += 1
-    return None, n
-
-
-def find_first_zx_byte_string(source: str) -> tuple[int, int] | None:
-    finding, _ = _scan_zx_byte_string(source, 0, False)
-    return finding
-
-
-def find_first_rx_byte_string(source: str) -> tuple[int, int] | None:
-    n = len(source)
-    i = 0
-    in_tag = False
-    quote = ""
-    while i < n:
-        ch = source[i]
-        if quote:
-            if ch == quote:
-                quote = ""
-            i += 1
-        elif in_tag:
-            if ch in ('"', "'"):
-                quote = ch
-                i += 1
-            elif ch == "{":
-                finding, resume = _scan_zx_byte_string(source, i + 1, True)
-                if finding is not None:
-                    return finding
-                i = resume
-            elif ch == ">":
-                in_tag = False
-                i += 1
-            else:
-                i += 1
-        elif ch == "<":
-            in_tag = True
-            i += 1
-        elif ch == "{":
-            finding, resume = _scan_zx_byte_string(source, i + 1, True)
-            if finding is not None:
-                return finding
-            i = resume
-        else:
-            i += 1
-    return None
-
-
-def check_core_no_byte_strings(workdir: Path, files: list[str]) -> list[str]:
-    """Enforces zero retired b\"...\" literals across core ZX/D.ZX/RX packages."""
-    errors: list[str] = []
-    for rel in files:
-        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
-            continue
-        if not rel.endswith((".zx", ".rx")):
-            continue
-        fp = workdir / rel
-        if not fp.is_file():
-            continue
-        txt = fp.read_text(encoding="utf-8", errors="replace")
-        finding = (
-            find_first_rx_byte_string(txt)
-            if rel.endswith(".rx")
-            else find_first_zx_byte_string(txt)
-        )
-        if finding is not None:
-            line, col = finding
-            errors.append(
-                f"{rel}:{line}:{col}: core source must not use retired b\"...\" byte string literals "
-                '(use "..." with u8[] target type, explicit : u8[], or .bytes)'
-            )
-    return errors
-
-
-def count_physical_lines(txt: str) -> int:
-    if not txt:
-        return 0
-    trailing = 0 if txt.endswith("\n") else 1
-    return txt.count("\n") + trailing
-
-
-def check_core_zx_line_limit(workdir: Path, files: list[str]) -> list[str]:
-    """Enforces <= 360 physical lines for non-.d.zx .zx files across core packages."""
-    errors: list[str] = []
-    for rel in files:
-        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
-            continue
-        if not rel.endswith(".zx") or rel.endswith(".d.zx"):
-            continue
-        fp = workdir / rel
-        if not fp.is_file():
-            continue
-        count = count_physical_lines(fp.read_text(encoding="utf-8", errors="replace"))
-        if count > CORE_MAX_ZX_LINES:
-            errors.append(
-                f"{rel}: length: {count} lines exceed the {CORE_MAX_ZX_LINES}-line limit "
-                "(split by responsibility; never pass --max-lines)"
-            )
-    return errors
-
-
-def _barrel_norm_spec(raw: str) -> str:
-    return raw[:-3] if len(raw) > 3 and raw.endswith(".zx") else raw
-
-
-def _barrel_is_local_export(norm: str) -> bool:
-    if not norm.startswith("./"):
-        return False
-    tail = norm[2:]
-    if not tail:
-        return False
-    return "../" not in tail and not tail.endswith("/..") and tail != ".."
-
-
-def _barrel_is_ancestor_or_equal(ancestor: Path, candidate: Path) -> bool:
-    return ancestor == candidate or ancestor in candidate.parents
-
-
-def _barrel_resolve_alias_roots(current_dir: Path) -> tuple[Path, Path | None]:
-    for cursor in (current_dir, *current_dir.parents):
-        if (cursor / "pkg.yaml").is_file():
-            pkg_src = cursor / "src"
-            if _barrel_is_ancestor_or_equal(pkg_src, current_dir):
-                return pkg_src, cursor
-            return cursor, None
-    for cursor in (current_dir, *current_dir.parents):
-        if cursor.name == "src":
-            try:
-                rel_parts = current_dir.relative_to(cursor).parts
-            except ValueError:
-                rel_parts = ()
-            if rel_parts:
-                return cursor, cursor / rel_parts[0]
-            return cursor, None
-    return current_dir, None
-
-
-def _barrel_module_exists(base: Path) -> bool:
-    return Path(f"{base}.zx").is_file() or (base / "index.zx").is_file()
-
-
-def _barrel_resolve_target(current_dir: Path, norm: str) -> Path | None:
-    if norm.startswith("@/"):
-        primary, secondary = _barrel_resolve_alias_roots(current_dir)
-        tail = norm[2:]
-        cand = Path(os.path.normpath(primary / tail))
-        if not _barrel_is_ancestor_or_equal(primary, cand):
-            return None
-        if secondary is not None and not _barrel_module_exists(cand):
-            sec_cand = Path(os.path.normpath(secondary / tail))
-            if _barrel_is_ancestor_or_equal(secondary, sec_cand) and _barrel_module_exists(sec_cand):
-                return sec_cand
-        return cand
-    if norm.startswith(("./", "../")):
-        return Path(os.path.normpath(current_dir / norm))
-    return None
-
-
-def _barrel_has_workspace_index(current_dir: Path, norm: str) -> bool:
-    if norm.startswith(("./", "@/")):
-        return False
-    stripped = norm
-    while stripped.startswith("../"):
-        stripped = stripped[3:]
-    if "/" not in stripped:
-        return False
-    pkg_name, sub_path = stripped.split("/", 1)
-    if not pkg_name or not sub_path:
-        return False
-    for cursor in (current_dir, *current_dir.parents):
-        if (cursor / "packages" / pkg_name / "src" / sub_path / "index.zx").is_file():
-            return True
-    return False
-
-
-def _extract_zx_header_specs(source: str) -> list[tuple[int, str]]:
-    specs: list[tuple[int, str]] = []
-    for m in BARREL_HEADER_SPEC_RE.finditer(source):
-        line = source[: m.start()].count("\n") + 1
-        specs.append((line, m.group(1)))
-    return specs
-
-
-def check_core_barrel_rules(workdir: Path, files: list[str]) -> list[str]:
-    """Enforces the 6 barrel import/export rules across core ZX/RX packages."""
-    errors: list[str] = []
-    for rel in files:
-        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
-            continue
-        if rel.endswith(".d.zx") or not rel.endswith((".zx", ".rx")):
-            continue
-        fp = workdir / rel
-        if not fp.is_file():
-            continue
-        txt = fp.read_text(encoding="utf-8", errors="replace")
-
-        if rel.endswith(".rx"):
-            in_tag = False
-            quote = ""
-            pos = 0
-            n = len(txt)
-            while pos < n:
-                ch = txt[pos]
-                if quote:
-                    if ch == quote:
-                        quote = ""
-                    pos += 1
-                elif in_tag:
-                    m_attr = RX_ATTR_STRING_RE.match(txt, pos)
-                    if m_attr:
-                        val = m_attr.group(2)
-                        line, col = _locate_line_col(txt, m_attr.start(2))
-                        if val in (".", "./", "index", "./index") or val.startswith(("index.", "./index.")):
-                            errors.append(f"{rel}:{line}:{col}: barrel-self-import")
-                        elif val.endswith("/index") or "/index." in val:
-                            errors.append(f"{rel}:{line}:{col}: barrel-explicit-index")
-                        pos = m_attr.end()
-                        continue
-                    if ch in ('"', "'"):
-                        quote = ch
-                    elif ch == ">":
-                        in_tag = False
-                    pos += 1
-                elif ch == "<":
-                    in_tag = True
-                    pos += 1
-                else:
-                    pos += 1
-            continue
-
-        current_dir = fp.resolve().parent
-        header_specs = _extract_zx_header_specs(txt)
-        is_index = fp.name == "index.zx"
-
-        if is_index:
-            local_sources: set[str] = set()
-            for line, raw in header_specs:
-                norm = _barrel_norm_spec(raw)
-                if not _barrel_is_local_export(norm):
-                    errors.append(f"{rel}:{line}: barrel-local-exports-only: {raw!r}")
-                else:
-                    local_sources.add(norm)
-            if len(local_sources) < 2:
-                errors.append(f"{rel}:1: barrel-min-sources: found {len(local_sources)} local source(s)")
-            continue
-
-        seen_targets: set[Path] = set()
-        dir_counts: dict[Path, int] = {}
-        for line, raw in header_specs:
-            norm = _barrel_norm_spec(raw)
-            if norm.startswith(("std:", "zig:", "c:")):
-                continue
-            if norm in (".", "./"):
-                errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
-                continue
-            if norm == "./index":
-                if not (current_dir / "index" / "index.zx").is_file():
-                    errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
-                continue
-            if norm.endswith("/index"):
-                tgt = _barrel_resolve_target(current_dir, norm)
-                exempt = (tgt is not None and (tgt / "index.zx").is_file()) or _barrel_has_workspace_index(
-                    current_dir, norm
-                )
-                if not exempt:
-                    errors.append(f"{rel}:{line}: barrel-explicit-index: {raw!r}")
-                continue
-
-            target = _barrel_resolve_target(current_dir, norm)
-            if target is None:
-                continue
-            is_direct_file = Path(f"{target}.zx").is_file()
-            if target == current_dir and not is_direct_file:
-                errors.append(f"{rel}:{line}: barrel-self-import: {raw!r}")
-                continue
-            target_dir = target.parent
-            if _barrel_is_ancestor_or_equal(target_dir, current_dir):
-                continue
-            if not is_direct_file and (
-                (target / "index.zx").is_file() or _barrel_has_workspace_index(current_dir, norm)
-            ):
-                continue
-            if (target_dir / "index.zx").is_file():
-                errors.append(f"{rel}:{line}: no-barrel-bypass: {raw!r}")
-                continue
-            if target in seen_targets:
-                continue
-            seen_targets.add(target)
-            count = dir_counts.get(target_dir, 0) + 1
-            dir_counts[target_dir] = count
-            if count == 2:
-                errors.append(f"{rel}:{line}: prefer-barrel-import: {raw!r}")
-    return errors
-
-
-def check_core_no_comments(workdir: Path, files: list[str]) -> list[str]:
-    """Enforces zero comments across core ZX/D.ZX/RX packages."""
-    errors: list[str] = []
-    for rel in files:
-        if not rel.startswith(CORE_NO_COMMENT_PREFIXES) or is_test_path(rel):
-            continue
-        if not rel.endswith((".zx", ".rx")):
-            continue
-        fp = workdir / rel
-        if not fp.is_file():
-            continue
-        txt = fp.read_text(encoding="utf-8", errors="replace")
-        finding = find_first_rx_comment(txt) if rel.endswith(".rx") else find_first_zx_comment(txt)
-        if finding is not None:
-            line, col, kind = finding
-            errors.append(
-                f"{rel}:{line}:{col}: core source must not contain {kind} comments "
-                "(use self-documenting names/structure; enforced by zxc lint --no-comments)"
-            )
-    return errors
-
-
 def check_diff_governance(workdir: Path, base: str) -> list[str]:
     errors: list[str] = []
     diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
-    diff_rxzx = run_git(
-        workdir, ["diff", base, "--", "packages/**/*.rx", "packages/**/*.zx"], check=False
-    ).stdout
-    diff_std = run_git(workdir, ["diff", base, "--", "packages/std"], check=False).stdout
     diff_genz = run_git(workdir, ["diff", base, "--", "packages/genz"], check=False).stdout
     prot_diff = run_git(workdir, ["diff", base, "--"] + list(PROTECTED_PATHS), check=False).stdout
     diff_check = run_git(workdir, ["diff", "--check"], check=False)
@@ -870,12 +310,6 @@ def check_diff_governance(workdir: Path, base: str) -> list[str]:
         errors.append("git diff --check failed (whitespace/conflict markers)")
     if prot_diff.strip():
         errors.append(f"protected directory modified: {', '.join(PROTECTED_PATHS)}")
-    if BAD_MEM_RE.search(diff_rxzx):
-        errors.append("forbidden memory write/atomic/arena escape added in RX/ZX")
-    if BAD_ZIG_IMP_RE.search(diff_rxzx):
-        errors.append("forbidden 'zig:*' import added in RX/ZX")
-    if STD_OPAQUE_RE.search(diff_std):
-        errors.append("forbidden mutable_opaque or atomic primitive added in packages/std")
     if CONSTCAST_ANYOPAQUE_RE.search(diff_pkg):
         errors.append("forbidden @constCast on anyopaque added in Zig")
     if RAWCODE_BYPASS_RE.search(diff_genz):
@@ -891,17 +325,10 @@ def check_diff_governance(workdir: Path, base: str) -> list[str]:
         fp = workdir / rel
         if not fp.is_file():
             continue
-        prefixed = "\n".join(
-            "+" + ln for ln in fp.read_text(encoding="utf-8", errors="replace").splitlines()
-        )
-        if rel.endswith((".rx", ".zx")):
-            if BAD_MEM_RE.search(prefixed):
-                errors.append(f"forbidden memory escape in new file: {rel}")
-            if BAD_ZIG_IMP_RE.search(prefixed):
-                errors.append(f"forbidden 'zig:*' import in new file: {rel}")
-            if rel.startswith("packages/std/") and STD_OPAQUE_RE.search(prefixed):
-                errors.append(f"forbidden mutable_opaque/atomic in new std file: {rel}")
-        elif rel.endswith(".zig") and not is_test_path(rel):
+        if rel.endswith(".zig") and not is_test_path(rel):
+            prefixed = "\n".join(
+                "+" + ln for ln in fp.read_text(encoding="utf-8", errors="replace").splitlines()
+            )
             if CONSTCAST_ANYOPAQUE_RE.search(prefixed):
                 errors.append(f"forbidden @constCast(anyopaque) in new file: {rel}")
             if rel.startswith("packages/genz/") and RAWCODE_BYPASS_RE.search(prefixed):
@@ -1020,7 +447,12 @@ def check_serve_procs() -> list[str]:
     return errors
 
 
-def _resolve_zxc_bin(workdir: Path) -> str | None:
+def _resolve_zxc_bin(workdir: Path, override: str = "") -> str | None:
+    if override:
+        p = Path(override)
+        if not p.is_absolute():
+            p = workdir / p
+        return str(p) if p.is_file() else None
     env_bin = os.environ.get("ZXC_BIN", "").strip()
     if env_bin:
         p = Path(env_bin)
@@ -1029,6 +461,62 @@ def _resolve_zxc_bin(workdir: Path) -> str | None:
     if local.is_file():
         return str(local)
     return shutil.which("zxc")
+
+
+def check_zxc_lint(
+    workdir: Path,
+    targets: list[str],
+    zxc_bin: str = "",
+    skip: bool = False,
+) -> list[str]:
+    """Thin delegation to native `zxc lint --no-comments` as the single source of truth."""
+    if skip or not targets:
+        return []
+    resolved = _resolve_zxc_bin(workdir, zxc_bin)
+    if not resolved:
+        return [
+            "zxc binary not found (build packages/cli, pass --zxc-bin, set ZXC_BIN, or pass --skip-zxc-lint)"
+        ]
+    env = os.environ.copy()
+    env["ZXC_RESIDENT_GENERATOR"] = "0"
+    res = subprocess.run(
+        [resolved, "lint", *targets, "--no-comments"],
+        cwd=str(workdir),
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    if res.returncode == 0:
+        return []
+    raw_lines = [ln for ln in (res.stderr.splitlines() + res.stdout.splitlines()) if ln.strip()]
+    err_lines = [ln for ln in raw_lines if not ln.startswith("warning[")]
+    return err_lines or raw_lines or [f"zxc lint failed (exit {res.returncode})"]
+
+
+def _changed_core_rxzx_targets(workdir: Path, base: str) -> list[str]:
+    candidates: set[str] = set()
+    changed = run_git(workdir, ["diff", "--name-only", base, "--", "packages/"], check=False).stdout
+    for rel in changed.splitlines():
+        if rel:
+            candidates.add(rel)
+    st = run_git(workdir, ["status", "--porcelain", "--", "packages/"], check=False).stdout
+    for line in st.splitlines():
+        if line.startswith("?? "):
+            rel = line[3:].strip()
+            if rel:
+                candidates.add(rel)
+    prefixes = tuple(f"{p}/" for p in CORE_LINT_TARGETS)
+    targets = [
+        rel
+        for rel in sorted(candidates)
+        if rel.startswith(prefixes)
+        and rel.endswith((".zx", ".rx"))
+        and not is_test_path(rel)
+        and (workdir / rel).is_file()
+    ]
+    return targets
 
 
 def _run_native_unreferenced(cmd: list[str], workdir: Path, timeout: int = 180) -> list[str]:
@@ -1080,6 +568,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report-unreferenced-json", nargs="*", default=[], help="Enforce zero unreferenced files/exports from JSON reports")
     ap.add_argument("--report-unreferenced-bin", default="", help="Run zxc-bootstrap --report-unreferenced --workspace and enforce zero findings")
     ap.add_argument("--unreferenced-warn-only", action="store_true", help="Emit unreferenced findings as warnings instead of failing")
+    ap.add_argument("--zxc-bin", default="", help="Path to zxc CLI binary for native zray lint delegation")
+    ap.add_argument("--skip-zxc-lint", action="store_true", help="Skip native zxc lint delegation (explicit docs-only escape)")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir).resolve()
@@ -1094,25 +584,24 @@ def main(argv: list[str] | None = None) -> int:
         files = list_repo_files(workdir)
         errors.extend(check_file_naming(files))
         errors.extend(check_inline_zig_tests(workdir, files))
-        errors.extend(check_dzx_declaration_order(workdir, files))
         errors.extend(check_ts_conventions(workdir, files))
         errors.extend(check_user_request_log(workdir))
         errors.extend(check_user_docs_boundary(workdir, files))
         errors.extend(check_deprecated_zig_reflection(workdir, files))
         errors.extend(check_overflow_to_oom_files(workdir, files))
         errors.extend(check_compiler_source_templates(workdir, files))
-        errors.extend(check_core_no_comments(workdir, files))
-        errors.extend(check_core_no_byte_strings(workdir, files))
-        errors.extend(check_core_zx_line_limit(workdir, files))
-        errors.extend(check_core_barrel_rules(workdir, files))
-        errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))
+        lint_targets = [t for t in CORE_LINT_TARGETS if (workdir / t).exists()]
+        errors.extend(check_zxc_lint(workdir, lint_targets, args.zxc_bin, args.skip_zxc_lint))
     elif args.check_worktrees:
         errors.extend(check_no_extra_worktrees(workdir))
 
     if args.base:
         errors.extend(check_diff_governance(workdir, args.base))
+        if not args.files:
+            changed_targets = _changed_core_rxzx_targets(workdir, args.base)
+            errors.extend(check_zxc_lint(workdir, changed_targets, args.zxc_bin, args.skip_zxc_lint))
 
     if args.check_serve:
         errors.extend(check_serve_procs())

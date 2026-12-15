@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-422.md](waves/wave-422.md)：完成 `H-lint-ssot-3`——CLI/诊断/全仓文档与测试统一更名为 `zxc format`（移除 `zxc fmt` 并补拒绝断言），瘦身 `scripts/format.mjs` 仅留 `.zig`/`.zon`、`package.json` 与 `lint-staged` 直调 `zxc format`，同步修复导入排序 `spacing` 诊断及配置诊断换行；`pnpm run format:check`、`test_repo_rules`（`32/32`）、5 套 lint/formatting 套件、`TIER1_VERIFY=PASS (12/12, 629.0s)`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-423.md](waves/wave-423.md)：完成 `H-lint-ssot-4`（`H-lint-ssot-1..4` 全线收官）——删除 `check_repo_rules.py` 6 组平行 Python zray 规则及两脚本重复越界正则，收敛为 `check_zxc_lint`（`--zxc-bin` / `--skip-zxc-lint`）薄委托，收窄 `check_file_naming` 至 `.zig`，迁移 `test_repo_rules.py` 并更新过时文档；`test:rules`、`format:check`、`REPO_RULES=PASS` 与 `AUDIT=PASS` 全绿。
 
 ## Next Queue
 
-1. **`H-lint-ssot-4`（紧接 `H-lint-ssot-3`，[方案](../zx_lint_single_source_of_truth_plan.md) §3.4）**：清空 `check_repo_rules.py` 与 `audit_wave.py` 全部平行 Python zray 规则（~530L）及重复越界正则，收敛为 `check_zxc_lint` 薄委托并更新单元测试与规范文档。
-2. **`S4b` → `S5` → `S6`**：位置局部状态 `useState(initial)`/`useReducer`/`useMemo`（`{ key, capacity }` LRU）；`Parallel` effect 冲突判定、`createListener`/`useEffect`/`Emit`、`useRequest`/`useSignal`/`useDeadline`；`S6` 一次性迁移存量 `.store.rx`/`$store`/`setter`。
+1. **`S4b`（紧接单一事实源收官，[方案](../zx_state_hooks_plan.md) §2/§3/§15）**：实现位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（含 `{ key, capacity }` LRU 淘汰）。
+2. **`S5` → `S6`**：`Parallel` effect 冲突判定、`createListener`/`useEffect`/`Emit`、`useRequest`/`useSignal`/`useDeadline`；`S6` 一次性迁移存量 `.store.rx`/`$store`/`setter`。
 3. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。
