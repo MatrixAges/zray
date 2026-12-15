@@ -1,0 +1,273 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import { CallMode, EmitStmt } from "./model"
+import stmtCond from "./stmt_cond"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Case } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    snap_name: string,
+    hit_name: string,
+    key_name: string,
+    state_handle: string,
+    helper_name: string,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const no_u: u64? = null
+    const empty_c: Case[] = []
+
+    const s_arg = exprRef({
+        buf: in.buf,
+        base: in.snap_name,
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    const k_arg = exprRef({
+        buf: s_arg.buf,
+        base: in.key_name,
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    const touch_call = exprCall({
+        buf: k_arg.buf,
+        callee: in.helper_name,
+        args: [s_arg.id, k_arg.id],
+        mode: CallMode.TupleCall,
+        span: in.span
+    })
+
+    const st_set = stmtEmit({
+        buf: touch_call.buf,
+        kind: EmitStmt.StoreSet,
+        name: in.state_handle,
+        target: touch_call.id,
+        values: [],
+        span: in.span
+    })
+
+    const b_set = stmtEmit({
+        buf: st_set.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [st_set.id],
+        span: in.span
+    })
+
+    const neq_key = lastKeyMismatch(b_set.buf, {
+        snap_name: in.snap_name,
+        key_name: in.key_name,
+        span: in.span
+    })
+
+    const br_neq = stmtCond({
+        buf: neq_key.buf,
+        is_branch: true,
+        expr_id: neq_key.id,
+        then_blk: b_set.id,
+        else_blk: no_u,
+        cases: empty_c,
+        span: in.span
+    })
+
+    const b_neq = stmtEmit({
+        buf: br_neq.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [br_neq.id],
+        span: in.span
+    })
+
+    const len2 = exprRef({
+        buf: b_neq.buf,
+        base: in.snap_name,
+        field: "",
+        path: ["order", "length"],
+        span: in.span
+    })
+
+    const one2 = numLit(len2.buf, "1", in.span)
+
+    const gt_one = binNode(one2.buf, {
+        op: Operator.Greater,
+        left: len2.id,
+        right: one2.id,
+        span: in.span
+    })
+
+    const br_len = stmtCond({
+        buf: gt_one.buf,
+        is_branch: true,
+        expr_id: gt_one.id,
+        then_blk: b_neq.id,
+        else_blk: no_u,
+        cases: empty_c,
+        span: in.span
+    })
+
+    const b_len = stmtEmit({
+        buf: br_len.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: [br_len.id],
+        span: in.span
+    })
+
+    const has_hit = exprRef({
+        buf: b_len.buf,
+        base: in.hit_name,
+        field: "isNotNull",
+        path: empty_s,
+        span: in.span
+    })
+
+    return stmtCond({
+        buf: has_hit.buf,
+        is_branch: true,
+        expr_id: has_hit.id,
+        then_blk: b_len.id,
+        else_blk: no_u,
+        cases: empty_c,
+        span: in.span
+    })
+}
+
+function lastKeyMismatch(
+    buf: AstBuf,
+    req: {
+        snap_name: string,
+        key_name: string,
+        span: Span
+    }
+): Output {
+    const empty_s: string[] = []
+
+    const ord = exprRef({
+        buf,
+        base: req.snap_name,
+        field: "",
+        path: ["order"],
+        span: req.span
+    })
+
+    const len = exprRef({
+        buf: ord.buf,
+        base: req.snap_name,
+        field: "",
+        path: ["order", "length"],
+        span: req.span
+    })
+
+    const one = numLit(len.buf, "1", req.span)
+
+    const last_i = binNode(one.buf, {
+        op: Operator.Subtract,
+        left: len.id,
+        right: one.id,
+        span: req.span
+    })
+
+    const item = pushNode(last_i.buf, {
+        ...baseExpr(ExprKind.Index, req.span),
+        first: ord.id,
+        second: last_i.id
+    })
+
+    const k_ref = exprRef({
+        buf: item.buf,
+        base: req.key_name,
+        field: "",
+        path: empty_s,
+        span: req.span
+    })
+
+    return binNode(k_ref.buf, {
+        op: Operator.NotEqual,
+        left: item.id,
+        right: k_ref.id,
+        span: req.span
+    })
+}
+
+function baseExpr(kind: ExprKind, span: Span): ExprNode {
+    return {
+        condition_list: false,
+        condition_terms: 0,
+        kind,
+        span,
+        depth: 0,
+        name: { start: 0, end: 0 },
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+}
+
+function pushNode(buf: AstBuf, node: ExprNode): Output {
+    const id = buf.expressions.nodes.length
+
+    return {
+        buf: {
+            ...buf,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}
+
+function numLit(buf: AstBuf, text: string, span: Span): Output {
+    const r = intern({ pool: buf.pool, text })
+
+    return pushNode(
+        {
+            ...buf,
+            pool: r.pool
+        },
+        baseExpr(ExprKind.Number, r.span)
+    )
+}
+
+function binNode(
+    buf: AstBuf,
+    req: {
+        op: Operator,
+        left: u64,
+        right: u64,
+        span: Span
+    }
+): Output {
+    return pushNode(buf, {
+        ...baseExpr(ExprKind.Binary, req.span),
+        operator: req.op,
+        first: req.left,
+        second: req.right
+    })
+}

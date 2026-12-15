@@ -152,6 +152,7 @@ pub fn compile(
         .program = zx.columns.pointer(@FieldType(lower_rule.ValueInput, "program"), &raw_prog),
         .state_source_edges = state_source_edges,
         .use_state_names = prepared.bindings.use_state_names,
+        .use_reducer_names = prepared.bindings.use_reducer_names,
         .use_selector_names = prepared.bindings.use_selector_names,
         .use_dispatch_names = prepared.bindings.use_dispatch_names,
         .use_context_names = prepared.bindings.use_context_names,
@@ -188,7 +189,6 @@ pub fn compile(
     const synths = try registerHelpers(temp, state, prepared.bindings.selector_imports, flat_reducers, res.helpers);
     var f_bindings = try filterAndAppendHookBindings(temp, prepared.bindings.functions, synths);
     const local_refs = try @import("local_refs.zig").compile(temp, state, path, prepared, res.local_refs, f_bindings);
-    const store_bindings = try buildStoreBindings(temp, flat_slices, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
     var filtered_prepared = prepared;
 
     if (used_context_reqs.len != 0) {
@@ -216,9 +216,17 @@ pub fn compile(
     const lowered_prog = res.lowered_program.?;
     const lowered_src = try joinSource(temp, prepared.source, res.lowered_atoms);
     const lowered_parsed = frontend.ModuleResult.fromProgram(temp, lowered_src, path, &lowered_prog);
+    const partial_stores = try buildStoreBindings(temp, flat_slices, &.{}, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
+    const local_res = try @import("local_states.zig").compile(temp, state, path, prepared, &lowered_parsed, lowered_src, filtered_prepared.signature.type_imports, f_bindings, partial_stores, res.local_states, res.local_probe_body);
+
+    if (local_res.synths.len != 0) {
+        f_bindings = try filterAndAppendHookBindings(temp, f_bindings, @ptrCast(local_res.synths));
+    }
+
+    const store_bindings = try buildStoreBindings(temp, flat_slices, local_res.objects, res.used_slices, prepared.bindings.ref_imports, res.used_refs, local_refs);
 
     if (res.apply_program != null) {
-        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, f_bindings, store_bindings, &lowered_parsed, res);
+        const apply_synth = try compileApplyModule(temp, state, &scratch, path, filtered_prepared, flat_slices, local_res.objects, f_bindings, store_bindings, &lowered_parsed, res);
 
         f_bindings = try filterAndAppendHookBindings(temp, f_bindings, &.{apply_synth});
     }
@@ -279,14 +287,19 @@ fn reportDiag(state: *State, orig_source: []const u8, issue: zx.Diagnostic) Stat
     return Zx.diagnostic(state, orig_source, d);
 }
 
-fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, res: anytype) State.Error!SynthImport {
+fn compileApplyModule(temp: std.mem.Allocator, state: *State, scratch: *zx.Arena, path: []const u8, prepared: Zx.Prepared, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, f_bindings: []const frontend.project.FunctionImport, store_bindings: @FieldType(frontend.Context, "stores"), lowered_parsed: *const frontend.ModuleResult, res: anytype) State.Error!SynthImport {
     const txn_type = if (res.apply_has_txn) try resolveTxnType(temp, state, prepared, f_bindings, store_bindings, lowered_parsed, res.apply_probe_body.?) else null;
     const base_n = prepared.signature.type_imports.len;
     const aliases = try temp.alloc(zx.ir.Export, base_n + res.apply_written_slices.len + @intFromBool(txn_type != null));
 
     @memcpy(aliases[0..base_n], prepared.signature.type_imports);
 
-    for (res.apply_written_slices, 0..) |w_idx, k| aliases[base_n + k] = .{ .name = try std.fmt.allocPrint(temp, "__ZxApplySlice{d}", .{k}), .type_id = flat_slices[@intCast(res.used_slices[@intCast(w_idx)].slice_index)].state_type };
+    for (res.apply_written_slices, 0..) |w_idx, k| {
+        const s_idx: usize = @intCast(res.used_slices[@intCast(w_idx)].slice_index);
+        const st_tid = if (s_idx < flat_slices.len) flat_slices[s_idx].state_type else local_objects[s_idx - flat_slices.len].initial.output_type;
+        aliases[base_n + k] = .{ .name = try std.fmt.allocPrint(temp, "__ZxApplySlice{d}", .{k}), .type_id = st_tid };
+    }
+
     if (txn_type) |tt| aliases[aliases.len - 1] = .{ .name = "__ZxApplyTxn", .type_id = tt };
 
     const apply_bindings = try temp.alloc(frontend.project.FunctionImport, f_bindings.len);
@@ -370,12 +383,18 @@ fn registerHelpers(temp: std.mem.Allocator, state: *State, selector_imports: any
     return out;
 }
 
-fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
+fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppState.Slice, local_objects: []const @import("../../store.zig").Object, used_slices: anytype, ref_imports: []const Zx.RefImport, used_refs: []const u64, local_refs: []const AppState.StateRef) ![]std.meta.Child(@FieldType(frontend.Context, "stores")) {
     var active_count: usize = 0;
 
-    for (used_slices) |u| if (u.has_read or u.has_write) {
+    for (used_slices) |u| {
+        if (!u.has_read and !u.has_write) continue;
+
+        const idx: usize = @intCast(u.slice_index);
+
+        if (idx >= flat_slices.len and idx - flat_slices.len >= local_objects.len) continue;
+
         active_count += 1;
-    };
+    }
 
     const store_bindings = try temp.alloc(std.meta.Child(@FieldType(frontend.Context, "stores")), active_count + used_refs.len + local_refs.len);
     var slot: usize = 0;
@@ -383,9 +402,20 @@ fn buildStoreBindings(temp: std.mem.Allocator, flat_slices: []const *const AppSt
     for (used_slices, 0..) |u, u_idx| {
         if (!u.has_read and !u.has_write) continue;
 
-        const sl = flat_slices[@intCast(u.slice_index)];
+        const idx: usize = @intCast(u.slice_index);
 
-        store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}), .path = sl.identity, .type_id = sl.state_type, .readable = u.has_read, .writable = u.has_write };
+        if (idx >= flat_slices.len and idx - flat_slices.len >= local_objects.len) continue;
+
+        const id_str, const type_id = if (idx < flat_slices.len)
+            .{ flat_slices[idx].identity, flat_slices[idx].state_type }
+
+        else blk: {
+            const obj = local_objects[idx - flat_slices.len];
+
+            break :blk .{ obj.identity, obj.initial.output_type };
+        };
+
+        store_bindings[slot] = .{ .handle = try std.fmt.allocPrint(temp, "$__state_{d}", .{u_idx}), .path = id_str, .type_id = type_id, .readable = u.has_read, .writable = u.has_write };
         slot += 1;
     }
 
@@ -513,5 +543,5 @@ fn compileEntryContextWrapper(
 fn isDroppedStateHookIntrinsic(intrinsic: anytype) bool {
     const tag = intrinsic orelse return false;
 
-    return tag == .useState or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
+    return tag == .useState or tag == .useReducer or tag == .useSelector or tag == .useDispatch or tag == .useContext or tag == .useRef;
 }

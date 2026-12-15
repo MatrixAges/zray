@@ -4581,3 +4581,129 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S4b-1 runtime E2E: positional local state isolation, Transaction rollback, and 10k-key bounded LRU eviction', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-s4b1-runtime-'))
+    const project = join(directory, 'project')
+    const addon = join(directory, 'local_state_app.node')
+
+    try {
+        mkdirSync(project)
+
+        writeProjectFiles(project, {
+            'counter.zx': `import { useState } from "std:state"
+
+export type Input = {
+    delta: u64,
+    fail: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [count, set_count] = useState(0)
+
+    set_count(count + in.delta)
+
+    if (in.fail) {
+        const items: u64[] = [count]
+
+        return items[1]
+    }
+
+    return count
+}
+`,
+            'lru_cache.zx': `import { useState } from "std:state"
+
+export type Input = {
+    key: string,
+    write: bool,
+    val: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [cached, set_cached] = useState(0, { key: in.key, capacity: 64 })
+
+    if (in.write) {
+        set_cached(in.val)
+    }
+
+    return cached
+}
+`,
+            'sub_a.rx': `<Module>
+    <Args in={{ delta: u64, fail: bool }} out={u64} />
+    <Call fn="counter" in={$in} />
+    <Return value={$ctx.counter} />
+</Module>
+`,
+            'sub_b.rx': `<Module>
+    <Args in={{ delta: u64, fail: bool }} out={u64} />
+    <Call fn="counter" in={$in} />
+    <Return value={$ctx.counter} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args in={{ mode: u64, key: string, val: u64, fail: bool }} out={{ a: u64, b: u64, lru: u64 }} />
+    <If on={$in.mode == 0}>
+        <Transaction>
+            <Call module="sub_a.rx" in={{ delta: $in.val, fail: false }} />
+            <Call module="sub_b.rx" in={{ delta: $in.val * 10, fail: $in.fail }} />
+        </Transaction>
+        <Return value={{ a: $ctx.sub_a, b: $ctx.sub_b, lru: 0 }} />
+        <Else>
+            <Call fn="lru_cache" in={{ key: $in.key, write: $in.mode == 1, val: $in.val }} />
+            <Return value={{ a: 0, b: 0, lru: $ctx.lru_cache }} />
+        </Else>
+    </If>
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--optimize', 'fast', '--out', addon], project)
+
+        const loaded = require(addon) as {
+            execute: (input: { mode: bigint; key: string; val: bigint; fail: boolean }) => {
+                a: bigint
+                b: bigint
+                lru: bigint
+            }
+        }
+
+        // Positional isolation + Transaction commit/rollback on local states without <State>
+        const first = loaded.execute({ mode: 0n, key: '', val: 3n, fail: false })
+        assert.deepEqual(first, { a: 0n, b: 0n, lru: 0n })
+
+        assert.throws(() => loaded.execute({ mode: 0n, key: '', val: 99n, fail: true }))
+
+        // Previous committed values (3 and 30) remain intact after Transaction rollback!
+        const after_rb = loaded.execute({ mode: 0n, key: '', val: 2n, fail: false })
+        assert.deepEqual(after_rb, { a: 3n, b: 30n, lru: 0n })
+
+        const final_cnt = loaded.execute({ mode: 0n, key: '', val: 0n, fail: false })
+        assert.deepEqual(final_cnt, { a: 5n, b: 50n, lru: 0n })
+
+        // Bounded 10,000-key LRU test with capacity = 64
+        for (let i = 0; i < 10_000; i += 1) {
+            const res = loaded.execute({ mode: 1n, key: `k_${i}`, val: BigInt(i + 1), fail: false })
+            assert.equal(res.lru, 0n)
+        }
+
+        // Last 64 keys (k_9936 .. k_9999) are still cached
+        for (let i = 9936; i < 10_000; i += 1) {
+            const res = loaded.execute({ mode: 2n, key: `k_${i}`, val: 0n, fail: false })
+            assert.equal(res.lru, BigInt(i + 1))
+        }
+
+        // Earlier keys (k_0 .. k_9935) were evicted -> return default 0
+        for (const evicted of [0, 100, 5000, 9935]) {
+            const res = loaded.execute({ mode: 2n, key: `k_${evicted}`, val: 0n, fail: false })
+            assert.equal(res.lru, 0n)
+        }
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

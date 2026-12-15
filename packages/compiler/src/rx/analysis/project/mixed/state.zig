@@ -37,6 +37,7 @@ verified: usize = 0,
 native_modules: ir.NativeModuleStorage = .{},
 initializers: std.ArrayList(frontend.project.compiled.StoreInitializer) = .empty,
 local_refs: std.ArrayList(@import("../../app_state.zig").StateRef) = .empty,
+local_states: std.ArrayList(@import("../../store.zig").Object) = .empty,
 libraries: frontend.project.compiled.imports.Cache = .empty,
 finished: Finished,
 generator_modules: std.ArrayList(frontend.project.GeneratorModule) = .empty,
@@ -194,7 +195,7 @@ pub fn reject(self: *Self, location: rx.ast.Location, code: []const u8, message:
 
 pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old: []const u32, remap_new: []const u32, store_old: []const []const u8, store_new: []const []const u8) rx.HostError!void {
     const orig = self.functions.at(orig_id);
-    const orig_ctrl, const extra = .{ orig.body.control.*, try self.allocator.dupe(u32, orig.expressions.extra) };
+    const extra = try self.allocator.dupe(u32, orig.expressions.extra);
 
     for (orig.expressions.kinds, orig.expressions.lhs, orig.expressions.rhs) |k, l, r| {
         const len: usize = switch (k) {
@@ -238,7 +239,7 @@ pub fn cloneFunctionWithRemap(self: *Self, orig_id: u32, new_id: u32, remap_old:
         .output_type = orig.output_type,
         .symbols = orig.symbols,
         .expressions = exprs,
-        .body = .{ .control = &orig_ctrl, .root = orig.body.root },
+        .body = .{ .control = orig.body.control, .root = orig.body.root },
     });
 
     if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.allocator, new_id, ctxs);

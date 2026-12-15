@@ -1,0 +1,53 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import integerLit from "core/expression_table/append/integer"
+import subscript from "core/expression_table/append/subscript"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    key_type: u32,
+    order_id: u32,
+    len_id: u32,
+    key_id: u32,
+    equal: bool
+}
+
+export type Output = {
+    table: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const one = integerLit({
+        table: in.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value: 1,
+        negative: false
+    })
+
+    const last_i = binary({
+        table: one.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Subtract,
+        left: in.len_id,
+        right: one.id
+    })
+
+    const elem = subscript({
+        table: last_i.table,
+        metadata: { type_id: in.key_type, span_start: 0, span_end: 0 },
+        target: in.order_id,
+        index: last_i.id
+    })
+
+    return binary({
+        table: elem.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: in.equal ? BinaryOperator.Equal : BinaryOperator.NotEqual,
+        left: elem.id,
+        right: in.key_id
+    })
+}

@@ -49,6 +49,27 @@ function finishLocal(arg: {
     const init_kind = arg.local.expressions.kinds[arg.frame.init_value]
     const sym_opt: u32? = arg.frame.symbol
 
+    const init_borrow = borrow(init_kind)
+    const has_act = arg.frame.action_symbol.isNotNull
+
+    const syms: u32?[] = match {
+        has_act => [sym_opt, arg.frame.action_symbol],
+        _ => [sym_opt]
+    }
+
+    const vals: u32[] = match {
+        has_act => [arg.frame.init_value, arg.frame.action_value],
+        _ => [arg.frame.init_value]
+    }
+
+    const borrows: bool[] = match {
+        has_act => [
+            init_borrow,
+            borrow(arg.local.expressions.kinds[arg.frame.action_value])
+        ],
+        _ => [init_borrow]
+    }
+
     const scoped = scope({
         table: arg.local.expressions,
         metadata: {
@@ -57,9 +78,9 @@ function finishLocal(arg: {
             span_end: arg.span.end
         },
         result: arg.result_value,
-        symbols: [sym_opt],
-        values: [arg.frame.init_value],
-        borrows: [borrow(init_kind)]
+        symbols: syms,
+        values: vals,
+        borrows
     })
 
     const facts = restore({

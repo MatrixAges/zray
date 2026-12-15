@@ -35,6 +35,7 @@ pub const Contract = struct {
     store_initializers: @FieldType(frontend.AnalysisResult, "store_initializers") = &.{},
     store_definitions: []const @import("store.zig").Definition = &.{},
     local_refs: []const @import("app_state.zig").StateRef = &.{},
+    local_states: []const @import("store.zig").Object = &.{},
     program: zx.ir.Program,
     function_suffix: zx.ir.FunctionTable = .{},
     types: zx.ir.TypeTable,

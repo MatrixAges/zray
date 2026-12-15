@@ -1,8 +1,10 @@
+> **ARCHIVED（已完成归档）**：本清单全部 196 项任务（Stage 0–4 与 100x 冷态编译架构升级）均已 `[x]` 完结，主线已切换至 [todos_self_hosted.md](../todos_self_hosted.md)。
+
 # Carbon 全仓诊断任务清单（`todos_diagnosis.md`）
 
-> **来源蓝图**：[carbon_diagnosis.md](carbon_diagnosis.md)（全仓 14 包第 1–9 章）
-> **衔接文档**：全部整改完成后转入 [todos_self_hosted.md](todos_self_hosted.md) 推进终局 Zig → RX/ZX 自举迁移
-> **定位说明**：本清单**只记录整体任务、前置依赖、并行关系与任务状态（`[ ]` / `[x]`）**，不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](自举执行计划/README.md)）。发现任务不合理、过时或边界有误时，直接修订对应任务条目；仅在代码落地且验证通过后勾选 `[x]`，上级复选框仅在其下全部子项均为 `[x]` 时勾选。
+> **来源蓝图**：[carbon_diagnosis.md](../carbon_diagnosis.md)（全仓 14 包第 1–9 章）
+> **衔接文档**：全部整改完成后转入 [todos_self_hosted.md](../todos_self_hosted.md) 推进终局 Zig → RX/ZX 自举迁移
+> **定位说明**：本清单**只记录整体任务、前置依赖、并行关系与任务状态（`[ ]` / `[x]`）**，不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](../自举执行计划/README.md)）。发现任务不合理、过时或边界有误时，直接修订对应任务条目；仅在代码落地且验证通过后勾选 `[x]`，上级复选框仅在其下全部子项均为 `[x]` 时勾选。
 
 ---
 
@@ -190,7 +192,7 @@ flowchart TD
             - [x] （Phase 2B-2b + 2B-3，前置 `Phase 2B-2a` `[x]`）原子统一切换 `.d.zx` 原生签名边界、`zxc_abi.native.<mod>`、`zxc_abi.layouts.<mod>` 与 `entry/public` 门面 `Input`/`Output`/`executeIn` 为单一值优先 `CanonicalStruct`（`abi.native.<mod>.T == abi.layouts.<mod>.T`，剪除 `zx_origin`），同步解除 `element_storage.zx` `!visible_row` 与 `frozen.zx` `!built`、在 `core`/`std`/`genz/src/zx`/`compiler` 保留最小 `comptime` `stage0` 兼容并直切 `cli`/`lint`/`pkgs`/`test` 与 `backends/hardware/root.zig`，完成三阶段自编译与 Tier 2 全量回归并刷新固定 `stage2` 引导器
             - [x] （Phase 2B-3 收尾，前置 `Phase 2B-2b + 2B-3` 引导器已刷新）基于新固定 `stage0` 退役 `core`/`std`/`genz`/`compiler` 中的 `stage0` `*const` 兼容包装并确认无双布局遗留
             - [x] （Phase 2B-3 P0 红线恢复与固定引导器刷新）完成 `borrows` 别名消解、按需生成 `pub fn call`（`-32.3%`）、叶子 `original/` + 根闭包 `signatures.zig` + `part_*_abi.zig` 分片恢复（`-60.6%` 生成体积）、`Scope.read`/worker scratch 止漏、`page_allocator` 大块 arena 页级回收、`discard_local_symbols`/`unwind_tables=.none`、`facade.zig` 去全零填充、四大按值 Facade 切换 tagged enum、`statements >= 120` 选择性 `pub noinline fn` 及 `access/reference.zx` 借用解引用转换修复；全绿通过 `smoke_stage1.py`（三轮冷跑 `10.37s–10.47s` / `803–804 MB` / `12.35 MB`）、三阶段自编译不动点（`stage2 == stage3`）、5 清单逐字节等价、`test-type-validation` 与 `verify_tier1.py`，并刷新固定 `stage2` 引导器
-            - [x] （Phase 2B-3 延伸 / Phase B2–C）零 `.zx`/`.rx`->Zig 旁路前提下，将冷态 `main.json` `ru_maxrss` 稳定压降至 **`507–515 MB`**（较 `803 MB -> 651 MB` 累降 **`-290+ MB`**，`<= 550 MB` 且清零 `06_types_done` `+100 MB` 瞬时峰值）、`wall` 压至 **`8.45–8.47s`** / `emit 4.46–4.50s` / `infer 3.08–3.10s` / `bin 12.39 MB`（热增量 **`46 ms` / `29.3 MB` RSS**），完成三阶段不动点与 `stage2` 引导器刷新并解锁 `Stage 2C`；原 `Settle -> Demand` 全局固定点剩余耗时（`~3.22s`）不再用 Zig 旁路微调，交由紧随其后的 `S2-C3` 单趟 DAG 摘要从算法层根治（详见 [100x 诊断报告](perf_rss_100x_diagnosis.md)）
+            - [x] （Phase 2B-3 延伸 / Phase B2–C）零 `.zx`/`.rx`->Zig 旁路前提下，将冷态 `main.json` `ru_maxrss` 稳定压降至 **`507–515 MB`**（较 `803 MB -> 651 MB` 累降 **`-290+ MB`**，`<= 550 MB` 且清零 `06_types_done` `+100 MB` 瞬时峰值）、`wall` 压至 **`8.45–8.47s`** / `emit 4.46–4.50s` / `infer 3.08–3.10s` / `bin 12.39 MB`（热增量 **`46 ms` / `29.3 MB` RSS**），完成三阶段不动点与 `stage2` 引导器刷新并解锁 `Stage 2C`；原 `Settle -> Demand` 全局固定点剩余耗时（`~3.22s`）不再用 Zig 旁路微调，交由紧随其后的 `S2-C3` 单趟 DAG 摘要从算法层根治（详见 [100x 诊断报告](../perf_rss_100x_diagnosis.md)）
 
     - [x] **Stage 2C（并行组：3 轨并发，前置：2B `[x]` 且引导器已刷新）**
         - [x] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**
@@ -289,11 +291,11 @@ flowchart TD
             - [x] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内支持 `--check`、`vm.compileFunction` `--syntax-check` 与 `node:worker_threads` `--suites`（JS/WASM/N-API/SIMD 批量并发）
         - [x] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
             - [x] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
-            - [x] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器；并在下方 `100x 冷态编译 RSS 与墙钟架构升级` 与本清单全部 `[x]` 后切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
+            - [x] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器；并在下方 `100x 冷态编译 RSS 与墙钟架构升级` 与本清单全部 `[x]` 后切换主线至 [todos_self_hosted.md](../todos_self_hosted.md)
 
 ---
 
-## 端到端 `100x` 冷态编译 RSS 与墙钟架构升级（`zray -> bin`，来源：[perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](todos_self_hosted.md) 前置门禁）
+## 端到端 `100x` 冷态编译 RSS 与墙钟架构升级（`zray -> bin`，来源：[perf_rss_100x_diagnosis.md](../perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](../todos_self_hosted.md) 前置门禁）
 
 - [x] **端到端 `zray -> bin` 全冷 `100x` 架构升级总体完成（空 `out` 与空 `.zig-cache` / `--no-cache` 全冷实测，耗时与峰值 RSS 均以生成最终二进制 `bin` 的端到端全冷构建为准，同时覆盖编译器自举 `bin/zxc-bootstrap` 与用户程序 `zxc build`，严禁用热缓存替代或放宽 `1200 MB / 12s / 13 MB` 默认红线）**
     - [x] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
@@ -303,4 +305,4 @@ flowchart TD
         - [x] 诊断并大幅削减用户程序 `zxc build` 端到端冷 `zray -> bin` 耗时与峰值 RSS（修复解包内存泄漏、`tar --zstd` + 编译期 `.tar.zst` 工具链、ARM64 `.sha2`、`-fstrip -fno-unwind-tables`，冷构建从 `7.71s / 1.05 GB` 降至 `4.15–4.31s / 312.6 MiB`）
         - [x] 完成 `03_infer` 并发化、`03d` `base_index`、双构图消重与一次性前端/压缩/打印/分析 Arena 按阶段按页释放，将 `main.json` 冷态 `zray -> .zig` 从 `14.98s / 1,010 MB` 压至 `5.56s / 236 MB`（热态 `51 ms / 42.8 MB`）
     - [x] **`Phase C1 + C2`：内容寻址模块级二进制缓存与端到端 `zray -> bin` 冷/热 Honest Floor 量化证明（OWNS: `packages/compiler/src/{library,zx/modules,backends/zig}`, `packages/cli/src/cli/rx/execution/backend`, `docs/perf_rss_100x_diagnosis.md`）**
-        - [x] 落地内容寻址 `ZXCM` 语义缓存与 `.zxc/build/<digest>/artifact.bin` 二进制产物缓存（`zxc build` 热无改 `18.1–39.1 ms / 13.8 MiB`、LRU 命中 `40.6 ms / 14.3 MiB`；`bootstrap-stage` 热无改 `0.41s / 44.2 MiB`），并在 [perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 输出严格隔离的冷全量 vs 单行编辑 vs 热无改 Honest Floor 账本与物理下限分解
+        - [x] 落地内容寻址 `ZXCM` 语义缓存与 `.zxc/build/<digest>/artifact.bin` 二进制产物缓存（`zxc build` 热无改 `18.1–39.1 ms / 13.8 MiB`、LRU 命中 `40.6 ms / 14.3 MiB`；`bootstrap-stage` 热无改 `0.41s / 44.2 MiB`），并在 [perf_rss_100x_diagnosis.md](../perf_rss_100x_diagnosis.md) 输出严格隔离的冷全量 vs 单行编辑 vs 热无改 Honest Floor 账本与物理下限分解

@@ -16,9 +16,16 @@ export type Output = Row
 export default function (in: Input): Output {
     const candidate = in.candidate
 
+    const own_names = match candidate.kind {
+        Kind.ErrorSet => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
     return {
         layout: layout(in),
-        own_names: candidate.kind == Kind.ErrorSet,
+        own_names,
         label: candidate.label,
         children: candidate.children,
         fields: candidate.fields,

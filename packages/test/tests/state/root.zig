@@ -16,4 +16,5 @@ comptime {
     _ = @import("use_ref_test.zig");
     _ = @import("effect_module_direct_test.zig");
     _ = @import("slice_reclamation_test.zig");
+    _ = @import("local_state_hooks_test.zig");
 }

@@ -1,0 +1,22 @@
+import buildInitial from "./initial"
+import { LruIrOp } from "./model"
+import buildTouch from "./touch"
+import buildUpsert from "./upsert"
+
+import type { Input as In, Output as Out } from "./model"
+
+export type Input = In
+
+export type Output = Out
+
+export default function (in: Input): Output {
+    if (in.op == LruIrOp.Upsert) {
+        return buildUpsert(in)
+    }
+
+    if (in.op == LruIrOp.Touch) {
+        return buildTouch(in)
+    }
+
+    return buildInitial(in)
+}

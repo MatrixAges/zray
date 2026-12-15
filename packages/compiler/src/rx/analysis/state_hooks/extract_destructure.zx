@@ -5,12 +5,20 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import extractContext from "./extract_context"
 import extractDispatch from "./extract_dispatch"
 import extractRef from "./extract_ref"
+import extractUseReducer from "./extract_use_reducer"
 import extractUseState from "./extract_use_state"
 import patternShadows from "./pattern_shadows"
 
 import type { Statement } from "@/zx/frontend/parser/body"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { ExtractCursor, Input as HooksInput } from "./model"
+import type { LocalStateHook } from "./local_state_model"
+import type {
+    DiagnosticOut,
+    ExtractCursor,
+    Hook,
+    Input as HooksInput,
+    UsedSlice
+} from "./model"
 
 export type Input = {
     cur: ExtractCursor,
@@ -151,31 +159,62 @@ export default function (in: Input): Output {
         }
     }
 
+    if (hooks.use_reducer_names.includes(cname)) {
+        return recordStateHookResult(
+            cur,
+            extractUseReducer({
+                source: hooks.source,
+                program,
+                stmt_idx,
+                stmt,
+                init_node,
+                shadows: cur.shadows,
+                all_slices: hooks.all_slices,
+                used: cur.used,
+                local_state_count: cur.local_state_hooks.length
+            })
+        )
+    }
+
     if (!hooks.use_state_names.includes(cname)) {
         return pushShadows(in, cur)
     }
 
-    const st_res = extractUseState({
-        source: hooks.source,
-        program,
-        stmt_idx,
-        stmt,
-        init_node,
-        shadows: cur.shadows,
-        state_imports: hooks.state_imports,
-        all_slices: hooks.all_slices,
-        used: cur.used
-    })
+    return recordStateHookResult(
+        cur,
+        extractUseState({
+            source: hooks.source,
+            program,
+            stmt_idx,
+            stmt,
+            init_node,
+            shadows: cur.shadows,
+            state_imports: hooks.state_imports,
+            all_slices: hooks.all_slices,
+            used: cur.used,
+            local_state_count: cur.local_state_hooks.length
+        })
+    )
+}
 
-    if (st_res.hook.isNull) {
+function recordStateHookResult(
+    cur: ExtractCursor,
+    res: {
+        hook?: Hook,
+        local_hook?: LocalStateHook,
+        used: UsedSlice[],
+        diagnostic?: DiagnosticOut
+    }
+): ExtractCursor {
+    if (res.hook.isNull) {
         return {
             ...cur,
-            used: st_res.used,
-            diagnostic: st_res.diagnostic
+            used: res.used,
+            diagnostic: res.diagnostic
         }
     }
 
-    const hook = st_res.hook
+    const hook = res.hook
 
     const sh1 = match {
         hook.value_name.isNotNull => copy(cur.shadows).push(hook.value_name).value,
@@ -187,12 +226,19 @@ export default function (in: Input): Output {
         _ => sh1
     }
 
+    const next_locals = match {
+        res.local_hook.isNotNull =>
+            copy(cur.local_state_hooks).push(res.local_hook).value,
+        _ => cur.local_state_hooks
+    }
+
     return {
         ...cur,
-        used: st_res.used,
+        used: res.used,
         hooks: copy(cur.hooks).push(hook).value,
+        local_state_hooks: next_locals,
         shadows: sh2,
-        diagnostic: st_res.diagnostic
+        diagnostic: res.diagnostic
     }
 }
 
@@ -203,20 +249,8 @@ function pushShadows(req: Input, cur: ExtractCursor): ExtractCursor {
         stmt: req.program.blocks.statements[req.stmt_idx]
     })
 
-    const next_sh = loop({
-        idx: 0,
-        sh: copy(cur.shadows)
-    }, {
-        while: s => s.idx < names.length,
-        next: s => {
-            s.sh = s.sh.push(names[s.idx]).value
-            s.idx += 1
-        },
-        return: s => s.sh
-    })
-
     return {
         ...cur,
-        shadows: next_sh
+        shadows: copy(cur.shadows).concat(names).value
     }
 }

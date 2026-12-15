@@ -1,4 +1,5 @@
 import { Action } from "../model"
+import actionStep from "./action"
 import finish from "./finish"
 import init from "./init"
 
@@ -14,6 +15,10 @@ export type Output = Work
 export default function (in: Input): Output {
     if (in.action == Action.DraftInit) {
         return init(in.work)
+    }
+
+    if (in.action == Action.DraftAction) {
+        return actionStep(in.work)
     }
 
     return finish(in.work)

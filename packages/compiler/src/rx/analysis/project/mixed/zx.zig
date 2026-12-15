@@ -311,6 +311,7 @@ pub const Imports = struct {
     ref_imports: []const RefImport = &.{},
     context_callees: []const ContextCalleeImport = &.{},
     use_state_names: []const []const u8 = &.{},
+    use_reducer_names: []const []const u8 = &.{},
     use_selector_names: []const []const u8 = &.{},
     use_dispatch_names: []const []const u8 = &.{},
     use_context_names: []const []const u8 = &.{},
@@ -318,8 +319,8 @@ pub const Imports = struct {
     pub fn hasStateHooks(self: @This()) bool {
         return self.state_imports.len != 0 or self.selector_imports.len != 0 or self.action_imports.len != 0 or
             self.context_imports.len != 0 or self.ref_imports.len != 0 or self.context_callees.len != 0 or
-            self.use_state_names.len != 0 or self.use_selector_names.len != 0 or self.use_dispatch_names.len != 0 or
-            self.use_context_names.len != 0 or self.use_ref_names.len != 0;
+            self.use_state_names.len != 0 or self.use_reducer_names.len != 0 or self.use_selector_names.len != 0 or
+            self.use_dispatch_names.len != 0 or self.use_context_names.len != 0 or self.use_ref_names.len != 0;
     }
 };
 
@@ -354,6 +355,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var ref_imports: std.ArrayList(RefImport) = .empty;
     var context_callees: std.ArrayList(ContextCalleeImport) = .empty;
     var use_state_names: std.ArrayList([]const u8) = .empty;
+    var use_reducer_names: std.ArrayList([]const u8) = .empty;
     var use_selector_names: std.ArrayList([]const u8) = .empty;
     var use_dispatch_names: std.ArrayList([]const u8) = .empty;
     var use_context_names: std.ArrayList([]const u8) = .empty;
@@ -362,6 +364,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     for (sig.function_imports) |imp| {
         if (imp.intrinsic == .useState) {
             try use_state_names.append(allocator, try allocator.dupe(u8, imp.name));
+        } else if (imp.intrinsic == .useReducer) {
+            try use_reducer_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useSelector) {
             try use_selector_names.append(allocator, try allocator.dupe(u8, imp.name));
         } else if (imp.intrinsic == .useDispatch) {
@@ -649,6 +653,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         .ref_imports = try ref_imports.toOwnedSlice(allocator),
         .context_callees = try context_callees.toOwnedSlice(allocator),
         .use_state_names = try use_state_names.toOwnedSlice(allocator),
+        .use_reducer_names = try use_reducer_names.toOwnedSlice(allocator),
         .use_selector_names = try use_selector_names.toOwnedSlice(allocator),
         .use_dispatch_names = try use_dispatch_names.toOwnedSlice(allocator),
         .use_context_names = try use_context_names.toOwnedSlice(allocator),
@@ -754,29 +759,57 @@ pub const Callees = struct {
 
                         if (tk != .Source and tk != .NamedSource) continue;
                         if (calls.items(.dispatch)[call_row]) |d| if (d.tx_op != .none) continue;
-                        if (calls.items(.target)[call_row] >= state.graph.sources.zx_count) continue;
+                        if (calls.items(.target)[call_row] >= state.graph.sources.rx_end) continue;
 
-                        const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
+                        if (calls.items(.target)[call_row] < state.graph.sources.zx_count) {
+                            const fn_stores = state.functions.stores.items[@backingInt(bound_ids[call_row])];
 
-                        for (fn_stores.paths) |slice_identity| {
-                            if (std.mem.startsWith(u8, slice_identity, "$lref.")) continue;
+                            for (fn_stores.paths) |slice_identity| {
+                                if (std.mem.startsWith(u8, slice_identity, "$lref.") or std.mem.startsWith(u8, slice_identity, "$store.$hooks/")) continue;
 
-                            const check_id = if (std.mem.startsWith(u8, slice_identity, "$store.@root("))
-                                if (std.mem.indexOf(u8, slice_identity, ")/")) |m| try std.fmt.allocPrint(allocator, "$store.{s}", .{slice_identity[m + 2 ..]}) else slice_identity
-                            else
-                                slice_identity;
+                                const check_id = if (std.mem.startsWith(u8, slice_identity, "$store.@root("))
+                                    if (std.mem.indexOf(u8, slice_identity, ")/")) |m| try std.fmt.allocPrint(allocator, "$store.{s}", .{slice_identity[m + 2 ..]}) else slice_identity
+                                else
+                                    slice_identity;
 
-                            const authorized = for (module.state_identities) |allowed| {
-                                if (std.mem.eql(u8, allowed, slice_identity) or std.mem.eql(u8, allowed, check_id)) break true;
-                            } else false;
+                                const authorized = for (module.state_identities) |allowed| {
+                                    if (std.mem.eql(u8, allowed, slice_identity) or std.mem.eql(u8, allowed, check_id)) break true;
+                                } else false;
 
-                            if (!authorized) {
-                                return state.reject(calls.items(.node)[call_row].location, "capability", "State slice used by callee is not declared by <State> in this module");
+                                if (!authorized) {
+                                    return state.reject(calls.items(.node)[call_row].location, "capability", "State slice used by callee is not declared by <State> in this module");
+                                }
                             }
                         }
 
                         if (try @import("local_ref_sites.zig").specializeOne(state, allocator, owner_path, call_row, @backingInt(bound_ids[call_row]))) |cloned| {
                             out_ids[call_row] = @fromBackingInt(cloned);
+                        }
+                    }
+
+                    if (state.local_states.items.len > 0) {
+                        const ls = state.local_states.items[state.local_states.items.len - 1];
+                        const alloc = state.allocator;
+
+                        for (0..calls.len) |call_row| {
+                            const disp = calls.items(.dispatch)[call_row] orelse continue;
+
+                            if (disp.tx_op == .none) continue;
+
+                            const fn_idx: usize = @backingInt(out_ids[call_row]);
+
+                            if (state.functions.stores.items[fn_idx].paths.len != 0) continue;
+
+                            const handle: []const u8 = if (disp.tx_op == .begin) "__zx_tx_begin" else "__zx_tx_commit";
+                            state.functions.store_modes.items[fn_idx] = .transaction;
+
+                            state.functions.stores.items[fn_idx] = .{
+                                .paths = try alloc.dupe([]const u8, &.{ls.identity}),
+                                .handles = try alloc.dupe([]const u8, &.{handle}),
+                                .types = try alloc.dupe(u32, &.{@backingInt(ls.initial.output_type)}),
+                                .readable = try alloc.dupe(bool, &.{false}),
+                                .writable = try alloc.dupe(bool, &.{true}),
+                            };
                         }
                     }
 

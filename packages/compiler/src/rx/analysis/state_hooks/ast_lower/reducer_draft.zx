@@ -1,0 +1,83 @@
+import encoding from "std:encoding"
+
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import { CallMode } from "./model"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { LocalStateHook } from "../local_state_model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    source: string,
+    orig_expressions: ExprTree,
+    ls: LocalStateHook,
+    cur_val_id: u64,
+    ra_name: string,
+    rs_name: string,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    const ra_ref = exprRef({
+        buf: in.buf,
+        base: in.ra_name,
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    if (in.ls.reducer_is_ident) {
+        const sp = in.orig_expressions.nodes[in.ls.reducer_expr.orZero].span
+        const p_name = encoding.sliceBytes(in.source, sp.start, sp.end)
+
+        const rs_ref = exprRef({
+            buf: ra_ref.buf,
+            base: in.rs_name,
+            field: "",
+            path: empty_s,
+            span: in.span
+        })
+
+        const pc = exprCall({
+            buf: rs_ref.buf,
+            callee: p_name,
+            args: [rs_ref.id, ra_ref.id],
+            mode: CallMode.Call,
+            span: in.span
+        })
+
+        const lam = exprCall({
+            buf: pc.buf,
+            callee: in.rs_name,
+            args: [pc.id],
+            mode: CallMode.Lambda,
+            span: in.span
+        })
+
+        return exprCall({
+            buf: lam.buf,
+            callee: "__zx_draft",
+            args: [in.cur_val_id, lam.id],
+            mode: CallMode.Call,
+            span: in.span
+        })
+    }
+
+    return exprCall({
+        buf: ra_ref.buf,
+        callee: "__zx_draft",
+        args: [in.cur_val_id, ra_ref.id, in.ls.reducer_expr.orZero],
+        mode: CallMode.Call,
+        span: in.span
+    })
+}

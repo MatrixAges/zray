@@ -1,0 +1,103 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprRef from "./expr_ref"
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    slice_base: string,
+    slice_field: string,
+    key_name: string,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    const ent = exprRef({
+        buf: in.buf,
+        base: in.slice_base,
+        field: in.slice_field,
+        path: ["entries"],
+        span: in.span
+    })
+
+    const m = intern({ pool: ent.buf.pool, text: "get" })
+    const fn_id = ent.buf.expressions.nodes.length
+
+    const fn_node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Field,
+        span: in.span,
+        depth: 0,
+        name: m.span,
+        flag: false,
+        operator: Operator.None,
+        first: ent.id,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+
+    const buf1: AstBuf = {
+        ...ent.buf,
+        pool: m.pool,
+        expressions.nodes: copy(ent.buf.expressions.nodes).push(fn_node).value
+    }
+
+    const k_ref = exprRef({
+        buf: buf1,
+        base: in.key_name,
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    const head = k_ref.buf.expressions.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: k_ref.buf.expressions.extra_data,
+        vals: [k_ref.id]
+    })
+
+    const call_id = k_ref.buf.expressions.nodes.length
+
+    const call_node = {
+        condition_list: false,
+        condition_terms: 0,
+        kind: ExprKind.Call,
+        span: in.span,
+        depth: 0,
+        name: { start: 0, end: 0 },
+        flag: false,
+        operator: Operator.None,
+        first: fn_id,
+        second: 0,
+        third: 0,
+        head,
+        count: 1,
+        type_argument: 0
+    }
+
+    return {
+        buf: {
+            ...k_ref.buf,
+            expressions.extra_data: next_extra,
+            expressions.nodes: copy(k_ref.buf.expressions.nodes).push(call_node).value
+        },
+        id: call_id
+    }
+}

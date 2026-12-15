@@ -3,12 +3,20 @@ import encoding from "std:encoding"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import ensureUsedSlice from "./ensure_used_slice"
+import extractLocalState from "./extract_local_state"
 import hookDestructure from "./hook_destructure"
 
 import type { Statement } from "@/zx/frontend/parser/body"
 import type { ExprNode, ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { DiagnosticOut, Hook, SliceMeta, StateImportMeta, UsedSlice } from "./model"
+import type { LocalStateHook } from "./local_state_model"
+import type {
+    DiagnosticOut,
+    Hook,
+    SliceMeta,
+    StateImportMeta,
+    UsedSlice
+} from "./model"
 
 export type Input = {
     source: string,
@@ -19,11 +27,13 @@ export type Input = {
     shadows: string[],
     state_imports: StateImportMeta[],
     all_slices: SliceMeta[],
-    used: UsedSlice[]
+    used: UsedSlice[],
+    local_state_count: u64
 }
 
 export type Output = {
     hook?: Hook,
+    local_hook?: LocalStateHook,
     used: UsedSlice[],
     diagnostic?: DiagnosticOut
 }
@@ -31,15 +41,60 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_used = copy(in.used)
     const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+    const no_u64: u64? = null
 
-    if (in.init_node.count != 1) {
+    if (in.init_node.count.isZero || in.init_node.count > 2) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used: empty_used,
             diagnostic: {
                 code: "contract",
                 offset: in.init_node.span.start,
-                message: "useState expects one state slice or slice field argument"
+                message: "useState expects an imported state slice or initial value"
+            }
+        }
+    }
+
+    const arg_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
+
+    const is_global = isGlobalSliceRoot({
+        source: in.source,
+        expressions: in.program.expressions,
+        expr_idx: arg_idx,
+        shadows: in.shadows,
+        state_imports: in.state_imports
+    })
+
+    if (!is_global) {
+        return extractLocalState({
+            source: in.source,
+            program: in.program,
+            stmt_idx: in.stmt_idx,
+            stmt: in.stmt,
+            init_node: in.init_node,
+            all_slices: in.all_slices,
+            used: in.used,
+            local_state_count: in.local_state_count,
+            is_reducer: false,
+            init_arg_pos: 0,
+            options_arg_pos: 1,
+            reducer_expr: no_u64,
+            reducer_is_ident: false
+        })
+    }
+
+    if (in.init_node.count != 1 || in.init_node.type_argument.isNotZero) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message:
+                    "Global State slice cannot use local useState type arguments or options"
             }
         }
     }
@@ -53,12 +108,11 @@ export default function (in: Input): Output {
     if (slots.diagnostic.isNotNull) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used: empty_used,
             diagnostic: slots.diagnostic
         }
     }
-
-    const arg_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
 
     const target = parseSliceTarget({
         source: in.source,
@@ -71,6 +125,7 @@ export default function (in: Input): Output {
     if (target.diagnostic.isNotNull) {
         return {
             hook: no_hook,
+            local_hook: no_local,
             used: empty_used,
             diagnostic: target.diagnostic
         }
@@ -89,11 +144,47 @@ export default function (in: Input): Output {
             field_path: target.field_path,
             value_name: slots.value_name,
             setter_name: slots.setter_name,
+            local_state_idx: no_u64,
             stmt_idx: in.stmt_idx
         },
+        local_hook: no_local,
         used: added.used,
         diagnostic: null
     }
+}
+
+function isGlobalSliceRoot(req: {
+    source: string,
+    expressions: ExprTree,
+    expr_idx: u64,
+    shadows: string[],
+    state_imports: StateImportMeta[]
+}): bool {
+    return loop({
+        cur: req.expr_idx,
+        done: false,
+        result: false
+    }, {
+        while: st => !st.done,
+        next: st => {
+            const node = req.expressions.nodes[st.cur]
+
+            if (node.kind == ExprKind.Identifier) {
+                const name =
+                    encoding.sliceBytes(req.source, node.span.start, node.span.end)
+
+                st.result =
+                    !req.shadows.includes(name) &&
+                    req.state_imports.some(item => item.local_name == name)
+                st.done = true
+            } else if (node.kind == ExprKind.Field) {
+                st.cur = node.first
+            } else {
+                st.done = true
+            }
+        },
+        return: st => st.result
+    })
 }
 
 function parseSliceTarget(req: {

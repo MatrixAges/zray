@@ -1,0 +1,78 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import exprRef from "./expr_ref"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hit_name: string,
+    init_expr: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+
+    const h_not_null = exprRef({
+        buf: in.buf,
+        base: in.hit_name,
+        field: "isNotNull",
+        path: empty_s,
+        span: in.span
+    })
+
+    const hv = exprRef({
+        buf: h_not_null.buf,
+        base: in.hit_name,
+        field: "v",
+        path: empty_s,
+        span: in.span
+    })
+
+    return pushNode(hv.buf, {
+        ...baseExpr(ExprKind.Conditional, in.span),
+        first: h_not_null.id,
+        second: hv.id,
+        third: in.init_expr
+    })
+}
+
+function baseExpr(kind: ExprKind, span: Span): ExprNode {
+    return {
+        condition_list: false,
+        condition_terms: 0,
+        kind,
+        span,
+        depth: 0,
+        name: { start: 0, end: 0 },
+        flag: false,
+        operator: Operator.None,
+        first: 0,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        type_argument: 0
+    }
+}
+
+function pushNode(buf: AstBuf, node: ExprNode): Output {
+    const id = buf.expressions.nodes.length
+
+    return {
+        buf: {
+            ...buf,
+            expressions.nodes: copy(buf.expressions.nodes).push(node).value
+        },
+        id
+    }
+}

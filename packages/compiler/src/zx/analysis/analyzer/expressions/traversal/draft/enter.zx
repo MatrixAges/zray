@@ -6,6 +6,7 @@ import { mark } from "@/zx/ir/canonical/refinement/facts"
 import items from "../../items"
 import { Action, Phase } from "../model"
 
+import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { DraftFrame, Work } from "../model"
 
 export type Input = Work
@@ -15,7 +16,7 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    if (node.count != 2) {
+    if (node.count != 2 && node.count != 3) {
         return {
             ...in,
             state.diagnostic: {
@@ -33,18 +34,43 @@ export default function (in: Input): Output {
         count: node.count
     })
 
-    const lambda = in.source.tree.nodes[args[1]]
+    const has_action = node.count == 3
+    const lambda = in.source.tree.nodes[has_action ? args[2] : args[1]]
+    const expected_params: u64 = has_action ? 2 : 1
 
-    if (lambda.kind != ExprKind.Lambda || lambda.count != 1) {
+    if (lambda.kind != ExprKind.Lambda || lambda.count != expected_params) {
+        const err_msg = match {
+            has_action => "__zx_draft reducer must be a two-parameter lambda",
+            _ => "__zx_draft updater must be a single-parameter lambda"
+        }
+
         return {
             ...in,
             state.diagnostic: {
                 code: "type_mismatch",
-                message: "__zx_draft updater must be a single-parameter lambda",
+                message: err_msg,
                 start: lambda.span.start,
                 end: lambda.span.end
             }
         }
+    }
+
+    const no_u64: u64? = null
+    const no_name: Name? = null
+    const no_sym: u32? = null
+
+    const action_node: u64? = match {
+        has_action => args[1],
+        _ => no_u64
+    }
+
+    const action_name: Name? = match {
+        has_action => readName({
+            source: in.source,
+            kind: NameKind.Parameter,
+            index: in.source.tree.extra_data[lambda.head + 1]
+        }),
+        _ => no_name
     }
 
     const frame: DraftFrame = {
@@ -55,8 +81,12 @@ export default function (in: Input): Output {
             kind: NameKind.Parameter,
             index: in.source.tree.extra_data[lambda.head]
         }),
+        action_node,
+        action_name,
         init_value: 0,
+        action_value: 0,
         symbol: 0,
+        action_symbol: no_sym,
         prev_draft: in.state.local.draft_symbol,
         active_mark: in.state.local.active.length,
         facts_mark: mark(in.state.local.refinement.facts)

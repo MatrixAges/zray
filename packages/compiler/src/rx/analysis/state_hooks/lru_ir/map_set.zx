@@ -1,0 +1,109 @@
+import collection from "core/expression_table/append/collection"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import unary from "core/expression_table/append/unary"
+import valueExpr from "core/expression_table/append/value"
+import { CollectionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as LruSpec } from "./model"
+
+export type Input = {
+    table: Expressions,
+    spec: LruSpec,
+    unique_map_opt?: u32
+}
+
+export type Output = {
+    table: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { spec } = in
+
+    const empty_u: u32[] = []
+
+    const map_tgt = resolveMapTarget({
+        table: in.table,
+        spec,
+        unique_map_opt: in.unique_map_opt
+    })
+
+    const v_r = valueExpr({
+        table: map_tgt.table,
+        metadata: { type_id: spec.value_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: 3
+    })
+
+    const entry = objectExpr({
+        table: v_r.table,
+        metadata: { type_id: spec.entry_type, span_start: 0, span_end: 0 },
+        indices: [0],
+        values: [v_r.id],
+        evaluation: empty_u
+    })
+
+    const k_r = valueExpr({
+        table: entry.table,
+        metadata: { type_id: spec.key_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: 2
+    })
+
+    const set_res = collection({
+        table: k_r.table,
+        metadata: { type_id: spec.map_op_ret_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.MapSet,
+        target: map_tgt.id,
+        arguments: [k_r.id, entry.id]
+    })
+
+    return projection({
+        table: set_res.table,
+        metadata: { type_id: spec.map_type, span_start: 0, span_end: 0 },
+        target: set_res.id,
+        index: 0,
+        tuple: true
+    })
+}
+
+function resolveMapTarget(req: {
+    table: Expressions,
+    spec: LruSpec,
+    unique_map_opt?: u32
+}): {
+    table: Expressions,
+    id: u32
+} {
+    if (req.unique_map_opt.isNotNull) {
+        return {
+            table: req.table,
+            id: req.unique_map_opt
+        }
+    }
+
+    const st_r = valueExpr({
+        table: req.table,
+        metadata: { type_id: req.spec.slice_type, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: 1
+    })
+
+    const ent = projection({
+        table: st_r.table,
+        metadata: { type_id: req.spec.map_type, span_start: 0, span_end: 0 },
+        target: st_r.id,
+        index: 0,
+        tuple: false
+    })
+
+    return unary({
+        table: ent.table,
+        metadata: { type_id: req.spec.map_type, span_start: 0, span_end: 0 },
+        operator: UnaryOperator.Copy,
+        operand: ent.id
+    })
+}

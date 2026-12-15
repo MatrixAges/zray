@@ -1,0 +1,251 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import collection from "core/expression_table/append/collection"
+import conditional from "core/expression_table/append/conditional"
+import integerLit from "core/expression_table/append/integer"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import subscript from "core/expression_table/append/subscript"
+import unary from "core/expression_table/append/unary"
+import valueExpr from "core/expression_table/append/value"
+import {
+    BinaryOperator,
+    CollectionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import emitMapSet from "./map_set"
+import pushOrder from "./push_order"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as LruSpec } from "./model"
+
+export type Input = {
+    table: Expressions,
+    spec: LruSpec
+}
+
+export type Output = {
+    table: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { spec } = in
+
+    const st_r = refNode(in.table, 1, spec.slice_type)
+
+    const ord0 = fldNode(
+        st_r.table,
+        { target: st_r.id, index: 1, type_id: spec.order_type }
+    )
+
+    const len0 = lenNode(ord0.table, ord0.id)
+    const cap = intLit(len0.table, spec.capacity)
+
+    const is_full = binary({
+        table: cap.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.GreaterEqual,
+        left: len0.id,
+        right: cap.id
+    })
+
+    const evict_b = buildEvictInsert(is_full.table, spec, st_r.id)
+    const grow_b = buildGrowInsert(evict_b.table, spec, st_r.id)
+
+    return conditional({
+        table: grow_b.table,
+        metadata: { type_id: spec.slice_type, span_start: 0, span_end: 0 },
+        condition: is_full.id,
+        yes: evict_b.id,
+        no: grow_b.id
+    })
+}
+
+function buildEvictInsert(
+    table: Expressions,
+    spec: LruSpec,
+    st_id: u32
+): {
+    table: Expressions,
+    id: u32
+} {
+    const empty_u: u32[] = []
+    const ord_e = fldNode(table, { target: st_id, index: 1, type_id: spec.order_type })
+    const zero = intLit(ord_e.table, 0)
+
+    const evict_k = subscript({
+        table: zero.table,
+        metadata: { type_id: spec.key_type, span_start: 0, span_end: 0 },
+        target: ord_e.id,
+        index: zero.id
+    })
+
+    const ent_e = fldNode(
+        evict_k.table,
+        { target: st_id, index: 0, type_id: spec.map_type }
+    )
+
+    const ent_cp = unary({
+        table: ent_e.table,
+        metadata: { type_id: spec.map_type, span_start: 0, span_end: 0 },
+        operator: UnaryOperator.Copy,
+        operand: ent_e.id
+    })
+
+    const del_res = collection({
+        table: ent_cp.table,
+        metadata: { type_id: spec.map_op_ret_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.MapDelete,
+        target: ent_cp.id,
+        arguments: [evict_k.id]
+    })
+
+    const e_after_del = projection({
+        table: del_res.table,
+        metadata: { type_id: spec.map_type, span_start: 0, span_end: 0 },
+        target: del_res.id,
+        index: 0,
+        tuple: true
+    })
+
+    const e_opt: u32? = e_after_del.id
+
+    const e_final = emitMapSet({
+        table: e_after_del.table,
+        spec,
+        unique_map_opt: e_opt
+    })
+
+    const ord_s = fldNode(
+        e_final.table,
+        { target: st_id, index: 1, type_id: spec.order_type }
+    )
+
+    const one = intLit(ord_s.table, 1)
+    const sl_len = lenNode(one.table, ord_s.id)
+
+    const sliced = collection({
+        table: sl_len.table,
+        metadata: { type_id: spec.order_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.Slice,
+        target: ord_s.id,
+        arguments: [one.id, sl_len.id]
+    })
+
+    const sl_cp = unary({
+        table: sliced.table,
+        metadata: { type_id: spec.order_type, span_start: 0, span_end: 0 },
+        operator: UnaryOperator.Copy,
+        operand: sliced.id
+    })
+
+    const k_r = refNode(sl_cp.table, 2, spec.key_type)
+
+    const o_final = pushOrder({
+        table: k_r.table,
+        spec,
+        order_id: sl_cp.id,
+        key_id: k_r.id
+    })
+
+    return objectExpr({
+        table: o_final.table,
+        metadata: { type_id: spec.slice_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [e_final.id, o_final.id],
+        evaluation: empty_u
+    })
+}
+
+function buildGrowInsert(
+    table: Expressions,
+    spec: LruSpec,
+    st_id: u32
+): {
+    table: Expressions,
+    id: u32
+} {
+    const empty_u: u32[] = []
+    const no_u: u32? = null
+
+    const e_final = emitMapSet({
+        table,
+        spec,
+        unique_map_opt: no_u
+    })
+
+    const ord_g = fldNode(
+        e_final.table,
+        { target: st_id, index: 1, type_id: spec.order_type }
+    )
+
+    const ord_cp = unary({
+        table: ord_g.table,
+        metadata: { type_id: spec.order_type, span_start: 0, span_end: 0 },
+        operator: UnaryOperator.Copy,
+        operand: ord_g.id
+    })
+
+    const k_r = refNode(ord_cp.table, 2, spec.key_type)
+
+    const o_final = pushOrder({
+        table: k_r.table,
+        spec,
+        order_id: ord_cp.id,
+        key_id: k_r.id
+    })
+
+    return objectExpr({
+        table: o_final.table,
+        metadata: { type_id: spec.slice_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [e_final.id, o_final.id],
+        evaluation: empty_u
+    })
+}
+
+function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+    table: Expressions,
+    id: u32
+} {
+    return valueExpr({
+        table,
+        metadata: { type_id, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+}
+
+function fldNode(
+    table: Expressions,
+    spec: { target: u32, index: u32, type_id: u32 }
+): { table: Expressions, id: u32 } {
+    return projection({
+        table,
+        metadata: { type_id: spec.type_id, span_start: 0, span_end: 0 },
+        target: spec.target,
+        index: spec.index,
+        tuple: false
+    })
+}
+
+function lenNode(table: Expressions, target: u32): { table: Expressions, id: u32 } {
+    return valueExpr({
+        table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: target
+    })
+}
+
+function intLit(table: Expressions, value: u64): { table: Expressions, id: u32 } {
+    return integerLit({
+        table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value,
+        negative: false
+    })
+}

@@ -1,0 +1,53 @@
+import exprCall from "./expr_call"
+import intern from "./intern"
+import { CallMode } from "./model"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    refs: u64[],
+    param: string,
+    body: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const rp = intern({ pool: in.buf.pool, text: in.param })
+
+    const renamed = loop({
+        pos: 0,
+        nodes: copy(in.buf.expressions.nodes)
+    }, {
+        while: st => st.pos < in.refs.length,
+        next: st => {
+            const idx = in.refs[st.pos]
+            const cur_node = st.nodes[idx]
+
+            st.nodes[idx] = {
+                ...cur_node,
+                name: rp.span
+            }
+            st.pos += 1
+        },
+        return: st => st.nodes
+    })
+
+    return exprCall({
+        buf: {
+            ...in.buf,
+            pool: rp.pool,
+            expressions.nodes: renamed
+        },
+        callee: in.param,
+        args: [in.body],
+        mode: CallMode.Lambda,
+        span: in.span
+    })
+}

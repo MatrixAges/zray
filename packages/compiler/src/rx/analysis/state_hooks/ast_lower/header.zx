@@ -1,23 +1,13 @@
-import { PatternKind, StatementKind } from "@/zx/frontend/parser/body"
-import { Operator } from "@/zx/frontend/parser/expressions/prepare"
-
 import exprRef from "./expr_ref"
 import filterImports from "./filter_imports"
-import headerDecls from "./header_decls"
-import intern from "./intern"
+import headerCtx from "./header_ctx"
 import { EmitStmt } from "./model"
-import pushU32s from "./push_u32s"
 import stmtEmit from "./stmt_emit"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { Analyzed, Input as HooksInput } from "../model"
-import type {
-    AstBuf,
-    DestructureFieldArg,
-    HeaderTables,
-    TypeFieldArg
-} from "./model"
+import type { AstBuf, HeaderTables } from "./model"
 
 export type Input = {
     buf: AstBuf,
@@ -30,17 +20,20 @@ export type Input = {
 export type Output = {
     buf: AstBuf,
     hdr: HeaderTables,
-    stmts: u64[]
+    stmts: u64[],
+    ctx_count: u64
 }
 
 export default function (in: Input): Output {
     const { hooks, orig_program, analyzed } = in
 
     const helper_names = makeHelperNames(analyzed.helpers.length)
+    const lru_names = makeLruHelperNames(analyzed)
+    const all_helpers = helper_names.concat(lru_names).value
 
     const extra_funcs = match {
-        in.tail_func.isNotEmpty => helper_names.push(in.tail_func).value,
-        _ => helper_names
+        in.tail_func.isNotEmpty => all_helpers.push(in.tail_func).value,
+        _ => all_helpers
     }
 
     const imp_res = filterImports({
@@ -69,7 +62,8 @@ export default function (in: Input): Output {
         return {
             buf: buf1,
             hdr: hdr1,
-            stmts: empty_u
+            stmts: empty_u,
+            ctx_count: 0
         }
     }
 
@@ -77,7 +71,9 @@ export default function (in: Input): Output {
     const has_ctx = analyzed.used_contexts.isNotEmpty
 
     const ctx_prep = match {
-        has_ctx => buildContextHeader(buf1, hdr1, {
+        has_ctx => headerCtx({
+            buf: buf1,
+            hdr: hdr1,
             source: hooks.source,
             orig_input_void: hooks.orig_input_void,
             ctx_count: analyzed.used_contexts.length,
@@ -117,7 +113,8 @@ export default function (in: Input): Output {
     return {
         buf: with_snaps.buf,
         hdr: ctx_prep.hdr,
-        stmts: with_snaps.stmts
+        stmts: with_snaps.stmts,
+        ctx_count: ctx_prep.stmts.length
     }
 }
 
@@ -158,184 +155,28 @@ function emitSnap(
     }
 }
 
-function buildContextHeader(
-    buf: AstBuf,
-    hdr: HeaderTables,
-    spec: {
-        source: string,
-        orig_input_void: bool,
-        ctx_count: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    hdr: HeaderTables,
-    stmts: u64[]
-} {
+function makeLruHelperNames(analyzed: Analyzed): string[] {
     const empty_s: string[] = []
-    const empty_tf: TypeFieldArg[] = []
-    const empty_df: DestructureFieldArg[] = []
 
-    const base_aliases = match {
-        spec.orig_input_void => empty_s,
-        _ => copy(empty_s).push("__ZxOrigInput").value
-    }
-
-    const base_tf = match {
-        spec.orig_input_void => empty_tf,
-        _ => copy(empty_tf).push({
-            name: "__zx_in",
-            type_name: "__ZxOrigInput"
-        }).value
-    }
-
-    const base_df = match {
-        spec.orig_input_void => empty_df,
-        _ => copy(empty_df).push({
-            field_key: "__zx_in",
-            local_name: "__zx_orig_in"
-        }).value
-    }
-
-    const agg = loop({
+    return loop({
         pos: 0,
-        aliases: base_aliases,
-        tfields: base_tf,
-        dfields: base_df
+        out: empty_s
     }, {
-        while: st => st.pos < spec.ctx_count,
+        while: st => st.pos < analyzed.local_state_hooks.length,
         next: st => {
-            const key = `__zx_ctx_${st.pos}`
-            const tn = `__ZxCtx${st.pos}`
+            const ls = analyzed.local_state_hooks[st.pos]
 
-            st.aliases = st.aliases.push(tn).value
-            st.tfields = st.tfields.push({ name: key, type_name: tn }).value
-            st.dfields = st.dfields.push({
-                field_key: key,
-                local_name: `__zx_ctx_val_${st.pos}`
-            }).value
-            st.pos += 1
-        }
-    })
-
-    const decls = headerDecls({
-        pool: buf.pool,
-        hdr,
-        orig_source: spec.source,
-        type_aliases: agg.aliases,
-        in_fields: agg.tfields,
-        out_fields: empty_tf,
-        drop_output: false,
-        span: spec.span
-    })
-
-    const rhs = exprRef({
-        buf: {
-            ...buf,
-            pool: decls.pool
-        },
-        base: "in",
-        field: "",
-        path: empty_s,
-        span: spec.span
-    })
-
-    const ds = addObjectDestructure(rhs.buf, agg.dfields, {
-        rhs: rhs.id,
-        span: spec.span
-    })
-
-    return {
-        buf: ds.buf,
-        hdr: decls.hdr,
-        stmts: [ds.id]
-    }
-}
-
-function addObjectDestructure(
-    buf: AstBuf,
-    fields: DestructureFieldArg[],
-    spec: {
-        rhs: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
-    const empty_u: u64[] = []
-
-    const built = loop({
-        pos: 0,
-        pool: buf.pool,
-        names: copy(buf.blocks.names),
-        ids: empty_u
-    }, {
-        while: st => st.pos < fields.length,
-        next: st => {
-            const fld = fields[st.pos]
-            const rk = intern({ pool: st.pool, text: fld.field_key })
-            const rl = intern({ pool: rk.pool, text: fld.local_name })
-            const nid = st.names.length
-
-            const child = {
-                span: rl.span,
-                kind: PatternKind.Name,
-                key: rk.span,
-                head: 0,
-                count: 0
+            if (ls.is_keyed && analyzed.used[ls.used_idx].has_write) {
+                st.out =
+                    st.out.push(`__zx_lru_upsert_${ls.slot}`).value.push(
+                        `__zx_lru_touch_${ls.slot}`
+                    ).value
             }
 
-            st.pool = rl.pool
-            st.names = st.names.push(child).value
-            st.ids = st.ids.push(nid).value
             st.pos += 1
-        }
-    })
-
-    const head = buf.blocks.extra_data.length
-
-    const next_extra = pushU32s({
-        arr: buf.blocks.extra_data,
-        vals: built.ids
-    })
-
-    const root_id = built.names.length
-
-    const root = {
-        span: spec.span,
-        kind: PatternKind.Object,
-        key: spec.span,
-        head,
-        count: fields.length
-    }
-
-    const stmt_id = buf.blocks.statements.length
-    const zero_sp: Span = { start: 0, end: 0 }
-
-    const stmt = {
-        kind: StatementKind.Destructure,
-        span: spec.span,
-        name: zero_sp,
-        annotation: 0,
-        first: spec.rhs,
-        second: root_id + 1,
-        third: 0,
-        head: 0,
-        count: 0,
-        operator: Operator.None
-    }
-
-    return {
-        buf: {
-            ...buf,
-            pool: built.pool,
-            blocks.extra_data: next_extra,
-            blocks.names: built.names.push(root).value,
-            blocks.statements: copy(buf.blocks.statements).push(stmt).value
         },
-        id: stmt_id
-    }
+        return: st => st.out
+    })
 }
 
 function makeHelperNames(count: u64): string[] {

@@ -49,6 +49,18 @@ export default function (in: Input): Output {
                     }
                 }
 
+                if (!shadowed && hooks.use_reducer_names.includes(cname)) {
+                    return {
+                        ...cur,
+                        diagnostic: {
+                            code: "contract",
+                            offset: init_node.span.start,
+                            message:
+                                "useReducer result must be destructured as const [state, dispatch] = useReducer(reducer, initial)"
+                        }
+                    }
+                }
+
                 if (!shadowed && hooks.use_selector_names.includes(cname)) {
                     const sel = extractSelector({
                         source: hooks.source,

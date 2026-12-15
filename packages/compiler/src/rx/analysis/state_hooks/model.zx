@@ -7,6 +7,7 @@ import type {
     RawContextCallee,
     RawContextImport
 } from "./context_model"
+import type { LocalStateHook, LocalStateSpec } from "./local_state_model"
 import type { LocalRefHook, LocalRefSpec, RefHook, RefImportMeta } from "./ref_model"
 
 export type SliceMeta = {
@@ -45,6 +46,7 @@ export type Input = {
     source: string,
     state_source_edges: bool[],
     use_state_names: string[],
+    use_reducer_names: string[],
     use_selector_names: string[],
     use_dispatch_names: string[],
     use_context_names: string[],
@@ -85,6 +87,8 @@ export type Output = {
     used_context_identities: string[],
     used_refs: u64[],
     local_refs: LocalRefSpec[],
+    local_states: LocalStateSpec[],
+    local_probe_body?: u64,
     helpers: HelperOut[],
     apply_program?: Program,
     apply_atoms: string,
@@ -108,6 +112,7 @@ export type Hook = {
     field_path: string[],
     value_name?: string,
     setter_name?: string,
+    local_state_idx?: u64,
     stmt_idx: u64
 }
 
@@ -150,6 +155,7 @@ export type Extracted = {
     context_hooks: ContextHook[],
     ref_hooks: RefHook[],
     local_ref_hooks: LocalRefHook[],
+    local_state_hooks: LocalStateHook[],
     bound_dispatchers: BoundDispatcher[],
     dispatch_vars: DispatchVar[],
     omitted_stmts: u64[],

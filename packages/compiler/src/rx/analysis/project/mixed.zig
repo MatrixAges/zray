@@ -217,6 +217,7 @@ const Transaction = struct {
         if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
 
         self.output.local_refs = try state.local_refs.toOwnedSlice(state.allocator);
+        self.output.local_states = try state.local_states.toOwnedSlice(state.allocator);
 
         if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
     }

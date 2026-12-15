@@ -3,11 +3,11 @@ import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import findUpdaterRefs from "../find_updater_refs"
 import commitWrite from "./commit_write"
 import draftBlock from "./draft_block"
-import exprCall from "./expr_call"
 import exprRef from "./expr_ref"
-import intern from "./intern"
-import { CallMode, EmitStmt } from "./model"
+import { EmitStmt } from "./model"
 import stmtEmit from "./stmt_emit"
+import updaterLambda from "./updater_lambda"
+import writeLocalSetter from "./write_local_setter"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
@@ -45,6 +45,28 @@ export default function (in: Input): Output {
         _ => in.wc.arg_node.orZero
     }
 
+    if (hook.local_state_idx.isNotNull) {
+        const ls = in.analyzed.local_state_hooks[hook.local_state_idx]
+
+        if (ls.is_keyed || ls.is_reducer) {
+            return writeLocalSetter({
+                buf: in.buf,
+                source: in.source,
+                orig_expressions: in.orig_expressions,
+                analyzed: in.analyzed,
+                wc: in.wc,
+                hook,
+                ls,
+                draft_target: in.draft_target,
+                cur_expr: in.cur_expr,
+                ver: in.ver,
+                commit_after: in.commit_after,
+                arg_idx,
+                span: in.span
+            })
+        }
+    }
+
     const has_prior =
         in.draft_target.base_name.isNotEmpty ||
         (in.cur_expr.base_name.isNotEmpty &&
@@ -62,7 +84,8 @@ export default function (in: Input): Output {
     }
 
     const prep_arg = match {
-        refs.isNotNull => buildUpdaterLambda(in.buf, {
+        refs.isNotNull => updaterLambda({
+            buf: in.buf,
             refs,
             param: `__zx_u_${in.ver}`,
             body: arg_idx,
@@ -218,50 +241,5 @@ export default function (in: Input): Output {
         is_wrap: false,
         wrap_opt: no_wrap,
         span: in.span
-    })
-}
-
-function buildUpdaterLambda(
-    buf: AstBuf,
-    spec: {
-        refs: u64[],
-        param: string,
-        body: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
-    const rp = intern({ pool: buf.pool, text: spec.param })
-
-    const renamed = loop({
-        pos: 0,
-        nodes: copy(buf.expressions.nodes)
-    }, {
-        while: st => st.pos < spec.refs.length,
-        next: st => {
-            const idx = spec.refs[st.pos]
-            const cur_node = st.nodes[idx]
-
-            st.nodes[idx] = {
-                ...cur_node,
-                name: rp.span
-            }
-            st.pos += 1
-        },
-        return: st => st.nodes
-    })
-
-    return exprCall({
-        buf: {
-            ...buf,
-            pool: rp.pool,
-            expressions.nodes: renamed
-        },
-        callee: spec.param,
-        args: [spec.body],
-        mode: CallMode.Lambda,
-        span: spec.span
     })
 }

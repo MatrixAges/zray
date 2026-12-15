@@ -1,0 +1,184 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import booleanLit from "core/expression_table/append/boolean"
+import collection from "core/expression_table/append/collection"
+import conditional from "core/expression_table/append/conditional"
+import integerLit from "core/expression_table/append/integer"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+
+import filterOrder from "./filter_order"
+import finishIr from "./finish"
+import initEnv from "./init_env"
+import lastKeyEq from "./last_key_eq"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty_u: u32[] = []
+    const no_t: u32? = null
+
+    const env = initEnv({
+        input_type: in.input_type,
+        slice_type: in.slice_type,
+        key_type: in.key_type,
+        val_type: no_t
+    })
+
+    const st_r1 = refNode(env.exprs, 1, in.slice_type)
+
+    const ent1 = fldNode(
+        st_r1.table,
+        { target: st_r1.id, index: 0, type_id: in.map_type }
+    )
+
+    const k1 = refNode(ent1.table, 2, in.key_type)
+
+    const has_k = collection({
+        table: k1.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        kind: CollectionKind.MapHas,
+        target: ent1.id,
+        arguments: [k1.id]
+    })
+
+    const ord1 = fldNode(
+        has_k.table,
+        { target: st_r1.id, index: 1, type_id: in.order_type }
+    )
+
+    const len1 = valueExpr({
+        table: ord1.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: ord1.id
+    })
+
+    const one = integerLit({
+        table: len1.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value: 1,
+        negative: false
+    })
+
+    const gt_one = binary({
+        table: one.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Greater,
+        left: len1.id,
+        right: one.id
+    })
+
+    const ord2 = fldNode(
+        gt_one.table,
+        { target: st_r1.id, index: 1, type_id: in.order_type }
+    )
+
+    const len2 = valueExpr({
+        table: ord2.table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: ord2.id
+    })
+
+    const k2 = refNode(len2.table, 2, in.key_type)
+
+    const neq_last = lastKeyEq({
+        table: k2.table,
+        key_type: in.key_type,
+        order_id: ord2.id,
+        len_id: len2.id,
+        key_id: k2.id,
+        equal: false
+    })
+
+    const f_lit = booleanLit({
+        table: neq_last.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        value: false
+    })
+
+    const need_gt1 = conditional({
+        table: f_lit.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        condition: gt_one.id,
+        yes: neq_last.id,
+        no: f_lit.id
+    })
+
+    const need_move = conditional({
+        table: need_gt1.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        condition: has_k.id,
+        yes: need_gt1.id,
+        no: f_lit.id
+    })
+
+    const moved_ord = filterOrder({
+        spec: in,
+        syms: env.syms,
+        exprs: need_move.table
+    })
+
+    const st_yes = refNode(moved_ord.exprs, 1, in.slice_type)
+
+    const ent_yes = fldNode(
+        st_yes.table,
+        { target: st_yes.id, index: 0, type_id: in.map_type }
+    )
+
+    const rebuilt = objectExpr({
+        table: ent_yes.table,
+        metadata: { type_id: in.slice_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [ent_yes.id, moved_ord.id],
+        evaluation: empty_u
+    })
+
+    const st_no = refNode(rebuilt.table, 1, in.slice_type)
+
+    const res_expr = conditional({
+        table: st_no.table,
+        metadata: { type_id: in.slice_type, span_start: 0, span_end: 0 },
+        condition: need_move.id,
+        yes: rebuilt.id,
+        no: st_no.id
+    })
+
+    return finishIr({
+        syms: moved_ord.syms,
+        exprs: res_expr.table,
+        ctrl: env.ctrl,
+        result_expr: res_expr.id,
+        output_type: in.slice_type
+    })
+}
+
+function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+    table: Expressions,
+    id: u32
+} {
+    return valueExpr({
+        table,
+        metadata: { type_id, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+}
+
+function fldNode(
+    table: Expressions,
+    spec: { target: u32, index: u32, type_id: u32 }
+): { table: Expressions, id: u32 } {
+    return projection({
+        table,
+        metadata: { type_id: spec.type_id, span_start: 0, span_end: 0 },
+        target: spec.target,
+        index: spec.index,
+        tuple: false
+    })
+}

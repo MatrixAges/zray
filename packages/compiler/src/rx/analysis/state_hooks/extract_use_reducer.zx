@@ -1,0 +1,149 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import extractLocalState from "./extract_local_state"
+
+import type { Statement } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalStateHook } from "./local_state_model"
+import type { DiagnosticOut, Hook, SliceMeta, UsedSlice } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    shadows: string[],
+    all_slices: SliceMeta[],
+    used: UsedSlice[],
+    local_state_count: u64
+}
+
+export type Output = {
+    hook?: Hook,
+    local_hook?: LocalStateHook,
+    used: UsedSlice[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_used = copy(in.used)
+    const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+
+    if (in.init_node.count < 2 || in.init_node.count > 3) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: in.init_node.span.start,
+                message:
+                    "useReducer expects (reducer, initial) or (reducer, initial, { key, capacity })"
+            }
+        }
+    }
+
+    const red_idx: u64 = in.program.expressions.extra_data[in.init_node.head]
+    const red_node = in.program.expressions.nodes[red_idx]
+
+    const validated = validateReducer(in.source, in.program, {
+        shadows: in.shadows,
+        red_node
+    })
+
+    if (validated.message.isNotEmpty) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: {
+                code: "contract",
+                offset: red_node.span.start,
+                message: validated.message
+            }
+        }
+    }
+
+    const red_opt: u64? = red_idx
+
+    return extractLocalState({
+        source: in.source,
+        program: in.program,
+        stmt_idx: in.stmt_idx,
+        stmt: in.stmt,
+        init_node: in.init_node,
+        all_slices: in.all_slices,
+        used: in.used,
+        local_state_count: in.local_state_count,
+        is_reducer: true,
+        init_arg_pos: 1,
+        options_arg_pos: 2,
+        reducer_expr: red_opt,
+        reducer_is_ident: validated.is_ident
+    })
+}
+
+function validateReducer(
+    source: string,
+    program: Program,
+    req: {
+        shadows: string[],
+        red_node: ExprNode
+    }
+): {
+    is_ident: bool,
+    message: string
+} {
+    const node = req.red_node
+
+    if (node.kind == ExprKind.Lambda) {
+        if (node.count != 2) {
+            return {
+                is_ident: false,
+                message: "useReducer reducer must take 2 parameters (state, action)"
+            }
+        }
+
+        return {
+            is_ident: false,
+            message: ""
+        }
+    }
+
+    if (node.kind == ExprKind.Identifier) {
+        const name = encoding.sliceBytes(source, node.span.start, node.span.end)
+
+        const matched =
+            !req.shadows.includes(name) &&
+            program.private_functions.some(
+                pf =>
+                    !pf.generator &&
+                    pf.parameter_count == 2 &&
+                    encoding.sliceBytes(source, pf.name.start, pf.name.end) == name
+            )
+
+        if (!matched) {
+            return {
+                is_ident: false,
+                message:
+                    "useReducer reducer must be a 2-parameter lambda or private pure function"
+            }
+        }
+
+        return {
+            is_ident: true,
+            message: ""
+        }
+    }
+
+    return {
+        is_ident: false,
+        message:
+            "useReducer reducer must be a 2-parameter lambda or private pure function"
+    }
+}

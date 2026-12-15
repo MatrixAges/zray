@@ -8,10 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-423.md](waves/wave-423.md)：完成 `H-lint-ssot-4`（`H-lint-ssot-1..4` 全线收官）——删除 `check_repo_rules.py` 6 组平行 Python zray 规则及两脚本重复越界正则，收敛为 `check_zxc_lint`（`--zxc-bin` / `--skip-zxc-lint`）薄委托，收窄 `check_file_naming` 至 `.zig`，迁移 `test_repo_rules.py` 并更新过时文档；`test:rules`、`format:check`、`REPO_RULES=PASS` 与 `AUDIT=PASS` 全绿。
+- [wave-424.md](waves/wave-424.md)：完成 `S4b-1`——实现位置隔离局部状态 `useState(initial)` / `useReducer` 与有界容量 `{ key, capacity }` Map-LRU 淘汰（含 `<Call fn>`/`<Call module>` 调用点特化与纯局部 `<Transaction>` 事务回滚），修复 `TypeConstruction` 对象/联合体字段名 UAF 及多模块特化泄漏；`test-state` `99/99`（0 泄漏）、`test-state-runtime` `25/25`、`TIER1_VERIFY=PASS (12/12)`、`REPO_RULES=PASS`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **`S4b`（紧接单一事实源收官，[方案](../zx_state_hooks_plan.md) §2/§3/§15）**：实现位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（含 `{ key, capacity }` LRU 淘汰）。
+1. **`S4b-2`（完成 `S4` 收官，[方案](../zx_state_hooks_plan.md) §2/§3/§15）**：实现局部 `useMemo(fn, deps)` 依赖记忆化、10⁶ 级并发 key 有界淘汰 RSS 平稳压测，验收通过后勾选 `[x] S4`。
 2. **`S5` → `S6`**：`Parallel` effect 冲突判定、`createListener`/`useEffect`/`Emit`、`useRequest`/`useSignal`/`useDeadline`；`S6` 一次性迁移存量 `.store.rx`/`$store`/`setter`。
-3. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。
+3. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）**：参考 Brocli 在 `packages/std/src/cli/` 实现纯 RX/ZX `std:cli`（`B1`–`B4`；`B1` 打通纯 RX/ZX `std:*` 源码模块加载并晋升 `stage0`，为 `FS-1` 铺路），消除 `zxc` 手写静态 usage 与分散参数解析器（不早于 `S4b`/`S5`/`S6` 插队）。
+4. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。

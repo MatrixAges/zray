@@ -1,0 +1,93 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { mark } from "@/zx/ir/canonical/refinement/facts"
+
+import { Action, Phase } from "../model"
+import bindParameter from "./bind_param"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.drafts.length - 1
+    const frame = in.frames.drafts[position]
+    const action_value = in.value
+    const init_type = in.state.local.expressions.types[frame.init_value]
+    const action_type = in.state.local.expressions.types[action_value]
+    const active_mark = in.state.local.active.length
+    const prev_draft = in.state.local.draft_symbol
+    const facts_mark = mark(in.state.local.refinement.facts)
+    const call_span = in.source.tree.nodes[frame.node].span
+    const is_block = in.source.tree.nodes[frame.body_node].kind == ExprKind.StateBlock
+
+    if (action_type.isZero || frame.action_name.isNull) {
+        return {
+            ...in,
+            frames.drafts: copy(in.frames.drafts).pop().value,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: "__zx_draft action must be a non-void value",
+                start: call_span.start,
+                end: call_span.end
+            }
+        }
+    }
+
+    const bound_state = bindParameter({
+        state: copy(in.state),
+        name: frame.param_name,
+        type_id: init_type,
+        scope_start: active_mark,
+        is_block,
+        prev_draft
+    })
+
+    if (bound_state.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            frames.drafts: copy(in.frames.drafts).pop().value,
+            state: bound_state.state
+        }
+    }
+
+    const bound_action = bindParameter({
+        state: bound_state.state,
+        name: frame.action_name,
+        type_id: action_type,
+        scope_start: active_mark,
+        is_block: false,
+        prev_draft: bound_state.state.local.draft_symbol
+    })
+
+    if (bound_action.state.diagnostic.message.isNotEmpty) {
+        return {
+            ...in,
+            frames.drafts: copy(in.frames.drafts).pop().value,
+            state: bound_action.state
+        }
+    }
+
+    const action_sym: u32? = bound_action.symbol
+
+    const updated_frame = {
+        ...frame,
+        action_value,
+        prev_draft,
+        active_mark,
+        facts_mark,
+        symbol: bound_state.symbol,
+        action_symbol: action_sym
+    }
+
+    return {
+        ...in,
+        state: bound_action.state,
+        node: frame.body_node,
+        expected: is_block ? null : init_type,
+        phase: is_block ? Phase.StateBlock : Phase.Evaluate,
+        frames.drafts: copy(in.frames.drafts).with(position, updated_frame),
+        frames.actions: copy(in.frames.actions).push(Action.DraftFinish).value
+    }
+}

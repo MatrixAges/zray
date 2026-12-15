@@ -1,0 +1,45 @@
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    stmts: u64[],
+    keep_id: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    id: u64
+}
+
+export default function (in: Input): Output {
+    const empty_u: u64[] = []
+
+    const probe_stmts = loop({
+        pos: 0,
+        out: empty_u
+    }, {
+        while: c => c.pos < in.stmts.length,
+        next: c => {
+            if (in.stmts[c.pos] != in.keep_id) {
+                c.out = c.out.push(in.stmts[c.pos]).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+
+    return stmtEmit({
+        buf: in.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: probe_stmts,
+        span: in.span
+    })
+}

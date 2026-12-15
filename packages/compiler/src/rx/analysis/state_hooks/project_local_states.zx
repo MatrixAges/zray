@@ -1,0 +1,40 @@
+import type { LocalStateHook, LocalStateSpec } from "./local_state_model"
+import type { UsedSlice } from "./model"
+
+export type Input = {
+    hooks: LocalStateHook[],
+    used: UsedSlice[]
+}
+
+export type Output = LocalStateSpec[]
+
+export default function (in: Input): Output {
+    const empty: LocalStateSpec[] = []
+
+    if (in.hooks.isEmpty) {
+        return empty
+    }
+
+    return loop({
+        pos: 0,
+        out: empty
+    }, {
+        while: cur => cur.pos < in.hooks.length,
+        next: cur => {
+            const h = in.hooks[cur.pos]
+
+            cur.out = cur.out.push({
+                slot: h.slot,
+                used_idx: h.used_idx,
+                is_reducer: h.is_reducer,
+                is_keyed: h.is_keyed,
+                capacity: h.capacity,
+                init_source: h.init_source,
+                offset: h.offset,
+                has_write: in.used[h.used_idx].has_write
+            }).value
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}

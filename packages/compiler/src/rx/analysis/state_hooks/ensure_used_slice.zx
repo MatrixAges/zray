@@ -15,8 +15,11 @@ export type Output = {
 export default function (in: Input): Output {
     const target_identity = in.all_slices[in.slice_index].identity
 
-    const found =
-        in.used.findIndex(u => in.all_slices[u.slice_index].identity == target_identity)
+    const found = in.used.findIndex(
+        u =>
+            u.slice_index < in.all_slices.length &&
+            in.all_slices[u.slice_index].identity == target_identity
+    )
 
     if (found.isNotNull) {
         const prev = in.used[found]

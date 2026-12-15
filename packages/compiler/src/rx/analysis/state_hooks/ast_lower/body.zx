@@ -1,5 +1,6 @@
 import bodyStep from "./body_step"
 import header from "./header"
+import localProbe from "./local_probe"
 import { FrameKind } from "./model"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
@@ -22,6 +23,7 @@ export type Input = {
 export type Output = {
     pool: AtomPool,
     program: Program,
+    local_probe_body?: u64,
     diagnostic?: DiagnosticOut
 }
 
@@ -94,30 +96,41 @@ export default function (in: Input): Output {
         return {
             pool: done.buf.pool,
             program: orig_program,
+            local_probe_body: no_u,
             diagnostic: done.diagnostic
         }
     }
 
-    const root_opt: u64? = done.root_blk
-
-    const body_u64: u64? = match {
-        orig_program.body.isNull => no_u,
-        _ => root_opt
+    const body_prog: Program = {
+        ...orig_program,
+        imports: hdr.hdr.imports,
+        import_names: hdr.hdr.import_names,
+        import_sources: hdr.hdr.import_sources,
+        types: hdr.hdr.types,
+        declarations: hdr.hdr.declarations,
+        expressions: done.buf.expressions,
+        blocks: done.buf.blocks,
+        body: orig_program.body.isNull ? no_u : done.root_blk
     }
 
+    const lp = localProbe({
+        buf: done.buf,
+        hooks,
+        orig_program,
+        analyzed,
+        facts,
+        hdr_stmts: hdr.stmts,
+        ctx_count: hdr.ctx_count
+    })
+
     return {
-        pool: done.buf.pool,
+        pool: lp.buf.pool,
         program: {
-            ...orig_program,
-            imports: hdr.hdr.imports,
-            import_names: hdr.hdr.import_names,
-            import_sources: hdr.hdr.import_sources,
-            types: hdr.hdr.types,
-            declarations: hdr.hdr.declarations,
-            expressions: done.buf.expressions,
-            blocks: done.buf.blocks,
-            body: body_u64
+            ...body_prog,
+            expressions: lp.buf.expressions,
+            blocks: lp.buf.blocks
         },
+        local_probe_body: lp.probe_body,
         diagnostic: no_diag
     }
 }

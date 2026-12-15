@@ -1,15 +1,16 @@
+import appendCaptures from "./apply_main_probe"
 import applyMainTxn from "./apply_main_txn"
-import exprCall from "./expr_call"
-import exprRef from "./expr_ref"
 import header from "./header"
 import hookStmt from "./hook_stmt"
-import { CallMode, EmitStmt } from "./model"
+import localProbe from "./local_probe"
+import { EmitStmt } from "./model"
+import buildProbeBlk from "./probe_blk"
 import stmtEmit from "./stmt_emit"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Program } from "@/zx/frontend/parser/syntax/model"
-import type { ApplyPlan, CaptureEntry } from "../apply_model"
-import type { Analyzed, Input as HooksInput, UsedSlice } from "../model"
+import type { ApplyPlan } from "../apply_model"
+import type { Analyzed, ControlFacts, Input as HooksInput, UsedSlice } from "../model"
 import type { AstBuf, AtomPool } from "./model"
 
 export type Input = {
@@ -17,6 +18,7 @@ export type Input = {
     hooks: HooksInput,
     orig_program: Program,
     analyzed: Analyzed,
+    facts: ControlFacts,
     plan: ApplyPlan
 }
 
@@ -24,6 +26,7 @@ export type Output = {
     pool: AtomPool,
     program: Program,
     probe_body: u64,
+    local_probe_body?: u64,
     used_for_f: UsedSlice[]
 }
 
@@ -96,11 +99,12 @@ export default function (in: Input): Output {
     })
 
     const probe = match {
-        plan.captures.isNotEmpty && walk.keep_id.isNotNull =>
-            buildProbeBlk(main_blk.buf, walk.stmts, {
-                keep_id: walk.keep_id,
-                span: orig_blk.span
-            }),
+        plan.captures.isNotEmpty && walk.keep_id.isNotNull => buildProbeBlk({
+            buf: main_blk.buf,
+            stmts: walk.stmts,
+            keep_id: walk.keep_id,
+            span: orig_blk.span
+        }),
         _ => {
             buf: main_blk.buf,
             id: main_blk.id
@@ -109,20 +113,37 @@ export default function (in: Input): Output {
 
     const body_opt: u64? = main_blk.id
 
+    const main_prog: Program = {
+        ...orig_program,
+        imports: hdr.hdr.imports,
+        import_names: hdr.hdr.import_names,
+        import_sources: hdr.hdr.import_sources,
+        types: hdr.hdr.types,
+        declarations: hdr.hdr.declarations,
+        expressions: probe.buf.expressions,
+        blocks: probe.buf.blocks,
+        body: body_opt
+    }
+
+    const lp = localProbe({
+        buf: probe.buf,
+        hooks,
+        orig_program,
+        analyzed,
+        facts: in.facts,
+        hdr_stmts: hdr.stmts,
+        ctx_count: hdr.ctx_count
+    })
+
     return {
-        pool: probe.buf.pool,
+        pool: lp.buf.pool,
         program: {
-            ...orig_program,
-            imports: hdr.hdr.imports,
-            import_names: hdr.hdr.import_names,
-            import_sources: hdr.hdr.import_sources,
-            types: hdr.hdr.types,
-            declarations: hdr.hdr.declarations,
-            expressions: probe.buf.expressions,
-            blocks: probe.buf.blocks,
-            body: body_opt
+            ...main_prog,
+            expressions: lp.buf.expressions,
+            blocks: lp.buf.blocks
         },
         probe_body: probe.id,
+        local_probe_body: lp.probe_body,
         used_for_f
     }
 }
@@ -146,14 +167,9 @@ function stepMainStmt(
     })
 
     if (bound.handled) {
-        const next_stmts = match {
-            bound.stmt.isNotNull => copy(stmts).push(bound.stmt).value,
-            _ => copy(stmts)
-        }
-
         return {
             buf: bound.buf,
-            stmts: next_stmts
+            stmts: copy(stmts).concat(bound.stmts).value
         }
     }
 
@@ -238,44 +254,6 @@ function stepMainTxn(
     }
 }
 
-function buildProbeBlk(
-    buf: AstBuf,
-    stmts: u64[],
-    spec: {
-        keep_id: u64,
-        span: Span
-    }
-): {
-    buf: AstBuf,
-    id: u64
-} {
-    const empty_u: u64[] = []
-
-    const probe_stmts = loop({
-        pos: 0,
-        out: empty_u
-    }, {
-        while: c => c.pos < stmts.length,
-        next: c => {
-            if (stmts[c.pos] != spec.keep_id) {
-                c.out = c.out.push(stmts[c.pos]).value
-            }
-
-            c.pos += 1
-        },
-        return: c => c.out
-    })
-
-    return stmtEmit({
-        buf,
-        kind: EmitStmt.Block,
-        name: "",
-        target: 0,
-        values: probe_stmts,
-        span: spec.span
-    })
-}
-
 function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {
     const empty_u: UsedSlice[] = []
 
@@ -294,64 +272,5 @@ function forceWrittenReads(used: UsedSlice[]): UsedSlice[] {
             c.pos += 1
         },
         return: c => c.out
-    })
-}
-
-function appendCaptures(req: {
-    buf: AstBuf,
-    stmts: u64[],
-    captures: CaptureEntry[],
-    start: u64,
-    end: u64,
-    span: Span
-}): {
-    buf: AstBuf,
-    stmts: u64[]
-} {
-    const empty_s: string[] = []
-    const empty_u: u64[] = []
-
-    return loop({
-        idx: req.start,
-        buf: req.buf,
-        stmts: copy(req.stmts)
-    }, {
-        while: st => st.idx < req.end,
-        next: st => {
-            const cap = req.captures[st.idx]
-
-            const loc = exprRef({
-                buf: st.buf,
-                base: cap.local_name,
-                field: "",
-                path: empty_s,
-                span: req.span
-            })
-
-            const cp = exprCall({
-                buf: loc.buf,
-                callee: "copy",
-                args: [loc.id],
-                mode: CallMode.Call,
-                span: req.span
-            })
-
-            const cs = stmtEmit({
-                buf: cp.buf,
-                kind: EmitStmt.Const,
-                name: `__zx_cap_${cap.cap_id}`,
-                target: cp.id,
-                values: empty_u,
-                span: req.span
-            })
-
-            st.buf = cs.buf
-            st.stmts = st.stmts.push(cs.id).value
-            st.idx += 1
-        },
-        return: st => ({
-            buf: st.buf,
-            stmts: st.stmts
-        })
     })
 }

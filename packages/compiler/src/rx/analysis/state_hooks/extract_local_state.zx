@@ -1,0 +1,318 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import hookDestructure from "./hook_destructure"
+
+import type { Statement } from "@/zx/frontend/parser/body"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalStateHook } from "./local_state_model"
+import type { DiagnosticOut, Hook, SliceMeta, UsedSlice } from "./model"
+
+export type Input = {
+    source: string,
+    program: Program,
+    stmt_idx: u64,
+    stmt: Statement,
+    init_node: ExprNode,
+    all_slices: SliceMeta[],
+    used: UsedSlice[],
+    local_state_count: u64,
+    is_reducer: bool,
+    init_arg_pos: u64,
+    options_arg_pos: u64,
+    reducer_expr?: u64,
+    reducer_is_ident: bool
+}
+
+export type Output = {
+    hook?: Hook,
+    local_hook?: LocalStateHook,
+    used: UsedSlice[],
+    diagnostic?: DiagnosticOut
+}
+
+export default function (in: Input): Output {
+    const empty_used = copy(in.used)
+    const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+    const no_diag: DiagnosticOut? = null
+
+    const slots = hookDestructure({
+        source: in.source,
+        blocks: in.program.blocks,
+        stmt: in.stmt
+    })
+
+    if (slots.diagnostic.isNotNull) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: slots.diagnostic
+        }
+    }
+
+    const raw_init: u64 =
+        in.program.expressions.extra_data[in.init_node.head + in.init_arg_pos]
+
+    const raw_node = in.program.expressions.nodes[raw_init]
+
+    if (raw_node.kind == ExprKind.Lambda && raw_node.count.isNotZero) {
+        return failExtract(
+            empty_used,
+            raw_node.span.start,
+            "Local state lazy initializer must be a zero-parameter lambda () => initial"
+        )
+    }
+
+    const init_expr: u64 =
+        raw_node.kind == ExprKind.Lambda ? raw_node.first : raw_init
+
+    const init_span = in.program.expressions.nodes[init_expr].span
+
+    const init_source =
+        encoding.sliceBytes(in.source, init_span.start, init_span.end)
+
+    const opts = parseOptions({
+        source: in.source,
+        program: in.program,
+        init_node: in.init_node,
+        options_arg_pos: in.options_arg_pos
+    })
+
+    if (opts.diagnostic.isNotNull) {
+        return {
+            hook: no_hook,
+            local_hook: no_local,
+            used: empty_used,
+            diagnostic: opts.diagnostic
+        }
+    }
+
+    const slot = in.local_state_count
+    const used_idx = in.used.length
+    const no_off: u64? = null
+    const local_opt: u64? = slot
+
+    const next_used = empty_used.push({
+        slice_index: in.all_slices.length + slot,
+        has_read: slots.value_name.isNotNull,
+        has_write: false,
+        first_write_offset: no_off
+    }).value
+
+    const empty_fields: string[] = []
+
+    const field_path: string[] = match {
+        opts.is_keyed => empty_fields,
+        _ => ["value"]
+    }
+
+    return {
+        hook: {
+            used_idx,
+            field_path,
+            value_name: slots.value_name,
+            setter_name: slots.setter_name,
+            local_state_idx: local_opt,
+            stmt_idx: in.stmt_idx
+        },
+        local_hook: {
+            slot,
+            used_idx,
+            is_reducer: in.is_reducer,
+            is_keyed: opts.is_keyed,
+            capacity: opts.capacity,
+            type_arg: in.init_node.type_argument,
+            init_expr,
+            init_source,
+            key_expr: opts.key_expr,
+            reducer_expr: in.reducer_expr,
+            reducer_is_ident: in.reducer_is_ident,
+            value_name: slots.value_name,
+            setter_name: slots.setter_name,
+            stmt_idx: in.stmt_idx,
+            offset: in.init_node.span.start
+        },
+        used: next_used,
+        diagnostic: no_diag
+    }
+}
+
+function failExtract(
+    used: UsedSlice[],
+    offset: u64,
+    message: string
+): Output {
+    const no_hook: Hook? = null
+    const no_local: LocalStateHook? = null
+
+    return {
+        hook: no_hook,
+        local_hook: no_local,
+        used,
+        diagnostic: {
+            code: "contract",
+            offset,
+            message
+        }
+    }
+}
+
+function parseOptions(req: {
+    source: string,
+    program: Program,
+    init_node: ExprNode,
+    options_arg_pos: u64
+}): {
+    is_keyed: bool,
+    key_expr?: u64,
+    capacity: u64,
+    diagnostic?: DiagnosticOut
+} {
+    const { source, program, init_node, options_arg_pos } = req
+
+    const no_u64: u64? = null
+    const no_diag: DiagnosticOut? = null
+
+    if (init_node.count <= options_arg_pos) {
+        return {
+            is_keyed: false,
+            key_expr: no_u64,
+            capacity: 0,
+            diagnostic: no_diag
+        }
+    }
+
+    const opt_idx: u64 = program.expressions.extra_data[init_node.head + options_arg_pos]
+    const opt_node = program.expressions.nodes[opt_idx]
+
+    if (opt_node.kind != ExprKind.Object || opt_node.count != 2) {
+        return {
+            is_keyed: false,
+            key_expr: no_u64,
+            capacity: 0,
+            diagnostic: {
+                code: "contract",
+                offset: opt_node.span.start,
+                message: "Local state options require exact { key, capacity } fields"
+            }
+        }
+    }
+
+    const f0_idx: u64 = program.expressions.extra_data[opt_node.head]
+    const f1_idx: u64 = program.expressions.extra_data[opt_node.head + 1]
+    const f0 = program.expressions.fields[f0_idx]
+    const f1 = program.expressions.fields[f1_idx]
+
+    if (f0.spread || f1.spread) {
+        return {
+            is_keyed: false,
+            key_expr: no_u64,
+            capacity: 0,
+            diagnostic: {
+                code: "contract",
+                offset: opt_node.span.start,
+                message: "Local state options require exact { key, capacity } fields"
+            }
+        }
+    }
+
+    const n0 = encoding.sliceBytes(source, f0.name.start, f0.name.end)
+    const n1 = encoding.sliceBytes(source, f1.name.start, f1.name.end)
+
+    const is_kc = n0 == "key" && n1 == "capacity"
+    const is_ck = n0 == "capacity" && n1 == "key"
+    const valid_names = is_kc || is_ck
+
+    if (!valid_names) {
+        return {
+            is_keyed: false,
+            key_expr: no_u64,
+            capacity: 0,
+            diagnostic: {
+                code: "contract",
+                offset: opt_node.span.start,
+                message: "Local state options require exact { key, capacity } fields"
+            }
+        }
+    }
+
+    const key_val = n0 == "key" ? f0.value : f1.value
+    const cap_val = n0 == "capacity" ? f0.value : f1.value
+    const cap_node = program.expressions.nodes[cap_val]
+
+    const parsed_cap = match {
+        cap_node.kind == ExprKind.Number => parseCapacityLiteral(
+            encoding.sliceBytes(
+                source,
+                cap_node.span.start,
+                cap_node.span.end
+            )
+        ),
+        _ => no_u64
+    }
+
+    if (parsed_cap.isNull) {
+        return {
+            is_keyed: false,
+            key_expr: no_u64,
+            capacity: 0,
+            diagnostic: {
+                code: "contract",
+                offset: cap_node.span.start,
+                message: "Local state capacity must be a positive integer literal"
+            }
+        }
+    }
+
+    const key_opt: u64? = key_val
+
+    return {
+        is_keyed: true,
+        key_expr: key_opt,
+        capacity: parsed_cap,
+        diagnostic: no_diag
+    }
+}
+
+function parseCapacityLiteral(text: string): u64? {
+    if (text.isEmpty) {
+        return null
+    }
+
+    const raw = text.bytes
+
+    const parsed = loop({
+        pos: 0,
+        acc: 0,
+        ok: true
+    }, {
+        while: st => st.ok && st.pos < raw.length,
+        next: st => {
+            const b = raw[st.pos]
+
+            if (b >= '0' && b <= '9') {
+                const d: u64 = b - '0'
+
+                if (st.acc > 100000000) {
+                    st.ok = false
+                } else {
+                    st.acc = st.acc * 10 + d
+                }
+            } else {
+                st.ok = false
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (!parsed.ok || parsed.acc.isZero) {
+        return null
+    }
+
+    return parsed.acc
+}

@@ -1,0 +1,345 @@
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+
+import exprRef from "./expr_ref"
+import hookStmt from "./hook_stmt"
+import intern from "./intern"
+import { EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalStateHook } from "../local_state_model"
+import type { Analyzed, ControlFacts, Input as HooksInput } from "../model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hooks: HooksInput,
+    orig_program: Program,
+    analyzed: Analyzed,
+    facts: ControlFacts,
+    hdr_stmts: u64[],
+    ctx_count: u64
+}
+
+export type Output = {
+    buf: AstBuf,
+    probe_body?: u64
+}
+
+export default function (in: Input): Output {
+    const no_u: u64? = null
+
+    if (in.analyzed.local_state_hooks.isEmpty || in.orig_program.body.isNull) {
+        return {
+            buf: in.buf,
+            probe_body: no_u
+        }
+    }
+
+    const orig_blk = in.orig_program.blocks.blocks[in.orig_program.body]
+    const body_span = orig_blk.span
+    const ctx_stmts = copy(in.hdr_stmts).slice(0, in.ctx_count)
+    const snapped = emitGlobalSnaps(in.buf, ctx_stmts, in)
+
+    const last_pos = findLastLocalPos({
+        prog: in.orig_program,
+        head: orig_blk.head,
+        count: orig_blk.count,
+        locals: in.analyzed.local_state_hooks
+    })
+
+    const walked = loop({
+        pos: 0,
+        buf: snapped.buf,
+        stmts: snapped.stmts
+    }, {
+        while: st => st.pos <= last_pos && st.pos < orig_blk.count,
+        next: st => {
+            const si: u64 = in.orig_program.blocks.extra_data[orig_blk.head + st.pos]
+
+            const step = stepProbeStmt(st.buf, {
+                orig_program: in.orig_program,
+                analyzed: in.analyzed,
+                facts: in.facts,
+                stmt_idx: si
+            })
+
+            st.buf = step.buf
+            st.stmts = copy(st.stmts).concat(step.stmts).value
+            st.pos += 1
+        }
+    })
+
+    const blk = stmtEmit({
+        buf: walked.buf,
+        kind: EmitStmt.Block,
+        name: "",
+        target: 0,
+        values: walked.stmts,
+        span: body_span
+    })
+
+    const blk_opt: u64? = blk.id
+
+    return {
+        buf: blk.buf,
+        probe_body: blk_opt
+    }
+}
+
+function emitGlobalSnaps(buf: AstBuf, init_stmts: u64[], req: Input): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const body_span =
+        req.orig_program.blocks.blocks[req.orig_program.body.orZero].span
+
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return loop({
+        pos: 0,
+        buf,
+        stmts: init_stmts
+    }, {
+        while: st => st.pos < req.analyzed.used.length,
+        next: st => {
+            const u = req.analyzed.used[st.pos]
+            const is_global = u.slice_index < req.hooks.all_slices.length
+
+            if (is_global && u.has_read) {
+                const fv = exprRef({
+                    buf: st.buf,
+                    base: `$__state_${st.pos}`,
+                    field: "value",
+                    path: empty_s,
+                    span: body_span
+                })
+
+                const cs = stmtEmit({
+                    buf: fv.buf,
+                    kind: EmitStmt.Const,
+                    name: `__snap_${st.pos}`,
+                    target: fv.id,
+                    values: empty_u,
+                    span: body_span
+                })
+
+                st.buf = cs.buf
+                st.stmts = st.stmts.push(cs.id).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
+    })
+}
+
+function findLastLocalPos(req: {
+    prog: Program,
+    head: u64,
+    count: u64,
+    locals: LocalStateHook[]
+}): u64 {
+    return loop({
+        pos: 0,
+        last: 0
+    }, {
+        while: st => st.pos < req.count,
+        next: st => {
+            const si: u64 = req.prog.blocks.extra_data[req.head + st.pos]
+
+            if (req.locals.some(h => h.stmt_idx == si)) {
+                st.last = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.last
+    })
+}
+
+function stepProbeStmt(
+    buf: AstBuf,
+    req: {
+        orig_program: Program,
+        analyzed: Analyzed,
+        facts: ControlFacts,
+        stmt_idx: u64
+    }
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const ls = req.analyzed.local_state_hooks.find(h => h.stmt_idx == req.stmt_idx)
+
+    if (ls.isNotNull) {
+        return emitLocalProbeStmts(
+            buf,
+            ls,
+            req.orig_program.blocks.statements[req.stmt_idx].span
+        )
+    }
+
+    const bound = hookStmt({
+        buf,
+        analyzed: req.analyzed,
+        stmt_idx: req.stmt_idx
+    })
+
+    if (bound.handled) {
+        return {
+            buf: bound.buf,
+            stmts: bound.stmts
+        }
+    }
+
+    const stmt = req.orig_program.blocks.statements[req.stmt_idx]
+
+    const keep_binding =
+        !req.facts.stmt_has_write[req.stmt_idx] &&
+        (stmt.kind == StatementKind.Constant || stmt.kind == StatementKind.Destructure)
+
+    const empty_u: u64[] = []
+
+    if (keep_binding) {
+        return {
+            buf,
+            stmts: [req.stmt_idx]
+        }
+    }
+
+    return {
+        buf,
+        stmts: empty_u
+    }
+}
+
+function emitKeyProbe(
+    buf: AstBuf,
+    ls: LocalStateHook,
+    span: Span
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const empty_u: u64[] = []
+
+    if (!ls.is_keyed) {
+        return {
+            buf,
+            stmts: empty_u
+        }
+    }
+
+    const ks = stmtEmit({
+        buf,
+        kind: EmitStmt.Const,
+        name: `__ls_key_${ls.slot}`,
+        target: ls.key_expr.orZero,
+        values: empty_u,
+        span
+    })
+
+    return {
+        buf: ks.buf,
+        stmts: [ks.id]
+    }
+}
+
+function emitLocalProbeStmts(
+    buf: AstBuf,
+    ls: LocalStateHook,
+    span: Span
+): {
+    buf: AstBuf,
+    stmts: u64[]
+} {
+    const empty_u: u64[] = []
+    const empty_s: string[] = []
+
+    const k_res = emitKeyProbe(buf, ls, span)
+
+    const v_name = `__ls_val_${ls.slot}`
+
+    const vs = emitConstTyped(k_res.buf, {
+        name: v_name,
+        annotation: ls.type_arg,
+        value: ls.init_expr,
+        span
+    })
+
+    const stmts1 = k_res.stmts.push(vs.id).value
+
+    if (ls.value_name.isNull) {
+        return {
+            buf: vs.buf,
+            stmts: stmts1
+        }
+    }
+
+    const v_ref = exprRef({
+        buf: vs.buf,
+        base: v_name,
+        field: "",
+        path: empty_s,
+        span
+    })
+
+    const alias_st = stmtEmit({
+        buf: v_ref.buf,
+        kind: EmitStmt.Const,
+        name: ls.value_name,
+        target: v_ref.id,
+        values: empty_u,
+        span
+    })
+
+    return {
+        buf: alias_st.buf,
+        stmts: stmts1.push(alias_st.id).value
+    }
+}
+
+function emitConstTyped(
+    buf: AstBuf,
+    spec: {
+        name: string,
+        annotation: u64,
+        value: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const r = intern({ pool: buf.pool, text: spec.name })
+    const id = buf.blocks.statements.length
+
+    const stmt = {
+        kind: StatementKind.Constant,
+        span: spec.span,
+        name: r.span,
+        annotation: spec.annotation,
+        first: spec.value,
+        second: 0,
+        third: 0,
+        head: 0,
+        count: 0,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...buf,
+            pool: r.pool,
+            blocks.statements: copy(buf.blocks.statements).push(stmt).value
+        },
+        id
+    }
+}

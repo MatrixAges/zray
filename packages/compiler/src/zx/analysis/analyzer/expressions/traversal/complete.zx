@@ -150,7 +150,13 @@ export default function (in: Input): Output {
         return iteration({ work, action })
     }
 
-    if (action == Action.DraftInit || action == Action.DraftFinish) {
+    const is_draft_action = (
+        - action == Action.DraftInit
+        - or action == Action.DraftAction
+        - or action == Action.DraftFinish
+    )
+
+    if (is_draft_action) {
         return draft({ work, action })
     }
 

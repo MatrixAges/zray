@@ -1,11 +1,9 @@
-import { append as appendBinding } from "@/zx/analysis/analyzer/bindings"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 import { mark } from "@/zx/ir/canonical/refinement/facts"
 
 import { Action, Phase } from "../model"
+import bindParameter from "./bind_param"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -33,6 +31,22 @@ export default function (in: Input): Output {
                 start: call_span.start,
                 end: call_span.end
             }
+        }
+    }
+
+    if (frame.action_node.isNotNull) {
+        const updated_frame = {
+            ...frame,
+            init_value
+        }
+
+        return {
+            ...in,
+            node: frame.action_node,
+            expected: null,
+            phase: Phase.Evaluate,
+            frames.drafts: copy(in.frames.drafts).with(position, updated_frame),
+            frames.actions: copy(in.frames.actions).push(Action.DraftAction).value
         }
     }
 
@@ -70,46 +84,5 @@ export default function (in: Input): Output {
         phase: is_block ? Phase.StateBlock : Phase.Evaluate,
         frames.drafts: copy(in.frames.drafts).with(position, updated_frame),
         frames.actions: copy(in.frames.actions).push(Action.DraftFinish).value
-    }
-}
-
-function bindParameter(arg: {
-    state: Prepared,
-    name: Name,
-    type_id: u32,
-    scope_start: u64,
-    is_block: bool,
-    prev_draft?: u32
-}): {
-    state: Prepared,
-    symbol: u32
-} {
-    const bound = appendBinding({
-        local: arg.state.local,
-        name: arg.name,
-        type_id: arg.type_id,
-        scope_start: arg.scope_start
-    })
-
-    if (bound.diagnostic.message.isNotEmpty) {
-        return {
-            state: {
-                ...arg.state,
-                local: bound.local,
-                diagnostic: bound.diagnostic
-            },
-            symbol: 0
-        }
-    }
-
-    return {
-        state: {
-            ...arg.state,
-            local: {
-                ...bound.local,
-                draft_symbol: arg.is_block ? bound.id : arg.prev_draft
-            }
-        },
-        symbol: bound.id
     }
 }

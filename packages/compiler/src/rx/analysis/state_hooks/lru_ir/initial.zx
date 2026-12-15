@@ -1,0 +1,63 @@
+import emptyControl from "core/control_table/empty"
+import { SequenceKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import sequence from "core/expression_table/append/sequence"
+import emptyExpressions from "core/expression_table/empty"
+import symbolAppend from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import finishIr from "./finish"
+
+import type { Symbols } from "core/symbol_table/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty_syms: Symbols = {
+        names: [],
+        types: [],
+        span_start: [],
+        span_end: [],
+        ownership: []
+    }
+
+    const empty_u: u32[] = []
+
+    const s0 = symbolAppend({
+        table: empty_syms,
+        name: "@environment",
+        type_id: in.input_type,
+        span_start: 0,
+        span_end: 0,
+        ownership: Ownership.Copy
+    })
+
+    const e_map = sequence({
+        table: emptyExpressions(),
+        metadata: { type_id: in.map_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.Map,
+        values: empty_u
+    })
+
+    const e_ord = sequence({
+        table: e_map.table,
+        metadata: { type_id: in.order_type, span_start: 0, span_end: 0 },
+        kind: SequenceKind.List,
+        values: empty_u
+    })
+
+    const obj = objectExpr({
+        table: e_ord.table,
+        metadata: { type_id: in.slice_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [e_map.id, e_ord.id],
+        evaluation: empty_u
+    })
+
+    return finishIr({
+        syms: s0.table,
+        exprs: obj.table,
+        ctrl: emptyControl(),
+        result_expr: obj.id,
+        output_type: in.slice_type
+    })
+}

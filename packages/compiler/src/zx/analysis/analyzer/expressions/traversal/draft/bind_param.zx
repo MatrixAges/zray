@@ -1,0 +1,49 @@
+import { append as appendBinding } from "@/zx/analysis/analyzer/bindings"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Name } from "@/zx/analysis/semantic/resolving/source"
+
+export type Input = {
+    state: Prepared,
+    name: Name,
+    type_id: u32,
+    scope_start: u64,
+    is_block: bool,
+    prev_draft?: u32
+}
+
+export type Output = {
+    state: Prepared,
+    symbol: u32
+}
+
+export default function (in: Input): Output {
+    const bound = appendBinding({
+        local: in.state.local,
+        name: in.name,
+        type_id: in.type_id,
+        scope_start: in.scope_start
+    })
+
+    if (bound.diagnostic.message.isNotEmpty) {
+        return {
+            state: {
+                ...in.state,
+                local: bound.local,
+                diagnostic: bound.diagnostic
+            },
+            symbol: 0
+        }
+    }
+
+    return {
+        state: {
+            ...in.state,
+            local: {
+                ...bound.local,
+                draft_symbol: in.is_block ? bound.id : in.prev_draft
+            }
+        },
+        symbol: bound.id
+    }
+}

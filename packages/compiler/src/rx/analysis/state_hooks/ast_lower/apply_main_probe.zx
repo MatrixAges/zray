@@ -1,0 +1,71 @@
+import exprCall from "./expr_call"
+import exprRef from "./expr_ref"
+import { CallMode, EmitStmt } from "./model"
+import stmtEmit from "./stmt_emit"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { CaptureEntry } from "../apply_model"
+import type { AstBuf } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    stmts: u64[],
+    captures: CaptureEntry[],
+    start: u64,
+    end: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return loop({
+        idx: in.start,
+        buf: in.buf,
+        stmts: copy(in.stmts)
+    }, {
+        while: st => st.idx < in.end,
+        next: st => {
+            const cap = in.captures[st.idx]
+
+            const loc = exprRef({
+                buf: st.buf,
+                base: cap.local_name,
+                field: "",
+                path: empty_s,
+                span: in.span
+            })
+
+            const cp = exprCall({
+                buf: loc.buf,
+                callee: "copy",
+                args: [loc.id],
+                mode: CallMode.Call,
+                span: in.span
+            })
+
+            const cs = stmtEmit({
+                buf: cp.buf,
+                kind: EmitStmt.Const,
+                name: `__zx_cap_${cap.cap_id}`,
+                target: cp.id,
+                values: empty_u,
+                span: in.span
+            })
+
+            st.buf = cs.buf
+            st.stmts = st.stmts.push(cs.id).value
+            st.idx += 1
+        },
+        return: st => ({
+            buf: st.buf,
+            stmts: st.stmts
+        })
+    })
+}

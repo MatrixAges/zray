@@ -1,0 +1,36 @@
+import collection from "core/expression_table/append/collection"
+import projection from "core/expression_table/append/projection"
+import { CollectionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as LruSpec } from "./model"
+
+export type Input = {
+    table: Expressions,
+    spec: LruSpec,
+    order_id: u32,
+    key_id: u32
+}
+
+export type Output = {
+    table: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const pushed = collection({
+        table: in.table,
+        metadata: { type_id: in.spec.push_order_ret_type, span_start: 0, span_end: 0 },
+        kind: CollectionKind.Push,
+        target: in.order_id,
+        arguments: [in.key_id]
+    })
+
+    return projection({
+        table: pushed.table,
+        metadata: { type_id: in.spec.order_type, span_start: 0, span_end: 0 },
+        target: pushed.id,
+        index: 0,
+        tuple: true
+    })
+}

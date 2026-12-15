@@ -1,0 +1,213 @@
+import { type_id_bool, type_id_u64 } from "core/const"
+import binary from "core/expression_table/append/binary"
+import booleanLit from "core/expression_table/append/boolean"
+import collection from "core/expression_table/append/collection"
+import conditional from "core/expression_table/append/conditional"
+import integerLit from "core/expression_table/append/integer"
+import { ValueKind } from "core/expression_table/append/model"
+import objectExpr from "core/expression_table/append/object"
+import projection from "core/expression_table/append/projection"
+import valueExpr from "core/expression_table/append/value"
+import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+
+import filterOrder from "./filter_order"
+import finishIr from "./finish"
+import initEnv from "./init_env"
+import lastKeyEq from "./last_key_eq"
+import emitMapSet from "./map_set"
+import buildMissBranch from "./upsert_miss"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const val_opt: u32? = in.value_type
+
+    const env = initEnv({
+        input_type: in.input_type,
+        slice_type: in.slice_type,
+        key_type: in.key_type,
+        val_type: val_opt
+    })
+
+    const st_r = refNode(env.exprs, 1, in.slice_type)
+
+    const ent0 = fldNode(
+        st_r.table,
+        { target: st_r.id, index: 0, type_id: in.map_type }
+    )
+
+    const k0 = refNode(ent0.table, 2, in.key_type)
+
+    const has_k = collection({
+        table: k0.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        kind: CollectionKind.MapHas,
+        target: ent0.id,
+        arguments: [k0.id]
+    })
+
+    const hit_res = buildHitBranch(in, env.syms, has_k.table)
+    const miss_res = buildMissBranch({ table: hit_res.exprs, spec: in })
+
+    const out_expr = conditional({
+        table: miss_res.table,
+        metadata: { type_id: in.slice_type, span_start: 0, span_end: 0 },
+        condition: has_k.id,
+        yes: hit_res.id,
+        no: miss_res.id
+    })
+
+    return finishIr({
+        syms: hit_res.syms,
+        exprs: out_expr.table,
+        ctrl: env.ctrl,
+        result_expr: out_expr.id,
+        output_type: in.slice_type
+    })
+}
+
+function buildHitBranch(
+    spec: Input,
+    syms: Symbols,
+    exprs: Expressions
+): {
+    syms: Symbols,
+    exprs: Expressions,
+    id: u32
+} {
+    const empty_u: u32[] = []
+    const no_u: u32? = null
+
+    const e_set = emitMapSet({
+        table: exprs,
+        spec,
+        unique_map_opt: no_u
+    })
+
+    const st_r = refNode(e_set.table, 1, spec.slice_type)
+
+    const ord_c = fldNode(
+        st_r.table,
+        { target: st_r.id, index: 1, type_id: spec.order_type }
+    )
+
+    const len_c = lenNode(ord_c.table, ord_c.id)
+    const zero = intLit(len_c.table, 0)
+
+    const len_pos = binary({
+        table: zero.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        operator: BinaryOperator.Greater,
+        left: len_c.id,
+        right: zero.id
+    })
+
+    const ord_l = fldNode(
+        len_pos.table,
+        { target: st_r.id, index: 1, type_id: spec.order_type }
+    )
+
+    const len_l = lenNode(ord_l.table, ord_l.id)
+    const k_l = refNode(len_l.table, 2, spec.key_type)
+
+    const eq_last = lastKeyEq({
+        table: k_l.table,
+        key_type: spec.key_type,
+        order_id: ord_l.id,
+        len_id: len_l.id,
+        key_id: k_l.id,
+        equal: true
+    })
+
+    const f_lit = booleanLit({
+        table: eq_last.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        value: false
+    })
+
+    const is_mru = conditional({
+        table: f_lit.table,
+        metadata: { type_id: type_id_bool, span_start: 0, span_end: 0 },
+        condition: len_pos.id,
+        yes: eq_last.id,
+        no: f_lit.id
+    })
+
+    const flt = filterOrder({
+        spec,
+        syms,
+        exprs: is_mru.table
+    })
+
+    const keep_ord = fldNode(
+        flt.exprs,
+        { target: st_r.id, index: 1, type_id: spec.order_type }
+    )
+
+    const chosen_ord = conditional({
+        table: keep_ord.table,
+        metadata: { type_id: spec.order_type, span_start: 0, span_end: 0 },
+        condition: is_mru.id,
+        yes: keep_ord.id,
+        no: flt.id
+    })
+
+    const obj = objectExpr({
+        table: chosen_ord.table,
+        metadata: { type_id: spec.slice_type, span_start: 0, span_end: 0 },
+        indices: [0, 1],
+        values: [e_set.id, chosen_ord.id],
+        evaluation: empty_u
+    })
+
+    return {
+        syms: flt.syms,
+        exprs: obj.table,
+        id: obj.id
+    }
+}
+
+function refNode(table: Expressions, sym_id: u32, type_id: u32): {
+    table: Expressions,
+    id: u32
+} {
+    return valueExpr({
+        table,
+        metadata: { type_id, span_start: 0, span_end: 0 },
+        kind: ValueKind.Reference,
+        value: sym_id
+    })
+}
+
+function fldNode(
+    table: Expressions,
+    spec: { target: u32, index: u32, type_id: u32 }
+): { table: Expressions, id: u32 } {
+    return projection({
+        table,
+        metadata: { type_id: spec.type_id, span_start: 0, span_end: 0 },
+        target: spec.target,
+        index: spec.index,
+        tuple: false
+    })
+}
+
+function lenNode(table: Expressions, target: u32): { table: Expressions, id: u32 } {
+    return valueExpr({
+        table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        kind: ValueKind.Length,
+        value: target
+    })
+}
+
+function intLit(table: Expressions, value: u64): { table: Expressions, id: u32 } {
+    return integerLit({
+        table,
+        metadata: { type_id: type_id_u64, span_start: 0, span_end: 0 },
+        value,
+        negative: false
+    })
+}

@@ -1,0 +1,38 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export enum LruIrOp {
+    Initial,
+    Upsert,
+    Touch
+}
+
+export type Input = {
+    op: LruIrOp,
+    key_type: u32,
+    value_type: u32,
+    entry_type: u32,
+    map_type: u32,
+    order_type: u32,
+    slice_type: u32,
+    map_op_ret_type: u32,
+    push_order_ret_type: u32,
+    filter_loop_type: u32,
+    input_type: u32,
+    capacity: u64
+}
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32,
+    output_type: u32
+}
+
+export type Env = {
+    syms: Symbols,
+    exprs: Expressions,
+    ctrl: Control
+}

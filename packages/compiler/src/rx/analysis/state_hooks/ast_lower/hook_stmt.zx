@@ -1,10 +1,14 @@
 import exprCall from "./expr_call"
 import exprObj from "./expr_obj"
 import exprRef from "./expr_ref"
+import hitOrInit from "./hit_or_init"
+import mapGet from "./map_get"
 import { CallMode, EmitStmt } from "./model"
+import mruTouch from "./mru_touch"
 import stmtEmit from "./stmt_emit"
 
 import type { Statement } from "@/zx/frontend/parser/body"
+import type { LocalStateHook } from "../local_state_model"
 import type { Analyzed } from "../model"
 import type { AstBuf } from "./model"
 
@@ -17,13 +21,12 @@ export type Input = {
 export type Output = {
     buf: AstBuf,
     handled: bool,
-    stmt?: u64
+    stmts: u64[]
 }
 
 export default function (in: Input): Output {
     const { analyzed, stmt_idx } = in
 
-    const no_stmt: u64? = null
     const no_idx: u64? = null
     const empty_s: string[] = []
     const empty_u: u64[] = []
@@ -47,11 +50,23 @@ export default function (in: Input): Output {
     if (hook_idx.isNotNull) {
         const hook = analyzed.hooks[hook_idx]
 
+        if (hook.local_state_idx.isNotNull) {
+            const ls = analyzed.local_state_hooks[hook.local_state_idx]
+
+            if (ls.is_keyed) {
+                return emitKeyedHook(in.buf, {
+                    analyzed,
+                    ls,
+                    orig_stmt
+                })
+            }
+        }
+
         if (hook.value_name.isNull) {
             return {
                 buf: in.buf,
                 handled: true,
-                stmt: no_stmt
+                stmts: empty_u
             }
         }
 
@@ -75,7 +90,7 @@ export default function (in: Input): Output {
         return {
             buf: cs.buf,
             handled: true,
-            stmt: cs.id
+            stmts: [cs.id]
         }
     }
 
@@ -189,14 +204,117 @@ export default function (in: Input): Output {
         return {
             buf: in.buf,
             handled: true,
-            stmt: no_stmt
+            stmts: empty_u
         }
     }
 
     return {
         buf: in.buf,
         handled: false,
-        stmt: no_stmt
+        stmts: empty_u
+    }
+}
+
+function emitKeyedHook(
+    buf: AstBuf,
+    req: {
+        analyzed: Analyzed,
+        ls: LocalStateHook,
+        orig_stmt: Statement
+    }
+): Output {
+    const empty_u: u64[] = []
+
+    const { ls, orig_stmt } = req
+
+    const key_name = `__lkey_${ls.slot}`
+
+    const key_stmt = stmtEmit({
+        buf,
+        kind: EmitStmt.Const,
+        name: key_name,
+        target: ls.key_expr.orZero,
+        values: empty_u,
+        span: orig_stmt.span
+    })
+
+    if (ls.value_name.isNull) {
+        return {
+            buf: key_stmt.buf,
+            handled: true,
+            stmts: [key_stmt.id]
+        }
+    }
+
+    const snap_name = `__snap_${ls.used_idx}`
+    const hit_name = `__lhit_${ls.slot}`
+
+    const get_expr = mapGet({
+        buf: key_stmt.buf,
+        slice_base: snap_name,
+        slice_field: "",
+        key_name,
+        span: orig_stmt.span
+    })
+
+    const hit_stmt = stmtEmit({
+        buf: get_expr.buf,
+        kind: EmitStmt.Const,
+        name: hit_name,
+        target: get_expr.id,
+        values: empty_u,
+        span: orig_stmt.span
+    })
+
+    const val_expr = hitOrInit({
+        buf: hit_stmt.buf,
+        hit_name,
+        init_expr: ls.init_expr,
+        span: orig_stmt.span
+    })
+
+    const val_stmt = stmtEmit({
+        buf: val_expr.buf,
+        kind: EmitStmt.Const,
+        name: ls.value_name,
+        target: val_expr.id,
+        values: empty_u,
+        span: orig_stmt.span
+    })
+
+    const val_buf = match {
+        ls.type_arg.isNotZero => withStmtAnnotation(
+            val_stmt.buf,
+            val_stmt.id,
+            ls.type_arg
+        ),
+        _ => val_stmt.buf
+    }
+
+    const base_stmts: u64[] = [key_stmt.id, hit_stmt.id, val_stmt.id]
+
+    if (!req.analyzed.used[ls.used_idx].has_write) {
+        return {
+            buf: val_buf,
+            handled: true,
+            stmts: base_stmts
+        }
+    }
+
+    const touch = mruTouch({
+        buf: val_buf,
+        snap_name,
+        hit_name,
+        key_name,
+        state_handle: `$__state_${ls.used_idx}`,
+        helper_name: `__zx_lru_touch_${ls.slot}`,
+        span: orig_stmt.span
+    })
+
+    return {
+        buf: touch.buf,
+        handled: true,
+        stmts: base_stmts.push(touch.id).value
     }
 }
 
@@ -212,14 +330,24 @@ function appendClonedStmt(
         first: first_id
     }
 
-    const next_opt: u64? = next_id
-
     return {
         buf: {
             ...buf,
             blocks.statements: copy(buf.blocks.statements).push(cloned).value
         },
         handled: true,
-        stmt: next_opt
+        stmts: [next_id]
+    }
+}
+
+function withStmtAnnotation(buf: AstBuf, id: u64, ann: u64): AstBuf {
+    const prev = buf.blocks.statements[id]
+
+    return {
+        ...buf,
+        blocks.statements: copy(buf.blocks.statements).with(id, {
+            ...prev,
+            annotation: ann
+        })
     }
 }

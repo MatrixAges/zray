@@ -10,6 +10,7 @@ import walkEvaluate from "./walk_evaluate"
 import walkShadows from "./walk_shadows"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
+import type { LocalStateHook } from "./local_state_model"
 import type { Extracted, Input as HooksInput, WalkState, WorkItem } from "./model"
 
 export type Input = {
@@ -37,8 +38,17 @@ export default function (in: Input): Output {
                 _ => state.shadows
             }
 
+            const next_work = match {
+                hook.local_state_idx.isNotNull => pushLocalStateWork(
+                    state.work,
+                    extracted.local_state_hooks[hook.local_state_idx]
+                ),
+                _ => state.work
+            }
+
             return {
                 ...state,
+                work: next_work,
                 shadows: next_sh
             }
         }
@@ -275,4 +285,36 @@ function pushExpr(req: {
         in_lambda: req.in_lambda,
         mark: 0
     }).value
+}
+
+function pushLocalStateWork(
+    work: WorkItem[],
+    ls: LocalStateHook
+): WorkItem[] {
+    const w1 = pushExpr({
+        work,
+        index: ls.init_expr,
+        in_lambda: true,
+        valid: true
+    })
+
+    const w2 = match {
+        ls.reducer_expr.isNotNull && !ls.reducer_is_ident => pushExpr({
+            work: w1,
+            index: ls.reducer_expr,
+            in_lambda: true,
+            valid: true
+        }),
+        _ => w1
+    }
+
+    return match {
+        ls.key_expr.isNotNull => pushExpr({
+            work: w2,
+            index: ls.key_expr,
+            in_lambda: false,
+            valid: true
+        }),
+        _ => w2
+    }
 }

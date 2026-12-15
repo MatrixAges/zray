@@ -1,0 +1,192 @@
+import { PatternKind, StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+
+import exprRef from "./expr_ref"
+import headerDecls from "./header_decls"
+import intern from "./intern"
+import pushU32s from "./push_u32s"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { AstBuf, DestructureFieldArg, HeaderTables, TypeFieldArg } from "./model"
+
+export type Input = {
+    buf: AstBuf,
+    hdr: HeaderTables,
+    source: string,
+    orig_input_void: bool,
+    ctx_count: u64,
+    span: Span
+}
+
+export type Output = {
+    buf: AstBuf,
+    hdr: HeaderTables,
+    stmts: u64[]
+}
+
+export default function (in: Input): Output {
+    const empty_s: string[] = []
+    const empty_tf: TypeFieldArg[] = []
+    const empty_df: DestructureFieldArg[] = []
+
+    const base_aliases = match {
+        in.orig_input_void => empty_s,
+        _ => copy(empty_s).push("__ZxOrigInput").value
+    }
+
+    const base_tf = match {
+        in.orig_input_void => empty_tf,
+        _ => copy(empty_tf).push({
+            name: "__zx_in",
+            type_name: "__ZxOrigInput"
+        }).value
+    }
+
+    const base_df = match {
+        in.orig_input_void => empty_df,
+        _ => copy(empty_df).push({
+            field_key: "__zx_in",
+            local_name: "__zx_orig_in"
+        }).value
+    }
+
+    const agg = loop({
+        pos: 0,
+        aliases: base_aliases,
+        tfields: base_tf,
+        dfields: base_df
+    }, {
+        while: st => st.pos < in.ctx_count,
+        next: st => {
+            const key = `__zx_ctx_${st.pos}`
+            const tn = `__ZxCtx${st.pos}`
+
+            st.aliases = st.aliases.push(tn).value
+            st.tfields = st.tfields.push({ name: key, type_name: tn }).value
+            st.dfields = st.dfields.push({
+                field_key: key,
+                local_name: `__zx_ctx_val_${st.pos}`
+            }).value
+            st.pos += 1
+        }
+    })
+
+    const decls = headerDecls({
+        pool: in.buf.pool,
+        hdr: in.hdr,
+        orig_source: in.source,
+        type_aliases: agg.aliases,
+        in_fields: agg.tfields,
+        out_fields: empty_tf,
+        drop_output: false,
+        span: in.span
+    })
+
+    const rhs = exprRef({
+        buf: {
+            ...in.buf,
+            pool: decls.pool
+        },
+        base: "in",
+        field: "",
+        path: empty_s,
+        span: in.span
+    })
+
+    const ds = addObjectDestructure(rhs.buf, agg.dfields, {
+        rhs: rhs.id,
+        span: in.span
+    })
+
+    return {
+        buf: ds.buf,
+        hdr: decls.hdr,
+        stmts: [ds.id]
+    }
+}
+
+function addObjectDestructure(
+    buf: AstBuf,
+    fields: DestructureFieldArg[],
+    spec: {
+        rhs: u64,
+        span: Span
+    }
+): {
+    buf: AstBuf,
+    id: u64
+} {
+    const empty_u: u64[] = []
+
+    const built = loop({
+        pos: 0,
+        pool: buf.pool,
+        names: copy(buf.blocks.names),
+        ids: empty_u
+    }, {
+        while: st => st.pos < fields.length,
+        next: st => {
+            const fld = fields[st.pos]
+            const rk = intern({ pool: st.pool, text: fld.field_key })
+            const rl = intern({ pool: rk.pool, text: fld.local_name })
+            const nid = st.names.length
+
+            const child = {
+                span: rl.span,
+                kind: PatternKind.Name,
+                key: rk.span,
+                head: 0,
+                count: 0
+            }
+
+            st.pool = rl.pool
+            st.names = st.names.push(child).value
+            st.ids = st.ids.push(nid).value
+            st.pos += 1
+        }
+    })
+
+    const head = buf.blocks.extra_data.length
+
+    const next_extra = pushU32s({
+        arr: buf.blocks.extra_data,
+        vals: built.ids
+    })
+
+    const root_id = built.names.length
+
+    const root = {
+        span: spec.span,
+        kind: PatternKind.Object,
+        key: spec.span,
+        head,
+        count: fields.length
+    }
+
+    const stmt_id = buf.blocks.statements.length
+    const zero_sp: Span = { start: 0, end: 0 }
+
+    const stmt = {
+        kind: StatementKind.Destructure,
+        span: spec.span,
+        name: zero_sp,
+        annotation: 0,
+        first: spec.rhs,
+        second: root_id + 1,
+        third: 0,
+        head: 0,
+        count: 0,
+        operator: Operator.None
+    }
+
+    return {
+        buf: {
+            ...buf,
+            pool: built.pool,
+            blocks.extra_data: next_extra,
+            blocks.names: built.names.push(root).value,
+            blocks.statements: copy(buf.blocks.statements).push(stmt).value
+        },
+        id: stmt_id
+    }
+}

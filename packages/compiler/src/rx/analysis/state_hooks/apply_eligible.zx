@@ -29,10 +29,17 @@ export default function (in: Input): Output {
 
     const empty_u64: u64[] = []
 
-    const blocked_env =
-        analyzed.used_contexts.isNotEmpty ||
-        analyzed.used_refs.isNotEmpty ||
-        analyzed.local_ref_hooks.isNotEmpty
+    const has_ctx = analyzed.used_contexts.isNotEmpty
+    const has_refs = analyzed.used_refs.isNotEmpty
+    const has_lrefs = analyzed.local_ref_hooks.isNotEmpty
+    const has_kr = analyzed.local_state_hooks.some(h => h.is_keyed || h.is_reducer)
+
+    const blocked_env = (
+        - has_ctx
+        - or has_refs
+        - or has_lrefs
+        - or has_kr
+    )
 
     const blocked =
         analyzed.write_calls.isEmpty || blocked_env || program.body.isNull

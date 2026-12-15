@@ -21,7 +21,13 @@ export type Output = u64[]?
 export default function (in: Input): Output {
     const { source, expressions, analyzed, write_call, has_prior_write } = in
 
-    const skip_call = write_call.is_dispatch || has_prior_write
+    const hook = analyzed.hooks[write_call.hook_idx]
+
+    const skip_reducer =
+        hook.local_state_idx.isNotNull &&
+        analyzed.local_state_hooks[hook.local_state_idx].is_reducer
+
+    const skip_call = write_call.is_dispatch || has_prior_write || skip_reducer
 
     if (skip_call || write_call.arg_node.isNull) {
         return null
@@ -29,7 +35,7 @@ export default function (in: Input): Output {
 
     const arg_idx = write_call.arg_node
     const arg_node = expressions.nodes[arg_idx]
-    const target_name = analyzed.hooks[write_call.hook_idx].value_name
+    const target_name = hook.value_name
 
     if (arg_node.kind == ExprKind.Lambda || target_name.isNull) {
         return null

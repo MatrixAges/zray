@@ -61,6 +61,7 @@ export default function (in: Input): Output {
             hooks,
             orig_program: program,
             analyzed,
+            facts,
             plan
         })
 
@@ -83,6 +84,8 @@ export default function (in: Input): Output {
             used_context_identities: empty_s,
             used_refs: empty_u64,
             local_refs: [],
+            local_states: [],
+            local_probe_body: main_res.local_probe_body,
             helpers: [],
             apply_program: apply_prog,
             apply_atoms: strings.concatAll(apply_res.pool.atoms),
@@ -111,6 +114,8 @@ export default function (in: Input): Output {
             used_context_identities: empty_s,
             used_refs: empty_u64,
             local_refs: [],
+            local_states: [],
+            local_probe_body: no_u,
             helpers: [],
             apply_program: no_prog,
             apply_atoms: "",
@@ -132,6 +137,8 @@ export default function (in: Input): Output {
         used_context_identities: empty_s,
         used_refs: empty_u64,
         local_refs: [],
+        local_states: [],
+        local_probe_body: body_res.local_probe_body,
         helpers: [],
         apply_program: no_prog,
         apply_atoms: "",

@@ -5,6 +5,7 @@ import stepDestructure from "./extract_destructure"
 
 import type { Program } from "@/zx/frontend/parser/syntax/model"
 import type { ContextHook } from "./context_model"
+import type { LocalStateHook } from "./local_state_model"
 import type {
     BoundDispatcher,
     DiagnosticOut,
@@ -38,6 +39,7 @@ export default function (in: Input): Output {
     const empty_ctx_hooks: ContextHook[] = []
     const empty_ref_hooks: RefHook[] = []
     const empty_local_ref_hooks: LocalRefHook[] = []
+    const empty_local_state_hooks: LocalStateHook[] = []
     const empty_disps: BoundDispatcher[] = []
     const empty_dvars: DispatchVar[] = []
     const empty_omitted: u64[] = []
@@ -55,6 +57,7 @@ export default function (in: Input): Output {
             context_hooks: empty_ctx_hooks,
             ref_hooks: empty_ref_hooks,
             local_ref_hooks: empty_local_ref_hooks,
+            local_state_hooks: empty_local_state_hooks,
             bound_dispatchers: empty_disps,
             dispatch_vars: empty_dvars,
             omitted_stmts: empty_omitted,
@@ -75,6 +78,7 @@ export default function (in: Input): Output {
         context_hooks: empty_ctx_hooks,
         ref_hooks: empty_ref_hooks,
         local_ref_hooks: empty_local_ref_hooks,
+        local_state_hooks: empty_local_state_hooks,
         bound_dispatchers: empty_disps,
         dispatch_vars: empty_dvars,
         omitted_stmts: empty_omitted,
@@ -120,6 +124,7 @@ export default function (in: Input): Output {
             context_hooks: st.cur.context_hooks,
             ref_hooks: st.cur.ref_hooks,
             local_ref_hooks: st.cur.local_ref_hooks,
+            local_state_hooks: st.cur.local_state_hooks,
             bound_dispatchers: st.cur.bound_dispatchers,
             dispatch_vars: st.cur.dispatch_vars,
             omitted_stmts: st.cur.omitted_stmts,

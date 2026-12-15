@@ -23,6 +23,8 @@
                 used_context_identities: [],
                 used_refs: [],
                 local_refs: [],
+                local_states: [],
+                local_probe_body: null,
                 helpers: [],
                 apply_program: null,
                 apply_atoms: "",
@@ -54,6 +56,8 @@
                 used_context_identities: [],
                 used_refs: [],
                 local_refs: [],
+                local_states: [],
+                local_probe_body: null,
                 helpers: [],
                 apply_program: null,
                 apply_atoms: "",
@@ -89,6 +93,14 @@
     <Call fn="project_local_refs" in={$ctx.walk.local_ref_hooks} />
 
     <Call
+        fn="project_local_states"
+        in={{
+            hooks: $ctx.walk.local_state_hooks,
+            used: $ctx.walk.used
+        }}
+    />
+
+    <Call
         fn="used_contexts"
         in={{
             pool: $ctx.plan_contexts.pool,
@@ -104,6 +116,8 @@
             used_context_identities: $ctx.used_contexts,
             used_refs: $ctx.walk.used_refs,
             local_refs: $ctx.project_local_refs,
+            local_states: $ctx.project_local_states,
+            local_probe_body: $ctx.lower_ast.local_probe_body,
             helpers: $ctx.walk.helpers,
             apply_program: $ctx.lower_ast.apply_program,
             apply_atoms: $ctx.lower_ast.apply_atoms,

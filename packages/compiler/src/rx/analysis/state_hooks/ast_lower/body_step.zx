@@ -137,15 +137,10 @@ function stepSingleFrame(
         })
 
         if (bound.handled) {
-            const next_stmts = match {
-                bound.stmt.isNotNull => copy(top.stmts_out).push(bound.stmt).value,
-                _ => top.stmts_out
-            }
-
             return {
                 buf: bound.buf,
                 ver: req.ver,
-                stmts_out: next_stmts,
+                stmts_out: copy(top.stmts_out).concat(bound.stmts).value,
                 cur_exprs: top.cur_exprs
             }
         }

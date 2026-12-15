@@ -20,35 +20,62 @@ export type Output = WalkState
 export default function (in: Input): Output {
     const { state, program, extracted, item, node, hook_idx } = in
 
+    const hook = extracted.hooks[hook_idx]
+
+    const ls_reducer =
+        hook.local_state_idx.isNotNull &&
+        extracted.local_state_hooks[hook.local_state_idx].is_reducer
+
+    const ls_keyed =
+        hook.local_state_idx.isNotNull &&
+        extracted.local_state_hooks[hook.local_state_idx].is_keyed
+
     if (item.in_lambda) {
+        const l_msg = match {
+            ls_reducer => "State dispatchers cannot be called inside a lambda",
+            _ => "State setters cannot be called inside a lambda"
+        }
+
         return {
             ...state,
             diagnostic: {
                 code: "capability",
                 offset: node.span.start,
-                message: "State setters cannot be called inside a lambda"
+                message: l_msg
             }
         }
     }
 
     if (node.count != 1) {
+        const a_msg = match {
+            ls_reducer => "Reducer dispatch requires exactly one action argument",
+            _ => "State setter requires exactly one argument"
+        }
+
         return {
             ...state,
             diagnostic: {
                 code: "contract",
                 offset: node.span.start,
-                message: "State setter requires exactly one argument"
+                message: a_msg
             }
         }
     }
 
-    const hook = extracted.hooks[hook_idx]
     const arg_idx: u64 = program.expressions.extra_data[node.head]
     const arg_node = program.expressions.nodes[arg_idx]
 
-    const needs_read =
-        hook.field_path.isNotEmpty || arg_node.kind == ExprKind.Lambda ||
-        !item.is_default_top
+    const has_path = hook.field_path.isNotEmpty
+    const is_lambda = arg_node.kind == ExprKind.Lambda
+    const not_top = !item.is_default_top
+
+    const needs_read = (
+        - ls_reducer
+        - or ls_keyed
+        - or has_path
+        - or is_lambda
+        - or not_top
+    )
 
     const prev_u = state.used[hook.used_idx]
 

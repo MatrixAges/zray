@@ -26,7 +26,7 @@ pub fn finalize(state: *State, raw: zx.ir.Program, loc: rx.ast.Location) State.E
     return prog;
 }
 
-fn hasIoOrProc(fns: zx.ir.FunctionTable, exprs: anytype) bool {
+pub fn hasIoOrProc(fns: zx.ir.FunctionTable, exprs: anytype) bool {
     for (exprs.kinds, exprs.lhs) |ek, l| {
         if (ek != .Call) continue;
 
