@@ -4,12 +4,16 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const step = b.step("test-field-facts", "Validate mixed product ownership and loop fixed points");
 
     const case = b.createModule(.{
-        .root_source_file = b.path("tests/ownership/reduce/check.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/ownership/reduce/check.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 
     const analysis = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("tests/ownership/field_facts/root.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/ownership/field_facts/root.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "ownership_case", .module = case } },
     }) });
 
@@ -17,7 +21,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     step.dependOn(&b.addRunArtifact(analysis).step);
 
     const module = b.createModule(.{
-        .root_source_file = b.path("tests/ownership/field_facts/runtime/compile.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/ownership/field_facts/runtime/compile.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 

@@ -6,7 +6,9 @@ pub fn add(b: *std.Build, checks: *std.Build.Module, core: *std.Build.Module, ta
     const step = b.step("test-function-analysis-runtime", "Execute statically linked units emitted with single and shared function summaries");
 
     const tool = b.addExecutable(.{ .name = "generate-function-analysis-runtime", .root_module = b.createModule(.{
-        .root_source_file = b.path("tests/incremental/function_analysis/generate_runtime.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/incremental/function_analysis/generate_runtime.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{ .{ .name = "checks", .module = checks }, .{ .name = "zx", .module = core } },
     }) });
 

@@ -117,9 +117,9 @@ flowchart TD
     - [x] 拆分为独立的 `.github/workflows/gateway-test.yml`（快速测试）与 `.github/workflows/gateway-bench.yml`（按需三档压测）配合 `test_reactor.py` / `run_ci_bench.py`，并在 Linux（x86_64/arm64）、Windows（x86_64）与 macOS（arm64）一次性跑通原型测试与基准对比
 - [x] **`GW-2`：消除现行 `genz` Gateway 5 项热路径瓶颈**
     - [x] 移除 `keep_alive.zx` / `header_timeout.zx` / `body_timeout.zx` / `timeout.zx` 每请求 3 次 `setsockopt`；已知响应体长度直走 `Content-Length` 替代强制 `respondStreaming`；开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开 `max_requests_per_conn` 并复用连接级/worker 级请求缓冲
-- [ ] **`GW-3`：在 `packages/genz/src/analysis/gateway/` 与 `packages/std/` 正式接入三端编译期静态分派原生事件反应器（协议无关底座 + `http` 适配器）**
-    - [ ] 将底层抽象为协议无关通用传输反应堆 `Reactor(comptime ProtocolHandler)`（统一复用 `io_uring`/`epoll`、`kqueue`、`RIO`/`IOCP` 事件循环、64 槽动态池、`WorkerScratch`、背压与超时取消），在其上零开销单态化接入 `http` 适配器，完整对接 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发读写，通过本地 macOS + 三端交叉编译检查
-    - [ ] 落地 `GW-1` CI 实测定位的两项大包专项优化：Windows `RIO` 为 `> 8 KB` 报文配 `64–128 KB` 注册大槽或直连 `IOCP` 发送路径；Linux 消除 `dyn_write` 二次堆分配与复制，改为 worker 缓冲直接分段/`writev` 零拷贝写出
+- [x] **`GW-3`：在 `packages/genz/src/analysis/gateway/` 与 `packages/std/` 正式接入三端编译期静态分派原生事件反应器（协议无关底座 + `http` 适配器）**
+    - [x] 将底层抽象为协议无关通用传输反应堆 `Reactor(comptime ProtocolHandler)`（统一复用 `io_uring`/`epoll`、`kqueue`、`RIO`/`IOCP` 事件循环、64 槽动态池、`WorkerScratch`、背压与超时取消），在其上零开销单态化接入 `http` 适配器，完整对接 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发读写，通过本地 macOS + 三端交叉编译检查
+    - [x] 落地 `GW-1` CI 实测定位的两项大包专项优化：Windows `RIO` 为 `> 8 KB` 报文配 `64–128 KB` 注册大槽或直连 `IOCP` 发送路径；Linux 消除 `dyn_write` 二次堆分配与复制，改为 worker 缓冲直接分段/`writev` 零拷贝写出
 - [ ] **`GW-4`：HTTP 实现收口后一次性通过 GitHub Actions 跑通全量测试与三档 Benchmark**
     - [ ] 在 `GW-2`–`GW-3` 全部代码合并完成后，一次性触发 `gateway-test.yml` 与 `gateway-bench.yml` 在 Linux（`io_uring`/`epoll`）、Windows（`RIO`/`IOCP`）和 macOS 上对正式 `zray` Gateway 编译产物跑通全套测试与微基准/一般业务/高压大包三档基准（确保持平或反超 `zig_std`、0 错误且低 RSS）
 - [ ] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举；全部协议完成后再一次性跑 Linux/Windows 测试与 Benchmark）**

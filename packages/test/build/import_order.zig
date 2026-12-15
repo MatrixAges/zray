@@ -29,7 +29,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         run.addFileInput(b.path("tests/formatting/zx/imports/cli_fixture.ts"));
         if (std.mem.eql(u8, name, "cli")) run.addFileInput(b.path("tests/formatting/zx/imports/cli_cases.ts"));
 
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
         run.addArg(@tagName(optimize));
         cli_step.dependOn(&run.step);
     }

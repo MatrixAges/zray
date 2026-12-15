@@ -20,7 +20,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         const run = b.addSystemCommand(&.{"node"});
 
         run.addFileArg(b.path(b.fmt("tests/rx/value_policy/cli_{s}_test.ts", .{name})));
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
         run.addArg(@tagName(optimize));
         step.dependOn(&run.step);
     }

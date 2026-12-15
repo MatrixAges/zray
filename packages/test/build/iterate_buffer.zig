@@ -4,7 +4,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
     const step = b.step("test-iterate-buffer", "Validate iterate list reuse snapshots static paths and allocation costs");
 
     for ([_][]const u8{ "flat", "branch", "switch", "direct", "nested", "tuple", "stale_local", "stale_branch", "stale_switch", "stale_state", "two_fields" }) |mode| {
-        const generate = b.addRunArtifact(cli.artifact("zxc"));
+        const generate = @import("zxc.zig").run(b, cli);
 
         generate.addFileArg(b.path(b.fmt("tests/collections/iterate_buffer/fixtures/{s}.zx", .{mode})));
         generate.addArg("--out");

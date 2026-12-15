@@ -23,7 +23,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     run.addFileInput(b.path("tests/rx/task_output/cli_fixture.ts"));
     run.addFileInput(b.path("tests/rx/task_output/cases.json"));
     run.addDirectoryArg(b.path("tests/rx/task_output/fixtures"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addArg(@tagName(optimize));
     step.dependOn(&run.step);
 

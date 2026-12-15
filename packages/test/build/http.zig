@@ -20,7 +20,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     run.addFileArg(b.path("tests/runtime/http/run_test.ts"));
     run.addFileInput(b.path("tests/runtime/http/application.ts"));
     run.addFileInput(b.path("tests/runtime/http/server.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/runtime/http/fixtures"));
     run.addArg(@tagName(optimize));
     step.dependOn(&run.step);

@@ -13,7 +13,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
         if (std.mem.eql(u8, name, "workspace")) run.addFileInput(b.path("tests/semantic_lint/workspace_cases.ts"));
         if (std.mem.eql(u8, name, "compiled")) run.addFileInput(b.path("tests/semantic_lint/compiled_fixture.ts"));
 
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
         step.dependOn(&run.step);
     }
 

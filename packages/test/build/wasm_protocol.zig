@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
         run.addFileInput(b.path(b.fmt("tests/targets/wasm/{s}", .{name})));
     }
 
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/targets/wasm/fixtures"));
     run.addArg(@tagName(optimize));
     step.dependOn(&run.step);

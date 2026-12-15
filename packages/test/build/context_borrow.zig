@@ -4,7 +4,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const step = b.step("test-context-borrow", "Validate shared collection context through source and compiled consumers");
 
     const module = b.createModule(.{
-        .root_source_file = b.path("tests/collections/predicates/compile.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/collections/predicates/compile.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 

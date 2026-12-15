@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -137,6 +139,48 @@ class VerifyTier1Tests(unittest.TestCase):
                 if "test-expression-bindings" in line:
                     self.assertIn("-Doptimize=ReleaseSmall", line)
                     self.assertNotIn("ReleaseSafe", line)
+
+    def test_resolve_zig_archive_checksum_and_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            releases_file = root / "packages" / "cli" / "build" / "toolchain" / "releases.json"
+            releases_file.parent.mkdir(parents=True)
+            payload = b"dummy-zig-archive"
+            digest = hashlib.sha256(payload).hexdigest()
+            archive_url = "https://example.invalid/zig-test-0.17.1.tar.xz"
+            releases_file.write_text(
+                json.dumps(
+                    {
+                        "version": "0.17.1",
+                        "releases": [
+                            {
+                                "host": verify_tier1.host_release_key(),
+                                "archive": archive_url,
+                                "archive_sha256": digest,
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            cached = root / ".zig-cache" / "verification-tmp" / "zig-test-0.17.1.tar.xz"
+            cached.parent.mkdir(parents=True)
+            cached.write_bytes(b"corrupt")
+            self.assertIsNone(verify_tier1.resolve_zig_archive(root, download=False))
+
+            cached.write_bytes(payload)
+            self.assertEqual(verify_tier1.resolve_zig_archive(root, download=False), cached.resolve())
+
+            override = root / "custom.tar.xz"
+            override.write_bytes(b"override")
+            self.assertEqual(
+                verify_tier1.resolve_zig_archive(root, str(override), download=False),
+                override.resolve(),
+            )
+
+            with self.assertRaises(FileNotFoundError):
+                verify_tier1.resolve_zig_archive(root, "missing.tar.xz", download=False)
 
 
 if __name__ == "__main__":

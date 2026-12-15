@@ -32,7 +32,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         step.dependOn(&run.step);
     }
 
-    const compile = b.addRunArtifact(cli.artifact("zxc"));
+    const compile = @import("zxc.zig").run(b, cli);
 
     compile.addFileArg(b.path("tests/standard/resources/child_process/main.zx"));
     compile.addArg("--out");

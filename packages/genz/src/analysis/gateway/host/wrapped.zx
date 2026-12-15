@@ -10,13 +10,11 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const optional = in.kind == ExpressionsKind.OptionalType
-    const many = in.kind == ExpressionsKind.ManyPointer
+    const is_cptr = in.kind == ExpressionsKind.ConstPointer
 
-    const offset = match {
-        optional => in.state.extra.optional_type.length,
-        many => in.state.extra.many_pointer.length,
-        _ => in.state.extra.mutable_slice.length
+    const offset = match is_cptr {
+        true => in.state.extra.const_pointer.length,
+        _ => in.state.extra.optional_type.length
     }
 
     const node = header({
@@ -26,18 +24,14 @@ export default function (in: Input): Output {
         offset
     })
 
-    const extra = match {
-        optional => {
+    const extra = match is_cptr {
+        true => {
             ...in.state.extra,
-            optional_type: in.state.extra.optional_type.push(in.value).value
-        },
-        many => {
-            ...in.state.extra,
-            many_pointer: in.state.extra.many_pointer.push(in.value).value
+            const_pointer: in.state.extra.const_pointer.push(in.value).value
         },
         _ => {
             ...in.state.extra,
-            mutable_slice: in.state.extra.mutable_slice.push(in.value).value
+            optional_type: in.state.extra.optional_type.push(in.value).value
         }
     }
 

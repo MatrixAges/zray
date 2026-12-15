@@ -185,7 +185,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             break :blk g;
         };
 
-        grouped_suites[@intFromEnum(group)].append(b.allocator, suite) catch @panic("out of memory");
+        grouped_suites[@backingInt(group)].append(b.allocator, suite) catch @panic("out of memory");
     }
 
     const zxc_std_pkg = b.dependency("zxc_std", .{});
@@ -272,7 +272,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         batch_compile.addFileInput(b.path("src/shared/json.ts"));
         batch_compile.addFileInput(b.path("src/shared/zig_literal.ts"));
         batch_compile.addArg("--zxc");
-        batch_compile.addArtifactArg(cli.artifact("zxc"));
+        batch_compile.addFileArg(cli.namedLazyPath("zxc"));
         batch_compile.addArg("--out-dir");
 
         const compiled_dir = batch_compile.addOutputDirectoryArg(b.fmt("{s}-compiled", .{group_names[group_index]}));
@@ -308,10 +308,10 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
         entries.ensureTotalCapacity(b.allocator, group_list.items.len) catch @panic("out of memory");
 
-        const std_copies = if (group_index == @intFromEnum(Group.standard)) b.addWriteFiles() else null;
+        const std_copies = if (group_index == @backingInt(Group.standard)) b.addWriteFiles() else null;
 
         for (group_list.items, 0..) |suite, local_idx| {
-            const kind_index = @intFromEnum(suite.kind);
+            const kind_index = @backingInt(suite.kind);
 
             const support = support_modules[kind_index] orelse blk: {
                 const mod = b.createModule(.{

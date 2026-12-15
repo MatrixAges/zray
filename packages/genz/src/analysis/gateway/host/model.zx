@@ -7,9 +7,8 @@ import type { Published } from "@/printer/model"
 export type Input = Bases
 
 export type Extra = {
-    mutable_slice: u32[],
     optional_type: u32[],
-    many_pointer: u32[],
+    const_pointer: u32[],
     struct_type_start: u32[],
     struct_type_len: u32[],
     error_union_payload: u32[],
@@ -32,37 +31,38 @@ export type Control = {
 }
 
 export type Symbols = {
+    init: u32,
     io: u32,
     gpa: u32,
     state: u32,
-    permits: u32,
-    group: u32,
     err: u32,
-    output: u32,
-    check: u32,
-    canceled: u32
+    host_ctx: u32,
+    raw_ctx: u32,
+    scratch_allocator: u32,
+    request: u32,
+    response: u32,
+    ctx: u32,
+    quota: u32,
+    scope: u32
 }
 
 export type Types = {
     byte: u32,
     bytes: u32,
     unit: u32,
-    u32_type: u32,
-    usize_type: u32,
-    bool_type: u32,
     anyopaque_ptr: u32,
+    optional_anyopaque_ptr: u32,
     anyerror: u32,
-    optional_error: u32,
-    optional_many_u8: u32,
     init: u32,
     state: u32,
-    permits: u32,
-    stream: u32,
-    buffer: u32,
+    state_ptr: u32,
     allocator: u32,
-    alignment: u32,
+    host_context: u32,
+    host_context_ptr: u32,
+    http_request_const_ptr: u32,
+    http_response_ptr: u32,
     result: u32,
-    canceled: u32
+    anyerror_result: u32
 }
 
 export type State = {
@@ -75,10 +75,8 @@ export type State = {
     deferred: u32[],
     symbols: Symbols,
     types: Types,
-    none: u32,
     yes: u32,
-    no: u32,
-    undefined: u32,
+    empty_headers: u32,
     valid: bool
 }
 

@@ -2,21 +2,19 @@ import { pointer } from "@/ast/context"
 import { ExpressionsKind } from "@/printer/model"
 
 import {
-    std_name,
-    process_name,
-    init_type_name,
-    application_name,
-    state_type_name,
-    io_type_name,
-    semaphore_type_name,
-    net_name,
-    stream_type_name
-} from "./const"
-import {
-    mem_name,
     allocator_type_name,
-    alignment_type_name
-} from "./limited_const"
+    application_name,
+    gateway_name,
+    host_context_name,
+    http_request_type_name,
+    http_response_type_name,
+    init_type_name,
+    mem_name,
+    process_name,
+    state_type_name,
+    std_name,
+    zxc_standard_name
+} from "./const"
 import path from "./path"
 import wrapped from "./wrapped"
 
@@ -32,7 +30,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const state = path({
+    const state_type = path({
         state: init.state,
         path: [
             application_name,
@@ -40,43 +38,16 @@ export default function (in: Input): Output {
         ]
     })
 
-    const state_pointer = pointer({
-        state: state.state.context,
-        value: state.id
-    })
-
-    const semaphore = path({
-        state: {
-            ...state.state,
-            context: state_pointer.state
-        },
-        path: [
-            std_name,
-            io_type_name,
-            semaphore_type_name
-        ]
-    })
-
-    const semaphore_pointer = pointer({
-        state: semaphore.state.context,
-        value: semaphore.id
-    })
-
-    const stream = path({
-        state: {
-            ...semaphore.state,
-            context: semaphore_pointer.state
-        },
-        path: [
-            std_name,
-            io_type_name,
-            net_name,
-            stream_type_name
-        ]
+    const state_ptr = pointer({
+        state: state_type.state.context,
+        value: state_type.id
     })
 
     const allocator = path({
-        state: stream.state,
+        state: {
+            ...state_type.state,
+            context: state_ptr.state
+        },
         path: [
             std_name,
             mem_name,
@@ -84,52 +55,70 @@ export default function (in: Input): Output {
         ]
     })
 
-    const alignment = path({
+    const host_context = path({
         state: allocator.state,
+        path: [host_context_name]
+    })
+
+    const host_context_ptr = pointer({
+        state: host_context.state.context,
+        value: host_context.id
+    })
+
+    const optional_anyopaque = wrapped({
+        state: {
+            ...host_context.state,
+            context: host_context_ptr.state
+        },
+        value: in.types.anyopaque_ptr,
+        kind: ExpressionsKind.OptionalType
+    })
+
+    const req_struct = path({
+        state: optional_anyopaque.state,
         path: [
-            std_name,
-            mem_name,
-            alignment_type_name
+            application_name,
+            zxc_standard_name,
+            gateway_name,
+            http_request_type_name
         ]
     })
 
-    const buffer = wrapped({
-        state: alignment.state,
-        kind: ExpressionsKind.MutableSlice,
-        value: in.types.byte
+    const req_cptr = wrapped({
+        state: req_struct.state,
+        value: req_struct.id,
+        kind: ExpressionsKind.ConstPointer
     })
 
-    const many_byte = wrapped({
-        state: buffer.state,
-        kind: ExpressionsKind.ManyPointer,
-        value: in.types.byte
+    const res_struct = path({
+        state: req_cptr.state,
+        path: [
+            application_name,
+            zxc_standard_name,
+            gateway_name,
+            http_response_type_name
+        ]
     })
 
-    const optional_many = wrapped({
-        state: many_byte.state,
-        kind: ExpressionsKind.OptionalType,
-        value: many_byte.id
-    })
-
-    const optional = wrapped({
-        state: optional_many.state,
-        kind: ExpressionsKind.OptionalType,
-        value: in.types.anyerror
+    const res_ptr = pointer({
+        state: res_struct.state.context,
+        value: res_struct.id
     })
 
     return {
-        ...optional.state,
+        ...res_struct.state,
+        context: res_ptr.state,
         types: {
             ...in.types,
             init: init.id,
-            state: state_pointer.id,
-            permits: semaphore_pointer.id,
-            stream: stream.id,
-            buffer: buffer.id,
+            state: state_type.id,
+            state_ptr: state_ptr.id,
             allocator: allocator.id,
-            alignment: alignment.id,
-            optional_many_u8: optional_many.id,
-            optional_error: optional.id
+            optional_anyopaque_ptr: optional_anyopaque.id,
+            host_context: host_context.id,
+            host_context_ptr: host_context_ptr.id,
+            http_request_const_ptr: req_cptr.id,
+            http_response_ptr: res_ptr.id
         }
     }
 }

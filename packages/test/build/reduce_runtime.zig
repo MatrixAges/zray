@@ -4,7 +4,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
     const step = b.step("test-reduce-runtime", "Execute owned reduce append and fallback paths with memory boundaries");
 
     for ([_][]const u8{ "push", "concat", "select", "nested", "condition", "argument", "first_value", "stack" }) |mode| {
-        const compile = b.addRunArtifact(cli.artifact("zxc"));
+        const compile = @import("zxc.zig").run(b, cli);
 
         compile.addFileArg(b.path(b.fmt("tests/collections/reduce/fixtures/{s}.zx", .{mode})));
         compile.addArg("--out");

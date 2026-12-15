@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
         const scalar = std.fs.path.basename(path);
         const base = b.fmt("tests/{s}", .{path});
-        const compile_case = b.addRunArtifact(cli.artifact("zxc"));
+        const compile_case = @import("zxc.zig").run(b, cli);
 
         compile_case.addFileArg(b.path(b.fmt("{s}.zx", .{base})));
         compile_case.addArg("--out");

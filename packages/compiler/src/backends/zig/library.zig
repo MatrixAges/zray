@@ -658,27 +658,8 @@ pub const Gateway = struct {
         const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
         const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
-
-        const uses_standard = std_check: {
-            const current = bundle orelse break :std_check false;
-            var has_std = false;
-
-            for (current.native_modules.import_names) |name| {
-                if (std.mem.eql(u8, name, "zxc_standard")) {
-                    has_std = true;
-
-                    break;
-                }
-            }
-
-            if (!has_std) break :std_check false;
-
-            for (current.public_modules) |facade| {
-                if (facade.io_requirement == .enabled) break :std_check true;
-            }
-
-            break :std_check false;
-        };
+        const existing_natives: zx.ir.NativeModuleTable = if (bundle) |value| value.native_modules else .{};
+        const native_modules = try ensureStandardNativeModule(owned, existing_natives);
 
         var input: Request = .{
             .library = null,
@@ -687,7 +668,7 @@ pub const Gateway = struct {
             .listen = options.listen,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
-            .uses_standard = uses_standard,
+            .uses_standard = true,
             .existing = existing_cols,
             .facades = .{
                 .count = facades.len,
@@ -717,8 +698,47 @@ pub const Gateway = struct {
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},
-            .native_modules = if (bundle) |value| value.native_modules else .{},
+            .native_modules = native_modules,
             .store_initializers = if (bundle) |value| value.store_initializers else &.{},
+        };
+    }
+    fn ensureStandardNativeModule(owned: std.mem.Allocator, base: zx.ir.NativeModuleTable) error{OutOfMemory}!zx.ir.NativeModuleTable {
+        for (base.import_names) |name| {
+            if (std.mem.eql(u8, name, "zxc_standard")) return base;
+        }
+
+        const n = base.specifiers.len;
+        const new_len = n + 1;
+        const specifiers = try owned.alloc([]const u8, new_len);
+        const identities = try owned.alloc(?[]const u8, new_len);
+        const import_names = try owned.alloc([]const u8, new_len);
+        const type_namespaces = try owned.alloc([]const []const u8, new_len);
+        const type_names = try owned.alloc([]const []const u8, new_len);
+        const type_ids = try owned.alloc([]const u32, new_len);
+
+        if (n > 0) {
+            @memcpy(specifiers[0..n], base.specifiers);
+            @memcpy(identities[0..n], base.identities);
+            @memcpy(import_names[0..n], base.import_names);
+            @memcpy(type_namespaces[0..n], base.type_namespaces);
+            @memcpy(type_names[0..n], base.type_names);
+            @memcpy(type_ids[0..n], base.type_ids);
+        }
+
+        specifiers[n] = "std:http";
+        identities[n] = null;
+        import_names[n] = "zxc_standard";
+        type_namespaces[n] = &.{};
+        type_names[n] = &.{};
+        type_ids[n] = &.{};
+
+        return .{
+            .specifiers = specifiers,
+            .identities = identities,
+            .import_names = import_names,
+            .type_namespaces = type_namespaces,
+            .type_names = type_names,
+            .type_ids = type_ids,
         };
     }
     fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.ValueOutput {

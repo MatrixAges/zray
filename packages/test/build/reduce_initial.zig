@@ -4,7 +4,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const step = b.step("test-reduce-initial", "Validate reduce initialization through source and compiled consumers");
 
     const module = b.createModule(.{
-        .root_source_file = b.path("tests/collections/predicates/compile.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/collections/predicates/compile.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 
@@ -40,7 +42,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const singleton_tool = b.addExecutable(.{ .name = "compile-reduce-singleton", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/collections/filter_result_kind/compile.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
 
@@ -53,7 +56,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const singleton_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/collections/reduce_initial/pure_case_test.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "program", .module = singleton }},
     }) });
 

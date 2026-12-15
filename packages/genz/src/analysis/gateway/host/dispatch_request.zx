@@ -1,0 +1,268 @@
+import { address, binary, builtin, text, tuple, unary } from "@/ast/context"
+import { branch, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import anyError from "./any_error"
+import call from "./call"
+import caught from "./catch"
+import complete from "./complete"
+import {
+    application_name,
+    canceled_name,
+    close_after_send_name,
+    ctx_name,
+    dispatch_name,
+    dispatch_request_name,
+    err_name,
+    failure_message,
+    init_name,
+    internal_error_message,
+    internal_error_name,
+    io_name,
+    log_name,
+    minimal_name,
+    out_of_memory_name,
+    raw_ctx_name,
+    request_name,
+    response_name,
+    scratch_allocator_name,
+    sent_name,
+    service_unavailable_message,
+    service_unavailable_name,
+    std_name,
+    too_many_reader_slots_name
+} from "./const"
+import evaluate from "./evaluate"
+import path from "./path"
+import requestArena from "./request_arena"
+import respondError from "./respond_error"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const with_cleanup = requestArena(in)
+
+    const scope_ref = address({
+        state: with_cleanup.context,
+        value: in.symbols.scope
+    })
+
+    const ctx_io = path({
+        state: {
+            ...with_cleanup,
+            context: scope_ref.state
+        },
+        path: [
+            ctx_name,
+            init_name,
+            io_name
+        ]
+    })
+
+    const ctx_minimal = path({
+        state: ctx_io.state,
+        path: [
+            ctx_name,
+            init_name,
+            minimal_name
+        ]
+    })
+
+    const dispatched = call({
+        state: ctx_minimal.state,
+        path: [
+            application_name,
+            dispatch_name
+        ],
+        arguments: [
+            scope_ref.id,
+            ctx_io.id,
+            ctx_minimal.id,
+            in.symbols.request,
+            in.symbols.response
+        ],
+        fallible: false
+    })
+
+    const failure_scope = open(dispatched.state.statements)
+
+    const is_unavail = anyError({
+        state: {
+            ...dispatched.state,
+            statements: failure_scope.state
+        },
+        names: [
+            out_of_memory_name,
+            too_many_reader_slots_name
+        ]
+    })
+
+    const unavail_scope = open(is_unavail.state.statements)
+
+    const unavail_sent = respondError({
+        state: {
+            ...is_unavail.state,
+            statements: unavail_scope.state
+        },
+        status: service_unavailable_name,
+        message: service_unavailable_message
+    })
+
+    const after_unavail: Input = {
+        ...unavail_sent,
+        statements: branch({
+            scope: {
+                ...unavail_scope,
+                state: result({
+                    state: unavail_sent.statements,
+                    value: null
+                })
+            },
+            condition: is_unavail.id
+        })
+    }
+
+    const canceled_lit = text({
+        state: after_unavail.context,
+        kind: K.ErrorValue,
+        value: canceled_name.bytes
+    })
+
+    const is_canceled = binary({
+        state: canceled_lit.state,
+        operator: B.Equal,
+        left: in.symbols.err,
+        right: canceled_lit.id
+    })
+
+    const canceled_scope = open(after_unavail.statements)
+
+    const closed_send = evaluate(call({
+        state: {
+            ...after_unavail,
+            context: is_canceled.state,
+            statements: canceled_scope.state
+        },
+        path: [
+            response_name,
+            close_after_send_name
+        ],
+        arguments: [],
+        fallible: false
+    }))
+
+    const after_canceled: Input = {
+        ...closed_send,
+        statements: branch({
+            scope: {
+                ...canceled_scope,
+                state: result({
+                    state: closed_send.statements,
+                    value: null
+                })
+            },
+            condition: is_canceled.id
+        })
+    }
+
+    const format = text({
+        state: after_canceled.context,
+        kind: K.String,
+        value: failure_message.bytes
+    })
+
+    const err_name_node = builtin({
+        state: format.state,
+        name: Builtin.ErrorName,
+        arguments: [in.symbols.err]
+    })
+
+    const log_args = tuple({
+        state: err_name_node.state,
+        values: [err_name_node.id]
+    })
+
+    const logged = evaluate(call({
+        state: {
+            ...after_canceled,
+            context: log_args.state
+        },
+        path: [
+            std_name,
+            log_name,
+            err_name
+        ],
+        arguments: [
+            format.id,
+            log_args.id
+        ],
+        fallible: false
+    }))
+
+    const res_sent = path({
+        state: logged,
+        path: [
+            response_name,
+            sent_name
+        ]
+    })
+
+    const not_sent = unary({
+        state: res_sent.state.context,
+        operator: U.Not,
+        operand: res_sent.id
+    })
+
+    const fallback_scope = open(res_sent.state.statements)
+
+    const fallback_sent = respondError({
+        state: {
+            ...res_sent.state,
+            context: not_sent.state,
+            statements: fallback_scope.state
+        },
+        status: internal_error_name,
+        message: internal_error_message
+    })
+
+    const after_fallback: Input = {
+        ...fallback_sent,
+        statements: branch({
+            scope: {
+                ...fallback_scope,
+                state: fallback_sent.statements
+            },
+            condition: not_sent.id
+        })
+    }
+
+    const handled = evaluate(caught({
+        state: after_fallback,
+        value: dispatched.id,
+        scope: failure_scope
+    }))
+
+    return complete({
+        state: handled,
+        name: dispatch_request_name,
+        names: [
+            raw_ctx_name,
+            scratch_allocator_name,
+            request_name,
+            response_name
+        ],
+        types: [
+            in.types.optional_anyopaque_ptr,
+            in.types.allocator,
+            in.types.http_request_const_ptr,
+            in.types.http_response_ptr
+        ],
+        result: in.types.anyerror_result,
+        exported: false
+    })
+}

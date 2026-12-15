@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const types = @import("types.zig");
 const pool = @import("pool.zig");
 const parse = @import("http1_parse.zig");
@@ -19,6 +20,11 @@ pub const HttpRequest = struct {
     body: []const u8,
     socket_handle: usize,
     keep_alive: bool,
+    pub fn socketHandle(self: *const HttpRequest) ?std.Io.net.Socket.Handle {
+        if (comptime builtin.os.tag == .windows) return null;
+
+        return @intCast(self.socket_handle);
+    }
 };
 
 pub const HttpResponse = struct {
@@ -86,6 +92,26 @@ pub const HttpResponse = struct {
     }
     pub fn sendStatus(self: *HttpResponse, status_code: u16, status_text: []const u8) !void {
         return self.send(status_code, status_text, &.{}, "");
+    }
+
+    pub fn closeAfterSend(self: *HttpResponse) void {
+        self.keep_alive = false;
+        self.conn.close_after_write = true;
+    }
+
+    pub fn respond(
+        self: *HttpResponse,
+        status: std.http.Status,
+        body: []const u8,
+        headers: []const Header,
+    ) !void {
+        if (status != .ok and status != .not_found and status != .method_not_allowed) {
+            self.closeAfterSend();
+        }
+
+        const phrase = status.phrase() orelse "";
+
+        return self.send(@backingInt(status), phrase, headers, body);
     }
     fn queueBytes(self: *HttpResponse, hdr: []const u8, body: []const u8) !void {
         const conn = self.conn;
@@ -377,11 +403,11 @@ pub const Http1Handler = struct {
             return;
         };
 
-        if (!res.sent) {
+        if (!res.sent and !conn.close_after_write) {
             res.sendStatus(200, "OK") catch {};
         }
 
-        if (!req.keep_alive) conn.close_after_write = true;
+        if (!req.keep_alive or !res.keep_alive) conn.close_after_write = true;
     }
     fn finishDynamicBody(
         ctx: Context,

@@ -1,0 +1,53 @@
+import { text } from "@/ast/context"
+import { ExpressionsKind as K } from "@/printer/model"
+
+import call from "./call"
+import { respond_name, response_name } from "./const"
+import defer from "./defer"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    status: string,
+    message: string
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const status_lit = text({
+        state: in.state.context,
+        kind: K.EnumLiteral,
+        value: in.status.bytes
+    })
+
+    const msg_lit = text({
+        state: status_lit.state,
+        kind: K.String,
+        value: in.message.bytes
+    })
+
+    const sent = call({
+        state: {
+            ...in.state,
+            context: msg_lit.state
+        },
+        path: [
+            response_name,
+            respond_name
+        ],
+        arguments: [
+            status_lit.id,
+            msg_lit.id,
+            in.state.empty_headers
+        ],
+        fallible: false
+    })
+
+    return defer({
+        state: sent.state,
+        value: sent.id,
+        discard_error: true
+    })
+}

@@ -1,170 +1,25 @@
-import { ascii_question } from "core/ascii/const"
+import { field } from "@/ast/context"
+import { binding } from "@/ast/statements/builder"
 
-import {
-    binary,
-    conditional,
-    field,
-    identifier,
-    integer,
-    slice,
-    standard,
-    text
-} from "@/ast/context"
-import { binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as B, ExpressionsKind as K } from "@/printer/model"
-
-import {
-    head_name,
-    target_name,
-    query_index_name,
-    query_offset_name,
-    path_name,
-    raw_query_name,
-    memory_name,
-    index_name
-} from "./const"
+import { path_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const head = field({
+    const path = field({
         state: in.context,
         target: in.symbols.request,
-        name: head_name.bytes
-    })
-
-    const target = field({
-        state: head.state,
-        target: head.id,
-        name: target_name.bytes
-    })
-
-    const mark = integer({
-        state: target.state,
-        value: ascii_question
-    })
-
-    const query_scan = standard({
-        state: mark.state,
-        path: [
-            memory_name,
-            index_name
-        ],
-        arguments: [
-            in.byte,
-            in.symbols.target,
-            mark.id
-        ],
-        fallible: false
-    })
-
-    const qi_sym = identifier({
-        state: query_scan.state,
-        name: query_index_name.bytes
-    })
-
-    const qoff_capture = query_offset_name.bytes
-
-    const qoff_sym = identifier({
-        state: qi_sym.state,
-        name: qoff_capture
-    })
-
-    const zero = integer({
-        state: qoff_sym.state,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
-    const path_slice = slice({
-        state: one.state,
-        target: in.symbols.target,
-        start: zero.id,
-        end: qoff_sym.id
-    })
-
-    const path_val = conditional({
-        state: path_slice.state,
-        condition: qi_sym.id,
-        yes: path_slice.id,
-        no: in.symbols.target,
-        capture: qoff_capture
-    })
-
-    const query_start = binary({
-        state: path_val.state,
-        operator: B.Add,
-        left: qoff_sym.id,
-        right: one.id
-    })
-
-    const query_slice = slice({
-        state: query_start.state,
-        target: in.symbols.target,
-        start: query_start.id,
-        end: null
-    })
-
-    const empty_str = text({
-        state: query_slice.state,
-        kind: K.String,
-        value: ""
-    })
-
-    const query_val = conditional({
-        state: empty_str.state,
-        condition: qi_sym.id,
-        yes: query_slice.id,
-        no: empty_str.id,
-        capture: qoff_capture
-    })
-
-    const raw_query_sym = identifier({
-        state: query_val.state,
-        name: raw_query_name.bytes
-    })
-
-    const s1 = binding({
-        state: in.statements,
-        name: target_name.bytes,
-        value: target.id,
-        mutable: false
-    })
-
-    const s2 = binding({
-        state: s1,
-        name: query_index_name.bytes,
-        value: query_scan.id,
-        mutable: false
-    })
-
-    const s3 = binding({
-        state: s2,
-        name: path_name.bytes,
-        value: path_val.id,
-        mutable: false
-    })
-
-    const s4 = binding({
-        state: s3,
-        name: raw_query_name.bytes,
-        value: query_val.id,
-        mutable: false
-    })
-
-    const s5 = evaluate({
-        state: s4,
-        value: raw_query_sym.id,
-        discard: true
+        name: path_name.bytes
     })
 
     return {
         ...in,
-        context: raw_query_sym.state,
-        statements: s5
+        context: path.state,
+        statements: binding({
+            state: in.statements,
+            name: path_name.bytes,
+            value: path.id,
+            mutable: false
+        })
     }
 }

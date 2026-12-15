@@ -4,7 +4,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const step = b.step("test-context-effects", "Validate explicit collection context evaluation order and failures");
 
     const tool = b.addExecutable(.{ .name = "compile-context-effects", .root_module = b.createModule(.{
-        .root_source_file = b.path("tests/collections/context_effects/compile.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path("tests/collections/context_effects/compile.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
 

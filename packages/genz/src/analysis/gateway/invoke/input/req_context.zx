@@ -1,65 +1,86 @@
-import { checked, identifier, method } from "@/ast/context"
+import { field, identifier, method } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
 
 import { io_name } from "../../const"
 import {
-    allocator_name,
-    init_name,
+    init_borrowed_name,
+    method_name,
+    name_name,
+    raw_head_name,
     req_ctx_name,
     req_io_name,
     request_context_name,
     scope_type_name,
+    socket_handle_name,
+    target_name,
     zxc_standard_name
 } from "../const"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    if (!in.source.uses_standard || !in.source.requires_io) {
-        const discard_fd = evaluate({
-            state: in.statements,
-            value: in.symbols.socket_fd,
-            discard: true
-        })
-
+    if (!in.source.requires_io) {
         return {
             ...in,
             statements: evaluate({
-                state: discard_fd,
+                state: in.statements,
                 value: in.symbols.timeout_ms,
                 discard: true
             })
         }
     }
 
-    const req_alloc = method({
+    const req_method = method({
         state: in.context,
-        target: in.symbols.arena,
-        path: [allocator_name],
+        target: in.symbols.request,
+        path: [
+            method_name,
+            name_name
+        ],
+        arguments: []
+    })
+
+    const req_target = field({
+        state: req_method.state,
+        target: in.symbols.request,
+        name: target_name.bytes
+    })
+
+    const req_raw_head = field({
+        state: req_target.state,
+        target: in.symbols.request,
+        name: raw_head_name.bytes
+    })
+
+    const req_socket = method({
+        state: req_raw_head.state,
+        target: in.symbols.request,
+        path: [socket_handle_name],
         arguments: []
     })
 
     const standard = identifier({
-        state: req_alloc.state,
+        state: req_socket.state,
         name: zxc_standard_name.bytes
     })
 
-    const scope_init = checked(method({
+    const scope_init = method({
         state: standard.state,
         target: standard.id,
         path: [
             request_context_name,
             scope_type_name,
-            init_name
+            init_borrowed_name
         ],
         arguments: [
-            req_alloc.id,
             in.symbols.io,
-            in.symbols.request,
-            in.symbols.socket_fd,
+            req_method.id,
+            req_target.id,
+            req_raw_head.id,
+            req_socket.id,
             in.symbols.timeout_ms
         ]
-    }))
+    })
 
     const with_ctx = binding({
         state: in.statements,

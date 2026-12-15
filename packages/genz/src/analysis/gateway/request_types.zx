@@ -1,4 +1,6 @@
 import { field, identifier, pointer, standardField as standard } from "../../ast/context"
+import { header } from "../../ast/expressions"
+import { ExpressionsKind as K } from "../../printer/model"
 import {
     state_name,
     request_type_name,
@@ -6,45 +8,48 @@ import {
     process_type_name,
     init_type_name,
     minimal_type_name,
-    http_name,
-    server_name,
-    net_name,
-    socket_type_name,
-    handle_type_name
+    zxc_standard_name,
+    gateway_name,
+    http_request_type_name,
+    http_response_type_name
 } from "./const"
 
 import type { State } from "../../ast/context"
 
-export type Input = State
+export type Input = {
+    state: State,
+    const_pointer: u32[]
+}
 
 export type Types = {
     scope: u32,
     io: u32,
     process: u32,
     request: u32,
-    socket_fd: u32
+    response: u32
 }
 
 export type Output = {
     state: State,
+    const_pointer: u32[],
     types: Types
 }
 
 export default function (in: Input): Output {
     const state = identifier({
-        state: in,
+        state: in.state,
         name: state_name.bytes
     })
 
-    const request = field({
+    const request_scope = field({
         state: state.state,
         target: state.id,
         name: request_type_name.bytes
     })
 
     const scope = pointer({
-        state: request.state,
-        value: request.id
+        state: request_scope.state,
+        value: request_scope.id
     })
 
     const io = standard({
@@ -61,38 +66,70 @@ export default function (in: Input): Output {
         ]
     })
 
-    const http = standard({
+    const std_id = identifier({
         state: process.state,
-        path: [
-            http_name,
-            server_name,
-            request_type_name
-        ]
+        name: zxc_standard_name.bytes
     })
 
-    const request_pointer = pointer({
-        state: http.state,
-        value: http.id
+    const gw_field = field({
+        state: std_id.state,
+        target: std_id.id,
+        name: gateway_name.bytes
     })
 
-    const socket_fd = standard({
-        state: request_pointer.state,
-        path: [
-            io_type_name,
-            net_name,
-            socket_type_name,
-            handle_type_name
-        ]
+    const req_struct = field({
+        state: gw_field.state,
+        target: gw_field.id,
+        name: http_request_type_name.bytes
+    })
+
+    const req_cptr = header({
+        ...req_struct.state.expressions.pick("tags", "offsets"),
+        base: req_struct.state.source.expression_base,
+        kind: K.ConstPointer,
+        offset: in.const_pointer.length
+    })
+
+    const after_req_state: State = {
+        ...req_struct.state,
+        expressions.tags: req_cptr.tags,
+        expressions.offsets: req_cptr.offsets,
+        valid: req_struct.state.valid && req_cptr.valid
+    }
+
+    const const_pointer = in.const_pointer.push(req_struct.id).value
+
+    const std_id2 = identifier({
+        state: after_req_state,
+        name: zxc_standard_name.bytes
+    })
+
+    const gw_field2 = field({
+        state: std_id2.state,
+        target: std_id2.id,
+        name: gateway_name.bytes
+    })
+
+    const res_struct = field({
+        state: gw_field2.state,
+        target: gw_field2.id,
+        name: http_response_type_name.bytes
+    })
+
+    const response = pointer({
+        state: res_struct.state,
+        value: res_struct.id
     })
 
     return {
-        state: socket_fd.state,
+        state: response.state,
+        const_pointer,
         types: {
             scope: scope.id,
             io: io.id,
             process: process.id,
-            request: request_pointer.id,
-            socket_fd: socket_fd.id
+            request: req_cptr.id,
+            response: response.id
         }
     }
 }

@@ -47,7 +47,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     const run = b.addSystemCommand(&.{"node"});
 
     run.addFileArg(b.path("tests/collections/iterate_calls/cli_test.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addArg(@tagName(optimize));
     run.addDirectoryArg(b.path("tests/collections/iterate_calls/fixtures"));
     run.addFileInput(b.path("tests/collections/iterate_calls/cli_fixture.ts"));

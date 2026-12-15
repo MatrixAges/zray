@@ -32,7 +32,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
             run.addFileInput(b.path(b.fmt("tests/library_publish/fixtures/{s}", .{file})));
         }
 
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
         run.addArg(b.graph.zig_exe);
 
         if (std.mem.eql(u8, name, "closure")) {

@@ -26,7 +26,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
 
     cli_tests.addFileArg(b.path("tests/modules/import_paths/cli_test.ts"));
     cli_tests.addFileInput(b.path("tests/modules/import_paths/cli_cases.ts"));
-    cli_tests.addArtifactArg(cli.artifact("zxc"));
+    cli_tests.addFileArg(cli.namedLazyPath("zxc"));
     cli_tests.addArg(@tagName(optimize));
     cli_step.dependOn(&cli_tests.step);
     step.dependOn(cli_step);

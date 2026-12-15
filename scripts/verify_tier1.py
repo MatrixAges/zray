@@ -4,11 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
+import platform
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,11 +61,111 @@ def rel_stage0(stage0: Path, cwd: Path) -> str:
     return os.path.relpath(stage0, cwd)
 
 
+def host_release_key() -> str:
+    machine = platform.machine().lower()
+    arch = "aarch64" if machine in ("arm64", "aarch64") else "x86_64" if machine in ("x86_64", "amd64") else machine
+    if sys.platform == "darwin":
+        os_name = "macos"
+    elif sys.platform.startswith("linux"):
+        os_name = "linux"
+    elif sys.platform in ("win32", "cygwin"):
+        os_name = "windows"
+    else:
+        os_name = sys.platform
+    return f"{arch}-{os_name}"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest().lower()
+
+
+def resolve_zig_archive(
+    root: Path,
+    override: str | None = None,
+    *,
+    download: bool = False,
+) -> Path | None:
+    """Resolve official Zig archive from override or .zig-cache/verification-tmp cache."""
+    if override:
+        candidate = Path(override)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        candidate = candidate.resolve()
+        if not candidate.is_file():
+            raise FileNotFoundError(f"Explicit --zig-archive file not found: {candidate}")
+        return candidate
+
+    releases_path = root / "packages" / "cli" / "build" / "toolchain" / "releases.json"
+    if not releases_path.is_file():
+        return None
+
+    data = json.loads(releases_path.read_text(encoding="utf-8"))
+    host_key = host_release_key()
+    release = next((item for item in data.get("releases", []) if item.get("host") == host_key), None)
+    if release is None:
+        return None
+
+    url = release["archive"]
+    expected_sha256 = release["archive_sha256"].lower()
+    cache_dir = root / ".zig-cache" / "verification-tmp"
+    cached = (cache_dir / Path(url).name).resolve()
+
+    if cached.is_file() and _sha256_file(cached) == expected_sha256:
+        return cached
+
+    if not download:
+        return None
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        sys.stderr.write(f"[verify_tier1] caching official Zig archive {url} -> {cached}\n")
+        sys.stderr.flush()
+        with tempfile.NamedTemporaryFile(dir=cache_dir, prefix=".zig-dl-", delete=False) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            try:
+                digest = hashlib.sha256()
+                with urllib.request.urlopen(url, timeout=300) as resp:
+                    while True:
+                        chunk = resp.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                        tmp_file.write(chunk)
+                actual_sha256 = digest.hexdigest().lower()
+            except Exception:
+                curl_bin = shutil.which("curl")
+                if not curl_bin:
+                    raise
+                tmp_file.close()
+                subprocess.run(
+                    [curl_bin, "-fsSL", "--max-time", "300", "-o", str(tmp_path), url],
+                    check=True,
+                )
+                actual_sha256 = _sha256_file(tmp_path)
+        if actual_sha256 != expected_sha256:
+            raise ValueError(f"SHA-256 mismatch: expected {expected_sha256}, got {actual_sha256}")
+        tmp_path.replace(cached)
+        tmp_path = None
+        return cached
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"[verify_tier1] WARNING: failed to cache Zig archive ({exc}); falling back to build default\n")
+        return None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
 def build_steps(
     root: Path,
     stage0: Path,
     *,
     partitions: int = 4,
+    zig_archive: Path | None = None,
     safe_compiler_test: bool = False,
     skip_core: bool = False,
     skip_tests: bool = False,
@@ -70,6 +176,7 @@ def build_steps(
     cli_dir = root / "packages" / "cli"
     test_dir = root / "packages" / "test"
     part_flag = f"-Dgenerated-partitions={partitions}"
+    archive_flags = [f"-Dzig-archive={zig_archive}"] if zig_archive is not None else []
     compiler_test_opt = "ReleaseSafe" if safe_compiler_test else "ReleaseSmall"
 
     steps: list[Step] = []
@@ -122,13 +229,13 @@ def build_steps(
                     name="cli build",
                     cwd=cli_dir,
                     timeout=240,
-                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}"],
+                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
                 ),
                 Step(
                     name="cli test",
                     cwd=cli_dir,
                     timeout=180,
-                    cmd=["zig", "build", "test", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}"],
+                    cmd=["zig", "build", "test", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
                 ),
             ]
         )
@@ -148,6 +255,7 @@ def build_steps(
                         "-Doptimize=ReleaseSafe",
                         part_flag,
                         f"-Dstage0={t_s0}",
+                        *archive_flags,
                     ],
                     pass_zxc_env=True,
                 ),
@@ -162,6 +270,7 @@ def build_steps(
                         "-Doptimize=ReleaseSmall",
                         part_flag,
                         f"-Dstage0={t_s0}",
+                        *archive_flags,
                     ],
                     pass_zxc_env=True,
                 ),
@@ -183,6 +292,7 @@ def build_steps(
                         "-Doptimize=ReleaseSmall",
                         part_flag,
                         f"-Dstage0={t_s0}",
+                        *archive_flags,
                     ],
                     pass_zxc_env=True,
                 ),
@@ -199,6 +309,7 @@ def build_steps(
                         "-Doptimize=ReleaseSmall",
                         part_flag,
                         f"-Dstage0={t_s0}",
+                        *archive_flags,
                     ],
                     pass_zxc_env=True,
                 ),
@@ -244,6 +355,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Path to stage0 zxc-bootstrap binary (default: first existing entry in .zig-cache/.cleanup-keep).",
     )
     parser.add_argument(
+        "--zig-archive",
+        default="",
+        help="Path to official Zig archive for the zxc host (default: cached under .zig-cache/verification-tmp).",
+    )
+    parser.add_argument(
         "--partitions",
         type=int,
         default=4,
@@ -281,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         stage0 = resolve_stage0(ROOT, args.stage0)
+        zig_archive = resolve_zig_archive(ROOT, args.zig_archive or None, download=not args.dry_run)
     except FileNotFoundError as exc:
         sys.stderr.write(f"[verify_tier1] ERROR: {exc}\n")
         return 2
@@ -289,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         ROOT,
         stage0,
         partitions=args.partitions,
+        zig_archive=zig_archive,
         safe_compiler_test=args.safe_compiler_test,
         skip_core=args.skip_core,
         skip_tests=args.skip_tests,
@@ -298,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     zxc_bin = str((ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc").resolve())
     run_bounded = str(ROOT / "scripts" / "run_bounded.py")
 
-    print(f"[verify_tier1] stage0={stage0}")
+    print(f"[verify_tier1] stage0={stage0} zig_archive={zig_archive or '(default)'}")
     if args.dry_run:
         for idx, step in enumerate(steps, start=1):
             rendered = " ".join(shlex.quote(p) for p in step.cmd)

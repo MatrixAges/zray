@@ -57,7 +57,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     const cli_check = b.addSystemCommand(&.{"node"});
 
     cli_check.addFileArg(b.path("tests/stores/loop/run_test.ts"));
-    cli_check.addArtifactArg(cli.artifact("zxc"));
+    cli_check.addFileArg(cli.namedLazyPath("zxc"));
     cli_check.addDirectoryArg(b.path("tests/stores/loop/fixtures"));
 
     const step = b.step("test-rx-store-loop", "Validate linked and executed Store loops through both adapters");

@@ -1,11 +1,6 @@
 import { check_reader_slots_name } from "@/analysis/store/storage/const"
-import { call, checked, field, identifier, method, unary } from "@/ast/context"
-import { branch, evaluate, open, result } from "@/ast/statements/builder"
-import { ExpressionsUnaryOperator as U } from "@/printer/model"
-
-import { bad_request_name } from "../const"
-import { valid_head_name, head_buffer_name, invalid_headers_message } from "./const"
-import reply from "./reply"
+import { checked, method } from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -17,60 +12,13 @@ export default function (in: Input): Output {
         arguments: []
     }))
 
-    const slots_checked = evaluate({
-        state: in.statements,
-        value: slots_call.id,
-        discard: false
-    })
-
-    const valid_head = identifier({
-        state: slots_call.state,
-        name: valid_head_name.bytes
-    })
-
-    const head = field({
-        state: valid_head.state,
-        target: in.symbols.request,
-        name: head_buffer_name.bytes
-    })
-
-    const valid = call({
-        state: head.state,
-        callee: valid_head.id,
-        arguments: [head.id],
-        fallible: false
-    })
-
-    const invalid = unary({
-        state: valid.state,
-        operator: U.Not,
-        operand: valid.id
-    })
-
-    const sent = reply({
-        state: {
-            ...in,
-            context: invalid.state,
-            statements: slots_checked
-        },
-        status: bad_request_name,
-        message: invalid_headers_message,
-        headers: []
-    })
-
-    const scope = open(sent.state.statements)
-
     return {
-        ...sent.state,
-        statements: branch({
-            scope: {
-                ...scope,
-                state: result({
-                    state: scope.state,
-                    value: sent.id
-                })
-            },
-            condition: invalid.id
+        ...in,
+        context: slots_call.state,
+        statements: evaluate({
+            state: in.statements,
+            value: slots_call.id,
+            discard: false
         })
     }
 }

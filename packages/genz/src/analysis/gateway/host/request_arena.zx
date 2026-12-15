@@ -1,0 +1,226 @@
+import { builtin, integer, optionalUnwrap } from "@/ast/context"
+import { assignment, open } from "@/ast/statements/builder"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+
+import { arena_allocator_name, heap_name } from "../../store/storage/const"
+import binding from "./binding"
+import call from "./call"
+import {
+    allocator_fn_name,
+    application_name,
+    arena_name,
+    ctx_name,
+    deinit_name,
+    gateway_name,
+    gpa_name,
+    init_name,
+    limited_allocator_name,
+    max_request_memory,
+    quota_name,
+    release_retired_name,
+    request_name,
+    scope_name,
+    state_name,
+    std_name,
+    zxc_standard_name
+} from "./const"
+import deferScope from "./defer_scope"
+import evaluate from "./evaluate"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const raw_ctx_val = optionalUnwrap({
+        state: in.context,
+        value: in.symbols.raw_ctx
+    })
+
+    const aligned_ctx = builtin({
+        state: raw_ctx_val.state,
+        name: Builtin.AlignCast,
+        arguments: [raw_ctx_val.id]
+    })
+
+    const casted_ctx = builtin({
+        state: aligned_ctx.state,
+        name: Builtin.PtrCast,
+        arguments: [aligned_ctx.id]
+    })
+
+    const with_ctx = binding({
+        node: {
+            state: {
+                ...in,
+                context: casted_ctx.state
+            },
+            id: casted_ctx.id
+        },
+        name: ctx_name,
+        type_expr: in.types.host_context_ptr,
+        mutable: false
+    })
+
+    const mem_limit = integer({
+        state: with_ctx.context,
+        value: max_request_memory
+    })
+
+    const quota_call = call({
+        state: {
+            ...with_ctx,
+            context: mem_limit.state
+        },
+        path: [
+            application_name,
+            zxc_standard_name,
+            gateway_name,
+            limited_allocator_name,
+            init_name
+        ],
+        arguments: [
+            in.symbols.scratch_allocator,
+            mem_limit.id
+        ],
+        fallible: false
+    })
+
+    const with_quota = binding({
+        node: quota_call,
+        name: quota_name,
+        mutable: true
+    })
+
+    const release_scope = open(with_quota.statements)
+
+    const release_call = evaluate(call({
+        state: {
+            ...with_quota,
+            statements: release_scope.state
+        },
+        path: [
+            ctx_name,
+            state_name,
+            release_retired_name
+        ],
+        arguments: [],
+        fallible: false
+    }))
+
+    const with_release_defer = deferScope({
+        state: release_call,
+        scope: release_scope
+    })
+
+    const scope_bound = binding({
+        node: call({
+            state: with_release_defer,
+            path: [
+                ctx_name,
+                state_name,
+                request_name
+            ],
+            arguments: [],
+            fallible: false
+        }),
+        name: scope_name,
+        mutable: true
+    })
+
+    const quota_alloc = call({
+        state: scope_bound,
+        path: [
+            quota_name,
+            allocator_fn_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const req_arena = call({
+        state: quota_alloc.state,
+        path: [
+            std_name,
+            heap_name,
+            arena_allocator_name,
+            init_name
+        ],
+        arguments: [quota_alloc.id],
+        fallible: false
+    })
+
+    const scope_arena = path({
+        state: req_arena.state,
+        path: [
+            scope_name,
+            arena_name
+        ]
+    })
+
+    const assigned_arena: Input = {
+        ...scope_arena.state,
+        statements: assignment({
+            state: scope_arena.state.statements,
+            target: scope_arena.id,
+            value: req_arena.id
+        })
+    }
+
+    const cleanup_scope = open(assigned_arena.statements)
+
+    const gpa_val = path({
+        state: {
+            ...assigned_arena,
+            statements: cleanup_scope.state
+        },
+        path: [
+            ctx_name,
+            init_name,
+            gpa_name
+        ]
+    })
+
+    const empty_arena = call({
+        state: gpa_val.state,
+        path: [
+            std_name,
+            heap_name,
+            arena_allocator_name,
+            init_name
+        ],
+        arguments: [gpa_val.id],
+        fallible: false
+    })
+
+    const cleanup_arena = path({
+        state: empty_arena.state,
+        path: [
+            scope_name,
+            arena_name
+        ]
+    })
+
+    const reset_arena: Input = {
+        ...cleanup_arena.state,
+        statements: assignment({
+            state: cleanup_arena.state.statements,
+            target: cleanup_arena.id,
+            value: empty_arena.id
+        })
+    }
+
+    const scope_deinit = evaluate(call({
+        state: reset_arena,
+        path: [
+            scope_name,
+            deinit_name
+        ],
+        arguments: [],
+        fallible: false
+    }))
+
+    return deferScope({
+        state: scope_deinit,
+        scope: cleanup_scope
+    })
+}

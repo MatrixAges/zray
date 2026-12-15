@@ -1,9 +1,7 @@
-import { binary, call, identifier, method } from "@/ast/context"
-import { returnValue as returned } from "@/ast/expressions"
+import { field, method } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import { allocator_name, body_name, read_body_name } from "../const"
+import { allocator_name, body_name } from "../const"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -28,65 +26,26 @@ export default function (in: Input): Output {
 
     const allocator = method({
         state: in.context,
-        target: in.input_arena,
+        target: in.symbols.arena,
         path: [allocator_name],
         arguments: []
     })
 
-    const declared = binding({
-        state: discarded_process,
-        name: allocator_name.bytes,
-        value: allocator.id,
-        mutable: false
-    })
-
-    const read = identifier({
+    const body = field({
         state: allocator.state,
-        name: read_body_name.bytes
-    })
-
-    const body = call({
-        state: read.state,
-        callee: read.id,
-        arguments: [
-            in.symbols.allocator,
-            in.symbols.request
-        ],
-        fallible: true
-    })
-
-    const stop = returned({
-        table: {
-            ...body.state.expressions.pick("tags", "offsets"),
-            ...in.extra.pick("return_value")
-        },
-        base: in.source.bases.expression_base
-    })
-
-    const value = binary({
-        state: {
-            ...body.state,
-            expressions.tags: stop.table.tags,
-            expressions.offsets: stop.table.offsets,
-            valid: body.state.valid && stop.valid
-        },
-        operator: B.Coalesce,
-        left: body.id,
-        right: stop.id
+        target: in.symbols.request,
+        name: body_name.bytes
     })
 
     return {
         ...in,
-        context: value.state,
+        context: body.state,
+        symbols.allocator: allocator.id,
         statements: binding({
-            state: declared,
+            state: discarded_process,
             name: body_name.bytes,
-            value: value.id,
+            value: body.id,
             mutable: false
-        }),
-        extra: {
-            ...in.extra,
-            ...stop.table.omit("tags", "offsets")
-        }
+        })
     }
 }

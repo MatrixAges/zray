@@ -181,6 +181,32 @@ fn testDispatch(
         return res.send(200, "OK", &json_hdr, req.body);
     }
 
+    if (std.mem.eql(u8, req.path, "/large20k-scratch")) {
+        const buf = try allocator.alloc(u8, 20480);
+
+        for (0..1280) |i| {
+            @memcpy(buf[i * 16 ..][0..16], "fedcba9876543210");
+        }
+
+        return res.respond(.ok, buf, &json_hdr);
+    }
+
+    if (std.mem.eql(u8, req.path, "/method-not-allowed")) {
+        const allow_hdr = [_]gateway.Header{.{ .name = "allow", .value = "GET, POST" }};
+
+        return res.respond(.method_not_allowed, "method not allowed", &allow_hdr);
+    }
+
+    if (std.mem.eql(u8, req.path, "/unavail")) {
+        return res.respond(.service_unavailable, "service unavailable", &.{});
+    }
+
+    if (std.mem.eql(u8, req.path, "/silent-close")) {
+        res.closeAfterSend();
+
+        return;
+    }
+
     if (std.mem.eql(u8, req.path, "/large128k")) {
         const buf = try allocator.alloc(u8, 131072);
 
@@ -514,4 +540,105 @@ test "Reactor(Http1Handler) handles HTTP/1.1 framing, 16x pipelining, 128KB scat
         try std.testing.expect(std.mem.startsWith(u8, raw, "HTTP/1.1 200 OK\r\n"));
         try std.testing.expect(std.mem.indexOf(u8, raw, "HTTP/1.1 400 Bad Request\r\n") != null);
     }
+
+    // 7. HttpResponse.respond keep-alive vs close semantics, closeAfterSend, and 20 KB scratch response
+    {
+        const sock = try connectLoopback(port);
+        defer _ = c.close(sock);
+
+        try sendAll(sock, "GET /large20k-scratch HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+
+        var head_buf: [2048]u8 = undefined;
+        const n_head = try recvExactPrefix(sock, &head_buf, "fedcba9876543210");
+
+        try std.testing.expect(std.mem.startsWith(u8, head_buf[0..n_head], "HTTP/1.1 200 OK\r\n"));
+
+        const hdr_end = std.mem.indexOf(u8, head_buf[0..n_head], "\r\n\r\n") orelse return error.MissingHeadersScratch;
+        var got_len = n_head - (hdr_end + 4);
+        var tmp: [32768]u8 = undefined;
+
+        while (got_len < 20480) {
+            const nr = c.recv(sock, &tmp, tmp.len, 0);
+
+            if (nr > 0) got_len += @intCast(nr) else break;
+        }
+
+        try std.testing.expectEqual(@as(usize, 20480), got_len);
+
+        // Same keep-alive socket still accepts 405, followed by 503 which closes the socket
+        try sendAll(sock, "PUT /method-not-allowed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+
+        var mna_buf: [512]u8 = undefined;
+        const n_mna = try recvExactPrefix(sock, &mna_buf, "method not allowed");
+
+        try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "405 Method Not Allowed") != null);
+        try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "allow: GET, POST") != null);
+        try sendAll(sock, "GET /unavail HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+
+        const raw_unavail = try recvUntilEof(std.testing.allocator, sock);
+
+        defer std.testing.allocator.free(raw_unavail);
+
+        try std.testing.expect(std.mem.startsWith(u8, raw_unavail, "HTTP/1.1 503 Service Unavailable\r\n"));
+        try std.testing.expect(std.mem.indexOf(u8, raw_unavail, "connection: close") != null);
+    }
+
+    {
+        const sock = try connectLoopback(port);
+        defer _ = c.close(sock);
+
+        try sendAll(sock, "GET /silent-close HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+
+        const raw = try recvUntilEof(std.testing.allocator, sock);
+
+        defer std.testing.allocator.free(raw);
+
+        try std.testing.expectEqual(@as(usize, 0), raw.len);
+    }
+}
+
+test "LimitedAllocator enforces quota and restores usage on shrink and free" {
+    var backing_buf: [128]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&backing_buf);
+    var fba_limited = pool.LimitedAllocator.init(fba.allocator(), 64);
+    const fba_alloc = fba_limited.allocator();
+    const x = try fba_alloc.alloc(u8, 40);
+    var y = try fba_alloc.alloc(u8, 24);
+
+    try std.testing.expectEqual(@as(usize, 64), fba_limited.used);
+    try std.testing.expect(fba_alloc.resize(y, 16));
+    try std.testing.expectEqual(@as(usize, 56), fba_limited.used);
+
+    y = y[0..16];
+
+    fba_alloc.free(y);
+    fba_alloc.free(x);
+
+    try std.testing.expectEqual(@as(usize, 0), fba_limited.used);
+
+    var limited = pool.LimitedAllocator.init(std.testing.allocator, 64);
+    const alloc = limited.allocator();
+    const a = try alloc.alloc(u8, 40);
+
+    defer alloc.free(a);
+
+    try std.testing.expectEqual(@as(usize, 40), limited.used);
+    try std.testing.expectError(error.OutOfMemory, alloc.alloc(u8, 32));
+
+    var b = try alloc.alloc(u8, 24);
+    var b_freed = false;
+
+    defer if (!b_freed) alloc.free(b);
+
+    try std.testing.expectEqual(@as(usize, 64), limited.used);
+    try std.testing.expect(!alloc.resize(a, 48));
+    try std.testing.expectError(error.OutOfMemory, alloc.realloc(b, 32));
+
+    alloc.free(b);
+
+    b_freed = true;
+    b = try alloc.alloc(u8, 16);
+    b_freed = false;
+
+    try std.testing.expectEqual(@as(usize, 56), limited.used);
 }

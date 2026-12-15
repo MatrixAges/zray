@@ -14,7 +14,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     step.dependOn(&b.addRunArtifact(analysis).step);
 
     for ([_][]const u8{ "next", "do", "snapshot", "list" }) |mode| {
-        const generate = b.addRunArtifact(cli.artifact("zxc"));
+        const generate = @import("zxc.zig").run(b, cli);
 
         generate.addFileArg(b.path(b.fmt("tests/collections/iterate/fixtures/{s}.zx", .{mode})));
         generate.addArg("--out");
@@ -40,7 +40,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     const run = b.addSystemCommand(&.{"node"});
 
     run.addFileArg(b.path("tests/collections/iterate/cli_test.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addArg(@tagName(optimize));
     cli_step.dependOn(&run.step);
     step.dependOn(cli_step);

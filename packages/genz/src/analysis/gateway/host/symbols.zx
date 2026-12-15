@@ -1,25 +1,30 @@
-import { text } from "@/ast/context"
-import { ExpressionsKind } from "@/printer/model"
-
 import {
+    ctx_name,
+    err_name,
+    gpa_name,
+    host_ctx_name,
     init_name,
     io_name,
-    gpa_name,
-    state_name,
-    permits_name,
-    group_name,
-    err_name,
-    output_name,
-    interface_name,
-    canceled_name
+    quota_name,
+    raw_ctx_name,
+    request_name,
+    response_name,
+    scope_name,
+    scratch_allocator_name,
+    state_name
 } from "./const"
 import path from "./path"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const io = path({
+    const init = path({
         state: in,
+        path: [init_name]
+    })
+
+    const io = path({
+        state: init.state,
         path: [
             init_name,
             io_name
@@ -39,48 +44,67 @@ export default function (in: Input): Output {
         path: [state_name]
     })
 
-    const permits = path({
-        state: state.state,
-        path: [permits_name]
-    })
-
-    const group = path({
-        state: permits.state,
-        path: [group_name]
-    })
-
     const err = path({
-        state: group.state,
+        state: state.state,
         path: [err_name]
     })
 
-    const output = path({
+    const host_ctx = path({
         state: err.state,
-        path: [
-            output_name,
-            interface_name
-        ]
+        path: [host_ctx_name]
     })
 
-    const canceled = text({
-        state: output.state.context,
-        kind: ExpressionsKind.ErrorValue,
-        value: canceled_name.bytes
+    const raw_ctx = path({
+        state: host_ctx.state,
+        path: [raw_ctx_name]
+    })
+
+    const scratch_allocator = path({
+        state: raw_ctx.state,
+        path: [scratch_allocator_name]
+    })
+
+    const request = path({
+        state: scratch_allocator.state,
+        path: [request_name]
+    })
+
+    const response = path({
+        state: request.state,
+        path: [response_name]
+    })
+
+    const ctx = path({
+        state: response.state,
+        path: [ctx_name]
+    })
+
+    const quota = path({
+        state: ctx.state,
+        path: [quota_name]
+    })
+
+    const scope = path({
+        state: quota.state,
+        path: [scope_name]
     })
 
     return {
-        ...output.state,
-        context: canceled.state,
+        ...scope.state,
         symbols: {
+            init: init.id,
             io: io.id,
             gpa: gpa.id,
             state: state.id,
-            permits: permits.id,
-            group: group.id,
             err: err.id,
-            output: output.id,
-            check: 0,
-            canceled: canceled.id
+            host_ctx: host_ctx.id,
+            raw_ctx: raw_ctx.id,
+            scratch_allocator: scratch_allocator.id,
+            request: request.id,
+            response: response.id,
+            ctx: ctx.id,
+            quota: quota.id,
+            scope: scope.id
         }
     }
 }

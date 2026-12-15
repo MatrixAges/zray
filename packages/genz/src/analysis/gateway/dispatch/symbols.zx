@@ -5,10 +5,9 @@ import {
     io_name,
     process_name,
     request_name,
-    socket_fd_name,
-    respond_name
+    response_name
 } from "../const"
-import { target_name, path_name, head_name, method_name } from "./const"
+import { path_name, method_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -33,35 +32,19 @@ export default function (in: Input): Output {
         name: request_name.bytes
     })
 
-    const socket_fd = identifier({
+    const response = identifier({
         state: request.state,
-        name: socket_fd_name.bytes
-    })
-
-    const respond = identifier({
-        state: socket_fd.state,
-        name: respond_name.bytes
-    })
-
-    const target = identifier({
-        state: respond.state,
-        name: target_name.bytes
+        name: response_name.bytes
     })
 
     const path = identifier({
-        state: target.state,
+        state: response.state,
         name: path_name.bytes
     })
 
-    const head = field({
+    const method = field({
         state: path.state,
         target: request.id,
-        name: head_name.bytes
-    })
-
-    const method = field({
-        state: head.state,
-        target: head.id,
         name: method_name.bytes
     })
 
@@ -73,9 +56,7 @@ export default function (in: Input): Output {
             io: io.id,
             process: process.id,
             request: request.id,
-            socket_fd: socket_fd.id,
-            respond: respond.id,
-            target: target.id,
+            response: response.id,
             path: path.id,
             method: method.id
         }

@@ -38,7 +38,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             step.dependOn(&run.step);
 
             if (!std.mem.eql(u8, mode, "mixed") and !std.mem.eql(u8, mode, "borrowed") and !std.mem.eql(u8, mode, "shared")) {
-                const capacity = b.createModule(.{ .root_source_file = b.path(directory ++ "/capacity_test.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "program", .module = program }, .{ .name = "origin_host", .module = host }} });
+                const capacity = b.createModule(.{ .root_source_file = b.path(directory ++ "/capacity_test.zig"), .target = target, .optimize = optimize, .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "origin_host", .module = host } } });
 
                 capacity.addOptions("options", options);
 

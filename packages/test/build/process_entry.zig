@@ -6,7 +6,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
 
     run.addFileArg(b.path("tests/runtime/process_entry/run_test.ts"));
     run.addFileInput(b.path("tests/runtime/process_entry/fixture.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/runtime/process_entry/fixtures"));
     run.addArg(@tagName(optimize));
     step.dependOn(&run.step);

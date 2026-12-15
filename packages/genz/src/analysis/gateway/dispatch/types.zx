@@ -16,11 +16,15 @@ export default function (in: Input): Output {
         value: P.U8
     })
 
-    const parameters = requestTypes(byte.state)
+    const parameters = requestTypes({
+        state: byte.state,
+        const_pointer: in.extra.const_pointer
+    })
 
     return {
         ...in,
         context: parameters.state,
+        extra.const_pointer: parameters.const_pointer,
         types: parameters.types,
         unit: unit.id,
         byte: byte.id

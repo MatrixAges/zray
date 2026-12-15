@@ -66,26 +66,18 @@
     </If>
 
     <Call
-        module="http"
-        in={{
-            bases: $ctx.bases
-        }}
-    />
-
-    <Call
         fn="sections"
         in={{
             prelude: $ctx.prelude.chunks,
             dispatch: $ctx.dispatch.chunks,
-            services: $ctx.services.groups,
-            http: $ctx.http.chunks
+            services: $ctx.services.groups
         }}
     />
 
     <Return
         value={{
-            valid: $ctx.http.valid,
-            invalid_route: $ctx.http.invalid_route,
+            valid: true,
+            invalid_route: false,
             groups: $ctx.sections
         }}
     />

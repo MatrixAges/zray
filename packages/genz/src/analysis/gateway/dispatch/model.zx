@@ -25,11 +25,13 @@ export type Symbols = {
     io: u32,
     process: u32,
     request: u32,
-    socket_fd: u32,
-    respond: u32,
-    target: u32,
+    response: u32,
     path: u32,
     method: u32
+}
+
+export type Extra = ErrorUnion & {
+    const_pointer: u32[]
 }
 
 export type State = {
@@ -38,7 +40,7 @@ export type State = {
     statements: Statements,
     fields: Fields,
     declarations: Declarations,
-    extra: ErrorUnion,
+    extra: Extra,
     symbols: Symbols,
     types: Types,
     unit: u32,
@@ -93,7 +95,8 @@ export type Output = {
     extra: {
         error_union_payload: u32[],
         error_union_errors: u8[][]?[],
-        error_union_inferred: bool[]
+        error_union_inferred: bool[],
+        const_pointer: u32[]
     },
     root: u32,
     valid: bool,

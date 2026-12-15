@@ -1,4 +1,3 @@
-import { canceled_name } from "./const"
 import errorUnion from "./union"
 
 import type { State as Input, State as Output } from "./model"
@@ -9,18 +8,17 @@ export default function (in: Input): Output {
         inferred: true
     })
 
-    const canceled = errorUnion({
+    const anyerror_result = errorUnion({
         state: result.state,
-        errors: [canceled_name.bytes],
         inferred: false
     })
 
     return {
-        ...canceled.state,
+        ...anyerror_result.state,
         types: {
             ...in.types,
             result: result.id,
-            canceled: canceled.id
+            anyerror_result: anyerror_result.id
         }
     }
 }

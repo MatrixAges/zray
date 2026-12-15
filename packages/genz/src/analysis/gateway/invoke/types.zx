@@ -28,7 +28,10 @@ export default function (in: Input): Output {
         value: P.Void
     })
 
-    const parameters = requestTypes(unit.state)
+    const parameters = requestTypes({
+        state: unit.state,
+        const_pointer: in.extra.const_pointer
+    })
 
     const timeout_ms_type = primitive({
         state: parameters.state,
@@ -58,6 +61,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: oom.state,
+        extra.const_pointer: parameters.const_pointer,
         types: {
             input: input.id,
             output: output.id,
@@ -66,7 +70,7 @@ export default function (in: Input): Output {
             io: parameters.types.io,
             process: parameters.types.process,
             request: parameters.types.request,
-            socket_fd: parameters.types.socket_fd,
+            response: parameters.types.response,
             timeout_ms: timeout_ms_type.id
         },
         symbols.empty: empty.id,

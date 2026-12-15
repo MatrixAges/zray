@@ -18,7 +18,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
         run.addFileInput(b.path(b.fmt("tests/{s}.jsonl", .{suite.path})));
     }
 
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addFileArg(b.path("suites.json"));
     run.addArg(@tagName(optimize));
 

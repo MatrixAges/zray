@@ -11,7 +11,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
     }) });
 
     for ([_][]const u8{ "direct", "dead", "live_view", "fresh_append", "read_direct", "read_view", "read_overlap", "read_branch", "read_branch_disjoint", "read_branch_early", "call_overlap" }) |name| {
-        const compile = b.addRunArtifact(cli.artifact("zxc"));
+        const compile = @import("zxc.zig").run(b, cli);
 
         compile.setCwd(b.path(directory ++ "/fixtures"));
         compile.addFileArg(b.path(b.fmt("{s}/fixtures/{s}.zx", .{ directory, name })));

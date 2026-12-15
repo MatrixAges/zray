@@ -30,7 +30,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     runtime.addFileArg(b.path("tests/rx/attributes/runtime/run_test.ts"));
     runtime.addFileInput(b.path("tests/rx/attributes/runtime/cases.json"));
-    runtime.addArtifactArg(cli.artifact("zxc"));
+    runtime.addFileArg(cli.namedLazyPath("zxc"));
     runtime.addDirectoryArg(b.path("tests/rx/attributes/runtime/fixtures"));
     runtime.addArg(@tagName(optimize));
     runtime_step.dependOn(&runtime.step);
@@ -41,7 +41,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     rejections.addFileArg(b.path("tests/rx/attributes/runtime/rejection_test.ts"));
     rejections.addFileInput(b.path("tests/rx/attributes/runtime/rejections.json"));
-    rejections.addArtifactArg(cli.artifact("zxc"));
+    rejections.addFileArg(cli.namedLazyPath("zxc"));
     rejections.addDirectoryArg(b.path("tests/rx/attributes/runtime/fixtures"));
     rejection_step.dependOn(&rejections.step);
     runtime_step.dependOn(rejection_step);

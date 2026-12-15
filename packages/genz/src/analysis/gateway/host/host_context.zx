@@ -1,0 +1,57 @@
+import integers from "std:integer"
+
+import { constant } from "@/ast/declarations/table"
+import { header } from "@/ast/expressions"
+import { append } from "@/ast/fields"
+import { ExpressionsKind as K } from "@/printer/model"
+
+import { host_context_name, init_name, state_name } from "./const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const first_field =
+        in.context.source.field_base + integers.narrow(in.fields.name.length)
+
+    const f1 = append({
+        table: in.fields,
+        name: init_name.bytes,
+        value: in.types.init,
+        comptime_parameter: false
+    })
+
+    const f2 = append({
+        table: f1,
+        name: state_name.bytes,
+        value: in.types.state_ptr,
+        comptime_parameter: false
+    })
+
+    const struct_node = header({
+        ...in.context.expressions.pick("tags", "offsets"),
+        base: in.context.source.expression_base,
+        kind: K.StructType,
+        offset: in.extra.struct_type_start.length
+    })
+
+    const decl = constant({
+        state: in.declarations,
+        value: {
+            name: host_context_name.bytes,
+            value: struct_node.id,
+            exported: false
+        }
+    })
+
+    return {
+        ...in,
+        context.expressions.tags: struct_node.tags,
+        context.expressions.offsets: struct_node.offsets,
+        context.valid: in.context.valid && struct_node.valid,
+        fields: f2,
+        declarations: decl.state,
+        extra.struct_type_start: in.extra.struct_type_start.push(first_field).value,
+        extra.struct_type_len: in.extra.struct_type_len.push(2).value,
+        valid: in.valid && decl.valid
+    }
+}

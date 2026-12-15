@@ -8,7 +8,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
 
         run.addFileArg(b.path(b.fmt("tests/formatting/configuration/{s}_test.ts", .{name})));
         run.addFileInput(b.path("tests/formatting/configuration/fixture.ts"));
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
 
         if (std.mem.eql(u8, name, "lock")) {
             run.addFileInput(b.path("tests/package_install/fixture.ts"));

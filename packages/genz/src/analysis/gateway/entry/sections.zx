@@ -1,8 +1,7 @@
 export type Input = {
     prelude: u8[][],
     dispatch: u8[][],
-    services: u8[][][],
-    http: u8[][]
+    services: u8[][][]
 }
 
 export type Output = u8[][][]
@@ -13,7 +12,5 @@ export default function (in: Input): Output {
         in.dispatch
     ]
 
-    const groups = first.concat(in.services).value
-
-    return groups.push(in.http).value
+    return first.concat(in.services).value
 }

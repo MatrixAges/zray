@@ -1,12 +1,12 @@
-import { address, call, text, tuple } from "../../ast/context"
+import { address, method, text, tuple } from "../../ast/context"
 import { ExpressionsKind as K } from "../../printer/model"
+import { respond_name } from "./const"
 
 import type { State, Node } from "../../ast/context"
 
 export type Input = {
     state: State,
-    respond: u32,
-    request: u32,
+    response: u32,
     status: string,
     body: u32,
     headers: u32[]
@@ -31,15 +31,14 @@ export default function (in: Input): Output {
         value: headers.id
     })
 
-    return call({
+    return method({
         state: pointer.state,
-        callee: in.respond,
+        target: in.response,
+        path: [respond_name],
         arguments: [
-            in.request,
             status.id,
             in.body,
             pointer.id
-        ],
-        fallible: false
+        ]
     })
 }

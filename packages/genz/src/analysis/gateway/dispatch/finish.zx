@@ -11,7 +11,7 @@ import {
     io_name,
     process_name,
     request_name,
-    socket_fd_name
+    response_name
 } from "../const"
 import { dispatch_name } from "./const"
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         io_name,
         process_name,
         request_name,
-        socket_fd_name
+        response_name
     ]
 
     const types = [
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         in.types.io,
         in.types.process,
         in.types.request,
-        in.types.socket_fd
+        in.types.response
     ]
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     const returned = errorUnion({
         table: {
-            ...in.extra,
+            ...in.extra.omit("const_pointer"),
             ...in.context.expressions.pick("tags", "offsets")
         },
         base: in.source.bases.expression_base,
@@ -95,7 +95,10 @@ export default function (in: Input): Output {
         statements: body.state,
         fields,
         declarations: declarations.state,
-        extra: returned.table,
+        extra: {
+            ...returned.table,
+            const_pointer: in.extra.const_pointer
+        },
         root,
         valid: in.valid && declaration.valid && declarations.valid
     }

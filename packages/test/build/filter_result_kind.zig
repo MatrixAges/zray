@@ -5,7 +5,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const tool = b.addExecutable(.{ .name = "compile-filter-result-kind", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/collections/filter_result_kind/compile.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
 
@@ -18,7 +19,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/collections/filter_result_kind/result_test.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "program", .module = program }},
     }) });
 

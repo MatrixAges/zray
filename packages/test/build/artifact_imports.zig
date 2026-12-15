@@ -5,7 +5,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const tool = b.addExecutable(.{ .name = "compile-artifact-imports", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/incremental/artifact/imports/compile.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
 
@@ -21,7 +22,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
             const tests = b.addTest(.{ .root_module = b.createModule(.{
                 .root_source_file = b.path("tests/incremental/artifact/imports/runtime_test.zig"),
-                .target = target, .optimize = optimize,
+                .target = target,
+                .optimize = optimize,
                 .imports = &.{.{ .name = "program", .module = program }},
             }) });
 

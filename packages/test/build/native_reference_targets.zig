@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     run.addFileInput(b.path(directory ++ "/scalar.ts"));
     run.addFileInput(b.path("tests/targets/wasm/host.ts"));
     run.addFileInput(b.path("tests/targets/wasm/wasi_host.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path(directory ++ "/fixtures"));
     run.addArg(@tagName(optimize));
 

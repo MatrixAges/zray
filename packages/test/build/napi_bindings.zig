@@ -14,7 +14,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
         run.addFileInput(b.path(b.fmt("tests/targets/napi/async/{s}", .{name})));
     }
 
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
     run.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
     run.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_input.zx"));

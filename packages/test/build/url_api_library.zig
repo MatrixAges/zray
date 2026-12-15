@@ -6,7 +6,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
 
     run.addFileArg(b.path("tests/standard/url/api/library_test.ts"));
     run.addFileInput(b.path("src/shared/json.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/standard/url/api"));
     run.addArg(@tagName(optimize));
     step.dependOn(&run.step);
@@ -20,7 +20,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     native.addFileInput(b.path("src/shared/zig_literal.ts"));
     native.addFileInput(b.path("src/zig_string.ts"));
     native.addFileInput(b.path("tests/support/collections.zig"));
-    native.addArtifactArg(cli.artifact("zxc"));
+    native.addFileArg(cli.namedLazyPath("zxc"));
     native.addDirectoryArg(b.path("tests/standard/url/api"));
     native.addArg(b.graph.zig_exe);
     native.addArg(@tagName(optimize));

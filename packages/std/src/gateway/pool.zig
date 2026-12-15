@@ -345,3 +345,88 @@ pub const ChunkedConnPool = struct {
         self.free_head = slot.slot_idx;
     }
 };
+
+pub const LimitedAllocator = struct {
+    child: std.mem.Allocator,
+    limit: usize,
+    used: usize = 0,
+    pub fn init(child: std.mem.Allocator, limit: usize) LimitedAllocator {
+        return .{
+            .child = child,
+            .limit = limit,
+        };
+    }
+
+    pub fn allocator(self: *LimitedAllocator) std.mem.Allocator {
+        return .{
+            .ptr = self,
+            .vtable = &vtable,
+        };
+    }
+
+    const vtable: std.mem.Allocator.VTable = .{
+        .alloc = alloc,
+        .resize = resize,
+        .remap = remap,
+        .free = free,
+    };
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+
+        if (len > self.limit -| self.used) return null;
+
+        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+
+        self.used += len;
+
+        return ptr;
+    }
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+
+        if (new_len > memory.len) {
+            const delta = new_len - memory.len;
+
+            if (delta > self.limit -| self.used) return false;
+            if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+
+            self.used += delta;
+
+            return true;
+        }
+
+        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+
+        self.used -|= memory.len - new_len;
+
+        return true;
+    }
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+
+        if (new_len > memory.len) {
+            const delta = new_len - memory.len;
+
+            if (delta > self.limit -| self.used) return null;
+
+            const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+
+            self.used += delta;
+
+            return ptr;
+        }
+
+        const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+
+        self.used -|= memory.len - new_len;
+
+        return ptr;
+    }
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *LimitedAllocator = @ptrCast(@alignCast(ctx));
+
+        self.child.rawFree(memory, alignment, ret_addr);
+
+        self.used -|= memory.len;
+    }
+};

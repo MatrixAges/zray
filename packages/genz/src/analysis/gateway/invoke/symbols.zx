@@ -6,9 +6,8 @@ import {
     io_name,
     process_name,
     request_name,
-    socket_fd_name,
-    timeout_ms_name,
-    respond_name
+    response_name,
+    timeout_ms_name
 } from "../const"
 import {
     allocator_name,
@@ -72,13 +71,13 @@ export default function (in: Input): Output {
         name: request_name.bytes
     })
 
-    const socket_fd = identifier({
+    const response = identifier({
         state: request.state,
-        name: socket_fd_name.bytes
+        name: response_name.bytes
     })
 
     const timeout_ms = identifier({
-        state: socket_fd.state,
+        state: response.state,
         name: timeout_ms_name.bytes
     })
 
@@ -92,13 +91,8 @@ export default function (in: Input): Output {
         name: req_io_name.bytes
     })
 
-    const respond = identifier({
-        state: req_io.state,
-        name: respond_name.bytes
-    })
-
     const context = identifier({
-        state: respond.state,
+        state: req_io.state,
         name: context_name.bytes
     })
 
@@ -133,11 +127,10 @@ export default function (in: Input): Output {
         symbols.io: io.id,
         symbols.process: process.id,
         symbols.request: request.id,
-        symbols.socket_fd: socket_fd.id,
+        symbols.response: response.id,
         symbols.timeout_ms: timeout_ms.id,
         symbols.req_ctx: req_ctx.id,
         symbols.req_io: req_io.id,
-        symbols.respond: respond.id,
         symbols.context: context.id,
         symbols.encoded: encoded.id,
         symbols.arena: arena.id,

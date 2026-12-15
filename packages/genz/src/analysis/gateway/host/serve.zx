@@ -1,0 +1,180 @@
+import integers from "std:integer"
+
+import { address, object as objectNode } from "@/ast/context"
+import { append } from "@/ast/fields"
+
+import binding from "./binding"
+import call from "./call"
+import complete from "./complete"
+import {
+    application_name,
+    dispatch_name,
+    dispatch_request_name,
+    gateway_name,
+    host_ctx_name,
+    init_name,
+    listen_name,
+    main_name,
+    max_body_bytes_name,
+    max_header_bytes_name,
+    serve_http_name,
+    state_name,
+    user_ctx_name,
+    zxc_standard_name
+} from "./const"
+import evaluate from "./evaluate"
+import object from "./object"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const state_ref = address({
+        state: in.context,
+        value: in.symbols.state
+    })
+
+    const ctx_first =
+        state_ref.state.source.field_base + integers.narrow(in.fields.name.length)
+
+    const ctx_f1 = append({
+        table: in.fields,
+        name: init_name.bytes,
+        value: in.symbols.init,
+        comptime_parameter: false
+    })
+
+    const ctx_f2 = append({
+        table: ctx_f1,
+        name: state_name.bytes,
+        value: state_ref.id,
+        comptime_parameter: false
+    })
+
+    const ctx_obj = objectNode({
+        state: state_ref.state,
+        type_expr: in.types.host_context,
+        first: ctx_first,
+        count: 2
+    })
+
+    const bound_ctx = binding({
+        node: {
+            state: {
+                ...in,
+                context: ctx_obj.state,
+                fields: ctx_f2
+            },
+            id: ctx_obj.id
+        },
+        name: host_ctx_name,
+        mutable: true
+    })
+
+    const listen_val = path({
+        state: bound_ctx,
+        path: [
+            application_name,
+            listen_name
+        ]
+    })
+
+    const listen_cfg = object({
+        state: listen_val.state,
+        name: listen_name,
+        value: listen_val.id
+    })
+
+    const hdr_limit = path({
+        state: listen_cfg.state,
+        path: [
+            application_name,
+            max_header_bytes_name
+        ]
+    })
+
+    const body_limit = path({
+        state: hdr_limit.state,
+        path: [
+            application_name,
+            max_body_bytes_name
+        ]
+    })
+
+    const dispatch_fn = path({
+        state: body_limit.state,
+        path: [dispatch_request_name]
+    })
+
+    const ctx_ref = address({
+        state: dispatch_fn.state.context,
+        value: dispatch_fn.state.symbols.host_ctx
+    })
+
+    const cfg_first =
+        ctx_ref.state.source.field_base +
+        integers.narrow(dispatch_fn.state.fields.name.length)
+
+    const cfg_f1 = append({
+        table: dispatch_fn.state.fields,
+        name: max_header_bytes_name.bytes,
+        value: hdr_limit.id,
+        comptime_parameter: false
+    })
+
+    const cfg_f2 = append({
+        table: cfg_f1,
+        name: max_body_bytes_name.bytes,
+        value: body_limit.id,
+        comptime_parameter: false
+    })
+
+    const cfg_f3 = append({
+        table: cfg_f2,
+        name: dispatch_name.bytes,
+        value: dispatch_fn.id,
+        comptime_parameter: false
+    })
+
+    const cfg_f4 = append({
+        table: cfg_f3,
+        name: user_ctx_name.bytes,
+        value: ctx_ref.id,
+        comptime_parameter: false
+    })
+
+    const http_cfg = objectNode({
+        state: ctx_ref.state,
+        first: cfg_first,
+        count: 4
+    })
+
+    const served = evaluate(call({
+        state: {
+            ...dispatch_fn.state,
+            context: http_cfg.state,
+            fields: cfg_f4
+        },
+        path: [
+            application_name,
+            zxc_standard_name,
+            gateway_name,
+            serve_http_name
+        ],
+        arguments: [
+            dispatch_fn.state.symbols.gpa,
+            listen_cfg.id,
+            http_cfg.id
+        ],
+        fallible: true
+    }))
+
+    return complete({
+        state: served,
+        name: main_name,
+        names: [init_name],
+        types: [in.types.init],
+        result: in.types.result,
+        exported: true
+    })
+}

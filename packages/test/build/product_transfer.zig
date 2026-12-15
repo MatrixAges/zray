@@ -5,7 +5,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const directory = "tests/rx/runtime/product_transfer";
 
     const tool = b.addExecutable(.{ .name = "compile-product-transfer", .root_module = b.createModule(.{
-        .root_source_file = b.path(directory ++ "/compile.zig"), .target = target, .optimize = optimize,
+        .root_source_file = b.path(directory ++ "/compile.zig"),
+        .target = target,
+        .optimize = optimize,
         .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "rx", .module = compiler.module("rx") }, .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") } },
     }) });
 

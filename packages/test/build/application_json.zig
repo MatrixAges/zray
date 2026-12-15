@@ -14,7 +14,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     run.addFileInput(b.path("src/shared/json.ts"));
     run.addFileInput(b.path("tests/targets/wasm/host.ts"));
     run.addFileInput(b.path("tests/targets/wasm/wasi_host.ts"));
-    run.addArtifactArg(cli.artifact("zxc"));
+    run.addFileArg(cli.namedLazyPath("zxc"));
     run.addFileArg(b.path(b.fmt("tests/{s}.zx", .{suite.path})));
     run.addFileArg(b.path(b.fmt("tests/{s}.jsonl", .{suite.path})));
     run.addArg(@tagName(optimize));

@@ -13,6 +13,7 @@ pub const Conn = pool.Conn;
 pub const ConnChunk = pool.ConnChunk;
 pub const ChunkedConnPool = pool.ChunkedConnPool;
 pub const WorkerScratch = pool.WorkerScratch;
+pub const LimitedAllocator = pool.LimitedAllocator;
 pub const Reactor = reactor.Reactor;
 pub const Method = http1.Method;
 pub const Header = http1.Header;

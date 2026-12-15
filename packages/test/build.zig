@@ -8,7 +8,7 @@ pub fn build(b: *std.Build) void {
     const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (0 = one unit)") orelse 0;
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
-    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0 }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0 });
+    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = @as(u32, 0) });
     const test_step = b.step("test", "Run ZX conformance catalogs and their integrity checks");
     const suites = @import("build/catalog.zig").load(b);
@@ -69,7 +69,7 @@ pub fn build(b: *std.Build) void {
     targets_runner.addArg("--suite");
     targets_runner.addFileArg(b.path("tests/targets/wasm/run_test.ts"));
     targets_runner.addArg("--arg");
-    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
     targets_runner.addArg("--arg");
     targets_runner.addDirectoryArg(b.path("tests/targets/wasm/fixtures"));
     targets_runner.addArg("--arg");
@@ -83,7 +83,7 @@ pub fn build(b: *std.Build) void {
     targets_runner.addArg("--suite");
     targets_runner.addFileArg(b.path("tests/targets/napi/run_test.ts"));
     targets_runner.addArg("--arg");
-    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
     targets_runner.addArg("--arg");
     targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
     targets_runner.addArg("--arg");
@@ -97,7 +97,7 @@ pub fn build(b: *std.Build) void {
     targets_runner.addArg("--suite");
     targets_runner.addFileArg(b.path("tests/targets/napi_bindings/run_test.ts"));
     targets_runner.addArg("--arg");
-    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
     targets_runner.addArg("--arg");
     targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
     targets_runner.addArg("--arg");
@@ -119,7 +119,7 @@ pub fn build(b: *std.Build) void {
     targets_runner.addArg("--suite");
     targets_runner.addFileArg(b.path("tests/targets/simd/run_test.ts"));
     targets_runner.addArg("--arg");
-    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
     targets_runner.addArg("--arg");
     targets_runner.addDirectoryArg(b.path("tests/targets/simd/fixtures"));
     targets_runner.addArg("--arg");
@@ -817,7 +817,7 @@ pub fn build(b: *std.Build) void {
     const watch_tests = b.addSystemCommand(&.{"node"});
 
     watch_tests.addFileArg(b.path("tests/incremental/watch/recovery_test.ts"));
-    watch_tests.addArtifactArg(cli_dependency.artifact("zxc"));
+    watch_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     watch_step.dependOn(&watch_tests.step);
     test_step.dependOn(watch_step);
 
@@ -826,7 +826,7 @@ pub fn build(b: *std.Build) void {
 
     watch_library.addFileArg(b.path("tests/incremental/watch/library_test.ts"));
     watch_library.addFileInput(b.path("tests/incremental/watch/consume_library.ts"));
-    watch_library.addArtifactArg(cli_dependency.artifact("zxc"));
+    watch_library.addFileArg(cli_dependency.namedLazyPath("zxc"));
     watch_library.addArg(b.graph.zig_exe);
     watch_library_step.dependOn(&watch_library.step);
     test_step.dependOn(watch_library_step);
@@ -835,7 +835,7 @@ pub fn build(b: *std.Build) void {
     const watch_headers = b.addSystemCommand(&.{"node"});
 
     watch_headers.addFileArg(b.path("tests/incremental/watch/headers_test.ts"));
-    watch_headers.addArtifactArg(cli_dependency.artifact("zxc"));
+    watch_headers.addFileArg(cli_dependency.namedLazyPath("zxc"));
     watch_headers_step.dependOn(&watch_headers.step);
     test_step.dependOn(watch_headers_step);
 
@@ -991,7 +991,7 @@ pub fn build(b: *std.Build) void {
     const verification = b.addSystemCommand(&.{"node"});
 
     verification.addFileArg(b.path("tests/verification/verify_test.ts"));
-    verification.addArtifactArg(cli_dependency.artifact("zxc"));
+    verification.addFileArg(cli_dependency.namedLazyPath("zxc"));
     verification_step.dependOn(&verification.step);
     test_step.dependOn(verification_step);
 
@@ -1000,7 +1000,7 @@ pub fn build(b: *std.Build) void {
 
     public_verification.addFileArg(b.path("tests/verification/public_test.ts"));
     public_verification.addFileInput(b.path("tests/verification/public_cases.ts"));
-    public_verification.addArtifactArg(cli_dependency.artifact("zxc"));
+    public_verification.addFileArg(cli_dependency.namedLazyPath("zxc"));
     public_verification_step.dependOn(&public_verification.step);
     verification_step.dependOn(public_verification_step);
 
@@ -1009,7 +1009,7 @@ pub fn build(b: *std.Build) void {
 
     enum_verification.addFileArg(b.path("tests/verification/enumeration/verify_test.ts"));
     enum_verification.addFileInput(b.path("tests/verification/enumeration/cases.ts"));
-    enum_verification.addArtifactArg(cli_dependency.artifact("zxc"));
+    enum_verification.addFileArg(cli_dependency.namedLazyPath("zxc"));
     enum_verification_step.dependOn(&enum_verification.step);
     verification_step.dependOn(enum_verification_step);
 
@@ -1046,7 +1046,7 @@ pub fn build(b: *std.Build) void {
     const evaluation = b.addSystemCommand(&.{"node"});
 
     evaluation.addFileArg(b.path("tests/hardware/evaluation_test.ts"));
-    evaluation.addArtifactArg(cli_dependency.artifact("zxc"));
+    evaluation.addFileArg(cli_dependency.namedLazyPath("zxc"));
     evaluation_step.dependOn(&evaluation.step);
 
     const hardware_step = b.step("test-hardware-resources", "Validate hardware graph boundaries and allocation cleanup");
@@ -1162,7 +1162,7 @@ pub fn build(b: *std.Build) void {
     const cli = b.addSystemCommand(&.{"node"});
 
     cli.addFileArg(b.path("tests/rx/cli/check_test.ts"));
-    cli.addArtifactArg(cli_dependency.artifact("zxc"));
+    cli.addFileArg(cli_dependency.namedLazyPath("zxc"));
     cli_step.dependOn(&cli.step);
     test_step.dependOn(cli_step);
 
@@ -1170,7 +1170,7 @@ pub fn build(b: *std.Build) void {
     const store_paths = b.addSystemCommand(&.{"node"});
 
     store_paths.addFileArg(b.path("tests/rx/cli/store_paths_test.ts"));
-    store_paths.addArtifactArg(cli_dependency.artifact("zxc"));
+    store_paths.addFileArg(cli_dependency.namedLazyPath("zxc"));
     store_paths_step.dependOn(&store_paths.step);
     cli_step.dependOn(store_paths_step);
 
@@ -1183,7 +1183,7 @@ pub fn build(b: *std.Build) void {
         state_app.addFileInput(b.path(b.fmt("tests/rx/runtime/store/dual/fixtures/{s}", .{name})));
     }
 
-    state_app.addArtifactArg(cli_dependency.artifact("zxc"));
+    state_app.addFileArg(cli_dependency.namedLazyPath("zxc"));
     state_app_step.dependOn(&state_app.step);
     cli_step.dependOn(state_app_step);
 
@@ -1206,7 +1206,7 @@ pub fn build(b: *std.Build) void {
     const state_runtime = b.addSystemCommand(&.{"node"});
 
     state_runtime.addFileArg(b.path("tests/state/runtime_e2e_test.ts"));
-    state_runtime.addArtifactArg(cli_dependency.artifact("zxc"));
+    state_runtime.addFileArg(cli_dependency.namedLazyPath("zxc"));
     state_runtime.addArg(b.graph.zig_exe);
     state_runtime.addArtifactArg(ref_host_gen);
     state_runtime_step.dependOn(&state_runtime.step);
@@ -1217,7 +1217,7 @@ pub fn build(b: *std.Build) void {
 
     rx_project_cli.addFileArg(b.path("tests/rx/cli/project_test.ts"));
     rx_project_cli.addFileInput(b.path("tests/rx/cli/project_cases.ts"));
-    rx_project_cli.addArtifactArg(cli_dependency.artifact("zxc"));
+    rx_project_cli.addFileArg(cli_dependency.namedLazyPath("zxc"));
     rx_project_cli_step.dependOn(&rx_project_cli.step);
     cli_step.dependOn(rx_project_cli_step);
 
@@ -1226,7 +1226,7 @@ pub fn build(b: *std.Build) void {
 
     rx_watch.addFileArg(b.path("tests/rx/cli/watch_test.ts"));
     rx_watch.addFileInput(b.path("tests/rx/cli/project_cases.ts"));
-    rx_watch.addArtifactArg(cli_dependency.artifact("zxc"));
+    rx_watch.addFileArg(cli_dependency.namedLazyPath("zxc"));
     rx_watch_step.dependOn(&rx_watch.step);
     cli_step.dependOn(rx_watch_step);
 
@@ -1240,7 +1240,7 @@ pub fn build(b: *std.Build) void {
     _ = manifest.addOutputFileArg("package_manifest.ok");
 
     manifest.addArg("--shared-arg");
-    manifest.addArtifactArg(cli_dependency.artifact("zxc"));
+    manifest.addFileArg(cli_dependency.namedLazyPath("zxc"));
 
     for ([_][]const u8{ "inspect", "workspace", "graph", "import", "init" }) |name| {
         manifest.addArg("--suite");
@@ -1286,7 +1286,7 @@ pub fn build(b: *std.Build) void {
     _ = install_tests.addOutputFileArg("package_install.ok");
 
     install_tests.addArg("--shared-arg");
-    install_tests.addArtifactArg(cli_dependency.artifact("zxc"));
+    install_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     install_tests.addFileInput(b.path("tests/package_install/fixture.ts"));
     install_tests.addFileInput(b.path("tests/package_install/registry.ts"));
     install_tests.addFileInput(b.path("src/shared/tar.ts"));
@@ -1306,7 +1306,7 @@ pub fn build(b: *std.Build) void {
     install_watch.addFileInput(b.path("tests/package_install/fixture.ts"));
     install_watch.addFileInput(b.path("tests/package_install/registry.ts"));
     install_watch.addFileInput(b.path("src/shared/tar.ts"));
-    install_watch.addArtifactArg(cli_dependency.artifact("zxc"));
+    install_watch.addFileArg(cli_dependency.namedLazyPath("zxc"));
     install_watch_step.dependOn(&install_watch.step);
     test_step.dependOn(install_watch_step);
 
@@ -1317,7 +1317,7 @@ pub fn build(b: *std.Build) void {
     native_packages.addFileInput(b.path("tests/package_native/fixture.ts"));
     native_packages.addFileInput(b.path("tests/package_native/archive.ts"));
     native_packages.addFileInput(b.path("src/shared/tar.ts"));
-    native_packages.addArtifactArg(cli_dependency.artifact("zxc"));
+    native_packages.addFileArg(cli_dependency.namedLazyPath("zxc"));
     native_packages_step.dependOn(&native_packages.step);
     test_step.dependOn(native_packages_step);
 
@@ -1326,7 +1326,7 @@ pub fn build(b: *std.Build) void {
 
     native_aliases.addFileArg(b.path("tests/package_native/alias_test.ts"));
     native_aliases.addFileInput(b.path("tests/package_native/alias_fixture.ts"));
-    native_aliases.addArtifactArg(cli_dependency.artifact("zxc"));
+    native_aliases.addFileArg(cli_dependency.namedLazyPath("zxc"));
     native_aliases_step.dependOn(&native_aliases.step);
     test_step.dependOn(native_aliases_step);
 
@@ -1335,7 +1335,7 @@ pub fn build(b: *std.Build) void {
 
     index_tests.addFileArg(b.path("tests/package_index/index_test.ts"));
     index_tests.addFileInput(b.path("tests/package_index/cases.ts"));
-    index_tests.addArtifactArg(cli_dependency.artifact("zxc"));
+    index_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     index_step.dependOn(&index_tests.step);
     test_step.dependOn(index_step);
 
@@ -1447,7 +1447,7 @@ pub fn build(b: *std.Build) void {
     _ = runtime_json_batch.addOutputFileArg("runtime_json.ok");
 
     runtime_json_batch.addArg("--shared-arg");
-    runtime_json_batch.addArtifactArg(cli_dependency.artifact("zxc"));
+    runtime_json_batch.addFileArg(cli_dependency.namedLazyPath("zxc"));
 
     for ([_][]const u8{ "enum", "integer", "protocol" }) |name| {
         runtime_json_batch.addArg("--suite");
@@ -1466,7 +1466,7 @@ pub fn build(b: *std.Build) void {
     const toolchain_tests = b.addSystemCommand(&.{"node"});
 
     toolchain_tests.addFileArg(b.path("tests/toolchain/standalone_test.ts"));
-    toolchain_tests.addArtifactArg(cli_dependency.artifact("zxc"));
+    toolchain_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     toolchain_step.dependOn(&toolchain_tests.step);
     test_step.dependOn(toolchain_step);
 
@@ -1475,7 +1475,7 @@ pub fn build(b: *std.Build) void {
     const persistent = b.addSystemCommand(&.{"node"});
 
     persistent.addFileArg(b.path("tests/incremental/persistent_cache/cache_test.ts"));
-    persistent.addArtifactArg(cli_dependency.artifact("zxc"));
+    persistent.addFileArg(cli_dependency.namedLazyPath("zxc"));
     persistent.addArg(b.graph.zig_exe);
     persistent_step.dependOn(&persistent.step);
     test_step.dependOn(persistent_step);
@@ -1484,7 +1484,7 @@ pub fn build(b: *std.Build) void {
     const generation_runtime = b.addSystemCommand(&.{"node"});
 
     generation_runtime.addFileArg(b.path("tests/incremental/generation_runtime/runtime_test.ts"));
-    generation_runtime.addArtifactArg(cli_dependency.artifact("zxc"));
+    generation_runtime.addFileArg(cli_dependency.namedLazyPath("zxc"));
     generation_runtime_step.dependOn(&generation_runtime.step);
     test_step.dependOn(generation_runtime_step);
 
@@ -1492,14 +1492,14 @@ pub fn build(b: *std.Build) void {
     const native_generation = b.addSystemCommand(&.{"node"});
 
     native_generation.addFileArg(b.path("tests/incremental/generation_runtime/native_test.ts"));
-    native_generation.addArtifactArg(cli_dependency.artifact("zxc"));
+    native_generation.addFileArg(cli_dependency.namedLazyPath("zxc"));
     native_generation_step.dependOn(&native_generation.step);
     test_step.dependOn(native_generation_step);
 
     const toolchain_concurrency = b.addSystemCommand(&.{"node"});
 
     toolchain_concurrency.addFileArg(b.path("tests/toolchain/concurrent_test.ts"));
-    toolchain_concurrency.addArtifactArg(cli_dependency.artifact("zxc"));
+    toolchain_concurrency.addFileArg(cli_dependency.namedLazyPath("zxc"));
     toolchain_concurrency_step.dependOn(&toolchain_concurrency.step);
     test_step.dependOn(toolchain_concurrency_step);
 

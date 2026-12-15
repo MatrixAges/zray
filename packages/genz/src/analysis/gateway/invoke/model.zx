@@ -37,11 +37,10 @@ export type Symbols = {
     io: u32,
     process: u32,
     request: u32,
-    socket_fd: u32,
+    response: u32,
     timeout_ms: u32,
     req_ctx: u32,
     req_io: u32,
-    respond: u32,
     context: u32,
     encoded: u32,
     empty: u32,
@@ -57,7 +56,7 @@ export type Types = {
     io: u32,
     process: u32,
     request: u32,
-    socket_fd: u32,
+    response: u32,
     timeout_ms: u32
 }
 
@@ -69,7 +68,8 @@ export type Extra = {
     catch_scope_value: u32[],
     catch_scope_capture: u8[]?[],
     catch_scope_body_start: u32[],
-    catch_scope_body_len: u32[]
+    catch_scope_body_len: u32[],
+    const_pointer: u32[]
 }
 
 export type State = {
@@ -88,7 +88,6 @@ export type State = {
     arguments: u32[],
     empty_input: u32,
     parsed_input: u32,
-    input_arena: u32,
     encoded: u32,
     failure_first: u32,
     failure_count: u32,

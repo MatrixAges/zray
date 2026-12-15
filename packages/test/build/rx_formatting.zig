@@ -9,7 +9,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         run.addFileArg(b.path(b.fmt("tests/formatting/rx/{s}_test.ts", .{name})));
         run.addFileInput(b.path("tests/formatting/rx/fixture.ts"));
         run.addFileInput(b.path("tests/formatting/rx/cases.ts"));
-        run.addArtifactArg(cli.artifact("zxc"));
+        run.addFileArg(cli.namedLazyPath("zxc"));
         step.dependOn(&run.step);
     }
 
