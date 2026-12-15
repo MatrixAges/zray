@@ -28,6 +28,7 @@ import {
     slot_roots_const_name,
     unpinned_name
 } from "./const"
+import addSliceArenasField from "./shared_slice_arenas"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -210,9 +211,9 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    return {
+    return addSliceArenasField({
         ...in,
         context: bool_t.state,
         declarations: d7
-    }
+    })
 }

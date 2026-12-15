@@ -32,7 +32,15 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const d0 = errdeferExpr({ state: { ...st, statements: b1 }, value: p.rb_c })
+    const b1b = binding({
+        state: b1,
+        name: "slot_added",
+        type_expr: p.slot_arr_t,
+        value: p.slot_lit,
+        mutable: true
+    })
+
+    const d0 = errdeferExpr({ state: { ...st, statements: b1b }, value: p.rb_c })
 
     const b2 = binding({
         state: d0.statements,

@@ -104,16 +104,11 @@ export default function (in: Input): Output {
         name: "T"
     })
 
-    const s_arena_ptr = constPointer({
+    const s_ret = fallibleType({
         state: {
             ...in,
             context: t_id.state
         },
-        value: arena_t.id
-    })
-
-    const s_ret = fallibleType({
-        state: s_arena_ptr.state,
         payload: t_id.id
     })
 
@@ -177,7 +172,7 @@ export default function (in: Input): Output {
             map_ptr: map_ptr.id,
             stats_ptr: stats_ptr.id,
             t_id: t_id.id,
-            s_arena_ptr: s_arena_ptr.id,
+            s_arena_ptr: any_t.id,
             s_ret: s_ret.id,
             dst_id: dst_id.id,
             src_id: src_id.id,

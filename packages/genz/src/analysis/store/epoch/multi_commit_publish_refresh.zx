@@ -1,0 +1,93 @@
+import {
+    binary,
+    field,
+    identifier,
+    integer,
+    method as invoke
+} from "@/ast/context"
+import { assignment, binding, branch, open } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { store_prefix, name } from "../lifecycle"
+import { published_root_field_name } from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    r_id: u32,
+    cell_r: u32,
+    req_id: u32,
+    did_evac_id: u32,
+    mono_lit: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const objects = s.source.objects
+    const post_id = identifier({ state: s.context, name: "post_root" })
+
+    const post_ld = invoke({
+        state: post_id.state,
+        target: in.cell_r,
+        path: [published_root_field_name, "load"],
+        arguments: [in.mono_lit]
+    })
+
+    const sc_ref = open(s.statements)
+
+    const ref0 = binding({
+        state: sc_ref.state,
+        name: "post_root",
+        type_expr: null,
+        value: post_ld.id,
+        mutable: false
+    })
+
+    const ref_lp = loop({ ctx: post_ld.state, stmts: ref0, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const root_l = integer({ state: c.ctx, value: objects.roots[c.i] })
+                const eq_r = binary({
+                    state: root_l.state,
+                    operator: Op.Equal,
+                    left: in.r_id,
+                    right: root_l.id
+                })
+                const req_s = field({ state: eq_r.state, target: in.req_id, name: sn })
+                const post_s = field(
+                    { state: req_s.state, target: post_id.id, name: sn }
+                )
+                const sc_i = open(c.stmts)
+                c.ctx = post_s.state
+                c.stmts = branch({
+                    scope: {
+                        ...sc_i,
+                        state: assignment(
+                            {
+                                state: sc_i.state,
+                                target: req_s.id,
+                                value: post_s.id
+                            }
+                        )
+                    },
+                    condition: eq_r.id
+                })
+            }
+            c.i += 1
+        }
+    })
+
+    return {
+        ...s,
+        context: ref_lp.ctx,
+        statements: branch({
+            scope: { ...sc_ref, state: ref_lp.stmts },
+            condition: in.did_evac_id
+        })
+    }
+}

@@ -15,6 +15,7 @@ import {
     binding,
     branch,
     evaluate,
+    guard,
     open,
     whileLoop
 } from "@/ast/statements/builder"
@@ -24,6 +25,7 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
+import { release_disabled_name } from "../../lifecycle"
 import {
     commit_lock_field_name,
     dead_bytes_name,
@@ -33,6 +35,7 @@ import {
     root_cells_field_name,
     root_count_const_name
 } from "../../storage/const"
+import emitSliceReclaim from "./multi_reclaim_slices"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -47,9 +50,17 @@ export default function (in: Input): Output {
     const rc_id = identifier({ state: acq.state, name: root_count_const_name.bytes })
     const r_id = identifier({ state: rc_id.state, name: "r" })
 
-    const cells = field(
+    const disabled = field(
         {
             state: r_id.state,
+            target: in.self,
+            name: release_disabled_name.bytes
+        }
+    )
+
+    const cells = field(
+        {
+            state: disabled.state,
             target: in.self,
             name: root_cells_field_name.bytes
         }
@@ -165,8 +176,10 @@ export default function (in: Input): Output {
         right: one.id
     })
 
+    const g0 = guard({ state: in.statements, condition: disabled.id })
+
     const b0 = binding({
-        state: in.statements,
+        state: g0,
         name: "r",
         type_expr: usize_t.id,
         value: zero.id,
@@ -177,7 +190,18 @@ export default function (in: Input): Output {
     const sc_init = open(sc_r.state)
     const s_lk = evaluate({ state: sc_init.state, value: lock_c.id, discard: false })
     const s_dr = evaluate({ state: s_lk, value: drain_c.id, discard: false })
-    const sc_cmp = open(s_dr)
+    const sc_drain = open(s_dr)
+
+    const slice_st = emitSliceReclaim({
+        state: { ...in, context: r_next.state, statements: sc_drain.state },
+        r_id: r_id.id,
+        zero: zero.id,
+        one: one.id,
+        yes: yes.id,
+        nil: nil.id
+    })
+
+    const sc_cmp = open(slice_st.statements)
 
     const br_cmp = branch({
         scope: {
@@ -190,10 +214,15 @@ export default function (in: Input): Output {
                 }
             )
         },
-        condition: compact_c.id
+        condition: c1.id
     })
 
-    const s_unlk = evaluate({ state: br_cmp, value: unlk_c.id, discard: false })
+    const br_drain = branch({
+        scope: { ...sc_drain, state: br_cmp },
+        condition: can_dr.id
+    })
+
+    const s_unlk = evaluate({ state: br_drain, value: unlk_c.id, discard: false })
 
     const br_init = branch(
         { scope: { ...sc_init, state: s_unlk }, condition: initialized.id }
@@ -208,13 +237,12 @@ export default function (in: Input): Output {
                 value: r_next.id
             })
         },
-        columns: in.loops,
+        columns: slice_st.loops,
         condition: r_lt.id
     })
 
     return {
-        ...in,
-        context: r_next.state,
+        ...slice_st,
         loops: lp.columns,
         statements: lp.state
     }

@@ -1,5 +1,7 @@
 import {
+    array,
     binary,
+    boolean,
     checked,
     dereference,
     field,
@@ -7,11 +9,14 @@ import {
     integer,
     method as invoke,
     pointer,
-    primitive
+    primitive,
+    standardField,
+    subscript
 } from "@/ast/context"
 import {
     assignment,
     binding,
+    branch,
     evaluate,
     open,
     result,
@@ -23,7 +28,17 @@ import {
 } from "@/printer/model"
 
 import { arena_name, self_name } from "../lifecycle"
-import { box_value_name, root_count_const_name } from "../storage/const"
+import { child_allocator_name } from "../regions/const"
+import {
+    arena_allocator_name,
+    box_value_name,
+    heap_name,
+    init_name,
+    regions_initialized_name,
+    regions_name,
+    root_count_const_name,
+    slice_arenas_field_name
+} from "../storage/const"
 import { addFunction, fallibleType } from "./ast"
 
 import type { State as Input, State as Output } from "./model"
@@ -76,12 +91,140 @@ export default function (in: Input): Output {
         condition: r_lt.id
     })
 
+    const bool_t = primitive({ state: r_next.state, value: P.Bool })
+    const yes = boolean({ state: bool_t.state, value: true })
+    const count_lit = integer({ state: yes.state, value: in.source.objects.count })
+
+    const arena_t = standardField(
+        {
+            state: count_lit.state,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const self_a0 = field(
+        { state: arena_t.state, target: in.self, name: arena_name.bytes }
+    )
+
+    const child_a0 = field(
+        {
+            state: self_a0.state,
+            target: self_a0.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const arena_init_call = invoke({
+        state: child_a0.state,
+        target: arena_t.id,
+        path: [init_name],
+        arguments: [child_a0.id]
+    })
+
+    const sa_arr = field(
+        {
+            state: arena_init_call.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const s_idx = identifier({ state: sa_arr.state, name: "s_idx" })
+
+    const s_lt = binary({
+        state: s_idx.state,
+        operator: Op.Less,
+        left: s_idx.id,
+        right: count_lit.id
+    })
+
+    const s_next = binary({
+        state: s_lt.state,
+        operator: Op.Add,
+        left: s_idx.id,
+        right: one.id
+    })
+
+    const sa_at = subscript(
+        { state: s_next.state, target: sa_arr.id, index: s_idx.id }
+    )
+
+    const sa_regs = field(
+        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sa_r0 = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: zero.id }
+    )
+
+    const sa_r1 = subscript({ state: sa_r0.state, target: sa_regs.id, index: one.id })
+
+    const sa_init = field(
+        {
+            state: sa_r1.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const empty_flags: u32[] = []
+    const ref_kinds = in.source.objects.ref_kinds
+
+    const has_flags = loop({ ctx: sa_init.state, arr: empty_flags, i: 0 }, {
+        while: c => c.i < in.source.objects.count,
+        next: c => {
+            const is_val = !(c.i < ref_kinds.length && !ref_kinds[c.i].isZero)
+            const b = boolean({ state: c.ctx, value: is_val })
+            c.ctx = b.state
+            c.arr = c.arr.push(b.id).value
+            c.i += 1
+        }
+    })
+
+    const has_arr = array(
+        { state: has_flags.ctx, element: bool_t.id, values: has_flags.arr }
+    )
+
+    const has_at = subscript(
+        { state: has_arr.state, target: has_arr.id, index: s_idx.id }
+    )
+
+    const s_bind = binding({
+        state: lp_r.state,
+        name: "s_idx",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sw_open = open(s_bind)
+    const sw_if = open(sw_open.state)
+
+    const sa0 = assignment(
+        {
+            state: sw_if.state,
+            target: sa_r0.id,
+            value: arena_init_call.id
+        }
+    )
+
+    const sa1 = assignment({ state: sa0, target: sa_r1.id, value: arena_init_call.id })
+    const sa2 = assignment({ state: sa1, target: sa_init.id, value: yes.id })
+    const sw_b = branch({ scope: { ...sw_if, state: sa2 }, condition: has_at.id })
+    const sw_inc = assignment({ state: sw_b, target: s_idx.id, value: s_next.id })
+
+    const sa_loop = whileLoop({
+        scope: { ...sw_open, state: sw_inc },
+        columns: lp_r.columns,
+        condition: s_lt.id
+    })
+
     const st_init = addFunction({
         state: {
             ...in,
-            context: r_next.state,
-            loops: lp_r.columns,
-            statements: lp_r.state
+            context: has_at.state,
+            loops: sa_loop.columns,
+            statements: sa_loop.state
         },
         name: "initRegions",
         names: ["self"],

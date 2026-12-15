@@ -1,0 +1,119 @@
+import { binding, branch, open, result } from "@/ast/statements/builder"
+
+import { deferExpr, errdeferExpr } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    usize_t: u32,
+    zero: u32,
+    empty_obj: u32,
+    sa_addr: u32,
+    not_sa_init: u32,
+    sa_act: u32,
+    standby_expr: u32,
+    errdefer_reset: u32,
+    backing_expr: u32,
+    map_t: u32,
+    map_deinit: u32,
+    stats_t: u32,
+    dst_expr: u32,
+    src_expr: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const b_sa = binding({
+        state: in.state.statements,
+        name: "sa",
+        type_expr: null,
+        value: in.sa_addr,
+        mutable: false
+    })
+
+    const sc_init = open(b_sa)
+
+    const b_guard = branch({
+        scope: { ...sc_init, state: result({ state: sc_init.state, value: null }) },
+        condition: in.not_sa_init
+    })
+
+    const s0 = binding({
+        state: b_guard,
+        name: "old_idx",
+        type_expr: null,
+        value: in.sa_act,
+        mutable: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: "standby_idx",
+        type_expr: null,
+        value: in.standby_expr,
+        mutable: false
+    })
+
+    const st_ed = errdeferExpr(
+        {
+            state: { ...in.state, statements: s1 },
+            value: in.errdefer_reset
+        }
+    )
+
+    const s2 = binding({
+        state: st_ed.statements,
+        name: "backing",
+        type_expr: null,
+        value: in.backing_expr,
+        mutable: false
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: "map",
+        type_expr: in.map_t,
+        value: in.empty_obj,
+        mutable: true
+    })
+
+    const st_md = deferExpr(
+        { state: { ...st_ed, statements: s3 }, value: in.map_deinit }
+    )
+
+    const s4 = binding({
+        state: st_md.statements,
+        name: "stats",
+        type_expr: in.stats_t,
+        value: in.empty_obj,
+        mutable: true
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: "dst",
+        type_expr: null,
+        value: in.dst_expr,
+        mutable: false
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: "src",
+        type_expr: null,
+        value: in.src_expr,
+        mutable: false
+    })
+
+    const s7 = binding({
+        state: s6,
+        name: "box_size",
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    return { ...st_md, statements: s7 }
+}

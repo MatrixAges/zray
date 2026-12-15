@@ -1,4 +1,5 @@
 import {
+    address,
     boolean,
     builtin,
     call,
@@ -8,14 +9,23 @@ import {
     identifier,
     integer,
     method as invoke,
+    nullValue,
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
 import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name } from "../lifecycle"
-import { output_name } from "../storage/const"
+import {
+    counting_alloc_fn_name,
+    output_name,
+    slice_arenas_field_name
+} from "../storage/const"
+import emitSliceSlot from "./commit_helper_slot_slice"
 
+import type { State as Context } from "@/ast/context"
+import type { Columns as Fields } from "@/ast/fields"
+import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as BeginOutput } from "./commit_begin"
 import type { State } from "./model"
 
@@ -31,132 +41,269 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const s = in.s
     const b = in.b
-    const objects = s.source.objects
-    const yes = boolean({ state: s.context, value: true })
+    const dst_id = b.dst_id
+    const scr_id = b.scr_id
+    const map_addr = b.map_addr
+    const scr_alloc = b.scr_alloc
+    const stats_addr = b.stats_addr
+    const next_id = b.next_id
+    const dirty_id = b.dirty_id
+    const ca_t = b.ca_t
+    const s0 = in.s
+    const objects = s0.source.objects
+    const field_base = s0.source.bases.field_base
+    const self_id = s0.self
+    const yes = boolean({ state: s0.context, value: true })
     const prom_fn = identifier({ state: yes.state, name: "promote" })
+    const ssrc_fn = identifier({ state: prom_fn.state, name: "buildSliceSrc" })
 
-    const res = loop({ ctx: prom_fn.state, stmts: s.statements, i: 0 }, {
+    const ca_fn = identifier(
+        { state: ssrc_fn.state, name: counting_alloc_fn_name.bytes }
+    )
+
+    const nil = nullValue(ca_fn.state)
+    const slot_added_id = identifier({ state: nil.state, name: "slot_added" })
+
+    const sa_arr = field(
+        {
+            state: slot_added_id.state,
+            target: self_id,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const ssrc_id = identifier({ state: sa_arr.state, name: "slice_src" })
+    const ssrc_addr = address({ state: ssrc_id.state, value: ssrc_id.id })
+
+    const res = loop({
+        ctx: ssrc_addr.state,
+        fields: s0.fields,
+        errdefs: s0.extra_statements.errdefer_expression,
+        stmts: s0.statements,
+        i: 0
+    }, {
         while: c => c.i < objects.count,
         next: c => {
             if (objects.writable[c.i]) {
-                const sn = name({ prefix: store_prefix.bytes, index: c.i })
-                const cand_n = name({ prefix: "cand_", index: c.i })
-                const ch_f = field({ state: c.ctx, target: in.changes_id, name: sn })
-                const cand_id = identifier({ state: ch_f.state, name: cand_n })
-                const init_m = identifier(
-                    {
-                        state: cand_id.state,
-                        name: name({ prefix: initial_prefix.bytes, index: c.i })
-                    }
-                )
-                const out_t = field(
-                    {
-                        state: init_m.state,
-                        target: init_m.id,
-                        name: output_name.bytes
-                    }
-                )
-                const req_s = field(
-                    { state: out_t.state, target: in.req_id, name: sn }
-                )
-                const req_ptr = builtin(
-                    {
-                        state: req_s.state,
-                        name: Builtin.IntFromPtr,
-                        arguments: [req_s.id]
-                    }
-                )
-                const idx_l = integer({ state: req_ptr.state, value: c.i })
-                const ps_at = subscript(
-                    {
-                        state: idx_l.state,
-                        target: in.prev_slots_id,
-                        index: idx_l.id
-                    }
-                )
-                const prom_c = checked(call({
-                    state: ps_at.state,
-                    callee: prom_fn.id,
-                    arguments: [
-                        out_t.id,
-                        b.dst_id,
-                        b.scr_id,
-                        b.map_addr,
-                        b.scr_alloc,
-                        cand_id.id,
-                        b.stats_addr,
-                        in.claim_id
-                    ],
-                    fallible: false
-                }))
-                const box_c = checked(invoke({
-                    state: prom_c.state,
-                    target: b.dst_id,
-                    path: ["create"],
-                    arguments: [out_t.id]
-                }))
-                const prom_id = identifier({ state: box_c.state, name: "promoted" })
-                const box_id = identifier({ state: prom_id.state, name: "created" })
-                const box_deref = dereference({ state: box_id.state, value: box_id.id })
-                const nr_s = field(
-                    { state: box_deref.state, target: b.next_id, name: sn }
-                )
-                const dirty_at = subscript(
-                    {
-                        state: nr_s.state,
-                        target: b.dirty_id,
-                        index: idx_l.id
-                    }
-                )
-
-                const sc = open(c.stmts)
-                const s0 = assignment(
-                    {
-                        state: sc.state,
-                        target: ps_at.id,
-                        value: req_ptr.id
-                    }
-                )
-                const s1 = binding({
-                    state: s0,
-                    name: "promoted",
-                    type_expr: null,
-                    value: prom_c.id,
-                    mutable: false
+                const is_val =
+                    c.i >= objects.ref_kinds.length || objects.ref_kinds[c.i].isZero
+                const step = emitSlot({
+                    ctx: c.ctx,
+                    fields: c.fields,
+                    errdefs: c.errdefs,
+                    stmts: c.stmts,
+                    field_base,
+                    self_id,
+                    dst_id,
+                    scr_id,
+                    map_addr,
+                    scr_alloc,
+                    stats_addr,
+                    next_id,
+                    dirty_id,
+                    ca_t,
+                    req_id: in.req_id,
+                    changes_id: in.changes_id,
+                    claim_id: in.claim_id,
+                    prev_slots_id: in.prev_slots_id,
+                    yes: yes.id,
+                    nil: nil.id,
+                    prom_fn: prom_fn.id,
+                    ssrc_fn: ssrc_fn.id,
+                    ca_fn: ca_fn.id,
+                    slot_added_id: slot_added_id.id,
+                    sa_arr: sa_arr.id,
+                    ssrc_addr: ssrc_addr.id,
+                    i: c.i,
+                    is_val
                 })
-                const s2 = binding({
-                    state: s1,
-                    name: "created",
-                    type_expr: null,
-                    value: box_c.id,
-                    mutable: false
-                })
-                const s3 = assignment(
-                    {
-                        state: s2,
-                        target: box_deref.id,
-                        value: prom_id.id
-                    }
-                )
-                const s4 = assignment({ state: s3, target: nr_s.id, value: box_id.id })
-                const s5 = assignment(
-                    { state: s4, target: dirty_at.id, value: yes.id }
-                )
-
-                c.ctx = dirty_at.state
-                c.stmts = branch(
-                    {
-                        scope: { ...sc, state: s5 },
-                        condition: ch_f.id,
-                        capture: cand_n
-                    }
-                )
+                c.ctx = step.ctx
+                c.fields = step.fields
+                c.errdefs = step.errdefs
+                c.stmts = step.stmts
             }
             c.i += 1
         }
     })
 
-    return { ...s, context: res.ctx, statements: res.stmts }
+    return {
+        ...s0,
+        context: res.ctx,
+        fields: res.fields,
+        statements: res.stmts,
+        extra_statements.errdefer_expression: res.errdefs
+    }
+}
+
+function emitSlot(req: {
+    ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
+    stmts: Statements,
+    field_base: u32,
+    self_id: u32,
+    dst_id: u32,
+    scr_id: u32,
+    map_addr: u32,
+    scr_alloc: u32,
+    stats_addr: u32,
+    next_id: u32,
+    dirty_id: u32,
+    ca_t: u32,
+    req_id: u32,
+    changes_id: u32,
+    claim_id: u32,
+    prev_slots_id: u32,
+    yes: u32,
+    nil: u32,
+    prom_fn: u32,
+    ssrc_fn: u32,
+    ca_fn: u32,
+    slot_added_id: u32,
+    sa_arr: u32,
+    ssrc_addr: u32,
+    i: u64,
+    is_val: bool
+}): {
+    ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
+    stmts: Statements
+} {
+    const sn = name({ prefix: store_prefix.bytes, index: req.i })
+    const cand_n = name({ prefix: "cand_", index: req.i })
+    const ch_f = field({ state: req.ctx, target: req.changes_id, name: sn })
+    const cand_id = identifier({ state: ch_f.state, name: cand_n })
+
+    const init_m = identifier(
+        {
+            state: cand_id.state,
+            name: name({ prefix: initial_prefix.bytes, index: req.i })
+        }
+    )
+
+    const out_t = field(
+        { state: init_m.state, target: init_m.id, name: output_name.bytes }
+    )
+
+    const req_s = field({ state: out_t.state, target: req.req_id, name: sn })
+
+    const req_ptr = builtin(
+        {
+            state: req_s.state,
+            name: Builtin.IntFromPtr,
+            arguments: [req_s.id]
+        }
+    )
+
+    const idx_l = integer({ state: req_ptr.state, value: req.i })
+
+    const ps_at = subscript(
+        { state: idx_l.state, target: req.prev_slots_id, index: idx_l.id }
+    )
+
+    if (req.is_val) {
+        return emitSliceSlot({
+            ctx: ps_at.state,
+            fields: req.fields,
+            errdefs: req.errdefs,
+            stmts: req.stmts,
+            field_base: req.field_base,
+            self_id: req.self_id,
+            dst_id: req.dst_id,
+            scr_id: req.scr_id,
+            map_addr: req.map_addr,
+            scr_alloc: req.scr_alloc,
+            stats_addr: req.stats_addr,
+            next_id: req.next_id,
+            dirty_id: req.dirty_id,
+            ca_t: req.ca_t,
+            claim_id: req.claim_id,
+            yes: req.yes,
+            nil: req.nil,
+            prom_fn: req.prom_fn,
+            ssrc_fn: req.ssrc_fn,
+            ca_fn: req.ca_fn,
+            slot_added_id: req.slot_added_id,
+            sa_arr: req.sa_arr,
+            ssrc_addr: req.ssrc_addr,
+            sn,
+            cand_n,
+            ch_f: ch_f.id,
+            cand_id: cand_id.id,
+            init_id: init_m.id,
+            req_ptr: req_ptr.id,
+            idx_l: idx_l.id,
+            ps_at: ps_at.id
+        })
+    }
+
+    const prom_c = checked(call({
+        state: ps_at.state,
+        callee: req.prom_fn,
+        arguments: [
+            out_t.id,
+            req.dst_id,
+            req.scr_id,
+            req.map_addr,
+            req.scr_alloc,
+            cand_id.id,
+            req.stats_addr,
+            req.claim_id
+        ],
+        fallible: false
+    }))
+
+    const box_c = checked(invoke({
+        state: prom_c.state,
+        target: req.dst_id,
+        path: ["create"],
+        arguments: [out_t.id]
+    }))
+
+    const prom_id = identifier({ state: box_c.state, name: "promoted" })
+    const box_id = identifier({ state: prom_id.state, name: "created" })
+    const box_deref = dereference({ state: box_id.state, value: box_id.id })
+    const nr_s = field({ state: box_deref.state, target: req.next_id, name: sn })
+
+    const dirty_at = subscript(
+        { state: nr_s.state, target: req.dirty_id, index: idx_l.id }
+    )
+
+    const sc = open(req.stmts)
+    const s0 = assignment({ state: sc.state, target: ps_at.id, value: req_ptr.id })
+
+    const s1 = binding({
+        state: s0,
+        name: "promoted",
+        type_expr: null,
+        value: prom_c.id,
+        mutable: false
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: "created",
+        type_expr: null,
+        value: box_c.id,
+        mutable: false
+    })
+
+    const s3 = assignment({ state: s2, target: box_deref.id, value: prom_id.id })
+    const s4 = assignment({ state: s3, target: nr_s.id, value: box_id.id })
+    const s5 = assignment({ state: s4, target: dirty_at.id, value: req.yes })
+
+    return {
+        ctx: dirty_at.state,
+        fields: req.fields,
+        errdefs: req.errdefs,
+        stmts: branch(
+            {
+                scope: { ...sc, state: s5 },
+                condition: ch_f.id,
+                capture: cand_n
+            }
+        )
+    }
 }

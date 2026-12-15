@@ -2,16 +2,28 @@ import {
     binary,
     boolean,
     field,
+    identifier,
     integer,
     method as invoke,
     nullValue,
+    primitive,
+    subscript,
     text,
     unary
 } from "@/ast/context"
-import { branch, evaluate, guard, open } from "@/ast/statements/builder"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    guard,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
+    ExpressionsPrimitive as P,
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
 
@@ -21,7 +33,8 @@ import {
     dead_bytes_name,
     global_epoch_name,
     pending_reset_epoch_name,
-    regions_initialized_name
+    regions_initialized_name,
+    slice_arenas_field_name
 } from "../../storage/const"
 
 import type { State as Input, State as Output } from "../model"
@@ -39,11 +52,9 @@ export default function (in: Input): Output {
         name: regions_initialized_name.bytes
     })
 
-    const not_init = unary({
-        state: reg_init.state,
-        operator: UOp.Not,
-        operand: reg_init.id
-    })
+    const not_init = unary(
+        { state: reg_init.state, operator: UOp.Not, operand: reg_init.id }
+    )
 
     const skip_cond = binary({
         state: not_init.state,
@@ -52,41 +63,25 @@ export default function (in: Input): Output {
         right: not_init.id
     })
 
-    const yes = boolean({
-        state: skip_cond.state,
-        value: true
-    })
-
-    const zero = integer({
-        state: yes.state,
-        value: 0
-    })
-
-    const nil = nullValue(zero.state)
-
-    const mono = text({
-        state: nil.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
+    const usize_t = primitive({ state: skip_cond.state, value: P.Usize })
+    const yes = boolean({ state: usize_t.state, value: true })
+    const zero = integer({ state: yes.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const count_lit = integer({ state: one.state, value: in.source.objects.count })
+    const nil = nullValue(count_lit.state)
+    const mono = text({ state: nil.state, kind: K.EnumLiteral, value: "monotonic" })
 
     const lock_call = invoke({
         state: mono.state,
         target: in.self,
-        path: [
-            commit_lock_field_name,
-            "lock"
-        ],
+        path: [commit_lock_field_name, "lock"],
         arguments: []
     })
 
     const unlock_call = invoke({
         state: lock_call.state,
         target: in.self,
-        path: [
-            commit_lock_field_name,
-            "unlock"
-        ],
+        path: [commit_lock_field_name, "unlock"],
         arguments: []
     })
 
@@ -97,39 +92,10 @@ export default function (in: Input): Output {
         arguments: [yes.id]
     })
 
-    const pend = field({
+    const load_epoch = invoke({
         state: drain_call.state,
         target: in.self,
-        name: pending_reset_epoch_name.bytes
-    })
-
-    const pend_null = binary({
-        state: pend.state,
-        operator: Op.Equal,
-        left: pend.id,
-        right: nil.id
-    })
-
-    const dead = field({
-        state: pend_null.state,
-        target: in.self,
-        name: dead_bytes_name.bytes
-    })
-
-    const dead_gt = binary({
-        state: dead.state,
-        operator: Op.Greater,
-        left: dead.id,
-        right: zero.id
-    })
-
-    const load_epoch = invoke({
-        state: dead_gt.state,
-        target: in.self,
-        path: [
-            global_epoch_name,
-            "load"
-        ],
+        path: [global_epoch_name, "load"],
         arguments: [mono.id]
     })
 
@@ -140,67 +106,199 @@ export default function (in: Input): Output {
         arguments: [load_epoch.id]
     })
 
-    const c1 = binary({
-        state: can_drain.state,
+    const idx_id = identifier({ state: can_drain.state, name: "sa_idx" })
+
+    const sa_arr = field(
+        {
+            state: idx_id.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: idx_id.id }
+    )
+
+    const sa_init = field(
+        {
+            state: sa_at.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_pend = field(
+        {
+            state: sa_init.state,
+            target: sa_at.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_dead = field(
+        { state: sa_pend.state, target: sa_at.id, name: dead_bytes_name.bytes }
+    )
+
+    const sa_pend_null = binary({
+        state: sa_dead.state,
+        operator: Op.Equal,
+        left: sa_pend.id,
+        right: nil.id
+    })
+
+    const sa_dead_gt = binary({
+        state: sa_pend_null.state,
+        operator: Op.Greater,
+        left: sa_dead.id,
+        right: zero.id
+    })
+
+    const sa_c0 = binary({
+        state: sa_dead_gt.state,
+        operator: Op.LogicalAnd,
+        left: sa_init.id,
+        right: sa_pend_null.id
+    })
+
+    const sa_cond = binary({
+        state: sa_c0.state,
+        operator: Op.LogicalAnd,
+        left: sa_c0.id,
+        right: sa_dead_gt.id
+    })
+
+    const evac_slice = invoke({
+        state: sa_cond.state,
+        target: in.self,
+        path: ["tryEvacuateSlice"],
+        arguments: [idx_id.id, yes.id]
+    })
+
+    const idx_lt = binary({
+        state: evac_slice.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: count_lit.id
+    })
+
+    const idx_inc = binary({
+        state: idx_lt.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const pend = field(
+        {
+            state: idx_inc.state,
+            target: in.self,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const pend_null = binary({
+        state: pend.state,
+        operator: Op.Equal,
+        left: pend.id,
+        right: nil.id
+    })
+
+    const dead = field(
+        {
+            state: pend_null.state,
+            target: in.self,
+            name: dead_bytes_name.bytes
+        }
+    )
+
+    const dead_gt = binary({
+        state: dead.state,
+        operator: Op.Greater,
+        left: dead.id,
+        right: zero.id
+    })
+
+    const root_cond = binary({
+        state: dead_gt.state,
         operator: Op.LogicalAnd,
         left: pend_null.id,
         right: dead_gt.id
     })
 
-    const compact_cond = binary({
-        state: c1.state,
-        operator: Op.LogicalAnd,
-        left: c1.id,
-        right: can_drain.id
-    })
-
     const evac_call = invoke({
-        state: compact_cond.state,
+        state: root_cond.state,
         target: in.self,
         path: ["tryEvacuate"],
         arguments: [yes.id]
     })
 
-    const s0 = guard({
-        state: in.statements,
-        condition: skip_cond.id
+    const s0 = guard({ state: in.statements, condition: skip_cond.id })
+    const s1 = evaluate({ state: s0, value: lock_call.id, discard: false })
+    const s2 = evaluate({ state: s1, value: drain_call.id, discard: false })
+
+    const sc_drain = open(s2)
+
+    const s_idx = binding({
+        state: sc_drain.state,
+        name: "sa_idx",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
     })
 
-    const s1 = evaluate({
-        state: s0,
-        value: lock_call.id,
-        discard: false
+    const w = open(s_idx)
+    const sc_sa = open(w.state)
+
+    const w0 = branch({
+        scope: {
+            ...sc_sa,
+            state: evaluate(
+                {
+                    state: sc_sa.state,
+                    value: evac_slice.id,
+                    discard: false
+                }
+            )
+        },
+        condition: sa_cond.id
     })
 
-    const s2 = evaluate({
-        state: s1,
-        value: drain_call.id,
-        discard: false
+    const w1 = assignment({ state: w0, target: idx_id.id, value: idx_inc.id })
+
+    const lp = whileLoop({
+        scope: { ...w, state: w1 },
+        columns: in.loops,
+        condition: idx_lt.id
     })
 
-    const if_scope = open(s2)
+    const sc_root = open(lp.state)
+
+    const r0 = branch({
+        scope: {
+            ...sc_root,
+            state: evaluate(
+                {
+                    state: sc_root.state,
+                    value: evac_call.id,
+                    discard: false
+                }
+            )
+        },
+        condition: root_cond.id
+    })
 
     const s3 = branch({
-        scope: {
-            ...if_scope,
-            state: evaluate({
-                state: if_scope.state,
-                value: evac_call.id,
-                discard: false
-            })
-        },
-        condition: compact_cond.id
+        scope: { ...sc_drain, state: r0 },
+        condition: can_drain.id
     })
 
-    const s4 = evaluate({
-        state: s3,
-        value: unlock_call.id,
-        discard: false
-    })
+    const s4 = evaluate({ state: s3, value: unlock_call.id, discard: false })
 
     return {
         ...in,
         context: evac_call.state,
-        statements: s4
+        statements: s4,
+        loops: lp.columns
     }
 }

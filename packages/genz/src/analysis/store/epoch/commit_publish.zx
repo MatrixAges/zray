@@ -9,6 +9,7 @@ import {
     published_root_field_name
 } from "../storage/const"
 import { addFunction } from "./ast"
+import emitPromoteDirtySlices from "./commit_promote_dirty"
 import emitPublishEvac from "./commit_publish_evac"
 import emitPublishMirror from "./commit_publish_mirror"
 import emitPublishSeal from "./commit_publish_seal"
@@ -61,8 +62,11 @@ export default function (in: Input): Output {
         state: mirrored,
         req_id: t.req_id,
         post_id: t.post_id,
+        dirty_id: t.dirty_id,
         added_id: t.added_id,
+        slot_added_id: t.slot_added_id,
         zero: t.zero,
+        one: t.one,
         two: t.two,
         evac_min: t.evac_min,
         no: t.no,
@@ -79,7 +83,8 @@ export default function (in: Input): Output {
             "prev_root",
             "next_root",
             "dirty",
-            "added"
+            "added",
+            "slot_added"
         ],
         types: [
             st0.self_type,
@@ -87,7 +92,8 @@ export default function (in: Input): Output {
             t.s_croot,
             t.root_ptr,
             t.s_cdirty,
-            t.usize_t
+            t.usize_t,
+            t.s_cslot_added
         ],
         return_type: st0.unit,
         exported: false,
@@ -107,7 +113,7 @@ export default function (in: Input): Output {
         right: t.added_id
     })
 
-    return addFunction({
+    const after_adb = addFunction({
         state: {
             ...after_evac,
             context: dead_add.state,
@@ -130,4 +136,6 @@ export default function (in: Input): Output {
         exported: false,
         root: true
     })
+
+    return emitPromoteDirtySlices(after_adb)
 }

@@ -15,143 +15,250 @@ import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name } from "../lifecycle"
 import { output_name, version_prefix } from "../storage/const"
+import emitOneSlot from "./commit_promote_dirty_slot"
 
 import type { State as Context } from "@/ast/context"
+import type { Columns as Fields } from "@/ast/fields"
 import type { State as Statements } from "@/ast/statements/builder"
 import type { Objects } from "../objects"
 
 export type Input = {
     objects: Objects,
     ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
     stmts: Statements,
+    field_base: u32,
+    self_id: u32,
+    nil: u32,
+    ca_t: u32,
     r_id: u32,
+    touched_id: u32,
     ma_id: u32,
     sa_id: u32,
     dst_id: u32,
     prev_id: u32,
     stg_id: u32,
     dirty_id: u32,
+    slot_added_id: u32,
     nr_id: u32,
+    map_id: u32,
     map_addr: u32,
+    stats_id: u32,
     stats_addr: u32,
+    sa_arr: u32,
+    prom_fn: u32,
+    ssrc_fn: u32,
+    ca_fn: u32,
+    prom_id: u32,
+    box_id: u32,
+    ssrc_addr: u32,
     one: u32
 }
 
 export type Output = {
     ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
     stmts: Statements
 }
 
 export default function (in: Input): Output {
     const nil = nullValue(in.ctx)
     const prom_fn = identifier({ state: nil.state, name: "promote" })
+    const ref_kinds = in.objects.ref_kinds
 
-    return loop({ ctx: prom_fn.state, stmts: in.stmts, i: 0 }, {
+    return loop({
+        ctx: prom_fn.state,
+        fields: in.fields,
+        errdefs: in.errdefs,
+        stmts: in.stmts,
+        i: 0
+    }, {
         while: c => c.i < in.objects.count,
         next: c => {
             if (in.objects.writable[c.i]) {
-                const idx_l = integer({ state: c.ctx, value: c.i })
-                const root_l = integer(
-                    { state: idx_l.state, value: in.objects.roots[c.i] }
-                )
-                const d_deref = dereference({ state: root_l.state, value: in.dirty_id })
-                const is_d = subscript(
-                    {
-                        state: d_deref.state,
-                        target: d_deref.id,
-                        index: idx_l.id
-                    }
-                )
-                const is_r = binary({
-                    state: is_d.state,
-                    operator: Op.Equal,
-                    left: in.r_id,
-                    right: root_l.id
-                })
-                const cond = binary({
-                    state: is_r.state,
-                    operator: Op.LogicalAnd,
-                    left: is_d.id,
-                    right: is_r.id
-                })
-                const sn = name({ prefix: store_prefix.bytes, index: c.i })
-                const vn = name({ prefix: version_prefix.bytes, index: c.i })
-                const init_m = identifier(
-                    {
-                        state: cond.state,
-                        name: name({ prefix: initial_prefix.bytes, index: c.i })
-                    }
-                )
-                const out_t = field(
-                    {
-                        state: init_m.state,
-                        target: init_m.id,
-                        name: output_name.bytes
-                    }
-                )
-                const stg_p = field(
-                    { state: out_t.state, target: in.stg_id, name: sn }
-                )
-                const stg_v = dereference({ state: stg_p.state, value: stg_p.id })
-                const prom_c = checked(call({
-                    state: stg_v.state,
-                    callee: prom_fn.id,
-                    arguments: [
-                        out_t.id,
-                        in.dst_id,
-                        in.sa_id,
-                        in.map_addr,
-                        in.ma_id,
-                        stg_v.id,
-                        in.stats_addr,
-                        nil.id
-                    ],
-                    fallible: false
-                }))
-                const box_c = checked(invoke({
-                    state: prom_c.state,
-                    target: in.dst_id,
-                    path: ["create"],
-                    arguments: [out_t.id]
-                }))
-                const prom_id = identifier({ state: box_c.state, name: "promoted" })
-                const box_id = identifier({ state: prom_id.state, name: "created" })
-                const box_d = dereference({ state: box_id.state, value: box_id.id })
-                const nr_s = field({ state: box_d.state, target: in.nr_id, name: sn })
-                const nr_v = field({ state: nr_s.state, target: in.nr_id, name: vn })
-                const pr_v = field({ state: nr_v.state, target: in.prev_id, name: vn })
-                const inc_v = binary({
-                    state: pr_v.state,
-                    operator: Op.Add,
-                    left: pr_v.id,
-                    right: in.one
-                })
+                const is_val = c.i >= ref_kinds.length || ref_kinds[c.i].isZero
 
-                const sc = open(c.stmts)
-                const s1 = binding({
-                    state: sc.state,
-                    name: "promoted",
-                    type_expr: null,
-                    value: prom_c.id,
-                    mutable: false
-                })
-                const s2 = binding({
-                    state: s1,
-                    name: "created",
-                    type_expr: null,
-                    value: box_c.id,
-                    mutable: false
-                })
-                const s3 = assignment(
-                    { state: s2, target: box_d.id, value: prom_id.id }
-                )
-                const s4 = assignment({ state: s3, target: nr_s.id, value: box_id.id })
-                const s5 = assignment({ state: s4, target: nr_v.id, value: inc_v.id })
-                c.ctx = inc_v.state
-                c.stmts = branch({ scope: { ...sc, state: s5 }, condition: cond.id })
+                if (is_val) {
+                    const step = emitOneSlot({
+                        ctx: c.ctx,
+                        fields: c.fields,
+                        errdefs: c.errdefs,
+                        stmts: c.stmts,
+                        field_base: in.field_base,
+                        self_id: in.self_id,
+                        i: c.i,
+                        nil: in.nil,
+                        ca_t: in.ca_t,
+                        scr_id: in.sa_id,
+                        ex_id: in.nil,
+                        map_clear_id: in.map_id,
+                        map_arg: in.map_addr,
+                        stats_id: in.stats_addr,
+                        src_root_id: in.stg_id,
+                        nr_id: in.nr_id,
+                        prev_id: in.prev_id,
+                        one_id: in.one,
+                        r_id: in.r_id,
+                        touched_arg: in.touched_id,
+                        root_val: in.objects.roots[c.i],
+                        dirty_id: in.dirty_id,
+                        sa_added_id: in.slot_added_id,
+                        scr_alloc_id: in.ma_id,
+                        sa_arr: in.sa_arr,
+                        prom_fn: in.prom_fn,
+                        ssrc_fn: in.ssrc_fn,
+                        ca_fn: in.ca_fn,
+                        prom_id: in.prom_id,
+                        box_id: in.box_id,
+                        ssrc_addr: in.ssrc_addr
+                    })
+                    c.ctx = step.ctx
+                    c.fields = step.fields
+                    c.errdefs = step.errdefs
+                    c.stmts = step.stmts
+                } else {
+                    const idx_l = integer({ state: c.ctx, value: c.i })
+                    const root_l = integer(
+                        {
+                            state: idx_l.state,
+                            value: in.objects.roots[c.i]
+                        }
+                    )
+                    const d_deref = dereference(
+                        { state: root_l.state, value: in.dirty_id }
+                    )
+                    const is_d = subscript(
+                        {
+                            state: d_deref.state,
+                            target: d_deref.id,
+                            index: idx_l.id
+                        }
+                    )
+                    const is_r = binary({
+                        state: is_d.state,
+                        operator: Op.Equal,
+                        left: in.r_id,
+                        right: root_l.id
+                    })
+                    const cond = binary({
+                        state: is_r.state,
+                        operator: Op.LogicalAnd,
+                        left: is_d.id,
+                        right: is_r.id
+                    })
+                    const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                    const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                    const init_m = identifier({
+                        state: cond.state,
+                        name: name({
+                            prefix: initial_prefix.bytes,
+                            index: c.i
+                        })
+                    })
+                    const out_t = field(
+                        {
+                            state: init_m.state,
+                            target: init_m.id,
+                            name: output_name.bytes
+                        }
+                    )
+                    const stg_p = field(
+                        { state: out_t.state, target: in.stg_id, name: sn }
+                    )
+                    const stg_v = dereference({ state: stg_p.state, value: stg_p.id })
+                    const prom_c = checked(call({
+                        state: stg_v.state,
+                        callee: prom_fn.id,
+                        arguments: [
+                            out_t.id,
+                            in.dst_id,
+                            in.sa_id,
+                            in.map_addr,
+                            in.ma_id,
+                            stg_v.id,
+                            in.stats_addr,
+                            nil.id
+                        ],
+                        fallible: false
+                    }))
+                    const box_c = checked(invoke({
+                        state: prom_c.state,
+                        target: in.dst_id,
+                        path: ["create"],
+                        arguments: [out_t.id]
+                    }))
+                    const prom_id = identifier({ state: box_c.state, name: "promoted" })
+                    const box_id = identifier({ state: prom_id.state, name: "created" })
+                    const box_d = dereference({ state: box_id.state, value: box_id.id })
+                    const nr_s = field(
+                        { state: box_d.state, target: in.nr_id, name: sn }
+                    )
+                    const nr_v = field(
+                        { state: nr_s.state, target: in.nr_id, name: vn }
+                    )
+                    const pr_v = field(
+                        { state: nr_v.state, target: in.prev_id, name: vn }
+                    )
+                    const inc_v = binary({
+                        state: pr_v.state,
+                        operator: Op.Add,
+                        left: pr_v.id,
+                        right: in.one
+                    })
+                    const sc = open(c.stmts)
+                    const s1 = binding({
+                        state: sc.state,
+                        name: "promoted",
+                        type_expr: null,
+                        value: prom_c.id,
+                        mutable: false
+                    })
+                    const s2 = binding({
+                        state: s1,
+                        name: "created",
+                        type_expr: null,
+                        value: box_c.id,
+                        mutable: false
+                    })
+                    const s3 = assignment(
+                        {
+                            state: s2,
+                            target: box_d.id,
+                            value: prom_id.id
+                        }
+                    )
+                    const s4 = assignment(
+                        {
+                            state: s3,
+                            target: nr_s.id,
+                            value: box_id.id
+                        }
+                    )
+                    const s5 = assignment(
+                        {
+                            state: s4,
+                            target: nr_v.id,
+                            value: inc_v.id
+                        }
+                    )
+                    c.ctx = inc_v.state
+                    c.stmts = branch(
+                        {
+                            scope: { ...sc, state: s5 },
+                            condition: cond.id
+                        }
+                    )
+                }
             }
             c.i += 1
         },
-        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+        return: c => ({
+            ctx: c.ctx,
+            fields: c.fields,
+            errdefs: c.errdefs,
+            stmts: c.stmts
+        })
     })
 }

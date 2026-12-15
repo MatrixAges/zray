@@ -7,6 +7,7 @@ import {
     dereference,
     field,
     identifier,
+    integer,
     method as invoke
 } from "@/ast/context"
 import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
@@ -32,6 +33,7 @@ export type SingleCtx = {
     prev_id: u32,
     next_id: u32,
     dirty_id: u32,
+    sa_added_id: u32,
     lock_c: u32,
     unlock_c: u32,
     drain_c: u32,
@@ -53,7 +55,10 @@ export type SingleCtx = {
     nr_d: u32,
     pr_d: u32,
     dirty_lit: u32,
+    sa_added_lit: u32,
+    rb_slice_c: u32,
     ams_c: u32,
+    pds_c: u32,
     seal_c: u32,
     fin_c: u32
 }
@@ -64,11 +69,28 @@ export type Output = SingleCtx
 
 export default function (in: Input): Output {
     const count = in.source.objects.count
+    const writable = in.source.objects.writable
+    const ref_kinds = in.source.objects.ref_kinds
     const p = prepSingle(in)
     const st = p.state
 
+    const all_value = loop({ ok: true, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            const is_ref = c.i < ref_kinds.length && !ref_kinds[c.i].isZero
+
+            if (writable[c.i] && is_ref) {
+                c.ok = false
+            }
+            c.i += 1
+        },
+        return: c => c.ok
+    })
+
+    const zero = integer({ state: st.context, value: 0 })
+
     const ma_deinit = invoke({
-        state: st.context,
+        state: zero.state,
         target: p.ma_id,
         path: [deinit_name],
         arguments: []
@@ -99,13 +121,14 @@ export default function (in: Input): Output {
     const prom_fn = identifier({ state: txn_t.state, name: "promote" })
     const pmap_addr = address({ state: prom_fn.state, value: p.pmap_id })
     const stats_addr = address({ state: pmap_addr.state, value: p.stats_id })
+    const step_dst = all_value ? p.ma_alloc_id : p.dst_id
 
     const prom_c = checked(call({
         state: stats_addr.state,
         callee: prom_fn.id,
         arguments: [
             txn_t.id,
-            p.dst_id,
+            step_dst,
             p.scr_id,
             pmap_addr.id,
             p.ma_alloc_id,
@@ -136,11 +159,33 @@ export default function (in: Input): Output {
         return: c => c.arr
     })
 
+    const sa_zeros = loop({ arr: empty_no, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(zero.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
     const dirty_lit = array({ state: pr_d.state, element: p.bool_t, values: zeros })
-    const dirty_addr = address({ state: dirty_lit.state, value: p.dirty_id })
+
+    const sa_added_lit = array(
+        { state: dirty_lit.state, element: p.usize_t, values: sa_zeros }
+    )
+
+    const dirty_addr = address({ state: sa_added_lit.state, value: p.dirty_id })
+    const sa_added_addr = address({ state: dirty_addr.state, value: p.sa_added_id })
+
+    const rb_slice_c = invoke({
+        state: sa_added_addr.state,
+        target: st.self,
+        path: ["rollbackSliceCountings"],
+        arguments: [sa_added_addr.id]
+    })
 
     const ams_fn = identifier(
-        { state: dirty_addr.state, name: apply_mapped_step_name.bytes }
+        { state: rb_slice_c.state, name: apply_mapped_step_name.bytes }
     )
 
     const ams_c = checked(call({
@@ -149,7 +194,7 @@ export default function (in: Input): Output {
         arguments: [
             p.la_id,
             p.map_arg,
-            p.dst_id,
+            step_dst,
             p.next_id,
             dirty_addr.id,
             p.prom_id
@@ -157,8 +202,28 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
+    const ma_addr = address({ state: ams_c.state, value: p.ma_id })
+    const pds_ex = all_value ? ma_addr.id : p.reg_at_addr
+
+    const pds_c = checked(invoke({
+        state: ma_addr.state,
+        target: st.self,
+        path: ["promoteDirtySlicesMulti"],
+        arguments: [
+            p.r_id,
+            p.scr_id,
+            pds_ex,
+            pmap_addr.id,
+            p.ma_alloc_id,
+            stats_addr.id,
+            p.next_id,
+            dirty_addr.id,
+            sa_added_addr.id
+        ]
+    }))
+
     const seal_fn = identifier(
-        { state: ams_c.state, name: seal_published_root_name.bytes }
+        { state: pds_c.state, name: seal_published_root_name.bytes }
     )
 
     const seal_c = call({
@@ -177,7 +242,8 @@ export default function (in: Input): Output {
             p.req_id,
             p.next_id,
             dirty_addr.id,
-            p.ca_bytes
+            p.ca_bytes,
+            sa_added_addr.id
         ]
     })
 
@@ -192,6 +258,7 @@ export default function (in: Input): Output {
             "prev_id",
             "next_id",
             "dirty_id",
+            "sa_added_id",
             "lock_c",
             "unlock_c",
             "drain_c",
@@ -215,7 +282,10 @@ export default function (in: Input): Output {
         nr_d: nr_d.id,
         pr_d: pr_d.id,
         dirty_lit: dirty_lit.id,
+        sa_added_lit: sa_added_lit.id,
+        rb_slice_c: rb_slice_c.id,
         ams_c: ams_c.id,
+        pds_c: pds_c.id,
         seal_c: seal_c.id,
         fin_c: fin_c.id
     }

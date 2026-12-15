@@ -1,0 +1,201 @@
+import {
+    binary,
+    boolean,
+    builtin,
+    call,
+    comptime,
+    field,
+    identifier,
+    integer,
+    pointer,
+    primitive,
+    standardField,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { arena_allocator_name, heap_name } from "../storage/const"
+import { addFunction } from "./ast"
+import sliceSrc from "./slice_src"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    arena_cptr: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const st_one = in.state
+    const any_t = primitive({ state: st_one.context, value: P.Anytype })
+    const usize2 = primitive({ state: any_t.state, value: P.Usize })
+    const bool2 = primitive({ state: usize2.state, value: P.Bool })
+    const yes2 = boolean({ state: bool2.state, value: true })
+    const no2 = boolean({ state: yes2.state, value: false })
+    const zero2 = integer({ state: no2.state, value: 0 })
+    const one2 = integer({ state: zero2.state, value: 1 })
+    const src_p = identifier({ state: one2.state, name: "src" })
+    const adr_p = identifier({ state: src_p.state, name: "address" })
+    const idx_id = identifier({ state: adr_p.state, name: "idx" })
+
+    const arena2_t = standardField({
+        state: idx_id.state,
+        path: [heap_name, arena_allocator_name]
+    })
+
+    const s_arena_mut = pointer({ state: arena2_t.state, value: arena2_t.id })
+
+    const s_src_t = builtin(
+        {
+            state: s_arena_mut.state,
+            name: Builtin.TypeOf,
+            arguments: [src_p.id]
+        }
+    )
+
+    const eq_cptr = binary({
+        state: s_src_t.state,
+        operator: Op.Equal,
+        left: s_src_t.id,
+        right: in.arena_cptr
+    })
+
+    const eq_mptr = binary({
+        state: eq_cptr.state,
+        operator: Op.Equal,
+        left: s_src_t.id,
+        right: s_arena_mut.id
+    })
+
+    const or_expr = binary({
+        state: eq_mptr.state,
+        operator: Op.LogicalOr,
+        left: eq_cptr.id,
+        right: eq_mptr.id
+    })
+
+    const is_single = comptime({ state: or_expr.state, value: or_expr.id })
+
+    const ac1_fn = identifier({ state: is_single.state, name: "arenaContainsOne" })
+
+    const ac1_direct = call({
+        state: ac1_fn.state,
+        callee: ac1_fn.id,
+        arguments: [src_p.id, adr_p.id],
+        fallible: false
+    })
+
+    const prim_f = field(
+        { state: ac1_direct.state, target: src_p.id, name: "primary" }
+    )
+
+    const ac1_prim = call({
+        state: prim_f.state,
+        callee: ac1_fn.id,
+        arguments: [prim_f.id, adr_p.id],
+        fallible: false
+    })
+
+    const ext_len = field(
+        { state: ac1_prim.state, target: src_p.id, name: "extra_len" }
+    )
+
+    const ext_arr = field({ state: ext_len.state, target: src_p.id, name: "extra" })
+
+    const ext_at = subscript(
+        { state: ext_arr.state, target: ext_arr.id, index: idx_id.id }
+    )
+
+    const ac1_ext = call({
+        state: ext_at.state,
+        callee: ac1_fn.id,
+        arguments: [ext_at.id, adr_p.id],
+        fallible: false
+    })
+
+    const idx_lt = binary({
+        state: ac1_ext.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: ext_len.id
+    })
+
+    const idx_inc = binary({
+        state: idx_lt.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one2.id
+    })
+
+    const sc_single = open(st_one.statements)
+
+    const st_b0 = branch({
+        scope: {
+            ...sc_single,
+            state: result({ state: sc_single.state, value: ac1_direct.id })
+        },
+        condition: is_single.id
+    })
+
+    const sc_prim = open(st_b0)
+
+    const st_b1 = branch({
+        scope: { ...sc_prim, state: result({ state: sc_prim.state, value: yes2.id }) },
+        condition: ac1_prim.id
+    })
+
+    const st_b2 = binding({
+        state: st_b1,
+        name: "idx",
+        type_expr: usize2.id,
+        value: zero2.id,
+        mutable: true
+    })
+
+    const sc_wl = open(st_b2)
+    const sc_ex = open(sc_wl.state)
+
+    const wl0 = branch({
+        scope: { ...sc_ex, state: result({ state: sc_ex.state, value: yes2.id }) },
+        condition: ac1_ext.id
+    })
+
+    const wl1 = assignment({ state: wl0, target: idx_id.id, value: idx_inc.id })
+
+    const lp2 = whileLoop({
+        scope: { ...sc_wl, state: wl1 },
+        columns: st_one.loops,
+        condition: idx_lt.id
+    })
+
+    const st_contains = addFunction({
+        state: {
+            ...st_one,
+            context: idx_inc.state,
+            statements: result({ state: lp2.state, value: no2.id }),
+            loops: lp2.columns
+        },
+        name: "arenaContains",
+        names: ["src", "address"],
+        types: [any_t.id, usize2.id],
+        return_type: bool2.id,
+        exported: false,
+        root: true
+    })
+
+    return sliceSrc(st_contains)
+}

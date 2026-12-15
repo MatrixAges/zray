@@ -1,0 +1,139 @@
+import {
+    array,
+    binary,
+    boolean,
+    field,
+    identifier,
+    integer,
+    subscript
+} from "@/ast/context"
+import { assignment, binding, branch, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import {
+    regions_initialized_name,
+    regions_name,
+    slice_arenas_field_name
+} from "../storage/const"
+
+import type { State as Statements } from "@/ast/statements/builder"
+import type { State } from "./model"
+import type { ReaderIds } from "./reader_common"
+
+export type Input = {
+    state: State,
+    ids: ReaderIds,
+    arena_init_call: u32,
+    prev_stmts: Statements
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, ids, arena_init_call, prev_stmts } = in
+
+    const sa_arr = field(
+        {
+            state: state.context,
+            target: state.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const count_lit = integer(
+        { state: sa_arr.state, value: state.source.objects.count }
+    )
+
+    const s_idx = identifier({ state: count_lit.state, name: "s_idx" })
+
+    const s_lt = binary({
+        state: s_idx.state,
+        operator: Op.Less,
+        left: s_idx.id,
+        right: count_lit.id
+    })
+
+    const s_next = binary({
+        state: s_lt.state,
+        operator: Op.Add,
+        left: s_idx.id,
+        right: ids.one
+    })
+
+    const sa_at = subscript(
+        { state: s_next.state, target: sa_arr.id, index: s_idx.id }
+    )
+
+    const sa_regs = field(
+        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sa_r0 = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: ids.zero }
+    )
+
+    const sa_r1 = subscript({ state: sa_r0.state, target: sa_regs.id, index: ids.one })
+
+    const sa_init = field(
+        {
+            state: sa_r1.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const empty_flags: u32[] = []
+    const ref_kinds = state.source.objects.ref_kinds
+
+    const has_flags = loop({ ctx: sa_init.state, arr: empty_flags, i: 0 }, {
+        while: c => c.i < state.source.objects.count,
+        next: c => {
+            const is_val = !(c.i < ref_kinds.length && !ref_kinds[c.i].isZero)
+            const b = boolean({ state: c.ctx, value: is_val })
+            c.ctx = b.state
+            c.arr = c.arr.push(b.id).value
+            c.i += 1
+        }
+    })
+
+    const has_arr = array(
+        { state: has_flags.ctx, element: ids.bool_t, values: has_flags.arr }
+    )
+
+    const has_at = subscript(
+        { state: has_arr.state, target: has_arr.id, index: s_idx.id }
+    )
+
+    const ir_s1b = binding({
+        state: prev_stmts,
+        name: "s_idx",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const sw_open = open(ir_s1b)
+    const sw_if = open(sw_open.state)
+
+    const sa0 = assignment(
+        { state: sw_if.state, target: sa_r0.id, value: arena_init_call }
+    )
+
+    const sa1 = assignment({ state: sa0, target: sa_r1.id, value: arena_init_call })
+    const sa2 = assignment({ state: sa1, target: sa_init.id, value: ids.yes })
+    const sw_b = branch({ scope: { ...sw_if, state: sa2 }, condition: has_at.id })
+    const sw_inc = assignment({ state: sw_b, target: s_idx.id, value: s_next.id })
+
+    const sa_loop = whileLoop({
+        scope: { ...sw_open, state: sw_inc },
+        columns: state.loops,
+        condition: s_lt.id
+    })
+
+    return {
+        ...state,
+        context: has_at.state,
+        statements: sa_loop.state,
+        loops: sa_loop.columns
+    }
+}

@@ -1,0 +1,143 @@
+import {
+    address,
+    emptyObject,
+    identifier,
+    integer,
+    nullValue,
+    primitive,
+    text
+} from "@/ast/context"
+import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
+
+import {
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_root_type_name
+} from "../storage/const"
+import { fallibleType } from "./ast"
+
+import type { State } from "./model"
+
+export type Ids = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    zero: u32,
+    one: u32,
+    nil: u32,
+    empty: u32,
+    mono: u32,
+    rel: u32,
+    acq_rel: u32,
+    map_t: u32,
+    stats_t: u32,
+    root_t: u32,
+    promote_fn: u32,
+    r_id: u32,
+    slot_idx_id: u32,
+    free_old_id: u32,
+    cell_id: u32,
+    sa_id: u32,
+    old_idx_id: u32,
+    sby_id: u32,
+    backing_id: u32,
+    map_id: u32,
+    stats_id: u32,
+    dst_id: u32,
+    src_id: u32,
+    box_size_id: u32,
+    cur_root_id: u32,
+    next_root_id: u32,
+    old_ep_id: u32,
+    map_addr: u32,
+    stats_addr: u32
+}
+
+export type Input = State
+
+export type Output = Ids
+
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const nil = nullValue(one.state)
+    const empty = emptyObject(nil.state)
+
+    const s_ret = fallibleType(
+        { state: { ...in, context: empty.state }, payload: in.unit }
+    )
+
+    const st0 = s_ret.state
+    const r_id = identifier({ state: st0.context, name: "r" })
+    const slot_idx_id = identifier({ state: r_id.state, name: "slot_idx" })
+    const free_old_id = identifier({ state: slot_idx_id.state, name: "free_old" })
+    const cell_id = identifier({ state: free_old_id.state, name: "cell" })
+    const sa_id = identifier({ state: cell_id.state, name: "sa" })
+    const old_idx_id = identifier({ state: sa_id.state, name: "old_idx" })
+    const sby_id = identifier({ state: old_idx_id.state, name: "standby_idx" })
+    const backing_id = identifier({ state: sby_id.state, name: "backing" })
+    const map_id = identifier({ state: backing_id.state, name: "map" })
+    const stats_id = identifier({ state: map_id.state, name: "stats" })
+    const dst_id = identifier({ state: stats_id.state, name: "dst" })
+    const src_id = identifier({ state: dst_id.state, name: "src" })
+    const box_size_id = identifier({ state: src_id.state, name: "box_size" })
+    const cur_root_id = identifier({ state: box_size_id.state, name: "cur_root" })
+    const next_root_id = identifier({ state: cur_root_id.state, name: "next_root" })
+    const old_ep_id = identifier({ state: next_root_id.state, name: "old_epoch" })
+    const map_addr = address({ state: old_ep_id.state, value: map_id.id })
+    const stats_addr = address({ state: map_addr.state, value: stats_id.id })
+
+    const mono = text(
+        { state: stats_addr.state, kind: K.EnumLiteral, value: "monotonic" }
+    )
+
+    const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
+    const map_t = identifier({ state: acq_rel.state, name: ptr_forward_map_name.bytes })
+    const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
+
+    const root_t = identifier(
+        { state: stats_t.state, name: published_root_type_name.bytes }
+    )
+
+    const promote_fn = identifier({ state: root_t.state, name: "promote" })
+
+    return {
+        state: { ...st0, context: promote_fn.state },
+        ret_t: s_ret.id,
+        usize_t: usize_t.id,
+        bool_t: bool_t.id,
+        zero: zero.id,
+        one: one.id,
+        nil: nil.id,
+        empty: empty.id,
+        mono: mono.id,
+        rel: rel.id,
+        acq_rel: acq_rel.id,
+        map_t: map_t.id,
+        stats_t: stats_t.id,
+        root_t: root_t.id,
+        promote_fn: promote_fn.id,
+        r_id: r_id.id,
+        slot_idx_id: slot_idx_id.id,
+        free_old_id: free_old_id.id,
+        cell_id: cell_id.id,
+        sa_id: sa_id.id,
+        old_idx_id: old_idx_id.id,
+        sby_id: sby_id.id,
+        backing_id: backing_id.id,
+        map_id: map_id.id,
+        stats_id: stats_id.id,
+        dst_id: dst_id.id,
+        src_id: src_id.id,
+        box_size_id: box_size_id.id,
+        cur_root_id: cur_root_id.id,
+        next_root_id: next_root_id.id,
+        old_ep_id: old_ep_id.id,
+        map_addr: map_addr.id,
+        stats_addr: stats_addr.id
+    }
+}

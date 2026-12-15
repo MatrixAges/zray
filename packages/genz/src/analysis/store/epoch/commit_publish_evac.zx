@@ -1,7 +1,24 @@
-import { binary, field, method as invoke, unary } from "@/ast/context"
-import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
+import {
+    binary,
+    boolean,
+    field,
+    identifier,
+    method as invoke,
+    primitive,
+    unary
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open
+} from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P,
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
 
@@ -13,6 +30,7 @@ import {
     published_root_field_name
 } from "../storage/const"
 import refreshPostRoot from "./commit_publish_refresh"
+import emitSliceEvacLoop from "./commit_publish_slices"
 
 import type { State } from "./model"
 
@@ -20,8 +38,11 @@ export type Input = {
     state: State,
     req_id: u32,
     post_id: u32,
+    dirty_id: u32,
     added_id: u32,
+    slot_added_id: u32,
     zero: u32,
+    one: u32,
     two: u32,
     evac_min: u32,
     no: u32,
@@ -33,12 +54,13 @@ export type Output = State
 
 export default function (in: Input): Output {
     const s = in.state
+    const bool_t = primitive({ state: s.context, value: P.Bool })
+    const yes = boolean({ state: bool_t.state, value: true })
+    const did_evac = identifier({ state: yes.state, name: "did_evac" })
 
-    const live_f = field({
-        state: s.context,
-        target: s.self,
-        name: live_bytes_name.bytes
-    })
+    const live_f = field(
+        { state: did_evac.state, target: s.self, name: live_bytes_name.bytes }
+    )
 
     const live_zero = binary({
         state: live_f.state,
@@ -47,11 +69,9 @@ export default function (in: Input): Output {
         right: in.zero
     })
 
-    const dead_f = field({
-        state: live_zero.state,
-        target: s.self,
-        name: dead_bytes_name.bytes
-    })
+    const dead_f = field(
+        { state: live_zero.state, target: s.self, name: dead_bytes_name.bytes }
+    )
 
     const dead_sum = binary({
         state: dead_f.state,
@@ -60,23 +80,23 @@ export default function (in: Input): Output {
         right: in.added_id
     })
 
-    const rd_f = field({
-        state: dead_sum.state,
-        target: s.self,
-        name: release_disabled_name.bytes
-    })
+    const rd_f = field(
+        {
+            state: dead_sum.state,
+            target: s.self,
+            name: release_disabled_name.bytes
+        }
+    )
 
-    const not_rd = unary({
-        state: rd_f.state,
-        operator: UOp.Not,
-        operand: rd_f.id
-    })
+    const not_rd = unary({ state: rd_f.state, operator: UOp.Not, operand: rd_f.id })
 
-    const pre_f = field({
-        state: not_rd.state,
-        target: s.self,
-        name: pending_reset_epoch_name.bytes
-    })
+    const pre_f = field(
+        {
+            state: not_rd.state,
+            target: s.self,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
 
     const pre_nil = binary({
         state: pre_f.state,
@@ -134,46 +154,73 @@ export default function (in: Input): Output {
         arguments: [in.no]
     })
 
+    const sc_live = open(s.statements)
+
+    const live_yes = close(assignment(
+        {
+            state: sc_live.state,
+            target: live_f.id,
+            value: in.added_id
+        }
+    ))
+
+    const live_no = assignment(
+        { state: live_yes.state, target: dead_f.id, value: dead_sum.id }
+    )
+
+    const after_dead = elseBranch({
+        scope: { ...sc_live, state: live_no },
+        condition: live_zero.id,
+        yes_first: live_yes.first,
+        yes_count: live_yes.count
+    })
+
+    const b_did = binding({
+        state: after_dead,
+        name: "did_evac",
+        type_expr: bool_t.id,
+        value: in.no,
+        mutable: true
+    })
+
+    const sc_root_ev = open(b_did)
+
+    const rev0 = evaluate(
+        { state: sc_root_ev.state, value: evac_call.id, discard: false }
+    )
+
+    const rev1 = assignment({ state: rev0, target: did_evac.id, value: yes.id })
+
+    const after_root_ev = branch(
+        { scope: { ...sc_root_ev, state: rev1 }, condition: e2.id }
+    )
+
+    const slice_state = emitSliceEvacLoop({
+        state: { ...s, context: evac_call.state, statements: after_root_ev },
+        dirty_id: in.dirty_id,
+        slot_added_id: in.slot_added_id,
+        did_evac_id: did_evac.id,
+        not_rd_id: not_rd.id,
+        zero: in.zero,
+        one: in.one,
+        two: in.two,
+        evac_min: in.evac_min,
+        yes_id: yes.id,
+        no_id: in.no,
+        nil_id: in.nil
+    })
+
     const post_load = invoke({
-        state: evac_call.state,
+        state: slice_state.context,
         target: s.self,
-        path: [
-            published_root_field_name,
-            "load"
-        ],
+        path: [published_root_field_name, "load"],
         arguments: [in.mono_lit]
     })
 
-    const sc_live = open(s.statements)
+    const sc_ref = open(slice_state.statements)
 
-    const after_live = branch({
-        scope: {
-            ...sc_live,
-            state: assignment({
-                state: sc_live.state,
-                target: live_f.id,
-                value: in.added_id
-            })
-        },
-        condition: live_zero.id
-    })
-
-    const after_dead = assignment({
-        state: after_live,
-        target: dead_f.id,
-        value: dead_sum.id
-    })
-
-    const sc_evac = open(after_dead)
-
-    const ev0 = evaluate({
-        state: sc_evac.state,
-        value: evac_call.id,
-        discard: false
-    })
-
-    const ev1 = binding({
-        state: ev0,
+    const ref0 = binding({
+        state: sc_ref.state,
         name: "post_root",
         type_expr: null,
         value: post_load.id,
@@ -182,9 +229,9 @@ export default function (in: Input): Output {
 
     const refreshed = refreshPostRoot({
         state: {
-            ...s,
+            ...slice_state,
             context: post_load.state,
-            statements: ev1
+            statements: ref0
         },
         req_id: in.req_id,
         post_id: in.post_id
@@ -193,11 +240,8 @@ export default function (in: Input): Output {
     return {
         ...refreshed,
         statements: branch({
-            scope: {
-                ...sc_evac,
-                state: refreshed.statements
-            },
-            condition: e2.id
+            scope: { ...sc_ref, state: refreshed.statements },
+            condition: did_evac.id
         })
     }
 }

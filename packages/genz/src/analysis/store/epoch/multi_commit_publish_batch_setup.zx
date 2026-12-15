@@ -38,11 +38,13 @@ export type BatchCtx = {
     s_croot: u32,
     s_dirty: u32,
     usize_arr_t: u32,
+    slot_arr_t: u32,
     opt_arr_t: u32,
     ca_t: u32,
     zero: u32,
     r_id: u32,
     cnts_lit: u32,
+    slot_lit: u32,
     nr_lit: u32,
     rb_c: u32,
     t_at: u32,
@@ -66,12 +68,13 @@ export default function (in: Input): Output {
     const st = p.state
 
     const cnts_addr = address({ state: st.context, value: p.cnts_id })
+    const sa_added_addr = address({ state: cnts_addr.state, value: p.sa_added_id })
 
     const rb_c = invoke({
-        state: cnts_addr.state,
+        state: sa_added_addr.state,
         target: st.self,
         path: ["rollbackAllCountings"],
-        arguments: [p.t_id, cnts_addr.id]
+        arguments: [p.t_id, cnts_addr.id, sa_added_addr.id]
     })
 
     const t_at = subscript({ state: rb_c.state, target: p.t_id, index: p.r_id })
@@ -145,21 +148,22 @@ export default function (in: Input): Output {
     })
 
     const pr_r = subscript({ state: rb_root.state, target: p.pr_id, index: p.r_id })
-    const mat_fn = identifier({ state: pr_r.state, name: "materializeRoot" })
 
-    const mat_c = checked(call({
-        state: mat_fn.state,
-        callee: mat_fn.id,
+    const mat_c = checked(invoke({
+        state: pr_r.state,
+        target: st.self,
+        path: ["materializeRoot"],
         arguments: [
             p.r_id,
+            p.t_id,
             p.ma_id,
             p.sa_id,
             dst_expr.id,
             pr_r.id,
             p.stg_id,
-            p.dirty_id
-        ],
-        fallible: false
+            p.dirty_id,
+            sa_added_addr.id
+        ]
     }))
 
     const nr_r = subscript({ state: mat_c.state, target: p.nr_id, index: p.r_id })
@@ -174,7 +178,8 @@ export default function (in: Input): Output {
             p.req_id,
             nr_unwrap.id,
             p.dirty_id,
-            cnt_r.id
+            cnt_r.id,
+            sa_added_addr.id
         ]
     })
 
@@ -204,11 +209,13 @@ export default function (in: Input): Output {
             "s_croot",
             "s_dirty",
             "usize_arr_t",
+            "slot_arr_t",
             "opt_arr_t",
             "ca_t",
             "zero",
             "r_id",
             "cnts_lit",
+            "slot_lit",
             "nr_lit"
         ),
         state: { ...st, context: r_next.state, fields: ca_fields },

@@ -4194,3 +4194,390 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('S4a single-root runtime E2E: per-slice SliceArena codegen and 1,000,000 updates RSS plateau', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zx-s4a-single-1m-'))
+
+    try {
+        const project = join(directory, 'project')
+        const addon = join(directory, 's4a_single.node')
+
+        writeProjectFiles(project, {
+            'states.state.zx': `import { createState } from "std:state"
+
+export type Cold = {
+    data: u64[],
+    tag: u32
+}
+
+export type Hot = {
+    buf: u64[],
+    count: u32
+}
+
+export const cold = createState<Cold>({
+    name: "cold",
+    initialState: { data: [], tag: 0 }
+})
+
+export const hot = createState<Hot>({
+    name: "hot",
+    initialState: { buf: [], count: 0 }
+})
+`,
+            'update.zx': `import { useState } from "std:state"
+
+import { cold, hot } from "./states.state"
+
+export type Input = u32
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [cold_snap, set_cold] = useState(cold)
+    const [hot_snap, set_hot] = useState(hot)
+
+    if (in == 0) {
+        const empty: u64[] = []
+
+        const built = loop({ pos: 0, arr: empty }, {
+            while: s => s.pos < 8192,
+            next: s => {
+                s.arr = s.arr.push(s.pos).value
+                s.pos += 1
+            },
+            return: s => s.arr
+        })
+
+        set_cold(d => {
+            d.data = built
+            d.tag = 42
+        })
+
+        return 42
+    }
+
+    if (in == 999999999) {
+        const cold_ok =
+            cold_snap.data.length == 8192 && cold_snap.data[0] == 0 &&
+                cold_snap.data[8191] == 8191
+
+        if (cold_ok) {
+            return cold_snap.tag
+        }
+
+        return 0
+    }
+
+    const s: u64 = in
+
+    set_hot(d => {
+        d.buf = [
+            s,
+            s + 1,
+            s + 2,
+            s + 3,
+            s + 4,
+            s + 5,
+            s + 6,
+            s + 7
+        ]
+        d.count += 1
+    })
+
+    return hot_snap.count + 1
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u32} out={u32} />
+    <State from="states" as="s" />
+    <Call fn="update" in={$in} />
+    <Return value={$ctx.update} />
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--optimize', 'fast', '--out', addon], project)
+
+        const state_dir = join(project, '.zxc', 'build', 'modules', 'zxc_state')
+        const state_files = readdirSync(state_dir).filter(name => name.endsWith('.zig'))
+        assert.ok(state_files.length >= 1, 'expected generated single-root state zig file')
+        const state_src = readFileSync(join(state_dir, state_files[0]), 'utf8')
+
+        for (const sym of [
+            'SliceArena',
+            'slice_arenas',
+            'buildSliceSrc',
+            'evacuateSlice',
+            'tryEvacuateSlice',
+            'promoteDirtySlices'
+        ]) {
+            assert.ok(state_src.includes(sym), `expected ${sym} in generated zxc_state`)
+        }
+
+        const loaded = require(addon) as { execute: (step: number) => number }
+        assert.equal(loaded.execute(0), 42)
+
+        let last = 0
+        let rss_100k = 0
+        let rss_500k = 0
+        let rss_1m = 0
+
+        for (let i = 1; i <= 1_000_000; i += 1) {
+            last = loaded.execute(i)
+            if (i === 100_000) {
+                rss_100k = process.memoryUsage().rss
+            } else if (i === 500_000) {
+                rss_500k = process.memoryUsage().rss
+            } else if (i === 1_000_000) {
+                rss_1m = process.memoryUsage().rss
+            }
+        }
+
+        console.log(`[S4a Node 1M E2E] rss_100k=${rss_100k} rss_500k=${rss_500k} rss_1m=${rss_1m}`)
+
+        assert.equal(last, 1_000_000)
+        assert.equal(loaded.execute(999_999_999), 42)
+        assert.ok(
+            rss_1m <= rss_100k * 1.5 + 32 * 1024 * 1024,
+            `expected flat RSS plateau: 100k=${rss_100k} 1m=${rss_1m}`
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
+test('S4a multi-root runtime E2E: per-slice SliceArena codegen, cold/hot isolation, and cross-root Transaction', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'zx-s4a-multiroot-'))
+
+    try {
+        const project = join(directory, 'project')
+        const addon = join(directory, 's4a_multi.node')
+
+        writeProjectFiles(project, {
+            'states.state.zx': `import { createState } from "std:state"
+
+export type Cold = {
+    data: u64[],
+    tag: u64
+}
+
+export type Hot = {
+    buf: u64[],
+    count: u64
+}
+
+export const cold = createState<Cold>({
+    name: "cold",
+    initialState: { data: [], tag: 0 }
+})
+
+export const hot = createState<Hot>({
+    name: "hot",
+    initialState: { buf: [], count: 0 }
+})
+`,
+            'other.state.zx': `import { createState } from "std:state"
+
+export type Other = {
+    tags: u64[],
+    total: u64
+}
+
+export const other = createState<Other>({
+    name: "other",
+    initialState: { tags: [], total: 0 }
+})
+`,
+            'roots.state.zx': `import { configureState } from "std:state"
+
+import { cold, hot } from "./states.state"
+import { other } from "./other.state"
+
+export const root_a = configureState({ slices: [cold, hot] })
+export const root_b = configureState({ slices: [other] })
+`,
+            'update_a.zx': `import { useState } from "std:state"
+
+import { cold, hot } from "./states.state"
+
+export type Input = {
+    op: u64,
+    step: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [cold_snap, set_cold] = useState(cold)
+    const [hot_snap, set_hot] = useState(hot)
+
+    if (in.op == 0) {
+        const empty: u64[] = []
+
+        const built = loop({ pos: 0, arr: empty }, {
+            while: s => s.pos < 8192,
+            next: s => {
+                s.arr = s.arr.push(s.pos).value
+                s.pos += 1
+            },
+            return: s => s.arr
+        })
+
+        set_cold(d => {
+            d.data = built
+            d.tag = 42
+        })
+
+        return 42
+    }
+
+    if (in.op == 99) {
+        const cold_ok =
+            cold_snap.data.length == 8192 && cold_snap.data[0] == 0 &&
+                cold_snap.data[8191] == 8191
+
+        if (cold_ok) {
+            return cold_snap.tag
+        }
+
+        return 0
+    }
+
+    set_hot(d => {
+        d.buf = [
+            in.step,
+            in.step + 1,
+            in.step + 2,
+            in.step + 3,
+            in.step + 4,
+            in.step + 5,
+            in.step + 6,
+            in.step + 7
+        ]
+        d.count += 1
+    })
+
+    const guard_items: u64[] = [hot_snap.count]
+
+    if (in.op == 88) {
+        return guard_items[1]
+    }
+
+    return hot_snap.count + 1
+}
+`,
+            'update_b.zx': `import { useState } from "std:state"
+
+import { other } from "./other.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [snap, set_other] = useState(other)
+
+    set_other(d => {
+        d.tags = [in, in + 1, in + 2, in + 3]
+        d.total += in
+    })
+
+    return snap.total + in
+}
+`,
+            'run_a.rx': `<Module>
+    <Args in={{ op: u64, step: u64 }} out={u64} />
+    <State from="states" as="s" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_a} />
+    <Call fn="update_a" in={$in} />
+    <Return value={$ctx.update_a} />
+</Module>
+`,
+            'run_b.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="other" as="o" />
+    <State from="roots" as="roots" />
+    <Provider state={roots.root_b} />
+    <Call fn="update_b" in={$in} />
+    <Return value={$ctx.update_b} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args in={{ mode: u64, step: u64 }} out={u64} />
+    <State from="states" as="s" />
+    <State from="other" as="o" />
+    <State from="roots" as="roots" />
+    <If on={$in.mode == 0}>
+        <Call module="run_a.rx" in={{ op: 0, step: $in.step }} />
+        <Return value={$ctx.run_a} />
+        <Else>
+            <If on={$in.mode == 1}>
+                <Call module="run_a.rx" in={{ op: 1, step: $in.step }} />
+                <Return value={$ctx.run_a} />
+                <Else>
+                    <If on={$in.mode == 2}>
+                        <Transaction>
+                            <Call module="run_a.rx" in={{ op: 1, step: $in.step }} />
+                            <Call module="run_b.rx" in={$in.step} />
+                        </Transaction>
+                        <Return value={$ctx.run_a + $ctx.run_b} />
+                        <Else>
+                            <If on={$in.mode == 3}>
+                                <Transaction>
+                                    <Call module="run_b.rx" in={$in.step} />
+                                    <Call module="run_a.rx" in={{ op: 88, step: $in.step }} />
+                                </Transaction>
+                                <Return value={$ctx.run_a} />
+                                <Else>
+                                    <Call module="run_a.rx" in={{ op: 99, step: 0 }} />
+                                    <Return value={$ctx.run_a} />
+                                </Else>
+                            </If>
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>
+`
+        })
+
+        runCommand(compiler, ['build', 'main.rx', '--host', 'node', '--optimize', 'fast', '--out', addon], project)
+
+        const state_dir = join(project, '.zxc', 'build', 'modules', 'zxc_state')
+        const state_files = readdirSync(state_dir).filter(name => name.endsWith('.zig'))
+        assert.ok(state_files.length >= 1, 'expected generated multi-root state zig file')
+        const state_src = readFileSync(join(state_dir, state_files[0]), 'utf8')
+
+        for (const sym of [
+            'SliceArena',
+            'slice_arenas',
+            'buildSliceSrcMulti',
+            'evacuateSliceRoot',
+            'tryEvacuateSliceRoot',
+            'promoteDirtySlicesMulti'
+        ]) {
+            assert.ok(state_src.includes(sym), `expected ${sym} in generated multi-root zxc_state`)
+        }
+
+        const loaded = require(addon) as { execute: (input: { mode: bigint; step: bigint }) => bigint }
+
+        assert.equal(loaded.execute({ mode: 0n, step: 0n }), 42n)
+
+        for (let i = 1n; i <= 2000n; i += 1n) {
+            assert.equal(loaded.execute({ mode: 1n, step: i }), i)
+        }
+
+        assert.equal(loaded.execute({ mode: 2n, step: 50n }), 2001n + 50n)
+
+        assert.throws(() => loaded.execute({ mode: 3n, step: 999n }))
+
+        assert.equal(loaded.execute({ mode: 2n, step: 10n }), 2002n + 60n)
+        assert.equal(loaded.execute({ mode: 4n, step: 0n }), 42n)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

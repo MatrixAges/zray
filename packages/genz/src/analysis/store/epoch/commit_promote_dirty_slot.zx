@@ -1,0 +1,322 @@
+import integers from "std:integer"
+
+import {
+    address,
+    binary,
+    call,
+    checked,
+    dereference,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    object,
+    subscript
+} from "@/ast/context"
+import { appendValues as appendFields } from "@/ast/fields"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    header as stmtHeader,
+    open
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op, StatementsKind } from "@/printer/model"
+
+import { initial_prefix, store_prefix, name } from "../lifecycle"
+import { active_name, output_name, regions_name, version_prefix } from "../storage/const"
+import makeArgs from "./commit_promote_dirty_args"
+
+import type { State as Context } from "@/ast/context"
+import type { Columns as Fields } from "@/ast/fields"
+import type { State as Statements } from "@/ast/statements/builder"
+
+export type Input = {
+    ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
+    stmts: Statements,
+    field_base: u32,
+    self_id: u32,
+    i: u64,
+    nil: u32,
+    ca_t: u32,
+    scr_id: u32,
+    ex_id: u32,
+    map_clear_id: u32,
+    map_arg: u32,
+    stats_id: u32,
+    src_root_id: u32,
+    nr_id: u32,
+    prev_id: u32?,
+    one_id: u32?,
+    r_id: u32?,
+    touched_arg: u32?,
+    root_val: u64,
+    dirty_id: u32,
+    sa_added_id: u32,
+    scr_alloc_id: u32,
+    sa_arr: u32,
+    prom_fn: u32,
+    ssrc_fn: u32,
+    ca_fn: u32,
+    prom_id: u32,
+    box_id: u32,
+    ssrc_addr: u32
+}
+
+export type Output = {
+    ctx: Context,
+    fields: Fields,
+    errdefs: u32[],
+    stmts: Statements
+}
+
+export default function (in: Input): Output {
+    const req = in
+    const sn = name({ prefix: store_prefix.bytes, index: req.i })
+    const vn = name({ prefix: version_prefix.bytes, index: req.i })
+    const idx_l = integer({ state: req.ctx, value: req.i })
+
+    const dirty_at = subscript(
+        { state: idx_l.state, target: req.dirty_id, index: idx_l.id }
+    )
+
+    const arg_info = makeArgs({
+        state: dirty_at.state,
+        self_id: req.self_id,
+        scr_id: req.scr_id,
+        ex_id: req.ex_id,
+        idx_id: idx_l.id,
+        dirty_id: dirty_at.id,
+        r_id: req.r_id,
+        touched_arg: req.touched_arg,
+        root_val: req.root_val,
+        nil: req.nil
+    })
+
+    const add_at = subscript(
+        {
+            state: arg_info.state,
+            target: req.sa_added_id,
+            index: idx_l.id
+        }
+    )
+
+    const map_clr = invoke({
+        state: add_at.state,
+        target: req.map_clear_id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    const sa_at = subscript(
+        { state: map_clr.state, target: req.sa_arr, index: idx_l.id }
+    )
+
+    const sa_regs = field(
+        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sa_act = field(
+        { state: sa_regs.state, target: sa_at.id, name: active_name.bytes }
+    )
+
+    const reg_at = subscript(
+        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
+    )
+
+    const reg_al = invoke({
+        state: reg_at.state,
+        target: reg_at.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const ca_id = identifier({ state: reg_al.state, name: "ca_i" })
+    const ca_addr = address({ state: ca_id.state, value: ca_id.id })
+    const ca_bytes = field({ state: ca_addr.state, target: ca_id.id, name: "bytes" })
+    const dst_id = identifier({ state: ca_bytes.state, name: "dst_i" })
+
+    const f_start = req.field_base + integers.narrow(req.fields.name.length)
+
+    const ca_fields = appendFields(
+        { table: req.fields, names: ["child"], values: [reg_al.id] }
+    )
+
+    const ca_obj = object({
+        state: dst_id.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const ca_call = call({
+        state: ca_obj.state,
+        callee: req.ca_fn,
+        arguments: [ca_addr.id],
+        fallible: false
+    })
+
+    const adb_c = invoke({
+        state: ca_call.state,
+        target: req.self_id,
+        path: ["accountSliceDeadBytes"],
+        arguments: [idx_l.id, ca_bytes.id]
+    })
+
+    const ssrc_c = call({
+        state: adb_c.state,
+        callee: req.ssrc_fn,
+        arguments: arg_info.src_args,
+        fallible: false
+    })
+
+    const init_m = identifier(
+        {
+            state: ssrc_c.state,
+            name: name({ prefix: initial_prefix.bytes, index: req.i })
+        }
+    )
+
+    const out_t = field(
+        { state: init_m.state, target: init_m.id, name: output_name.bytes }
+    )
+
+    const src_s = field({ state: out_t.state, target: req.src_root_id, name: sn })
+    const src_d = dereference({ state: src_s.state, value: src_s.id })
+    const nr_s = field({ state: src_d.state, target: req.nr_id, name: sn })
+
+    const prom_c = checked(call({
+        state: nr_s.state,
+        callee: req.prom_fn,
+        arguments: [
+            out_t.id,
+            dst_id.id,
+            req.ssrc_addr,
+            req.map_arg,
+            req.scr_alloc_id,
+            src_d.id,
+            req.stats_id,
+            req.nil
+        ],
+        fallible: false
+    }))
+
+    const box_c = checked(invoke({
+        state: prom_c.state,
+        target: dst_id.id,
+        path: ["create"],
+        arguments: [out_t.id]
+    }))
+
+    const box_d = dereference({ state: box_c.state, value: req.box_id })
+
+    const sc = open(req.stmts)
+    const s0 = evaluate({ state: sc.state, value: map_clr.id, discard: false })
+
+    const s1 = binding({
+        state: s0,
+        name: "ca_i",
+        type_expr: req.ca_t,
+        value: ca_obj.id,
+        mutable: true
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: "dst_i",
+        type_expr: null,
+        value: ca_call.id,
+        mutable: false
+    })
+
+    const ed_s = stmtHeader({
+        state: s2,
+        kind: StatementsKind.ErrdeferExpression,
+        offset: req.errdefs.length
+    })
+
+    const errdefs = req.errdefs.push(adb_c.id).value
+
+    const s3 = binding({
+        state: ed_s,
+        name: "slice_src",
+        type_expr: null,
+        value: ssrc_c.id,
+        mutable: false
+    })
+
+    const s4 = binding({
+        state: s3,
+        name: "promoted",
+        type_expr: null,
+        value: prom_c.id,
+        mutable: false
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: "created",
+        type_expr: null,
+        value: box_c.id,
+        mutable: false
+    })
+
+    const s6 = assignment({ state: s5, target: box_d.id, value: req.prom_id })
+    const s7 = assignment({ state: s6, target: nr_s.id, value: req.box_id })
+    const s8 = assignment({ state: s7, target: add_at.id, value: ca_bytes.id })
+
+    const bump = makeBump({
+        ctx: box_d.state,
+        stmts: s8,
+        nr_id: req.nr_id,
+        prev_id: req.prev_id,
+        one_id: req.one_id ?? idx_l.id,
+        vn
+    })
+
+    return {
+        ctx: bump.ctx,
+        fields: ca_fields,
+        errdefs,
+        stmts: branch(
+            {
+                scope: { ...sc, state: bump.stmts },
+                condition: arg_info.cond_id
+            }
+        )
+    }
+}
+
+function makeBump(args: {
+    ctx: Context,
+    stmts: Statements,
+    nr_id: u32,
+    prev_id: u32?,
+    one_id: u32,
+    vn: u8[]
+}): { ctx: Context, stmts: Statements } {
+    if (!args.prev_id.isNull) {
+        const pid = args.prev_id
+        const nr_v = field({ state: args.ctx, target: args.nr_id, name: args.vn })
+        const pr_v = field({ state: nr_v.state, target: pid, name: args.vn })
+
+        const inc = binary({
+            state: pr_v.state,
+            operator: Op.Add,
+            left: pr_v.id,
+            right: args.one_id
+        })
+
+        return {
+            ctx: inc.state,
+            stmts: assignment(
+                { state: args.stmts, target: nr_v.id, value: inc.id }
+            )
+        }
+    }
+
+    return { ctx: args.ctx, stmts: args.stmts }
+}

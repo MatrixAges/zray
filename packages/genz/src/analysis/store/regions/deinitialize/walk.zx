@@ -1,7 +1,31 @@
-import { boolean, field, integer, method as invoke, subscript } from "@/ast/context"
-import { assignment, branch, evaluate, open } from "@/ast/statements/builder"
+import {
+    binary,
+    boolean,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
 
-import { regions_initialized_name, regions_name } from "../../storage/const"
+import {
+    regions_initialized_name,
+    regions_name,
+    slice_arenas_field_name
+} from "../../storage/const"
 import { deinit_name } from "../const"
 
 import type { State as Input, State as Output } from "../model"
@@ -19,32 +43,17 @@ export default function (in: Input): Output {
         name: regions_name.bytes
     })
 
-    const zero = integer({
-        state: regions.state,
-        value: 0
-    })
+    const zero = integer({ state: regions.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const no = boolean({ state: one.state, value: false })
+    const usize_t = primitive({ state: no.state, value: P.Usize })
+    const count_lit = integer({ state: usize_t.state, value: in.source.objects.count })
 
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
+    const r0 = subscript(
+        { state: count_lit.state, target: regions.id, index: zero.id }
+    )
 
-    const no = boolean({
-        state: one.state,
-        value: false
-    })
-
-    const r0 = subscript({
-        state: no.state,
-        target: regions.id,
-        index: zero.id
-    })
-
-    const r1 = subscript({
-        state: r0.state,
-        target: regions.id,
-        index: one.id
-    })
+    const r1 = subscript({ state: r0.state, target: regions.id, index: one.id })
 
     const d0 = invoke({
         state: r1.state,
@@ -60,35 +69,98 @@ export default function (in: Input): Output {
         arguments: []
     })
 
+    const sa_arr = field(
+        {
+            state: d1.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const idx_id = identifier({ state: sa_arr.state, name: "sa_idx" })
+
+    const sa_at = subscript(
+        { state: idx_id.state, target: sa_arr.id, index: idx_id.id }
+    )
+
+    const sa_init = field(
+        {
+            state: sa_at.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_regs = field(
+        { state: sa_init.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sr0 = subscript({ state: sa_regs.state, target: sa_regs.id, index: zero.id })
+    const sr1 = subscript({ state: sr0.state, target: sa_regs.id, index: one.id })
+
+    const sd0 = invoke({
+        state: sr1.state,
+        target: sr0.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const sd1 = invoke({
+        state: sd0.state,
+        target: sr1.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const idx_lt = binary({
+        state: sd1.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: count_lit.id
+    })
+
+    const idx_inc = binary({
+        state: idx_lt.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
     const scope = open(in.statements)
+    const s0 = evaluate({ state: scope.state, value: d0.id, discard: false })
+    const s1 = evaluate({ state: s0, value: d1.id, discard: false })
 
-    const s0 = evaluate({
-        state: scope.state,
-        value: d0.id,
-        discard: false
-    })
-
-    const s1 = evaluate({
-        state: s0,
-        value: d1.id,
-        discard: false
-    })
-
-    const s2 = assignment({
+    const s_idx = binding({
         state: s1,
-        target: initialized.id,
-        value: no.id
+        name: "sa_idx",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
     })
+
+    const w = open(s_idx)
+    const sc_if = open(w.state)
+    const w0 = evaluate({ state: sc_if.state, value: sd0.id, discard: false })
+    const w1 = evaluate({ state: w0, value: sd1.id, discard: false })
+    const w2 = assignment({ state: w1, target: sa_init.id, value: no.id })
+    const w3 = branch({ scope: { ...sc_if, state: w2 }, condition: sa_init.id })
+    const w4 = assignment({ state: w3, target: idx_id.id, value: idx_inc.id })
+
+    const lp = whileLoop({
+        scope: { ...w, state: w4 },
+        columns: in.loops,
+        condition: idx_lt.id
+    })
+
+    const s2 = assignment({ state: lp.state, target: initialized.id, value: no.id })
 
     return {
         ...in,
-        context: d1.state,
+        context: idx_inc.state,
         statements: branch({
-            scope: {
-                ...scope,
-                state: s2
-            },
+            scope: { ...scope, state: s2 },
             condition: initialized.id
-        })
+        }),
+        loops: lp.columns
     }
 }

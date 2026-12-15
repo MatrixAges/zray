@@ -1,0 +1,325 @@
+import {
+    address,
+    binary,
+    builtin,
+    call,
+    checked,
+    dereference,
+    field,
+    identifier,
+    method as invoke,
+    subscript,
+    unary
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsUnaryOperator as UOp
+} from "@/printer/model"
+
+import { arena_name } from "../lifecycle"
+import { child_allocator_name, deinit_name } from "../regions/const"
+import {
+    active_name,
+    published_root_field_name,
+    regions_initialized_name,
+    regions_name,
+    root_cells_field_name,
+    seal_published_root_name,
+    slice_arenas_field_name
+} from "../storage/const"
+import buildIds from "./multi_evacuate_slice_ids"
+
+import type { State } from "./model"
+
+export type Setup = {
+    state: State,
+    ret_t: u32,
+    usize_t: u32,
+    bool_t: u32,
+    zero: u32,
+    nil: u32,
+    empty: u32,
+    one: u32,
+    acq_rel: u32,
+    rel: u32,
+    r_id: u32,
+    slot_idx_id: u32,
+    free_old_id: u32,
+    cell_id: u32,
+    sa_id: u32,
+    sby_id: u32,
+    backing_id: u32,
+    dst_id: u32,
+    src_id: u32,
+    box_size_id: u32,
+    cur_root_id: u32,
+    next_root_id: u32,
+    old_ep_id: u32,
+    map_addr: u32,
+    stats_id: u32,
+    stats_addr: u32,
+    map_t: u32,
+    stats_t: u32,
+    promote_fn: u32,
+    root_size: u32,
+    cell_at: u32,
+    cell_not_init: u32,
+    sa_addr: u32,
+    sa_not_init: u32,
+    sa_act: u32,
+    sby_expr: u32,
+    rst_slice: u32,
+    backing_expr: u32,
+    map_deinit: u32,
+    dst_expr: u32,
+    src_expr: u32,
+    root_f: u32,
+    cur_ld: u32,
+    next_create: u32,
+    cur_d: u32,
+    next_d: u32,
+    ed_root: u32,
+    seal_c: u32
+}
+
+export type Input = State
+
+export type Output = Setup
+
+export default function (in: Input): Output {
+    const p = buildIds(in)
+    const st = p.state
+
+    const root_size = builtin(
+        { state: st.context, name: Builtin.SizeOf, arguments: [p.root_t] }
+    )
+
+    const cells = field(
+        {
+            state: root_size.state,
+            target: st.self,
+            name: root_cells_field_name.bytes
+        }
+    )
+
+    const cell_at = subscript({ state: cells.state, target: cells.id, index: p.r_id })
+    const cell_addr = address({ state: cell_at.state, value: cell_at.id })
+
+    const cell_init = field(
+        {
+            state: cell_addr.state,
+            target: p.cell_id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const cell_not_init = unary(
+        { state: cell_init.state, operator: UOp.Not, operand: cell_init.id }
+    )
+
+    const sa_arr = field(
+        {
+            state: cell_not_init.state,
+            target: st.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: p.slot_idx_id }
+    )
+
+    const sa_addr = address({ state: sa_at.state, value: sa_at.id })
+
+    const sa_init = field(
+        {
+            state: sa_addr.state,
+            target: p.sa_id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_not_init = unary(
+        { state: sa_init.state, operator: UOp.Not, operand: sa_init.id }
+    )
+
+    const sa_act = field(
+        { state: sa_not_init.state, target: p.sa_id, name: active_name.bytes }
+    )
+
+    const sby_expr = binary({
+        state: sa_act.state,
+        operator: Op.Subtract,
+        left: p.one,
+        right: p.old_idx_id
+    })
+
+    const rst_slice = invoke({
+        state: sby_expr.state,
+        target: st.self,
+        path: ["resetSliceRegionFree"],
+        arguments: [p.slot_idx_id, p.sby_id]
+    })
+
+    const self_arena = field(
+        { state: rst_slice.state, target: st.self, name: arena_name.bytes }
+    )
+
+    const backing_expr = field(
+        {
+            state: self_arena.state,
+            target: self_arena.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const map_deinit = invoke({
+        state: backing_expr.state,
+        target: p.map_id,
+        path: [deinit_name],
+        arguments: [p.backing_id]
+    })
+
+    const sa_regs = field(
+        { state: map_deinit.state, target: p.sa_id, name: regions_name.bytes }
+    )
+
+    const sa_reg_old = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: p.old_idx_id }
+    )
+
+    const sa_reg_sby = subscript(
+        { state: sa_reg_old.state, target: sa_regs.id, index: p.sby_id }
+    )
+
+    const dst_expr = invoke(
+        {
+            state: sa_reg_sby.state,
+            target: sa_reg_sby.id,
+            path: ["allocator"],
+            arguments: []
+        }
+    )
+
+    const src_expr = address({ state: dst_expr.state, value: sa_reg_old.id })
+
+    const cell_regs = field(
+        { state: src_expr.state, target: p.cell_id, name: regions_name.bytes }
+    )
+
+    const cell_act = field(
+        { state: cell_regs.state, target: p.cell_id, name: active_name.bytes }
+    )
+
+    const cell_reg_act = subscript(
+        { state: cell_act.state, target: cell_regs.id, index: cell_act.id }
+    )
+
+    const root_dst = invoke(
+        {
+            state: cell_reg_act.state,
+            target: cell_reg_act.id,
+            path: ["allocator"],
+            arguments: []
+        }
+    )
+
+    const root_f = field(
+        {
+            state: root_dst.state,
+            target: p.cell_id,
+            name: published_root_field_name.bytes
+        }
+    )
+
+    const cur_ld = invoke(
+        {
+            state: root_f.state,
+            target: root_f.id,
+            path: ["load"],
+            arguments: [p.mono]
+        }
+    )
+
+    const next_create = checked(invoke({
+        state: cur_ld.state,
+        target: root_dst.id,
+        path: ["create"],
+        arguments: [p.root_t]
+    }))
+
+    const cur_d = dereference({ state: next_create.state, value: p.cur_root_id })
+    const next_d = dereference({ state: cur_d.state, value: p.next_root_id })
+
+    const ed_root = invoke({
+        state: next_d.state,
+        target: st.self,
+        path: ["accountDeadBytesRoot"],
+        arguments: [p.r_id, root_size.id]
+    })
+
+    const seal_fn = identifier(
+        { state: ed_root.state, name: seal_published_root_name.bytes }
+    )
+
+    const seal_c = call({
+        state: seal_fn.state,
+        callee: seal_fn.id,
+        arguments: [p.r_id, p.next_root_id],
+        fallible: false
+    })
+
+    return {
+        ...p.pick(
+            "ret_t",
+            "usize_t",
+            "bool_t",
+            "zero",
+            "nil",
+            "empty",
+            "one",
+            "acq_rel",
+            "rel",
+            "r_id",
+            "slot_idx_id",
+            "free_old_id",
+            "cell_id",
+            "sa_id",
+            "sby_id",
+            "backing_id",
+            "dst_id",
+            "src_id",
+            "box_size_id",
+            "cur_root_id",
+            "next_root_id",
+            "old_ep_id",
+            "map_addr",
+            "stats_id",
+            "stats_addr",
+            "map_t",
+            "stats_t",
+            "promote_fn"
+        ),
+        state: { ...st, context: seal_c.state },
+        root_size: root_size.id,
+        cell_at: cell_addr.id,
+        cell_not_init: cell_not_init.id,
+        sa_addr: sa_addr.id,
+        sa_not_init: sa_not_init.id,
+        sa_act: sa_act.id,
+        sby_expr: sby_expr.id,
+        rst_slice: rst_slice.id,
+        backing_expr: backing_expr.id,
+        map_deinit: map_deinit.id,
+        dst_expr: dst_expr.id,
+        src_expr: src_expr.id,
+        root_f: root_f.id,
+        cur_ld: cur_ld.id,
+        next_create: next_create.id,
+        cur_d: cur_d.id,
+        next_d: next_d.id,
+        ed_root: ed_root.id,
+        seal_c: seal_c.id
+    }
+}

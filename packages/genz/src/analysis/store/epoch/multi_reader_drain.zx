@@ -1,4 +1,5 @@
 import {
+    address,
     binary,
     field,
     identifier,
@@ -9,7 +10,15 @@ import {
     subscript,
     unary
 } from "@/ast/context"
-import { assignment, branch, evaluate, open, result } from "@/ast/statements/builder"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsPrimitive as P,
@@ -20,7 +29,9 @@ import {
     active_name,
     pending_reset_epoch_name,
     regions_initialized_name,
-    root_cells_field_name
+    root_cells_field_name,
+    slice_arenas_field_name,
+    slot_roots_const_name
 } from "../storage/const"
 import { addFunction } from "./ast"
 
@@ -29,8 +40,10 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const usize_t = primitive({ state: in.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
-    const one = integer({ state: bool_t.state, value: 1 })
-    const nil = nullValue(one.state)
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const count_lit = integer({ state: one.state, value: in.source.objects.count })
+    const nil = nullValue(count_lit.state)
     const r_id = identifier({ state: nil.state, name: "r" })
     const force_id = identifier({ state: r_id.state, name: "force" })
 
@@ -121,8 +134,171 @@ export default function (in: Input): Output {
         }
     )
 
+    const sa_i = identifier({ state: rst_c.state, name: "sa_i" })
+    const sa_id = identifier({ state: sa_i.state, name: "sa" })
+    const st_id = identifier({ state: sa_id.state, name: "s_target" })
+    const ss_id = identifier({ state: st_id.state, name: "sa_sby" })
+
+    const sroots = identifier(
+        { state: ss_id.state, name: slot_roots_const_name.bytes }
+    )
+
+    const sroot_at = subscript(
+        { state: sroots.state, target: sroots.id, index: sa_i.id }
+    )
+
+    const match_root = binary({
+        state: sroot_at.state,
+        operator: Op.Equal,
+        left: sroot_at.id,
+        right: r_id.id
+    })
+
+    const sa_arr = field(
+        {
+            state: match_root.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: sa_i.id })
+    const sa_addr = address({ state: sa_at.state, value: sa_at.id })
+
+    const sa_init = field(
+        {
+            state: sa_addr.state,
+            target: sa_id.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_active_cond = binary({
+        state: sa_init.state,
+        operator: Op.LogicalAnd,
+        left: sa_init.id,
+        right: match_root.id
+    })
+
+    const sa_pend = field(
+        {
+            state: sa_active_cond.state,
+            target: sa_id.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_can_dr = invoke({
+        state: sa_pend.state,
+        target: in.self,
+        path: ["canDrainEpochRoot"],
+        arguments: [r_id.id, st_id.id]
+    })
+
+    const sa_do_dr = binary({
+        state: sa_can_dr.state,
+        operator: Op.LogicalOr,
+        left: force_id.id,
+        right: sa_can_dr.id
+    })
+
+    const sa_act = field(
+        { state: sa_do_dr.state, target: sa_id.id, name: active_name.bytes }
+    )
+
+    const sa_other = binary({
+        state: sa_act.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: sa_act.id
+    })
+
+    const sa_rst_c = invoke({
+        state: sa_other.state,
+        target: in.self,
+        path: ["resetSliceRegionFree"],
+        arguments: [sa_i.id, ss_id.id]
+    })
+
+    const i_lt = binary({
+        state: sa_rst_c.state,
+        operator: Op.Less,
+        left: sa_i.id,
+        right: count_lit.id
+    })
+
+    const i_inc = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: sa_i.id,
+        right: one.id
+    })
+
+    const s_sai = binding({
+        state: d_out,
+        name: "sa_i",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const w_sa = open(s_sai)
+
+    const b_sa = binding({
+        state: w_sa.state,
+        name: "sa",
+        type_expr: null,
+        value: sa_addr.id,
+        mutable: false
+    })
+
+    const w_init = open(b_sa)
+    const w_ep = open(w_init.state)
+    const w_can = open(w_ep.state)
+
+    const b_sby = binding({
+        state: w_can.state,
+        name: "sa_sby",
+        type_expr: null,
+        value: sa_other.id,
+        mutable: false
+    })
+
+    const s_r0 = evaluate({ state: b_sby, value: sa_rst_c.id, discard: false })
+    const s_r1 = assignment({ state: s_r0, target: sa_pend.id, value: nil.id })
+    const br_can = branch({ scope: { ...w_can, state: s_r1 }, condition: sa_do_dr.id })
+
+    const br_ep = branch({
+        scope: { ...w_ep, state: br_can },
+        condition: sa_pend.id,
+        capture: "s_target"
+    })
+
+    const br_init = branch({
+        scope: { ...w_init, state: br_ep },
+        condition: sa_active_cond.id
+    })
+
+    const lp_sa = whileLoop({
+        scope: {
+            ...w_sa,
+            state: assignment({
+                state: br_init,
+                target: sa_i.id,
+                value: i_inc.id
+            })
+        },
+        columns: in.loops,
+        condition: i_lt.id
+    })
+
     return addFunction({
-        state: { ...in, context: rst_c.state, statements: d_out },
+        state: {
+            ...in,
+            context: i_inc.state,
+            loops: lp_sa.columns,
+            statements: lp_sa.state
+        },
         name: "drainPendingRoot",
         names: ["self", "r", "force"],
         types: [in.self_type, usize_t.id, bool_t.id],

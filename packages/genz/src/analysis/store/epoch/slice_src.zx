@@ -1,0 +1,275 @@
+import integers from "std:integer"
+
+import {
+    address,
+    binary,
+    field,
+    identifier,
+    integer,
+    nullValue,
+    object,
+    primitive,
+    standardField,
+    subscript
+} from "@/ast/context"
+import { appendValues as appendFields } from "@/ast/fields"
+import {
+    assignment,
+    binding,
+    branch,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { self_name } from "../lifecycle"
+import {
+    active_name,
+    arena_allocator_name,
+    heap_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    regions_name,
+    slice_arenas_field_name,
+    slice_src_type_name
+} from "../storage/const"
+import { addFunction, constPointer, optionalType } from "./ast"
+import emitMultiSliceSrc from "./slice_src_multi"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.source.objects.root_count > 1) {
+        return emitMultiSliceSrc(in)
+    }
+
+    const arena_t = standardField({
+        state: in.context,
+        path: [heap_name, arena_allocator_name]
+    })
+
+    const usize_t = primitive({ state: arena_t.state, value: P.Usize })
+    const zero = integer({ state: usize_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const count_lit = integer({ state: one.state, value: in.source.objects.count })
+
+    const s_src_t = identifier({
+        state: count_lit.state,
+        name: slice_src_type_name.bytes
+    })
+
+    const s_primary = constPointer({
+        state: { ...in, context: s_src_t.state },
+        value: arena_t.id
+    })
+
+    const opt_extra = optionalType({
+        state: s_primary.state,
+        value: s_primary.id
+    })
+
+    const st0 = opt_extra.state
+
+    const prim_id = identifier({ state: st0.context, name: "primary" })
+    const ex_id = identifier({ state: prim_id.state, name: "extra_arena" })
+    const tgt_id = identifier({ state: ex_id.state, name: "target_slot" })
+    const out_id = identifier({ state: tgt_id.state, name: "out" })
+    const j_id = identifier({ state: out_id.state, name: "j" })
+    const ea_id = identifier({ state: j_id.state, name: "ea" })
+    const sa_id = identifier({ state: ea_id.state, name: "sa" })
+    const nil = nullValue(sa_id.state)
+
+    const f_start = st0.source.bases.field_base + integers.narrow(st0.fields.name.length)
+
+    const f_out = appendFields(
+        { table: st0.fields, names: ["primary"], values: [prim_id.id] }
+    )
+
+    const out_init = object({
+        state: nil.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const out_ext = field({ state: out_init.state, target: out_id.id, name: "extra" })
+
+    const out_len = field(
+        { state: out_ext.state, target: out_id.id, name: "extra_len" }
+    )
+
+    const out_at = subscript(
+        { state: out_len.state, target: out_ext.id, index: out_len.id }
+    )
+
+    const inc_len = binary({
+        state: out_at.state,
+        operator: Op.Add,
+        left: out_len.id,
+        right: one.id
+    })
+
+    const sa_arr = field({
+        state: inc_len.state,
+        target: st0.self,
+        name: slice_arenas_field_name.bytes
+    })
+
+    const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: j_id.id })
+    const sa_addr = address({ state: sa_at.state, value: sa_at.id })
+
+    const sa_init = field({
+        state: sa_addr.state,
+        target: sa_at.id,
+        name: regions_initialized_name.bytes
+    })
+
+    const ne_tgt = binary({
+        state: sa_init.state,
+        operator: Op.NotEqual,
+        left: j_id.id,
+        right: tgt_id.id
+    })
+
+    const has_sa = binary({
+        state: ne_tgt.state,
+        operator: Op.LogicalAnd,
+        left: ne_tgt.id,
+        right: sa_init.id
+    })
+
+    const sa_regs = field(
+        { state: has_sa.state, target: sa_id.id, name: regions_name.bytes }
+    )
+
+    const sa_act = field(
+        { state: sa_regs.state, target: sa_id.id, name: active_name.bytes }
+    )
+
+    const reg_act = subscript(
+        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
+    )
+
+    const ptr_act = address({ state: reg_act.state, value: reg_act.id })
+
+    const sby = binary({
+        state: ptr_act.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: sa_act.id
+    })
+
+    const reg_sby = subscript({ state: sby.state, target: sa_regs.id, index: sby.id })
+    const ptr_sby = address({ state: reg_sby.state, value: reg_sby.id })
+
+    const pend = field({
+        state: ptr_sby.state,
+        target: sa_id.id,
+        name: pending_reset_epoch_name.bytes
+    })
+
+    const pend_not_null = binary({
+        state: pend.state,
+        operator: Op.NotEqual,
+        left: pend.id,
+        right: nil.id
+    })
+
+    const j_lt = binary({
+        state: pend_not_null.state,
+        operator: Op.Less,
+        left: j_id.id,
+        right: count_lit.id
+    })
+
+    const j_inc = binary({
+        state: j_lt.state,
+        operator: Op.Add,
+        left: j_id.id,
+        right: one.id
+    })
+
+    const s0 = binding({
+        state: st0.statements,
+        name: "out",
+        type_expr: s_src_t.id,
+        value: out_init.id,
+        mutable: true
+    })
+
+    const sc_ex = open(s0)
+    const ex0 = assignment({ state: sc_ex.state, target: out_at.id, value: ea_id.id })
+    const ex1 = assignment({ state: ex0, target: out_len.id, value: inc_len.id })
+
+    const s1 = branch({
+        scope: { ...sc_ex, state: ex1 },
+        condition: ex_id.id,
+        capture: "ea"
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: "j",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc_w = open(s2)
+    const sc_if = open(sc_w.state)
+
+    const w0 = binding({
+        state: sc_if.state,
+        name: "sa",
+        type_expr: null,
+        value: sa_addr.id,
+        mutable: false
+    })
+
+    const w1 = assignment({ state: w0, target: out_at.id, value: ptr_act.id })
+    const w2 = assignment({ state: w1, target: out_len.id, value: inc_len.id })
+    const sc_p = open(w2)
+    const p0 = assignment({ state: sc_p.state, target: out_at.id, value: ptr_sby.id })
+    const p1 = assignment({ state: p0, target: out_len.id, value: inc_len.id })
+    const w3 = branch({ scope: { ...sc_p, state: p1 }, condition: pend_not_null.id })
+    const w4 = branch({ scope: { ...sc_if, state: w3 }, condition: has_sa.id })
+    const w5 = assignment({ state: w4, target: j_id.id, value: j_inc.id })
+
+    const lp = whileLoop({
+        scope: { ...sc_w, state: w5 },
+        columns: st0.loops,
+        condition: j_lt.id
+    })
+
+    const done = result({ state: lp.state, value: out_id.id })
+
+    return addFunction({
+        state: {
+            ...st0,
+            context: j_inc.state,
+            fields: f_out,
+            statements: done,
+            loops: lp.columns
+        },
+        name: "buildSliceSrc",
+        names: [
+            self_name.bytes,
+            "primary",
+            "extra_arena",
+            "target_slot"
+        ],
+        types: [
+            st0.const_self_type,
+            s_primary.id,
+            opt_extra.id,
+            usize_t.id
+        ],
+        return_type: s_src_t.id,
+        exported: false,
+        root: true
+    })
+}

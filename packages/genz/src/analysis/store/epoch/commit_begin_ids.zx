@@ -36,7 +36,8 @@ export type Output = {
     map_addr: u32,
     stats_addr: u32,
     dirty_addr: u32,
-    cnt_bytes: u32
+    cnt_bytes: u32,
+    slot_added_addr: u32
 }
 
 export default function (in: Input): Output {
@@ -96,8 +97,13 @@ export default function (in: Input): Output {
         name: "dirty"
     })
 
-    const cnt_id = identifier({
+    const slot_added_id = identifier({
         state: dirty_id.state,
+        name: "slot_added"
+    })
+
+    const cnt_id = identifier({
+        state: slot_added_id.state,
         name: "counting"
     })
 
@@ -139,8 +145,13 @@ export default function (in: Input): Output {
         value: dirty_id.id
     })
 
-    const cnt_bytes = field({
+    const slot_added_addr = address({
         state: dirty_addr.state,
+        value: slot_added_id.id
+    })
+
+    const cnt_bytes = field({
+        state: slot_added_addr.state,
         target: cnt_id.id,
         name: "bytes"
     })
@@ -162,6 +173,7 @@ export default function (in: Input): Output {
         map_addr: map_addr.id,
         stats_addr: stats_addr.id,
         dirty_addr: dirty_addr.id,
-        cnt_bytes: cnt_bytes.id
+        cnt_bytes: cnt_bytes.id,
+        slot_added_addr: slot_added_addr.id
     }
 }

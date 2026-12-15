@@ -35,11 +35,13 @@ export type Output = {
     root_ptr: u32,
     s_croot: u32,
     s_cdirty: u32,
+    s_cslot_added: u32,
     req_id: u32,
     prev_id: u32,
     next_id: u32,
     dirty_id: u32,
     added_id: u32,
+    slot_added_id: u32,
     post_id: u32,
     seal_fn: u32
 }
@@ -122,10 +124,16 @@ export default function (in: Input): Output {
         element: bool_t.id
     })
 
+    const slot_added_arr = fixedArray({
+        state: dirty_arr.state,
+        length: cnt_lit.id,
+        element: usize_t.id
+    })
+
     const s_croot = constPointer({
         state: {
             ...in,
-            context: dirty_arr.state
+            context: slot_added_arr.state
         },
         value: root_t.id
     })
@@ -135,7 +143,12 @@ export default function (in: Input): Output {
         value: dirty_arr.id
     })
 
-    const st0 = s_cdirty.state
+    const s_cslot_added = constPointer({
+        state: s_cdirty.state,
+        value: slot_added_arr.id
+    })
+
+    const st0 = s_cslot_added.state
 
     const req_id = identifier({
         state: st0.context,
@@ -162,8 +175,13 @@ export default function (in: Input): Output {
         name: "added"
     })
 
-    const post_id = identifier({
+    const slot_added_id = identifier({
         state: added_id.state,
+        name: "slot_added"
+    })
+
+    const post_id = identifier({
+        state: slot_added_id.state,
         name: "post_root"
     })
 
@@ -190,11 +208,13 @@ export default function (in: Input): Output {
         root_ptr: root_ptr.id,
         s_croot: s_croot.id,
         s_cdirty: s_cdirty.id,
+        s_cslot_added: s_cslot_added.id,
         req_id: req_id.id,
         prev_id: prev_id.id,
         next_id: next_id.id,
         dirty_id: dirty_id.id,
         added_id: added_id.id,
+        slot_added_id: slot_added_id.id,
         post_id: post_id.id,
         seal_fn: seal_fn.id
     }

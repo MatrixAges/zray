@@ -1,0 +1,197 @@
+import integers from "std:integer"
+
+import {
+    boolean,
+    fixedArray,
+    integer,
+    nullValue,
+    primitive,
+    standardField,
+    undefined as undefinedValue
+} from "@/ast/context"
+import { constant } from "@/ast/declarations/table"
+import { header } from "@/ast/expressions"
+import { append as appendField } from "@/ast/fields"
+import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
+
+import {
+    active_name,
+    arena_allocator_name,
+    dead_bytes_name,
+    evac_count_name,
+    heap_name,
+    live_bytes_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    regions_name,
+    slice_arena_type_name,
+    slice_src_type_name
+} from "../storage/const"
+import { constPointer, optionalType } from "./ast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const bool_t = primitive({ state: usize_t.state, value: P.Bool })
+    const false_lit = boolean({ state: bool_t.state, value: false })
+    const zero_lit = integer({ state: false_lit.state, value: 0 })
+    const two_lit = integer({ state: zero_lit.state, value: 2 })
+
+    const extra_len_lit = integer({
+        state: two_lit.state,
+        value: in.source.objects.count * 2 + 1
+    })
+
+    const arena_t = standardField({
+        state: extra_len_lit.state,
+        path: [heap_name, arena_allocator_name]
+    })
+
+    const regs_t = fixedArray({
+        state: arena_t.state,
+        length: two_lit.id,
+        element: arena_t.id
+    })
+
+    const undef = undefinedValue(regs_t.state)
+
+    const opt_usize = optionalType({
+        state: { ...in, context: undef.state },
+        value: usize_t.id
+    })
+
+    const nil = nullValue(opt_usize.state.context)
+
+    const s_arena_ptr = constPointer({
+        state: { ...opt_usize.state, context: nil.state },
+        value: arena_t.id
+    })
+
+    const extra_arr_t = fixedArray({
+        state: s_arena_ptr.state.context,
+        length: extra_len_lit.id,
+        element: s_arena_ptr.id
+    })
+
+    const undef2 = undefinedValue(extra_arr_t.state)
+    const st0 = s_arena_ptr.state
+
+    const sa_start = st0.source.bases.field_base + integers.narrow(st0.fields.name.length)
+
+    const sa_specs = [
+        { name: regions_name.bytes, value: regs_t.id, def: undef.id },
+        { name: regions_initialized_name.bytes, value: bool_t.id, def: false_lit.id },
+        { name: active_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: live_bytes_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: dead_bytes_name.bytes, value: usize_t.id, def: zero_lit.id },
+        { name: pending_reset_epoch_name.bytes, value: opt_usize.id, def: nil.id },
+        { name: evac_count_name.bytes, value: usize_t.id, def: zero_lit.id }
+    ]
+
+    const sa_fields = loop({ tbl: st0.fields, i: 0 }, {
+        while: c => c.i < sa_specs.length,
+        next: c => {
+            const spec = sa_specs[c.i]
+            c.tbl = appendField({
+                table: c.tbl,
+                name: spec.name,
+                value: spec.value,
+                default_value: spec.def,
+                comptime_parameter: false
+            })
+            c.i += 1
+        },
+        return: c => c.tbl
+    })
+
+    const sps_start = st0.source.bases.field_base + integers.narrow(sa_fields.name.length)
+
+    const no_def: u32? = null
+
+    const sps_specs = [
+        { name: "primary", value: s_arena_ptr.id, def: no_def },
+        { name: "extra", value: extra_arr_t.id, def: undef2.id },
+        { name: "extra_len", value: usize_t.id, def: zero_lit.id }
+    ]
+
+    const sps_fields = loop({ tbl: sa_fields, i: 0 }, {
+        while: c => c.i < sps_specs.length,
+        next: c => {
+            const spec = sps_specs[c.i]
+            c.tbl = appendField({
+                table: c.tbl,
+                name: spec.name,
+                value: spec.value,
+                default_value: spec.def,
+                comptime_parameter: false
+            })
+            c.i += 1
+        },
+        return: c => c.tbl
+    })
+
+    const sa_hdr = header({
+        ...undef2.state.expressions.pick("tags", "offsets"),
+        base: st0.source.bases.expression_base,
+        kind: K.StructType,
+        offset: st0.extra.struct_type_start.length
+    })
+
+    const sps_hdr = header({
+        tags: sa_hdr.tags,
+        offsets: sa_hdr.offsets,
+        base: st0.source.bases.expression_base,
+        kind: K.StructType,
+        offset: st0.extra.struct_type_start.length + 1
+    })
+
+    const sa_decl_id =
+        st0.source.declaration_base + integers.narrow(st0.declarations.tags.length)
+
+    const sa_decl = constant({
+        state: st0.declarations,
+        value: {
+            name: slice_arena_type_name.bytes,
+            value: sa_hdr.id,
+            type_expr: null,
+            exported: true
+        }
+    })
+
+    const sps_decl_id =
+        st0.source.declaration_base + integers.narrow(sa_decl.state.tags.length)
+
+    const sps_decl = constant({
+        state: sa_decl.state,
+        value: {
+            name: slice_src_type_name.bytes,
+            value: sps_hdr.id,
+            type_expr: null,
+            exported: false
+        }
+    })
+
+    return {
+        ...st0,
+        context: {
+            ...undef2.state,
+            expressions.tags: sps_hdr.tags,
+            expressions.offsets: sps_hdr.offsets,
+            valid: undef2.state.valid && sa_hdr.valid && sps_hdr.valid
+        },
+        fields: sps_fields,
+        declarations: sps_decl.state,
+        roots: st0.roots.push(sa_decl_id).value.push(sps_decl_id).value,
+        extra.struct_type_start: st0.extra.struct_type_start
+            .push(sa_start).value
+            .push(sps_start).value,
+        extra.struct_type_len: st0.extra.struct_type_len.push(7).value.push(3).value,
+        valid: [
+            in.valid,
+            st0.valid,
+            sa_decl.valid,
+            sps_decl.valid
+        ].every(item => item)
+    }
+}

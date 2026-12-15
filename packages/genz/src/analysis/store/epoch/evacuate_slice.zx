@@ -1,0 +1,268 @@
+import {
+    binary,
+    checked,
+    dereference,
+    field,
+    identifier,
+    method as invoke
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    close,
+    elseBranch,
+    evaluate,
+    open
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { self_name } from "../lifecycle"
+import {
+    dead_bytes_name,
+    global_epoch_name,
+    live_bytes_name,
+    published_root_field_name
+} from "../storage/const"
+import { addFunction, discardError, errdeferExpr } from "./ast"
+import evacuateSetup from "./evacuate_setup"
+import emitSliceHelpers from "./evacuate_slice_helpers"
+import evacuateSlots from "./evacuate_slots"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const pre = emitSliceHelpers(in)
+    const setup = evacuateSetup(pre)
+
+    const { state, ids } = setup
+
+    const count = in.source.objects.count
+    const ref_kinds = in.source.objects.ref_kinds
+
+    const root_field = field({
+        state: state.context,
+        target: in.self,
+        name: published_root_field_name.bytes
+    })
+
+    const cur_root_load = invoke({
+        state: root_field.state,
+        target: root_field.id,
+        path: ["load"],
+        arguments: [ids.mono]
+    })
+
+    const next_root_create = checked(invoke({
+        state: cur_root_load.state,
+        target: ids.root_dst,
+        path: ["create"],
+        arguments: [ids.root_t]
+    }))
+
+    const cur_root_deref = dereference(
+        { state: next_root_create.state, value: ids.cur_root_id }
+    )
+
+    const next_root_deref = dereference(
+        { state: cur_root_deref.state, value: ids.next_root_id }
+    )
+
+    const errdefer_root = invoke({
+        state: next_root_deref.state,
+        target: in.self,
+        path: ["accountDeadBytes"],
+        arguments: [ids.root_size]
+    })
+
+    const b_cur = binding({
+        state: state.statements,
+        name: "cur_root",
+        type_expr: null,
+        value: cur_root_load.id,
+        mutable: false
+    })
+
+    const b_next = binding({
+        state: b_cur,
+        name: "next_root",
+        type_expr: null,
+        value: next_root_create.id,
+        mutable: false
+    })
+
+    const ed_root = errdeferExpr({
+        state: { ...state, context: errdefer_root.state, statements: b_next },
+        value: errdefer_root.id
+    })
+
+    const b_copy = assignment({
+        state: ed_root.statements,
+        target: next_root_deref.id,
+        value: cur_root_deref.id
+    })
+
+    const phase2 = evacuateSlots({
+        context: ed_root.context,
+        statements: b_copy,
+        count,
+        ref_kinds,
+        self: in.self,
+        slot_idx_id: ids.slot_idx_id,
+        cur_root_id: ids.cur_root_id,
+        next_root_id: ids.next_root_id,
+        box_size_id: ids.box_size_id,
+        promote_fn: ids.promote_fn,
+        dst_id: ids.dst_id,
+        src_id: ids.src_id,
+        map_addr: ids.map_addr,
+        backing_id: ids.backing_id,
+        stats_addr: ids.stats_addr,
+        nil: ids.nil,
+        root_field: root_field.id,
+        rel: ids.rel,
+        seal_call: null
+    })
+
+    const ep_add = invoke({
+        state: phase2.context,
+        target: in.self,
+        path: [global_epoch_name, "fetchAdd"],
+        arguments: [ids.one, ids.acq_rel]
+    })
+
+    const old_ep_id = identifier({ state: ep_add.state, name: "old_epoch" })
+
+    const root_dead = field(
+        {
+            state: old_ep_id.state,
+            target: in.self,
+            name: dead_bytes_name.bytes
+        }
+    )
+
+    const root_live = field(
+        {
+            state: root_dead.state,
+            target: in.self,
+            name: live_bytes_name.bytes
+        }
+    )
+
+    const root_live_zero = binary({
+        state: root_live.state,
+        operator: Op.Equal,
+        left: root_live.id,
+        right: ids.zero
+    })
+
+    const root_dead_sum = binary({
+        state: root_live_zero.state,
+        operator: Op.Add,
+        left: root_dead.id,
+        right: ids.root_size
+    })
+
+    const sa_live_sum = binary({
+        state: root_dead_sum.state,
+        operator: Op.Add,
+        left: ids.stats_bytes,
+        right: ids.box_size_id
+    })
+
+    const evac_inc = binary({
+        state: sa_live_sum.state,
+        operator: Op.Add,
+        left: ids.sa_evac_f,
+        right: ids.one
+    })
+
+    const drain_call = invoke({
+        state: evac_inc.state,
+        target: in.self,
+        path: ["drainPending"],
+        arguments: [ids.free_old_id]
+    })
+
+    const s_ep = binding({
+        state: phase2.statements,
+        name: "old_epoch",
+        type_expr: null,
+        value: ep_add.id,
+        mutable: false
+    })
+
+    const sc_rl = open(s_ep)
+
+    const rl_yes = close(assignment(
+        {
+            state: sc_rl.state,
+            target: root_live.id,
+            value: ids.root_size
+        }
+    ))
+
+    const rl_no = assignment(
+        {
+            state: rl_yes.state,
+            target: root_dead.id,
+            value: root_dead_sum.id
+        }
+    )
+
+    const s_rd = elseBranch({
+        scope: { ...sc_rl, state: rl_no },
+        condition: root_live_zero.id,
+        yes_first: rl_yes.first,
+        yes_count: rl_yes.count
+    })
+
+    const s_act = assignment(
+        { state: s_rd, target: ids.sa_active_f, value: ids.standby_id }
+    )
+
+    const s_slv = assignment(
+        { state: s_act, target: ids.sa_live_f, value: sa_live_sum.id }
+    )
+
+    const s_sdd = assignment({ state: s_slv, target: ids.sa_dead_f, value: ids.zero })
+
+    const s_spnd = assignment(
+        { state: s_sdd, target: ids.sa_pend_f, value: old_ep_id.id }
+    )
+
+    const s_sevc = assignment(
+        { state: s_spnd, target: ids.sa_evac_f, value: evac_inc.id }
+    )
+
+    const s_dr = evaluate({ state: s_sevc, value: drain_call.id, discard: false })
+
+    const after_evac = addFunction({
+        state: { ...ed_root, context: drain_call.state, statements: s_dr },
+        name: "evacuateSlice",
+        names: [self_name.bytes, "slot_idx", "free_old"],
+        types: [in.self_type, ids.usize_t, ids.bool_t],
+        return_type: ids.s_ret,
+        exported: false,
+        root: true
+    })
+
+    const call_evac = invoke({
+        state: after_evac.context,
+        target: in.self,
+        path: ["evacuateSlice"],
+        arguments: [ids.slot_idx_id, ids.free_old_id]
+    })
+
+    return addFunction({
+        state: discardError({
+            state: { ...after_evac, context: call_evac.state },
+            value: call_evac.id
+        }),
+        name: "tryEvacuateSlice",
+        names: [self_name.bytes, "slot_idx", "free_old"],
+        types: [in.self_type, ids.usize_t, ids.bool_t],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

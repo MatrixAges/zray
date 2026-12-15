@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-418.md](waves/wave-418.md)：完成循环进位赋值 `zx_origin` 可达性精确裁剪（删除 `assignment/list.zx`），冷三阶段 bit-exact 不动点 `w418-stage2 == w418-stage3`（`SHA-256=6946b74295e253b38da1ba648491523eb8a41237210bb5bb2fd84f7f8f8b6e59`，`12.21 MB`，`__TEXT=12,590,704 B`，净降 `809,600 B`）、4 清单所有权 `total=0`、7 核心包 `zxc lint` 全 `exit=0`、`test-ownership-contracts`/`test-loop-string-copy`/`test-collections-find-append`/`test-state`/`test-state-runtime`/`test-rx-state-app` 与 `TIER1_VERIFY=PASS (12/12, 310.8s)`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-419.md](waves/wave-419.md)：完成单根与多根 `S4a` per-slice 独立三纪元记账与按切片疏散，补充 `slice_reclamation_test.zig`（含 5000 次跨切片借用与 `-OReleaseFast` 10⁶ 更新零漂移基准 `live=164,920 B / rss=2,801,664 B / hot_evac=5,347 / cold_evac=0`）及 2 项 Node E2E（10⁶ 更新 RSS 波动仅 ~64 KB），全量通过 `TIER1_VERIFY=PASS (12/12)`、`test-state` 94/94、`test-state-runtime` 24/24、`test-rx-state-app` 8/8、4 清单零违例、7 包 `zxc lint` 与 `AUDIT=PASS`。
 
 ## Next Queue
 
-1. **`S4a`（立即进入 Plan Mode 设计并执行；可参考 `.zig-cache/verification-tmp/s4a_pilot/` 归档）**：基于新 `w418-stage3` 的 ~827 KB `__TEXT` 裕度实现 per-slice 独立三纪元记账与疏散（含单根+多根 `SliceArena` + 跨 slice 借用安全与 `promoteToSlice` 去重 helper、`slice_reclamation_test.zig` 与 10⁶ 更新 RSS 平台 E2E 基准）。
+1. **`H-lint-ssot`（独立收敛波，紧接 `S4a` 之后、`S4b` 之前，[方案](../zx_lint_single_source_of_truth_plan.md)）**：`zxc` 全面承接全模式 barrel / `.d.zx` / 文件名 / `micro-wrapper` / 越界边界、多清单与工作区未引用检测，并将格式化命令正式统一更名为 `zxc format`（移除 `zxc fmt`，直接格式化 `.zx`/`.rx`）；物理删除 `report_unreferenced.py`、`format.mjs` 的 `.zx`/`.rx` 分支及 `check_repo_rules.py` / `audit_wave.py` 全部平行 Python zray 规则并收敛为 `zxc` 薄委托（合理外部脚本与离线生成脚本不纳入）。
 2. **`S4b` → `S5` → `S6`**：位置局部状态 `useState(initial)`/`useReducer`/`useMemo`（`{ key, capacity }` LRU）；`Parallel` effect 冲突判定、`createListener`/`useEffect`/`Emit`、`useRequest`/`useSignal`/`useDeadline`；`S6` 一次性迁移存量 `.store.rx`/`$store`/`setter`。
 3. **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 分阶段消除手写 Zig。

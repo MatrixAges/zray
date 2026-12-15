@@ -1702,13 +1702,13 @@ test "S1f-1 generated State emits commitApplyMapped, CountingAllocator, sealPubl
         \\    if (@hasField(@TypeOf(pub_root.store_0.items), "cap")) {
         \\        try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.items.cap);
         \\    }
-        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.items.ptr)));
-        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.prices.entries)));
+        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.items.ptr)));
+        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.prices.entries)));
         \\
         \\    // Verify CountingAllocator errdefer dead_bytes accounting on failed commitApplyMapped
         \\    var req_err = state.request();
         \\    defer req_err.deinit();
-        \\    const before_dead = state.dead_bytes;
+        \\    const before_dead = state.slice_arenas[0].dead_bytes;
         \\    const before_ver = pub_root.version_0;
         \\    const failing_apply = struct {
         \\        fn apply(alloc: std.mem.Allocator, _: anytype, _: void) anyerror!void {
@@ -1718,7 +1718,7 @@ test "S1f-1 generated State emits commitApplyMapped, CountingAllocator, sealPubl
         \\        }
         \\    }.apply;
         \\    try std.testing.expectError(error.SimulatedApplyFailure, req_err.commitApplyMapped(.{0}, failing_apply, {}, .{false}));
-        \\    try std.testing.expect(state.dead_bytes >= before_dead + 256);
+        \\    try std.testing.expect(state.slice_arenas[0].dead_bytes >= before_dead + 256);
         \\    try std.testing.expectEqual(before_ver, state.published_root.load(.acquire).version_0);
         \\
         \\    // Verify <Transaction> tx_log queueing, read-your-own-writes, conflict detection, and abortTransaction rollback
@@ -2104,7 +2104,7 @@ test "S1f-2 ZX state hook updaters, auto-rewritten setters, and useDispatch emit
         \\    if (@hasField(@TypeOf(pub_root.store_0.items), "cap")) {
         \\        try std.testing.expectEqual(@as(usize, 0), pub_root.store_0.items.cap);
         \\    }
-        \\    try std.testing.expect(inArena(&state.regions[state.active], @intFromPtr(pub_root.store_0.items.ptr)));
+        \\    try std.testing.expect(inArena(&state.slice_arenas[0].regions[state.slice_arenas[0].active], @intFromPtr(pub_root.store_0.items.ptr)));
         \\
         \\    // Non-conflicting tx_log entry replays cleanly across concurrent publish; conflicting entry returns StateConflict
         \\    var req_tx = state.request();

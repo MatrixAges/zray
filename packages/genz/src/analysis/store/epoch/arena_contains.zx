@@ -25,6 +25,7 @@ import {
 
 import { arena_allocator_name, heap_name } from "../storage/const"
 import { addFunction, constPointer } from "./ast"
+import sliceContains from "./slice_contains"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -223,14 +224,14 @@ export default function (in: Input): Output {
         value: no.id
     })
 
-    return addFunction({
+    const st_one = addFunction({
         state: {
             ...arena_ptr.state,
             context: next_node.state,
             statements: done,
             loops: looped.columns
         },
-        name: "arenaContains",
+        name: "arenaContainsOne",
         names: [
             "arena",
             "address"
@@ -243,4 +244,6 @@ export default function (in: Input): Output {
         exported: false,
         root: true
     })
+
+    return sliceContains({ state: st_one, arena_cptr: arena_ptr.id })
 }

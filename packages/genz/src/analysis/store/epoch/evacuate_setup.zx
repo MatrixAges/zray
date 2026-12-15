@@ -1,6 +1,7 @@
 import {
     address,
     binary,
+    builtin,
     emptyObject,
     field,
     identifier,
@@ -9,33 +10,40 @@ import {
     nullValue,
     primitive,
     subscript,
-    text
+    text,
+    unary
 } from "@/ast/context"
-import { binding } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K,
-    ExpressionsPrimitive as P
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
 
 import { arena_name } from "../lifecycle"
 import { child_allocator_name, deinit_name } from "../regions/const"
 import {
     active_name,
+    dead_bytes_name,
+    evac_count_name,
+    live_bytes_name,
+    pending_reset_epoch_name,
     promote_stats_name,
     ptr_forward_map_name,
-    regions_name
+    published_root_type_name,
+    regions_initialized_name,
+    regions_name,
+    slice_arenas_field_name
 } from "../storage/const"
-import {
-    deferExpr as deferExpression,
-    errdeferExpr as errdeferExpression,
-    fallibleType
-} from "./ast"
+import { fallibleType } from "./ast"
+import bindSetup from "./evacuate_setup_bind"
 
 import type { State } from "./model"
 
 export type SetupIds = {
     bool_t: u32,
+    usize_t: u32,
     s_ret: u32,
     zero: u32,
     one: u32,
@@ -43,8 +51,14 @@ export type SetupIds = {
     mono: u32,
     rel: u32,
     acq_rel: u32,
+    slot_idx_id: u32,
     free_old_id: u32,
-    active_field: u32,
+    sa_id: u32,
+    sa_active_f: u32,
+    sa_live_f: u32,
+    sa_dead_f: u32,
+    sa_pend_f: u32,
+    sa_evac_f: u32,
     standby_id: u32,
     backing_id: u32,
     map_addr: u32,
@@ -52,7 +66,13 @@ export type SetupIds = {
     stats_bytes: u32,
     dst_id: u32,
     src_id: u32,
-    promote_fn: u32
+    promote_fn: u32,
+    root_t: u32,
+    root_size: u32,
+    box_size_id: u32,
+    cur_root_id: u32,
+    next_root_id: u32,
+    root_dst: u32
 }
 
 export type Input = State
@@ -63,134 +83,144 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const bool_t = primitive({
-        state: in.context,
-        value: P.Bool
-    })
+    const bool_t = primitive({ state: in.context, value: P.Bool })
+    const usize_t = primitive({ state: bool_t.state, value: P.Usize })
 
-    const s_ret = fallibleType({
-        state: {
-            ...in,
-            context: bool_t.state
-        },
-        payload: in.unit
-    })
+    const s_ret = fallibleType(
+        { state: { ...in, context: usize_t.state }, payload: in.unit }
+    )
 
-    const zero = integer({
-        state: s_ret.state.context,
-        value: 0
-    })
-
-    const one = integer({
-        state: zero.state,
-        value: 1
-    })
-
+    const zero = integer({ state: s_ret.state.context, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
     const nil = nullValue(one.state)
     const empty_obj = emptyObject(nil.state)
 
-    const mono = text({
-        state: empty_obj.state,
-        kind: K.EnumLiteral,
-        value: "monotonic"
-    })
+    const mono = text(
+        { state: empty_obj.state, kind: K.EnumLiteral, value: "monotonic" }
+    )
 
-    const rel = text({
-        state: mono.state,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
+    const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
 
-    const acq_rel = text({
-        state: rel.state,
-        kind: K.EnumLiteral,
-        value: "acq_rel"
-    })
+    const slot_idx_id = identifier({ state: acq_rel.state, name: "slot_idx" })
+    const free_old_id = identifier({ state: slot_idx_id.state, name: "free_old" })
+    const sa_id = identifier({ state: free_old_id.state, name: "sa" })
+    const old_idx_id = identifier({ state: sa_id.state, name: "old_idx" })
+    const standby_id = identifier({ state: old_idx_id.state, name: "standby_idx" })
+    const backing_id = identifier({ state: standby_id.state, name: "backing" })
+    const map_id = identifier({ state: backing_id.state, name: "map" })
+    const stats_id = identifier({ state: map_id.state, name: "stats" })
+    const dst_id = identifier({ state: stats_id.state, name: "dst" })
+    const src_id = identifier({ state: dst_id.state, name: "src" })
+    const box_size_id = identifier({ state: src_id.state, name: "box_size" })
+    const cur_root_id = identifier({ state: box_size_id.state, name: "cur_root" })
+    const next_root_id = identifier({ state: cur_root_id.state, name: "next_root" })
 
-    const free_old_id = identifier({
-        state: acq_rel.state,
-        name: "free_old"
-    })
+    const sa_arr = field(
+        {
+            state: next_root_id.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
 
-    const active_field = field({
-        state: free_old_id.state,
-        target: in.self,
-        name: active_name.bytes
-    })
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: slot_idx_id.id }
+    )
 
-    const old_idx_id = identifier({
-        state: active_field.state,
-        name: "old_idx"
-    })
+    const sa_addr = address({ state: sa_at.state, value: sa_at.id })
+
+    const sa_init = field(
+        {
+            state: sa_addr.state,
+            target: sa_id.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const not_sa_init = unary(
+        { state: sa_init.state, operator: UOp.Not, operand: sa_init.id }
+    )
+
+    const sa_act = field(
+        { state: not_sa_init.state, target: sa_id.id, name: active_name.bytes }
+    )
+
+    const sa_live = field(
+        { state: sa_act.state, target: sa_id.id, name: live_bytes_name.bytes }
+    )
+
+    const sa_dead = field(
+        { state: sa_live.state, target: sa_id.id, name: dead_bytes_name.bytes }
+    )
+
+    const sa_pend = field(
+        {
+            state: sa_dead.state,
+            target: sa_id.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_evac = field(
+        { state: sa_pend.state, target: sa_id.id, name: evac_count_name.bytes }
+    )
 
     const standby_expr = binary({
-        state: old_idx_id.state,
+        state: sa_evac.state,
         operator: Op.Subtract,
         left: one.id,
         right: old_idx_id.id
     })
 
-    const standby_id = identifier({
-        state: standby_expr.state,
-        name: "standby_idx"
-    })
+    const sa_regs = field(
+        {
+            state: standby_expr.state,
+            target: sa_id.id,
+            name: regions_name.bytes
+        }
+    )
 
-    const regions_field = field({
-        state: standby_id.state,
-        target: in.self,
-        name: regions_name.bytes
-    })
+    const reg_standby = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: standby_id.id }
+    )
 
-    const region_standby = subscript({
-        state: regions_field.state,
-        target: regions_field.id,
-        index: standby_id.id
-    })
-
-    const region_old = subscript({
-        state: region_standby.state,
-        target: regions_field.id,
-        index: old_idx_id.id
-    })
+    const reg_old = subscript(
+        {
+            state: reg_standby.state,
+            target: sa_regs.id,
+            index: old_idx_id.id
+        }
+    )
 
     const errdefer_reset = invoke({
-        state: region_old.state,
+        state: reg_old.state,
         target: in.self,
-        path: ["resetRegionFree"],
-        arguments: [standby_id.id]
+        path: ["resetSliceRegionFree"],
+        arguments: [slot_idx_id.id, standby_id.id]
     })
 
-    const arena_field = field({
-        state: errdefer_reset.state,
-        target: in.self,
-        name: arena_name.bytes
-    })
+    const arena_f = field(
+        {
+            state: errdefer_reset.state,
+            target: in.self,
+            name: arena_name.bytes
+        }
+    )
 
-    const backing_expr = field({
-        state: arena_field.state,
-        target: arena_field.id,
-        name: child_allocator_name.bytes
-    })
+    const backing_expr = field(
+        {
+            state: arena_f.state,
+            target: arena_f.id,
+            name: child_allocator_name.bytes
+        }
+    )
 
-    const backing_id = identifier({
-        state: backing_expr.state,
-        name: "backing"
-    })
+    const map_t = identifier(
+        { state: backing_expr.state, name: ptr_forward_map_name.bytes }
+    )
 
-    const map_t = identifier({
-        state: backing_id.state,
-        name: ptr_forward_map_name.bytes
-    })
-
-    const map_id = identifier({
-        state: map_t.state,
-        name: "map"
-    })
-
-    const map_addr = address({
-        state: map_id.state,
-        value: map_id.id
-    })
+    const map_addr = address({ state: map_t.state, value: map_id.id })
 
     const map_deinit = invoke({
         state: map_addr.state,
@@ -199,134 +229,80 @@ export default function (in: Input): Output {
         arguments: [backing_id.id]
     })
 
-    const stats_t = identifier({
-        state: map_deinit.state,
-        name: promote_stats_name.bytes
-    })
+    const stats_t = identifier(
+        { state: map_deinit.state, name: promote_stats_name.bytes }
+    )
 
-    const stats_id = identifier({
-        state: stats_t.state,
-        name: "stats"
-    })
+    const stats_addr = address({ state: stats_t.state, value: stats_id.id })
 
-    const stats_addr = address({
-        state: stats_id.state,
-        value: stats_id.id
-    })
-
-    const stats_bytes = field({
-        state: stats_addr.state,
-        target: stats_id.id,
-        name: "bytes"
-    })
+    const stats_bytes = field(
+        { state: stats_addr.state, target: stats_id.id, name: "bytes" }
+    )
 
     const dst_expr = invoke({
         state: stats_bytes.state,
-        target: region_standby.id,
+        target: reg_standby.id,
         path: ["allocator"],
         arguments: []
     })
 
-    const dst_id = identifier({
-        state: dst_expr.state,
-        name: "dst"
+    const src_expr = address({ state: dst_expr.state, value: reg_old.id })
+    const promote_fn = identifier({ state: src_expr.state, name: "promote" })
+
+    const root_t = identifier(
+        { state: promote_fn.state, name: published_root_type_name.bytes }
+    )
+
+    const root_size = builtin(
+        { state: root_t.state, name: Builtin.SizeOf, arguments: [root_t.id] }
+    )
+
+    const root_act = field(
+        { state: root_size.state, target: in.self, name: active_name.bytes }
+    )
+
+    const root_regs = field(
+        { state: root_act.state, target: in.self, name: regions_name.bytes }
+    )
+
+    const root_reg = subscript(
+        {
+            state: root_regs.state,
+            target: root_regs.id,
+            index: root_act.id
+        }
+    )
+
+    const root_dst = invoke({
+        state: root_reg.state,
+        target: root_reg.id,
+        path: ["allocator"],
+        arguments: []
     })
 
-    const src_expr = address({
-        state: dst_id.state,
-        value: region_old.id
-    })
-
-    const src_id = identifier({
-        state: src_expr.state,
-        name: "src"
-    })
-
-    const promote_fn = identifier({
-        state: src_id.state,
-        name: "promote"
-    })
-
-    const s0 = binding({
-        state: s_ret.state.statements,
-        name: "old_idx",
-        type_expr: null,
-        value: active_field.id,
-        mutable: false
-    })
-
-    const s1 = binding({
-        state: s0,
-        name: "standby_idx",
-        type_expr: null,
-        value: standby_expr.id,
-        mutable: false
-    })
-
-    const st_ed = errdeferExpression({
-        state: {
-            ...s_ret.state,
-            context: promote_fn.state,
-            statements: s1
-        },
-        value: errdefer_reset.id
-    })
-
-    const s2 = binding({
-        state: st_ed.statements,
-        name: "backing",
-        type_expr: null,
-        value: backing_expr.id,
-        mutable: false
-    })
-
-    const s3 = binding({
-        state: s2,
-        name: "map",
-        type_expr: map_t.id,
-        value: empty_obj.id,
-        mutable: true
-    })
-
-    const st_md = deferExpression({
-        state: {
-            ...st_ed,
-            statements: s3
-        },
-        value: map_deinit.id
-    })
-
-    const s4 = binding({
-        state: st_md.statements,
-        name: "stats",
-        type_expr: stats_t.id,
-        value: empty_obj.id,
-        mutable: true
-    })
-
-    const s5 = binding({
-        state: s4,
-        name: "dst",
-        type_expr: null,
-        value: dst_expr.id,
-        mutable: false
-    })
-
-    const s6 = binding({
-        state: s5,
-        name: "src",
-        type_expr: null,
-        value: src_expr.id,
-        mutable: false
+    const bound = bindSetup({
+        state: { ...s_ret.state, context: root_dst.state },
+        usize_t: usize_t.id,
+        zero: zero.id,
+        empty_obj: empty_obj.id,
+        sa_addr: sa_addr.id,
+        not_sa_init: not_sa_init.id,
+        sa_act: sa_act.id,
+        standby_expr: standby_expr.id,
+        errdefer_reset: errdefer_reset.id,
+        backing_expr: backing_expr.id,
+        map_t: map_t.id,
+        map_deinit: map_deinit.id,
+        stats_t: stats_t.id,
+        dst_expr: dst_expr.id,
+        src_expr: src_expr.id
     })
 
     return {
-        state: {
-            ...st_md,
-            statements: s6
-        },
+        state: bound,
         ids: {
             bool_t: bool_t.id,
+            usize_t: usize_t.id,
             s_ret: s_ret.id,
             zero: zero.id,
             one: one.id,
@@ -334,8 +310,14 @@ export default function (in: Input): Output {
             mono: mono.id,
             rel: rel.id,
             acq_rel: acq_rel.id,
+            slot_idx_id: slot_idx_id.id,
             free_old_id: free_old_id.id,
-            active_field: active_field.id,
+            sa_id: sa_id.id,
+            sa_active_f: sa_act.id,
+            sa_live_f: sa_live.id,
+            sa_dead_f: sa_dead.id,
+            sa_pend_f: sa_pend.id,
+            sa_evac_f: sa_evac.id,
             standby_id: standby_id.id,
             backing_id: backing_id.id,
             map_addr: map_addr.id,
@@ -343,7 +325,13 @@ export default function (in: Input): Output {
             stats_bytes: stats_bytes.id,
             dst_id: dst_id.id,
             src_id: src_id.id,
-            promote_fn: promote_fn.id
+            promote_fn: promote_fn.id,
+            root_t: root_t.id,
+            root_size: root_size.id,
+            box_size_id: box_size_id.id,
+            cur_root_id: cur_root_id.id,
+            next_root_id: next_root_id.id,
+            root_dst: root_dst.id
         }
     }
 }

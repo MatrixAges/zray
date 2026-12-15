@@ -1,0 +1,95 @@
+import {
+    binary,
+    dereference,
+    field,
+    integer,
+    subscript
+} from "@/ast/context"
+import { assignment, branch, open } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { store_prefix, value_prefix, name } from "../lifecycle"
+import { version_prefix } from "../storage/const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    r_id: u32,
+    req_id: u32,
+    next_id: u32,
+    dirty_id: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const objects = s.source.objects
+
+    const res = loop({ ctx: s.context, stmts: s.statements, i: 0 }, {
+        while: c => c.i < objects.count,
+        next: c => {
+            if (objects.writable[c.i]) {
+                const sn = name({ prefix: store_prefix.bytes, index: c.i })
+                const vn = name({ prefix: version_prefix.bytes, index: c.i })
+                const idx_l = integer({ state: c.ctx, value: c.i })
+                const root_l = integer(
+                    { state: idx_l.state, value: objects.roots[c.i] }
+                )
+                const d_deref = dereference({ state: root_l.state, value: in.dirty_id })
+                const is_d = subscript(
+                    {
+                        state: d_deref.state,
+                        target: d_deref.id,
+                        index: idx_l.id
+                    }
+                )
+                const is_r = binary({
+                    state: is_d.state,
+                    operator: Op.Equal,
+                    left: in.r_id,
+                    right: root_l.id
+                })
+                const cond = binary({
+                    state: is_r.state,
+                    operator: Op.LogicalAnd,
+                    left: is_d.id,
+                    right: is_r.id
+                })
+                const s_val = field({
+                    state: cond.state,
+                    target: s.self,
+                    name: name({ prefix: value_prefix.bytes, index: c.i })
+                })
+                const nr_s = field(
+                    { state: s_val.state, target: in.next_id, name: sn }
+                )
+                const nr_d = dereference({ state: nr_s.state, value: nr_s.id })
+                const req_s = field({ state: nr_d.state, target: in.req_id, name: sn })
+                const req_v = field(
+                    { state: req_s.state, target: in.req_id, name: vn }
+                )
+                const nr_v = field(
+                    { state: req_v.state, target: in.next_id, name: vn }
+                )
+
+                const sc = open(c.stmts)
+                const b0 = assignment(
+                    {
+                        state: sc.state,
+                        target: s_val.id,
+                        value: nr_d.id
+                    }
+                )
+                const b1 = assignment({ state: b0, target: req_s.id, value: nr_s.id })
+                const b2 = assignment({ state: b1, target: req_v.id, value: nr_v.id })
+                c.ctx = nr_v.state
+                c.stmts = branch({ scope: { ...sc, state: b2 }, condition: cond.id })
+            }
+            c.i += 1
+        }
+    })
+
+    return { ...s, context: res.ctx, statements: res.stmts }
+}

@@ -1,0 +1,210 @@
+import integers from "std:integer"
+
+import {
+    address,
+    call,
+    checked,
+    field,
+    identifier,
+    method as invoke,
+    object,
+    subscript
+} from "@/ast/context"
+import { appendValues as appendFields } from "@/ast/fields"
+
+import {
+    active_name,
+    counting_alloc_fn_name,
+    regions_name,
+    slice_arenas_field_name
+} from "../storage/const"
+
+import type { State as Context } from "@/ast/context"
+import type { Columns as Fields } from "@/ast/fields"
+
+export type SingleIds = {
+    m0: u32,
+    sca_obj: u32,
+    sca_call: u32,
+    adb_c: u32,
+    ssrc_c: u32,
+    prom_one: u32,
+    ams_one: u32,
+    sa_add_at: u32,
+    sca_bytes: u32
+}
+
+export type Input = {
+    ctx: Context,
+    fields: Fields,
+    field_base: u32,
+    self_id: u32,
+    scr_id: u32,
+    map_addr: u32,
+    scr_alloc: u32,
+    stats_addr: u32,
+    next_id: u32,
+    dirty_addr: u32,
+    la_id: u32,
+    map_arg: u32,
+    txn_id: u32,
+    txn_t: u32,
+    pt_id: u32,
+    prom_fn: u32,
+    ams_fn: u32,
+    slot_added_id: u32,
+    zero: u32,
+    nil: u32
+}
+
+export type Output = {
+    ctx: Context,
+    fields: Fields,
+    ids: SingleIds
+}
+
+export default function (in: Input): Output {
+    const m0 = subscript({ state: in.ctx, target: in.map_arg, index: in.zero })
+    const s_slot_id = identifier({ state: m0.state, name: "s_slot" })
+
+    const sa_arr = field(
+        {
+            state: s_slot_id.state,
+            target: in.self_id,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: s_slot_id.id }
+    )
+
+    const sa_regs = field(
+        { state: sa_at.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sa_act = field(
+        { state: sa_regs.state, target: sa_at.id, name: active_name.bytes }
+    )
+
+    const reg_at = subscript(
+        { state: sa_act.state, target: sa_regs.id, index: sa_act.id }
+    )
+
+    const reg_al = invoke({
+        state: reg_at.state,
+        target: reg_at.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const sca_id = identifier({ state: reg_al.state, name: "slice_ca" })
+    const sca_addr = address({ state: sca_id.state, value: sca_id.id })
+
+    const sca_bytes = field(
+        { state: sca_addr.state, target: sca_id.id, name: "bytes" }
+    )
+
+    const sdst_id = identifier({ state: sca_bytes.state, name: "slice_dst" })
+    const f_start = in.field_base + integers.narrow(in.fields.name.length)
+
+    const ca_fields = appendFields(
+        { table: in.fields, names: ["child"], values: [reg_al.id] }
+    )
+
+    const sca_obj = object({
+        state: sdst_id.state,
+        type_expr: null,
+        first: f_start,
+        count: 1
+    })
+
+    const ca_fn = identifier(
+        { state: sca_obj.state, name: counting_alloc_fn_name.bytes }
+    )
+
+    const sca_call = call({
+        state: ca_fn.state,
+        callee: ca_fn.id,
+        arguments: [sca_addr.id],
+        fallible: false
+    })
+
+    const adb_c = invoke({
+        state: sca_call.state,
+        target: in.self_id,
+        path: ["accountSliceDeadBytes"],
+        arguments: [s_slot_id.id, sca_bytes.id]
+    })
+
+    const ssrc_fn = identifier({ state: adb_c.state, name: "buildSliceSrc" })
+
+    const ssrc_c = call({
+        state: ssrc_fn.state,
+        callee: ssrc_fn.id,
+        arguments: [
+            in.self_id,
+            in.scr_id,
+            in.nil,
+            s_slot_id.id
+        ],
+        fallible: false
+    })
+
+    const ssrc_id = identifier({ state: ssrc_c.state, name: "slice_src" })
+    const ssrc_addr = address({ state: ssrc_id.state, value: ssrc_id.id })
+
+    const prom_one = checked(call({
+        state: ssrc_addr.state,
+        callee: in.prom_fn,
+        arguments: [
+            in.txn_t,
+            sdst_id.id,
+            ssrc_addr.id,
+            in.map_addr,
+            in.scr_alloc,
+            in.txn_id,
+            in.stats_addr,
+            in.nil
+        ],
+        fallible: false
+    }))
+
+    const ams_one = checked(call({
+        state: prom_one.state,
+        callee: in.ams_fn,
+        arguments: [
+            in.la_id,
+            in.map_arg,
+            sdst_id.id,
+            in.next_id,
+            in.dirty_addr,
+            in.pt_id
+        ],
+        fallible: false
+    }))
+
+    const sa_add_at = subscript(
+        {
+            state: ams_one.state,
+            target: in.slot_added_id,
+            index: s_slot_id.id
+        }
+    )
+
+    return {
+        ctx: sa_add_at.state,
+        fields: ca_fields,
+        ids: {
+            m0: m0.id,
+            sca_obj: sca_obj.id,
+            sca_call: sca_call.id,
+            adb_c: adb_c.id,
+            ssrc_c: ssrc_c.id,
+            prom_one: prom_one.id,
+            ams_one: ams_one.id,
+            sa_add_at: sa_add_at.id,
+            sca_bytes: sca_bytes.id
+        }
+    }
+}

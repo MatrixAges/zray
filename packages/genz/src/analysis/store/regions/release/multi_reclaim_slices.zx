@@ -1,0 +1,203 @@
+import {
+    binary,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import {
+    dead_bytes_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    slice_arenas_field_name,
+    slot_roots_const_name
+} from "../../storage/const"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    r_id: u32,
+    zero: u32,
+    one: u32,
+    yes: u32,
+    nil: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const s = in.state
+    const usize_t = primitive({ state: s.context, value: P.Usize })
+    const count_lit = integer({ state: usize_t.state, value: s.source.objects.count })
+    const sa_idx_id = identifier({ state: count_lit.state, name: "sa_idx" })
+
+    const sroots = identifier(
+        { state: sa_idx_id.state, name: slot_roots_const_name.bytes }
+    )
+
+    const sroot_at = subscript(
+        { state: sroots.state, target: sroots.id, index: sa_idx_id.id }
+    )
+
+    const sa_match_r = binary({
+        state: sroot_at.state,
+        operator: Op.Equal,
+        left: sroot_at.id,
+        right: in.r_id
+    })
+
+    const sa_arr = field(
+        {
+            state: sa_match_r.state,
+            target: s.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: sa_idx_id.id }
+    )
+
+    const sa_init = field(
+        {
+            state: sa_at.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_pend = field(
+        {
+            state: sa_init.state,
+            target: sa_at.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_pend_nil = binary({
+        state: sa_pend.state,
+        operator: Op.Equal,
+        left: sa_pend.id,
+        right: in.nil
+    })
+
+    const sa_dead = field(
+        {
+            state: sa_pend_nil.state,
+            target: sa_at.id,
+            name: dead_bytes_name.bytes
+        }
+    )
+
+    const sa_has_dead = binary({
+        state: sa_dead.state,
+        operator: Op.Greater,
+        left: sa_dead.id,
+        right: in.zero
+    })
+
+    const sa_c0 = binary({
+        state: sa_has_dead.state,
+        operator: Op.LogicalAnd,
+        left: sa_match_r.id,
+        right: sa_init.id
+    })
+
+    const sa_c1 = binary({
+        state: sa_c0.state,
+        operator: Op.LogicalAnd,
+        left: sa_c0.id,
+        right: sa_pend_nil.id
+    })
+
+    const sa_cond = binary({
+        state: sa_c1.state,
+        operator: Op.LogicalAnd,
+        left: sa_c1.id,
+        right: sa_has_dead.id
+    })
+
+    const sa_evac = invoke({
+        state: sa_cond.state,
+        target: s.self,
+        path: ["tryEvacuateSliceRoot"],
+        arguments: [in.r_id, sa_idx_id.id, in.yes]
+    })
+
+    const sa_lt = binary({
+        state: sa_evac.state,
+        operator: Op.Less,
+        left: sa_idx_id.id,
+        right: count_lit.id
+    })
+
+    const sa_next = binary({
+        state: sa_lt.state,
+        operator: Op.Add,
+        left: sa_idx_id.id,
+        right: in.one
+    })
+
+    const b_sa = binding({
+        state: s.statements,
+        name: "sa_idx",
+        type_expr: usize_t.id,
+        value: in.zero,
+        mutable: true
+    })
+
+    const w_sa = open(b_sa)
+    const w_sa_b = open(w_sa.state)
+
+    const br_sa = branch({
+        scope: {
+            ...w_sa_b,
+            state: evaluate(
+                {
+                    state: w_sa_b.state,
+                    value: sa_evac.id,
+                    discard: false
+                }
+            )
+        },
+        condition: sa_cond.id
+    })
+
+    const lp_sa = whileLoop({
+        scope: {
+            ...w_sa,
+            state: assignment(
+                {
+                    state: br_sa,
+                    target: sa_idx_id.id,
+                    value: sa_next.id
+                }
+            )
+        },
+        columns: s.loops,
+        condition: sa_lt.id
+    })
+
+    return {
+        ...s,
+        context: sa_next.state,
+        loops: lp_sa.columns,
+        statements: lp_sa.state
+    }
+}

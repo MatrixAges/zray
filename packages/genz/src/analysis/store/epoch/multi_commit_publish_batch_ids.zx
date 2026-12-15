@@ -33,6 +33,7 @@ export type BatchIds = {
     s_croot: u32,
     s_dirty: u32,
     usize_arr_t: u32,
+    slot_arr_t: u32,
     opt_arr_t: u32,
     opt_rptr: u32,
     ca_t: u32,
@@ -40,6 +41,7 @@ export type BatchIds = {
     zero: u32,
     one: u32,
     cnts_lit: u32,
+    slot_lit: u32,
     nr_lit: u32,
     t_id: u32,
     req_id: u32,
@@ -49,6 +51,7 @@ export type BatchIds = {
     stg_id: u32,
     dirty_id: u32,
     cnts_id: u32,
+    sa_added_id: u32,
     nr_id: u32,
     r_id: u32,
     ca_id: u32
@@ -103,9 +106,17 @@ export default function (in: Input): Output {
         { state: bool_arr_t.state, length: rc_id.id, element: usize_t.id }
     )
 
+    const slot_arr_t = fixedArray(
+        {
+            state: usize_arr_t.state,
+            length: count_l.id,
+            element: usize_t.id
+        }
+    )
+
     const s_arena = constPointer(
         {
-            state: { ...in, context: usize_arr_t.state },
+            state: { ...in, context: slot_arr_t.state },
             value: arena_t.id
         }
     )
@@ -141,7 +152,8 @@ export default function (in: Input): Output {
     const stg_id = identifier({ state: pr_id.state, name: "staging" })
     const dirty_id = identifier({ state: stg_id.state, name: "dirty" })
     const cnts_id = identifier({ state: dirty_id.state, name: "cnts" })
-    const nr_id = identifier({ state: cnts_id.state, name: "next_roots" })
+    const sa_added_id = identifier({ state: cnts_id.state, name: "slot_added" })
+    const nr_id = identifier({ state: sa_added_id.state, name: "next_roots" })
     const r_id = identifier({ state: nr_id.state, name: "r" })
     const ca_id = identifier({ state: r_id.state, name: "ca" })
 
@@ -167,8 +179,21 @@ export default function (in: Input): Output {
 
     const cnts_lit = array({ state: ca_id.state, element: usize_t.id, values: z_list })
 
+    const s_zeros = loop({ arr: empty_u, i: 0 }, {
+        while: c => c.i < count,
+        next: c => {
+            c.arr = c.arr.push(zero.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const slot_lit = array(
+        { state: cnts_lit.state, element: usize_t.id, values: s_zeros }
+    )
+
     const nr_lit = array(
-        { state: cnts_lit.state, element: opt_rptr.id, values: nil_list }
+        { state: slot_lit.state, element: opt_rptr.id, values: nil_list }
     )
 
     return {
@@ -183,6 +208,7 @@ export default function (in: Input): Output {
         s_croot: s_croot.id,
         s_dirty: s_dirty.id,
         usize_arr_t: usize_arr_t.id,
+        slot_arr_t: slot_arr_t.id,
         opt_arr_t: opt_arr_t.id,
         opt_rptr: opt_rptr.id,
         ca_t: ca_t.id,
@@ -190,6 +216,7 @@ export default function (in: Input): Output {
         zero: zero.id,
         one: one.id,
         cnts_lit: cnts_lit.id,
+        slot_lit: slot_lit.id,
         nr_lit: nr_lit.id,
         t_id: t_id.id,
         req_id: req_id.id,
@@ -199,6 +226,7 @@ export default function (in: Input): Output {
         stg_id: stg_id.id,
         dirty_id: dirty_id.id,
         cnts_id: cnts_id.id,
+        sa_added_id: sa_added_id.id,
         nr_id: nr_id.id,
         r_id: r_id.id,
         ca_id: ca_id.id

@@ -1,6 +1,18 @@
-import { builtin, call, checked, identifier } from "@/ast/context"
-import { binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import {
+    binary,
+    builtin,
+    call,
+    checked,
+    comptime,
+    field,
+    identifier,
+    integer
+} from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -9,6 +21,9 @@ import {
 } from "../storage/const"
 import { addFunction } from "./ast"
 import allocNextRoot from "./commit_alloc_root"
+import emitBranches from "./commit_apply_mapped_branches"
+import prepareSingle from "./commit_apply_mapped_single"
+import prepareStage from "./commit_apply_mapped_stage"
 import beginCommit from "./commit_begin"
 
 import type { State } from "./model"
@@ -28,40 +43,33 @@ export type Output = State
 
 export default function (in: Input): Output {
     const st0 = in.state
-
-    const la_id = identifier({
-        state: st0.context,
-        name: "local_apply"
-    })
-
-    const map_arg = identifier({
-        state: la_id.state,
-        name: "mapping"
-    })
-
-    const txn_id = identifier({
-        state: map_arg.state,
-        name: "txn"
-    })
-
-    const conf_id = identifier({
-        state: txn_id.state,
-        name: "local_conflicts"
-    })
+    const la_id = identifier({ state: st0.context, name: "local_apply" })
+    const map_arg = identifier({ state: la_id.state, name: "mapping" })
+    const txn_id = identifier({ state: map_arg.state, name: "txn" })
+    const conf_id = identifier({ state: txn_id.state, name: "local_conflicts" })
 
     const p1 = beginCommit({
-        state: {
-            ...st0,
-            context: conf_id.state
-        },
+        state: { ...st0, context: conf_id.state },
         req_id: in.req_id,
         root_t: in.root_t
     })
 
-    const cmc_fn = identifier({
-        state: p1.state.context,
-        name: "checkMappedConflicts"
+    const one = integer({ state: p1.state.context, value: 1 })
+    const m_len = field({ state: one.state, target: map_arg.id, name: "len" })
+
+    const eq_one = binary({
+        state: m_len.state,
+        operator: Op.Equal,
+        left: m_len.id,
+        right: one.id
     })
+
+    const is_one = comptime({
+        state: eq_one.state,
+        value: eq_one.id
+    })
+
+    const cmc_fn = identifier({ state: is_one.state, name: "checkMappedConflicts" })
 
     const cmc_call = checked(call({
         state: cmc_fn.state,
@@ -76,76 +84,76 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const txn_t = builtin({
-        state: cmc_call.state,
-        name: Builtin.TypeOf,
-        arguments: [txn_id.id]
+    const txn_t = builtin(
+        {
+            state: cmc_call.state,
+            name: Builtin.TypeOf,
+            arguments: [txn_id.id]
+        }
+    )
+
+    const prom_fn = identifier({ state: txn_t.state, name: "promote" })
+    const pt_id = identifier({ state: prom_fn.state, name: "promoted_txn" })
+
+    const ams_fn = identifier(
+        { state: pt_id.state, name: apply_mapped_step_name.bytes }
+    )
+
+    const slot_added_id = identifier({ state: ams_fn.state, name: "slot_added" })
+
+    const sp = prepareSingle({
+        ctx: slot_added_id.state,
+        fields: p1.state.fields,
+        field_base: p1.state.source.bases.field_base,
+        self_id: p1.state.self,
+        scr_id: p1.scr_id,
+        map_addr: p1.map_addr,
+        scr_alloc: p1.scr_alloc,
+        stats_addr: p1.stats_addr,
+        next_id: p1.next_id,
+        dirty_addr: p1.dirty_addr,
+        la_id: la_id.id,
+        map_arg: map_arg.id,
+        txn_id: txn_id.id,
+        txn_t: txn_t.id,
+        pt_id: pt_id.id,
+        prom_fn: prom_fn.id,
+        ams_fn: ams_fn.id,
+        slot_added_id: slot_added_id.id,
+        zero: in.zero,
+        nil: in.nil
     })
 
-    const prom_fn = identifier({
-        state: txn_t.state,
-        name: "promote"
+    const stp = prepareStage({
+        ctx: sp.ctx,
+        self_id: p1.state.self,
+        scr_id: p1.scr_id,
+        map_addr: p1.map_addr,
+        scr_alloc: p1.scr_alloc,
+        stats_addr: p1.stats_addr,
+        next_id: p1.next_id,
+        dirty_addr: p1.dirty_addr,
+        la_id: la_id.id,
+        map_arg: map_arg.id,
+        txn_id: txn_id.id,
+        txn_t: txn_t.id,
+        pt_id: pt_id.id,
+        prom_fn: prom_fn.id,
+        ams_fn: ams_fn.id,
+        slot_added_id: slot_added_id.id,
+        nil: in.nil
     })
 
-    const prom_call = checked(call({
-        state: prom_fn.state,
-        callee: prom_fn.id,
-        arguments: [
-            txn_t.id,
-            p1.dst_id,
-            p1.scr_id,
-            p1.map_addr,
-            p1.scr_alloc,
-            txn_id.id,
-            p1.stats_addr,
-            in.nil
-        ],
-        fallible: false
-    }))
-
-    const pt_id = identifier({
-        state: prom_call.state,
-        name: "promoted_txn"
-    })
-
-    const ams_fn = identifier({
-        state: pt_id.state,
-        name: apply_mapped_step_name.bytes
-    })
-
-    const ams_call = checked(call({
-        state: ams_fn.state,
-        callee: ams_fn.id,
-        arguments: [
-            la_id.id,
-            map_arg.id,
-            p1.dst_id,
-            p1.next_id,
-            p1.dirty_addr,
-            pt_id.id
-        ],
-        fallible: false
-    }))
-
-    const c0 = evaluate({
-        state: p1.state.statements,
-        value: cmc_call.id,
-        discard: false
-    })
-
-    const c1 = binding({
-        state: c0,
-        name: "promoted_txn",
-        type_expr: null,
-        value: prom_call.id,
-        mutable: false
-    })
+    const c0 = evaluate(
+        { state: p1.state.statements, value: cmc_call.id, discard: false }
+    )
 
     const nr1 = allocNextRoot({
         state: {
             ...p1.state,
-            context: ams_call.state,
-            statements: c1
+            context: stp.ctx,
+            fields: sp.fields,
+            statements: c0
         },
         dst_id: p1.dst_id,
         next_id: p1.next_id,
@@ -153,21 +161,17 @@ export default function (in: Input): Output {
         root_t: p1.root_t
     })
 
-    const c2 = evaluate({
-        state: nr1.statements,
-        value: ams_call.id,
-        discard: false
+    const branched = emitBranches({
+        state: nr1,
+        ca_t: p1.ca_t,
+        is_one: is_one.id,
+        fin_call: p1.fin_call,
+        single: sp.ids,
+        stage: stp.ids
     })
 
     return addFunction({
-        state: {
-            ...nr1,
-            statements: evaluate({
-                state: c2,
-                value: p1.fin_call,
-                discard: false
-            })
-        },
+        state: branched,
         name: commit_apply_mapped_name.bytes,
         names: [
             self_name.bytes,

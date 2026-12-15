@@ -58,6 +58,7 @@ export type SinglePrep = {
     stats_id: u32,
     prom_id: u32,
     dirty_id: u32,
+    sa_added_id: u32,
     lock_c: u32,
     unlock_c: u32,
     drain_c: u32,
@@ -67,6 +68,7 @@ export type SinglePrep = {
     ca_fn_c: u32,
     ca_bytes: u32,
     rb_c: u32,
+    reg_at_addr: u32,
     ma_init: u32
 }
 
@@ -140,9 +142,10 @@ export default function (in: Input): Output {
     )
 
     const reg_at = subscript({ state: act.state, target: regs.id, index: act.id })
+    const reg_at_addr = address({ state: reg_at.state, value: reg_at.id })
 
     const reg_alloc = invoke({
-        state: reg_at.state,
+        state: reg_at_addr.state,
         target: reg_at.id,
         path: ["allocator"],
         arguments: []
@@ -220,6 +223,7 @@ export default function (in: Input): Output {
         ca_fn_c: ca_fn_c.id,
         ca_bytes: ca_bytes.id,
         rb_c: rb_c.id,
+        reg_at_addr: reg_at_addr.id,
         ma_init: ma_init.id
     }
 }

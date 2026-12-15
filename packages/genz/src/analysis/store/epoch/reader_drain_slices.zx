@@ -1,0 +1,231 @@
+import integers from "std:integer"
+
+import {
+    address,
+    binary,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    object,
+    subscript
+} from "@/ast/context"
+import { appendValues as appendFields } from "@/ast/fields"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import {
+    active_name,
+    pending_reset_epoch_name,
+    regions_initialized_name,
+    regions_name,
+    slice_arenas_field_name
+} from "../storage/const"
+
+import type { State as Statements } from "@/ast/statements/builder"
+import type { State } from "./model"
+import type { ReaderIds } from "./reader_common"
+
+export type Input = {
+    state: State,
+    ids: ReaderIds,
+    free_all: u32,
+    prev_stmts: Statements
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, ids, free_all, prev_stmts } = in
+
+    const count_lit = integer({
+        state: state.context,
+        value: state.source.objects.count
+    })
+
+    const sa_i = identifier({ state: count_lit.state, name: "sa_i" })
+    const sa_id = identifier({ state: sa_i.state, name: "sa" })
+    const st_id = identifier({ state: sa_id.state, name: "s_target" })
+    const ss_id = identifier({ state: st_id.state, name: "sa_sby" })
+
+    const sa_arr = field({
+        state: ss_id.state,
+        target: state.self,
+        name: slice_arenas_field_name.bytes
+    })
+
+    const sa_at = subscript({ state: sa_arr.state, target: sa_arr.id, index: sa_i.id })
+    const sa_addr = address({ state: sa_at.state, value: sa_at.id })
+
+    const sa_init = field({
+        state: sa_addr.state,
+        target: sa_id.id,
+        name: regions_initialized_name.bytes
+    })
+
+    const sa_pend = field({
+        state: sa_init.state,
+        target: sa_id.id,
+        name: pending_reset_epoch_name.bytes
+    })
+
+    const can_drain = invoke({
+        state: sa_pend.state,
+        target: state.self,
+        path: ["canDrainEpoch"],
+        arguments: [st_id.id]
+    })
+
+    const sa_act = field(
+        { state: can_drain.state, target: sa_id.id, name: active_name.bytes }
+    )
+
+    const sby_expr = binary({
+        state: sa_act.state,
+        operator: Op.Subtract,
+        left: ids.one,
+        right: sa_act.id
+    })
+
+    const sa_regs = field(
+        { state: sby_expr.state, target: sa_id.id, name: regions_name.bytes }
+    )
+
+    const sby_reg = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: ss_id.id }
+    )
+
+    const rst_free = invoke({
+        state: sby_reg.state,
+        target: sby_reg.id,
+        path: ["reset"],
+        arguments: [ids.free_all_lit]
+    })
+
+    const r_start =
+        state.source.bases.field_base + integers.narrow(state.fields.name.length)
+
+    const r_fields = appendFields({
+        table: state.fields,
+        names: ["retain_with_limit"],
+        values: [ids.limit_val]
+    })
+
+    const r_mode = object({
+        state: rst_free.state,
+        type_expr: null,
+        first: r_start,
+        count: 1
+    })
+
+    const rst_ret = invoke({
+        state: r_mode.state,
+        target: sby_reg.id,
+        path: ["reset"],
+        arguments: [r_mode.id]
+    })
+
+    const i_lt = binary({
+        state: rst_ret.state,
+        operator: Op.Less,
+        left: sa_i.id,
+        right: count_lit.id
+    })
+
+    const i_inc = binary({
+        state: i_lt.state,
+        operator: Op.Add,
+        left: sa_i.id,
+        right: ids.one
+    })
+
+    const s0 = binding({
+        state: prev_stmts,
+        name: "sa_i",
+        type_expr: ids.usize_t,
+        value: ids.zero,
+        mutable: true
+    })
+
+    const w = open(s0)
+
+    const b_sa = binding({
+        state: w.state,
+        name: "sa",
+        type_expr: null,
+        value: sa_addr.id,
+        mutable: false
+    })
+
+    const sc_init = open(b_sa)
+    const sc_ep = open(sc_init.state)
+    const sc_can = open(sc_ep.state)
+
+    const b_sby = binding({
+        state: sc_can.state,
+        name: "sa_sby",
+        type_expr: null,
+        value: sby_expr.id,
+        mutable: false
+    })
+
+    const sc_rst = open(b_sby)
+
+    const y0 = close(
+        evaluate({
+            state: sc_rst.state,
+            value: rst_free.id,
+            discard: true
+        })
+    )
+
+    const n0 = evaluate({ state: y0.state, value: rst_ret.id, discard: true })
+
+    const e_br = elseBranch({
+        scope: { ...sc_rst, state: n0 },
+        condition: free_all,
+        yes_first: y0.first,
+        yes_count: y0.count
+    })
+
+    const clr_p = assignment({ state: e_br, target: sa_pend.id, value: ids.nil })
+
+    const d_can = branch(
+        { scope: { ...sc_can, state: clr_p }, condition: can_drain.id }
+    )
+
+    const d_ep = branch({
+        scope: { ...sc_ep, state: d_can },
+        condition: sa_pend.id,
+        capture: "s_target"
+    })
+
+    const d_init = branch(
+        { scope: { ...sc_init, state: d_ep }, condition: sa_init.id }
+    )
+
+    const d_inc = assignment({ state: d_init, target: sa_i.id, value: i_inc.id })
+
+    const lp = whileLoop({
+        scope: { ...w, state: d_inc },
+        columns: state.loops,
+        condition: i_lt.id
+    })
+
+    return {
+        ...state,
+        context: i_inc.state,
+        fields: r_fields,
+        statements: lp.state,
+        loops: lp.columns
+    }
+}

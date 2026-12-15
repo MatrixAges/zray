@@ -1,0 +1,157 @@
+import {
+    address,
+    call,
+    checked,
+    field,
+    identifier,
+    method as invoke,
+    standardField
+} from "@/ast/context"
+
+import { arena_name } from "../lifecycle"
+import { child_allocator_name, deinit_name } from "../regions/const"
+import { arena_allocator_name, heap_name } from "../storage/const"
+
+import type { State as Context } from "@/ast/context"
+
+export type StageIds = {
+    stage_init: u32,
+    stage_deinit: u32,
+    stage_alloc: u32,
+    prom_stage: u32,
+    ams_stage: u32,
+    pds_c: u32
+}
+
+export type Input = {
+    ctx: Context,
+    self_id: u32,
+    scr_id: u32,
+    map_addr: u32,
+    scr_alloc: u32,
+    stats_addr: u32,
+    next_id: u32,
+    dirty_addr: u32,
+    la_id: u32,
+    map_arg: u32,
+    txn_id: u32,
+    txn_t: u32,
+    pt_id: u32,
+    prom_fn: u32,
+    ams_fn: u32,
+    slot_added_id: u32,
+    nil: u32
+}
+
+export type Output = {
+    ctx: Context,
+    ids: StageIds
+}
+
+export default function (in: Input): Output {
+    const arena_t = standardField(
+        {
+            state: in.ctx,
+            path: [heap_name, arena_allocator_name]
+        }
+    )
+
+    const self_arena = field(
+        { state: arena_t.state, target: in.self_id, name: arena_name.bytes }
+    )
+
+    const backing = field(
+        {
+            state: self_arena.state,
+            target: self_arena.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const stage_init = invoke({
+        state: backing.state,
+        target: arena_t.id,
+        path: ["init"],
+        arguments: [backing.id]
+    })
+
+    const stage_id = identifier({ state: stage_init.state, name: "tx_stage" })
+    const stage_addr = address({ state: stage_id.state, value: stage_id.id })
+
+    const stage_deinit = invoke({
+        state: stage_addr.state,
+        target: stage_id.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const stage_alloc = invoke({
+        state: stage_deinit.state,
+        target: stage_id.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const s_al_id = identifier({ state: stage_alloc.state, name: "stage_alloc" })
+
+    const slot_added_addr = address(
+        { state: s_al_id.state, value: in.slot_added_id }
+    )
+
+    const prom_stage = checked(call({
+        state: slot_added_addr.state,
+        callee: in.prom_fn,
+        arguments: [
+            in.txn_t,
+            s_al_id.id,
+            in.scr_id,
+            in.map_addr,
+            in.scr_alloc,
+            in.txn_id,
+            in.stats_addr,
+            in.nil
+        ],
+        fallible: false
+    }))
+
+    const ams_stage = checked(call({
+        state: prom_stage.state,
+        callee: in.ams_fn,
+        arguments: [
+            in.la_id,
+            in.map_arg,
+            s_al_id.id,
+            in.next_id,
+            in.dirty_addr,
+            in.pt_id
+        ],
+        fallible: false
+    }))
+
+    const pds_c = checked(invoke({
+        state: ams_stage.state,
+        target: in.self_id,
+        path: ["promoteDirtySlices"],
+        arguments: [
+            in.scr_id,
+            stage_addr.id,
+            in.map_addr,
+            in.stats_addr,
+            in.next_id,
+            in.dirty_addr,
+            slot_added_addr.id
+        ]
+    }))
+
+    return {
+        ctx: pds_c.state,
+        ids: {
+            stage_init: stage_init.id,
+            stage_deinit: stage_deinit.id,
+            stage_alloc: stage_alloc.id,
+            prom_stage: prom_stage.id,
+            ams_stage: ams_stage.id,
+            pds_c: pds_c.id
+        }
+    }
+}

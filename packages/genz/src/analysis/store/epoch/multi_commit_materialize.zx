@@ -4,10 +4,12 @@ import {
     checked,
     dereference,
     emptyObject,
+    field,
     fixedArray,
     identifier,
     integer,
     method as invoke,
+    nullValue,
     pointer,
     primitive,
     standardField
@@ -15,14 +17,18 @@ import {
 import { assignment, binding, evaluate, result } from "@/ast/statements/builder"
 import { ExpressionsPrimitive as P } from "@/printer/model"
 
-import { deinit_name } from "../regions/const"
+import { self_name } from "../lifecycle"
 import {
     arena_allocator_name,
+    counting_alloc_fn_name,
+    counting_allocator_name,
     heap_name,
     promote_stats_name,
     ptr_forward_map_name,
     published_root_type_name,
-    seal_published_root_name
+    root_count_const_name,
+    seal_published_root_name,
+    slice_arenas_field_name
 } from "../storage/const"
 import { addFunction, constPointer, deferExpr, fallibleType } from "./ast"
 import emitSlots from "./multi_commit_materialize_slots"
@@ -36,7 +42,9 @@ export default function (in: Input): Output {
     const one = integer({ state: bool_t.state, value: 1 })
     const count_lit = integer({ state: one.state, value: objects.count })
     const empty = emptyObject(count_lit.state)
-    const alloc_t = standardField({ state: empty.state, path: ["mem", "Allocator"] })
+    const nil = nullValue(empty.state)
+    const rc_id = identifier({ state: nil.state, name: root_count_const_name.bytes })
+    const alloc_t = standardField({ state: rc_id.state, path: ["mem", "Allocator"] })
 
     const arena_t = standardField(
         {
@@ -49,13 +57,29 @@ export default function (in: Input): Output {
         { state: arena_t.state, name: published_root_type_name.bytes }
     )
 
-    const map_t = identifier({ state: root_t.state, name: ptr_forward_map_name.bytes })
+    const ca_t = identifier(
+        { state: root_t.state, name: counting_allocator_name.bytes }
+    )
+
+    const map_t = identifier({ state: ca_t.state, name: ptr_forward_map_name.bytes })
     const stats_t = identifier({ state: map_t.state, name: promote_stats_name.bytes })
     const root_ptr = pointer({ state: stats_t.state, value: root_t.id })
 
+    const touched_arr_t = fixedArray(
+        { state: root_ptr.state, length: rc_id.id, element: bool_t.id }
+    )
+
+    const sa_arr_t = fixedArray(
+        {
+            state: touched_arr_t.state,
+            length: count_lit.id,
+            element: usize_t.id
+        }
+    )
+
     const dirty_arr_t = fixedArray(
         {
-            state: root_ptr.state,
+            state: sa_arr_t.state,
             length: count_lit.id,
             element: bool_t.id
         }
@@ -70,25 +94,54 @@ export default function (in: Input): Output {
 
     const s_croot = constPointer({ state: s_arena.state, value: root_t.id })
     const s_dirty = constPointer({ state: s_croot.state, value: dirty_arr_t.id })
-    const s_ret = fallibleType({ state: s_dirty.state, payload: root_ptr.id })
+    const sa_ptr = pointer({ state: s_dirty.state.context, value: sa_arr_t.id })
+
+    const s_ret = fallibleType(
+        {
+            state: { ...s_dirty.state, context: sa_ptr.state },
+            payload: root_ptr.id
+        }
+    )
 
     const r_id = identifier({ state: s_ret.state.context, name: "r" })
-    const ma_id = identifier({ state: r_id.state, name: "map_alloc" })
+    const touched_id = identifier({ state: r_id.state, name: "touched" })
+    const ma_id = identifier({ state: touched_id.state, name: "map_alloc" })
     const sa_id = identifier({ state: ma_id.state, name: "stage_arena" })
     const dst_id = identifier({ state: sa_id.state, name: "dst" })
     const prev_id = identifier({ state: dst_id.state, name: "prev_root" })
     const stg_id = identifier({ state: prev_id.state, name: "staging" })
     const dirty_id = identifier({ state: stg_id.state, name: "dirty" })
-    const map_id = identifier({ state: dirty_id.state, name: "map" })
+    const slot_added_id = identifier({ state: dirty_id.state, name: "slot_added" })
+    const map_id = identifier({ state: slot_added_id.state, name: "map" })
     const stats_id = identifier({ state: map_id.state, name: "stats" })
     const nr_id = identifier({ state: stats_id.state, name: "nr" })
     const map_addr = address({ state: nr_id.state, value: map_id.id })
     const stats_addr = address({ state: map_addr.state, value: stats_id.id })
 
+    const sa_arr = field(
+        {
+            state: stats_addr.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const prom_fn = identifier({ state: sa_arr.state, name: "promote" })
+    const ssrc_fn = identifier({ state: prom_fn.state, name: "buildSliceSrcMulti" })
+
+    const ca_fn = identifier(
+        { state: ssrc_fn.state, name: counting_alloc_fn_name.bytes }
+    )
+
+    const prom_id = identifier({ state: ca_fn.state, name: "promoted" })
+    const box_id = identifier({ state: prom_id.state, name: "created" })
+    const ssrc_id = identifier({ state: box_id.state, name: "slice_src" })
+    const ssrc_addr = address({ state: ssrc_id.state, value: ssrc_id.id })
+
     const map_deinit = invoke({
-        state: stats_addr.state,
+        state: ssrc_addr.state,
         target: map_id.id,
-        path: [deinit_name],
+        path: ["deinit"],
         arguments: [ma_id.id]
     })
 
@@ -138,17 +191,34 @@ export default function (in: Input): Output {
     const slots_out = emitSlots({
         objects,
         ctx: d0.context,
+        fields: d0.fields,
+        errdefs: d0.extra_statements.errdefer_expression,
         stmts: b3,
+        field_base: d0.source.bases.field_base,
+        self_id: in.self,
+        nil: nil.id,
+        ca_t: ca_t.id,
         r_id: r_id.id,
+        touched_id: touched_id.id,
         ma_id: ma_id.id,
         sa_id: sa_id.id,
         dst_id: dst_id.id,
         prev_id: prev_id.id,
         stg_id: stg_id.id,
         dirty_id: dirty_id.id,
+        slot_added_id: slot_added_id.id,
         nr_id: nr_id.id,
+        map_id: map_id.id,
         map_addr: map_addr.id,
+        stats_id: stats_id.id,
         stats_addr: stats_addr.id,
+        sa_arr: sa_arr.id,
+        prom_fn: prom_fn.id,
+        ssrc_fn: ssrc_fn.id,
+        ca_fn: ca_fn.id,
+        prom_id: prom_id.id,
+        box_id: box_id.id,
+        ssrc_addr: ssrc_addr.id,
         one: one.id
     })
 
@@ -171,26 +241,34 @@ export default function (in: Input): Output {
         state: {
             ...d0,
             context: seal_c.state,
+            fields: slots_out.fields,
+            extra_statements.errdefer_expression: slots_out.errdefs,
             statements: result({ state: fin_s, value: nr_id.id })
         },
         name: "materializeRoot",
         names: [
+            self_name.bytes,
             "r",
+            "touched",
             "map_alloc",
             "stage_arena",
             "dst",
             "prev_root",
             "staging",
-            "dirty"
+            "dirty",
+            "slot_added"
         ],
         types: [
+            in.self_type,
             usize_t.id,
+            touched_arr_t.id,
             alloc_t.id,
             s_arena.id,
             alloc_t.id,
             s_croot.id,
             s_croot.id,
-            s_dirty.id
+            s_dirty.id,
+            sa_ptr.id
         ],
         return_type: s_ret.id,
         exported: false,

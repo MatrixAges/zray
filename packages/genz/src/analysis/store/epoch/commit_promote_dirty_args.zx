@@ -1,0 +1,68 @@
+import { binary, integer } from "@/ast/context"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State as Context } from "@/ast/context"
+
+export type Input = {
+    state: Context,
+    self_id: u32,
+    scr_id: u32,
+    ex_id: u32,
+    idx_id: u32,
+    dirty_id: u32,
+    r_id: u32?,
+    touched_arg: u32?,
+    root_val: u64,
+    nil: u32
+}
+
+export type Output = {
+    cond_id: u32,
+    state: Context,
+    src_args: u32[]
+}
+
+export default function (in: Input): Output {
+    if (!in.r_id.isNull) {
+        const rid = in.r_id
+        const rl = integer({ state: in.state, value: in.root_val })
+
+        const eq = binary({
+            state: rl.state,
+            operator: Op.Equal,
+            left: rid,
+            right: rl.id
+        })
+
+        const and = binary({
+            state: eq.state,
+            operator: Op.LogicalAnd,
+            left: in.dirty_id,
+            right: eq.id
+        })
+
+        return {
+            cond_id: and.id,
+            state: and.state,
+            src_args: [
+                in.self_id,
+                rid,
+                in.touched_arg.orZero,
+                in.scr_id,
+                in.ex_id,
+                in.idx_id
+            ]
+        }
+    }
+
+    return {
+        cond_id: in.dirty_id,
+        state: in.state,
+        src_args: [
+            in.self_id,
+            in.scr_id,
+            in.ex_id,
+            in.idx_id
+        ]
+    }
+}

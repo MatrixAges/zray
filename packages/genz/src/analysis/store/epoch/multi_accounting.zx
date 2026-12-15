@@ -28,15 +28,22 @@ import {
     root_count_const_name
 } from "../storage/const"
 import { addFunction, constPointer } from "./ast"
+import emitSliceHelpers from "./multi_accounting_slices"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const usize_t = primitive({ state: in.context, value: P.Usize })
+    const st_s = emitSliceHelpers(in)
+    const count = st_s.source.objects.count
+    const usize_t = primitive({ state: st_s.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
     const zero = integer({ state: bool_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
-    const rc_id = identifier({ state: one.state, name: root_count_const_name.bytes })
+    const count_lit = integer({ state: one.state, value: count })
+
+    const rc_id = identifier(
+        { state: count_lit.state, name: root_count_const_name.bytes }
+    )
 
     const bool_arr_t = fixedArray({
         state: rc_id.state,
@@ -50,8 +57,14 @@ export default function (in: Input): Output {
         element: usize_t.id
     })
 
+    const slice_arr_t = fixedArray({
+        state: usize_arr_t.state,
+        length: count_lit.id,
+        element: usize_t.id
+    })
+
     const usize_cptr = constPointer({
-        state: { ...in, context: usize_arr_t.state },
+        state: { ...st_s, context: slice_arr_t.state },
         value: usize_t.id
     })
 
@@ -60,16 +73,23 @@ export default function (in: Input): Output {
         value: usize_arr_t.id
     })
 
-    const ctx0 = cnts_cptr.state.context
+    const sa_cptr = constPointer({
+        state: cnts_cptr.state,
+        value: slice_arr_t.id
+    })
+
+    const ctx0 = sa_cptr.state.context
     const r_id = identifier({ state: ctx0, name: "r" })
-    const bytes_id = identifier({ state: r_id.state, name: "bytes" })
+    const i_id = identifier({ state: r_id.state, name: "i" })
+    const bytes_id = identifier({ state: i_id.state, name: "bytes" })
     const cnt_id = identifier({ state: bytes_id.state, name: "cnt" })
     const touched_id = identifier({ state: cnt_id.state, name: "touched" })
     const cnts_id = identifier({ state: touched_id.state, name: "cnts" })
+    const slot_added_id = identifier({ state: cnts_id.state, name: "slot_added" })
 
     const cells = field({
-        state: cnts_id.state,
-        target: in.self,
+        state: slot_added_id.state,
+        target: st_s.self,
         name: root_cells_field_name.bytes
     })
 
@@ -88,18 +108,18 @@ export default function (in: Input): Output {
 
     const st1 = addFunction({
         state: {
-            ...cnts_cptr.state,
+            ...sa_cptr.state,
             context: db_add.state,
             statements: assignment({
-                state: cnts_cptr.state.statements,
+                state: sa_cptr.state.statements,
                 target: db.id,
                 value: db_add.id
             })
         },
         name: "accountDeadBytesRoot",
         names: ["self", "r", "bytes"],
-        types: [in.self_type, usize_t.id, usize_t.id],
-        return_type: in.unit,
+        types: [st_s.self_type, usize_t.id, usize_t.id],
+        return_type: st_s.unit,
         exported: false,
         root: true
     })
@@ -108,7 +128,7 @@ export default function (in: Input): Output {
 
     const adb_c = invoke({
         state: cnt_d.state,
-        target: in.self,
+        target: st_s.self,
         path: ["accountDeadBytesRoot"],
         arguments: [r_id.id, cnt_d.id]
     })
@@ -127,7 +147,7 @@ export default function (in: Input): Output {
         },
         name: "rollbackCountingsRoot",
         names: ["self", "r", "cnt"],
-        types: [in.self_type, usize_t.id, usize_cptr.id],
+        types: [st_s.self_type, usize_t.id, usize_cptr.id],
         return_type: st1.unit,
         exported: false,
         root: true
@@ -145,13 +165,20 @@ export default function (in: Input): Output {
 
     const add_r = invoke({
         state: cnts_at.state,
-        target: in.self,
+        target: st_s.self,
         path: ["accountDeadBytesRoot"],
         arguments: [r_id.id, cnts_at.id]
     })
 
-    const r_lt = binary({
+    const add_sa = invoke({
         state: add_r.state,
+        target: st_s.self,
+        path: ["rollbackSliceCountings"],
+        arguments: [slot_added_id.id]
+    })
+
+    const r_lt = binary({
+        state: add_sa.state,
         operator: Op.Less,
         left: r_id.id,
         right: rc_id.id
@@ -196,16 +223,30 @@ export default function (in: Input): Output {
         condition: r_lt.id
     })
 
+    const s_rb_slices = evaluate(
+        { state: lp3.state, value: add_sa.id, discard: false }
+    )
+
     return addFunction({
         state: {
             ...st2,
             context: r_next.state,
             loops: lp3.columns,
-            statements: lp3.state
+            statements: s_rb_slices
         },
         name: "rollbackAllCountings",
-        names: ["self", "touched", "cnts"],
-        types: [in.self_type, bool_arr_t.id, cnts_cptr.id],
+        names: [
+            "self",
+            "touched",
+            "cnts",
+            "slot_added"
+        ],
+        types: [
+            st_s.self_type,
+            bool_arr_t.id,
+            cnts_cptr.id,
+            sa_cptr.id
+        ],
         return_type: st2.unit,
         exported: false,
         root: true

@@ -1,0 +1,62 @@
+import {
+    array,
+    emptyObject,
+    fixedArray,
+    identifier,
+    integer
+} from "@/ast/context"
+import { field } from "@/ast/declarations/builder"
+
+import { slice_arena_type_name, slice_arenas_field_name } from "./const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const sa_type_ref = identifier({
+        state: in.context,
+        name: slice_arena_type_name.bytes
+    })
+
+    const slot_count_lit = integer({
+        state: sa_type_ref.state,
+        value: in.source.objects.count
+    })
+
+    const slice_arenas_type = fixedArray({
+        state: slot_count_lit.state,
+        length: slot_count_lit.id,
+        element: sa_type_ref.id
+    })
+
+    const empty_sa = emptyObject(slice_arenas_type.state)
+    const empty_sa_list: u32[] = []
+
+    const sa_defs = loop({ arr: empty_sa_list, i: 0 }, {
+        while: c => c.i < in.source.objects.count,
+        next: c => {
+            c.arr = c.arr.push(empty_sa.id).value
+            c.i += 1
+        },
+        return: c => c.arr
+    })
+
+    const slice_arenas_def = array({
+        state: empty_sa.state,
+        element: sa_type_ref.id,
+        values: sa_defs
+    })
+
+    const decls = field({
+        state: in.declarations,
+        name: slice_arenas_field_name.bytes,
+        value: slice_arenas_type.id,
+        default_value: slice_arenas_def.id,
+        comptime_parameter: false
+    })
+
+    return {
+        ...in,
+        context: slice_arenas_def.state,
+        declarations: decls
+    }
+}

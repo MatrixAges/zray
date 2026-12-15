@@ -25,6 +25,7 @@ import {
     reader_slot_name,
     unpinned_name
 } from "../storage/const"
+import sliceTypes from "./slice_types"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -232,7 +233,7 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
+    return sliceTypes({
         ...in,
         context: map_type.state,
         fields: f5,
@@ -265,5 +266,5 @@ export default function (in: Input): Output {
             pfk_decl.valid,
             map_decl.valid
         ].every(item => item)
-    }
+    })
 }

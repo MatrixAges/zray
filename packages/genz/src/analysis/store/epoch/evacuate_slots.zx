@@ -1,12 +1,19 @@
 import {
+    binary,
+    builtin,
     call,
     checked,
     dereference,
     field,
     identifier,
+    integer,
     method as invoke
 } from "@/ast/context"
-import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "@/printer/model"
 
 import { initial_prefix, store_prefix, value_prefix, name } from "../lifecycle"
 import { output_name } from "../storage/const"
@@ -20,8 +27,10 @@ export type Input = {
     count: u64,
     ref_kinds: u8[],
     self: u32,
+    slot_idx_id: u32,
     cur_root_id: u32,
     next_root_id: u32,
+    box_size_id: u32,
     promote_fn: u32,
     dst_id: u32,
     src_id: u32,
@@ -30,7 +39,8 @@ export type Input = {
     stats_addr: u32,
     nil: u32,
     root_field: u32,
-    rel: u32
+    rel: u32,
+    seal_call: u32?
 }
 
 export type Output = {
@@ -51,8 +61,10 @@ export default function (in: Input): Output {
                 statements: cur.statements,
                 index: cur.index,
                 ref_kinds: in.ref_kinds,
+                slot_idx_id: in.slot_idx_id,
                 cur_root_id: in.cur_root_id,
                 next_root_id: in.next_root_id,
+                box_size_id: in.box_size_id,
                 promote_fn: in.promote_fn,
                 dst_id: in.dst_id,
                 src_id: in.src_id,
@@ -78,8 +90,10 @@ export default function (in: Input): Output {
         ]
     })
 
+    const before_pub = prefixSeal({ stmts: phase1.statements, seal_call: in.seal_call })
+
     const pub_eval = evaluate({
-        state: phase1.statements,
+        state: before_pub,
         value: pub_store.id,
         discard: false
     })
@@ -96,7 +110,9 @@ export default function (in: Input): Output {
                 statements: cur.statements,
                 index: cur.index,
                 ref_kinds: in.ref_kinds,
-                self: in.self
+                slot_idx_id: in.slot_idx_id,
+                self: in.self,
+                next_root_id: in.next_root_id
             })
 
             cur.context = step.context
@@ -110,13 +126,29 @@ export default function (in: Input): Output {
     })
 }
 
+function prefixSeal(args: { stmts: Statements, seal_call: u32? }): Statements {
+    if (!args.seal_call.isNull) {
+        return evaluate(
+            {
+                state: args.stmts,
+                value: args.seal_call,
+                discard: false
+            }
+        )
+    }
+
+    return args.stmts
+}
+
 function evacuatePhase1Slot(req: {
     context: Context,
     statements: Statements,
     index: u64,
     ref_kinds: u8[],
+    slot_idx_id: u32,
     cur_root_id: u32,
     next_root_id: u32,
+    box_size_id: u32,
     promote_fn: u32,
     dst_id: u32,
     src_id: u32,
@@ -132,8 +164,17 @@ function evacuatePhase1Slot(req: {
         }
     }
 
+    const idx_lit = integer({ state: req.context, value: req.index })
+
+    const match_slot = binary({
+        state: idx_lit.state,
+        operator: Op.Equal,
+        left: req.slot_idx_id,
+        right: idx_lit.id
+    })
+
     const init_mod = identifier({
-        state: req.context,
+        state: match_slot.state,
         name: name({
             prefix: initial_prefix.bytes,
             index: req.index
@@ -146,13 +187,19 @@ function evacuatePhase1Slot(req: {
         name: output_name.bytes
     })
 
+    const sizeof_out = builtin({
+        state: out_t.state,
+        name: Builtin.SizeOf,
+        arguments: [out_t.id]
+    })
+
     const slot_name = name({
         prefix: store_prefix.bytes,
         index: req.index
     })
 
     const cur_ptr = field({
-        state: out_t.state,
+        state: sizeof_out.state,
         target: req.cur_root_id,
         name: slot_name
     })
@@ -178,15 +225,7 @@ function evacuatePhase1Slot(req: {
         fallible: false
     }))
 
-    const next_name = name({
-        prefix: "next_",
-        index: req.index
-    })
-
-    const next_id = identifier({
-        state: prom_call.state,
-        name: next_name
-    })
+    const next_id = identifier({ state: prom_call.state, name: "next_val" })
 
     const box_call = checked(invoke({
         state: next_id.state,
@@ -195,30 +234,18 @@ function evacuatePhase1Slot(req: {
         arguments: [out_t.id]
     }))
 
-    const box_name = name({
-        prefix: "box_",
-        index: req.index
-    })
+    const box_id = identifier({ state: box_call.state, name: "box_val" })
+    const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
-    const box_id = identifier({
-        state: box_call.state,
-        name: box_name
-    })
+    const next_ptr = field(
+        { state: box_deref.state, target: req.next_root_id, name: slot_name }
+    )
 
-    const box_deref = dereference({
-        state: box_id.state,
-        value: box_id.id
-    })
-
-    const next_ptr = field({
-        state: box_deref.state,
-        target: req.next_root_id,
-        name: slot_name
-    })
+    const sc = open(req.statements)
 
     const b_next = binding({
-        state: req.statements,
-        name: next_name,
+        state: sc.state,
+        name: "next_val",
         type_expr: null,
         value: prom_call.id,
         mutable: false
@@ -226,7 +253,7 @@ function evacuatePhase1Slot(req: {
 
     const b_box = binding({
         state: b_next,
-        name: box_name,
+        name: "box_val",
         type_expr: null,
         value: box_call.id,
         mutable: false
@@ -238,12 +265,23 @@ function evacuatePhase1Slot(req: {
         value: next_id.id
     })
 
+    const b_ptr = assignment({
+        state: b_set,
+        target: next_ptr.id,
+        value: box_id.id
+    })
+
+    const b_sz = assignment({
+        state: b_ptr,
+        target: req.box_size_id,
+        value: sizeof_out.id
+    })
+
     return {
         context: next_ptr.state,
-        statements: assignment({
-            state: b_set,
-            target: next_ptr.id,
-            value: box_id.id
+        statements: branch({
+            scope: { ...sc, state: b_sz },
+            condition: match_slot.id
         })
     }
 }
@@ -253,7 +291,9 @@ function evacuatePhase2Slot(req: {
     statements: Statements,
     index: u64,
     ref_kinds: u8[],
-    self: u32
+    slot_idx_id: u32,
+    self: u32,
+    next_root_id: u32
 }): Output {
     if (req.index < req.ref_kinds.length && !req.ref_kinds[req.index].isZero) {
         return {
@@ -262,8 +302,17 @@ function evacuatePhase2Slot(req: {
         }
     }
 
+    const idx_lit = integer({ state: req.context, value: req.index })
+
+    const match_slot = binary({
+        state: idx_lit.state,
+        operator: Op.Equal,
+        left: req.slot_idx_id,
+        right: idx_lit.id
+    })
+
     const val_field = field({
-        state: req.context,
+        state: match_slot.state,
         target: req.self,
         name: name({
             prefix: value_prefix.bytes,
@@ -271,20 +320,30 @@ function evacuatePhase2Slot(req: {
         })
     })
 
-    const next_id = identifier({
+    const nr_ptr = field({
         state: val_field.state,
+        target: req.next_root_id,
         name: name({
-            prefix: "next_",
+            prefix: store_prefix.bytes,
             index: req.index
         })
     })
 
+    const nr_deref = dereference({ state: nr_ptr.state, value: nr_ptr.id })
+    const sc = open(req.statements)
+
     return {
-        context: next_id.state,
-        statements: assignment({
-            state: req.statements,
-            target: val_field.id,
-            value: next_id.id
+        context: nr_deref.state,
+        statements: branch({
+            scope: {
+                ...sc,
+                state: assignment({
+                    state: sc.state,
+                    target: val_field.id,
+                    value: nr_deref.id
+                })
+            },
+            condition: match_slot.id
         })
     }
 }

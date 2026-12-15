@@ -25,7 +25,8 @@ import {
     regions_initialized_name,
     regions_name,
     root_cells_field_name,
-    root_count_const_name
+    root_count_const_name,
+    slice_arenas_field_name
 } from "../../storage/const"
 import { deinit_name } from "../const"
 
@@ -36,12 +37,18 @@ export default function (in: Input): Output {
     const zero = integer({ state: usize_t.state, value: 0 })
     const one = integer({ state: zero.state, value: 1 })
     const no = boolean({ state: one.state, value: false })
-    const rc_id = identifier({ state: no.state, name: root_count_const_name.bytes })
+    const count_lit = integer({ state: no.state, value: in.source.objects.count })
+
+    const rc_id = identifier(
+        { state: count_lit.state, name: root_count_const_name.bytes }
+    )
+
     const r_id = identifier({ state: rc_id.state, name: "r" })
+    const sa_idx_id = identifier({ state: r_id.state, name: "sa_idx" })
 
     const cells = field(
         {
-            state: r_id.state,
+            state: sa_idx_id.state,
             target: in.self,
             name: root_cells_field_name.bytes
         }
@@ -96,6 +103,68 @@ export default function (in: Input): Output {
         right: one.id
     })
 
+    const sa_arr = field(
+        {
+            state: r_next.state,
+            target: in.self,
+            name: slice_arenas_field_name.bytes
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: sa_idx_id.id }
+    )
+
+    const sa_init = field(
+        {
+            state: sa_at.state,
+            target: sa_at.id,
+            name: regions_initialized_name.bytes
+        }
+    )
+
+    const sa_regs = field(
+        { state: sa_init.state, target: sa_at.id, name: regions_name.bytes }
+    )
+
+    const sa_r0 = subscript(
+        { state: sa_regs.state, target: sa_regs.id, index: zero.id }
+    )
+
+    const sa_r1 = subscript({ state: sa_r0.state, target: sa_regs.id, index: one.id })
+
+    const sd0 = invoke(
+        {
+            state: sa_r1.state,
+            target: sa_r0.id,
+            path: [deinit_name],
+            arguments: []
+        }
+    )
+
+    const sd1 = invoke(
+        {
+            state: sd0.state,
+            target: sa_r1.id,
+            path: [deinit_name],
+            arguments: []
+        }
+    )
+
+    const sa_lt = binary({
+        state: sd1.state,
+        operator: Op.Less,
+        left: sa_idx_id.id,
+        right: count_lit.id
+    })
+
+    const sa_next = binary({
+        state: sa_lt.state,
+        operator: Op.Add,
+        left: sa_idx_id.id,
+        right: one.id
+    })
+
     const b0 = binding({
         state: in.statements,
         name: "r",
@@ -120,10 +189,40 @@ export default function (in: Input): Output {
         condition: r_lt.id
     })
 
+    const b_sa = binding({
+        state: lp.state,
+        name: "sa_idx",
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const sc_sa = open(b_sa)
+    const sc_sa_if = open(sc_sa.state)
+    const ss0 = evaluate({ state: sc_sa_if.state, value: sd0.id, discard: false })
+    const ss1 = evaluate({ state: ss0, value: sd1.id, discard: false })
+    const ss2 = assignment({ state: ss1, target: sa_init.id, value: no.id })
+    const br_sa = branch({ scope: { ...sc_sa_if, state: ss2 }, condition: sa_init.id })
+
+    const lp_sa = whileLoop({
+        scope: {
+            ...sc_sa,
+            state: assignment(
+                {
+                    state: br_sa,
+                    target: sa_idx_id.id,
+                    value: sa_next.id
+                }
+            )
+        },
+        columns: lp.columns,
+        condition: sa_lt.id
+    })
+
     return {
         ...in,
-        context: r_next.state,
-        loops: lp.columns,
-        statements: lp.state
+        context: sa_next.state,
+        loops: lp_sa.columns,
+        statements: lp_sa.state
     }
 }

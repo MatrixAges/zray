@@ -1,0 +1,131 @@
+import {
+    assignment,
+    binding,
+    close,
+    elseBranch,
+    evaluate,
+    open
+} from "@/ast/statements/builder"
+
+import { deferExpr, errdeferExpr } from "./ast"
+
+import type { SingleIds } from "./commit_apply_mapped_single"
+import type { StageIds } from "./commit_apply_mapped_stage"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    ca_t: u32,
+    is_one: u32,
+    fin_call: u32,
+    single: SingleIds,
+    stage: StageIds
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const p = in.single
+    const stg = in.stage
+    const sc_if = open(in.state.statements)
+
+    const y0 = binding({
+        state: sc_if.state,
+        name: "s_slot",
+        type_expr: null,
+        value: p.m0,
+        mutable: false
+    })
+
+    const y1 = binding({
+        state: y0,
+        name: "slice_ca",
+        type_expr: in.ca_t,
+        value: p.sca_obj,
+        mutable: true
+    })
+
+    const y2 = binding({
+        state: y1,
+        name: "slice_dst",
+        type_expr: null,
+        value: p.sca_call,
+        mutable: false
+    })
+
+    const ed_y = errdeferExpr(
+        { state: { ...in.state, statements: y2 }, value: p.adb_c }
+    )
+
+    const y3 = binding({
+        state: ed_y.statements,
+        name: "slice_src",
+        type_expr: null,
+        value: p.ssrc_c,
+        mutable: false
+    })
+
+    const y4 = binding({
+        state: y3,
+        name: "promoted_txn",
+        type_expr: null,
+        value: p.prom_one,
+        mutable: false
+    })
+
+    const y5 = evaluate({ state: y4, value: p.ams_one, discard: false })
+
+    const y_done = close(
+        assignment({
+            state: y5,
+            target: p.sa_add_at,
+            value: p.sca_bytes
+        })
+    )
+
+    const n0 = binding({
+        state: y_done.state,
+        name: "tx_stage",
+        type_expr: null,
+        value: stg.stage_init,
+        mutable: true
+    })
+
+    const df_n = deferExpr(
+        { state: { ...ed_y, statements: n0 }, value: stg.stage_deinit }
+    )
+
+    const n1 = binding({
+        state: df_n.statements,
+        name: "stage_alloc",
+        type_expr: null,
+        value: stg.stage_alloc,
+        mutable: false
+    })
+
+    const n2 = binding({
+        state: n1,
+        name: "promoted_txn",
+        type_expr: null,
+        value: stg.prom_stage,
+        mutable: false
+    })
+
+    const n3 = evaluate({ state: n2, value: stg.ams_stage, discard: false })
+    const n4 = evaluate({ state: n3, value: stg.pds_c, discard: false })
+
+    const after_br = elseBranch({
+        scope: { ...sc_if, state: n4 },
+        condition: in.is_one,
+        yes_first: y_done.first,
+        yes_count: y_done.count
+    })
+
+    const after_fin = evaluate({
+        state: after_br,
+        value: in.fin_call,
+        discard: false
+    })
+
+    return { ...df_n, statements: after_fin }
+}

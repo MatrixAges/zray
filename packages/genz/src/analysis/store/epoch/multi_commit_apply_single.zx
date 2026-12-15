@@ -108,9 +108,22 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const s14 = evaluate({ state: s13, value: p.ams_c, discard: false })
+    const s13b = binding({
+        state: s13,
+        name: "slot_added",
+        type_expr: null,
+        value: p.sa_added_lit,
+        mutable: true
+    })
 
-    const bump = loop({ ctx: d3.context, stmts: s14, i: 0 }, {
+    const d4 = errdeferExpr(
+        { state: { ...d3, statements: s13b }, value: p.rb_slice_c }
+    )
+
+    const s14 = evaluate({ state: d4.statements, value: p.ams_c, discard: false })
+    const s14b = evaluate({ state: s14, value: p.pds_c, discard: false })
+
+    const bump = loop({ ctx: d4.context, stmts: s14b, i: 0 }, {
         while: c => c.i < count,
         next: c => {
             if (writable[c.i]) {
@@ -155,7 +168,7 @@ export default function (in: Input): Output {
     const s16 = evaluate({ state: s15, value: p.fin_c, discard: false })
 
     return addFunction({
-        state: { ...d3, context: bump.ctx, statements: s16 },
+        state: { ...d4, context: bump.ctx, statements: s16 },
         name: "commitApplySingleRoot",
         names: [
             self_name.bytes,

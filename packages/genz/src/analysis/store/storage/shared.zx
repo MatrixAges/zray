@@ -43,6 +43,7 @@ import {
     regions_name,
     unpinned_name
 } from "./const"
+import addSliceArenasField from "./shared_slice_arenas"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -337,10 +338,10 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    return {
+    return addSliceArenasField({
         ...in,
         context: atomic_root_ptr.state,
         extra: optional_u64.table.omit("tags", "offsets"),
         declarations: d13
-    }
+    })
 }

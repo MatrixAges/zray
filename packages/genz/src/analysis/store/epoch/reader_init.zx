@@ -29,6 +29,7 @@ import {
     init_name
 } from "../storage/const"
 import { addFunction, fallibleType } from "./ast"
+import initSliceArenas from "./reader_init_slices"
 
 import type { State } from "./model"
 import type { ReaderIds } from "./reader_common"
@@ -140,8 +141,15 @@ export default function (in: Input): Output {
         value: arena_init_call.id
     })
 
+    const sa_done = initSliceArenas({
+        state: { ...state5, context: empty_slot.state },
+        ids,
+        arena_init_call: arena_init_call.id,
+        prev_stmts: ir_s1
+    })
+
     const ir_s2 = assignment({
-        state: ir_s1,
+        state: sa_done.statements,
         target: ids.reg_init,
         value: ids.yes
     })
@@ -173,14 +181,13 @@ export default function (in: Input): Output {
             ...ir_w,
             state: ir_w2
         },
-        columns: state5.loops,
+        columns: sa_done.loops,
         condition: ids.idx_lt
     })
 
     const state6 = addFunction({
         state: {
-            ...state5,
-            context: empty_slot.state,
+            ...sa_done,
             statements: ir_loop.state,
             loops: ir_loop.columns
         },

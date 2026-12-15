@@ -2,6 +2,7 @@ import {
     binary,
     field,
     identifier,
+    integer,
     method as invoke,
     nullValue,
     primitive,
@@ -29,9 +30,12 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const usize_t = primitive({ state: in.context, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })
-    const nil = nullValue(bool_t.state)
+    const two = integer({ state: bool_t.state, value: 2 })
+    const evac_min = integer({ state: two.state, value: 16384 })
+    const nil = nullValue(evac_min.state)
     const r_id = identifier({ state: nil.state, name: "r" })
-    const force_id = identifier({ state: r_id.state, name: "force" })
+    const slot_idx_id = identifier({ state: r_id.state, name: "slot_idx" })
+    const force_id = identifier({ state: slot_idx_id.state, name: "force" })
 
     const cells = field(
         {
@@ -108,7 +112,7 @@ export default function (in: Input): Output {
         state: c_and.state,
         target: in.self,
         path: ["evacuateRoot"],
-        arguments: [r_id.id]
+        arguments: [r_id.id, force_id.id]
     })
 
     const sc = open(in.statements)
@@ -118,7 +122,7 @@ export default function (in: Input): Output {
         value: evac_c.id
     })
 
-    return addFunction({
+    const st_root = addFunction({
         state: {
             ...disc,
             statements: branch(
@@ -132,6 +136,155 @@ export default function (in: Input): Output {
         names: ["self", "r", "force"],
         types: [in.self_type, usize_t.id, bool_t.id],
         return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    const sa_arr = field(
+        {
+            state: st_root.context,
+            target: st_root.self,
+            name: "slice_arenas"
+        }
+    )
+
+    const sa_at = subscript(
+        { state: sa_arr.state, target: sa_arr.id, index: slot_idx_id.id }
+    )
+
+    const sa_init = field(
+        { state: sa_at.state, target: sa_at.id, name: "regions_initialized" }
+    )
+
+    const sa_dis = field(
+        {
+            state: sa_init.state,
+            target: st_root.self,
+            name: release_disabled_name.bytes
+        }
+    )
+
+    const sa_pend = field(
+        {
+            state: sa_dis.state,
+            target: sa_at.id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_dead = field(
+        { state: sa_pend.state, target: sa_at.id, name: dead_bytes_name.bytes }
+    )
+
+    const sa_live = field(
+        { state: sa_dead.state, target: sa_at.id, name: live_bytes_name.bytes }
+    )
+
+    const sa_not_dis = unary(
+        { state: sa_live.state, operator: UOp.Not, operand: sa_dis.id }
+    )
+
+    const sa_no_pend = binary({
+        state: sa_not_dis.state,
+        operator: Op.Equal,
+        left: sa_pend.id,
+        right: nil.id
+    })
+
+    const two_sa_live = binary({
+        state: sa_no_pend.state,
+        operator: Op.Multiply,
+        left: two.id,
+        right: sa_live.id
+    })
+
+    const sa_gt_live = binary({
+        state: two_sa_live.state,
+        operator: Op.Greater,
+        left: sa_dead.id,
+        right: two_sa_live.id
+    })
+
+    const sa_ge_min = binary({
+        state: sa_gt_live.state,
+        operator: Op.GreaterEqual,
+        left: sa_dead.id,
+        right: evac_min.id
+    })
+
+    const sa_auto = binary({
+        state: sa_ge_min.state,
+        operator: Op.LogicalAnd,
+        left: sa_gt_live.id,
+        right: sa_ge_min.id
+    })
+
+    const sa_want = binary({
+        state: sa_auto.state,
+        operator: Op.LogicalOr,
+        left: force_id.id,
+        right: sa_auto.id
+    })
+
+    const s_c0 = binary({
+        state: sa_want.state,
+        operator: Op.LogicalAnd,
+        left: sa_not_dis.id,
+        right: sa_init.id
+    })
+
+    const s_c1 = binary({
+        state: s_c0.state,
+        operator: Op.LogicalAnd,
+        left: s_c0.id,
+        right: sa_no_pend.id
+    })
+
+    const s_cand = binary({
+        state: s_c1.state,
+        operator: Op.LogicalAnd,
+        left: s_c1.id,
+        right: sa_want.id
+    })
+
+    const sa_evac_c = invoke({
+        state: s_cand.state,
+        target: st_root.self,
+        path: ["evacuateSliceRoot"],
+        arguments: [r_id.id, slot_idx_id.id, force_id.id]
+    })
+
+    const sa_sc = open(st_root.statements)
+
+    const sa_disc = discardError({
+        state: { ...st_root, context: sa_evac_c.state, statements: sa_sc.state },
+        value: sa_evac_c.id
+    })
+
+    return addFunction({
+        state: {
+            ...sa_disc,
+            statements: branch(
+                {
+                    scope: { ...sa_sc, state: sa_disc.statements },
+                    condition: s_cand.id
+                }
+            )
+        },
+        name: "tryEvacuateSliceRoot",
+        names: [
+            "self",
+            "r",
+            "slot_idx",
+            "force"
+        ],
+        types: [
+            st_root.self_type,
+            usize_t.id,
+            usize_t.id,
+            bool_t.id
+        ],
+        return_type: st_root.unit,
         exported: false,
         root: true
     })

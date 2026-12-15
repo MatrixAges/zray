@@ -1,244 +1,251 @@
-import { checked, dereference, field, identifier, method as invoke } from "@/ast/context"
+import {
+    binary,
+    builtin,
+    checked,
+    dereference,
+    field,
+    identifier,
+    integer,
+    method as invoke,
+    primitive,
+    subscript,
+    text
+} from "@/ast/context"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
+    active_name,
     dead_bytes_name,
     global_epoch_name,
     live_bytes_name,
     pending_reset_epoch_name,
     published_root_field_name,
-    published_root_type_name
+    published_root_type_name,
+    regions_name
 } from "../storage/const"
-import { addFunction, discardError } from "./ast"
-import evacuateSetup from "./evacuate_setup"
-import evacuateSlots from "./evacuate_slots"
+import { addFunction, discardError, errdeferExpr, fallibleType } from "./ast"
+import evacuateSlice from "./evacuate_slice"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const setup = evacuateSetup(in)
+    const bool_t = primitive({ state: in.context, value: P.Bool })
+    const zero = integer({ state: bool_t.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
 
-    const { state, ids } = setup
+    const s_ret = fallibleType(
+        { state: { ...in, context: one.state }, payload: in.unit }
+    )
 
-    const count = in.source.objects.count
-    const ref_kinds = in.source.objects.ref_kinds
+    const st_ret = s_ret.state
 
-    const root_t = identifier({
-        state: state.context,
-        name: published_root_type_name.bytes
+    const free_old = identifier({ state: st_ret.context, name: "free_old" })
+    const old_idx_id = identifier({ state: free_old.state, name: "old_idx" })
+    const sby_id = identifier({ state: old_idx_id.state, name: "standby_idx" })
+    const cur_root_id = identifier({ state: sby_id.state, name: "cur_root" })
+    const next_root_id = identifier({ state: cur_root_id.state, name: "next_root" })
+    const old_epoch_id = identifier({ state: next_root_id.state, name: "old_epoch" })
+
+    const mono = text(
+        { state: old_epoch_id.state, kind: K.EnumLiteral, value: "monotonic" }
+    )
+
+    const rel = text({ state: mono.state, kind: K.EnumLiteral, value: "release" })
+    const acq_rel = text({ state: rel.state, kind: K.EnumLiteral, value: "acq_rel" })
+
+    const root_t = identifier(
+        { state: acq_rel.state, name: published_root_type_name.bytes }
+    )
+
+    const root_size = builtin(
+        { state: root_t.state, name: Builtin.SizeOf, arguments: [root_t.id] }
+    )
+
+    const active_f = field(
+        { state: root_size.state, target: in.self, name: active_name.bytes }
+    )
+
+    const sby_expr = binary({
+        state: active_f.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: old_idx_id.id
     })
 
-    const root_field = field({
-        state: root_t.state,
+    const regions_f = field(
+        { state: sby_expr.state, target: in.self, name: regions_name.bytes }
+    )
+
+    const reg_sby = subscript(
+        { state: regions_f.state, target: regions_f.id, index: sby_id.id }
+    )
+
+    const errdefer_rst = invoke({
+        state: reg_sby.state,
         target: in.self,
-        name: published_root_field_name.bytes
+        path: ["resetRegionFree"],
+        arguments: [sby_id.id]
     })
 
-    const cur_root_load = invoke({
+    const dst_expr = invoke({
+        state: errdefer_rst.state,
+        target: reg_sby.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const root_field = field(
+        {
+            state: dst_expr.state,
+            target: in.self,
+            name: published_root_field_name.bytes
+        }
+    )
+
+    const cur_load = invoke({
         state: root_field.state,
         target: root_field.id,
         path: ["load"],
-        arguments: [ids.mono]
+        arguments: [mono.id]
     })
 
-    const cur_root_id = identifier({
-        state: cur_root_load.state,
-        name: "cur_root"
-    })
-
-    const cur_root_deref = dereference({
-        state: cur_root_id.state,
-        value: cur_root_id.id
-    })
-
-    const next_root_create = checked(invoke({
-        state: cur_root_deref.state,
-        target: ids.dst_id,
+    const next_create = checked(invoke({
+        state: cur_load.state,
+        target: dst_expr.id,
         path: ["create"],
         arguments: [root_t.id]
     }))
 
-    const next_root_id = identifier({
-        state: next_root_create.state,
-        name: "next_root"
+    const cur_deref = dereference({ state: next_create.state, value: cur_root_id.id })
+    const next_deref = dereference({ state: cur_deref.state, value: next_root_id.id })
+
+    const pub_store = invoke({
+        state: next_deref.state,
+        target: root_field.id,
+        path: ["store"],
+        arguments: [next_root_id.id, rel.id]
     })
 
-    const next_root_deref = dereference({
-        state: next_root_id.state,
-        value: next_root_id.id
-    })
-
-    const b_cur_root = binding({
-        state: state.statements,
-        name: "cur_root",
-        type_expr: null,
-        value: cur_root_load.id,
-        mutable: false
-    })
-
-    const b_next_root = binding({
-        state: b_cur_root,
-        name: "next_root",
-        type_expr: null,
-        value: next_root_create.id,
-        mutable: false
-    })
-
-    const b_copy_root = assignment({
-        state: b_next_root,
-        target: next_root_deref.id,
-        value: cur_root_deref.id
-    })
-
-    const phase2 = evacuateSlots({
-        context: next_root_deref.state,
-        statements: b_copy_root,
-        count,
-        ref_kinds,
-        self: in.self,
-        cur_root_id: cur_root_id.id,
-        next_root_id: next_root_id.id,
-        promote_fn: ids.promote_fn,
-        dst_id: ids.dst_id,
-        src_id: ids.src_id,
-        map_addr: ids.map_addr,
-        backing_id: ids.backing_id,
-        stats_addr: ids.stats_addr,
-        nil: ids.nil,
-        root_field: root_field.id,
-        rel: ids.rel
-    })
-
-    const fetch_add = invoke({
-        state: phase2.context,
+    const ep_add = invoke({
+        state: pub_store.state,
         target: in.self,
-        path: [
-            global_epoch_name,
-            "fetchAdd"
-        ],
-        arguments: [
-            ids.one,
-            ids.acq_rel
-        ]
+        path: [global_epoch_name, "fetchAdd"],
+        arguments: [one.id, acq_rel.id]
     })
 
-    const old_epoch_id = identifier({
-        state: fetch_add.state,
-        name: "old_epoch"
-    })
+    const live_f = field(
+        { state: ep_add.state, target: in.self, name: live_bytes_name.bytes }
+    )
 
-    const live_field = field({
-        state: old_epoch_id.state,
-        target: in.self,
-        name: live_bytes_name.bytes
-    })
+    const dead_f = field(
+        { state: live_f.state, target: in.self, name: dead_bytes_name.bytes }
+    )
 
-    const dead_field = field({
-        state: live_field.state,
-        target: in.self,
-        name: dead_bytes_name.bytes
-    })
+    const pend_f = field(
+        {
+            state: dead_f.state,
+            target: in.self,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
 
-    const pend_field = field({
-        state: dead_field.state,
-        target: in.self,
-        name: pending_reset_epoch_name.bytes
-    })
-
-    const drain_call = invoke({
-        state: pend_field.state,
+    const drain_c = invoke({
+        state: pend_f.state,
         target: in.self,
         path: ["drainPending"],
-        arguments: [ids.free_old_id]
+        arguments: [free_old.id]
     })
 
-    const e1 = binding({
-        state: phase2.statements,
-        name: "old_epoch",
+    const s0 = binding({
+        state: st_ret.statements,
+        name: "old_idx",
         type_expr: null,
-        value: fetch_add.id,
+        value: active_f.id,
         mutable: false
     })
 
-    const e2 = assignment({
-        state: e1,
-        target: ids.active_field,
-        value: ids.standby_id
+    const s1 = binding({
+        state: s0,
+        name: "standby_idx",
+        type_expr: null,
+        value: sby_expr.id,
+        mutable: false
     })
 
-    const e3 = assignment({
-        state: e2,
-        target: live_field.id,
-        value: ids.stats_bytes
+    const st_ed = errdeferExpr({
+        state: { ...st_ret, context: drain_c.state, statements: s1 },
+        value: errdefer_rst.id
     })
 
-    const e4 = assignment({
-        state: e3,
-        target: dead_field.id,
-        value: ids.zero
+    const s2 = binding({
+        state: st_ed.statements,
+        name: "cur_root",
+        type_expr: null,
+        value: cur_load.id,
+        mutable: false
     })
 
-    const e5 = assignment({
-        state: e4,
-        target: pend_field.id,
-        value: old_epoch_id.id
+    const s3 = binding({
+        state: s2,
+        name: "next_root",
+        type_expr: null,
+        value: next_create.id,
+        mutable: false
     })
 
-    const e6 = evaluate({
-        state: e5,
-        value: drain_call.id,
-        discard: false
+    const s4 = assignment({ state: s3, target: next_deref.id, value: cur_deref.id })
+    const s5 = evaluate({ state: s4, value: pub_store.id, discard: false })
+
+    const s6 = binding({
+        state: s5,
+        name: "old_epoch",
+        type_expr: null,
+        value: ep_add.id,
+        mutable: false
     })
+
+    const s7 = assignment({ state: s6, target: active_f.id, value: sby_id.id })
+    const s8 = assignment({ state: s7, target: live_f.id, value: root_size.id })
+    const s9 = assignment({ state: s8, target: dead_f.id, value: zero.id })
+    const s10 = assignment({ state: s9, target: pend_f.id, value: old_epoch_id.id })
+    const s11 = evaluate({ state: s10, value: drain_c.id, discard: false })
 
     const after_evac = addFunction({
-        state: {
-            ...state,
-            context: drain_call.state,
-            statements: e6
-        },
+        state: { ...st_ed, statements: s11 },
         name: "evacuate",
-        names: [
-            self_name.bytes,
-            "free_old"
-        ],
-        types: [
-            in.self_type,
-            ids.bool_t
-        ],
-        return_type: ids.s_ret,
+        names: [self_name.bytes, "free_old"],
+        types: [in.self_type, bool_t.id],
+        return_type: s_ret.id,
         exported: false,
         root: true
     })
 
-    const call_evac = invoke({
+    const try_call = invoke({
         state: after_evac.context,
         target: in.self,
         path: ["evacuate"],
-        arguments: [ids.free_old_id]
+        arguments: [free_old.id]
     })
 
-    const after_discard = discardError({
-        state: {
-            ...after_evac,
-            context: call_evac.state
-        },
-        value: call_evac.id
-    })
-
-    return addFunction({
-        state: after_discard,
+    const after_try = addFunction({
+        state: discardError({
+            state: { ...after_evac, context: try_call.state },
+            value: try_call.id
+        }),
         name: "tryEvacuate",
-        names: [
-            self_name.bytes,
-            "free_old"
-        ],
-        types: [
-            in.self_type,
-            ids.bool_t
-        ],
+        names: [self_name.bytes, "free_old"],
+        types: [in.self_type, bool_t.id],
         return_type: in.unit,
         exported: false,
         root: true
     })
+
+    return evacuateSlice(after_try)
 }

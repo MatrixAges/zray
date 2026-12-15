@@ -57,7 +57,8 @@ export type BaseIds = {
     pmap_id: u32,
     stats_id: u32,
     prom_id: u32,
-    dirty_id: u32
+    dirty_id: u32,
+    sa_added_id: u32
 }
 
 export type Input = State
@@ -113,9 +114,10 @@ export default function (in: Input): Output {
     const stats_id = identifier({ state: pmap_id.state, name: "stats" })
     const prom_id = identifier({ state: stats_id.state, name: "promoted_txn" })
     const dirty_id = identifier({ state: prom_id.state, name: "dirty" })
+    const sa_added_id = identifier({ state: dirty_id.state, name: "slot_added" })
 
     return {
-        state: { ...s_ret.state, context: dirty_id.state },
+        state: { ...s_ret.state, context: sa_added_id.state },
         ret_t: s_ret.id,
         usize_t: usize_t.id,
         bool_t: bool_t.id,
@@ -148,6 +150,7 @@ export default function (in: Input): Output {
         pmap_id: pmap_id.id,
         stats_id: stats_id.id,
         prom_id: prom_id.id,
-        dirty_id: dirty_id.id
+        dirty_id: dirty_id.id,
+        sa_added_id: sa_added_id.id
     }
 }

@@ -1,0 +1,342 @@
+import { binary, field, method as invoke } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { self_name } from "../lifecycle"
+import {
+    dead_bytes_name,
+    global_epoch_name,
+    live_bytes_name,
+    pending_reset_epoch_name
+} from "../storage/const"
+import { addFunction, deferExpr, errdeferExpr } from "./ast"
+import evacuateSlots from "./evacuate_slots"
+import setup from "./multi_evacuate_slice_setup"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const p = setup(in)
+    const st = p.state
+
+    const s_cell = binding(
+        {
+            state: st.statements,
+            name: "cell",
+            type_expr: null,
+            value: p.cell_at,
+            mutable: false
+        }
+    )
+
+    const g_cell = open(s_cell)
+
+    const br_cell = branch({
+        scope: { ...g_cell, state: result({ state: g_cell.state, value: null }) },
+        condition: p.cell_not_init
+    })
+
+    const s_sa = binding(
+        {
+            state: br_cell,
+            name: "sa",
+            type_expr: null,
+            value: p.sa_addr,
+            mutable: false
+        }
+    )
+
+    const g_sa = open(s_sa)
+
+    const br_sa = branch({
+        scope: { ...g_sa, state: result({ state: g_sa.state, value: null }) },
+        condition: p.sa_not_init
+    })
+
+    const s_old = binding(
+        {
+            state: br_sa,
+            name: "old_idx",
+            type_expr: null,
+            value: p.sa_act,
+            mutable: false
+        }
+    )
+
+    const s_sby = binding(
+        {
+            state: s_old,
+            name: "standby_idx",
+            type_expr: null,
+            value: p.sby_expr,
+            mutable: false
+        }
+    )
+
+    const st_ed1 = errdeferExpr(
+        { state: { ...st, statements: s_sby }, value: p.rst_slice }
+    )
+
+    const s_bk = binding({
+        state: st_ed1.statements,
+        name: "backing",
+        type_expr: null,
+        value: p.backing_expr,
+        mutable: false
+    })
+
+    const s_map = binding({
+        state: s_bk,
+        name: "map",
+        type_expr: p.map_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const st_md = deferExpr(
+        { state: { ...st_ed1, statements: s_map }, value: p.map_deinit }
+    )
+
+    const s_st = binding({
+        state: st_md.statements,
+        name: "stats",
+        type_expr: p.stats_t,
+        value: p.empty,
+        mutable: true
+    })
+
+    const s_dst = binding(
+        {
+            state: s_st,
+            name: "dst",
+            type_expr: null,
+            value: p.dst_expr,
+            mutable: false
+        }
+    )
+
+    const s_src = binding(
+        {
+            state: s_dst,
+            name: "src",
+            type_expr: null,
+            value: p.src_expr,
+            mutable: false
+        }
+    )
+
+    const s_bsz = binding({
+        state: s_src,
+        name: "box_size",
+        type_expr: p.usize_t,
+        value: p.zero,
+        mutable: true
+    })
+
+    const s_cur = binding(
+        {
+            state: s_bsz,
+            name: "cur_root",
+            type_expr: null,
+            value: p.cur_ld,
+            mutable: false
+        }
+    )
+
+    const s_nxt = binding(
+        {
+            state: s_cur,
+            name: "next_root",
+            type_expr: null,
+            value: p.next_create,
+            mutable: false
+        }
+    )
+
+    const st_ed2 = errdeferExpr(
+        { state: { ...st_md, statements: s_nxt }, value: p.ed_root }
+    )
+
+    const s_cp = assignment(
+        { state: st_ed2.statements, target: p.next_d, value: p.cur_d }
+    )
+
+    const phase2 = evacuateSlots({
+        context: st_ed2.context,
+        statements: s_cp,
+        count: in.source.objects.count,
+        ref_kinds: in.source.objects.ref_kinds,
+        self: st.self,
+        slot_idx_id: p.slot_idx_id,
+        cur_root_id: p.cur_root_id,
+        next_root_id: p.next_root_id,
+        box_size_id: p.box_size_id,
+        promote_fn: p.promote_fn,
+        dst_id: p.dst_id,
+        src_id: p.src_id,
+        map_addr: p.map_addr,
+        backing_id: p.backing_id,
+        stats_addr: p.stats_addr,
+        nil: p.nil,
+        root_field: p.root_f,
+        rel: p.rel,
+        seal_call: p.seal_c
+    })
+
+    const ep_add = invoke({
+        state: phase2.context,
+        target: p.cell_id,
+        path: [global_epoch_name, "fetchAdd"],
+        arguments: [p.one, p.acq_rel]
+    })
+
+    const root_live = field(
+        { state: ep_add.state, target: p.cell_id, name: live_bytes_name.bytes }
+    )
+
+    const root_dead = field(
+        {
+            state: root_live.state,
+            target: p.cell_id,
+            name: dead_bytes_name.bytes
+        }
+    )
+
+    const root_live_z = binary({
+        state: root_dead.state,
+        operator: Op.Equal,
+        left: root_live.id,
+        right: p.zero
+    })
+
+    const root_dead_sum = binary({
+        state: root_live_z.state,
+        operator: Op.Add,
+        left: root_dead.id,
+        right: p.root_size
+    })
+
+    const stats_b = field(
+        { state: root_dead_sum.state, target: p.stats_id, name: "bytes" }
+    )
+
+    const sa_live_sum = binary({
+        state: stats_b.state,
+        operator: Op.Add,
+        left: stats_b.id,
+        right: p.box_size_id
+    })
+
+    const sa_live = field(
+        {
+            state: sa_live_sum.state,
+            target: p.sa_id,
+            name: live_bytes_name.bytes
+        }
+    )
+
+    const sa_dead = field(
+        { state: sa_live.state, target: p.sa_id, name: dead_bytes_name.bytes }
+    )
+
+    const sa_pend = field(
+        {
+            state: sa_dead.state,
+            target: p.sa_id,
+            name: pending_reset_epoch_name.bytes
+        }
+    )
+
+    const sa_evac = field(
+        { state: sa_pend.state, target: p.sa_id, name: "evac_count" }
+    )
+
+    const evac_inc = binary({
+        state: sa_evac.state,
+        operator: Op.Add,
+        left: sa_evac.id,
+        right: p.one
+    })
+
+    const drain_c = invoke({
+        state: evac_inc.state,
+        target: st.self,
+        path: ["drainPendingRoot"],
+        arguments: [p.r_id, p.free_old_id]
+    })
+
+    const f_ep = binding({
+        state: phase2.statements,
+        name: "old_epoch",
+        type_expr: null,
+        value: ep_add.id,
+        mutable: false
+    })
+
+    const sc_rl = open(f_ep)
+
+    const rl_yes = close(
+        assignment(
+            {
+                state: sc_rl.state,
+                target: root_live.id,
+                value: p.root_size
+            }
+        )
+    )
+
+    const rl_no = assignment(
+        {
+            state: rl_yes.state,
+            target: root_dead.id,
+            value: root_dead_sum.id
+        }
+    )
+
+    const f_rd = elseBranch({
+        scope: { ...sc_rl, state: rl_no },
+        condition: root_live_z.id,
+        yes_first: rl_yes.first,
+        yes_count: rl_yes.count
+    })
+
+    const f_act = assignment({ state: f_rd, target: p.sa_act, value: p.sby_id })
+
+    const f_slv = assignment(
+        { state: f_act, target: sa_live.id, value: sa_live_sum.id }
+    )
+
+    const f_sdd = assignment({ state: f_slv, target: sa_dead.id, value: p.zero })
+    const f_spn = assignment({ state: f_sdd, target: sa_pend.id, value: p.old_ep_id })
+    const f_sev = assignment({ state: f_spn, target: sa_evac.id, value: evac_inc.id })
+    const f_dr = evaluate({ state: f_sev, value: drain_c.id, discard: false })
+
+    return addFunction({
+        state: { ...st_ed2, context: drain_c.state, statements: f_dr },
+        name: "evacuateSliceRoot",
+        names: [
+            self_name.bytes,
+            "r",
+            "slot_idx",
+            "free_old"
+        ],
+        types: [
+            st.self_type,
+            p.usize_t,
+            p.usize_t,
+            p.bool_t
+        ],
+        return_type: p.ret_t,
+        exported: false,
+        root: true
+    })
+}

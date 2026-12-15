@@ -23,6 +23,7 @@ export type Output = {
     dirty_id: u32,
     dirty_addr: u32,
     cnt_bytes: u32,
+    ca_t: u32,
     scr_alloc: u32,
     fin_call: u32,
     root_t: u32
@@ -45,7 +46,8 @@ export default function (in: Input): Output {
         next_id: ids.next_id,
         cnt_addr: ids.cnt_addr,
         dirty_addr: ids.dirty_addr,
-        cnt_bytes: ids.cnt_bytes
+        cnt_bytes: ids.cnt_bytes,
+        slot_added_addr: ids.slot_added_addr
     })
 
     const st0 = evaluate({
@@ -130,6 +132,7 @@ export default function (in: Input): Output {
         dirty_id: ids.dirty_id,
         dirty_addr: ids.dirty_addr,
         cnt_bytes: ids.cnt_bytes,
+        ca_t: ids.ca_t,
         scr_alloc: calls.scr_alloc,
         fin_call: calls.fin_call,
         root_t: in.root_t

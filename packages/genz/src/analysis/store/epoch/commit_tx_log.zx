@@ -5,14 +5,17 @@ import {
     checked,
     field,
     identifier,
+    method as invoke,
+    standardField,
     subscript
 } from "@/ast/context"
 import { assignment, binding, evaluate, open, whileLoop } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { self_name } from "../lifecycle"
-import { commit_tx_log_name } from "../storage/const"
-import { addFunction } from "./ast"
+import { arena_name, self_name } from "../lifecycle"
+import { child_allocator_name, deinit_name } from "../regions/const"
+import { arena_allocator_name, commit_tx_log_name, heap_name } from "../storage/const"
+import { addFunction, deferExpr } from "./ast"
 import allocNextRoot from "./commit_alloc_root"
 import beginCommit from "./commit_begin"
 import buildTxVersions from "./commit_tx_versions"
@@ -37,32 +40,13 @@ export type Output = State
 
 export default function (in: Input): Output {
     const st1 = in.state
-
-    const ops_id = identifier({
-        state: st1.context,
-        name: "ops"
-    })
-
-    const i_id = identifier({
-        state: ops_id.state,
-        name: "i"
-    })
-
-    const rv_id = identifier({
-        state: i_id.state,
-        name: "req_versions"
-    })
-
-    const rv_addr = address({
-        state: rv_id.state,
-        value: rv_id.id
-    })
+    const ops_id = identifier({ state: st1.context, name: "ops" })
+    const i_id = identifier({ state: ops_id.state, name: "i" })
+    const rv_id = identifier({ state: i_id.state, name: "req_versions" })
+    const rv_addr = address({ state: rv_id.state, value: rv_id.id })
 
     const p2 = beginCommit({
-        state: {
-            ...st1,
-            context: rv_addr.state
-        },
+        state: { ...st1, context: rv_addr.state },
         req_id: in.req_id,
         root_t: in.root_t
     })
@@ -81,11 +65,56 @@ export default function (in: Input): Output {
         root_t: p2.root_t
     })
 
-    const ops_len = field({
-        state: nr2.context,
-        target: ops_id.id,
-        name: "len"
+    const arena_t = standardField(
+        { state: nr2.context, path: [heap_name, arena_allocator_name] }
+    )
+
+    const self_arena = field(
+        { state: arena_t.state, target: nr2.self, name: arena_name.bytes }
+    )
+
+    const backing = field(
+        {
+            state: self_arena.state,
+            target: self_arena.id,
+            name: child_allocator_name.bytes
+        }
+    )
+
+    const stage_init = invoke({
+        state: backing.state,
+        target: arena_t.id,
+        path: ["init"],
+        arguments: [backing.id]
     })
+
+    const stage_id = identifier({ state: stage_init.state, name: "tx_stage" })
+    const stage_addr = address({ state: stage_id.state, value: stage_id.id })
+
+    const stage_deinit = invoke({
+        state: stage_addr.state,
+        target: stage_id.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const stage_alloc = invoke({
+        state: stage_deinit.state,
+        target: stage_id.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const s_al_id = identifier({ state: stage_alloc.state, name: "stage_alloc" })
+    const slot_added_id = identifier({ state: s_al_id.state, name: "slot_added" })
+
+    const slot_added_addr = address(
+        { state: slot_added_id.state, value: slot_added_id.id }
+    )
+
+    const ops_len = field(
+        { state: slot_added_addr.state, target: ops_id.id, name: "len" }
+    )
 
     const i_lt = binary({
         state: ops_len.state,
@@ -101,29 +130,15 @@ export default function (in: Input): Output {
         right: in.one
     })
 
-    const op_at = subscript({
-        state: i_next.state,
-        target: ops_id.id,
-        index: i_id.id
-    })
-
-    const op_rep = field({
-        state: op_at.state,
-        target: op_at.id,
-        name: "replay"
-    })
-
-    const op_pay = field({
-        state: op_rep.state,
-        target: op_at.id,
-        name: "payload"
-    })
+    const op_at = subscript({ state: i_next.state, target: ops_id.id, index: i_id.id })
+    const op_rep = field({ state: op_at.state, target: op_at.id, name: "replay" })
+    const op_pay = field({ state: op_rep.state, target: op_at.id, name: "payload" })
 
     const rep_call = checked(call({
         state: op_pay.state,
         callee: op_rep.id,
         arguments: [
-            p2.dst_id,
+            s_al_id.id,
             p2.scr_id,
             p2.map_addr,
             p2.stats_addr,
@@ -136,8 +151,46 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const t1 = binding({
+    const pds_c = checked(invoke({
+        state: rep_call.state,
+        target: nr2.self,
+        path: ["promoteDirtySlices"],
+        arguments: [
+            p2.scr_id,
+            stage_addr.id,
+            p2.map_addr,
+            p2.stats_addr,
+            p2.next_id,
+            p2.dirty_addr,
+            slot_added_addr.id
+        ]
+    }))
+
+    const t_st0 = binding({
         state: nr2.statements,
+        name: "tx_stage",
+        type_expr: null,
+        value: stage_init.id,
+        mutable: true
+    })
+
+    const df_st = deferExpr(
+        {
+            state: { ...nr2, context: pds_c.state, statements: t_st0 },
+            value: stage_deinit.id
+        }
+    )
+
+    const t_st1 = binding({
+        state: df_st.statements,
+        name: "stage_alloc",
+        type_expr: null,
+        value: stage_alloc.id,
+        mutable: false
+    })
+
+    const t1 = binding({
+        state: t_st1,
         name: "i",
         type_expr: in.usize_t,
         value: in.zero,
@@ -145,36 +198,30 @@ export default function (in: Input): Output {
     })
 
     const sc_w = open(t1)
-
-    const w0 = evaluate({
-        state: sc_w.state,
-        value: rep_call.id,
-        discard: false
-    })
+    const w0 = evaluate({ state: sc_w.state, value: rep_call.id, discard: false })
 
     const lp = whileLoop({
         scope: {
             ...sc_w,
-            state: assignment({
-                state: w0,
-                target: i_id.id,
-                value: i_next.id
-            })
+            state: assignment({ state: w0, target: i_id.id, value: i_next.id })
         },
-        columns: nr2.loops,
+        columns: df_st.loops,
         condition: i_lt.id
     })
 
+    const after_pds = evaluate({ state: lp.state, value: pds_c.id, discard: false })
+
     return addFunction({
         state: {
-            ...nr2,
-            context: rep_call.state,
+            ...df_st,
             loops: lp.columns,
-            statements: evaluate({
-                state: lp.state,
-                value: p2.fin_call,
-                discard: false
-            })
+            statements: evaluate(
+                {
+                    state: after_pds,
+                    value: p2.fin_call,
+                    discard: false
+                }
+            )
         },
         name: commit_tx_log_name.bytes,
         names: [
