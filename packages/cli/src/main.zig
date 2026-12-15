@@ -23,6 +23,25 @@ pub fn main(init: std.process.Init) !void {
     defer stdout.flush() catch {};
     defer stderr.flush() catch {};
 
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "report-unreferenced")) {
+        const ok = @import("compiler").unreferenced.runReportsCli(init.io, allocator, args[2..], stdout, stderr) catch |err| {
+            try stderr.print("[report_unreferenced] ERROR: {s}\n", .{@errorName(err)});
+            try stderr.flush();
+
+            std.process.exit(2);
+        };
+
+        try stdout.flush();
+
+        if (!ok) {
+            try stderr.flush();
+
+            std.process.exit(1);
+        }
+
+        return;
+    }
+
     const request = try rules.command_request.executeIn(allocator, args[1..]);
     const check = @import("cli/rx/load.zig");
 

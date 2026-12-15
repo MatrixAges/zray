@@ -12,6 +12,13 @@ const generation = @import("shared_generation.zig");
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
+
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "--report-unreferenced")) {
+        try @import("report_unreferenced.zig").run(init, args[2..]);
+
+        return;
+    }
+
     const kind = compiler.resident_protocol.command(args);
 
     return switch (kind) {

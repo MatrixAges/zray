@@ -155,6 +155,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     if (unref_collector) |*u| {
         try u.writeJson(target.io, report_path);
+
+        if (std.c.getenv("ZXC_UNREFERENCED_ONLY")) |val| {
+            if (std.mem.eql(u8, std.mem.span(val), "1")) return "unreferenced\n";
+        }
     }
 
     const widen_path = if (std.c.getenv("ZXC_REPORT_REDUNDANT_WIDEN")) |val| std.mem.span(val) else "";

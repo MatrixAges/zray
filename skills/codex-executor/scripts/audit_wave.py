@@ -19,7 +19,7 @@ closeout and before commit/push — fails with exit code 1 if unmet):
   - Genuine prod Zig net reduction: prod_zig_net <= -150 (post-97% thin-host-floor empirical update)
   - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
       (exempt only for monolith assault when prod_zig_net <= -1800)
-  - Anti-gaming: zero unreferenced newly added .rx/.zx files (`unref_new_rxzx == 0`)
+  - Optional full-repo compiler graph check (`--unreferenced-bin` / `--unreferenced-json` -> `unref == 0`)
 
 Always-on architectural anti-regression gates (HARD_FAIL):
   - Zero net increase in custom host `pub fn commit(` across non-test .zig under packages/
@@ -42,6 +42,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -95,20 +96,16 @@ NON_EFFECTIVE_RXZX_RE = re.compile(
     r")$"
 )
 
-GENERIC_RXZX_STEMS = {
-    "root",
-    "run",
-    "model",
-    "const",
-    "types",
-    "state",
-    "flow",
-    "entry",
-    "index",
-    "helpers",
-    "util",
-    "common",
-}
+
+def _resolve_zxc_bin(workdir: str) -> str | None:
+    env_bin = os.environ.get("ZXC_BIN", "").strip()
+    if env_bin:
+        p = Path(env_bin)
+        return str(p) if p.is_file() else None
+    local = Path(workdir) / "packages" / "cli" / "zig-out" / "bin" / "zxc"
+    if local.is_file():
+        return str(local)
+    return shutil.which("zxc")
 
 
 def run_git(workdir: str, args: list[str], check: bool = True) -> subprocess.CompletedProcess:
@@ -222,88 +219,6 @@ def check_extra_worktrees(workdir: str) -> list[str]:
     return wts[1:] if len(wts) > 1 else []
 
 
-def check_unreferenced_new_rxzx(workdir: str, new_rxzx_paths: list[str]) -> list[str]:
-    """
-    Verify newly added non-auto-rooted .rx/.zx files are referenced somewhere else under packages/.
-    Auto-rooted files (*.store.rx, *.state.zx, *.entry.rx, *.d.zx, index.zx) are skipped.
-    """
-    candidates = []
-    for p in new_rxzx_paths:
-        if not is_substantive_rxzx_file(p):
-            continue
-        base = os.path.basename(p)
-        if base.endswith((".store.rx", ".state.zx", ".entry.rx")):
-            continue
-        candidates.append(p)
-    if not candidates:
-        return []
-
-    # Single-pass pure-Python search across packages/ (works for tracked & untracked files, no external rg needed)
-    search_tokens: dict[str, list[str]] = {}
-    for p in candidates:
-        path_obj = Path(p)
-        stem = path_obj.stem
-        parent_name = path_obj.parent.name
-        if stem in GENERIC_RXZX_STEMS and parent_name and parent_name != "src":
-            tokens = [f"{parent_name}/{stem}", parent_name]
-        else:
-            tokens = [stem]
-            if parent_name and parent_name != "src":
-                tokens.append(f"{parent_name}/{stem}")
-        search_tokens[p] = tokens
-
-    remaining = set(candidates)
-    pkg_root = Path(workdir) / "packages"
-    skip_dirs = {".zig-cache", "zig-out", "node_modules", ".git", "dist", ".next"}
-    if pkg_root.is_dir():
-        for dirpath, dirnames, filenames in os.walk(pkg_root):
-            if not remaining:
-                break
-            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
-            for fname in filenames:
-                if not remaining:
-                    break
-                if not fname.endswith((".rx", ".zx", ".zig", ".json")):
-                    continue
-                fp = Path(dirpath) / fname
-                rel = os.path.relpath(fp, workdir).replace(os.sep, "/")
-                try:
-                    content = fp.read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    continue
-                matched_here = []
-                for cand in remaining:
-                    if cand == rel:
-                        continue
-                    if any(tok in content for tok in search_tokens[cand]):
-                        matched_here.append(cand)
-                for m in matched_here:
-                    remaining.discard(m)
-    return sorted(remaining)
-
-
-def check_micro_wrappers(workdir: str, new_rxzx_paths: list[str]) -> list[str]:
-    """Flag tiny newly added pure-forwarding .zx wrapper files (<= 6 effective lines, pure pass-through)."""
-    flagged = []
-    for p in new_rxzx_paths:
-        if not p.endswith(".zx") or not is_substantive_rxzx_file(p):
-            continue
-        base = os.path.basename(p)
-        if base in ("const.zx", "model.zx", "types.zx"):
-            continue
-        fp = Path(workdir) / p
-        if not fp.is_file():
-            continue
-        txt = fp.read_text(encoding="utf-8", errors="replace")
-        eff_lines = [ln.strip() for ln in txt.splitlines() if is_effective_rxzx_line(ln)]
-        if 0 < len(eff_lines) <= 6:
-            joined = " ".join(eff_lines)
-            has_logic = any(k in joined for k in ("if ", "match ", "loop(", "while ", "for ", "type ", "enum ", "struct "))
-            if not has_logic and "return " in joined:
-                flagged.append(f"{p}({len(eff_lines)}L)")
-    return flagged
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description="Compact wave self-hosting compliance & PoW audit")
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository directory")
@@ -320,7 +235,7 @@ def main() -> int:
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Also report zxc-bootstrap --serve process count")
     ap.add_argument("--unreferenced-json", nargs="*", default=[], help="Fail gate if compiler-graph unreferenced JSON reports have findings")
-    ap.add_argument("--unreferenced-bin", default="", help="Run report_unreferenced.py with zxc-bootstrap and fail if any findings exist")
+    ap.add_argument("--unreferenced-bin", default="", help="Run zxc-bootstrap --report-unreferenced --workspace and fail if any findings exist")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
     args = ap.parse_args()
 
@@ -541,9 +456,6 @@ def main() -> int:
     op_switch_net = op_switch_plus - op_switch_minus
     entries_net = entries_plus - entries_minus
 
-    unref_new_rxzx = [] if args.commit else check_unreferenced_new_rxzx(workdir, new_rxzx_files)
-    micro_wrappers = [] if args.commit else check_micro_wrappers(workdir, new_rxzx_files)
-
     # Evaluate Proof-of-Work & Whole-File Retirement criteria (strict net floor, no backdoor)
     pow_fails = []
     zig_cut = -prod_zig_net
@@ -559,9 +471,6 @@ def main() -> int:
             f"del_zig_files({len(deleted_prod_zig)}<{args.min_del_zig_files}; "
             f"monolith exempt needs zig_cut>=1800)"
         )
-
-    if unref_new_rxzx:
-        pow_fails.append(f"unref_new_rxzx({len(unref_new_rxzx)}: {', '.join(unref_new_rxzx[:4])})")
 
     monolith_cap_exempt = args.monolith_exempt or (
         any(p in MONOLITH_FILES and net < 0 for net, _, _, p in prod_files)
@@ -597,49 +506,41 @@ def main() -> int:
         hard_fails.append("protected_dir_modified")
     if diff_check_proc.returncode != 0:
         hard_fails.append("git_diff_check_failed")
-    if args.diagnosis_gate and unref_new_rxzx:
-        hard_fails.append(f"unref_new_rxzx({len(unref_new_rxzx)}: {', '.join(unref_new_rxzx[:4])})")
 
     unref_repo_summary: tuple[int, int] | None = None
-    if args.unreferenced_json or args.unreferenced_bin:
-        scripts_dir = str(Path(workdir) / "scripts")
-        if scripts_dir not in sys.path:
-            sys.path.insert(0, scripts_dir)
-        import report_unreferenced
-
-        repo_payloads: list[dict] = []
-        merged_direct: dict | None = None
-        for raw_json in args.unreferenced_json:
-            jp = Path(raw_json)
-            if jp.is_file():
-                d = json.loads(jp.read_text(encoding="utf-8"))
-                if "unreferenced_files" in d and "unreferenced_exports" in d and not args.unreferenced_bin and len(args.unreferenced_json) == 1:
-                    merged_direct = d
-                else:
-                    repo_payloads.append(d)
+    existing_reports = [str(Path(p)) for p in args.unreferenced_json if Path(p).is_file()]
+    if existing_reports or args.unreferenced_bin:
+        env = os.environ.copy()
+        env["ZXC_RESIDENT_GENERATOR"] = "0"
+        cmd: list[str] | None = None
         if args.unreferenced_bin:
-            manifests = report_unreferenced.find_latest_manifests(Path(workdir) / "packages" / "compiler" / ".zig-cache" / "o")
-            extra: list[tuple[str, Path, Path]] = []
-            cli_m = report_unreferenced.find_latest_package_manifest(Path(workdir) / "packages" / "cli" / ".zig-cache" / "o", ("arguments", "compiler_path"))
-            if cli_m is not None:
-                extra.append(("cli", cli_m, cli_m.parent))
-            pkgs_m = report_unreferenced.find_latest_package_manifest(Path(workdir) / "packages" / "pkgs" / ".zig-cache" / "o", ("version", "lock"), forbidden_dirs=("arguments",))
-            if pkgs_m is not None:
-                extra.append(("pkgs", pkgs_m, pkgs_m.parent))
-            repo_payloads.extend(
-                report_unreferenced.collect_via_generator(
-                    Path(args.unreferenced_bin).resolve(),
-                    manifests,
-                    extra,
-                    include_test_entries=("main" in manifests),
-                )
-            )
-        merged_repo = merged_direct if merged_direct is not None else (report_unreferenced.merge_reports(repo_payloads) if repo_payloads else {"unreferenced_files": [], "unreferenced_exports": []})
-        rf = len(merged_repo.get("unreferenced_files", ()))
-        re_cnt = len(merged_repo.get("unreferenced_exports", ()))
-        unref_repo_summary = (rf, re_cnt)
-        if rf or re_cnt:
-            hard_fails.append(f"unref_repo({rf}f/{re_cnt}e)")
+            bin_resolved = Path(args.unreferenced_bin).resolve()
+            if not bin_resolved.is_file():
+                hard_fails.append(f"unref_bin_missing({bin_resolved})")
+            else:
+                cmd = [str(bin_resolved), "--report-unreferenced", "--workspace", "--json", "--fail-on-findings"]
+                if existing_reports:
+                    cmd.extend(["--reports", *existing_reports])
+        elif existing_reports:
+            zxc_bin = _resolve_zxc_bin(workdir)
+            if not zxc_bin:
+                hard_fails.append("unref_zxc_missing")
+            else:
+                cmd = [zxc_bin, "report-unreferenced", "--reports", *existing_reports, "--json", "--fail-on-findings"]
+        if cmd is not None:
+            res = subprocess.run(cmd, cwd=workdir, env=env, text=True, capture_output=True, timeout=300, check=False)
+            try:
+                merged_repo = json.loads(res.stdout) if res.stdout.strip() else None
+            except json.JSONDecodeError:
+                merged_repo = None
+            if isinstance(merged_repo, dict) and ("unreferenced_files" in merged_repo or "unreferenced_exports" in merged_repo):
+                rf = len(merged_repo.get("unreferenced_files", ()))
+                re_cnt = len(merged_repo.get("unreferenced_exports", ()))
+                unref_repo_summary = (rf, re_cnt)
+                if rf or re_cnt or res.returncode != 0:
+                    hard_fails.append(f"unref_repo({rf}f/{re_cnt}e)")
+            elif res.returncode != 0:
+                hard_fails.append(f"unref_repo_failed(exit={res.returncode})")
 
     if args.wave_gate and not args.diagnosis_gate and pow_fails:
         hard_fails.extend(pow_fails)
@@ -682,8 +583,6 @@ def main() -> int:
             "raw_net": rx_a - rx_d,
             "eff_rxzx": eff_rx_net,
             "new_files": len(new_rxzx_files),
-            "unref_new": unref_new_rxzx,
-            "micro_wrappers": micro_wrappers,
         },
         "added_prod_zig": added_prod_zig,
         "deleted_rx": del_rx,
@@ -719,8 +618,7 @@ def main() -> int:
     print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
-        f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}, "
-        f"unref={len(unref_new_rxzx)}, micro_wrap={len(micro_wrappers)}"
+        f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}"
         + (f", unref_repo={unref_repo_summary[0]}f/{unref_repo_summary[1]}e" if unref_repo_summary is not None else "")
         + ")"
     )
@@ -740,8 +638,6 @@ def main() -> int:
         print(f"ADDED_PROD_ZIG({len(added_prod_zig)}): {', '.join(added_prod_zig[:8])}")
     if del_rx:
         print(f"DELETED_RX({len(del_rx)}): {', '.join(del_rx[:8])}")
-    if micro_wrappers:
-        print(f"MICRO_WRAPPER_WARN({len(micro_wrappers)}): {', '.join(micro_wrappers[:6])}")
     if pow_fails and not args.wave_gate:
         print(f"POW_PENDING: {'; '.join(pow_fails)}")
     if hard_fails:

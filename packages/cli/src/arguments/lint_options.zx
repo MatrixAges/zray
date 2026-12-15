@@ -18,7 +18,15 @@ export default function (in: Input): Output {
 
     const diag_flag = diag_warnings || in.check_ownership
 
-    if (in.report_unreferenced && in.command != Command.Check) {
+    const lint_unref = lint && (in.workspace || in.semantic)
+    const unref_target = in.command == Command.Check || lint_unref
+    const unref_ok = !in.report_unreferenced || unref_target
+
+    if (!unref_ok) {
+        return false
+    }
+
+    if (in.fail_on_findings && !in.report_unreferenced) {
         return false
     }
 

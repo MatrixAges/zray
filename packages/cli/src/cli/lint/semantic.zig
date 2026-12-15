@@ -1,4 +1,5 @@
 const std = @import("std");
+const compiler = @import("compiler");
 const collection = @import("../rx/collection.zig");
 const Compile = @import("../compilation/state.zig");
 const project_loader = @import("../project.zig");
@@ -23,7 +24,16 @@ const Resources = struct {
     }
 };
 
+pub const UnreferencedTarget = struct {
+    collector: *compiler.unreferenced.Collector,
+    base_root: []const u8,
+};
+
 pub fn run(context: Compile.Context) !Compile.Status {
+    return runWithUnreferenced(context, null);
+}
+
+pub fn runWithUnreferenced(context: Compile.Context, unref_target: ?UnreferencedTarget) !Compile.Status {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
@@ -32,7 +42,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
     scoped.allocator = arena.allocator();
 
-    return execute(scoped, &arena) catch |err| {
+    return execute(scoped, &arena, unref_target) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         try scoped.writeOperationFailure(context.options.input, "semantic lint", err);
@@ -46,7 +56,7 @@ const CheckedFile = struct {
     source: []const u8,
 };
 
-fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.Status {
+fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unref: ?UnreferencedTarget) !Compile.Status {
     var resources: Resources = .{};
 
     defer resources.deinit();
@@ -57,6 +67,17 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
     try stores.initialize();
 
+    var local_collector: ?compiler.unreferenced.Collector = if (shared_unref == null and context.options.report_unreferenced)
+        compiler.unreferenced.Collector.init(context.allocator)
+
+    else
+        null;
+
+    defer if (local_collector) |*u| u.deinit();
+
+    var member_root: []const u8 = "";
+    var member_base_root: []const u8 = "";
+    var active_target: ?UnreferencedTarget = shared_unref;
     var pending: SourceInput = undefined;
     var checked_files: std.ArrayList(CheckedFile) = .empty;
     var seen_paths: std.StringHashMapUnmanaged(void) = .empty;
@@ -76,13 +97,47 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
             .Load => {
                 input.project = try loadProject(&resources, context, input.manifest);
 
-                if (input.project) |project| input.no_comments = project.no_comments;
+                if (input.project) |project| {
+                    input.no_comments = project.no_comments;
+
+                    if (shared_unref != null or local_collector != null) {
+                        const raw_root = resources.loaded.project.root_dir;
+
+                        member_root = std.Io.Dir.cwd().realPathFileAlloc(context.io, raw_root, context.allocator) catch raw_root;
+
+                        if (local_collector) |*u| {
+                            member_base_root = member_root;
+                            active_target = .{ .collector = u, .base_root = member_base_root };
+                        }
+
+                        if (active_target) |target| {
+                            if (context.options.project != null or input.manifest or resources.loaded.config.name.len != 0) {
+                                const all_files = try @import("../loop_copy.zig").collectProjectSourceFiles(context.io, context.allocator, member_root, true);
+
+                                for (all_files) |file_path| {
+                                    const norm = try compiler.unreferenced.normalizeWorkspacePath(context.allocator, file_path, member_root, target.base_root);
+
+                                    try target.collector.markAll(norm);
+                                }
+                            }
+                        }
+                    }
+                }
             },
             .AnalyzeLibrary, .AnalyzeGateway => {
-                input.items = try analyzeLibrary(&resources, context, step.exports);
+                input.items = try analyzeLibrary(&resources, context, step.exports, active_target, member_root);
                 input.valid = input.items != null;
             },
-            .CollectStore => input.valid = try collectStore(&resources, context, step.root.?, step.path.?, step.entry.?),
+            .CollectStore => {
+                input.valid = try collectStore(&resources, context, step.root.?, step.path.?, step.entry.?);
+
+                if (input.valid) if (active_target) |target| {
+                    const norm = try compiler.unreferenced.normalizeWorkspacePath(context.allocator, resources.loaded.project.entry, member_root, target.base_root);
+
+                    try target.collector.markEntry(norm);
+                    try target.collector.markReachable(norm);
+                };
+            },
             .CheckTypes => input.valid = try @import("../rx/store_types.zig").validate(context.io, context.allocator, resources.collection.?.data, resources.loaded.project, context.stderr),
             .GatewayStart => {},
             .GatewayCollect => {
@@ -99,6 +154,13 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                     .io = context.io, .root = paths.root, .entry = paths.owner, .project = resources.loaded.project,
                     .writer = context.stderr, .gateway_execution = true,
                 });
+
+                if (resources.collection != null) if (active_target) |target| {
+                    const norm = try compiler.unreferenced.normalizeWorkspacePath(context.allocator, paths.owner, member_root, target.base_root);
+
+                    try target.collector.markEntry(norm);
+                    try target.collector.markReachable(norm);
+                };
 
                 input.gateway_routes = if (resources.collection) |*documents| documents.gateway_routes orelse return error.ExpectedGateway else null;
             },
@@ -143,7 +205,19 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                     }
                 }
 
-                return if (has_policy_errors) .failed else .success;
+                if (has_policy_errors) return .failed;
+
+                if (local_collector) |*u| {
+                    var unref_report = try u.buildReport(context.allocator, &.{});
+
+                    defer unref_report.deinit();
+
+                    for (unref_report.findings) |finding| try compiler.unreferenced.formatFinding(context.stderr, finding);
+                    try context.stderr.flush();
+                    if (context.options.fail_on_findings and unref_report.findings.len != 0) return .failed;
+                }
+
+                return .success;
             },
         }
     }
@@ -186,19 +260,31 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
 
 const ExportRows = @FieldType(project_loader.Config, "exports");
 
-fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?ExportRows) !?[]const LintItem {
+fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?ExportRows, unref_target: ?UnreferencedTarget, member_root: []const u8) !?[]const LintItem {
     var loaded = resources.loaded;
-
     loaded.config.exports = exports orelse loaded.config.exports;
+
+    var member_collector: ?compiler.unreferenced.Collector = if (unref_target != null)
+        compiler.unreferenced.Collector.init(context.allocator)
+
+    else
+        null;
+
+    defer if (member_collector) |*u| u.deinit();
 
     resources.analyzed = try library.run(context.allocator, .{
         .io = context.io,
         .backing = context.backing,
         .loaded = loaded,
         .writer = context.stderr,
+        .unreferenced_sink = if (member_collector) |*u| u else null,
     });
 
     const analyzed = &(resources.analyzed orelse return null);
+
+    if (unref_target) |target| {
+        if (member_collector) |*u| try target.collector.mergeFrom(u, member_root, target.base_root);
+    }
 
     return try collectItems(context.allocator, analyzed.modules, resources.loaded.project.root_dir);
 }
@@ -266,7 +352,20 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     if (prepared.manifest_required) return error.WorkspaceManifestRequired;
     if (prepared.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
 
-    var input = try rules.initial_lint_workspace.executeIn(allocator, .{ .options = context.options, .plan = prepared.plan orelse return .failed });
+    const plan = prepared.plan orelse return .failed;
+    const cwd = try std.Io.Dir.cwd().realPathFileAlloc(context.io, ".", allocator);
+    const base_root = std.Io.Dir.cwd().realPathFileAlloc(context.io, plan.root, allocator) catch try std.fs.path.resolve(allocator, &.{ cwd, plan.root });
+
+    var unref_collector: ?compiler.unreferenced.Collector = if (context.options.report_unreferenced)
+        compiler.unreferenced.Collector.init(allocator)
+
+    else
+        null;
+
+    defer if (unref_collector) |*u| u.deinit();
+
+    const unref_target: ?UnreferencedTarget = if (unref_collector) |*u| .{ .collector = u, .base_root = base_root } else null;
+    var input = try rules.initial_lint_workspace.executeIn(allocator, .{ .options = context.options, .plan = plan });
 
     while (true) {
         const step = try rules.lint_workspace.executeIn(allocator, input, context.io);
@@ -276,10 +375,24 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
                 var context_member = context;
                 context_member.options = step.member_options.?;
 
-                break :member try run(context_member);
+                break :member try runWithUnreferenced(context_member, unref_target);
             },
             .ReportMember => try reportWorkspaceMember(context, step.path.?, step.configuration.?),
-            .Done => return if (step.status.? == .Valid) .success else .failed,
+            .Done => {
+                if (step.status.? != .Valid) return .failed;
+
+                if (unref_collector) |*u| {
+                    var unref_report = try u.buildReport(allocator, &.{});
+
+                    defer unref_report.deinit();
+
+                    for (unref_report.findings) |finding| try compiler.unreferenced.formatFinding(context.stderr, finding);
+                    try context.stderr.flush();
+                    if (context.options.fail_on_findings and unref_report.findings.len != 0) return .failed;
+                }
+
+                return .success;
+            },
         };
 
         input.index = step.index.?;

@@ -95,6 +95,7 @@ pub const Options = struct {
     inputs: ?*Inputs = null,
     parse_cache: ?*compiler.project.ParseCache = null,
     preserve_zig_entry: bool = false,
+    unreferenced_sink: ?*compiler.unreferenced.Collector = null,
 };
 
 pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
@@ -229,6 +230,7 @@ fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) an
         .inputs = options.inputs,
         .exports = &.{.{ .name = name, .path = project.entry }},
         .texts = &self.texts.?,
+        .unreferenced_sink = options.unreferenced_sink,
     })) orelse return .{ .valid = false, .issue = null };
 
     return append(self, row, .{
@@ -240,7 +242,12 @@ fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) an
 }
 
 fn inferLibraryZx(self: *State, row: u64, name: []const u8) anyerror!abi.Inference {
+    const entry = self.active.?.entry;
     const inferred = try compiler.analyzeProjectWithCache(self.memory(), self.detected, self.active.?, self.cache);
+
+    if (self.options.unreferenced_sink) |sink| {
+        if (inferred.value == .ir) try sink.recordZxProject(inferred, self.detected, entry);
+    }
 
     self.active = null;
 

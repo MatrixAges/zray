@@ -456,7 +456,6 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
 
     def test_report_unreferenced_merge_and_warning_hook(self) -> None:
         import json
-        import report_unreferenced
 
         m1 = {
             "all_files": ["a.zx", "b.zx", "dead.zx", "iface.d.zx"],
@@ -480,81 +479,90 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             "referenced": [{"path": "b.zx", "name": "used_in_m2"}],
             "exports": [],
         }
-        merged = report_unreferenced.merge_reports([m1, m2])
-        self.assertEqual(merged["unreferenced_files"], ["dead.zx"])
-        self.assertEqual([d["name"] for d in merged["unreferenced_exports"]], ["DeadType"])
-
-        m_cli = report_unreferenced.normalize_payload(
-            {
-                "all_files": ["compiler_rules/compiled/alias.zx", "package_rules/lock/item.zx", "arguments/run.zx"],
-                "reachable_files": ["compiler_rules/compiled/alias.zx", "arguments/run.zx"],
-                "entry_files": ["arguments/run.zx"],
-                "wildcards": [],
-                "referenced": [],
-                "exports": [],
-            },
-            "cli",
-        )
-        m_pkgs = report_unreferenced.normalize_payload(
-            {
-                "all_files": ["lock/item.zx"],
-                "reachable_files": ["lock/item.zx"],
-                "entry_files": ["lock/item.zx"],
-                "wildcards": [],
-                "referenced": [],
-                "exports": [],
-            },
-            "pkgs",
-        )
-        merged_pkg = report_unreferenced.merge_reports(
-            [
-                {
-                    "all_files": ["zx/modules/compiled/alias.zx"],
-                    "reachable_files": [],
-                    "entry_files": [],
-                    "wildcards": [],
-                    "referenced": [],
-                    "exports": [],
-                },
-                m_cli,
-                m_pkgs,
-            ]
-        )
-        self.assertEqual(merged_pkg["unreferenced_files"], [])
-        self.assertIn("cli/arguments/run.zx", m_cli["reachable_files"])
-
-        m_test = report_unreferenced.normalize_payload(
-            {
-                "all_files": ["core/u64_map/index.zx", "probe/plan.zx", "fixtures/type_parser/source.rx"],
-                "reachable_files": ["core/u64_map/index.zx", "probe/plan.zx"],
-                "entry_files": ["core/u64_map/index.zx", "probe/build.rx"],
-                "wildcards": ["probe/wild.zx"],
-                "referenced": [
-                    {"path": "core/u64_map/index.zx", "name": "init"},
-                    {"path": "probe/plan.zx", "name": "Plan"},
-                ],
-                "exports": [
-                    {"path": "core/u64_map/index.zx", "kind": "type", "name": "Map", "line": 1, "col": 13, "self_used": False},
-                    {"path": "fixtures/type_parser/source.rx", "kind": "type", "name": "Dead", "line": 1, "col": 13, "self_used": False},
-                ],
-            },
-            "test",
-        )
-        self.assertEqual(m_test["all_files"], ["core/u64_map/index.zx"])
-        self.assertEqual(m_test["reachable_files"], ["core/u64_map/index.zx"])
-        self.assertEqual(m_test["entry_files"], ["core/u64_map/index.zx"])
-        self.assertEqual(m_test["wildcards"], [])
-        self.assertEqual(len(m_test["referenced"]), 1)
-        self.assertEqual(len(m_test["exports"]), 1)
+        m_cli = {
+            "all_files": ["compiler_rules/compiled/alias.zx", "package_rules/lock/item.zx", "arguments/run.zx"],
+            "reachable_files": ["compiler_rules/compiled/alias.zx", "arguments/run.zx"],
+            "entry_files": ["arguments/run.zx"],
+            "wildcards": [],
+            "referenced": [],
+            "exports": [],
+        }
+        m_pkgs = {
+            "all_files": ["lock/item.zx"],
+            "reachable_files": ["lock/item.zx"],
+            "entry_files": ["lock/item.zx"],
+            "wildcards": [],
+            "referenced": [],
+            "exports": [],
+        }
+        m_compiler_alias = {
+            "all_files": ["zx/modules/compiled/alias.zx"],
+            "reachable_files": [],
+            "entry_files": [],
+            "wildcards": [],
+            "referenced": [],
+            "exports": [],
+        }
+        m_test = {
+            "all_files": ["core/u64_map/index.zx", "probe/plan.zx", "fixtures/type_parser/source.rx"],
+            "reachable_files": ["core/u64_map/index.zx", "probe/plan.zx"],
+            "entry_files": ["core/u64_map/index.zx", "probe/build.rx"],
+            "wildcards": ["probe/wild.zx"],
+            "referenced": [
+                {"path": "core/u64_map/index.zx", "name": "init"},
+                {"path": "probe/plan.zx", "name": "Plan"},
+            ],
+            "exports": [
+                {"path": "core/u64_map/index.zx", "kind": "type", "name": "Map", "line": 1, "col": 13, "self_used": False},
+                {"path": "fixtures/type_parser/source.rx", "kind": "type", "name": "Dead", "line": 1, "col": 13, "self_used": False},
+            ],
+        }
 
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "m1.json"
-            p.write_text(json.dumps(m1), encoding="utf-8")
-            warns = rules.summarize_unreferenced_reports([str(p)])
+            root = Path(td)
+            p1 = root / "m1.json"
+            p2 = root / "m2.json"
+            p1.write_text(json.dumps(m1), encoding="utf-8")
+            p2.write_text(json.dumps(m2), encoding="utf-8")
+
+            merge_res = self._run_zxc(["report-unreferenced", "--reports", str(p1), str(p2), "--json", "--fail-on-findings"], REPO_ROOT)
+            self.assertEqual(merge_res.returncode, 1, f"expected exit 1:\n{merge_res.stderr}")
+            merged = json.loads(merge_res.stdout)
+            self.assertEqual(merged["unreferenced_files"], ["dead.zx"])
+            self.assertEqual([d["name"] for d in merged["unreferenced_exports"]], ["DeadType"])
+
+            p_comp = root / "comp.json"
+            p_cli = root / "cli.json"
+            p_pkgs = root / "pkgs.json"
+            p_test = root / "test.json"
+            p_comp.write_text(json.dumps(m_compiler_alias), encoding="utf-8")
+            p_cli.write_text(json.dumps(m_cli), encoding="utf-8")
+            p_pkgs.write_text(json.dumps(m_pkgs), encoding="utf-8")
+            p_test.write_text(json.dumps(m_test), encoding="utf-8")
+
+            pkg_res = self._run_zxc(
+                [
+                    "report-unreferenced",
+                    "--reports",
+                    str(p_comp),
+                    f"cli={p_cli}",
+                    f"pkgs={p_pkgs}",
+                    f"test={p_test}",
+                    "--json",
+                    "--fail-on-findings",
+                ],
+                REPO_ROOT,
+            )
+            self.assertEqual(pkg_res.returncode, 0, f"expected scope normalization clean exit 0:\n{pkg_res.stdout}\n{pkg_res.stderr}")
+            pkg_merged = json.loads(pkg_res.stdout)
+            self.assertEqual(pkg_merged["unreferenced_files"], [])
+            self.assertEqual(pkg_merged["unreferenced_exports"], [])
+
+            warns = rules.summarize_unreferenced_reports([str(p1)])
             self.assertTrue(any("dead.zx" in w for w in warns))
             self.assertTrue(any("used_in_m2" in w for w in warns))
 
-            clean_p = Path(td) / "clean.json"
+            clean_p = root / "clean.json"
             clean_p.write_text(
                 json.dumps(
                     {
@@ -569,7 +577,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
                 encoding="utf-8",
             )
             fail_res = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(p)],
+                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(p1)],
                 cwd=str(REPO_ROOT),
                 text=True,
                 capture_output=True,
@@ -587,7 +595,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertIn("REPO_RULES=PASS", pass_res.stdout)
 
             audit_fail = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(p)],
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(p1)],
                 cwd=str(REPO_ROOT),
                 text=True,
                 capture_output=True,
@@ -663,6 +671,24 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertIn("unused.zx:1:1: warning[unreferenced-file]", res_rx.stderr)
             self.assertIn("warning[unreferenced-export]: exported type 'DeadPair'", res_rx.stderr)
             self.assertNotIn("UsedPair", res_rx.stderr)
+
+            res_fail = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced", "--fail-on-findings"], root)
+            self.assertEqual(res_fail.returncode, 1, f"expected --fail-on-findings exit 1:\n{res_fail.stderr}")
+
+            (root / "unused.zx").unlink()
+            (root / "flow.rx").unlink()
+            (root / "types.zx").unlink()
+            (root / "dep.zx").write_text(
+                "export const used_const: u64 = 1\n\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return in + used_const\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res_clean = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced", "--fail-on-findings"], root)
+            self.assertEqual(res_clean.returncode, 0, f"expected clean exit 0:\n{res_clean.stderr}")
 
     def test_compiler_source_templates_gate(self) -> None:
         import check_repo_rules

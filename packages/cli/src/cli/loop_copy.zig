@@ -40,7 +40,7 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
     var all_ok = true;
 
     for (files) |file_path| {
-        if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.warn_shortcuts, false, options.warn_redundant_widen, true, options.report_unreferenced, true, true, stderr)) all_ok = false;
+        if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.warn_shortcuts, false, options.warn_redundant_widen, true, options.report_unreferenced, options.fail_on_findings, true, true, stderr)) all_ok = false;
     }
 
     try stderr.flush();
@@ -58,7 +58,7 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 
     const files = (try collectFiles(io, arena.allocator(), options, false, stderr)).?;
 
-    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, false, false, options.warn_redundant_widen, false, false, options.check_ownership, false, stderr);
+    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, false, false, options.warn_redundant_widen, false, false, false, options.check_ownership, false, stderr);
     try stderr.flush();
 }
 
@@ -66,7 +66,7 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
     if ((!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) or std.mem.endsWith(u8, path, ".gateway.rx") or std.mem.endsWith(u8, path, ".store.rx") or std.mem.endsWith(u8, path, ".state.zx")) return true;
 
-    const ok = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, false, check_ownership, false, stderr);
+    const ok = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, false, false, check_ownership, false, stderr);
 
     try stderr.flush();
 
@@ -205,7 +205,7 @@ fn isIgnoredProjectSubpath(subpath: []const u8) bool {
     return false;
 }
 
-fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_dir: []const u8, resolve_root: bool) ![]const []const u8 {
+pub fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_dir: []const u8, resolve_root: bool) ![]const []const u8 {
     var directory = try std.Io.Dir.cwd().openDir(io, root_dir, .{ .iterate = true });
 
     defer directory.close(io);
@@ -236,7 +236,7 @@ fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_dir:
     return paths.toOwnedSlice(allocator);
 }
 
-fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, fail_on_findings: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -294,6 +294,8 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
 
         defer prepared.analysis.deinit();
 
+        var unref_failed = false;
+
         if (unref_collector) |*u| {
             const all_project = if (project_path != null) try collectProjectSourceFiles(io, allocator, project_opts.root_dir, false) else &.{};
             var report = try u.buildReport(allocator, all_project);
@@ -301,9 +303,12 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
             defer report.deinit();
 
             for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
+            if (fail_on_findings and report.findings.len != 0) unref_failed = true;
         }
 
-        return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+        const prog_ok = try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+
+        return prog_ok and !unref_failed;
     }
 
     project_opts.compiled_libraries = libs.libraries.items;
@@ -323,6 +328,8 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
             return false;
         },
         .ir => {
+            var unref_failed = false;
+
             if (report_unreferenced) {
                 const all_project = if (project_path != null) try collectProjectSourceFiles(io, allocator, project_opts.root_dir, true) else &.{};
                 var report = try compiler.unreferenced.analyzeZxProject(allocator, analyzed, detected.sources, resolved_entry, all_project);
@@ -330,9 +337,12 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
                 defer report.deinit();
 
                 for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
+                if (fail_on_findings and report.findings.len != 0) unref_failed = true;
             }
 
-            return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+            const prog_ok = try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+
+            return prog_ok and !unref_failed;
         },
     }
 }
