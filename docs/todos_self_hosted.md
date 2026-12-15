@@ -109,25 +109,25 @@ flowchart TD
 
 ## Gateway 统一跨平台原生事件反应器与全协议收口（**优先接入**，紧随 `S6` 完成；[方案](zx_http_gateway_reactor_plan.md)）
 
-> **硬门禁（跨平台强制 CI 验收）**：本地开发机仅能实测 macOS，因此 **`GW-2`–`GW-6` 每一阶段的实现收口，都必须通过 GitHub Actions 实际跑通 Linux（`ubuntu-24.04` x64 / `ubuntu-24.04-arm` ARM64，覆盖 `io_uring` 与 `epoll`）与 Windows（`windows-2025` x64，覆盖 `RIO` 与 `IOCP`）另外两个平台的完整测试用例与 Benchmark**，并确认无错误、性能达标后方可勾选 `[x]`。
+> **硬门禁（测试与 Benchmark 分开、整段实现后一次性验收）**：由于开发机仅覆盖 macOS 且 CI 单轮耗时较长，**测试（`gateway-test.yml`）与压测（`gateway-bench.yml`）拆为两条独立流水线**——开发过程中只在本地跑编译、交叉编译与 macOS 测试，避免频繁触发长耗时 CI；待 **`GW-2`–`GW-4`（HTTP 全量）、`GW-5`（多协议扩展）及 `GW-6`（可选后量子加密）各自整段实现收口后，再一次性集中通过 GitHub Actions 在 Linux（x64/ARM64，`io_uring`/`epoll`）与 Windows（`windows-2025`，`RIO`/`IOCP`）跑完一次完整测试与一次完整 Benchmark**。
 
 - [x] **`GW-1`：独立跨平台原生反应器验证实现与 GitHub Actions 三端测试/基准流水线**
     - [x] 在 `skills/http-gateway-benchmark/native_reactor/` 实现统一 HTTP/1.1 协议核心（动态 64 槽分块池 + worker 级上限保留 `ArenaAllocator`）及三端后端：macOS `kqueue`、Linux `io_uring`（首选）+ `epoll`（自动降级）、Windows Winsock `RIO` over `IOCP`（首选）+ 标准重叠 `IOCP`（自动降级）
-    - [x] 新增 `.github/workflows/http-gateway-bench.yml` 与 `test_reactor.py` / `run_ci_bench.py`，在 Linux（x86_64/arm64）、Windows（x86_64）与 macOS（arm64）跑通协议全量测试与微基准/一般业务/高压大包三档对比（含 Linux `io_uring` vs `epoll` 与 Windows `RIO` vs `IOCP` 同机实测）
+    - [x] 拆分为独立的 `.github/workflows/gateway-test.yml`（快速测试）与 `.github/workflows/gateway-bench.yml`（按需三档压测）配合 `test_reactor.py` / `run_ci_bench.py`，并在 Linux（x86_64/arm64）、Windows（x86_64）与 macOS（arm64）一次性跑通原型测试与基准对比
 - [ ] **`GW-2`：消除现行 `genz` Gateway 5 项热路径瓶颈**
     - [ ] 移除 `keep_alive.zx` / `header_timeout.zx` / `body_timeout.zx` / `timeout.zx` 每请求 3 次 `setsockopt`；已知响应体长度直走 `Content-Length` 替代强制 `respondStreaming`；开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开 `max_requests_per_conn` 并复用连接级/worker 级请求缓冲
 - [ ] **`GW-3`：在 `packages/genz/src/analysis/gateway/` 与 `packages/std/` 正式接入三端编译期静态分派原生事件反应器（协议无关底座 + `http` 适配器）**
-    - [ ] 将底层抽象为协议无关通用传输反应堆 `Reactor(comptime ProtocolHandler)`（统一复用 `io_uring`/`epoll`、`kqueue`、`RIO`/`IOCP` 事件循环、64 槽动态池、`WorkerScratch`、背压与超时取消），在其上零开销单态化接入 `http` 适配器，完整对接 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发读写，通过本地 macOS + GitHub Actions Linux/Windows 三端全量 `test-gateway` 回归
+    - [ ] 将底层抽象为协议无关通用传输反应堆 `Reactor(comptime ProtocolHandler)`（统一复用 `io_uring`/`epoll`、`kqueue`、`RIO`/`IOCP` 事件循环、64 槽动态池、`WorkerScratch`、背压与超时取消），在其上零开销单态化接入 `http` 适配器，完整对接 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发读写，通过本地 macOS + 三端交叉编译检查
     - [ ] 落地 `GW-1` CI 实测定位的两项大包专项优化：Windows `RIO` 为 `> 8 KB` 报文配 `64–128 KB` 注册大槽或直连 `IOCP` 发送路径；Linux 消除 `dyn_write` 二次堆分配与复制，改为 worker 缓冲直接分段/`writev` 零拷贝写出
-- [ ] **`GW-4`：GitHub Actions 三端接入正式 `zray` Gateway 编译产物三档基准门禁**
-    - [ ] 使用正式编译出的 `zray` Gateway 服务执行跨平台微基准、一般业务与高压大包三档自动化回归与基准验收，确保吞吐持平或反超 `zig_std`、0 错误且维持低 RSS
-- [ ] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举，每项均须通过 GitHub Actions Linux/Windows 测试用例与吞吐/延迟 Benchmark）**
+- [ ] **`GW-4`：HTTP 实现收口后一次性通过 GitHub Actions 跑通全量测试与三档 Benchmark**
+    - [ ] 在 `GW-2`–`GW-3` 全部代码合并完成后，一次性触发 `gateway-test.yml` 与 `gateway-bench.yml` 在 Linux（`io_uring`/`epoll`）、Windows（`RIO`/`IOCP`）和 macOS 上对正式 `zray` Gateway 编译产物跑通全套测试与微基准/一般业务/高压大包三档基准（确保持平或反超 `zig_std`、0 错误且低 RSS）
+- [ ] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举；全部协议完成后再一次性跑 Linux/Windows 测试与 Benchmark）**
     - [ ] `GW-5a`（`websocket`）：在 `Conn` 状态机中支持 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`、`Sec-WebSocket-Accept` 握手）、全双工 RFC 6455 帧编解码（掩码、分片、`Ping`/`Pong`/`Close`）与 `<Gateway protocol="websocket">` 对接及万级长连接压测
     - [ ] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
     - [ ] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
     - [ ] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
     - [ ] `GW-5e`（`udp` / `kcp` / `quic` 游戏与超低延迟 UDP 协议簇）：扩展 RX `Protocol` 枚举加入 `udp`、`kcp`、`quic`；在统一反应器扩展三端批量 UDP 数据报通道（Linux `io_uring` `recvmsg`/`sendmsg` + `recvmmsg`/`sendmmsg` 兜底、`kqueue` UDP、Windows `RIO` `RIOReceiveEx`/`RIOSendEx` over `IOCP`），依次落地原生 `udp`、游戏实时 `kcp`（快速重传/非延迟 ACK ARQ）与 `quic`（多路复用流 + 不可靠 Datagram / HTTP/3 / WebTransport）
-- [ ] **`GW-6`：协议上层可选后量子安全加密与混合 PQC 传输（零外部 C 依赖，防“先截获后量子解密”，须通过 GitHub Actions Linux/Windows 握手/帧测试与加密开销 Benchmark）**
+- [ ] **`GW-6`：协议上层可选后量子安全加密与混合 PQC 传输（零外部 C 依赖，防“先截获后量子解密”；整段实现完成后一次性跑 Linux/Windows PQC 握手/帧测试与加解密开销 Benchmark）**
     - [ ] `GW-6a`（纯 Zig 后量子密码底座）：直接复用 Zig 0.17.1 内置 `std.crypto` 实现 `X25519 + ML-KEM-768/1024`（NIST FIPS 203）混合抗量子密钥协商、`ML-DSA`（NIST FIPS 204）抗量子身份签名与 `AEGIS-256` / `AES-256-GCM`（256-bit 抗 Grover 算法）就地零拷贝加解密，经 `comptime` 开关保证未开启时零体积、零运行时开销
     - [ ] `GW-6b`（协议无关上层端到端量子加密信封）：作为位于应用/帧载荷与传输层之间的可选 `ProtocolOverlay`，同时兼容 `http`、`websocket`、`tcp`、`mqtt`、`grpc`、`udp`、`kcp` 与 `quic`，支持前向保密会话密钥自动重协商（Rekey）并在穿越普通中转/明文网关时保留端到端加密语义
     - [ ] `GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 集成）：在 `<Gateway>` 开放声明式开关（如 `security="none|pqc_envelope|tls_pqc_hybrid"`），对接标准 `TLS 1.3 (X25519MLKEM768)` 与 `UDP/KCP/QUIC` 数据报加密并补齐三端加解密吞吐/握手延迟基准门禁

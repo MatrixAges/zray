@@ -1,0 +1,81 @@
+name: Gateway Cross-Platform Tests
+
+on:
+    workflow_dispatch: {}
+    push:
+        paths:
+            - 'skills/http-gateway-benchmark/native_reactor/**'
+            - 'skills/http-gateway-benchmark/scripts/test_reactor.py'
+            - '.github/workflows/gateway-test.yml'
+
+permissions:
+    contents: read
+
+concurrency:
+    group: gateway-test-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: ${{ matrix.id }}
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - id: linux-x64
+                      runner: ubuntu-24.04
+                      exe: ''
+                    - id: linux-arm64
+                      runner: ubuntu-24.04-arm
+                      exe: ''
+                    - id: windows-x64
+                      runner: windows-2025
+                      exe: '.exe'
+                    - id: macos-arm64
+                      runner: macos-15
+                      exe: ''
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+            - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+              with:
+                  version: '0.17.1'
+                  cache-key: gateway-test-${{ matrix.id }}
+
+            - name: Build, unit test & protocol parity suite
+              shell: python
+              env:
+                  JOB_ID: ${{ matrix.id }}
+                  EXE_EXT: ${{ matrix.exe }}
+              run: |
+                  import os
+                  import pathlib
+                  import subprocess
+                  import sys
+
+                  root = pathlib.Path.cwd()
+                  reactor_dir = root / "skills" / "http-gateway-benchmark" / "native_reactor"
+                  scripts_dir = root / "skills" / "http-gateway-benchmark" / "scripts"
+                  exe = os.environ["EXE_EXT"]
+                  reactor_bin = reactor_dir / "zig-out" / "bin" / f"zray_reactor{exe}"
+                  baseline_bin = reactor_dir / "zig-out" / "bin" / f"zig_std_baseline{exe}"
+
+                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None) -> None:
+                      print(f"=== [{os.environ['JOB_ID']}] {name} ===", flush=True)
+                      proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                      if proc.stdout:
+                          print(proc.stdout, flush=True)
+                      if proc.returncode != 0:
+                          tail = " | ".join((proc.stdout or "").splitlines()[-20:])
+                          clean = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
+                          print(f"::error title={os.environ['JOB_ID']}-{name}::{clean[:1500]}", flush=True)
+                          sys.exit(proc.returncode)
+
+                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir)
+                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir)
+                  run_step(
+                      "protocol-parity-tests",
+                      [sys.executable, str(scripts_dir / "test_reactor.py"), "--reactor", str(reactor_bin), "--baseline", str(baseline_bin)],
+                  )

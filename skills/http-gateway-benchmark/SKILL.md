@@ -103,7 +103,7 @@ python3 "$skill_dir/scripts/run_bench.py" \
 - **macOS / BSD**：`kqueue` 多反应堆（主接收轮询分发 + 每工作线程独立 `kqueue`）。
 - **Linux**：**`io_uring` 优先**（批提交与注册缓冲）+ **`epoll` 自动运行期降级备选**（在容器禁用 `io_uring` 返回 `ENOSYS`/`EPERM` 时无感切回 `epoll` + `SO_REUSEPORT`）。
 - **Windows**：**以 `IOCP`（`AcceptEx` + 完成端口）为基石，优先评估/启用 Winsock `RIO`（Registered I/O）**，并在 GitHub Actions `windows-latest` runner 上通过 `RIO` vs 标准重叠 `WSARecv`/`WSASend` IOCP 的 A/B 实测决定默认快路径。
-- **GitHub Actions CI 接入蓝图**：对接仓库工作流 `.github/workflows/http-gateway-bench.yml`，在 `ubuntu-24.04` / `ubuntu-24.04-arm` / `windows-2025` / `macos-15` 四端自动构建 `native_reactor/`，并运行 `scripts/test_reactor.py` 与 `scripts/run_ci_bench.py`（全三档 + Linux `io_uring`/`epoll` + Windows `RIO`/`IOCP` 对比）。
+- **GitHub Actions CI 接入蓝图**：测试与压测分离为两条独立工作流——`.github/workflows/gateway-test.yml`（快速运行 `zig build test` + `scripts/test_reactor.py`，仅做正确性验证）与 `.github/workflows/gateway-bench.yml`（纯手动 `workflow_dispatch` 触发，调用 `scripts/run_ci_bench.py` 在 `ubuntu-24.04` / `ubuntu-24.04-arm` / `windows-2025` / `macos-15` 跑完整三档对比，避免日常开发频繁耗时跑压测）。
 
 ### 原生反应器测试与 CI 一键执行
 
