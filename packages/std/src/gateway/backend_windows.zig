@@ -61,7 +61,7 @@ const OVERLAPPED = extern struct {
 
 const OVERLAPPED_ENTRY = extern struct {
     lpCompletionKey: usize,
-    lpOverlapped: ?*OVERLAPPED,
+    lpOverlapped: usize,
     Internal: usize,
     dwNumberOfBytesTransferred: u32,
 };
@@ -206,7 +206,7 @@ extern "kernel32" fn PostQueuedCompletionStatus(
     CompletionPort: HANDLE,
     dwNumberOfBytesTransferred: u32,
     dwCompletionKey: usize,
-    lpOverlapped: ?*OVERLAPPED,
+    lpOverlapped: usize,
 ) callconv(.winapi) BOOL;
 
 const WAKE_ACCEPT: usize = 0xFFFF_FFFE;
@@ -686,7 +686,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                         } else if (ent.lpCompletionKey == WAKE_RIO) {
                             notify_armed = false;
                         } else if (ent.lpCompletionKey == WAKE_ACCEPT) {
-                            const sock: SOCKET = @intFromPtr(ent.lpOverlapped);
+                            const sock: SOCKET = ent.lpOverlapped;
 
                             const conn = self.pool.alloc() orelse {
                                 _ = closesocket(sock);
@@ -878,7 +878,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                         }
 
                         if (ent.lpCompletionKey == WAKE_ACCEPT) {
-                            const sock: SOCKET = @intFromPtr(ent.lpOverlapped);
+                            const sock: SOCKET = ent.lpOverlapped;
 
                             const conn = self.pool.alloc() orelse {
                                 _ = closesocket(sock);
@@ -901,7 +901,9 @@ pub fn WindowsReactor(comptime Handler: type) type {
                             continue;
                         }
 
-                        const ov_ptr = ent.lpOverlapped orelse continue;
+                        if (ent.lpOverlapped == 0) continue;
+
+                        const ov_ptr: *OVERLAPPED = @ptrFromInt(ent.lpOverlapped);
                         const ext: *IocpSlotExt = @fieldParentPtr("ov", ov_ptr);
                         const conn = self.pool.get(ext.slot_idx) orelse continue;
 
@@ -1114,12 +1116,12 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 const target_iocp = iocps[rr];
                 rr = (rr + 1) % worker_count;
 
-                if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, @ptrFromInt(client_sock)) == .FALSE) {
+                if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, client_sock) == .FALSE) {
                     _ = closesocket(client_sock);
                 }
             }
 
-            for (iocps) |h| _ = PostQueuedCompletionStatus(h, 0, WAKE_STOP, null);
+            for (iocps) |h| _ = PostQueuedCompletionStatus(h, 0, WAKE_STOP, 0);
             for (threads) |t| t.join();
 
             if (rio_workers) |ws| {
