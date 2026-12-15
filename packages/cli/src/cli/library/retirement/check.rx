@@ -4,7 +4,7 @@
 
     <Args in={Retirement.Candidate} out={Retirement.Status} />
 
-    <Store from="kept" as="kept" />
+    <State from="kept" as="kept" />
 
     <Call fn="candidate" in={$in} />
 
@@ -89,10 +89,9 @@
     <Call
         fn="keep_path"
         in={{
-            kept: $store.kept.kept,
+            kept: $state.kept,
             path: $ctx.candidate.path
         }}
-        setter={[$store.kept.kept]}
     />
 
     <Return value={Retirement.Status.Ready} />

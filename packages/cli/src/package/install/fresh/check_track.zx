@@ -1,4 +1,7 @@
+import { useState } from "std:state"
+
 import { accepts, Decision, parseTrack, sameTrack } from "../../../package_rules/version"
+import { tracks } from "./archive_cache.state"
 
 import type { Release } from "installation_host"
 import type { Track as CompatTrack } from "../../../package_rules/version"
@@ -25,9 +28,9 @@ export type Output = {
     need_restart: bool
 }
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_tracks] = useState(tracks)
+
     const { tracks, release, range, limit } = in
 
     const parsed = parseTrack({
@@ -74,10 +77,10 @@ export default function (in: Input, {
             selected: release
         }
 
-        $store.cache.tracks = {
+        set_tracks({
             ...tracks,
             items: tracks.items.push(entry).value
-        }
+        })
 
         return {
             action: Action.Use,
@@ -115,13 +118,13 @@ export default function (in: Input, {
 
         if (decision == Decision.Accepted) {
             if (merged.length != existing.ranges.length) {
-                $store.cache.tracks = {
+                set_tracks({
                     ...tracks,
                     items: tracks.items.with(index, {
                         ...existing,
                         ranges: merged
                     })
-                }
+                })
             }
 
             return {

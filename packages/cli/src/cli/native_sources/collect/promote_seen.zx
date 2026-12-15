@@ -1,10 +1,14 @@
+import { useState } from "std:state"
+
+import { seen } from "./state.state"
+
 import type { PromoteSeenInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
     const empty_bools: bool[] = []
 
     const next = loop({
@@ -24,9 +28,9 @@ export default function (in: Input, {
         }
     })
 
-    $store.collection.seen = {
+    set_seen({
         ...in.seen,
         is_asset: next.is_asset,
         parsed: next.parsed
-    }
+    })
 }

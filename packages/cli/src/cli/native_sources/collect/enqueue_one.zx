@@ -1,14 +1,18 @@
+import { useState } from "std:state"
+
+import { queue } from "./state.state"
+
 import type { EnqueueOneInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.collection.queue = {
+export default function (in: Input): Output {
+    const [_, set_queue] = useState(queue)
+
+    set_queue({
         paths: in.queue.paths.push(in.path).value,
         sources: in.queue.sources.push(in.source).value,
         from_present: in.queue.from_present.push(in.from_present).value,
         from_paths: in.queue.from_paths.push(in.from_path).value
-    }
+    })
 }

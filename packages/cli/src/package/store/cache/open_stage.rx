@@ -3,7 +3,7 @@
 
     <Args in={Cache.Stage.Pick("root", "nonce")} out={string} />
 
-    <Store from="staging" as="staging" />
+    <State from="staging" as="staging" />
 
     <Call fn="staging_parent" in={$in.root} />
 
@@ -38,7 +38,6 @@
         in={{
             path: $ctx.staging_path
         }}
-        setter={[$store.staging.lease]}
     />
 
     <Return value={$ctx.staging_path} />

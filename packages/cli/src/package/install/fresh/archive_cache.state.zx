@@ -1,0 +1,33 @@
+import { createState } from "std:state"
+
+import type { Identity, Index, Track } from "./archive_index"
+
+export type EntriesState = {
+    index: Index,
+    identities: Identity[]
+}
+
+export type TracksState = {
+    items: Track[],
+    restarts: u64
+}
+
+export const entries = createState<EntriesState>({
+    name: "entries",
+    initialState: {
+        index: {
+                keys: [],
+                values: [],
+                buckets: []
+            },
+        identities: []
+    }
+})
+
+export const tracks = createState<TracksState>({
+    name: "tracks",
+    initialState: {
+        items: [],
+        restarts: 0
+    }
+})

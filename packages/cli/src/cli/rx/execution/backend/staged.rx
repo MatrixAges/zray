@@ -4,7 +4,7 @@
 
     <Args in={Backend.StagedExecution} out={Backend.Step} />
 
-    <Store from="translation" as="translation" />
+    <State from="translation" as="translation" />
 
     <If on={$in.prepared.isNotNull}>
         <Call
@@ -148,7 +148,7 @@
         />
     </If>
 
-    <Call fn="pending_translation" in={$store.translation.history} />
+    <Call fn="pending_translation" in={$state.translation} />
 
     <If on={$ctx.pending_translation.isNotNull}>
         <Call fn="response_status" in={$ctx.pending_translation} />

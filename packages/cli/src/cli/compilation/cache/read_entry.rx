@@ -3,7 +3,7 @@
 
     <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
-    <Store from="counts" as="effects" />
+    <State from="counts" as="effects" />
 
     <If on={!$in.loaded}>
         <Call
@@ -71,13 +71,12 @@
                 <Call
                     fn="record_access"
                     in={{
-                        counts: $store.effects.counts,
+                        counts: $state.effects,
                         event: {
                             access: Cache.CacheAccess.Discarded,
                             native: false
                         }
                     }}
-                    setter={[$store.effects.counts]}
                 />
             </If>
 

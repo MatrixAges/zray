@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
 
 import { insert } from "../../../core/bytes/index"
+import { entries } from "./archive_cache.state"
 
 import type { Release } from "installation_host"
 import type { Entries } from "./archive_index"
@@ -12,9 +14,9 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_entries] = useState(entries)
+
     const { entries, release } = in
 
     const [identities, next_id] = entries.identities.append({
@@ -22,12 +24,12 @@ export default function (in: Input, {
         version: release.version
     })
 
-    $store.cache.entries = {
+    set_entries({
         index: insert({
             index: entries.index,
             key: release.sha256.bytes,
             value: next_id
         }),
         identities
-    }
+    })
 }

@@ -3,7 +3,7 @@
 
     <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Store from="state" as="watch_state" />
+    <State from="state" as="watch_state" />
 
     <Loop
         on={$in.request.isNull && $in.phase != Driver.Phase.Compile &&
@@ -16,8 +16,7 @@
         <If on={$ctx.poll.poll.changed}>
             <Call
                 fn="clear_diagnostic"
-                in={$store.watch_state.diagnostics}
-                setter={[$store.watch_state.diagnostics]}
+                in={$state.watch_state.diagnostics}
             />
         </If>
     </If>

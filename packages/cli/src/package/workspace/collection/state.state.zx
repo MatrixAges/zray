@@ -1,0 +1,40 @@
+import { createState } from "std:state"
+
+import type { Known } from "./model"
+
+export type DiscoveredState = {
+    paths: string[]
+}
+
+export type AcceptedState = {
+    paths: string[],
+    manifests: Known[]
+}
+
+export type SeenState = {
+    names: string[],
+    locations: string[]
+}
+
+export const discovered = createState<DiscoveredState>({
+    name: "discovered",
+    initialState: {
+        paths: []
+    }
+})
+
+export const accepted = createState<AcceptedState>({
+    name: "accepted",
+    initialState: {
+        paths: [],
+        manifests: []
+    }
+})
+
+export const seen = createState<SeenState>({
+    name: "seen",
+    initialState: {
+        names: [],
+        locations: []
+    }
+})

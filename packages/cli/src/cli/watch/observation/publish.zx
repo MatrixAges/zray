@@ -1,16 +1,18 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
 
 import { insert } from "../core/bytes/index"
 import { FactKind } from "./model"
+import registry from "./registry.state"
 
 import type { Fact } from "snapshot_host"
 import type { Change as Input, Entry } from "./registry"
 
 export type Output = u32?
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_registry] = useState(registry)
+
     const { registry, located, publication } = in
 
     if (publication.failure.isNotNull) {
@@ -37,15 +39,15 @@ export default function (in: Input, {
     const only_marked = publication.fact.isNull
 
     if (index.isNotNull) {
-        $store.observation.registry = {
+        set_registry({
             ...registry,
             entries: registry.entries.with(index, entry),
             consistent: registry.consistent && publication.consistent
-        }
+        })
     } else {
         const [entries, next_id] = registry.entries.append(entry)
 
-        $store.observation.registry = {
+        set_registry({
             observation_index: insert({
                 index: registry.observation_index,
                 key: path.bytes,
@@ -53,7 +55,7 @@ export default function (in: Input, {
             }),
             entries,
             consistent: registry.consistent && publication.consistent
-        }
+        })
     }
 
     const failed = !only_marked && fact.kind == FactKind.Failed

@@ -1,12 +1,16 @@
+import { useState } from "std:state"
+
+import state from "./seen.state"
+
 import type { RecordSeenInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.seen.state = {
+export default function (in: Input): Output {
+    const [_, set_state] = useState(state)
+
+    set_state({
         paths: in.state.paths.push(in.path).value,
         has_rx: in.state.has_rx
-    }
+    })
 }

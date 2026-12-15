@@ -4,7 +4,7 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="work" as="work" />
+    <State from="work" as="work" />
 
     <Switch on={$in.phase}>
         <Case value={Collection.Phase.Start}>
@@ -38,10 +38,9 @@
                 <Call
                     fn="enqueue"
                     in={{
-                        work: $store.work.pending,
+                        work: $state.work,
                         paths: $ctx.start_paths
                     }}
-                    setter={[$store.work.pending]}
                 />
 
                 <Return

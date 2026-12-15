@@ -4,7 +4,7 @@
 
     <Args in={Fresh.Edges} out={Fresh.EdgeResult} />
 
-    <Store from="lock" as="lock" />
+    <State from="lock" as="lock" />
 
     <Call fn="begin_dependency" in={$in} />
 
@@ -56,10 +56,9 @@
     <Call
         fn="record_edges"
         in={{
-            build: $store.lock.build,
+            build: $state.lock,
             batches: $ctx.dependency.batches
         }}
-        setter={[$store.lock.build]}
     />
 
     <Return

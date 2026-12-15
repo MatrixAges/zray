@@ -4,13 +4,13 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="records" as="records" />
-    <Store from="work" as="work" />
+    <State from="records" as="records" />
+    <State from="work" as="work" />
 
     <Call
         fn="pending_path"
         in={{
-            work: $store.work.pending,
+            work: $state.work,
             index: $in.index
         }}
     />
@@ -68,7 +68,7 @@
         fn="selected_records"
         in={{
             valid: true,
-            records: $store.records.selected
+            records: $state.records
         }}
     />
 

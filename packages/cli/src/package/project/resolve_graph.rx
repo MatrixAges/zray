@@ -3,14 +3,13 @@
 
     <Args in={Project.Input} out={Project.Output} />
 
-    <Store from="../workspace/discover/state" as="search" />
+    <State from="../workspace/discover/state" as="search" />
 
     <Call
         fn="../workspace/discover/workspace_path"
         in={{
             workspace_path: $in.path
         }}
-        setter={[$store.search.state]}
     />
 
     <Call module="configuration" in={$in.omit("limit")} />
@@ -66,7 +65,6 @@
         <Call
             fn="../workspace/discover/workspace_path"
             in={{}}
-            setter={[$store.search.state]}
         />
 
         <Return

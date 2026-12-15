@@ -1,0 +1,39 @@
+import { createState } from "std:state"
+
+export type QueueState = {
+    paths: string[],
+    sources: bool[],
+    from_present: bool[],
+    from_paths: string[]
+}
+
+export type SeenState = {
+    relative_paths: string[],
+    is_asset: bool[],
+    parsed: bool[],
+    contents: string[],
+    from_present: bool[],
+    from_paths: string[]
+}
+
+export const queue = createState<QueueState>({
+    name: "queue",
+    initialState: {
+        paths: [],
+        sources: [],
+        from_present: [],
+        from_paths: []
+    }
+})
+
+export const seen = createState<SeenState>({
+    name: "seen",
+    initialState: {
+        relative_paths: [],
+        is_asset: [],
+        parsed: [],
+        contents: [],
+        from_present: [],
+        from_paths: []
+    }
+})

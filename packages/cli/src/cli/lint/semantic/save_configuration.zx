@@ -1,9 +1,13 @@
+import { useState } from "std:state"
+
+import configuration from "./deferred.state"
+
 import type { Deferred as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.deferred.configuration = in
+export default function (in: Input): Output {
+    const [_, set_configuration] = useState(configuration)
+
+    set_configuration(in)
 }

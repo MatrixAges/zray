@@ -1,14 +1,16 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
 
 import { get, insert } from "../../../core/bytes/index"
+import claimed from "./seen.state"
 
 import type { AdmitInput as Input } from "./model"
 
 export type Output = bool
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_claimed] = useState(claimed)
+
     const raw = in.path.bytes
     const upper_a: u8 = 65
     const upper_z: u8 = 90
@@ -54,13 +56,13 @@ export default function (in: Input, {
         return false
     }
 
-    $store.seen.claimed = {
+    set_claimed({
         index: insert({
             index: in.claimed.index,
             key,
             value: 1
         })
-    }
+    })
 
     return true
 }

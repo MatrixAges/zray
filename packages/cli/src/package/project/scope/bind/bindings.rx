@@ -3,7 +3,7 @@
 
     <Args in={Scopes.Input} out={Scopes.Result} />
 
-    <Store from="surfaces" as="surfaces" />
+    <State from="surfaces" as="surfaces" />
 
     <Loop on={$in.index < $in.graph.surfaces.length}>
         <Call
@@ -29,7 +29,7 @@
     <Call
         fn="result"
         in={{
-            resolved: $store.surfaces.resolved,
+            resolved: $state.surfaces,
             plans: $ctx.publish.plans,
             diagnostic: $ctx.publish.diagnostic
         }}

@@ -1,21 +1,25 @@
+import { useState } from "std:state"
+
+import { snapshots } from "./state.state"
+
 import type { RecordSnapshotInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_snapshots] = useState(snapshots)
+
     if (in.observed.isNull) {
-        $store.watch_state.snapshots = {
+        set_snapshots({
             ...in.snapshots,
             has_failure: true
-        }
+        })
     } else {
-        $store.watch_state.snapshots = {
+        set_snapshots({
             ...in.snapshots,
             has_success: true,
             has_failure: false,
             observed: in.observed
-        }
+        })
     }
 }

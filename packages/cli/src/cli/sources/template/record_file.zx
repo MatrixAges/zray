@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import loaded from "./seen.state"
+
 import type { TemplateFile } from "./model"
 import type { Loaded } from "./model"
 
@@ -8,11 +12,11 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.seen.loaded = {
+export default function (in: Input): Output {
+    const [_, set_loaded] = useState(loaded)
+
+    set_loaded({
         ...in.loaded,
         files: in.loaded.files.push(in.file).value
-    }
+    })
 }

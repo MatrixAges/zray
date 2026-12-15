@@ -3,7 +3,7 @@
 
     <Args in={Inventory.Step} out={Inventory.Step} />
 
-    <Store from="collected" as="state" />
+    <State from="collected" as="state" />
 
     <Call
         fn="classify_entry"
@@ -35,11 +35,10 @@
         <Call
             fn="append_entry"
             in={{
-                entries: $store.state.entries,
+                entries: $state.state,
                 path: $ctx.classify_entry.path,
                 digest: $ctx.digestPublishedFile
             }}
-            setter={[$store.state.entries]}
         />
     </If>
 

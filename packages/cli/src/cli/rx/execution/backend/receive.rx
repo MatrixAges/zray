@@ -4,7 +4,7 @@
 
     <Args in={Backend.Receive} out={Response.ReceivedResponse?} />
 
-    <Store from="translation" as="translation" />
+    <State from="translation" as="translation" />
 
     <If on={$in.prepared.isNotNull}>
         <Call module="write_command" in={$in.prepared} />
@@ -22,7 +22,7 @@
         <Return value={$ctx.listen} />
     </If>
 
-    <Call fn="pending_translation" in={$store.translation.history} />
+    <Call fn="pending_translation" in={$state.translation} />
 
     <Return value={$ctx.pending_translation} />
 </Module>

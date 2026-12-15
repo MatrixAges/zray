@@ -3,8 +3,8 @@
 
     <Args in={Installation.Closure} out={Installation.Closure} />
 
-    <Store from="lock" as="lock" />
-    <Store from="archive_cache" as="cache" />
+    <State from="lock" as="lock" />
+    <State from="archive_cache" as="cache" />
 
     <If on={$in.owner >= $in.count}>
         <Return
@@ -40,17 +40,15 @@
         <Call
             fn="reset_closure"
             in={{
-                build: $store.lock.build,
+                build: $state.lock,
                 members: $in.members,
                 paths: $ctx.edges.paths
             }}
-            setter={[$store.lock.build]}
         />
 
         <Call
             fn="reset_entries"
-            in={$store.cache.entries}
-            setter={[$store.cache.entries]}
+            in={$state.cache.entries}
         />
 
         <Return

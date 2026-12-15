@@ -4,7 +4,7 @@
 
     <Args in={Collection.SeedBundleStep} out={Collection.SeedBundleStep} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <Call
         fn="../path/resolve"
@@ -67,11 +67,10 @@
         <Call
             fn="enqueue_batch"
             in={{
-                queue: $store.collection.queue,
+                queue: $state.collection.queue,
                 paths: $ctx.discover.paths,
                 source: false
             }}
-            setter={[$store.collection.queue]}
         />
     </If>
 

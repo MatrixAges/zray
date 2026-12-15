@@ -3,17 +3,16 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="records" as="records" />
+    <State from="records" as="records" />
 
     <If on={$in.kind.isNotNull}>
         <Call
             fn="record"
             in={{
-                records: $store.records.selected,
+                records: $state.records,
                 kind: $in.kind,
                 index: $in.index
             }}
-            setter={[$store.records.selected]}
         />
 
         <Return

@@ -1,5 +1,8 @@
+import { useState } from "std:state"
+
 import { Status as Registry } from "../../../package_rules/registry/model"
 import { Status } from "../model"
+import { tracks } from "./archive_cache.state"
 
 import type { Release } from "installation_host"
 import type { SelectedRelease } from "../../../package_rules/registry/model"
@@ -17,9 +20,9 @@ export type Input = {
     maximum_restarts: u64
 }
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_tracks] = useState(tracks)
+
     const { tracks, scan, name, selected } = in
 
     const value = selected.value
@@ -82,10 +85,10 @@ export default function (in: Input, {
             return: s => s.out
         })
 
-        $store.cache.tracks = {
+        set_tracks({
             items: kept,
             restarts: tracks.restarts + 1
-        }
+        })
 
         return {
             ...scan.omit("pending"),
@@ -95,14 +98,14 @@ export default function (in: Input, {
 
     const existing = tracks.items[in.index]
 
-    $store.cache.tracks = {
+    set_tracks({
         ...tracks,
         items: tracks.items.with(in.index, {
             ...existing,
             ranges: in.ranges,
             selected: unified
         })
-    }
+    })
 
     return {
         ...scan.omit("pending"),

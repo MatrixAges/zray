@@ -3,7 +3,7 @@
 
     <Args in={Cache.Input} out={Cache.Turn} />
 
-    <Store from="counts" as="effects" />
+    <State from="counts" as="effects" />
 
     <Call module="settle_response" in={$in} />
 
@@ -16,7 +16,7 @@
             <Call
                 fn="record_access"
                 in={{
-                    counts: $store.effects.counts,
+                    counts: $state.effects,
                     event: {
                         access: $ctx.settle_response.response.access,
                         native:
@@ -25,7 +25,6 @@
                             ($ctx.settle_response.effect.is_native.orFalse)
                     }
                 }}
-                setter={[$store.effects.counts]}
             />
         </If>
     </If>
@@ -45,7 +44,7 @@
             $ctx.settle_response.show_stats &&
             $ctx.settle_response.read_count.isNull}
     >
-        <Call fn="counter_view" in={$store.effects.counts} />
+        <Call fn="counter_view" in={$state.effects} />
 
         <Call
             fn="disk_statistics"

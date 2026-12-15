@@ -4,7 +4,7 @@
 
     <Args in={Collection.LoadedItem} out={Collection.Decision} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <If on={$in.request.item.registration.isNotNull}>
         <Call fn="../ops.fromText" in={$in.content} />
@@ -23,10 +23,9 @@
         <Call
             fn="promote_seen"
             in={{
-                seen: $store.collection.seen,
+                seen: $state.collection.seen,
                 index: $in.request.previous
             }}
-            setter={[$store.collection.seen]}
         />
 
         <Else>
@@ -34,11 +33,10 @@
                 fn="add_seen"
                 in={{
                     ...$in.request.item.pick("source", "from_present", "from_path"),
-                    seen: $store.collection.seen,
+                    seen: $state.collection.seen,
                     relative: $in.request.relative,
                     content: $in.content
                 }}
-                setter={[$store.collection.seen]}
             />
         </Else>
     </If>

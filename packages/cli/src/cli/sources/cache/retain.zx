@@ -1,8 +1,10 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import { useState } from "std:state"
 import strings from "std:string"
 
 import { claim } from "../../core/bytes/index"
+import files from "./texts.state"
 
 import type { Lookup, Read as Output } from "./model"
 
@@ -10,9 +12,9 @@ export type Input = Lookup & {
     source: u8[]
 }
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_files] = useState(files)
+
     const { cache, source } = in
 
     const row = cache.texts.length
@@ -23,12 +25,12 @@ export default function (in: Input, {
         value: integers.narrow(row)
     })
 
-    $store.texts.files = {
+    set_files({
         content: {
             index: tagged.index,
             texts: cache.texts.push(source).value
         }
-    }
+    })
 
     return {
         source,

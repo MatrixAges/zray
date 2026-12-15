@@ -3,7 +3,7 @@
 
     <Args in={Model.ServiceWalk} out={Model.ServiceWalk} />
 
-    <Store from="../work" as="work" />
+    <State from="../work" as="work" />
 
     <Call
         fn="service_path"
@@ -21,14 +21,13 @@
     <Call
         fn="../enqueue"
         in={{
-            work: $store.work.pending,
+            work: $state.work,
             paths: [{
                 path: $ctx.resolvePathParts,
                 line: 0,
                 column: 0
             }]
         }}
-        setter={[$store.work.pending]}
     />
 
     <Return

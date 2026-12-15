@@ -1,4 +1,7 @@
+import { useState } from "std:state"
+
 import index from "./registered_index"
+import registry from "./registry.state"
 
 import type { Entry, Registry } from "./registry"
 
@@ -9,9 +12,9 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_registry] = useState(registry)
+
     const { registry, path } = in
 
     const row = index({
@@ -33,9 +36,9 @@ export default function (in: Input, {
             backend_preloaded: true
         }
 
-        $store.observation.registry = {
+        set_registry({
             ...registry,
             entries: registry.entries.with(row, marked)
-        }
+        })
     }
 }

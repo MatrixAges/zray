@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import { snapshots } from "./state.state"
+
 import type { SnapshotStore } from "./model"
 
 export type Input = {
@@ -7,11 +11,11 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.watch_state.snapshots = {
+export default function (in: Input): Output {
+    const [_, set_snapshots] = useState(snapshots)
+
+    set_snapshots({
         ...in.snapshots,
         backend_paths: in.paths
-    }
+    })
 }

@@ -3,7 +3,7 @@
 
     <Args in={Bundle.Input} out={Bundle.Output} />
 
-    <Store from="../collect/state" as="collection" />
+    <State from="../collect/state" as="collection" />
 
     <If on={$in.header_absolute}>
         <Return
@@ -124,7 +124,7 @@
             name: $in.name,
             project_root: $in.project_root,
             include_paths: $in.include_paths,
-            seen: $store.collection.seen,
+            seen: $state.collection.seen,
             separator: $in.separator,
             windows: $in.windows
         }}
@@ -160,7 +160,7 @@
             in={{
                 directory: $in.directory,
                 destination: $ctx.relocate.destination,
-                seen: $store.collection.seen,
+                seen: $state.collection.seen,
                 index: 0,
                 files: []
             }}

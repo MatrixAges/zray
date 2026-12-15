@@ -1,12 +1,15 @@
+import { useState } from "std:state"
 import { CacheAccess } from "compilation_host"
+
+import counts from "./counts.state"
 
 import type { Update as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_counts] = useState(counts)
+
     const access = in.event.access
 
     if (access.isNull) {
@@ -15,7 +18,7 @@ export default function (in: Input, {
 
     const native = in.event.native
 
-    $store.effects.counts = match access {
+    set_counts(match access {
         CacheAccess.Discarded => ({
             ...in.counts,
             discarded: in.counts.discarded + 1
@@ -30,5 +33,5 @@ export default function (in: Input, {
             written: in.counts.written + (native ? 0 : 1),
             native_written: in.counts.native_written + (native ? 1 : 0)
         })
-    }
+    })
 }

@@ -1,11 +1,15 @@
+import { useState } from "std:state"
+
+import lease from "./staging.state"
+
 export type Input = {
     path: string
 }
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.staging.lease = in
+export default function (in: Input): Output {
+    const [_, set_lease] = useState(lease)
+
+    set_lease(in)
 }

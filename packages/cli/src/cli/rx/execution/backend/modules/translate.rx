@@ -4,7 +4,7 @@
 
     <Args in={Backend.Translation} out={Backend.TranslatedModule?} />
 
-    <Store from="../translation" as="translation" />
+    <State from="../translation" as="translation" />
 
     <Call
         fn="@/workspace_files/native_header"
@@ -45,13 +45,12 @@
     <Call
         fn="../record_translation"
         in={{
-            history: $store.translation.history,
+            history: $state.translation,
             response: $ctx.listen,
             observed: $in.observed,
             succeeded: $ctx.listen.response.digest.isNotNull &&
                 $ctx.listen.response.status != IO.ProtocolStatus.BackendFailed
         }}
-        setter={[$store.translation.history]}
     />
 
     <If

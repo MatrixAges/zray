@@ -3,7 +3,7 @@
 
     <Args in={Workspace.Input} out={Workspace.Output} />
 
-    <Store from="state" as="state" />
+    <State from="state" as="state" />
 
     <If on={$in.patterns.isNotEmpty}>
         <Call fn="../glob/invalid" in={$in.patterns} />
@@ -26,13 +26,12 @@
             />
         </If>
 
-        <Call fn="reset_paths" in={[]} setter={[$store.state.discovered]} />
-        <Call fn="reset_members" in={[]} setter={[$store.state.accepted]} />
+        <Call fn="reset_paths" in={[]} />
+        <Call fn="reset_members" in={[]} />
 
         <Call
             fn="seed_seen"
             in={$in.root_name}
-            setter={[$store.state.seen]}
         />
 
         <Call
@@ -61,7 +60,7 @@
             />
         </Loop>
 
-        <Call fn="sort_paths" in={$store.state.discovered} />
+        <Call fn="sort_paths" in={$state.state.discovered} />
 
         <Loop on={$in.running}>
             <Call
@@ -75,7 +74,7 @@
             />
         </Loop>
 
-        <Call fn="result" in={$store.state.accepted} />
+        <Call fn="result" in={$state.state.accepted} />
 
         <Return
             value={{

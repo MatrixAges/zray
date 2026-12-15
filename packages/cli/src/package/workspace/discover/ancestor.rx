@@ -4,7 +4,7 @@
 
     <Args in={Ancestor.Input} out={Workspace.Outcome} />
 
-    <Store from="state" as="search" />
+    <State from="state" as="search" />
 
     <Call
         fn="workspace_path"
@@ -12,7 +12,6 @@
             nearest: $in.nearest,
             workspace_path: $in.candidate.path
         }}
-        setter={[$store.search.state]}
     />
 
     <Call
@@ -25,7 +24,7 @@
         }}
     />
 
-    <Call fn="remember" in={$in.nearest} setter={[$store.search.state]} />
+    <Call fn="remember" in={$in.nearest} />
 
     <If on={$ctx.run.diagnostic.isNotNull}>
         <Return

@@ -1,12 +1,15 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
+
+import loaded from "./seen.state"
 
 import type { AdmitInput as Input } from "./model"
 
 export type Output = bool
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_loaded] = useState(loaded)
+
     const wanted = in.path.bytes
 
     const existing = loop(0, {
@@ -23,10 +26,10 @@ export default function (in: Input, {
         return false
     }
 
-    $store.seen.loaded = {
+    set_loaded({
         ...in.loaded,
         paths: in.loaded.paths.push(in.path).value
-    }
+    })
 
     return true
 }

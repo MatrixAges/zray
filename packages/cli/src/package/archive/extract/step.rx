@@ -3,7 +3,7 @@
 
     <Args in={Extract.Step} out={Extract.Step} />
 
-    <Store from="seen" as="seen" />
+    <State from="seen" as="seen" />
 
     <Call
         fn="read"
@@ -42,10 +42,9 @@
             <Call
                 fn="admit_path"
                 in={{
-                    claimed: $store.seen.claimed,
+                    claimed: $state.seen,
                     path: $ctx.classify_entry.path
                 }}
-                setter={[$store.seen.claimed]}
             />
 
             <If on={!$ctx.admit_path}>

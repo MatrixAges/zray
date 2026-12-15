@@ -3,23 +3,21 @@
 
     <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
-    <Store from="seen" as="seen" />
+    <State from="seen" as="seen" />
 
     <Switch on={$in.phase}>
         <Case value={Discovery.Phase.Start}>
             <Call
                 fn="seed_seen"
                 in={$in.prior_paths}
-                setter={[$store.seen.state]}
             />
 
             <Call
                 fn="record_seen"
                 in={{
-                    state: $store.seen.state,
+                    state: $state.seen,
                     path: $in.root_path
                 }}
-                setter={[$store.seen.state]}
             />
 
             <Return
@@ -93,10 +91,9 @@
                 <Call
                     fn="record_seen"
                     in={{
-                        state: $store.seen.state,
+                        state: $state.seen,
                         path: $in.path
                     }}
-                    setter={[$store.seen.state]}
                 />
             </If>
 

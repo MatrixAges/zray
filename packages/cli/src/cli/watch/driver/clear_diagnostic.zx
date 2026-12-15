@@ -1,14 +1,18 @@
+import { useState } from "std:state"
+
+import { diagnostics } from "./state.state"
+
 import type { DiagnosticStore as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_diagnostics] = useState(diagnostics)
+
     if (in.has_last) {
-        $store.watch_state.diagnostics = {
+        set_diagnostics({
             has_last: false,
             last: ""
-        }
+        })
     }
 }

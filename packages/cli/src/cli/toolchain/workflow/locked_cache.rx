@@ -3,7 +3,7 @@
 
     <Args in={Toolchain.Locked} out={Toolchain.Locked} />
 
-    <Store from="staging" as="staging" />
+    <State from="staging" as="staging" />
 
     <If on={$in.phase == Toolchain.CachePhase.Start}>
         <Call
@@ -32,7 +32,6 @@
             in={{
                 path: $in.cache.paths.staging
             }}
-            setter={[$store.staging.lease]}
         />
 
         <Return

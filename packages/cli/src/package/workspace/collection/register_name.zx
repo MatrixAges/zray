@@ -1,12 +1,15 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
+
+import { seen } from "./state.state"
 
 import type { RegisterNameInput as Input } from "./model"
 
 export type Output = string?
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
     const wanted = in.name.bytes
     const count = in.seen.names.length
 
@@ -33,10 +36,10 @@ export default function (in: Input, {
         return existing.first
     }
 
-    $store.state.seen = {
+    set_seen({
         names: in.seen.names.push(in.name).value,
         locations: in.seen.locations.push(in.location).value
-    }
+    })
 
     return null
 }

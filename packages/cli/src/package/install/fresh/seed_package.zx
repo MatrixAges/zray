@@ -1,6 +1,9 @@
+import { useState } from "std:state"
+
 import resolvePathParts from "@/standard/path/resolve"
 
 import readText from "../../../package_rules/metadata/text"
+import build from "./lock.state"
 
 import type { Rows as Members } from "../../../package_rules/workspace/target/model"
 import type { Build, Package } from "./lock"
@@ -14,9 +17,9 @@ export type Input = {
 
 export type Output = string
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_build] = useState(build)
+
     const { build, members, row } = in
 
     const workspace = readText([
@@ -36,10 +39,10 @@ export default function (in: Input, {
         location: workspace
     }
 
-    $store.lock.build = {
+    set_build({
         ...build,
         packages: build.packages.push(entry).value
-    }
+    })
 
     return resolvePathParts([
         in.root,

@@ -5,7 +5,7 @@
 
     <Args in={Scopes.Traversal} out={Scopes.Traversal} />
 
-    <Store from="registry" as="registry" />
+    <State from="registry" as="registry" />
 
     <Call fn="prepare_module" in={$in} />
 
@@ -42,10 +42,9 @@
         <Call
             fn="register_module"
             in={{
-                modules: $store.registry.modules,
+                modules: $state.registry,
                 name: $in.binding.registry.names[$in.row]
             }}
-            setter={[$store.registry.modules]}
         />
 
         <If on={!$ctx.register_module}>

@@ -4,7 +4,7 @@
 
     <Args in={Reachable.Walk} out={Reachable.Load} />
 
-    <Store from="seen" as="seen" />
+    <State from="seen" as="seen" />
 
     <If on={$in.pending.isNotNull}>
         <Return
@@ -20,9 +20,8 @@
         fn="admit_path"
         in={{
             path: $ctx.item.path,
-            visited: $store.seen.visited
+            visited: $state.seen
         }}
-        setter={[$store.seen.visited]}
     />
 
     <If on={!$ctx.admit_path}>

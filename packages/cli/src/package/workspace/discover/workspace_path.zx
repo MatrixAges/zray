@@ -1,11 +1,15 @@
+import { useState } from "std:state"
+
+import state from "./state.state"
+
 import type { State } from "./model"
 
 export type Input = State
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.search.state = in
+export default function (in: Input): Output {
+    const [_, set_state] = useState(state)
+
+    set_state(in)
 }

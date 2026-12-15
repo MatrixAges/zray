@@ -4,7 +4,7 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="../physical" as="physical" />
+    <State from="../physical" as="physical" />
 
     <If on={$in.physical.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
         <If on={$in.physical.problem.isNotEmpty}>
@@ -58,11 +58,10 @@
         <Call
             fn="register_physical"
             in={{
-                seen: $store.physical.seen,
+                seen: $state.physical,
                 real: $in.physical.real,
                 path: $in.selected.relative
             }}
-            setter={[$store.physical.seen]}
         />
 
         <If on={$ctx.register_physical.status == State.PhysicalRegistration.SamePath}>

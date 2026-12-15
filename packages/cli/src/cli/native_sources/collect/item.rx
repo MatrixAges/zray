@@ -3,7 +3,7 @@
 
     <Args in={Collection.Pending} out={Collection.PlannedItem} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <Call
         fn="../path/relative"
@@ -29,7 +29,7 @@
     <Call
         fn="lookup_seen"
         in={{
-            seen: $store.collection.seen,
+            seen: $state.collection.seen,
             relative: $ctx.relative.path
         }}
     />
@@ -80,7 +80,7 @@
             relative: $ctx.relative.path,
             previous: $ctx.lookup_seen.index,
             action: $ctx.visit,
-            contents: $store.collection.seen.contents
+            contents: $state.collection.seen.contents
         }}
     />
 

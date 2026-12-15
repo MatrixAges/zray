@@ -3,17 +3,16 @@
 
     <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Store from="state" as="watch_state" />
+    <State from="state" as="watch_state" />
 
     <If on={$in.response.compilation.isNotNull}>
         <If on={$in.response.compilation.backend_paths.isNotNull}>
             <Call
                 fn="record_backend"
                 in={{
-                    snapshots: $store.watch_state.snapshots,
+                    snapshots: $state.watch_state.snapshots,
                     paths: $in.response.compilation.backend_paths
                 }}
-                setter={[$store.watch_state.snapshots]}
             />
         </If>
 
@@ -33,7 +32,7 @@
                 normalize: $in.response.compilation.status ==
                     Driver.Status.backend_failed,
                 windows: $in.settings.windows,
-                previous: $store.watch_state.diagnostics
+                previous: $state.watch_state.diagnostics
             }}
         />
 

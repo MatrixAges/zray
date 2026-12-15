@@ -4,7 +4,7 @@
 
     <Args in={Backend.ObservedExecution} out={Backend.Step} />
 
-    <Store from="translation" as="translation" />
+    <State from="translation" as="translation" />
 
     <Call
         module="receive"
@@ -18,7 +18,7 @@
             fn="dependency_batches"
             in={{
                 response: $ctx.receive,
-                history: $store.translation.history.responses
+                history: $state.translation.responses
             }}
         />
 

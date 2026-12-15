@@ -4,7 +4,7 @@
 
     <Args in={Fresh.AdvanceInput} out={Fresh.Advance} />
 
-    <Store from="archive_cache" as="cache" />
+    <State from="archive_cache" as="cache" />
 
     <Call
         fn="scan"
@@ -33,12 +33,11 @@
             <Call
                 fn="check_track"
                 in={{
-                    tracks: $store.cache.tracks,
+                    tracks: $state.cache.tracks,
                     release: $ctx.selected_release.release,
                     range: $ctx.scan.pending.range,
                     limit: $in.limit
                 }}
-                setter={[$store.cache.tracks]}
             />
 
             <If on={$ctx.check_track.action == Track.Action.Use}>
@@ -63,7 +62,7 @@
             <Call
                 fn="commit_track"
                 in={{
-                    tracks: $store.cache.tracks,
+                    tracks: $state.cache.tracks,
                     scan: $ctx.scan,
                     name: $ctx.scan.pending.name,
                     selected: $ctx.select_constrained,
@@ -72,7 +71,6 @@
                     need_restart: $ctx.check_track.need_restart,
                     maximum_restarts: $in.maximum_packages
                 }}
-                setter={[$store.cache.tracks]}
             />
 
             <Return value={$ctx.commit_track} />

@@ -4,7 +4,7 @@
 
     <Args in={Retirement.Request} out={Retirement.Result} />
 
-    <Store from="kept" as="kept" />
+    <State from="kept" as="kept" />
 
     <If on={$in.bytes.isNotNull}>
         <Call fn="../inventory/read/retirement" in={$in.bytes} />
@@ -37,7 +37,7 @@
             in={{
                 parse: Parse.Status.Ready,
                 plan: $ctx.plan,
-                kept: $store.kept.kept
+                kept: $state.kept
             }}
         />
 

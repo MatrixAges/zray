@@ -3,7 +3,7 @@
 
     <Args in={Workspace.Member} out={string?} />
 
-    <Store from="state" as="state" />
+    <State from="state" as="state" />
 
     <Call
         module="read_member"
@@ -18,11 +18,10 @@
         <Call
             fn="register_name"
             in={{
-                seen: $store.state.seen,
+                seen: $state.state.seen,
                 name: $ctx.read_member.data.manifest.name,
                 location: $in.path
             }}
-            setter={[$store.state.seen]}
         />
 
         <If on={$ctx.register_name.isNotNull}>
@@ -43,11 +42,10 @@
         <Call
             fn="accept_member"
             in={{
-                accepted: $store.state.accepted,
+                accepted: $state.state.accepted,
                 path: $ctx.portable,
                 data: $ctx.read_member.data
             }}
-            setter={[$store.state.accepted]}
         />
     </If>
 

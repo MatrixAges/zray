@@ -4,9 +4,9 @@
 
     <Args in={[string, Lock.Previous]} out={string?} />
 
-    <Store from="review" as="review" />
+    <State from="review" as="review" />
 
-    <Call fn="phase" in={Installation.Phase.Reviewing} setter={[$store.review.phase]} />
+    <Call fn="phase" in={Installation.Phase.Reviewing} />
 
     <Call
         module="../../workspace/collection/run"
@@ -15,7 +15,7 @@
         }}
     />
 
-    <Call fn="phase" in={Installation.Phase.Idle} setter={[$store.review.phase]} />
+    <Call fn="phase" in={Installation.Phase.Idle} />
 
     <If on={$ctx.run.snapshot.isNotNull}>
         <Call fn="../../project/members" in={$ctx.run.snapshot} />

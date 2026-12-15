@@ -1,12 +1,16 @@
+import { useState } from "std:state"
+
+import { entries } from "./archive_cache.state"
+
 import type { Entries } from "./archive_index"
 
 export type Input = Entries
 
 export type Output = Entries
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_entries] = useState(entries)
+
     const empty: Entries = {
         index: {
             keys: [],
@@ -16,7 +20,7 @@ export default function (in: Input, {
         identities: []
     }
 
-    $store.cache.entries = empty
+    set_entries(empty)
 
     return empty
 }

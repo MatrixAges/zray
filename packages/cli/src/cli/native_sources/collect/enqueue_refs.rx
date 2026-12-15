@@ -3,7 +3,7 @@
 
     <Args in={Collection.EnqueueRefsStep} out={Collection.EnqueueRefsStep} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <Call
         fn="../path/resolve"
@@ -28,13 +28,12 @@
     <Call
         fn="enqueue_one"
         in={{
-            queue: $store.collection.queue,
+            queue: $state.collection.queue,
             path: $ctx.resolve.path,
             source: $in.ref_sources[$in.index],
             from_present: true,
             from_path: $in.relative
         }}
-        setter={[$store.collection.queue]}
     />
 
     <Return

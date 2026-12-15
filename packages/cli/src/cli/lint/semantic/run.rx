@@ -3,7 +3,7 @@
 
     <Args in={Semantic.Input} out={Semantic.Report} />
 
-    <Store from="deferred" as="deferred" />
+    <State from="deferred" as="deferred" />
 
     <Call fn="resume_syntax" in={$in} />
 
@@ -18,7 +18,7 @@
     />
 
     <If on={$ctx.step.stage == Semantic.Stage.Done}>
-        <Call fn="deferred_result" in={$store.deferred.configuration} />
+        <Call fn="deferred_result" in={$state.deferred} />
 
         <Call
             fn="diagnostic"

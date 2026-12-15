@@ -3,7 +3,7 @@
 
     <Args in={Installation.Publication.Pick("configuration", "previous")} out={string?} />
 
-    <Store from="../fresh/lock" as="lock" />
+    <State from="../fresh/lock" as="lock" />
 
     <If on={$in.previous.isNotNull}>
         <Call
@@ -19,7 +19,7 @@
 
     <Call
         fn="lock/text"
-        in={$store.lock.build}
+        in={$state.lock}
     />
 
     <Call

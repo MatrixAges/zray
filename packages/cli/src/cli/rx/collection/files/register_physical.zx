@@ -1,13 +1,16 @@
+import { useState } from "std:state"
+
 import { PhysicalRegistration } from "../model"
+import seen from "../physical.state"
 
 import type {
     PhysicalRegistrationResult as Output,
     RegisterPhysicalInput as Input
 } from "../model"
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
     const count = in.seen.real_paths.length
 
     const match_row = loop({
@@ -41,10 +44,10 @@ export default function (in: Input, {
         }
     }
 
-    $store.physical.seen = {
+    set_seen({
         real_paths: in.seen.real_paths.push(in.real).value,
         logical_paths: in.seen.logical_paths.push(in.path).value
-    }
+    })
 
     return {
         status: PhysicalRegistration.Registered,

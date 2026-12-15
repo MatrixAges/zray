@@ -3,17 +3,16 @@
 
     <Args in={Model.MemberWalk} out={Model.MemberWalk} />
 
-    <Store from="lock" as="lock" />
+    <State from="lock" as="lock" />
 
     <Call
         fn="seed_package"
         in={{
-            build: $store.lock.build,
+            build: $state.lock,
             members: $in.member_views,
             root: $in.root,
             row: $in.index
         }}
-        setter={[$store.lock.build]}
     />
 
     <Call fn="@/standard/fs/ops.realpath" />

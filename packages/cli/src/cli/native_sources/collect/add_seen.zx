@@ -1,16 +1,20 @@
+import { useState } from "std:state"
+
+import { seen } from "./state.state"
+
 import type { AddSeenInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.collection.seen = {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
+    set_seen({
         relative_paths: in.seen.relative_paths.push(in.relative).value,
         is_asset: in.seen.is_asset.push(!in.source).value,
         parsed: in.seen.parsed.push(in.source).value,
         contents: in.seen.contents.push(in.content).value,
         from_present: in.seen.from_present.push(in.from_present).value,
         from_paths: in.seen.from_paths.push(in.from_path).value
-    }
+    })
 }

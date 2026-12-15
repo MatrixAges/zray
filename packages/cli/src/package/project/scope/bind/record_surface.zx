@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import resolved from "./surfaces.state"
+
 import type { PublishedSurface } from "../model"
 import type { Surfaces } from "./model"
 
@@ -8,13 +12,13 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_resolved] = useState(resolved)
+
     const { resolved, surface } = in
 
-    $store.surfaces.resolved = {
+    set_resolved({
         items: resolved.items.push(surface).value,
         roots: resolved.roots.push(surface.root).value
-    }
+    })
 }

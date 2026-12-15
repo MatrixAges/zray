@@ -1,14 +1,21 @@
+import { useState } from "std:state"
+
+import { accepted } from "./state.state"
+
 import type { Known } from "./model"
+import type { AcceptedState } from "./state.state"
 
 export type Input = Known[]
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.state.accepted = {
+export default function (in: Input): Output {
+    const [_, set_accepted] = useState(accepted)
+
+    const next: AcceptedState = {
         paths: [],
         manifests: in
     }
+
+    set_accepted(next)
 }

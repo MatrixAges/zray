@@ -3,7 +3,7 @@
 
     <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <Store from="known" as="known" />
+    <State from="known" as="known" />
 
     <If on={$in.function_rows.isNotNull && $in.index < $in.function_rows.length}>
         <Call
@@ -11,7 +11,7 @@
             in={{
                 row: $in.index,
                 sources: $in.function_rows,
-                registered: $store.known.registered
+                registered: $state.known
             }}
         />
 

@@ -1,17 +1,21 @@
+import { useState } from "std:state"
 import { Kind } from "rx_collection_host"
 
+import selected from "./records.state"
+
 import type { RecordInput } from "./model"
+import type { SelectedState } from "./records.state"
 
 export type Input = RecordInput
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_selected] = useState(selected)
+
     const { records, kind, index } = in
 
-    const next = match kind {
+    const next: SelectedState = match kind {
         Kind.Zx => ({
             ...records,
             functions: records.functions.push(index).value
@@ -30,5 +34,5 @@ export default function (in: Input, {
         }),
     }
 
-    $store.records.selected = next
+    set_selected(next)
 }

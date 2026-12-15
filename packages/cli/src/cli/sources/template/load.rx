@@ -4,7 +4,7 @@
 
     <Args in={Template.Row} out={IO.SourceOwnership?} />
 
-    <Store from="seen" as="seen" />
+    <State from="seen" as="seen" />
 
     <Call
         fn="resolve_reference"
@@ -15,10 +15,9 @@
         <Call
             fn="admit_path"
             in={{
-                loaded: $store.seen.loaded,
+                loaded: $state.seen,
                 path: $ctx.resolve_reference.path
             }}
-            setter={[$store.seen.loaded]}
         />
 
         <If on={$ctx.admit_path}>
@@ -70,13 +69,12 @@
             <Call
                 fn="record_file"
                 in={{
-                    loaded: $store.seen.loaded,
+                    loaded: $state.seen,
                     file: {
                         path: $ctx.resolve_reference.path,
                         source: $ctx.read_file
                     }
                 }}
-                setter={[$store.seen.loaded]}
             />
         </If>
     </If>

@@ -5,17 +5,16 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="../work" as="work" />
+    <State from="../work" as="work" />
 
     <If on={$in.event_index >= $in.events.length}>
         <If on={$in.pending_references.isNotEmpty}>
             <Call
                 fn="../enqueue"
                 in={{
-                    work: $store.work.pending,
+                    work: $state.work,
                     paths: $in.pending_references
                 }}
-                setter={[$store.work.pending]}
             />
         </If>
 

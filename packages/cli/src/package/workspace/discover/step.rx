@@ -4,7 +4,7 @@
 
     <Args in={Workspace.Cursor} out={Workspace.Outcome} />
 
-    <Store from="state" as="search" />
+    <State from="state" as="search" />
 
     <Call fn="../paths/manifest" in={$in.directory} />
 
@@ -17,7 +17,7 @@
     />
 
     <If on={$ctx.candidate.data.isNotNull}>
-        <Call fn="current" in={$store.search.state} />
+        <Call fn="current" in={$state.search} />
 
         <Call
             fn="decision"
@@ -31,7 +31,6 @@
             <Call
                 fn="remember"
                 in={$ctx.candidate.data}
-                setter={[$store.search.state]}
             />
         </If>
 

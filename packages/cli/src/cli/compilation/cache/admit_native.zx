@@ -1,15 +1,17 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
 import { claim, get } from "core/bytes/index"
 
 import keyPath from "./key_path"
+import seen from "./seen.state"
 
 import type { Admission as Input } from "./model"
 
 export type Output = string?
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
     const key_bytes = in.key.bytes
 
     const admitted = claim({
@@ -22,7 +24,7 @@ export default function (in: Input, {
         return null
     }
 
-    $store.disk_imports.seen = admitted.index
+    set_seen(admitted.index)
 
     if (get({
         index: in.cached_natives,

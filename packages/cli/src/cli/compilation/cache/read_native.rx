@@ -3,18 +3,17 @@
 
     <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
-    <Store from="seen" as="disk_imports" />
-    <Store from="counts" as="effects" />
+    <State from="seen" as="disk_imports" />
+    <State from="counts" as="effects" />
 
     <Call
         fn="admit_native"
         in={{
-            seen: $store.disk_imports.seen,
+            seen: $state.disk_imports,
             cached_natives: $in.cached_natives,
             directory: $in.directory,
             key: $in.keys[$in.key_index]
         }}
-        setter={[$store.disk_imports.seen]}
     />
 
     <If on={$ctx.admit_native.isNull}>
@@ -62,13 +61,12 @@
             <Call
                 fn="record_access"
                 in={{
-                    counts: $store.effects.counts,
+                    counts: $state.effects,
                     event: {
                         access: Cache.CacheAccess.Discarded,
                         native: true
                     }
                 }}
-                setter={[$store.effects.counts]}
             />
         </If>
 

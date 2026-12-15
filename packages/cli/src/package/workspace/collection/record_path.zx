@@ -1,11 +1,15 @@
+import { useState } from "std:state"
+
+import { discovered } from "./state.state"
+
 import type { RecordPathInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.state.discovered = {
+export default function (in: Input): Output {
+    const [_, set_discovered] = useState(discovered)
+
+    set_discovered({
         paths: in.discovered.paths.push(in.path).value
-    }
+    })
 }

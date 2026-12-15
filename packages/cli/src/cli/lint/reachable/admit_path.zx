@@ -1,10 +1,14 @@
+import { useState } from "std:state"
+
+import visited from "./seen.state"
+
 import type { AdmitInput as Input } from "./model"
 
 export type Output = bool
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_visited] = useState(visited)
+
     const existing = loop(0, {
         while: i =>
             i < in.visited.paths.length &&
@@ -19,9 +23,9 @@ export default function (in: Input, {
         return false
     }
 
-    $store.seen.visited = {
+    set_visited({
         paths: in.visited.paths.push(in.path).value
-    }
+    })
 
     return true
 }

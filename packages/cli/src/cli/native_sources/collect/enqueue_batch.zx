@@ -1,10 +1,14 @@
+import { useState } from "std:state"
+
+import { queue } from "./state.state"
+
 import type { EnqueueBatchInput as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_queue] = useState(queue)
+
     const next = loop({
         index: 0,
         paths: in.queue.paths,
@@ -22,10 +26,10 @@ export default function (in: Input, {
         }
     })
 
-    $store.collection.queue = {
+    set_queue({
         paths: next.paths,
         sources: next.sources,
         from_present: next.from_present,
         from_paths: next.from_paths
-    }
+    })
 }

@@ -1,0 +1,16 @@
+import { createState } from "std:state"
+
+import type { Edge, Package } from "./lock"
+
+export type BuildState = {
+    packages: Package[],
+    dependencies: Edge[][][]
+}
+
+export default createState<BuildState>({
+    name: "build",
+    initialState: {
+        packages: [],
+        dependencies: []
+    }
+})

@@ -1,14 +1,17 @@
+import { useState } from "std:state"
+
 import { root_path } from "../const"
+import { seen } from "./state.state"
 
 export type Input = string
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.state.seen = {
+export default function (in: Input): Output {
+    const [_, set_seen] = useState(seen)
+
+    set_seen({
         names: [in],
         locations: [root_path]
-    }
+    })
 }

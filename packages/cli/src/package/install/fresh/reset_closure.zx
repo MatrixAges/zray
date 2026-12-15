@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import build from "./lock.state"
+
 import type { Build } from "./lock"
 
 export type Input = {
@@ -8,9 +12,9 @@ export type Input = {
 
 export type Output = string[]
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_build] = useState(build)
+
     const { build, members } = in
 
     const packages = loop({
@@ -23,10 +27,12 @@ export default function (in: Input, {
         return: s => s.list
     })
 
-    $store.lock.build = {
+    const next: Build = {
         packages,
         dependencies: []
     }
+
+    set_build(next)
 
     return loop({
         list: in.paths

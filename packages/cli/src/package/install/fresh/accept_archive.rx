@@ -5,8 +5,8 @@
 
     <Args in={Fresh.CachedArchive} out={Installation.ArchiveOutcome} />
 
-    <Store from="archive_cache" as="cache" />
-    <Store from="lock" as="lock" />
+    <State from="archive_cache" as="cache" />
+    <State from="lock" as="lock" />
 
     <Call
         fn="../../../package_rules/install/archive/verify"
@@ -38,12 +38,11 @@
     <Call
         fn="record_archive"
         in={{
-            build: $store.lock.build,
+            build: $state.lock,
             manifest: $in.manifest,
             source: $in.source,
             digest: $in.release.sha256
         }}
-        setter={[$store.lock.build]}
     />
 
     <Call fn="@/standard/fs/ops.realpath" in={$in.directory} />
@@ -51,10 +50,9 @@
     <Call
         fn="remember_archive"
         in={{
-            entries: $store.cache.entries,
+            entries: $state.cache.entries,
             release: $in.release
         }}
-        setter={[$store.cache.entries]}
     />
 
     <Return

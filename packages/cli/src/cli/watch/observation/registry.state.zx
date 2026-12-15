@@ -1,0 +1,22 @@
+import { createState } from "std:state"
+
+import type { Entry, Index } from "./registry"
+
+export type RegistryState = {
+    observation_index: Index,
+    entries: Entry?[],
+    consistent: bool
+}
+
+export default createState<RegistryState>({
+    name: "registry",
+    initialState: {
+        observation_index: {
+                keys: [],
+                values: [],
+                buckets: []
+            },
+        entries: [],
+        consistent: true
+    }
+})

@@ -1,0 +1,27 @@
+import { createState } from "std:state"
+
+import type { Index } from "../../core/bytes/index/model"
+import type { SourceReference } from "./ops"
+
+export type PendingState = {
+    paths: SourceReference[],
+    seen: Index,
+    required: Index
+}
+
+export default createState<PendingState>({
+    name: "pending",
+    initialState: {
+        paths: [],
+        seen: {
+                keys: [],
+                values: [],
+                buckets: []
+            },
+        required: {
+                keys: [],
+                values: [],
+                buckets: []
+            }
+    }
+})

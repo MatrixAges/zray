@@ -3,7 +3,7 @@
 
     <Args in={State.Step} out={State.Step} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <If on={$in.loaded.isNotNull}>
         <Call module="finish_item" in={$in.loaded} />
@@ -23,7 +23,7 @@
     <Call
         fn="next_queued"
         in={{
-            queue: $store.collection.queue,
+            queue: $state.collection.queue,
             index: $in.index
         }}
     />

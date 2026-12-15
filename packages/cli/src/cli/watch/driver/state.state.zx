@@ -1,0 +1,33 @@
+import { createState } from "std:state"
+
+import type { Entry } from "./observation"
+
+export type DiagnosticsState = {
+    has_last: bool,
+    last: string
+}
+
+export type SnapshotsState = {
+    has_success: bool,
+    has_failure: bool,
+    backend_paths: string[],
+    observed: Entry[]
+}
+
+export const diagnostics = createState<DiagnosticsState>({
+    name: "diagnostics",
+    initialState: {
+        has_last: false,
+        last: ""
+    }
+})
+
+export const snapshots = createState<SnapshotsState>({
+    name: "snapshots",
+    initialState: {
+        has_success: false,
+        has_failure: false,
+        backend_paths: [],
+        observed: []
+    }
+})

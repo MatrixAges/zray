@@ -1,3 +1,7 @@
+import { useState } from "std:state"
+
+import history from "./translation.state"
+
 import type { ReceivedResponse, TranslationHistory } from "native_build_host"
 
 export type Input = {
@@ -9,18 +13,20 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_history] = useState(history)
+
     if (!in.succeeded) {
-        $store.translation.history = {
+        const next: TranslationHistory = {
             ...in.history,
             pending: in.response
         }
+
+        set_history(next)
     } else if (in.observed) {
-        $store.translation.history = {
+        set_history({
             ...in.history,
             responses: in.history.responses.push(in.response).value
-        }
+        })
     }
 }

@@ -1,10 +1,12 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import { useState } from "std:state"
 import memory from "memory"
 
 import { resolve } from "@/standard/path"
 
 import { insert } from "../../../core/bytes/index"
+import registered from "./known.state"
 
 import type { TextColumn } from "memory"
 import type { Registered } from "../model"
@@ -18,9 +20,9 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_registered] = useState(registered)
+
     const path = resolve([
         in.root,
         memory.readTextColumn(in.paths, in.row, false).orEmpty
@@ -32,8 +34,8 @@ export default function (in: Input, {
         value: integers.narrow(in.row)
     })
 
-    $store.known.registered = {
+    set_registered({
         paths: in.registered.paths.push(path).value,
         index
-    }
+    })
 }

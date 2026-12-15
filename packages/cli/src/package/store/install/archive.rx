@@ -3,7 +3,7 @@
 
     <Args in={Install.Walk} out={Install.Walk} />
 
-    <Store from="../cache/staging" as="staging" />
+    <State from="../cache/staging" as="staging" />
 
     <If on={$in.result.archive.isNotNull}>
         <Call
@@ -26,14 +26,13 @@
             }}
         />
 
-        <Call fn="discard_staging" in={$store.staging.lease.path} />
+        <Call fn="discard_staging" in={$state.staging.path} />
 
         <Call
             fn="../cache/record_staging"
             in={{
                 path: ""
             }}
-            setter={[$store.staging.lease]}
         />
 
         <Call fn="cache_error" in={$ctx.materialize_archive.status} />

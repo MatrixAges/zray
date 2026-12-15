@@ -3,7 +3,7 @@
 
     <Args in={Collection.Discovery} out={Collection.Step} />
 
-    <Store from="state" as="collection" />
+    <State from="state" as="collection" />
 
     <If on={$in.continuation.isNotNull}>
         <Return
@@ -36,13 +36,12 @@
         <Call
             fn="enqueue_one"
             in={{
-                queue: $store.collection.queue,
+                queue: $state.collection.queue,
                 path: $in.entry_path,
                 source: true,
                 from_present: false,
                 from_path: ""
             }}
-            setter={[$store.collection.queue]}
         />
     </If>
 

@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
+import { useState } from "std:state"
 
 import { claim, get } from "../../core/bytes/index"
+import pending from "./work.state"
 
 import type { SourceReference } from "rx_collection_host"
 import type { Work } from "./model"
@@ -12,9 +14,9 @@ export type Input = {
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
+    const [_, set_pending] = useState(pending)
+
     const work = loop({
         work: in.work,
         index: 0
@@ -61,5 +63,5 @@ export default function (in: Input, {
         return: state => state.work
     })
 
-    $store.work.pending = work
+    set_pending(work)
 }

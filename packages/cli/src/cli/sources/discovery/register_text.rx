@@ -3,13 +3,13 @@
 
     <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
-    <Store from="seen" as="seen" />
+    <State from="seen" as="seen" />
 
     <If on={$in.path.isNotNull}>
         <Call
             fn="has_seen"
             in={{
-                paths: $store.seen.state.paths,
+                paths: $state.seen.paths,
                 path: $in.path
             }}
         />

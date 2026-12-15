@@ -1,12 +1,16 @@
+import { useState } from "std:state"
+
+import entries from "./collected.state"
+
 import type { Append as Input } from "./model"
 
 export type Output = void
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.state.entries = {
+export default function (in: Input): Output {
+    const [_, set_entries] = useState(entries)
+
+    set_entries({
         paths: in.entries.paths.push(in.path).value,
         digests: in.entries.digests.push(in.digest).value
-    }
+    })
 }
