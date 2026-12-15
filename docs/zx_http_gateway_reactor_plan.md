@@ -41,16 +41,28 @@
 
 ---
 
-## 3. 分阶段实施路线（`GW-1` – `GW-4`）
+## 3. 分阶段实施路线（`GW-1` – `GW-5`）
 
 - **`GW-1`**：在 `skills/http-gateway-benchmark/native_reactor/` 落地完整的三端（Linux `io_uring`/`epoll`、Windows `RIO`/`IOCP`、macOS `kqueue`）纯 Zig 实现、协议单元测试与 `zig_std_baseline` 基准服务，通过 `.github/workflows/http-gateway-bench.yml` 在 GitHub Actions（`ubuntu-24.04`、`ubuntu-24.04-arm`、`windows-2025`、`macos-15`）完成自动化功能/压测与 A/B 实测。
 - **`GW-2`**：清理现行 `packages/genz/src/analysis/gateway/` 5 项直接开销（移除每请求 `setsockopt`、定长响应直走 `Content-Length`、默认开启 `TCP_NODELAY`/`SO_NOSIGPIPE`、放开长连接上限、Worker 级缓冲复用）。
 - **`GW-3`**：将经过三端 CI 验证的跨平台事件反应器集成至 `packages/genz/src/analysis/gateway/` 与 `packages/std/src/http/`，兼容 `useRequest` / `useSignal` / `useDeadline` 与 `State` 并发快照读写，全量跑通 `test-gateway`。
 - **`GW-4`**：将 GitHub Actions 三端三档基准门禁接入正式 `zray` Gateway 编译产物，确认跨平台吞吐持平或反超 `zig_std`、0 错误且低 RSS。
+- **`GW-5`（WebSocket 支持）**：复用同一套跨平台原生反应器与动态连接池，补齐 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`）、全双工 RFC 6455 帧状态机及 `<Gateway protocol="websocket">` 运行时适配（紧随 `GW-2`–`GW-4` 或经确认后同批实施）。
 
 ---
 
-## 4. `GW-1` GitHub Actions 跨平台实测结论与 `GW-3` 优化要点
+## 4. WebSocket（WS）现状与扩展兼容性说明
+
+1. **当前现状（仅 HTTP/1.1，尚无 WebSocket 运行时）**：
+    - `GW-1` 已验证的原生反应器、`packages/std/src/http/root.zig`（显式返回 `error.HttpUpgradeUnsupported`）及现行 `genz` Gateway 目前均**仅支持 HTTP/1.1**；
+    - 不过编译器 RX 语法层（`packages/compiler/src/rx/root.zig` `Protocol` 枚举）已预先保留 `websocket` 协议标识。
+2. **复用同一原生反应器扩展 WS 的天然优势**：
+    - 本反应器底层连接池与三端事件循环（`kqueue`/`io_uring`/`epoll`/`RIO`/`IOCP`）本就面向全双工异步字节流设计，无需像 `std.http.Server` 那样每条长连接独占阻塞线程与大栈；
+    - `GW-5` 只需在 `Conn` 上增加协议模式位（`http1` → 收到 `Upgrade: websocket` 并完成 SHA-1 `Sec-WebSocket-Accept` 握手回复 `101` 后就地切换为 `websocket` 帧状态机），即可零重连无缝支持双向推送与单机万级 WebSocket 长连接。
+
+---
+
+## 5. `GW-1` GitHub Actions 跨平台实测结论与 `GW-3` 优化要点
 
 GitHub Actions 流水线（Run `49589374209`）已在 **Linux x86_64（`ubuntu-24.04`）、Linux ARM64（`ubuntu-24.04-arm`）、Windows x86_64（`windows-2025`）与 macOS ARM64（`macos-15`）** 4 个平台 100% 通过单元测试、7 路 SHA-256 协议一致、16 路流水线、碎片大包与断连风暴校验，并产出三档真实对比数据（全部 0 错误）：
 
