@@ -1,41 +1,61 @@
-CLI는 ZX를 Zig로 컴파일하고 ZX 소스의 형식을 정리합니다. 저장소에서 빌드해 `zig-out/bin/zxc`를 얻거나, 바이너리를 `PATH`에 추가했다면 `zxc`를 사용하세요.
+CLI는 ZX/RX 모듈 컴파일, 포맷 및 정적 검사, 패키지 관리, 형식 검증, 하드웨어 커널 생성을 수행합니다. 저장소에서 빌드해 `zig-out/bin/zxc`를 얻거나 `PATH`에 추가해 `zxc`를 바로 실행할 수 있습니다.
 
-### 컴파일
-
-```sh
-zig-out/bin/zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
-```
-
-| 인수           | 의미                        |
-| -------------- | --------------------------- |
-| 입력 경로      | 진입 `.zx` 파일             |
-| `--out <path>` | 생성된 Zig 소스의 저장 위치 |
-| `--help`       | CLI 사용법 출력             |
-
-컴파일에는 가져오기 분석과 컴파일러의 의미 검사가 포함됩니다. 출력은 Zig 소스이며 실행 파일, 웹 서버, 배포 패키지가 아닙니다. 호스트에 포함해 빌드할 때 생성된 `zx_runtime` 가져오기를 연결하세요.
-
-### 포맷
+### 컴파일 및 빌드
 
 ```sh
-zig-out/bin/zxc format packages/cli/examples/quote.zx
-zig-out/bin/zxc format packages/cli/examples/quote.zx --check
-zig-out/bin/zxc format packages/cli/examples/quote.zx --write
+zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
+zxc build main.zx --out ./app
+zxc build pkg.yaml --mode lib --out ./dist/pkg
+zxc build main.zx --host node --out addon.node
+zxc build main.zx --out ./app --watch --run -- --port 8080
 ```
 
-| 모드        | 동작                                        |
-| ----------- | ------------------------------------------- |
-| 플래그 없음 | 포맷된 소스를 표준 출력으로 표시            |
-| `--check`   | 소스와 포맷 결과 비교, 상태 1은 차이를 의미 |
-| `--write`   | 소스 파일을 포맷 결과로 교체                |
+| 명령                | 용도                                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `zxc <source>`      | 진입 `.zx` 또는 `.rx` 모듈에서 Zig 소스 생성（`--out`）                                                                                 |
+| `zxc build <input>` | 실행 파일, Node 애드온（`--host node`）, 또는 라이브러리（`--mode lib`）빌드（`--target`, `--cpu`, `--optimize`, `--watch --run` 지원） |
 
-기존 검증 절차에는 검사 모드를 사용하세요. 소스를 의도적으로 수정할 때 쓰기 모드를 사용하세요.
+### 포맷, 린트 및 검사
 
-### 경로와 환경
+```sh
+zxc format packages/cli/examples/quote.zx --write
+zxc lint pkg.yaml --semantic --report-unreferenced
+zxc check src --check-ownership
+zxc check-rx --entry main.rx --project pkg.yaml
+zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
+```
 
-상대 가져오기는 가져오는 파일을 기준으로 해석됩니다. `@/` 가져오기는 CLI 작업 디렉터리를 기준으로 합니다. 로컬과 자동화에서 같은 가져오기가 같은 의미를 갖도록 프로젝트 루트를 정하고 명령을 실행하세요.
+| 명령                      | 용도                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `zxc format`              | `.zx`, `.rx`, 설정 파일 포맷（`--check`, `--write`, `--kind`）                  |
+| `zxc lint`                | 단일 파일, 설정, 의미 그래프（`--semantic`）, 워크스페이스（`--workspace`）검사 |
+| `zxc check`               | 소유권, 복사 경고, 미참조 코드를 포함해 `.zx`/`.rx` 파일과 디렉터리 검사        |
+| `zxc check-rx`            | RX 모듈 또는 `--entry` 기반 RX/Gateway/State 프로젝트 검증                      |
+| `zxc report-unreferenced` | 여러 패키지의 미참조 코드 JSON 리포트 병합                                      |
 
-### 존재하지 않는 명령
+### 형식 검증 및 하드웨어
 
-이 CLI에는 일반적인 `zxc run`, `zxc check`, `zxc watch`, `zxc server` 명령이나 RX XML 실행 명령이 없습니다. `zig build zx-example`은 저장소의 빌드 단계이며 zxc 하위 명령이 아닙니다.
+| 명령         | 용도                                                                  |
+| ------------ | --------------------------------------------------------------------- |
+| `zxc verify` | 모듈 또는 `pkg.yaml`에 대한 SMT 형식 검증 실행（`--solver`, `--out`） |
+| `zxc fpga`   | ZX 소스에서 SystemVerilog 생성（`--out`, 선택적 `--clocked`）         |
+
+### 패키지 관리
+
+`zxc pkg`로 매니페스트, 락파일, 워크스페이스, 인덱스 해석을 관리합니다:
+
+- `zxc pkg init` — 새 `pkg.yaml` 매니페스트 생성
+- `zxc pkg install` — 의존성 해결 및 `pkg.lock.json` 갱신
+- `zxc pkg inspect` — 매니페스트 메타데이터를 JSON으로 출력
+- `zxc pkg workspace` — 워크스페이스 멤버와 구성 확인
+- `zxc pkg graph` — 해석된 의존성 그래프 출력
+- `zxc pkg index` — 인덱스 내 패키지 목록 확인
+- `zxc pkg resolve` — 인덱스에서 버전 범위 해석
+
+### 내장 도움말과 경로 해석
+
+모든 계층에서 `--help` 또는 `-h`（`zxc --help`, `zxc build --help`, `zxc pkg --help`, `zxc pkg init --help`）로 옵션과 규칙을 확인할 수 있습니다.
+
+상대 가져오기는 가져오는 파일을 기준으로 해석됩니다. `@/` 가져오기는 CLI 작업 디렉터리를 기준으로 합니다. 로컬과 자동화에서 같은 의미를 유지하도록 프로젝트 루트에서 실행하세요.
 
 [진단](/docs/troubleshooting) 또는 [Zig 호스트 통합](/docs/host-integration)으로 이어가세요.

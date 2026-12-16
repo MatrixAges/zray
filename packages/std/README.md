@@ -92,3 +92,41 @@ import bytes from "std:bytes"
 `std:bytes` 直接扫描或比较借用切片，不分配内存、不做字符编码校验，支持并发调用。
 `hash(bytes)` 返回 seed 为 0 的 Wyhash 64 位值，可用于内存哈希索引。
 `hashSeeded(seed, bytes)` 使用指定的起始值，可将多个独立字段按顺序组成同一个索引键。
+
+## 命令行参数解析（std:cli）
+
+```zx
+import {
+    commandsInfo,
+    formatError,
+    formatHelp,
+    formatUsage,
+    OptionKind,
+    OptionRule,
+    parse,
+    ParseResult
+} from "std:cli"
+```
+
+`std:cli` 完全由纯 ZX 实现（零手写 Zig、零 `.d.zx` 外部声明），用于构建声明式 CLI 命令树、通用解析参数、校验跨选项约束并自动生成帮助与用法文本：
+
+- **扁平命令树**：`CliSpec` 通过 `commands: CommandSpec[]` 与索引引用组织多级子命令，支持别名、独立根执行回退（`root_executable`）以及隐藏选项。
+- **选项类型与提取**：支持 `OptionKind` 中的 `Flag`（含 `negatable` `--no-*`）、`String`、`Int`、`Float`、`StringList`、`Enum` 与 `Positional`，搭配 `getBool`/`getString`/`getInt`/`getFloat`/`getStringList` 读取绑定结果与默认值。
+- **跨选项约束**：通过 `OptionRule` 声明 `Required`、`Requires`、`Conflicts` 与 `OneOf`，并在解析前自动检验 Schema 一致性。
+- **帮助与元数据**：`ParseResult` 统一返回 `Matched`、`Help(command_id)`、`Version` 或结构化 `Error(ParseError)`；`formatHelp` / `formatUsage` / `formatError` 自动渲染标准排版，`commandsInfo(spec)` 导出全量可见命令路径与摘要，供工具链自动生成文档与一致性校验复用。
+
+## 源码型标准库复用契约（FS-1）
+
+`packages/std/modules.json` 支持通过 `"kind": "source"` 注册纯 ZX/RX 标准库模块（例如 `"std:cli"`）：
+
+```json
+{
+    "specifier": "std:cli",
+    "kind": "source",
+    "root": "src/cli",
+    "entry": "src/cli/index.zx"
+}
+```
+
+- **按需编译嵌入**：构建阶段通过 `standard_source_catalog` 收集声明目录中的源码，分析阶段以独立依赖作用域注入 `std:<name>` 包入口；未被项目导入时保持零体积、零运行时与零 FFI 边界开销，下游启用 `--report-unreferenced` 时也不会误报内建源码目录。
+- **纯值模块对齐**：后续 `FS-1` 将 `json`、`url`、`path`、`querystring`、`encoding`、`math`、`bytes` 与纯算法 `string` 等模块迁入纯 RX/ZX 时，直接沿用该 `"kind": "source"` 清单条目与目录组织契约，无需额外 Zig 桥接或专用加载路径。

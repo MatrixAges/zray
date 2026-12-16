@@ -14,6 +14,16 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
         if (std.mem.eql(u8, name, "compiled")) run.addFileInput(b.path("tests/semantic_lint/compiled_fixture.ts"));
 
         run.addFileArg(cli.namedLazyPath("zxc"));
+
+        if (std.mem.eql(u8, name, "cli_help")) {
+            run.addFileArg(b.path("../cli/README.md"));
+            run.addFileArg(b.path("../std/README.md"));
+            run.addFileArg(b.path("../website/content/docs/en/cli.md"));
+            run.addFileArg(b.path("../website/content/docs/zh/cli.md"));
+            run.addFileArg(b.path("../website/content/docs/ja/cli.md"));
+            run.addFileArg(b.path("../website/content/docs/ko/cli.md"));
+        }
+
         step.dependOn(&run.step);
     }
 

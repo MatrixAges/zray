@@ -1,41 +1,61 @@
-The CLI compiles ZX to Zig and formats ZX source. Build from the repository to obtain `zig-out/bin/zxc`, or use `zxc` if you have put that binary on `PATH`.
+The CLI compiles ZX and RX modules, formats and lints sources, manages packages, verifies formal contracts, and generates hardware kernels. Build from the repository to obtain `zig-out/bin/zxc`, or use `zxc` if you have put that binary on `PATH`.
 
-### Compile
-
-```sh
-zig-out/bin/zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
-```
-
-| Argument       | Meaning                              |
-| -------------- | ------------------------------------ |
-| Input path     | The entry `.zx` file                 |
-| `--out <path>` | Destination for generated Zig source |
-| `--help`       | Print CLI usage                      |
-
-Compilation includes import analysis and the compiler's semantic checks. Output is Zig source, not an executable, web server, or deployment package. Resolve the generated `zx_runtime` import when building it into a host.
-
-### Format
+### Compile and Build
 
 ```sh
-zig-out/bin/zxc format packages/cli/examples/quote.zx
-zig-out/bin/zxc format packages/cli/examples/quote.zx --check
-zig-out/bin/zxc format packages/cli/examples/quote.zx --write
+zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
+zxc build main.zx --out ./app
+zxc build pkg.yaml --mode lib --out ./dist/pkg
+zxc build main.zx --host node --out addon.node
+zxc build main.zx --out ./app --watch --run -- --port 8080
 ```
 
-| Mode      | Effect                                                            |
-| --------- | ----------------------------------------------------------------- |
-| No flag   | Print formatted source to standard output                         |
-| `--check` | Compare source with formatted output; status 1 means a difference |
-| `--write` | Replace the source file with formatted output                     |
+| Command             | Purpose                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `zxc <source>`      | Emit Zig source from an entry `.zx` or `.rx` module (`--out`)                                                                                    |
+| `zxc build <input>` | Build an executable, Node addon (`--host node`), or library (`--mode lib`), with optional `--target`, `--cpu`, `--optimize`, and `--watch --run` |
 
-Use check mode in an existing verification process. Use write mode when modifying the source is intentional.
+### Format, Lint, and Check
 
-### Paths and environment
+```sh
+zxc format packages/cli/examples/quote.zx --write
+zxc lint pkg.yaml --semantic --report-unreferenced
+zxc check src --check-ownership
+zxc check-rx --entry main.rx --project pkg.yaml
+zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
+```
+
+| Command                   | Purpose                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `zxc format`              | Format `.zx`, `.rx`, or configuration files (`--check`, `--write`, `--kind`)               |
+| `zxc lint`                | Lint sources, manifests, semantic graphs (`--semantic`), or workspaces (`--workspace`)     |
+| `zxc check`               | Check `.zx`/`.rx` files or directories for ownership, copy warnings, and unreferenced code |
+| `zxc check-rx`            | Validate RX modules or an `--entry` RX/Gateway/State project                               |
+| `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                       |
+
+### Verification and Hardware
+
+| Command      | Purpose                                                                     |
+| ------------ | --------------------------------------------------------------------------- |
+| `zxc verify` | Run formal SMT verification (`--solver`, `--out`) on a module or `pkg.yaml` |
+| `zxc fpga`   | Emit SystemVerilog (`--out`, optional `--clocked`) from a ZX source         |
+
+### Package Management
+
+Use `zxc pkg` to manage manifests, lockfiles, workspaces, and registry lookups:
+
+- `zxc pkg init` — create a new `pkg.yaml` manifest
+- `zxc pkg install` — resolve and install dependencies into `pkg.lock.json`
+- `zxc pkg inspect` — inspect normalized manifest metadata as JSON
+- `zxc pkg workspace` — inspect workspace members and configuration
+- `zxc pkg graph` — print the resolved dependency graph
+- `zxc pkg index` — inspect packages in a registry index
+- `zxc pkg resolve` — resolve a package version range against an index
+
+### Built-in Help and Paths
+
+Pass `--help` or `-h` at any level (`zxc --help`, `zxc build --help`, `zxc pkg --help`, `zxc pkg init --help`) for exact options and rules.
 
 Relative imports resolve from their importing file. `@/` imports resolve from the CLI working directory. Run commands from a deliberate project root so the same import has the same meaning locally and in automation.
-
-### Commands that do not exist
-
-There is no general `zxc run`, `zxc check`, `zxc watch`, or `zxc server` command in this CLI, and no RX XML execution command. `zig build zx-example` is a repository build step, not a zxc subcommand.
 
 Continue with [diagnostics](/docs/troubleshooting) or [Zig host integration](/docs/host-integration).

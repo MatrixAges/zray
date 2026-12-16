@@ -1,6 +1,7 @@
 import { formatHelp, parse, ParseResult } from "std:cli"
 import strings from "std:string"
 
+import commandsInfoJson from "../commands_info"
 import prepareArgv from "../prepare_argv"
 import { buildCliSpec, cmd_root } from "../spec"
 import check from "./check"
@@ -24,6 +25,13 @@ export default function (in: Input): Output {
     if (in.isEmpty) {
         return {
             action: Action.Compilation
+        }
+    }
+
+    if (in.isSingle && in[0] == "--commands-json") {
+        return {
+            action: Action.Help,
+            diagnostic: strings.concatAll([commandsInfoJson(0), "\n"])
         }
     }
 

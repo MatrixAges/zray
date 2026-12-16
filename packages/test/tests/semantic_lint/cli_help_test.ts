@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 
 const executable = resolve(process.argv[2])
+const docPaths = process.argv.slice(3).map(item => resolve(item))
 
 function runCli(argv: Array<string>) {
     const result = spawnSync(executable, argv, {
@@ -76,3 +78,51 @@ for (const [label, argv] of errorCases) {
         assert.match(result.stderr, /^error: .+\nusage: zxc\b/m)
     })
 }
+
+test('commandsInfo / registered commands match CLI docs and help output', () => {
+    const jsonRes = runCli(['--commands-json'])
+    assert.equal(jsonRes.status, 0, jsonRes.stderr)
+    assert.equal(jsonRes.stderr, '')
+
+    const entries = JSON.parse(jsonRes.stdout) as Array<{ path: string; summary: string }>
+    assert.equal(entries.length, 17)
+
+    const seen = new Set<string>()
+    for (const entry of entries) {
+        assert.ok(entry.path.length > 0)
+        assert.ok(entry.summary.length > 0, `empty summary for ${entry.path}`)
+        assert.equal(seen.has(entry.path), false, `duplicate path ${entry.path}`)
+        seen.add(entry.path)
+    }
+
+    const rootHelp = runCli(['--help'])
+    const pkgHelp = runCli(['pkg', '--help'])
+    assert.equal(rootHelp.status, 0)
+    assert.equal(pkgHelp.status, 0)
+
+    for (const cmd of topCommands) {
+        assert.ok(seen.has(`zxc ${cmd}`), `missing zxc ${cmd} in commandsInfo`)
+        assert.match(rootHelp.stdout, new RegExp(`\\b${cmd}\\b`))
+    }
+    for (const sub of pkgSubcommands) {
+        assert.ok(seen.has(`zxc pkg ${sub}`), `missing zxc pkg ${sub} in commandsInfo`)
+        assert.match(pkgHelp.stdout, new RegExp(`\\b${sub}\\b`))
+    }
+
+    assert.equal(docPaths.length, 6)
+    const cliDocFiles = [docPaths[0], docPaths[2], docPaths[3], docPaths[4], docPaths[5]]
+    const nonRootPaths = entries.map(item => item.path).filter(path => path !== 'zxc')
+
+    for (const filePath of cliDocFiles) {
+        const content = readFileSync(filePath, 'utf8')
+        for (const cmdPath of nonRootPaths) {
+            assert.ok(content.includes(cmdPath), `${filePath} missing command '${cmdPath}'`)
+        }
+    }
+
+    const stdReadme = readFileSync(docPaths[1], 'utf8')
+    assert.ok(stdReadme.includes('std:cli'))
+    assert.ok(stdReadme.includes('commandsInfo'))
+    assert.ok(stdReadme.includes('"kind": "source"'))
+    assert.ok(stdReadme.includes('FS-1'))
+})

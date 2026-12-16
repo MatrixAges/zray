@@ -132,11 +132,11 @@ flowchart TD
     - [x] `GW-6a`（纯 Zig 后量子密码底座）：直接复用 Zig 0.17.1 内置 `std.crypto` 实现 `X25519 + ML-KEM-768/1024`（NIST FIPS 203）混合抗量子密钥协商、`ML-DSA`（NIST FIPS 204）抗量子身份签名与 `AEGIS-256` / `AES-256-GCM`（256-bit 抗 Grover 算法）就地零拷贝加解密，经 `comptime` 开关保证未开启时零体积、零运行时开销
     - [x] `GW-6b`（协议无关上层端到端量子加密信封）：作为位于应用/帧载荷与传输层之间的可选 `ProtocolOverlay`，同时兼容 `http`、`websocket`、`tcp`、`mqtt`、`grpc`、`udp`、`kcp` 与 `quic`，支持前向保密会话密钥自动重协商（Rekey）并在穿越普通中转/明文网关时保留端到端加密语义
     - [x] `GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 集成）：在 `<Gateway>` 开放声明式开关（如 `security="none|pqc_envelope|tls_pqc_hybrid"`），对接标准 `TLS 1.3 (X25519MLKEM768)` 与 `UDP/KCP/QUIC` 数据报加密并补齐三端加解密吞吐/握手延迟基准门禁
-- [ ] **通用 CLI 标准库 `std:cli`（参考 Brocli）与 `zxc` 命令注册/帮助自动生成重构（[方案](zx_cli_brocli_plan.md)；`B1` 打通纯 RX/ZX 源码型 `std:*` 加载机制并晋升 `stage0`，同步为 `FS-1` 铺路，`B2`–`B4` 无需新 `stage0`；排在 `S4`–`S6` 收口之后、`SH-5.2`/`SH-5.3` 之前执行，严禁与编译器主干功能/性能波混编）**
+- [x] **通用 CLI 标准库 `std:cli`（参考 Brocli）与 `zxc` 命令注册/帮助自动生成重构（[方案](zx_cli_brocli_plan.md)；`B1` 打通纯 RX/ZX 源码型 `std:*` 加载机制并晋升 `stage0`，同步为 `FS-1` 铺路，`B2`–`B4` 无需新 `stage0`；排在 `S4`–`S6` 收口之后、`SH-5.2`/`SH-5.3` 之前执行，严禁与编译器主干功能/性能波混编）**
     - [x] `B1`：扩展 `packages/std/modules.json` 与标准库加载器支持纯 RX/ZX 源码型 `std:*` 模块，在 `packages/std/src/cli/` 实现 `std:cli`（Schema 声明、扁平无递归命令树、通用解析与跨选项校验、Brocli 风格自动帮助/Usage/精准报错与 `commandsInfo` 元数据，0 新增 Zig/0 `.d.zx`）、补齐 `packages/test/tests/standard/cli/**` 单测快照并晋升 `stage0`
     - [x] `B2`：在 `packages/cli` 通过 `import ... from "std:cli"` 小范围试点迁移 `zxc pkg`（7 个子命令）、`check-rx` 与 `report-unreferenced`，同步消除 `main.zig` `check-rx` 硬编码用法、`package/manifest/init/options.zx` 原始 `in[1]` 下标及 `compiler/build/report_unreferenced.zig` 重复参数循环/`forward_args` 二次解析，实测编译耗时、峰值 RSS、产物体积与回归测试无回退
     - [x] `B3`：全量迁移 `<source>`/`build`/`format`/`lint`/`check`/`verify`/`fpga` 至 `std:cli` 统一命令注册表，物理删除 `package/command/{const,usage}.zx` 与旧 `arguments/` 手工扫描器，清除 `main.zig` 硬编码拼接与 `unreferenced.zig` CLI 解析循环，同步测试断言并补齐各级 `--help`/`-h` 与报错 E2E 测试
-    - [ ] `B4`：更新 `packages/std/README.md`、`packages/cli/README.md` 与 `packages/website/content/docs/*/cli.md`，接入 `commandsInfo` 文档一致性核查并对齐 `FS-1` 源码型 `std:*` 复用契约
+    - [x] `B4`：更新 `packages/std/README.md`、`packages/cli/README.md` 与 `packages/website/content/docs/*/cli.md`，接入 `commandsInfo` 文档一致性核查并对齐 `FS-1` 源码型 `std:*` 复用契约
 
 ---
 
@@ -331,7 +331,7 @@ flowchart TD
 ## FS-Phase：全栈自举收口（排在最后，前置：`SH-Phase 6` 完成；保留 Zig 目标后端与工具链依赖）
 
 - [ ] **FS-Phase 完成（全栈自有代码 100% RX/ZX，保留 Zig 后端与工具链依赖）**
-    - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行，前置：`SH-6` `[x]`，零语言扩张）**
+    - [ ] **`FS-1`：`packages/std` 纯值算法模块全迁 RX/ZX（3 轨并行，前置：`SH-6` `[x]`，零语言扩张；直接复用 `packages/std/modules.json` `"kind": "source"` 加载契约，参见 `packages/std/README.md`）**
         - [ ] 轨 1（文本与格式）：迁出 `packages/std/src/{json,querystring,encoding.zig,string.zig,bytes}`（非 SIMD 部分）至纯 RX/ZX 并物理删除对应 `.zig`
         - [ ] 轨 2（路径与 URL）：迁出 `packages/std/src/{path,url}`（含 Unicode 映射数据表转为静态常量数组、`idna`/`search_params`/`ipv4`/`ipv6`）至纯 RX/ZX 并物理删除对应 `.zig`
         - [ ] 轨 3（数值与纯压缩帧）：迁出 `packages/std/src/{integer.zig,float.zig,math.zig}` 与 `zlib` 纯帧/校验逻辑至纯 RX/ZX 并物理删除对应 `.zig`
