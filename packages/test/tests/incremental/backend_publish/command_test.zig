@@ -3,7 +3,7 @@ const source = @import("cli_source");
 const testing = std.testing;
 
 fn parse(allocator: std.mem.Allocator, extra: []const []const u8) !source.arguments.Output {
-    const args = try std.mem.concat(allocator, []const u8, &.{ &.{ "build", "main.zx", "--out", "app" }, extra });
+    const args = try std.mem.concat(allocator, []const u8, &.{ &.{ "build", "main.rx", "--out", "app" }, extra });
 
     return source.arguments.executeIn(allocator, .{
         .args = args,

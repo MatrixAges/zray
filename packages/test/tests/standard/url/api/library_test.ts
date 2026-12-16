@@ -41,6 +41,11 @@ try {
         'import library from "library"\n\nimport type { Input, Output } from "library"\n\nexport default function (in: Input): Output {\n  return library(in)\n}\n'
     )
 
+    writeFileSync(
+        join(root, 'main_entry.rx'),
+        '<Module>\n    <Call fn="main" in={$in} />\n\n    <Return value={$ctx.main} />\n</Module>\n'
+    )
+
     for (const directory of readdirSync(source, { withFileTypes: true }).filter(
         entry => entry.isDirectory() && existsSync(join(source, entry.name, 'cases.jsonl'))
     )) {
@@ -56,7 +61,10 @@ try {
         const manifest = readFileSync(join(root, 'library', 'pkg.yaml'), 'utf8')
 
         assert.ok(manifest.includes('zxc_standard'), manifest)
-        run({ command: compiler, argv: ['build', join(root, 'main.zx'), '--out', output, '--optimize', optimize] })
+        run({
+            command: compiler,
+            argv: ['build', join(root, 'main_entry.rx'), '--out', output, '--optimize', optimize]
+        })
 
         const rows = readRows<Case>(`${path}.jsonl`)
         const output_is_bytes = /export type Output = u8\[\]/.test(readFileSync(`${path}.zx`, 'utf8'))

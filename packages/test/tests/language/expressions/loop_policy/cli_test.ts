@@ -7,6 +7,14 @@ import { test } from 'node:test'
 
 const executable = resolve(process.argv[2])
 const optimize = process.argv[3]
+
+const main_entry = `<Module>
+    <Call fn="main" in={$in} />
+
+    <Return value={$ctx.main} />
+</Module>
+`
+
 const header = 'export type Input = u64[]\n\nexport type Output = u64\n\n'
 const cases = [
     {
@@ -70,7 +78,14 @@ test('ZX and RX reject removed APIs without producing applications or modifying 
 
             writeFileSync(source, entry.source)
 
-            const result = current.run({ argv: ['build', entry.file, '--out', application, '--optimize', optimize] })
+            let rx_entry = entry.file
+
+            if (entry.file.endsWith('.zx')) {
+                rx_entry = 'main_entry.rx'
+                writeFileSync(join(current.directory, rx_entry), main_entry)
+            }
+
+            const result = current.run({ argv: ['build', rx_entry, '--out', application, '--optimize', optimize] })
 
             assert.equal(result.status, 1, result.stderr)
             assert.ok(result.stderr.includes(entry.message), result.stderr)
@@ -90,6 +105,7 @@ test('ordinary imported names loop and iterate remain callable and independent v
 
     try {
         writeFileSync(join(current.directory, 'helper.zx'), helper)
+        writeFileSync(join(current.directory, 'main_entry.rx'), main_entry)
 
         for (const name of ['loop', 'iterate', 'void']) {
             const source =
@@ -100,7 +116,9 @@ test('ordinary imported names loop and iterate remain callable and independent v
 
             writeFileSync(join(current.directory, 'main.zx'), source)
 
-            const built = current.run({ argv: ['build', 'main.zx', '--out', application, '--optimize', optimize] })
+            const built = current.run({
+                argv: ['build', 'main_entry.rx', '--out', application, '--optimize', optimize]
+            })
 
             assert.equal(built.status, 0, built.stderr)
 

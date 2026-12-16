@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
 const executable = resolve(process.argv[2])
@@ -58,13 +59,13 @@ for (const sub of pkgSubcommands) {
 const errorCases: Array<[string, Array<string>]> = [
     ['empty args', []],
     ['unknown root option', ['--bogus']],
-    ['duplicate flag', ['build', 'a.zx', '--out', 'a', '--out', 'b']],
-    ['build missing --out', ['build', 'a.zx']],
+    ['duplicate flag', ['build', 'a.rx', '--out', 'a', '--out', 'b']],
+    ['build missing --out', ['build', 'a.rx']],
     ['fpga missing --out', ['fpga', 'a.zx']],
-    ['invalid --mode', ['build', 'a.zx', '--out', 'a', '--mode', 'bad']],
-    ['invalid --optimize', ['build', 'a.zx', '--out', 'a', '--optimize', 'bad']],
-    ['--run without --watch', ['build', 'a.zx', '--out', 'a', '--run']],
-    ['-- forwarding without --run', ['build', 'a.zx', '--out', 'a', '--', 'foo']],
+    ['invalid --mode', ['build', 'a.rx', '--out', 'a', '--mode', 'bad']],
+    ['invalid --optimize', ['build', 'a.rx', '--out', 'a', '--optimize', 'bad']],
+    ['--run without --watch', ['build', 'a.rx', '--out', 'a', '--run']],
+    ['-- forwarding without --run', ['build', 'a.rx', '--out', 'a', '--', 'foo']],
     ['invalid --max-lines', ['lint', 'a.zx', '--max-lines', 'abc']],
     ['pkg missing subcommand', ['pkg']],
     ['pkg unknown subcommand', ['pkg', 'bogus']]
@@ -78,6 +79,34 @@ for (const [label, argv] of errorCases) {
         assert.match(result.stderr, /^error: .+\nusage: zxc\b/m)
     })
 }
+
+test('cli error / build application mode rejects non-.rx entrypoints', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zxc-app-entry-'))
+
+    try {
+        const source = join(dir, 'foo.zx')
+        const manifest = join(dir, 'pkg.yaml')
+        const output = join(dir, 'app')
+
+        writeFileSync(source, 'export const value: u32 = 1\n')
+        writeFileSync(manifest, 'name: sample\nversion: 0.0.0\nexports:\n  .: foo.zx\n')
+
+        for (const argv of [
+            ['build', source, '--out', output],
+            ['build', source, '--mode', 'app', '--out', output],
+            ['build', manifest, '--out', output]
+        ]) {
+            const result = runCli(argv)
+
+            assert.equal(result.status, 1, result.stderr)
+            assert.match(result.stderr, /application build requires a \.rx entrypoint/)
+            assert.equal(result.stdout, '')
+            assert.equal(existsSync(output), false)
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
 
 test('commandsInfo / registered commands match CLI docs and help output', () => {
     const jsonRes = runCli(['--commands-json'])

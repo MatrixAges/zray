@@ -22,6 +22,24 @@
         />
     </If>
 
+    <If on={$in.settings.native && !$in.settings.library}>
+        <Call
+            fn="stage_diagnostic"
+            in={{
+                path: $in.input,
+                message:
+                    "application build requires a .rx entrypoint; use a .rx entry or pass --mode lib for .zx libraries"
+            }}
+        />
+
+        <Return
+            value={{
+                status: IO.Status.Failed,
+                diagnostic: $ctx.stage_diagnostic
+            }}
+        />
+    </If>
+
     <Return
         value={{
             status: IO.Status.LoadProject

@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-462.md](waves/wave-462.md)：完成 `[x] EU-1b-1`（修复 `cli/rx/collection` 跨包/缓存依赖物理根校验并迁移 Batch A `18` 组构建、多端目标、发布与包管理测试套件至 `.rx` 应用入口，`18` 组套件与 `test:rules 49/49` 全绿）。
+- [wave-463.md](waves/wave-463.md)：完成 `[x] EU-1b-2` 并收口 `[x] EU-1`（`cli/compilation/entry.rx` 正式拒绝非 `.rx` 入口的应用构建并提示迁移方案，保留 `--mode lib` 与检查/格式化；完成 Batch B 应用测试与文档迁移，`18` 组测试套件、`protocol_test.ts` 28/28 与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`EU-1b-2`（迁移 Batch B 应用测试 + 收紧 CLI 单 `.zx` 应用入口，收口 `EU-1`，[方案](../zx_entry_and_manifest_unification_plan.md#L68)）**：迁移 `collections/iterate*`、`formatting/zx/imports`、`incremental/*`、`language/expressions/loop_policy`、`modules/import_paths`、`native/references/targets`、`plugins/bridge`、`runtime/{json,process_entry,stdio}`、`rx/*`、`semantic_lint/cli_help`、`state/runtime_e2e` 至 `.rx` 应用入口；随后收敛 `cli/compilation/{entry.rx,project.rx,application.rx,state.zig}` 拒绝单 `.zx` 应用构建/运行（保留 `--mode lib` 与 `lint`/`format` 对 `.zx` 的完整支持）并补齐负向测试。
-2. **后续主线**：`EU-2`..`EU-4` / `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`EU-2`（收敛 `packages/cli/build/source.json` 150 个碎片入口，[方案](../zx_entry_and_manifest_unification_plan.md#L72)）**：先做小范围子系统试点（按 `arguments` / `compilation` / `watch` / `package` / `library` / `lint` / `rx` 等高内聚边界，将 `.rx` 门面 + 极少量纯常量/聚合 `.zx` 收口，精简 `cli/build/source.zig` 零散拷贝），实测构建耗时、峰值 RSS、产物体积无回退且 `unref == 0` 后扩面完成全部收敛（零新增 Zig）。
+2. **后续主线**：`EU-3`（标准 `pkg.yaml` `exports` 替代私有 JSON 清单）→ `EU-4`（退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

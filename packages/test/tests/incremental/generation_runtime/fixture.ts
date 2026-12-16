@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import app_entry from '../../package_install/app_entry.ts'
 import Project from '../persistent_cache/fixture.ts'
 
 function helperSource(increment: number) {
@@ -32,6 +33,12 @@ export default function (in: Input): Output {
 export default class Fixture extends Project {
     application = join(this.directory, process.platform === 'win32' ? 'application.exe' : 'application')
 
+    constructor() {
+        super()
+
+        writeFileSync(join(this.directory, 'main_entry.rx'), app_entry)
+    }
+
     override writeHelper(increment: number) {
         writeFileSync(join(this.directory, 'helper.zx'), helperSource(increment))
     }
@@ -39,7 +46,7 @@ export default class Fixture extends Project {
     build(flags: Array<string> = []) {
         const result = spawnSync(
             resolve(process.argv[2]),
-            ['build', 'main.zx', '--out', this.application, '--cache-stats', ...flags],
+            ['build', 'main_entry.rx', '--out', this.application, '--cache-stats', ...flags],
             { cwd: this.directory, encoding: 'utf8', timeout: 180_000 }
         )
 

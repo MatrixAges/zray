@@ -1666,6 +1666,8 @@ workspace:
 dependencies:
   cap-lib: workspace:*
 `,
+            'bad_uses_entry.rx':
+                '<Module>\n    <Call fn="bad_uses" in={$in} />\n\n    <Return value={$ctx.bad_uses} />\n</Module>\n',
             'bad_uses.zx': `import readClock from "cap-lib/clock_lib"
 import readFromLib from "cap-lib/fs_reader"
 
@@ -1683,6 +1685,8 @@ export default function (in: Input): Output uses { fs, clock } {
     }
 }
 `,
+            'main_entry.rx':
+                '<Module>\n    <Call fn="main" in={$in} />\n\n    <Return value={$ctx.main} />\n</Module>\n',
             'main.zx': `import readClock from "cap-lib/clock_lib"
 import readFromLib from "cap-lib/fs_reader"
 
@@ -1704,7 +1708,7 @@ export default function (in: Input): Output {
 
         const bad_uses = spawnSync(
             compiler,
-            ['build', 'bad_uses.zx', '--mode', 'app', '--out', join(directory, 'bad-app')],
+            ['build', 'bad_uses_entry.rx', '--mode', 'app', '--out', join(directory, 'bad-app')],
             {
                 cwd: consumer,
                 encoding: 'utf8',
@@ -1719,7 +1723,7 @@ export default function (in: Input): Output {
 
         runCommand(
             compiler,
-            ['build', 'main.zx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            ['build', 'main_entry.rx', '--mode', 'app', '--optimize', 'small', '--out', application],
             consumer
         )
 
@@ -1766,6 +1770,8 @@ export default function (in: Input): Output {
     }
 }
 `,
+            'main_entry.rx':
+                '<Module>\n    <Call fn="main" in={$in} />\n\n    <Return value={$ctx.main} />\n</Module>\n',
             'main.zx': `import b3 from "std:crypto/blake3"
 import { blake3FinalHex, blake3Init } from "std:crypto/blake3"
 import encoding from "std:encoding"
@@ -1825,7 +1831,7 @@ export default function (in: Input): Output {
 
         runCommand(
             compiler,
-            ['build', 'main.zx', '--mode', 'app', '--optimize', 'small', '--out', application],
+            ['build', 'main_entry.rx', '--mode', 'app', '--optimize', 'small', '--out', application],
             project
         )
 
@@ -6367,6 +6373,8 @@ test('S5c CLI E2E: useSignal observes SIGTERM outside Gateway and exits cleanly'
         mkdirSync(project)
 
         writeProjectFiles(project, {
+            'main_entry.rx':
+                '<Module>\n    <Call fn="main" in={$in} />\n\n    <Return value={$ctx.main} />\n</Module>\n',
             'main.zx': `import fs from "std:fs"
 import { useSignal } from "std:process"
 import clock from "std:time"
@@ -6402,7 +6410,7 @@ export default function (in: Input): Output {
 `
         })
 
-        runCommand(compiler, ['build', 'main.zx', '--out', application], project)
+        runCommand(compiler, ['build', 'main_entry.rx', '--out', application], project)
 
         const child = spawn(application, [JSON.stringify(readyFile)], {
             cwd: directory,

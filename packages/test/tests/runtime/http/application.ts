@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,7 +12,19 @@ export default function createApplication(args: { compiler: string; source: stri
 
     function build(entry: string) {
         const executable = join(root, `${entry}${process.platform === 'win32' ? '.exe' : '.bin'}`)
-        const result = spawnSync(compiler, ['build', join(root, entry), '--out', executable, '--optimize', optimize], {
+        let build_entry = join(root, entry)
+
+        if (entry.endsWith('.zx')) {
+            const stem = entry.slice(0, -3)
+            const source_text = readFileSync(build_entry, 'utf8')
+            const void_output = /export\s+type\s+Output\s*=\s*void\b/.test(source_text)
+            const result_tag = void_output ? '' : `\n\n    <Return value={$ctx.${stem}} />`
+
+            build_entry = join(root, `${stem}_entry.rx`)
+            writeFileSync(build_entry, `<Module>\n    <Call fn="${stem}" in={$in} />${result_tag}\n</Module>\n`)
+        }
+
+        const result = spawnSync(compiler, ['build', build_entry, '--out', executable, '--optimize', optimize], {
             cwd: root,
             timeout: 180_000,
             encoding: 'utf8'

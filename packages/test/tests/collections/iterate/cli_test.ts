@@ -26,7 +26,24 @@ function fixture(files: Record<string, string>) {
     return {
         application,
         build(entry: string) {
-            const result = run(executable, ['build', entry, '--out', application, '--optimize', optimize])
+            let rx_entry = entry
+
+            if (entry.endsWith('.zx')) {
+                const stem = entry.slice(0, -3)
+                const is_void = /^\s*export type Output = void\s*$/m.test(files[entry])
+                const output = is_void ? '' : `\n    <Return value={$ctx.${stem}} />\n`
+
+                rx_entry = `${stem}_entry.rx`
+                writeFileSync(
+                    join(directory, rx_entry),
+                    `<Module>
+    <Call fn="${stem}" in={$in} />
+${output}</Module>
+`
+                )
+            }
+
+            const result = run(executable, ['build', rx_entry, '--out', application, '--optimize', optimize])
 
             assert.equal(result.status, 0, result.stderr)
         },

@@ -4,10 +4,10 @@ CLI 用于编译 ZX 与 RX 模块、格式化并静态检查源码、管理包�
 
 ```sh
 zxc packages/cli/examples/quote.zx --out /tmp/quote.zig
-zxc build main.zx --out ./app
+zxc build main.rx --out ./app
 zxc build pkg.yaml --mode lib --out ./dist/pkg
-zxc build main.zx --host node --out addon.node
-zxc build main.zx --out ./app --watch --run -- --port 8080
+zxc build main.rx --host node --out addon.node
+zxc build main.rx --out ./app --watch --run -- --port 8080
 ```
 
 | 命令                | 用途                                                                                                                                  |

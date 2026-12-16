@@ -5,6 +5,14 @@ import { test } from 'node:test'
 import createFixture from './cli_fixture.ts'
 
 const optimize = process.argv[3]
+
+const main_entry = `<Module>
+    <Call fn="main" in={$in} />
+
+    <Return value={$ctx.main} />
+</Module>
+`
+
 const identity = `export type Input = u64
 
 export type Output = u64
@@ -32,10 +40,11 @@ test('ZX import order / compiler gate and static execution preserve call order',
     try {
         mkdirSync(join(fixture.root, 'shared'))
         writeFileSync(main, source)
+        writeFileSync(join(fixture.root, 'main_entry.rx'), main_entry)
 
         for (const [path, content] of Object.entries(files)) writeFileSync(join(fixture.root, path), content)
 
-        const rejected = fixture.run(['build', 'main.zx', '--out', application, '--optimize', optimize])
+        const rejected = fixture.run(['build', 'main_entry.rx', '--out', application, '--optimize', optimize])
 
         assert.equal(rejected.status, 1, rejected.stderr)
         assert.match(
@@ -50,7 +59,7 @@ test('ZX import order / compiler gate and static execution preserve call order',
         assert.equal(written.status, 0, written.stderr)
         assert.equal(readFileSync(main, 'utf8'), expected)
 
-        const built = fixture.run(['build', 'main.zx', '--out', application, '--optimize', optimize])
+        const built = fixture.run(['build', 'main_entry.rx', '--out', application, '--optimize', optimize])
 
         assert.equal(built.status, 0, built.stderr)
 

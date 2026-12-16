@@ -26,9 +26,20 @@ export default function (in: Input): Output {
 
         writeFileSync(join(directory, name + '.zx'), source)
 
+        const entry = `${name}_entry.rx`
+        writeFileSync(
+            join(directory, entry),
+            `<Module>
+    <Call fn="${name}" in={$in} />
+
+    <Return value={$ctx.${name}} />
+</Module>
+`
+        )
+
         const result = spawnSync(
             executable,
-            ['build', name + '.zx', '--mode', 'app', '--out', join(directory, name + extension)],
+            ['build', entry, '--mode', 'app', '--out', join(directory, name + extension)],
             { cwd: directory, encoding: 'utf8', timeout: 180_000 }
         )
 
