@@ -1,0 +1,25 @@
+<Module>
+    <Type from="scopes_ops_model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ProjectResult}>
+            <If on={$in.project_result.isNotNull}>
+                <Call module="@/scopes/project_result" in={$in.project_result} />
+
+                <Return value={{ project_result: $ctx.project_result }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.StandardLinkage}>
+            <If on={$in.standard_linkage.isNotNull}>
+                <Call module="@/scopes/standard_linkage" in={$in.standard_linkage} />
+
+                <Return value={{ standard_linkage: $ctx.standard_linkage }} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

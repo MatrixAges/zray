@@ -3,42 +3,53 @@ const std = @import("std");
 pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     const core = b.dependency("core", .{ .target = target, .optimize = optimize });
     const files = b.addWriteFiles();
-    _ = files.addCopyDirectory(b.path("src/arguments"), "arguments", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/archive"), "archive", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/workspace"), "workspace", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/project"), "package_project", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/manifest"), "package_manifest", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/install"), "package_install", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/command"), "package_command", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/graph"), "package_graph", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/store"), "store", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/native_sources"), "native_sources", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/facade"), "facade", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/library"), "library", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/sources"), "sources", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/toolchain"), "toolchain", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/watch/driver"), "driver", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/watch/observation"), "observation", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/backend/source"), "backend_source", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/rx/collection"), "rx_collection", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/rx/preparation"), "rx_preparation", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/rx/checking"), "rx_checking", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/rx/execution"), "rx_execution", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/compilation"), "compilation", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/lint"), "lint_workflow", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/configuration"), "configuration_workflow", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/build/cache"), "semantic_disk", .{ .include_extensions = &.{".zx"} });
-    _ = files.addCopyDirectory(b.path("src/cli/build/lru"), "build_lru", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/build/workspace"), "workspace_files", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/loop_copy"), "loop_copy", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/build/observed"), "observed_build", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/publication"), "publication", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/build/dependencies"), "backend_dependencies", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/build/command"), "command", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/watch/diagnostics"), "watch_diagnostics", .{ .include_extensions = &.{".zx"} });
-    _ = files.addCopyDirectory(b.path("src/cli/standard"), "standard", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/project/scopes"), "scopes", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/cli/abi"), "abi", .{ .include_extensions = &.{ ".rx", ".zx" } });
+
+    for ([_][2][]const u8{
+        .{ "src/arguments", "arguments" },
+        .{ "src/package/archive", "archive" },
+        .{ "src/package/workspace", "workspace" },
+        .{ "src/package/project", "package_project" },
+        .{ "src/package/manifest", "package_manifest" },
+        .{ "src/package/install", "package_install" },
+        .{ "src/package/command", "package_command" },
+        .{ "src/package/graph", "package_graph" },
+        .{ "src/package/store", "store" },
+        .{ "src/cli/native_sources", "native_sources" },
+        .{ "src/cli/facade", "facade" },
+        .{ "src/cli/library", "library" },
+        .{ "src/cli/sources", "sources" },
+        .{ "src/cli/toolchain", "toolchain" },
+        .{ "src/cli/watch/driver", "driver" },
+        .{ "src/cli/watch/observation", "observation" },
+        .{ "src/cli/backend/source", "backend_source" },
+        .{ "src/cli/rx/collection", "rx_collection" },
+        .{ "src/cli/rx/preparation", "rx_preparation" },
+        .{ "src/cli/rx/checking", "rx_checking" },
+        .{ "src/cli/rx/execution", "rx_execution" },
+        .{ "src/cli/compilation", "compilation" },
+        .{ "src/cli/lint", "lint_workflow" },
+        .{ "src/cli/configuration", "configuration_workflow" },
+        .{ "src/cli/build/lru", "build_lru" },
+        .{ "src/cli/build/workspace", "workspace_files" },
+        .{ "src/cli/loop_copy", "loop_copy" },
+        .{ "src/cli/build/observed", "observed_build" },
+        .{ "src/cli/publication", "publication" },
+        .{ "src/cli/build/dependencies", "backend_dependencies" },
+        .{ "src/cli/build/command", "command" },
+        .{ "src/cli/standard", "standard" },
+        .{ "src/cli/project/scopes", "scopes" },
+        .{ "src/cli/abi", "abi" },
+    }) |dir| {
+        _ = files.addCopyDirectory(b.path(dir[0]), dir[1], .{ .include_extensions = &.{ ".rx", ".zx" } });
+    }
+
+    for ([_][2][]const u8{
+        .{ "src/cli/build/cache", "semantic_disk" },
+        .{ "src/cli/watch/diagnostics", "watch_diagnostics" },
+    }) |dir| {
+        _ = files.addCopyDirectory(b.path(dir[0]), dir[1], .{ .include_extensions = &.{".zx"} });
+    }
+
     const genz = b.dependency("genz", .{ .target = target, .optimize = optimize });
     const genz_source = genz.path("src");
 

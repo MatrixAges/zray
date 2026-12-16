@@ -1,0 +1,36 @@
+<Module>
+    <Type from="toolchain_ops_model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Resolve}>
+            <If on={$in.resolve.isNotNull}>
+                <Call module="@/toolchain/workflow/resolve" in={$in.resolve} />
+
+                <Return value={{ resolve: $ctx.resolve }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.Installed}>
+            <If on={$in.installed.isNotNull}>
+                <Call module="@/toolchain/workflow/installed" in={$in.installed} />
+
+                <Return value={{ installed: $ctx.installed }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.FinishLocked}>
+            <If on={$in.finish_locked.isNotNull}>
+                <Call
+                    module="@/toolchain/workflow/finish_locked"
+                    in={$in.finish_locked}
+                />
+
+                <Return value={{ finish_locked: $ctx.finish_locked }} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint_io_ops = @import("cli_source").lint_io_ops;
 const lint_exports = @import("cli_source").lint_exports;
 const compiler = @import("compiler");
 const lint = @import("lint");
@@ -25,17 +26,29 @@ pub fn run(context: Compile.Context) !Compile.Status {
         const source_path = try std.fs.path.resolve(allocator, &.{ cwd, context.options.input });
         const start_dir = std.fs.path.dirname(source_path) orelse cwd;
 
-        break :config try @import("cli_source").lint_resolve_config.executeIn(allocator, .{
-            .start_dir = start_dir,
-            .project_manifest = context.options.project,
-        }, context.io);
+        break :config (try lint_io_ops.executeIn(allocator, .{
+            .op = .ResolveConfig,
+            .initial_source = null,
+            .resolve_config = .{
+                .start_dir = start_dir,
+                .project_manifest = context.options.project,
+            },
+            .batch_collect = null,
+            .workspace_run = null,
+        }, context.io)).resolve_config.?;
     };
 
-    var input = try @import("cli_source").initial_lint_source.executeIn(allocator, .{
-        .options = context.options,
-        .no_comments = no_comments,
-        .formatting_notice = lint.source.formatting_required,
-    }, context.io);
+    var input = (try lint_io_ops.executeIn(allocator, .{
+        .op = .InitialSource,
+        .initial_source = .{
+            .options = context.options,
+            .no_comments = no_comments,
+            .formatting_notice = lint.source.formatting_required,
+        },
+        .resolve_config = null,
+        .batch_collect = null,
+        .workspace_run = null,
+    }, context.io)).initial_source.?;
 
     if (input.fatal_read) |failure| return switch (failure) {
         .OutOfMemory => error.OutOfMemory,

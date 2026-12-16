@@ -17,11 +17,11 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
 
     defer scratch.deinit();
 
-    const Entry = source.resolve;
-    const Config = @FieldType(Entry.Input, "cache_config");
+    const ResolveInput = std.meta.Child(@FieldType(source.toolchain_ops.Input, "resolve"));
+    const Config = @FieldType(ResolveInput, "cache_config");
     const config = cacheInput(Config, environment);
 
-    const request: Entry.Input = .{
+    const request: ResolveInput = .{
         .cache_config = config,
         .override = zig,
         .bundle_digest = bundle.digest,
@@ -36,14 +36,26 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     };
 
     const temporary = scratch.allocator();
-    const pending = try Entry.executeIn(temporary, request, io);
+
+    const pending = (try source.toolchain_ops.executeIn(temporary, .{
+        .op = .Resolve,
+        .resolve = request,
+        .installed = null,
+        .finish_locked = null,
+    }, io)).resolve.?;
+
     const cache = pending.cache orelse return statusError(pending.status);
 
-    const installed = try source.installed_toolchain.executeIn(temporary, .{
-        .status = try withLockedCache(temporary, io, cache),
-        .root = cache.paths.root,
-        .executable = pending.executable,
-    }, io);
+    const installed = (try source.toolchain_ops.executeIn(temporary, .{
+        .op = .Installed,
+        .resolve = null,
+        .installed = .{
+            .status = try withLockedCache(temporary, io, cache),
+            .root = cache.paths.root,
+            .executable = pending.executable,
+        },
+        .finish_locked = null,
+    }, io)).installed.?;
 
     const paths = installed.paths orelse return statusError(installed.status);
 
@@ -88,7 +100,13 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
     const request = try source.cli_exports.initial_toolchain_locked_cache(allocator, &input);
     // Commit the staging lease before archive work can fail.
     const first = try locked.executeIn(allocator, request, &host, io);
-    const status = try source.finish_locked_toolchain.executeIn(allocator, first, io);
+
+    const status = (try source.toolchain_ops.executeIn(allocator, .{
+        .op = .FinishLocked,
+        .resolve = null,
+        .installed = null,
+        .finish_locked = first,
+    }, io)).finish_locked.?;
 
     if (status == .Ready) lease = empty_lease;
 

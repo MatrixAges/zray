@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint_io_ops = @import("cli_source").lint_io_ops;
 const Compile = @import("../compilation/state.zig");
 const max_workers: usize = 8;
 
@@ -119,10 +120,16 @@ pub fn run(
 
     defer collect_arena.deinit();
 
-    const files = try @import("cli_source").lint_batch_collect.executeIn(collect_arena.allocator(), .{
-        .inputs = options.inputs,
-        .linting = options.linting,
-    }, io);
+    const files = (try lint_io_ops.executeIn(collect_arena.allocator(), .{
+        .op = .BatchCollect,
+        .initial_source = null,
+        .resolve_config = null,
+        .batch_collect = .{
+            .inputs = options.inputs,
+            .linting = options.linting,
+        },
+        .workspace_run = null,
+    }, io)).batch_collect.?;
 
     if (files.len == 0) return true;
 

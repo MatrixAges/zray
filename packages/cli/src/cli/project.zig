@@ -121,7 +121,7 @@ fn initialScopeRegistry(comptime T: type) T {
 }
 
 pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: []const []const u8, standard_root: []const u8, generated: []const compiler.zig.ModuleFile) !Loaded {
-    const linkage = @import("cli_source").project_standard_linkage;
+    const linkage = zx.facade.Operation(@import("cli_source").scopes_ops, "StandardLinkage", "standard_linkage");
     const standard = compiler.project.standard;
     const configured = loaded.config.native_modules;
     const catalog_names = zx.memory.borrowTextColumn("module", standard);

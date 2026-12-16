@@ -1,0 +1,27 @@
+import type {
+    Completed,
+    Input,
+    Installed,
+    Locked,
+    Output,
+    Status
+} from "@/toolchain/workflow/model"
+
+export enum Operation {
+    Resolve,
+    Installed,
+    FinishLocked
+}
+
+export type Request = {
+    op: Operation,
+    resolve?: Input,
+    installed?: Completed,
+    finish_locked?: Locked
+}
+
+export type Response = {
+    resolve?: Output,
+    installed?: Installed,
+    finish_locked?: Status
+}

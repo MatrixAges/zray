@@ -1,0 +1,28 @@
+<Module>
+    <Type from="compilation_io_ops_model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.PublishLibrary}>
+            <If on={$in.publish_library.isNotNull}>
+                <Call
+                    module="@/compilation/library/build/commit_publication"
+                    in={$in.publish_library}
+                />
+
+                <Return value={{ publish_library: $ctx.commit_publication }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RunFpga}>
+            <If on={$in.run_fpga.isNotNull}>
+                <Call module="@/compilation/fpga/run" in={$in.run_fpga} />
+
+                <Return value={{ run_fpga: $ctx.run }} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

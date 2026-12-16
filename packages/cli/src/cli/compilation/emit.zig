@@ -165,7 +165,7 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
 
     defer arena.deinit();
 
-    const rule = rules.run_fpga_program;
+    const rule = rules.compilation_io_ops;
     const allocator = arena.allocator();
 
     var input = try compilation_exports.initial_fpga(allocator, &.{
@@ -181,7 +181,11 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
     defer if (circuit) |*result| result.deinit();
 
     while (true) {
-        const step = try rule.executeIn(allocator, input, context.io);
+        const step = (try rule.executeIn(allocator, .{
+            .op = .RunFpga,
+            .publish_library = null,
+            .run_fpga = input,
+        }, context.io)).run_fpga.?;
 
         input.stage = step.stage;
 
@@ -268,12 +272,16 @@ pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8
 
     defer staged.close(io);
 
-    const completed = try rules.publish_library.executeIn(allocator, .{
-        .destination = destination,
-        .inputs = request.inputs,
-        .directory = host.handleValue(staged),
-        .retired = prepared.retired,
-    }, io);
+    const completed = (try rules.compilation_io_ops.executeIn(allocator, .{
+        .op = .PublishLibrary,
+        .publish_library = .{
+            .destination = destination,
+            .inputs = request.inputs,
+            .directory = host.handleValue(staged),
+            .retired = prepared.retired,
+        },
+        .run_fpga = null,
+    }, io)).publish_library.?;
 
     if (completed.failure) |failure| return switch (failure) {
         inline else => |reason| @field(anyerror, @tagName(reason)),

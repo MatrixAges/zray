@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-465.md](waves/wave-465.md)：完成 `EU-2b`（将 [packages/cli/build/source.json](../../packages/cli/build/source.json) 余下 `44` 个单函数 `.zx` 入口全部收敛至 `cli_exports`、`compilation_exports`、`rx_exports`、`lint_exports` `4` 个多导出桶，总入口 `100 -> 60`，补齐目录 `index.zx` 并通过 `zxc lint`，`cli` 构建 `43.82s` / 体积 `18,989,392 B`、`14` 组测试与 `test:rules 49/49` 全绿）。
+- [wave-466.md](waves/wave-466.md)：完成 `EU-2c` 并正式收口 `[x] EU-2`（将 [packages/cli/build/source.json](../../packages/cli/build/source.json) 余量无状态 `.rx` 合并为 `5` 个正交 `<Switch>` 门面，入口总计从 `150 -> 52`、`packages` `10 -> 3`，精简 [packages/cli/build/source.zig](../../packages/cli/build/source.zig)，顺带修复 `native_backend.rx` 工具链错误前缀，`cli` 构建 `43.15s` / 体积 `18,990,192 B`，`15` 组测试与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`EU-2c`（收敛剩余 `.rx` 子系统入口并精简 `source.zig`，收口 `[x] EU-2`，[方案](../zx_entry_and_manifest_unification_plan.md#L72)）**：按 `compilation`、`library`、`lint`、`rx`、`package`/`store`/`toolchain`/`sources`、`watch`/`observation` 等正交边界合并关联无状态 `.rx` 入口，精简 [packages/cli/build/source.zig](../../packages/cli/build/source.zig) 散拷贝与 `"packages"` 清单条目（严禁硬塞巨型 `<Switch>`），实测耗时/RSS/体积无回退与 `unref == 0` 后正式勾选 `[x] EU-2`。
-2. **后续主线**：`EU-3`（标准 `pkg.yaml` `exports` 替代私有 JSON 清单）→ `EU-4`（退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`EU-3`（标准 `pkg.yaml` `exports` 替代内部私有 JSON 清单，[方案](../zx_entry_and_manifest_unification_plan.md#L79)）**：先做最小试点 **`EU-3a`：`packages/pkgs`**（仅 `3` 个入口：2 个 `.rx` + `lock/const.zx`），以标准 `pkg.yaml`（`exports`）替代 `packages/pkgs/build/source.json` 并验证构建耗时、RSS 与输出符号一致；再扩面 `packages/cli` 与 `packages/compiler`。
+2. **后续主线**：`EU-4`（退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

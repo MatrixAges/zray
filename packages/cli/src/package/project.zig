@@ -53,7 +53,8 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
         return err;
     };
 
-    const publication = try rules.workspace_project_result.executeIn(allocator, outcome);
+    const project_result = @import("zx").facade.Operation(rules.scopes_ops, "ProjectResult", "project_result");
+    const publication = try project_result.executeIn(allocator, outcome);
     const scopes = try allocator.alloc(compiler.project.PackageScope, publication.scopes.len);
 
     for (publication.scopes, scopes) |scope, *target| {

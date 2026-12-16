@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint_io_ops = @import("cli_source").lint_io_ops;
 const lint_exports = @import("cli_source").lint_exports;
 const compiler = @import("compiler");
 const collection = @import("../rx/collection.zig");
@@ -245,10 +246,16 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
 
     const from_config = if (resources.loaded.config.lint) |lint_cfg| lint_cfg.no_comments else null;
 
-    const no_comments = context.options.no_comments orelse from_config orelse try @import("cli_source").lint_resolve_config.executeIn(context.allocator, .{
-        .start_dir = resources.loaded.project.root_dir,
-        .project_manifest = context.options.project,
-    }, context.io);
+    const no_comments = context.options.no_comments orelse from_config orelse (try lint_io_ops.executeIn(context.allocator, .{
+        .op = .ResolveConfig,
+        .initial_source = null,
+        .resolve_config = .{
+            .start_dir = resources.loaded.project.root_dir,
+            .project_manifest = context.options.project,
+        },
+        .batch_collect = null,
+        .workspace_run = null,
+    }, context.io)).resolve_config.?;
 
     return .{
         .root = resources.loaded.project.root_dir,
@@ -369,7 +376,13 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     var input = try lint_exports.initial_lint_workspace(allocator, &.{ .options = context.options, .plan = plan });
 
     while (true) {
-        const step = try rules.lint_workspace.executeIn(allocator, input, context.io);
+        const step = (try lint_io_ops.executeIn(allocator, .{
+            .op = .WorkspaceRun,
+            .initial_source = null,
+            .resolve_config = null,
+            .batch_collect = null,
+            .workspace_run = input,
+        }, context.io)).workspace_run.?;
 
         const status = switch (step.stage) {
             .CheckMember => member: {
