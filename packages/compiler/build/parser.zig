@@ -249,20 +249,30 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     });
 
     const memory = b.dependency("core", .{ .target = target, .optimize = optimize }).module("memory");
+    const unwind_tables: ?std.builtin.UnwindTables = if (strip orelse false) .none else null;
+    const omit_fp: ?bool = if (strip orelse false) true else null;
 
     const standard = b.createModule(.{
         .root_source_file = b.dependency("zxc_std", .{}).path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
         .imports = &.{.{ .name = "zxc_abi", .module = standard_types }},
     });
 
     standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
     standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
-    const string = b.createModule(.{ .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"), .target = target, .optimize = optimize, .strip = strip });
-    const unwind_tables: ?std.builtin.UnwindTables = if (strip orelse false) .none else null;
-    const omit_fp: ?bool = if (strip orelse false) true else null;
+    const string = b.createModule(.{
+        .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
+    });
 
     const generated = b.createModule(.{
         .root_source_file = source.main.path(b, "root.zig"),

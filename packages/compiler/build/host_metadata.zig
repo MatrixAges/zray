@@ -60,6 +60,8 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
         .target = target,
         .optimize = optimize,
         .strip = strip,
+        .unwind_tables = if (strip orelse false) .none else null,
+        .omit_frame_pointer = if (strip orelse false) true else null,
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = natives.standard },

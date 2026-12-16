@@ -37,6 +37,13 @@ pub fn build(b: *std.Build) void {
 
     const compiler_mod = compiler.module("compiler");
 
+    if (compiler.builder.modules.get("generated_objects")) |objects| {
+        compiler_mod.addImport("zxc_generated_objects", objects);
+        compiler.module("frontend").addImport("zxc_generated_objects", objects);
+        compiler.module("rx").addImport("zxc_generated_objects", objects);
+        compiler.module("rx_analysis").addImport("zxc_generated_objects", objects);
+    }
+
     test_step.dependOn(@import("build/types_sharding.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/function_analysis.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/function_updates.zig").add(b, compiler, target, optimize));

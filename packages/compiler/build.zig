@@ -149,8 +149,6 @@ pub fn build(b: *std.Build) void {
     root.addImport("generation_execution_abi", parser_modules.io.import_table.get("zxc_abi").?);
     parser_modules.io.addImport("generation_host", root);
 
-    if (natives.objects) |objects| root.addImport("zxc_generated_objects", objects);
-
     const system_link = @import("build/system_link.zig");
     const use_platform_link = natives.objects != null and system_link.available(b, target);
 
@@ -179,14 +177,8 @@ pub fn build(b: *std.Build) void {
         if (rt_obj) |obj| linked.append(b.allocator, obj) catch @panic("OOM");
 
         for (natives.objects.?.link_objects.items) |item| switch (item) {
-            .other_step => |partition| {
-                host.step.dependOn(&partition.step);
-                linked.append(b.allocator, partition) catch @panic("OOM");
-            },
-            .static_path => |path| {
-                path.addStepDependencies(&host.step);
-                files.append(b.allocator, path) catch @panic("OOM");
-            },
+            .other_step => |partition| linked.append(b.allocator, partition) catch @panic("OOM"),
+            .static_path => |path| files.append(b.allocator, path) catch @panic("OOM"),
             else => {},
         };
 
@@ -207,6 +199,8 @@ pub fn build(b: *std.Build) void {
 
         b.addNamedLazyPath("bootstrap_generator", bootstrap_tool.getEmittedBin());
         @import("build/compiler_rt.zig").configure(b, bootstrap_tool);
+
+        linkGenerated(bootstrap_tool, natives);
         b.step("bootstrap-stage", "Build the next bootstrap generator using the selected stage0").dependOn(&b.addInstallArtifact(bootstrap_tool, .{}).step);
     }
 

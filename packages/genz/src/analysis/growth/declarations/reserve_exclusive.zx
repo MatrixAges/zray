@@ -1,24 +1,31 @@
 import integers from "std:integer"
 
 import {
+    standard_name,
     binary,
     builtin,
+    call,
+    checked,
+    comptime as comptimeExpr,
     conditional,
     emptyObject,
     field,
-    identifier
+    identifier,
+    importPath,
+    integer
 } from "@/ast/context"
-import { binding, guard } from "@/ast/statements/builder"
+import { binding, branch, guard, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
 
 import { head } from "../../state/list"
-import { ptr_field, len_field, cap_field } from "../../types/state"
-import { list_name } from "./const"
-import grow from "./reserve_buffer"
-import capacity from "./reserve_capacity"
+import { cap_field, len_field, ptr_field } from "../../types/state"
+import { reserve_exclusive_raw_name } from "../const"
+import complete from "./complete"
+import { alignment_type_name, list_name, mem_name, minimum_capacity } from "./const"
+import { Method } from "./model"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -69,8 +76,26 @@ export default function (in: Input): Output {
         name: cap_name
     })
 
-    const needed = builtin({
+    const size_of = builtin({
         state: cap.state,
+        name: F.SizeOf,
+        arguments: [symbols.element]
+    })
+
+    const zero_size = binary({
+        state: size_of.state,
+        operator: B.Equal,
+        left: size_of.id,
+        right: symbols.zero
+    })
+
+    const zst_cond = comptimeExpr({
+        state: zero_size.state,
+        value: zero_size.id
+    })
+
+    const needed = builtin({
+        state: zst_cond.state,
         name: F.Max,
         arguments: [
             symbols.count,
@@ -78,93 +103,203 @@ export default function (in: Input): Output {
         ]
     })
 
-    const exclusive = binary({
+    const zst_scope = open(retaining)
+    const needed_name = "needed"
+
+    const zst_needed_bind = binding({
+        state: zst_scope.state,
+        name: needed_name,
+        value: needed.id,
+        mutable: false
+    })
+
+    const zst_needed = identifier({
         state: needed.state,
-        operator: B.NotEqual,
-        left: cap.id,
+        name: needed_name
+    })
+
+    const zst_empty = binary({
+        state: zst_needed.state,
+        operator: B.Equal,
+        left: zst_needed.id,
         right: symbols.zero
     })
 
-    const enough = binary({
-        state: exclusive.state,
-        operator: B.LessEqual,
-        left: needed.id,
-        right: cap.id
+    const zst_empty_obj = emptyObject(zst_empty.state)
+
+    const zst_nonempty = guard({
+        state: zst_needed_bind,
+        condition: zst_empty.id,
+        value: zst_empty_obj.id
     })
 
-    const reuse = binary({
-        state: enough.state,
-        operator: B.LogicalAnd,
-        left: exclusive.id,
-        right: enough.id
+    const minimum = integer({
+        state: zst_empty_obj.state,
+        value: minimum_capacity
     })
 
-    const original = head({
-        context: reuse.state,
+    const zst_cap = builtin({
+        state: minimum.state,
+        name: F.Max,
+        arguments: [
+            zst_needed.id,
+            minimum.id
+        ]
+    })
+
+    const zst_slice = head({
+        context: zst_cap.state,
         fields: in.fields,
         first: in.context.source.field_base + integers.narrow(in.fields.name.length),
         ptr: ptr.id,
         len: symbols.count,
-        cap: cap.id
+        cap: zst_cap.id
     })
 
-    const reused = guard({
-        state: retaining,
-        condition: reuse.id,
-        value: original.root
-    })
-
-    const empty = binary({
-        state: original.context,
-        operator: B.Equal,
-        left: needed.id,
-        right: symbols.zero
-    })
-
-    const empty_value = emptyObject(empty.state)
-
-    const nonempty = guard({
-        state: reused,
-        condition: empty.id,
-        value: empty_value.id
-    })
-
-    const grown = capacity({
-        state: {
-            ...in,
-            context: empty_value.state,
-            statements: nonempty
+    const zst_branch = branch({
+        scope: {
+            ...zst_scope,
+            state: result({
+                state: zst_nonempty,
+                value: zst_slice.root
+            })
         },
-        cap: cap.id,
-        needed: needed.id
+        condition: zst_cond.id
     })
 
-    const new_cap_name = "new_cap"
+    const alignment_type = importPath({
+        state: zst_slice.context,
+        module: standard_name,
+        path: [
+            mem_name,
+            alignment_type_name
+        ]
+    })
 
-    const growing = binding({
-        state: grown.state.statements,
-        name: new_cap_name,
-        value: grown.id,
+    const alignment_of = field({
+        state: alignment_type.state,
+        target: alignment_type.id,
+        name: "of"
+    })
+
+    const elem_align_call = call({
+        state: alignment_of.state,
+        callee: alignment_of.id,
+        arguments: [symbols.element],
+        fallible: false
+    })
+
+    const elem_align = comptimeExpr({
+        state: elem_align_call.state,
+        value: elem_align_call.id
+    })
+
+    const ptr_erased = builtin({
+        state: elem_align.state,
+        name: F.PtrCast,
+        arguments: [ptr.id]
+    })
+
+    const raw_callee = identifier({
+        state: ptr_erased.state,
+        name: reserve_exclusive_raw_name.bytes
+    })
+
+    const raw_call = checked(call({
+        state: raw_callee.state,
+        callee: raw_callee.id,
+        arguments: [
+            symbols.allocator,
+            ptr_erased.id,
+            len.id,
+            cap.id,
+            symbols.count,
+            symbols.minimum,
+            size_of.id,
+            elem_align.id
+        ],
+        fallible: false
+    }))
+
+    const raw_name = "raw"
+
+    const raw_bind = binding({
+        state: zst_branch,
+        name: raw_name,
+        value: raw_call.id,
         mutable: false
     })
 
-    const new_cap = identifier({
-        state: grown.state.context,
-        name: new_cap_name
+    const raw = identifier({
+        state: raw_call.state,
+        name: raw_name
     })
 
-    return grow({
+    const raw_ptr = field({
+        state: raw.state,
+        target: raw.id,
+        name: ptr_field.bytes
+    })
+
+    const raw_len = field({
+        state: raw_ptr.state,
+        target: raw.id,
+        name: len_field.bytes
+    })
+
+    const raw_cap = field({
+        state: raw_len.state,
+        target: raw.id,
+        name: cap_field.bytes
+    })
+
+    const raw_empty = binary({
+        state: raw_cap.state,
+        operator: B.Equal,
+        left: raw_cap.id,
+        right: symbols.zero
+    })
+
+    const raw_empty_obj = emptyObject(raw_empty.state)
+
+    const raw_nonempty = guard({
+        state: raw_bind,
+        condition: raw_empty.id,
+        value: raw_empty_obj.id
+    })
+
+    const aligned = builtin({
+        state: raw_empty_obj.state,
+        name: F.AlignCast,
+        arguments: [raw_ptr.id]
+    })
+
+    const typed_ptr = builtin({
+        state: aligned.state,
+        name: F.PtrCast,
+        arguments: [aligned.id]
+    })
+
+    const final_slice = head({
+        context: typed_ptr.state,
+        fields: zst_slice.fields,
+        first:
+            in.context.source.field_base + integers.narrow(zst_slice.fields.name.length),
+        ptr: typed_ptr.id,
+        len: raw_len.id,
+        cap: raw_cap.id
+    })
+
+    return complete({
         state: {
             ...in,
-            context: new_cap.state,
-            statements: growing,
-            fields: original.fields,
-            extra: grown.state.extra
+            context: final_slice.context,
+            statements: result({
+                state: raw_nonempty,
+                value: final_slice.root
+            }),
+            fields: final_slice.fields
         },
-        ptr: ptr.id,
-        len: len.id,
-        cap: cap.id,
-        new_cap: new_cap.id,
-        exclusive: exclusive.id
+        method: Method.ReserveExclusive
     })
 }

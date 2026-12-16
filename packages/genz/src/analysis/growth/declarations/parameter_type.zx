@@ -6,13 +6,16 @@ import {
     pointer,
     primitive
 } from "@/ast/context"
-import { ExpressionsPrimitive } from "@/printer/model"
+import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 
 import {
     t_name,
     allocator_name,
+    alignment_type_name,
+    elem_align_name,
     items_name,
     list_name,
+    ptr_name,
     target_name,
     path_name,
     frontier_name,
@@ -26,6 +29,7 @@ import {
     allocator_type_name
 } from "./const"
 import pathType from "./path_type"
+import wrapper from "./wrapper"
 
 import type { State, Node as Output } from "./model"
 
@@ -76,6 +80,33 @@ export default function (in: Input): Output {
             },
             id: value.id
         }
+    }
+
+    if (in.name == elem_align_name) {
+        const value = imported({
+            state: in.state.context,
+            module: standard_name,
+            path: [
+                mem_name,
+                alignment_type_name
+            ]
+        })
+
+        return {
+            state: {
+                ...in.state,
+                context: value.state
+            },
+            id: value.id
+        }
+    }
+
+    if (in.name == ptr_name) {
+        return wrapper({
+            state: in.state,
+            kind: ExpressionsKind.ManyPointer,
+            value: in.state.symbols.byte_type
+        })
     }
 
     if (in.name == items_name) {

@@ -3,8 +3,8 @@ name: codex-executor
 description: >-
     Delegate implementation, refactoring, debugging, or verification tasks to the
     local OpenAI codex-cli executor (running non-interactively with --yolo,
-    gpt-6.2-sol, high reasoning effort, and default service tier by default; or
-    gpt-6.2-astra with high effort strictly for high-order thinking/research
+    gpt-6.3-astra, medium reasoning effort, and default service tier by default; or
+    gpt-6.3-astra with xhigh effort strictly for high-order thinking/research
     tasks) while Antigravity acts as the
     orchestrator. Supports up to 6 concurrent executor sessions and limited
     same-topic session reuse (at most 1 resume per session, auto-rotating after
@@ -63,17 +63,17 @@ independent verification, and completion accounting.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `ultrafast` and `6`)
+- **Default command**: `codex exec --yolo -m gpt-6.3-astra -c 'model_reasoning_effort="medium"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `default` and `6`)
 - **Model tiering & token budget**:
-    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `ultrafast`)**: mandatory default for all
+    - **Default (`gpt-6.3-astra`, `medium`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `default`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
-    - **High-order research only (`gpt-6.2-astra`, `high`, `service_tier="default"`,
-      via `--research` or `-m gpt-6.2-astra`)**: permitted **only** for
+    - **High-order research only (`gpt-6.3-astra`, `xhigh`, `service_tier="default"`,
+      via `--research` or `-m gpt-6.3-astra -e xhigh`)**: permitted **only** for
       high-order thinking / deep research tasks (complex architecture or
       compiler/type-system design, stubborn root-cause analysis after standard
       attempts stall, algorithm/paper synthesis and optimization strategy).
-      **Codex built-in `multi_agent` and `multi_agent_v2` are unconditionally disabled for ALL models** (`gpt-6.2-sol`, `gpt-6.2-astra`, or any custom `-m`) — workers must NEVER spawn built-in Codex subagents; research tasks run single-agent and implementation is dispatched externally to `gpt-6.2-sol` workers by the Orchestrator.
+      **Codex built-in `multi_agent` and `multi_agent_v2` are unconditionally disabled for ALL models** (`gpt-6.3-astra` or any custom `-m`) — workers must NEVER spawn built-in Codex subagents; research tasks run single-agent and implementation is dispatched externally to `gpt-6.3-astra` (`medium`) workers by the Orchestrator.
       **Forbidden** for routine coding, mechanical refactors, boilerplate, or
       standard verification because it consumes significantly more tokens; always
       reuse its `-t <topic>` session and keep briefs tightly scoped.
@@ -192,7 +192,7 @@ R=skills/codex-executor/scripts/relay_goal_session.py
 "$S" --list-sessions -C /path/to/repo
 "$S" --list-active [--json]
 
-# Individual worker dispatch or auto-resume with ownership guard (default gpt-6.2-sol, high, default tier)
+# Individual worker dispatch or auto-resume with ownership guard (default gpt-6.3-astra, medium, default tier)
 "$S" -C /path/to/repo -t auth-fix --owns src/auth -p /tmp/brief.md
 
 # Compact wave compliance audit (replaces inline python3 -c)
@@ -202,7 +202,7 @@ python3 "$A" --base HEAD --wave-gate --check-serve
 # Fixed 1-wave /goal session relay (clean repo & 0 active slots required)
 python3 "$R"
 
-# High-order thinking / deep research ONLY (gpt-6.2-astra, high, default tier — high token cost)
+# High-order thinking / deep research ONLY (gpt-6.3-astra, xhigh, default tier — high token cost)
 "$S" -C /path/to/repo -t arch-research --research -p /tmp/research_brief.md
 
 # Delta resume via stdin

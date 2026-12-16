@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MODEL="gpt-6.2-sol"
-EFFORT="high"
+MODEL="gpt-6.3-astra"
+EFFORT="medium"
 SERVICE_TIER="default"
 SERVICE_TIER_EXPLICIT=0
 MAX_CONCURRENT=6
@@ -59,10 +59,10 @@ Options:
       --json                  Emit JSON for --list-active or --inspect
       --json-summary          Emit receipt.json to stdout instead of key=value summary
       --forget-topic <SLUG>   Remove saved session mapping for (workdir, slug)
-  -m, --model <MODEL>         Codex model (default: gpt-6.2-sol)
-  -e, --effort <EFFORT>       Reasoning effort (default: high)
+  -m, --model <MODEL>         Codex model (default: gpt-6.3-astra)
+  -e, --effort <EFFORT>       Reasoning effort (default: medium)
       --service-tier <TIER>   Service tier (default: CODEX_SPEED_TIER in AGENTS.md, fallback default)
-      --research              High-order thinking/research preset (gpt-6.2-astra, high, default tier)
+      --research              High-order thinking/research preset (gpt-6.3-astra, xhigh, default tier)
   -o, --output-file <FILE>    Path to save last agent message
       --events-file <FILE>    Path to save JSONL event stream
       --schema <FILE>         JSON Schema file for --output-schema
@@ -138,8 +138,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --research)
-      MODEL="gpt-6.2-astra"
-      EFFORT="high"
+      MODEL="gpt-6.3-astra"
+      EFFORT="xhigh"
       shift
       ;;
     -o|--output-file)

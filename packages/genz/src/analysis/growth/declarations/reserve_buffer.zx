@@ -3,21 +3,24 @@ import integers from "std:integer"
 import {
     binary,
     builtin,
-    checked,
-    field,
+    call,
     identifier,
+    importPath,
     method,
-    slice
+    slice,
+    text
 } from "@/ast/context"
-import { binding, branch, evaluate, open, result } from "@/ast/statements/builder"
+import { binding, branch, close, evaluate, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as E
 } from "@/printer/model"
 
 import { head } from "../../state/list"
-import { ptr_field, len_field } from "../../types/state"
+import caught from "./caught"
 import complete from "./complete"
+import { fresh_name, out_of_memory_name } from "./const"
 import { Method } from "./model"
 
 import type { State as Growth, State as Output } from "./model"
@@ -28,26 +31,98 @@ export type Input = {
     len: u32,
     cap: u32,
     new_cap: u32,
-    exclusive: u32
+    elem_size: u32,
+    elem_align: u32
 }
 
 export default function (in: Input): Output {
-    const { state, ptr, len, cap, new_cap, exclusive } = in
+    const { state, ptr, len, cap, new_cap, elem_size, elem_align } = in
     const { symbols } = state
 
-    const previous = slice({
+    const mul = importPath({
         state: state.context,
+        module: "std",
+        path: [
+            "math",
+            "mul"
+        ]
+    })
+
+    const product = call({
+        state: mul.state,
+        callee: mul.id,
+        arguments: [
+            symbols.size,
+            new_cap,
+            elem_size
+        ],
+        fallible: false
+    })
+
+    const mul_oom = text({
+        state: product.state,
+        kind: E.ErrorValue,
+        value: out_of_memory_name.bytes
+    })
+
+    const mul_scope = open(state.statements)
+
+    const mul_failure = close(result({
+        state: mul_scope.state,
+        value: mul_oom.id
+    }))
+
+    const checked_mul = caught({
+        state: {
+            ...state,
+            context: mul_oom.state,
+            statements: {
+                ...mul_failure.state,
+                root_tags: mul_scope.parent_tags,
+                root_offsets: mul_scope.parent_offsets
+            }
+        },
+        value: product.id,
+        first: mul_failure.first,
+        count: mul_failure.count
+    })
+
+    const new_bytes_name = "new_bytes"
+
+    const new_bytes_bind = binding({
+        state: checked_mul.state.statements,
+        name: new_bytes_name,
+        value: checked_mul.id,
+        mutable: false
+    })
+
+    const new_bytes = identifier({
+        state: checked_mul.state.context,
+        name: new_bytes_name
+    })
+
+    const old_bytes = binary({
+        state: new_bytes.state,
+        operator: B.Multiply,
+        left: cap,
+        right: elem_size
+    })
+
+    const previous = slice({
+        state: old_bytes.state,
         target: ptr,
-        end: cap
+        end: old_bytes.id
     })
 
     const remap = method({
         state: previous.state,
         target: symbols.allocator,
-        path: ["remap"],
+        path: ["rawRemap"],
         arguments: [
             previous.id,
-            new_cap
+            elem_align,
+            new_bytes.id,
+            symbols.zero
         ]
     })
 
@@ -58,29 +133,24 @@ export default function (in: Input): Output {
         name: remapped_name
     })
 
-    const remapped_ptr = field({
-        state: remapped.state,
-        target: remapped.id,
-        name: ptr_field.bytes
-    })
-
-    const remapped_len = field({
-        state: remapped_ptr.state,
-        target: remapped.id,
-        name: len_field.bytes
-    })
-
     const moved = head({
-        context: remapped_len.state,
+        context: remapped.state,
         fields: state.fields,
         first:
             state.context.source.field_base + integers.narrow(state.fields.name.length),
-        ptr: remapped_ptr.id,
+        ptr: remapped.id,
         len: symbols.count,
-        cap: remapped_len.id
+        cap: new_cap
     })
 
-    const owned = open(state.statements)
+    const has_cap = binary({
+        state: moved.context,
+        operator: B.NotEqual,
+        left: cap,
+        right: symbols.zero
+    })
+
+    const owned = open(new_bytes_bind)
     const remapping = open(owned.state)
 
     const moved_body = result({
@@ -102,51 +172,50 @@ export default function (in: Input): Output {
             ...owned,
             state: attempted
         },
-        condition: exclusive
+        condition: has_cap.id
     })
 
-    const allocation = checked(method({
-        state: moved.context,
+    const allocation = method({
+        state: has_cap.state,
         target: symbols.allocator,
-        path: ["alloc"],
+        path: ["rawAlloc"],
         arguments: [
-            symbols.element,
-            new_cap
+            new_bytes.id,
+            elem_align,
+            symbols.zero
         ]
-    }))
-
-    const name = "buffer"
-
-    const allocated = binding({
-        state: tried,
-        name,
-        value: allocation.id,
-        mutable: false
     })
 
-    const buffer = identifier({
+    const fresh_id = identifier({
         state: allocation.state,
-        name
+        name: fresh_name.bytes
     })
 
-    const prefix = slice({
-        state: buffer.state,
-        target: buffer.id,
-        end: len
+    const len_bytes = binary({
+        state: fresh_id.state,
+        operator: B.Multiply,
+        left: len,
+        right: elem_size
     })
 
-    const items = slice({
-        state: prefix.state,
+    const dst_prefix = slice({
+        state: len_bytes.state,
+        target: fresh_id.id,
+        end: len_bytes.id
+    })
+
+    const src_prefix = slice({
+        state: dst_prefix.state,
         target: ptr,
-        end: len
+        end: len_bytes.id
     })
 
     const copy = builtin({
-        state: items.state,
+        state: src_prefix.state,
         name: F.Memcpy,
         arguments: [
-            prefix.id,
-            items.id
+            dst_prefix.id,
+            src_prefix.id
         ]
     })
 
@@ -157,7 +226,8 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const copying = open(allocated)
+    const allocating = open(tried)
+    const copying = open(allocating.state)
 
     const copied = evaluate({
         state: copying.state,
@@ -176,8 +246,12 @@ export default function (in: Input): Output {
     const free = method({
         state: live.state,
         target: symbols.allocator,
-        path: ["free"],
-        arguments: [previous.id]
+        path: ["rawFree"],
+        arguments: [
+            previous.id,
+            elem_align,
+            symbols.zero
+        ]
     })
 
     const freeing = open(copied_prefix)
@@ -193,35 +267,48 @@ export default function (in: Input): Output {
             ...freeing,
             state: freed
         },
-        condition: exclusive
+        condition: has_cap.id
     })
 
-    const buffer_ptr = field({
-        state: free.state,
-        target: buffer.id,
-        name: ptr_field.bytes
-    })
-
-    const fresh = head({
-        context: buffer_ptr.state,
+    const fresh_slice = head({
+        context: free.state,
         fields: moved.fields,
         first:
             state.context.source.field_base + integers.narrow(moved.fields.name.length),
-        ptr: buffer_ptr.id,
+        ptr: fresh_id.id,
         len: symbols.count,
         cap: new_cap
+    })
+
+    const allocated = branch({
+        scope: {
+            ...allocating,
+            state: result({
+                state: released,
+                value: fresh_slice.root
+            })
+        },
+        condition: allocation.id,
+        capture: fresh_name.bytes
+    })
+
+    const oom = text({
+        state: fresh_slice.context,
+        kind: E.ErrorValue,
+        value: out_of_memory_name.bytes
     })
 
     return complete({
         state: {
             ...state,
-            context: fresh.context,
+            context: oom.state,
             statements: result({
-                state: released,
-                value: fresh.root
+                state: allocated,
+                value: oom.id
             }),
-            fields: fresh.fields
+            fields: fresh_slice.fields,
+            extra: checked_mul.state.extra
         },
-        method: Method.ReserveExclusive
+        method: Method.ReserveExclusiveRaw
     })
 }

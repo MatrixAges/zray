@@ -1,6 +1,7 @@
-import { builtin, constSlice, identifier } from "@/ast/context"
+import { builtin, call, constSlice, identifier } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
+import { slice_type } from "../../types/state"
 import { dst_name, list_name } from "./const"
 import fallible from "./fallible"
 import { Method } from "./model"
@@ -19,6 +20,28 @@ export default function (in: Input): Output {
             state: in.state,
             id: in.state.symbols.type_type
         }
+    }
+
+    if (in.method == Method.ReserveExclusiveRaw) {
+        const slice = identifier({
+            state: in.state.context,
+            name: slice_type.bytes
+        })
+
+        const bytes_slice = call({
+            state: slice.state,
+            callee: slice.id,
+            arguments: [in.state.symbols.byte_type],
+            fallible: false
+        })
+
+        return fallible({
+            state: {
+                ...in.state,
+                context: bytes_slice.state
+            },
+            payload: bytes_slice.id
+        })
     }
 
     if (in.method == Method.ReserveExclusive) {

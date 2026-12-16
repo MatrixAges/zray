@@ -8,6 +8,7 @@ import { slice_type } from "../../types/state"
 import {
     reserve_name,
     reserve_exclusive_name,
+    reserve_exclusive_raw_name,
     allocate_name,
     renew_name,
     convert_fields_name,
@@ -38,6 +39,7 @@ export default function (in: Input): Output {
 
     const name = match in.method {
         Method.Reserve => reserve_name,
+        Method.ReserveExclusiveRaw => reserve_exclusive_raw_name,
         Method.ReserveExclusive => reserve_exclusive_name,
         Method.Allocate => allocate_name,
         Method.SliceType => slice_type,
@@ -59,7 +61,15 @@ export default function (in: Input): Output {
         Method.CopyFields => false,
         Method.CopyUnion => false,
         Method.CopyMap => false,
+        Method.ReserveExclusiveRaw => false,
         _ => true
+    }
+
+    const no_inline = match in.method {
+        Method.Convert => true,
+        Method.ReserveExclusive => true,
+        Method.ReserveExclusiveRaw => true,
+        _ => false
     }
 
     const declaration = makeFunction({
@@ -73,7 +83,7 @@ export default function (in: Input): Output {
         exported,
         abi_export: false,
         inlined: in.method == Method.Reserve,
-        no_inline: in.method == Method.Convert
+        no_inline
     })
 
     const appended = makeAppend({
