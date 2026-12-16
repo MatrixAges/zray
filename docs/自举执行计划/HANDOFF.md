@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-446.md](waves/wave-446.md)：完成 `[x] GW-6b`——落地协议无关量子加密信封 `ProtocolOverlay` 与 `PqcClient`（兼容全 8 协议、双模式 `REKEY`、真实 HTTP/TCP/UDP 套接字端到端验证通过），`test-gateway-reactor 25/25` 与四目标交叉编译 4/4 通过。
+- [wave-447.md](waves/wave-447.md)：完成 `[x] GW-6c` 代码落地与本地全门禁验收（`test-gateway 105/105`、`test-gateway-reactor 27/27`、`smoke_stage1 12.74 MB`、4 目标交叉编译 4/4、`AEGIS-256 11.8 GB/s`）；`GW-6a/6b`（`3cc022f6c`）已过 CI 4/4，最新提交 `fe3fe6b05` 因 GitHub Actions 外部 0s `startup_failure` 暂待 CI 恢复后补跑四端测试与 Benchmark。
 
 ## Next Queue
 
-1. **`GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 与 `<Gateway security=...>` 集成 + 4 端 CI 验证）**：扩展 `<Gateway>` `security="none|pqc_envelope|tls_pqc_hybrid"` 编译期透传，对接标准 `TLS 1.3 (X25519MLKEM768)` 与 PQC-QUIC 数据报加密，完成后一次性跑 GitHub Actions 4 端 PQC 测试与 Benchmark（`--mode ceiling` + 加解密吞吐/握手延迟）。
-2. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）** → **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**。
+1. **`CLI-brocli`（`B1` → `B4`：通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）**：先执行 `B1`（扩展 `packages/std/modules.json`、编译器与 CLI 支持纯 RX/ZX 源码型 `std:*` 模块 + 实现 `std:cli` 与单测 + 晋升 `stage0`），随后推进 `B2` → `B4`；期间适时复检 GitHub Actions 补跑 `GW-6` 四端测试与 `--mode ceiling` Benchmark。
+2. **后续主线**：`CB-1`/`CB-2`（可选性能波）→ `SH-0` → `SH-6`（编译器全仓删 Zig 自举）→ `FS-1`..`FS-5`。

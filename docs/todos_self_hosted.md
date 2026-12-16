@@ -128,10 +128,10 @@ flowchart TD
     - [x] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
     - [x] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
     - [x] `GW-5e`（`udp` / `kcp` / `quic` 游戏与超低延迟 UDP 协议簇）：扩展 RX `Protocol` 枚举加入 `udp`、`kcp`、`quic`；在统一反应器扩展三端批量 UDP 数据报通道（Linux `io_uring` `recvmsg`/`sendmsg` + `recvmmsg`/`sendmmsg` 兜底、`kqueue` UDP、Windows `RIO` `RIOReceiveEx`/`RIOSendEx` over `IOCP`），依次落地原生 `udp`、游戏实时 `kcp`（快速重传/非延迟 ACK ARQ）与 `quic`（多路复用流 + 不可靠 Datagram / HTTP/3 / WebTransport）
-- [ ] **`GW-6`：协议上层可选后量子安全加密与混合 PQC 传输（零外部 C 依赖，防“先截获后量子解密”；整段实现完成后一次性跑 Linux/Windows PQC 握手/帧测试与加解密极限吞吐上限 Benchmark）**
+- [ ] **`GW-6`：协议上层可选后量子安全加密与混合 PQC 传输（零外部 C 依赖，防“先截获后量子解密”；`GW-6a/6b` `3cc022f6c` 已过 GitHub Actions 4/4，`GW-6c` `fe3fe6b05` 本地与 4 目标交叉编译全绿，因 GitHub Actions 外部 0s `startup_failure` 暂待 CI 恢复后补跑一次四端测试与 `--mode ceiling` Benchmark）**
     - [x] `GW-6a`（纯 Zig 后量子密码底座）：直接复用 Zig 0.17.1 内置 `std.crypto` 实现 `X25519 + ML-KEM-768/1024`（NIST FIPS 203）混合抗量子密钥协商、`ML-DSA`（NIST FIPS 204）抗量子身份签名与 `AEGIS-256` / `AES-256-GCM`（256-bit 抗 Grover 算法）就地零拷贝加解密，经 `comptime` 开关保证未开启时零体积、零运行时开销
     - [x] `GW-6b`（协议无关上层端到端量子加密信封）：作为位于应用/帧载荷与传输层之间的可选 `ProtocolOverlay`，同时兼容 `http`、`websocket`、`tcp`、`mqtt`、`grpc`、`udp`、`kcp` 与 `quic`，支持前向保密会话密钥自动重协商（Rekey）并在穿越普通中转/明文网关时保留端到端加密语义
-    - [ ] `GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 集成）：在 `<Gateway>` 开放声明式开关（如 `security="none|pqc_envelope|tls_pqc_hybrid"`），对接标准 `TLS 1.3 (X25519MLKEM768)` 与 `UDP/KCP/QUIC` 数据报加密并补齐三端加解密吞吐/握手延迟基准门禁
+    - [x] `GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 集成）：在 `<Gateway>` 开放声明式开关（如 `security="none|pqc_envelope|tls_pqc_hybrid"`），对接标准 `TLS 1.3 (X25519MLKEM768)` 与 `UDP/KCP/QUIC` 数据报加密并补齐三端加解密吞吐/握手延迟基准门禁
 - [ ] **通用 CLI 标准库 `std:cli`（参考 Brocli）与 `zxc` 命令注册/帮助自动生成重构（[方案](zx_cli_brocli_plan.md)；`B1` 打通纯 RX/ZX 源码型 `std:*` 加载机制并晋升 `stage0`，同步为 `FS-1` 铺路，`B2`–`B4` 无需新 `stage0`；排在 `S4`–`S6` 收口之后、`SH-5.2`/`SH-5.3` 之前执行，严禁与编译器主干功能/性能波混编）**
     - [ ] `B1`：扩展 `packages/std/modules.json` 与标准库加载器支持纯 RX/ZX 源码型 `std:*` 模块，在 `packages/std/src/cli/` 实现 `std:cli`（Schema 声明、扁平无递归命令树、通用解析与跨选项校验、Brocli 风格自动帮助/Usage/精准报错与 `commandsInfo` 元数据，0 新增 Zig/0 `.d.zx`）、补齐 `packages/test/tests/std/cli/**` 单测快照并晋升 `stage0`
     - [ ] `B2`：在 `packages/cli` 通过 `import ... from "std:cli"` 小范围试点迁移 `zxc pkg`（7 个子命令）、`check-rx` 与 `report-unreferenced`，同步消除 `main.zig` `check-rx` 硬编码用法、`package/manifest/init/options.zx` 原始 `in[1]` 下标及 `compiler/build/report_unreferenced.zig` 重复参数循环/`forward_args` 二次解析，实测编译耗时、峰值 RSS、产物体积与回归测试无回退
