@@ -1,7 +1,13 @@
 import check from "./check"
-import { command_check, command_package, flag_help } from "./const"
+import {
+    command_check,
+    command_package,
+    command_report_unreferenced,
+    flag_help
+} from "./const"
 import { Action } from "./model"
 import packageRequest from "./package"
+import reportUnreferenced from "./report_unreferenced"
 
 import type { Request } from "./model"
 
@@ -25,8 +31,9 @@ export default function (in: Input): Output {
     return match in[0] {
         command_package => packageRequest(in),
         command_check => check(in),
-        _ => {
+        command_report_unreferenced => reportUnreferenced(in),
+        _ => ({
             action: Action.Compilation
-        }
+        })
     }
 }

@@ -1,13 +1,14 @@
 import {
-    command_init,
-    command_install,
-    command_inspect,
-    command_workspace,
-    command_graph,
-    command_index,
-    command_resolve
-} from "./const"
+    formatHelp,
+    getString,
+    parse,
+    ParseResult
+} from "std:cli"
+import strings from "std:string"
+
+import { command_init, command_install } from "./const"
 import { Action } from "./model"
+import buildSpec from "./pkg_spec"
 
 import type { Request } from "./model"
 
@@ -22,59 +23,95 @@ export default function (in: Input): Output {
         }
     }
 
-    const action = match in[1] {
-        command_init => Action.PackageInit,
-        command_install => Action.PackageInstall,
-        command_index => Action.PackageIndex,
-        command_resolve => Action.PackageResolve,
-        command_inspect => Action.PackageInspect,
-        command_workspace => Action.PackageWorkspace,
-        command_graph => Action.PackageGraph,
-        _ => Action.PackageUsage
-    }
+    const spec = buildSpec(0)
+    const argv = in.slice(1, in.length)
 
-    if (action == Action.PackageInit || action == Action.PackageInstall) {
-        return {
-            action
-        }
-    }
+    const parsed = parse({
+        spec,
+        argv
+    })
 
-    if (action == Action.PackageResolve) {
-        if (in.length < 4 || in.length > 5) {
-            return {
+    return match parsed {
+        ParseResult.Help(cid) => ({
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cid
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Error(err) => match {
+            in[1] == command_init => ({
+                action: Action.PackageInit
+            }),
+            in[1] == command_install => ({
+                action: Action.PackageInstall
+            }),
+            err.command_id.orZero == 6 || err.command_id.orZero == 7 => ({
                 action: Action.PackageIndexUsage
-            }
-        }
-
-        return {
-            action,
-            path: in.length == 5 ? in[4] : null,
-            name: in[2],
-            range: in[3]
-        }
-    }
-
-    if (action == Action.PackageIndex) {
-        if (in.length > 3) {
-            return {
-                action: Action.PackageIndexUsage
-            }
-        }
-
-        return {
-            action,
-            path: in.length == 3 ? in[2] : null
-        }
-    }
-
-    if (in.length > 3) {
-        return {
+            }),
+            _ => ({
+                action: Action.PackageUsage
+            })
+        },
+        ParseResult.Matched(ok) => match ok.command_id {
+            1 => ({
+                action: Action.PackageInit
+            }),
+            2 => ({
+                action: Action.PackageInstall
+            }),
+            3 => ({
+                action: Action.PackageInspect,
+                path: getString({
+                    success: ok,
+                    name: "path"
+                })
+            }),
+            4 => ({
+                action: Action.PackageWorkspace,
+                path: getString({
+                    success: ok,
+                    name: "path"
+                })
+            }),
+            5 => ({
+                action: Action.PackageGraph,
+                path: getString({
+                    success: ok,
+                    name: "path"
+                })
+            }),
+            6 => ({
+                action: Action.PackageIndex,
+                path: getString({
+                    success: ok,
+                    name: "path"
+                })
+            }),
+            7 => ({
+                action: Action.PackageResolve,
+                path: getString({
+                    success: ok,
+                    name: "path"
+                }),
+                name: getString({
+                    success: ok,
+                    name: "name"
+                }),
+                range: getString({
+                    success: ok,
+                    name: "range"
+                })
+            }),
+            _ => ({
+                action: Action.PackageUsage
+            })
+        },
+        _ => ({
             action: Action.PackageUsage
-        }
-    }
-
-    return {
-        action,
-        path: in.length == 3 ? in[2] : null
+        })
     }
 }

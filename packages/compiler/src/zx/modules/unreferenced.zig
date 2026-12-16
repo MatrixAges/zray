@@ -2,6 +2,7 @@ const std = @import("std");
 const dsl = @import("dsl");
 const zx = @import("zx");
 const project = @import("project.zig");
+const standard_sources = @import("standard_sources.zig");
 
 pub const ExportKind = enum {
     constant,
@@ -409,7 +410,12 @@ pub const Collector = struct {
         const paths = deps.modules.items(.path);
         const edge_lists = deps.modules.items(.dependencies);
 
-        for (paths) |p| try self.markAll(p);
+        for (paths, 0..) |p, row| {
+            const is_std_source = (row < deps.sources.zx_count and row < sources.len and standard_sources.isSourcePath(sources[row].path)) or standard_sources.isSourcePath(p);
+
+            if (!is_std_source) try self.markAll(p);
+        }
+
         if (deps.entry < paths.len) try self.markEntry(paths[deps.entry]);
 
         for (deps.additional_roots) |root_row| {
@@ -424,9 +430,13 @@ pub const Collector = struct {
             try self.markReachable(owner_path);
 
             if (row < deps.sources.zx_count) {
-                const src_text = sources[row].original orelse sources[row].source;
+                const is_std_source = (row < sources.len and standard_sources.isSourcePath(sources[row].path)) or standard_sources.isSourcePath(owner_path);
 
-                try self.recordExports(owner_path, src_text);
+                if (!is_std_source) {
+                    const src_text = sources[row].original orelse sources[row].source;
+
+                    try self.recordExports(owner_path, src_text);
+                }
 
                 if (prefetched.get(row)) |version| {
                     switch (version.result.*) {
@@ -744,7 +754,10 @@ pub const Collector = struct {
         try self.markEntry(entry_path);
 
         for (analyzed.modules) |mod| {
-            try self.markAll(mod.path);
+            if (!standard_sources.isSourcePath(mod.path)) {
+                try self.markAll(mod.path);
+            }
+
             try self.markReachable(mod.path);
 
             var mod_source: ?[]const u8 = null;
@@ -758,7 +771,9 @@ pub const Collector = struct {
             }
 
             if (mod_source) |text| {
-                try self.recordExports(mod.path, text);
+                if (!standard_sources.isSourcePath(mod.path)) {
+                    try self.recordExports(mod.path, text);
+                }
             }
 
             for (mod.imports) |imp| {
@@ -1130,46 +1145,15 @@ pub fn emitMergedReport(io: std.Io, allocator: std.mem.Allocator, manifest_count
     try writeSummary(stdout, manifest_count, collector, report);
 }
 
-pub fn runReportsCli(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
-    var reports: std.ArrayList([]const u8) = .empty;
-    var json_mode = false;
-    var out_json: []const u8 = "";
-    var fail_on_findings = false;
-    var i: usize = 0;
+pub const ReportsOptions = struct {
+    reports: []const []const u8,
+    json_mode: bool = false,
+    out_json: []const u8 = "",
+    fail_on_findings: bool = false,
+};
 
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-
-        if (std.mem.eql(u8, arg, "--reports")) {
-            i += 1;
-
-            while (i < args.len and !std.mem.startsWith(u8, args[i], "--")) : (i += 1) {
-                try reports.append(allocator, args[i]);
-            }
-
-            i -= 1;
-        } else if (std.mem.eql(u8, arg, "--json")) {
-            json_mode = true;
-        } else if (std.mem.eql(u8, arg, "--out-json")) {
-            i += 1;
-
-            if (i >= args.len) {
-                try stderr.writeAll("[report_unreferenced] ERROR: --out-json requires a path\n");
-
-                return false;
-            }
-
-            out_json = args[i];
-        } else if (std.mem.eql(u8, arg, "--fail-on-findings")) {
-            fail_on_findings = true;
-        } else {
-            try stderr.print("[report_unreferenced] ERROR: unknown option '{s}'\n", .{arg});
-
-            return false;
-        }
-    }
-
-    if (reports.items.len == 0) {
+pub fn runReports(io: std.Io, allocator: std.mem.Allocator, opts: ReportsOptions, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
+    if (opts.reports.len == 0) {
         try stderr.writeAll("[report_unreferenced] ERROR: specify --reports <file...>\n");
 
         return false;
@@ -1179,7 +1163,7 @@ pub fn runReportsCli(io: std.Io, allocator: std.mem.Allocator, args: []const []c
 
     defer collector.deinit();
 
-    for (reports.items) |spec| {
+    for (opts.reports) |spec| {
         var scope: []const u8 = "compiler";
         var path: []const u8 = spec;
 
@@ -1201,9 +1185,9 @@ pub fn runReportsCli(io: std.Io, allocator: std.mem.Allocator, args: []const []c
 
     defer report.deinit();
 
-    try emitMergedReport(io, allocator, reports.items.len, &collector, &report, json_mode, out_json, stdout);
+    try emitMergedReport(io, allocator, opts.reports.len, &collector, &report, opts.json_mode, opts.out_json, stdout);
 
-    return !fail_on_findings or report.findings.len == 0;
+    return !opts.fail_on_findings or report.findings.len == 0;
 }
 
 pub fn analyzeZxProject(allocator: std.mem.Allocator, analyzed: anytype, sources: []const project.Source, entry_path: []const u8, all_project_files: []const []const u8) std.mem.Allocator.Error!Report {

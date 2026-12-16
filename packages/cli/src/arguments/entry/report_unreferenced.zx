@@ -1,0 +1,155 @@
+import {
+    formatHelp,
+    formatUsage,
+    getBool,
+    getString,
+    getStringList,
+    OptionKind,
+    OptionRule,
+    parse,
+    ParseResult
+} from "std:cli"
+import strings from "std:string"
+
+import { Action } from "./model"
+
+import type { CliSpec } from "std:cli"
+import type { Request as Output } from "./model"
+
+export type Input = string[]
+
+export default function (in: Input): Output {
+    const spec = buildSpec(0)
+    const expanded = expandReportsArgv(in.slice(1, in.length))
+
+    const parsed = parse({
+        spec,
+        argv: expanded
+    })
+
+    return match parsed {
+        ParseResult.Help(cid) => ({
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cid
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Error(err) => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "[report_unreferenced] ERROR: ",
+                err.message,
+                "\n",
+                formatUsage({
+                    spec,
+                    command_id: 0
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Matched(ok) => ({
+            action: Action.ReportUnreferenced,
+            report_unreferenced: {
+                reports: getStringList({
+                    success: ok,
+                    name: "reports"
+                }),
+                json_mode: getBool({
+                    success: ok,
+                    name: "json"
+                }),
+                out_json: getString({
+                    success: ok,
+                    name: "out-json"
+                }).orEmpty,
+                fail_on_findings: getBool({
+                    success: ok,
+                    name: "fail-on-findings"
+                })
+            }
+        }),
+        _ => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                formatUsage({
+                    spec,
+                    command_id: 0
+                }),
+                "\n"
+            ])
+        })
+    }
+}
+
+function buildSpec(dummy: u8): CliSpec {
+    return {
+        name: "zxc report-unreferenced",
+        description: "Merge unreferenced-code JSON reports across packages",
+        commands: [
+            {
+                name: "report-unreferenced",
+                description: "Merge unreferenced-code JSON reports across packages",
+                options: [
+                    {
+                        name: "reports",
+                        kind: OptionKind.StringList,
+                        value_name: "file",
+                        description: "Input JSON report files ([scope=]path)"
+                    },
+                    {
+                        name: "json",
+                        kind: OptionKind.Flag,
+                        description: "Emit JSON report to stdout"
+                    },
+                    {
+                        name: "out-json",
+                        kind: OptionKind.String,
+                        value_name: "path",
+                        description: "Write JSON report to file"
+                    },
+                    {
+                        name: "fail-on-findings",
+                        kind: OptionKind.Flag,
+                        description: "Exit non-zero if any findings are present"
+                    }
+                ],
+                rules: [OptionRule.Required("reports")]
+            }
+        ]
+    }
+}
+
+function expandReportsArgv(raw: string[]): string[] {
+    const empty_args: string[] = []
+
+    return loop({
+        index: 0,
+        collecting: false,
+        out: empty_args
+    }, {
+        while: s => s.index < raw.length,
+        next: s => {
+            const token = raw[s.index]
+
+            if (token == "--reports") {
+                s.collecting = true
+                s.index += 1
+            } else if (strings.startsWith(token, "--")) {
+                s.collecting = false
+                s.out = s.out.push(token).value
+                s.index += 1
+            } else if (s.collecting) {
+                s.out = s.out.push("--reports").value.push(token).value
+                s.index += 1
+            } else {
+                s.out = s.out.push(token).value
+                s.index += 1
+            }
+        },
+        return: s => s.out
+    })
+}

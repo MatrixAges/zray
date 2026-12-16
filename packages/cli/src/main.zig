@@ -23,25 +23,6 @@ pub fn main(init: std.process.Init) !void {
     defer stdout.flush() catch {};
     defer stderr.flush() catch {};
 
-    if (args.len >= 2 and std.mem.eql(u8, args[1], "report-unreferenced")) {
-        const ok = @import("compiler").unreferenced.runReportsCli(init.io, allocator, args[2..], stdout, stderr) catch |err| {
-            try stderr.print("[report_unreferenced] ERROR: {s}\n", .{@errorName(err)});
-            try stderr.flush();
-
-            std.process.exit(2);
-        };
-
-        try stdout.flush();
-
-        if (!ok) {
-            try stderr.flush();
-
-            std.process.exit(1);
-        }
-
-        return;
-    }
-
     const request = try rules.command_request.executeIn(allocator, args[1..]);
     const check = @import("cli/rx/load.zig");
 
@@ -51,10 +32,15 @@ pub fn main(init: std.process.Init) !void {
             else => return err,
         },
         .Help => help: {
-            try usage(stdout);
+            if (request.diagnostic) |message| {
+                try stdout.writeAll(message);
+            } else {
+                try usage(stdout);
+            }
 
             break :help true;
         },
+        .UsageError => try invalid(stderr, request.diagnostic.?),
         .RxEntry => check.entry(init.io, allocator, init.gpa, request.path.?, request.project, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "check-rx --entry"),
             else => return err,
@@ -63,13 +49,28 @@ pub fn main(init: std.process.Init) !void {
             error.InternalOverflow => try reportInternalOverflow(stderr, "check-rx"),
             else => return err,
         },
-        .RxEntryUsage => try invalid(stderr, "check-rx --entry requires one RX file and optional --project pkg.yaml\n"),
-        .RxSourcesUsage => try invalid(stderr, "check-rx requires the complete set of ordinary RX module paths\n"),
+        .ReportUnreferenced => report: {
+            const opts = request.report_unreferenced.?;
+
+            break :report @import("compiler").unreferenced.runReports(init.io, allocator, .{
+                .reports = opts.reports,
+                .json_mode = opts.json_mode,
+                .out_json = opts.out_json,
+                .fail_on_findings = opts.fail_on_findings,
+            }, stdout, stderr) catch |err| {
+                try stderr.print("[report_unreferenced] ERROR: {s}\n", .{@errorName(err)});
+                try stderr.flush();
+
+                std.process.exit(2);
+            };
+        },
         else => packageCommand(init, request, args[2..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "package command"),
             else => return err,
         },
     };
+
+    try stdout.flush();
 
     if (!success) {
         try stderr.flush();

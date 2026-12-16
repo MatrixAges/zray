@@ -15,6 +15,14 @@ pub fn isSourceStandard(specifier: []const u8) bool {
     return false;
 }
 
+pub fn isSourcePath(path: []const u8) bool {
+    for (catalog) |item| {
+        if (std.mem.eql(u8, item.path, path)) return true;
+    }
+
+    return false;
+}
+
 pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Augmented {
     if (catalog.len == 0) return .{ .sources = sources, .options = options };
 

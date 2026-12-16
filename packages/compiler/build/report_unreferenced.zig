@@ -112,20 +112,12 @@ fn execute(init: std.process.Init, allocator: std.mem.Allocator, args: []const [
     }
 
     if (reports.items.len != 0 and !workspace_mode and manifests.items.len == 0) {
-        var forward_args: std.ArrayList([]const u8) = .empty;
-
-        try forward_args.append(allocator, "--reports");
-        try forward_args.appendSlice(allocator, reports.items);
-        if (json_mode) try forward_args.append(allocator, "--json");
-
-        if (out_json.len != 0) {
-            try forward_args.append(allocator, "--out-json");
-            try forward_args.append(allocator, out_json);
-        }
-
-        if (fail_on_findings) try forward_args.append(allocator, "--fail-on-findings");
-
-        const ok = try compiler.unreferenced.runReportsCli(init.io, allocator, forward_args.items, stdout, stderr);
+        const ok = try compiler.unreferenced.runReports(init.io, allocator, .{
+            .reports = reports.items,
+            .json_mode = json_mode,
+            .out_json = out_json,
+            .fail_on_findings = fail_on_findings,
+        }, stdout, stderr);
 
         return if (ok) 0 else 1;
     }

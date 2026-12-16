@@ -1,6 +1,14 @@
+export type ReportUnreferencedOptions = {
+    reports: string[],
+    json_mode: bool,
+    out_json: string,
+    fail_on_findings: bool
+}
+
 export enum Action {
     Compilation,
     Help,
+    UsageError,
     PackageUsage,
     PackageIndexUsage,
     PackageInstall,
@@ -12,8 +20,7 @@ export enum Action {
     PackageResolve,
     RxEntry,
     RxSources,
-    RxEntryUsage,
-    RxSourcesUsage
+    ReportUnreferenced
 }
 
 export type Request = {
@@ -21,5 +28,7 @@ export type Request = {
     path?: string,
     project?: string,
     name?: string,
-    range?: string
+    range?: string,
+    diagnostic?: string,
+    report_unreferenced?: ReportUnreferencedOptions
 }

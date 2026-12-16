@@ -1,6 +1,10 @@
-import bytes from "std:bytes"
+import { getBool, getString, parse, ParseResult } from "std:cli"
+import strings from "std:string"
 
 import { flag_frozen, flag_index, flag_offline, option_prefix } from "./const"
+import { buildPkgSpec, dupFlags as hasDuplicateFlag } from "./entry"
+
+import type { ParseSuccess } from "std:cli"
 
 export type Input = string[]
 
@@ -14,8 +18,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const initial: Output = {
-        valid: true,
+    const invalid_out: Output = {
+        valid: false,
         offline: false,
         frozen: false,
         path: null,
@@ -23,43 +27,74 @@ export default function (in: Input): Output {
         cursor: 0
     }
 
-    return loop(initial, {
-        while: state => state.valid && state.cursor < in.length,
-        next: state => {
-            const arg = in[state.cursor]
-
-            state.cursor += 1
-            switch (arg) {
-                case flag_offline:
-                    state.valid = !state.offline
-                    state.offline = true
-                case flag_frozen:
-                    state.valid = !state.frozen
-                    state.frozen = true
-                case flag_index:
-                    if (state.index.isNotNull || state.cursor == in.length) {
-                        state.valid = false
-                    } else {
-                        const value = in[state.cursor]
-
-                        state.valid = value.isNotEmpty && !bytes.startsWithText(
-                            value.bytes,
-                            0,
-                            option_prefix
-                        )
-                        state.index = value
-                        state.cursor += 1
-                    }
-                default:
-                    const positional = arg.isNotEmpty && !bytes.startsWithText(
-                        arg.bytes,
-                        0,
-                        option_prefix
-                    )
-
-                    state.valid = state.path.isNull && positional
-                    state.path = arg
-            }
-        }
+    const dup = hasDuplicateFlag({
+        argv: in,
+        flags: [flag_offline, flag_frozen, flag_index]
     })
+
+    if (dup) {
+        return invalid_out
+    }
+
+    const init_argv: string[] = ["install"]
+    const argv = init_argv.concat(in).value
+
+    const parsed = parse({
+        spec: buildPkgSpec(0),
+        argv
+    })
+
+    return match parsed {
+        ParseResult.Matched(ok) => matchedInstall(ok),
+        _ => invalid_out
+    }
+}
+
+function validOptionalValue(value: string?): bool {
+    if (value.isNull) {
+        return true
+    }
+
+    return value.isNotEmpty && !strings.startsWith(value, option_prefix)
+}
+
+function matchedInstall(ok: ParseSuccess): Output {
+    const path = getString({
+        success: ok,
+        name: "path"
+    })
+
+    const index = getString({
+        success: ok,
+        name: "index"
+    })
+
+    const valid =
+        ok.command_id == 2 && validOptionalValue(path) && validOptionalValue(index)
+
+    if (!valid) {
+        return {
+            valid: false,
+            offline: false,
+            frozen: false,
+            path: null,
+            index: null,
+            cursor: 0
+        }
+    }
+
+    return {
+        valid: true,
+        offline: getBool({
+            success: ok,
+            name: "offline"
+        }),
+        frozen: getBool({
+            success: ok,
+            name: "frozen-lockfile"
+        }),
+        path,
+        index,
+        cursor: 0
+    }
 }

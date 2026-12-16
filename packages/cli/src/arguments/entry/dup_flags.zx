@@ -1,0 +1,81 @@
+import strings from "std:string"
+
+export type Input = {
+    argv: string[],
+    flags: string[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const empty_seen: string[] = []
+
+    return loop({
+        index: 0,
+        seen: empty_seen,
+        dup: false,
+        done: false
+    }, {
+        while: s => !s.dup && !s.done && s.index < in.argv.length,
+        next: s => {
+            const token = in.argv[s.index]
+
+            if (token == "--") {
+                s.done = true
+            } else {
+                const matched = matchFlag(token, in.flags)
+
+                if (matched.isNotNull) {
+                    if (hasSeen(s.seen, matched)) {
+                        s.dup = true
+                    } else {
+                        s.seen = s.seen.push(matched).value
+                    }
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.dup
+    })
+}
+
+function matchFlag(token: string, flags: string[]): string? {
+    const none_flag: string? = null
+
+    return loop({
+        index: 0,
+        found: none_flag
+    }, {
+        while: s => s.found.isNull && s.index < flags.length,
+        next: s => {
+            const flag = flags[s.index]
+            const eq_prefix = strings.concatAll([flag, "="])
+            const matches = token == flag || strings.startsWith(token, eq_prefix)
+
+            if (matches) {
+                s.found = flag
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}
+
+function hasSeen(items: string[], target: string): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < items.length,
+        next: s => {
+            if (items[s.index] == target) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

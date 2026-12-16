@@ -1,0 +1,160 @@
+import { OptionKind, OptionRule } from "std:cli"
+
+import type { CliSpec } from "std:cli"
+
+export type Input = u8
+
+export type Output = CliSpec
+
+export default function (in: Input): Output {
+    return {
+        name: "zxc pkg",
+        description: "Manage zray package manifests, lockfiles, and workspaces",
+        commands: [
+            {
+                name: "pkg",
+                description: "Package management commands",
+                subcommands: [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7
+                ]
+            },
+            {
+                name: "init",
+                summary: "Initialize a pkg.yaml manifest",
+                parent: 0,
+                options: [
+                    {
+                        name: "name",
+                        kind: OptionKind.Positional,
+                        value_name: "name",
+                        description: "Package name"
+                    },
+                    {
+                        name: "version",
+                        kind: OptionKind.String,
+                        value_name: "version",
+                        description: "Initial package version"
+                    },
+                    {
+                        name: "entry",
+                        kind: OptionKind.String,
+                        value_name: "path",
+                        description: "Package entrypoint file"
+                    },
+                    {
+                        name: "private",
+                        kind: OptionKind.Flag,
+                        description: "Mark package as private"
+                    }
+                ],
+                rules: [OptionRule.Required("name")]
+            },
+            {
+                name: "install",
+                summary: "Install dependencies from pkg.yaml",
+                parent: 0,
+                options: [
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "pkg.yaml",
+                        description: "Manifest path"
+                    },
+                    {
+                        name: "index",
+                        kind: OptionKind.String,
+                        value_name: "index.json",
+                        description: "Package registry index path"
+                    },
+                    {
+                        name: "offline",
+                        kind: OptionKind.Flag,
+                        description: "Use local package store cache only"
+                    },
+                    {
+                        name: "frozen-lockfile",
+                        kind: OptionKind.Flag,
+                        description: "Fail if lockfile updates are needed"
+                    }
+                ]
+            },
+            {
+                name: "inspect",
+                summary: "Inspect manifest summary",
+                parent: 0,
+                options: [
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "pkg.yaml"
+                    }
+                ]
+            },
+            {
+                name: "workspace",
+                summary: "Inspect workspace packages",
+                parent: 0,
+                options: [
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "pkg.yaml"
+                    }
+                ]
+            },
+            {
+                name: "graph",
+                summary: "Print dependency graph",
+                parent: 0,
+                options: [
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "pkg.yaml"
+                    }
+                ]
+            },
+            {
+                name: "index",
+                summary: "Build or inspect a registry index",
+                parent: 0,
+                options: [
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "index.json"
+                    }
+                ]
+            },
+            {
+                name: "resolve",
+                summary: "Resolve a package version against an index",
+                parent: 0,
+                options: [
+                    {
+                        name: "name",
+                        kind: OptionKind.Positional,
+                        value_name: "name"
+                    },
+                    {
+                        name: "range",
+                        kind: OptionKind.Positional,
+                        value_name: "range"
+                    },
+                    {
+                        name: "path",
+                        kind: OptionKind.Positional,
+                        value_name: "index.json"
+                    }
+                ],
+                rules: [OptionRule.Required("name"), OptionRule.Required("range")]
+            }
+        ]
+    }
+}

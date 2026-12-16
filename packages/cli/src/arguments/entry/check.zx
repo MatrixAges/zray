@@ -1,39 +1,124 @@
-import { flag_entry, flag_project } from "../const"
+import {
+    formatError,
+    formatHelp,
+    formatUsage,
+    getString,
+    parse,
+    ParseResult
+} from "std:cli"
+import strings from "std:string"
+
+import buildSpec from "./check_spec"
 import { Action } from "./model"
 
+import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Request as Output } from "./model"
 
 export type Input = string[]
 
 export default function (in: Input): Output {
-    if (in.isSingle) {
+    const spec = buildSpec(0)
+    const rest = in.slice(1, in.length)
+
+    if (rest.isEmpty) {
         return {
-            action: Action.RxSourcesUsage
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "check-rx requires the complete set of ordinary RX module paths\n",
+                formatUsage({
+                    spec,
+                    command_id: 0
+                }),
+                "\n"
+            ])
         }
     }
 
-    if (in[1] != flag_entry) {
+    if (!hasFlagToken(rest)) {
         return {
             action: Action.RxSources
         }
     }
 
-    if (in.length == 3) {
-        return {
-            action: Action.RxEntry,
-            path: in[2]
-        }
-    }
+    const parsed = parse({
+        spec,
+        argv: rest
+    })
 
-    if (in.length == 5 && in[3] == flag_project) {
-        return {
-            action: Action.RxEntry,
-            path: in[2],
-            project: in[4]
-        }
+    return match parsed {
+        ParseResult.Help(cid) => ({
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cid
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Error(err) => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                formatError({
+                    error: err,
+                    spec
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Matched(ok) => matchedCheck(spec, ok),
+        _ => usageError(spec)
     }
+}
 
+function usageError(spec: CliSpec): Output {
     return {
-        action: Action.RxEntryUsage
+        action: Action.UsageError,
+        diagnostic: strings.concatAll([
+            formatUsage({
+                spec,
+                command_id: 0
+            }),
+            "\n"
+        ])
     }
+}
+
+function matchedCheck(spec: CliSpec, ok: ParseSuccess): Output {
+    const entry = getString({
+        success: ok,
+        name: "entry"
+    })
+
+    const valid_entry = entry.isNotNull && ok.positionals.isEmpty
+
+    if (valid_entry) {
+        return {
+            action: Action.RxEntry,
+            path: entry,
+            project: getString({
+                success: ok,
+                name: "project"
+            })
+        }
+    }
+
+    return usageError(spec)
+}
+
+function hasFlagToken(tokens: string[]): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < tokens.length,
+        next: s => {
+            if (strings.startsWith(tokens[s.index], "-")) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
 }

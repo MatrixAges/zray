@@ -1,43 +1,77 @@
+import { getBool, getString, parse, ParseResult } from "std:cli"
+
 import { flag_entry, flag_private, flag_version } from "./const"
+import { buildPkgSpec, dupFlags as hasDuplicateFlag } from "./entry"
+
+import type { ParseSuccess } from "std:cli"
 
 export type Input = string[]
 
 export type Output = {
     valid: bool,
     private: bool,
-    version: u64,
-    entry: u64,
-    cursor: u64
+    name?: string,
+    version?: string,
+    entry?: string
 }
 
 export default function (in: Input): Output {
-    return loop({
-        valid: in.length >= 2,
-        private: false,
-        version: 0,
-        entry: 0,
-        cursor: 2
-    }, {
-        while: state => state.valid && state.cursor < in.length,
-        next: state => {
-            const option = in[state.cursor]
+    const empty_out: Output = {
+        valid: false,
+        private: false
+    }
 
-            state.cursor += 1
-            switch (option) {
-                case flag_private:
-                    state.valid = !state.private
-                    state.private = true
-                case flag_entry:
-                    state.valid = state.entry.isZero && state.cursor < in.length
-                    state.entry = state.cursor
-                    state.cursor += 1
-                case flag_version:
-                    state.valid = state.version.isZero && state.cursor < in.length
-                    state.version = state.cursor
-                    state.cursor += 1
-                default:
-                    state.valid = false
-            }
-        }
+    if (in.length < 2) {
+        return empty_out
+    }
+
+    const dup = hasDuplicateFlag({
+        argv: in.slice(1, in.length),
+        flags: [flag_private, flag_version, flag_entry]
     })
+
+    if (dup) {
+        return empty_out
+    }
+
+    const parsed = parse({
+        spec: buildPkgSpec(0),
+        argv: in
+    })
+
+    return match parsed {
+        ParseResult.Matched(ok) => matchedInit(ok),
+        _ => empty_out
+    }
+}
+
+function matchedInit(ok: ParseSuccess): Output {
+    const name = getString({
+        success: ok,
+        name: "name"
+    })
+
+    if (ok.command_id != 1 || name.isNull) {
+        return {
+            valid: false,
+            private: false
+        }
+    }
+
+    return {
+        valid: true,
+        private: getBool({
+            success: ok,
+            name: "private"
+        }),
+        name,
+        version: getString({
+            success: ok,
+            name: "version"
+        }),
+        entry: getString({
+            success: ok,
+            name: "entry"
+        })
+    }
 }
