@@ -313,7 +313,7 @@ fn MacosUdp(comptime Handler: type) type {
             addr: types.ListenAddr,
             ctx: Handler.Context,
         ) !void {
-            const workers = @max(listen_cfg.worker_count, 1);
+            const workers = listen_cfg.resolveWorkerCount();
             const sockets = try gpa.alloc(c_int, workers);
 
             defer gpa.free(sockets);
@@ -365,9 +365,10 @@ fn MacosUdp(comptime Handler: type) type {
             opened = 1;
 
             while (barrier.ready_count.load(.acquire) < spawned) std.atomic.spinLoopHint();
+            if (listen_cfg.control) |ctrl| ctrl.setPort(first.port);
 
             if (listen_cfg.ready_cb) |cb| {
-                cb(listen_cfg.ready_ctx, first.port, listen_cfg.listen, workers);
+                cb(listen_cfg.ready_ctx, first.port, "kqueue", workers);
             }
 
             opened = 0;
@@ -717,7 +718,7 @@ fn LinuxUdp(comptime Handler: type) type {
                             slots[i].iov[0] = .{ .base = &slots[i].buf, .len = slots[i].buf.len };
 
                             mmsgs[i] = .{
-                                .msg_hdr = .{
+                                .hdr = .{
                                     .name = @ptrCast(&slots[i].addr),
                                     .namelen = @sizeOf(linux.sockaddr.storage),
                                     .iov = &slots[i].iov,
@@ -726,7 +727,7 @@ fn LinuxUdp(comptime Handler: type) type {
                                     .controllen = 0,
                                     .flags = 0,
                                 },
-                                .msg_len = 0,
+                                .len = 0,
                             };
                         }
 
@@ -744,7 +745,7 @@ fn LinuxUdp(comptime Handler: type) type {
                                     gpa,
                                     &state,
                                     peer,
-                                    slots[i].buf[0..mmsgs[i].msg_len],
+                                    slots[i].buf[0..mmsgs[i].len],
                                     now,
                                     &tx,
                                     &scratch,
@@ -792,12 +793,13 @@ fn LinuxUdp(comptime Handler: type) type {
             addr: types.ListenAddr,
             ctx: Handler.Context,
         ) !void {
-            const use_uring = switch (listen_cfg.backend) {
-                .auto, .io_uring => probeUring(),
-                else => false,
+            const use_uring = switch (listen_cfg.backend_mode) {
+                .auto => probeUring(),
+                .primary => if (probeUring()) true else return error.IoUringUnavailable,
+                .fallback => false,
             };
 
-            const workers = @max(listen_cfg.worker_count, 1);
+            const workers = listen_cfg.resolveWorkerCount();
             const sockets = try gpa.alloc(linux.fd_t, workers);
 
             defer gpa.free(sockets);
@@ -849,9 +851,10 @@ fn LinuxUdp(comptime Handler: type) type {
             opened = 1;
 
             while (barrier.ready_count.load(.acquire) < spawned) std.atomic.spinLoopHint();
+            if (listen_cfg.control) |ctrl| ctrl.setPort(first.port);
 
             if (listen_cfg.ready_cb) |cb| {
-                cb(listen_cfg.ready_ctx, first.port, listen_cfg.listen, 1);
+                cb(listen_cfg.ready_ctx, first.port, if (use_uring) "io_uring" else "epoll", workers);
             }
 
             opened = 0;
@@ -969,6 +972,8 @@ fn WindowsUdp(comptime Handler: type) type {
             .Data4 = .{ 0xb1, 0x65, 0x9e, 0x2e, 0xe8, 0xc7, 0x9e, 0x3f },
         };
 
+        extern "ws2_32" fn WSAStartup(u16, *anyopaque) callconv(.winapi) i32;
+        extern "ws2_32" fn WSACleanup() callconv(.winapi) i32;
         extern "ws2_32" fn WSASocketW(i32, i32, i32, ?*anyopaque, u32, u32) callconv(.winapi) SOCKET;
         extern "ws2_32" fn closesocket(SOCKET) callconv(.winapi) i32;
         extern "ws2_32" fn bind(SOCKET, *const anyopaque, i32) callconv(.winapi) i32;
@@ -1003,13 +1008,15 @@ fn WindowsUdp(comptime Handler: type) type {
             tx_addrs: []SOCKADDR_INET,
             next_slot: usize = 0,
         };
+
+        const TX_SLOTS: usize = BATCH_SLOTS * 4;
+
         fn sendViaRio(raw_ctx: ?*anyopaque, peer: PeerAddr, payload: []const u8) !void {
             const tx: *RioTxCtx = @ptrCast(@alignCast(raw_ctx.?));
 
             if (payload.len > MAX_DGRAM_BUF) return error.PacketTooLarge;
 
-            const idx = tx.next_slot % BATCH_SLOTS;
-
+            const idx = tx.next_slot % TX_SLOTS;
             tx.next_slot +%= 1;
             const data_off = idx * MAX_DGRAM_BUF;
 
@@ -1029,7 +1036,7 @@ fn WindowsUdp(comptime Handler: type) type {
                 .Length = @sizeOf(SOCKADDR_INET),
             };
 
-            if (tx.rio.RIOSendEx.?(tx.rq, &data_buf, 1, null, &addr_buf, null, null, 0, BATCH_SLOTS + idx) == 0) {
+            if (tx.rio.RIOSendEx.?(tx.rq, &data_buf, 1, null, &addr_buf, null, null, 0, BATCH_SLOTS + idx) == .FALSE) {
                 return error.SendFailed;
             }
         }
@@ -1113,11 +1120,13 @@ fn WindowsUdp(comptime Handler: type) type {
             addr: types.ListenAddr,
             ctx: Handler.Context,
         ) !void {
-            try std.os.windows.WSAStartup(2, 2);
+            var wsa_data: [512]u8 align(8) = undefined;
 
-            defer std.os.windows.WSACleanup() catch {};
+            if (WSAStartup(0x0202, &wsa_data) != 0) return error.WsaStartupFailed;
 
-            if (listen_cfg.backend != .iocp) {
+            defer _ = WSACleanup();
+
+            if (listen_cfg.backend_mode != .fallback) {
                 if (createWinSocket(addr, 0x101)) |s| {
                     if (loadRio(s.sock)) |rio| {
                         return serveRio(gpa, listen_cfg, s.sock, s.port, rio, ctx);
@@ -1125,6 +1134,8 @@ fn WindowsUdp(comptime Handler: type) type {
 
                     _ = closesocket(s.sock);
                 } else |_| {}
+
+                if (listen_cfg.backend_mode == .primary) return error.RioUnavailable;
             }
 
             const s = try createWinSocket(addr, 0x01);
@@ -1143,7 +1154,8 @@ fn WindowsUdp(comptime Handler: type) type {
             var tx_ctx = FallbackTxCtx{ .sock = s.sock };
             var tx = UdpTx{ .ctx = &tx_ctx, .sendFn = sendFallback };
 
-            if (listen_cfg.ready_cb) |cb| cb(listen_cfg.ready_ctx, s.port, listen_cfg.listen, 1);
+            if (listen_cfg.control) |ctrl| ctrl.setPort(s.port);
+            if (listen_cfg.ready_cb) |cb| cb(listen_cfg.ready_ctx, s.port, "iocp", 1);
 
             var buf: [MAX_DGRAM_BUF]u8 = undefined;
 
@@ -1188,7 +1200,12 @@ fn WindowsUdp(comptime Handler: type) type {
             rio: RIO_EXTENSION_FUNCTION_TABLE,
             ctx: Handler.Context,
         ) !void {
-            defer _ = closesocket(sock);
+            var sock_closed = false;
+
+            defer if (!sock_closed) {
+                _ = closesocket(sock);
+            };
+
             const iocp = CreateIoCompletionPort(windows.INVALID_HANDLE_VALUE, null, 0, 1) orelse return error.IocpCreateFailed;
 
             defer windows.CloseHandle(iocp);
@@ -1200,16 +1217,17 @@ fn WindowsUdp(comptime Handler: type) type {
                 .u = .{ .Iocp = .{ .IocpHandle = iocp, .CompletionKey = null, .Overlapped = &ov } },
             };
 
-            const cq = rio.RIOCreateCompletionQueue.?(BATCH_SLOTS * 4, &notif) orelse return error.RioFailed;
+            const cq = rio.RIOCreateCompletionQueue.?(BATCH_SLOTS + TX_SLOTS, &notif) orelse return error.RioFailed;
+            var cq_closed = false;
 
-            defer rio.RIOCloseCompletionQueue.?(cq);
+            defer if (!cq_closed) rio.RIOCloseCompletionQueue.?(cq);
 
-            const rq = rio.RIOCreateRequestQueue.?(sock, BATCH_SLOTS, 1, BATCH_SLOTS, 1, cq, cq, 0) orelse return error.RioFailed;
+            const rq = rio.RIOCreateRequestQueue.?(sock, BATCH_SLOTS, 1, TX_SLOTS, 1, cq, cq, 0) orelse return error.RioFailed;
             const rx_data = try gpa.alloc(u8, BATCH_SLOTS * MAX_DGRAM_BUF);
 
             defer gpa.free(rx_data);
 
-            const tx_data = try gpa.alloc(u8, BATCH_SLOTS * MAX_DGRAM_BUF);
+            const tx_data = try gpa.alloc(u8, TX_SLOTS * MAX_DGRAM_BUF);
 
             defer gpa.free(tx_data);
 
@@ -1217,7 +1235,7 @@ fn WindowsUdp(comptime Handler: type) type {
 
             defer gpa.free(rx_addrs);
 
-            const tx_addrs = try gpa.alloc(SOCKADDR_INET, BATCH_SLOTS);
+            const tx_addrs = try gpa.alloc(SOCKADDR_INET, TX_SLOTS);
 
             defer gpa.free(tx_addrs);
 
@@ -1236,6 +1254,15 @@ fn WindowsUdp(comptime Handler: type) type {
             const tx_addr_id = rio.RIORegisterBuffer.?(@ptrCast(tx_addrs.ptr), @intCast(tx_addrs.len * @sizeOf(SOCKADDR_INET))) orelse return error.RioFailed;
 
             defer rio.RIODeregisterBuffer.?(tx_addr_id);
+
+            defer {
+                _ = closesocket(sock);
+                sock_closed = true;
+
+                rio.RIOCloseCompletionQueue.?(cq);
+
+                cq_closed = true;
+            }
 
             for (0..BATCH_SLOTS) |i| {
                 const db = RIO_BUF{ .BufferId = rx_data_id, .Offset = @intCast(i * MAX_DGRAM_BUF), .Length = MAX_DGRAM_BUF };
@@ -1262,12 +1289,13 @@ fn WindowsUdp(comptime Handler: type) type {
 
             var tx = UdpTx{ .ctx = &tx_ctx, .sendFn = sendViaRio };
 
-            if (listen_cfg.ready_cb) |cb| cb(listen_cfg.ready_ctx, port, listen_cfg.listen, 1);
+            if (listen_cfg.control) |ctrl| ctrl.setPort(port);
+            if (listen_cfg.ready_cb) |cb| cb(listen_cfg.ready_ctx, port, "rio", 1);
 
             _ = rio.RIONotify.?(cq);
 
             var entries: [8]OVERLAPPED_ENTRY = undefined;
-            var results: [BATCH_SLOTS * 2]RIORESULT = undefined;
+            var results: [BATCH_SLOTS * 8]RIORESULT = undefined;
 
             while (true) {
                 if (listen_cfg.control) |ctrl| {
@@ -1275,7 +1303,7 @@ fn WindowsUdp(comptime Handler: type) type {
                 }
 
                 var popped: u32 = 0;
-                _ = GetQueuedCompletionStatusEx(iocp, &entries, entries.len, &popped, 10, 0);
+                _ = GetQueuedCompletionStatusEx(iocp, &entries, entries.len, &popped, 10, .FALSE);
 
                 const now = monotonicMs();
 

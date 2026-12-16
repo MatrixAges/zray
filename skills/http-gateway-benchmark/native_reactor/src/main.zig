@@ -26,11 +26,11 @@ fn benchDispatch(
     req: *const gateway.HttpRequest,
     res: *gateway.HttpResponse,
 ) !void {
-    if (req.method == .GET and std.mem.eql(u8, req.path, "/plaintext")) {
+    if ((req.method == .GET or req.method == .POST) and std.mem.eql(u8, req.path, "/plaintext")) {
         return res.send(200, "OK", &json_headers, "\"Hello, World!\"");
     }
 
-    if (req.method == .GET and std.mem.eql(u8, req.path, "/json")) {
+    if ((req.method == .GET or req.method == .POST) and std.mem.eql(u8, req.path, "/json")) {
         return res.send(200, "OK", &json_headers, "{\"message\":\"Hello, World!\"}");
     }
 
@@ -145,6 +145,7 @@ pub fn main(init: std.process.Init) !void {
     var port: u16 = 18086;
     var workers: usize = 0;
     var backend_arg: []const u8 = "auto";
+    var protocol_arg: []const u8 = "http";
     var args_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, init.gpa);
 
     defer args_it.deinit();
@@ -164,6 +165,10 @@ pub fn main(init: std.process.Init) !void {
             backend_arg = try init.arena.allocator().dupe(u8, arg["--backend=".len..]);
         } else if (std.mem.eql(u8, arg, "--backend")) {
             if (args_it.next()) |v| backend_arg = try init.arena.allocator().dupe(u8, v);
+        } else if (std.mem.startsWith(u8, arg, "--protocol=")) {
+            protocol_arg = try init.arena.allocator().dupe(u8, arg["--protocol=".len..]);
+        } else if (std.mem.eql(u8, arg, "--protocol")) {
+            if (args_it.next()) |v| protocol_arg = try init.arena.allocator().dupe(u8, v);
         }
     }
 
@@ -177,15 +182,37 @@ pub fn main(init: std.process.Init) !void {
     const listen_addr = try std.fmt.allocPrint(init.arena.allocator(), "127.0.0.1:{d}", .{port});
     const io_val = init.io;
 
-    try gateway.serveHttp(init.gpa, .{
+    const listen_cfg = gateway.ListenConfig{
         .listen = listen_addr,
         .worker_count = workers,
         .backend_mode = mode,
         .ready_cb = announceReady,
         .ready_ctx = @ptrCast(@constCast(&io_val)),
-    }, .{
+    };
+
+    const http_cfg = gateway.Http1Config{
         .max_header_bytes = 8192,
         .max_body_bytes = core.MAX_BODY_SIZE,
         .dispatch = benchDispatch,
-    });
+    };
+
+    if (std.mem.eql(u8, protocol_arg, "http")) {
+        return gateway.serve(init.gpa, listen_cfg, "http", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "websocket")) {
+        return gateway.serve(init.gpa, listen_cfg, "websocket", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "tcp")) {
+        return gateway.serve(init.gpa, listen_cfg, "tcp", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "mqtt")) {
+        return gateway.serve(init.gpa, listen_cfg, "mqtt", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "grpc")) {
+        return gateway.serve(init.gpa, listen_cfg, "grpc", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "udp")) {
+        return gateway.serve(init.gpa, listen_cfg, "udp", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "kcp")) {
+        return gateway.serve(init.gpa, listen_cfg, "kcp", http_cfg);
+    } else if (std.mem.eql(u8, protocol_arg, "quic")) {
+        return gateway.serve(init.gpa, listen_cfg, "quic", http_cfg);
+    } else {
+        return error.UnsupportedProtocol;
+    }
 }

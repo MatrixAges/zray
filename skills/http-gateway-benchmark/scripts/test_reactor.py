@@ -19,9 +19,17 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from protocol_checks import PROTOCOL_TESTS
+
 
 def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def free_udp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
 
@@ -63,7 +71,9 @@ def build_payloads() -> dict[str, bytes]:
     }
 
 
-def start_and_wait_ready(cmd: list[str], port: int, timeout_s: float = 15.0) -> tuple[subprocess.Popen[bytes], str, list[str]]:
+def start_and_wait_ready(
+    cmd: list[str], port: int, timeout_s: float = 15.0, is_udp: bool = False
+) -> tuple[subprocess.Popen[bytes], str, list[str]]:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines: list[str] = []
     ready_line: str | None = None
@@ -95,6 +105,10 @@ def start_and_wait_ready(cmd: list[str], port: int, timeout_s: float = 15.0) -> 
     if ready_line is None:
         stop_proc(proc)
         raise RuntimeError(f"Timed out waiting READY line on port {port}; stdout={lines}")
+
+    if is_udp:
+        time.sleep(0.02)
+        return proc, ready_line, lines
 
     # Wait briefly until TCP accepts cleanly.
     end = time.monotonic() + 5.0
@@ -260,6 +274,20 @@ def collect_baseline(baseline_bin: str, payloads: dict[str, bytes]) -> dict[str,
         stop_proc(proc)
 
 
+def test_extra_protocols(reactor_bin: str, backend: str, workers: int, echo_payload: bytes) -> None:
+    for proto, is_udp, fn in PROTOCOL_TESTS:
+        port = free_udp_port() if is_udp else free_port()
+        cmd = [reactor_bin, f"--port={port}", f"--workers={workers}", f"--backend={backend}", f"--protocol={proto}"]
+        proc, ready, _ = start_and_wait_ready(cmd, port, is_udp=is_udp)
+        try:
+            if backend != "auto":
+                assert f"backend={backend} " in ready, f"expected backend={backend} for {proto}, got {ready!r}"
+            fn(port, echo_payload)
+            print(f"  [PASS] backend={backend} protocol={proto}", flush=True)
+        finally:
+            stop_proc(proc)
+
+
 def default_backends() -> list[str]:
     sys_name = platform.system()
     if sys_name == "Linux":
@@ -327,7 +355,12 @@ def main() -> int:
         finally:
             stop_proc(proc)
 
-    print("[test_reactor] ALL BACKENDS PASSED", flush=True)
+    extra_backends = [b for b in backends if b != "auto"] or backends
+    for backend in extra_backends:
+        print(f"[test_reactor] testing 7 multi-protocol adapters on backend={backend}...", flush=True)
+        test_extra_protocols(args.reactor, backend, args.workers, payloads["echo"])
+
+    print("[test_reactor] ALL BACKENDS & PROTOCOLS PASSED", flush=True)
     return 0
 
 
