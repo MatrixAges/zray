@@ -1,0 +1,355 @@
+import call from "core/expression_table/append/call"
+import { SequenceKind } from "core/expression_table/append/model"
+import projection from "core/expression_table/append/projection"
+import sequence from "core/expression_table/append/sequence"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_void } from "core/type_table/const"
+
+import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+
+import signature from "./delegate_signature"
+import finish from "./finish"
+import { Mode, Op } from "./model"
+import resumePoint from "./resume_point"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Input as Pending } from "./finish"
+import type { Arm, Delegate, Plan, Point, Request } from "./model"
+
+export type Input = {request: Request, arm: Arm}
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const {request, arm} = in
+    const {sig, points, arms, work, inputs} = request
+
+    const point = points[arms.length]
+
+    const {blocks} = work.source
+
+    const block = blocks.blocks[point.block]
+    const span = blocks.statements[blocks.extra_data[block.head + point.pos]].span
+
+    const pending: Pending = {
+        sig,
+        points,
+        arms,
+        work,
+        arm: {...arm, op: Op.Jump}
+    }
+
+    const info = point.delegate
+
+    if (info.isNull) {
+        const checked = signature(request)
+        const delegate = checked.delegate
+
+        if (delegate.isNull) {
+            return {
+                sig,
+                points,
+                arms,
+                running: false,
+                work: {
+                    ...work,
+                    state.diagnostic: {
+                        code: checked.code,
+                        message: checked.message,
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+
+        const head = {...point, resume_node: request.resume_node}
+        const start = checked.start_id
+
+        if (start.isNotNull) {
+            return invoke({
+                pending,
+                point: head,
+                info: delegate,
+                span,
+                function_id: start,
+                argument: {
+                    state: work.state,
+                    value: work.value
+                },
+                rest: inputs
+            })
+        }
+
+        const cur = symbol({
+            state: work.state,
+            name: "$sub_c",
+            type_id: delegate.cur_type,
+            ownership: Ownership.Copy,
+            span
+        })
+
+        const env = copy(inputs).push(cur.symbol).value
+        const pull = points.length + 1
+
+        return finish({
+            ...pending,
+            work.state: cur.state,
+            arm.outputs: env,
+            arm.bindings: {
+                symbols: [cur.symbol],
+                values: [work.value],
+                borrows: [false]
+            },
+            arm.yes: pull,
+            points: points.push({
+                ...head,
+                mode: Mode.DelegatePull,
+                env,
+                delegate: {...delegate, pull}
+            }).value
+        })
+    }
+
+    if (point.mode == Mode.DelegateStep) {
+        return branch(pending, point, info)
+    }
+
+    if (point.mode == Mode.Resume) {
+        if (!info.sub_has_reply) {
+            return finish({
+                ...pending,
+                arm.op: Op.Resume,
+                arm.value: 0,
+                arm.yes: info.pull
+            })
+        }
+
+        const reply = symbol({
+            state: work.state,
+            name: "$reply",
+            type_id: sig.cursor_next_type,
+            ownership: Ownership.Copy,
+            span
+        })
+
+        const env = copy(inputs).push(reply.symbol).value
+
+        return finish({
+            ...pending,
+            work.state: reply.state,
+            arm.op: Op.Resume,
+            arm.value: reply.symbol,
+            arm.outputs: env,
+            arm.yes: points.length + 1,
+            points: points.push({...point, mode: Mode.DelegatePull, env}).value
+        })
+    }
+
+    const offset = inputs.length - (info.sub_has_reply ? 2 : 1)
+    const cur = reference({state: work.state, symbol: inputs[offset], span})
+
+    const argument = match {
+        info.sub_has_reply => withReply({
+            cur,
+            id: inputs[offset + 1],
+            type_id: info.input_type,
+            span
+        }),
+        _ => cur
+    }
+
+    return invoke({
+        pending,
+        point,
+        info,
+        span,
+        function_id: info.next_id,
+        argument,
+        rest: inputs.slice(0, offset)
+    })
+}
+
+function withReply(arg: {
+    cur: Result,
+    id: u32,
+    type_id: u32,
+    span: Span
+}): Result {
+    const {cur, id, type_id, span} = arg
+
+    const reply = reference({state: cur.state, symbol: id, span})
+
+    const pair = sequence({
+        table: reply.state.local.expressions,
+        metadata: {type_id, span_start: span.start, span_end: span.end},
+        kind: SequenceKind.Tuple,
+        values: [cur.value, reply.value]
+    })
+
+    return {
+        state: {...reply.state, local.expressions: pair.table},
+        value: pair.id
+    }
+}
+
+function invoke(arg: {
+    pending: Pending,
+    point: Point,
+    info: Delegate,
+    span: Span,
+    function_id: u32,
+    argument: Result,
+    rest: u32[]
+}): Plan {
+    const {pending, point, info, span, function_id, argument, rest} = arg
+
+    const metadata = {
+        type_id: info.pair_type,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const result = call({
+        table: argument.state.local.expressions,
+        metadata,
+        function_id,
+        argument: argument.value,
+        stores: []
+    })
+
+    const pair = symbol({
+        state: {...argument.state, local.expressions: result.table},
+        name: "$sub_pair",
+        type_id: info.pair_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref = reference({state: pair.state, symbol: pair.symbol, span})
+
+    const cur = symbol({
+        state: ref.state,
+        name: "$sub_c",
+        type_id: info.cur_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const step = symbol({
+        state: cur.state,
+        name: "$sub_step",
+        type_id: info.step_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const left = projection({
+        table: step.state.local.expressions,
+        metadata: {...metadata, type_id: info.cur_type},
+        target: ref.value,
+        tuple: true,
+        index: 0
+    })
+
+    const right = projection({
+        table: left.table,
+        metadata: {...metadata, type_id: info.step_type},
+        target: ref.value,
+        tuple: true,
+        index: 1
+    })
+
+    const env = copy(rest).push(cur.symbol).value.push(step.symbol).value
+    const points = pending.points
+    const target = info.step.isZero ? points.length + 1 : info.step
+
+    return finish({
+        ...pending,
+        work.state: {...step.state, local.expressions: right.table},
+        arm.end: right.table.kinds.length,
+        arm.outputs: env,
+        arm.bindings: {
+            symbols: [pair.symbol, cur.symbol, step.symbol],
+            values: [result.id, left.id, right.id],
+            borrows: [false, false, false]
+        },
+        arm.yes: target,
+        points: match {
+            info.step.isNotZero => points,
+            _ => points.push({
+                ...point,
+                mode: Mode.DelegateStep,
+                env,
+                delegate: {...info, step: target}
+            }).value
+        }
+    })
+}
+
+function branch(pending: Pending, point: Point, info: Delegate): Plan {
+    const span = pending.sig.span
+
+    const {work, points, sig} = pending
+
+    const inputs = point.env
+    const rest = inputs.slice(0, inputs.length - 2)
+
+    const step = reference(
+        {state: work.state, symbol: inputs[inputs.length - 1], span}
+    )
+
+    const replies = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
+
+    const queued = match {
+        replies => points.push({
+            ...point,
+            mode: Mode.Resume,
+            env: inputs.slice(0, inputs.length - 1)
+        }).value,
+        _ => points
+    }
+
+    const unused: u32 = 0
+
+    const capture = match {
+        point.resume_node.isNull => {state: step.state, symbol: unused},
+        _ => symbol({
+            state: step.state,
+            name: "$sub_result",
+            type_id: info.return_type,
+            ownership: Ownership.Copy,
+            span
+        })
+    }
+
+    const clean: Point = {
+        ...point,
+        mode: Mode.Block,
+        delegate: null,
+        env: rest,
+        pos: point.resume_node.isNull ? point.pos + 1 : point.pos,
+        resume_node: null,
+        yield_nodes: [],
+        yield_symbols: []
+    }
+
+    const done = resumePoint({
+        point: {...point, env: rest},
+        clean,
+        reply: capture.symbol
+    })
+
+    return finish({
+        ...pending,
+        work.state: capture.state,
+        points: queued.push(done).value,
+        arm.op: info.is_optional ? Op.DelegateOptional : Op.DelegateBranch,
+        arm.end: step.state.local.expressions.kinds.length,
+        arm.value: step.value,
+        arm.result_symbol: point.resume_node.isNull ? null : capture.symbol,
+        arm.yes: replies ? points.length + 1 : info.pull,
+        arm.no: queued.length + 1
+    })
+}

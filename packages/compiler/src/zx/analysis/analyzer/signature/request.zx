@@ -24,8 +24,13 @@ export default function (in: Input): Output {
     if (syntax.isNotNull) {
         const ret_type = syntax.generator_return_type
 
-        if (syntax.generator && ret_type.isNotNull) {
-            const child = syntax.types.nodes[ret_type].child
+        if (ret_type.isNotNull) {
+            const node = syntax.types.nodes[ret_type]
+
+            const child: u64 = match {
+                syntax.generator || node.count.isZero => node.child,
+                _ => syntax.types.extra_data[node.head]
+            }
 
             return {
                 request: {

@@ -140,6 +140,10 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
                 .intrinsic = if (row.intrinsic) |operation| @fromBackingInt(operation) else null,
             });
         }
+
+        if (!exported and item.kind == .function and !item.wildcard) {
+            if (result.functions[0].output_type) |out| try Cursor.importMethods(allocator, imports, project.types.view(), @fromBackingInt(out), imported.members);
+        }
     }
 
     if (signature and exported and result.reexports.len != 0) {
@@ -196,3 +200,58 @@ fn reexportsDefault(item: anytype) bool {
 
     return false;
 }
+
+pub const Cursor = struct {
+    pub fn patch(table: *ir.TypeStorage, first: usize, from: u32, to: u32) void {
+        const prefix = table.view().prefix(first);
+
+        std.mem.replaceScalar(u32, table.children.items[prefix.children.len..], from, to);
+        std.mem.replaceScalar(u32, table.field_types.items[prefix.field_types.len..], from, to);
+
+        for (first..table.count()) |i| {
+            if (table.kinds.items[i] == @backingInt(ir.TypeTable.Rows.Kind.optional) and table.first.items[i] == from) table.first.items[i] = to;
+        }
+    }
+
+    pub fn resize(table: *ir.TypeStorage, to: u32, extra: u32) void {
+        table.second.items[to] += extra;
+
+        for (to + 1..table.count()) |i| switch (@as(ir.TypeTable.Rows.Kind, @fromBackingInt(table.kinds.items[i]))) {
+            .object, .tagged_union => table.first.items[i] += extra,
+            else => {},
+        };
+    }
+
+    pub const remap = @import("project/execution/body.zig").remapCursor;
+    pub const membersFor = @import("project/execution/body.zig").cursorMembers;
+    pub const entry_error = "Cursor cannot be the top-level entry Output; consume it in a caller module";
+
+    pub fn key(table: ir.TypeTable, output: ir.TypeId) ?[]const u8 {
+        const value = table.get(output);
+
+        if (value != .tagged_union) return null;
+
+        const label = value.tagged_union.name;
+
+        if (!std.mem.startsWith(u8, label, "$Cursor#")) return null;
+
+        const end = if (std.mem.endsWith(u8, label, "#init")) label.len - "#init".len else label.len;
+
+        return label["$Cursor#".len..end];
+    }
+    pub fn importMethods(allocator: std.mem.Allocator, imports: *std.ArrayList(FunctionImport), table: ir.TypeTable, output: ir.TypeId, members: []const FunctionImport) !void {
+        const suffix = key(table, output) orelse return;
+
+        for (members) |member| {
+            if (!std.mem.eql(u8, member.name, "start") and !std.mem.eql(u8, member.name, "next")) continue;
+
+            for (imports.items) |existing| {
+                if (existing.id == member.id and std.mem.startsWith(u8, existing.name, "$cursor_")) break;
+            } else {
+                const name = try std.fmt.allocPrint(allocator, "$cursor_{s}#{s}", .{ member.name, suffix });
+
+                try imports.append(allocator, .{ .name = name, .id = member.id, .input_type = member.input_type, .output_type = member.output_type });
+            }
+        }
+    }
+};

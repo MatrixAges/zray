@@ -109,6 +109,10 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         gen_constants = analysis_res.generator_constants;
     }
 
+    const cursor = if (program.type_only) null else Cursor.key(project.types.view(), program.output_type);
+
+    if (is_entry and cursor != null) return project.reporter.fail(.contract, .{ .start = 0, .end = 0 }, Cursor.entry_error);
+
     const first_function = project.functions.count();
     const has_privates = restored == null and program.functions.count() > 0;
 
@@ -195,6 +199,9 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
         unit.constants = try surface.Owned.takeConstants(project.allocator, merged.constants);
         unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
+
+        if (cursor) |key| unit.members = try cursorMembers(project.allocator, &project.functions, first_function, key, unit.members);
+
         unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
 
         if (restored == null and is_generator) try registerGenModule(project, frame, unit, program, first_function, gen_constants);
@@ -295,4 +302,52 @@ fn capacity(comptime Rows: type, list: anytype) Rows {
         .limit = std.math.maxInt(usize),
         .base = @max(1, std.atomic.cache_line / @sizeOf(std.meta.Elem(@TypeOf(list.items)))),
     };
+}
+
+const Cursor = @import("../../binding.zig").Cursor;
+const Binding = project_api.FunctionImport;
+
+pub fn cursorMembers(allocator: std.mem.Allocator, functions: *const ir.FunctionStorage, first: usize, key: []const u8, existing: []const Binding) ![]Binding {
+    var members: std.ArrayList(Binding) = .empty;
+
+    try members.appendSlice(allocator, existing);
+
+    for (functions.files.items[first..], first..) |file, index| {
+        if (!std.mem.endsWith(u8, file, key)) continue;
+
+        const prefix = file[0 .. file.len - key.len];
+        const name: []const u8 = if (std.mem.endsWith(u8, prefix, "#$cursor_start#")) "start" else if (std.mem.endsWith(u8, prefix, "#$cursor_next#")) "next" else continue;
+        const id: ir.FunctionId = @fromBackingInt(@as(u32, @intCast(index)));
+
+        try members.append(allocator, .{ .name = name, .id = id, .input_type = @fromBackingInt(functions.input_types.items[index]), .output_type = @fromBackingInt(functions.output_types.items[index]) });
+    }
+
+    return members.items;
+}
+
+pub fn remapCursor(allocator: std.mem.Allocator, table: *ir.TypeStorage, functions: *ir.FunctionStorage, first_type: usize, first_fn: usize, from: u32, to: u32) !void {
+    if (from == to) return;
+
+    // Field ranges are contiguous. Grow the signature row before copying its variants.
+    if (Cursor.key(table.view(), @fromBackingInt(from)) != null) {
+        const extra = table.second.items[from] - table.second.items[to];
+        const start = table.first.items[to];
+
+        inline for (.{ &table.field_names, &table.field_types }) |column| {
+            if (extra != 0) _ = try column.addManyAt(allocator, start, extra);
+
+            @memcpy(column.items[start..][0..table.second.items[from]], column.items[table.first.items[from] + extra ..][0..table.second.items[from]]);
+        }
+
+        Cursor.resize(table, to, extra);
+    }
+
+    Cursor.patch(table, first_type, from, to);
+    std.mem.replaceScalar(u32, functions.input_types.items[first_fn..], from, to);
+    std.mem.replaceScalar(u32, functions.output_types.items[first_fn..], from, to);
+
+    for (first_fn..functions.count()) |i| {
+        std.mem.replaceScalar(u32, @constCast(functions.symbols.items[i].types), from, to);
+        std.mem.replaceScalar(u32, @constCast(functions.expressions.items[i].types), from, to);
+    }
 }

@@ -40,7 +40,10 @@ export default function (in: Input): Output {
                     s.ids[arm.yes - 1] = s.order.length
                 }
 
-                if (arm.op == Op.Branch) {
+                const delegated =
+                    arm.op == Op.DelegateBranch || arm.op == Op.DelegateOptional
+
+                if (arm.op == Op.Branch || delegated) {
                     if (arm.no.isZero) {
                         s.missing = true
                     } else if (s.ids[arm.no - 1].isZero) {

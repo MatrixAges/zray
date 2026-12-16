@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         },
         imports: in_work.imports,
         functions: in_work.functions
-    }), point.resume_node, sig.cursor_next_type)
+    }), point.delegate.isNull ? point.resume_node : null, sig.cursor_next_type)
 
     const aliased_names = match {
         check_alias => fresh.state.local.symbols.names.with(inputs[slot], point.alias),
@@ -79,13 +79,13 @@ export default function (in: Input): Output {
         arms
     }
 
-    if (point.mode == Mode.Resume) {
+    if (point.mode == Mode.Resume || point.delegate.isNotNull) {
         return makeBase({
             header,
             first_expr,
             inputs,
             work,
-            op: Op.Resume,
+            op: point.mode == Mode.Resume ? Op.Resume : Op.Jump,
             node: null
         })
     }
@@ -151,17 +151,12 @@ export default function (in: Input): Output {
     const stmt = blocks.statements[id]
     const kind = stmt.kind
     const evaluate = kind == StatementKind.Evaluate
-    const spread = evaluate && source.tree.nodes[stmt.first].kind == ExprKind.YieldAll
 
     const returns = sig.cursor_return_type != scalar_void
 
     const invalid_value = kind == StatementKind.Result && !returns && stmt.first.isNotZero
 
     const message = match {
-        (kind == StatementKind.YieldAll || spread) && sig.cursor_arity >= 2 =>
-            "yield ...expr in Cursor is not enabled yet",
-        kind == StatementKind.YieldAll || spread =>
-            "yield ...expr in Cursor<T> is not enabled yet",
         kind == StatementKind.StoreSet => "Cursor functions cannot access Store",
         kind == StatementKind.Result && returns && stmt.first.isZero =>
             "Cursor<Y, R> must return a value",
@@ -209,13 +204,15 @@ export default function (in: Input): Output {
         })
     }
 
-    if (kind == StatementKind.Yield) {
+    if (kind == StatementKind.Yield || kind == StatementKind.YieldAll) {
+        const spread = kind == StatementKind.YieldAll
+
         return makeBase({
             header,
             first_expr,
             inputs,
-            work: {...work, expected: header.sig.output_type},
-            op: Op.Yield,
+            work: {...work, expected: spread ? null : sig.output_type},
+            op: spread ? Op.Delegate : Op.Yield,
             node: stmt.first - 1
         })
     }

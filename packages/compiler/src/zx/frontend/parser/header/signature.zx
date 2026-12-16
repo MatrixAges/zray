@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 
 import { Keyword, Kind, Symbol } from "../../lexer"
+import { cursorArgs } from "../types"
 import consume from "./consume"
 import expect from "./expect"
 import fail from "./fail"
@@ -147,7 +148,23 @@ export default function (in: Input): Output {
         })
         default:
             if (in.control.token.word == Keyword.UpperOutput) {
-                if (in.control.output_seq_type.isNotNull) {
+                const output = in.control.output_seq_type
+
+                if (output.isNotNull) {
+                    const count = cursorArgs({
+                        source: in.expression.prepared.source,
+                        tree: in.expression.types.tree,
+                        id: output
+                    })
+
+                    if (count > 3) {
+                        return fail({
+                            state: in,
+                            code: "type_mismatch",
+                            message: "Cursor requires 1 to 3 type arguments"
+                        })
+                    }
+
                     if (in.control.has_store) {
                         return fail({
                             state: in,
@@ -159,7 +176,7 @@ export default function (in: Input): Output {
                     return consume({
                         state: {
                             ...in,
-                            control.generator: true,
+                            control.generator: count.isZero,
                             control.generator_return_type: in.control.output_seq_type
                         },
                         phase: HeaderPhase.Contract

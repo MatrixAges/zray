@@ -1,0 +1,163 @@
+import strings from "std:string"
+import {
+    cursor_init_suffix,
+    cursor_next_prefix,
+    cursor_start_prefix,
+    cursor_state_prefix,
+    cursor_step_label,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { read } from "@/zx/analysis/analyzer/imports"
+
+import { find } from "../../calls"
+
+import type { FunctionImports } from "@/zx/analysis/analyzer/context"
+import type { Delegate, Request } from "./model"
+
+export type Input = Request
+
+export type Output = {
+    delegate?: Delegate,
+    start_id?: u32,
+    code: string,
+    message: string
+}
+
+export type Method = {id: u32, input_type: u32, output_type: u32}
+
+export default function (in: Input): Output {
+    const {work, sig} = in
+    const {state, imports} = work
+
+    const tables = {base: state.types.context.base, delta: state.types.delta}
+    const type_id = state.local.expressions.types[work.value]
+    const child = row({tables, id: type_id})
+    const label = child.label
+
+    const invalid: Output = {
+        delegate: null,
+        start_id: null,
+        code: "type_mismatch",
+        message: "yield ...expr requires a Cursor value"
+    }
+
+    if (
+        child.kind != Kind.TaggedUnion ||
+            !strings.startsWith(label, cursor_state_prefix)
+    ) {
+        return invalid
+    }
+
+    const init = strings.endsWith(label, cursor_init_suffix)
+    const end = init ? label.length - cursor_init_suffix.length : label.length
+    const id = label.slice(cursor_state_prefix.length, end)
+    const advance = method(imports, cursor_next_prefix, id)
+    const start = init ? method(imports, cursor_start_prefix, id) : null
+
+    const missing_start = init && start.isNull
+
+    if (advance.isNull || missing_start) {
+        return {
+            ...invalid,
+            code: "unsupported",
+            message: "delegated Cursor must be accessible in this module"
+        }
+    }
+
+    const input = row({tables, id: advance.input_type})
+    const pair = row({tables, id: advance.output_type})
+    const children = pair.delta ? tables.delta.children : tables.base.children
+    const step_type = children[pair.first + 1]
+    const step = row({tables, id: step_type})
+    const is_optional = step.kind == Kind.Optional
+
+    const tagged = step.kind == Kind.TaggedUnion && step.label == cursor_step_label
+
+    if (!is_optional && !tagged) {
+        return invalid
+    }
+
+    const fields = step.delta ? tables.delta.field_types : tables.base.field_types
+    const yielded = is_optional ? step.first : fields[step.first]
+    const return_type = is_optional ? scalar_void : fields[step.first + 1]
+    const sub_has_reply = input.kind == Kind.Tuple
+
+    if (yielded != sig.output_type) {
+        return {
+            ...invalid,
+            message: "yield ...expr yield type does not match outer Cursor"
+        }
+    }
+
+    if (sub_has_reply) {
+        const table = input.delta ? tables.delta : tables.base
+        const reply = table.children[input.first + 1]
+
+        const replies = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
+
+        if (!replies || reply != sig.cursor_next_type) {
+            return {
+                ...invalid,
+                message: "yield ...expr reply type does not match outer Cursor"
+            }
+        }
+
+        if (!init) {
+            return {
+                ...invalid,
+                message: "yield ...expr requires an unstarted reply Cursor"
+            }
+        }
+    }
+
+    if (in.resume_node.isNotNull && return_type == scalar_void) {
+        return {
+            ...invalid,
+            code: "contract",
+            message: "yield ...expr with void return type cannot be used as a value"
+        }
+    }
+
+    return {
+        delegate: {
+            cur_type: children[pair.first],
+            step_type,
+            next_id: advance.id,
+            input_type: advance.input_type,
+            pair_type: advance.output_type,
+            return_type,
+            sub_has_reply,
+            is_optional,
+            pull: 0,
+            step: 0
+        },
+        start_id: start.isNull ? null : start.id,
+        code: "",
+        message: ""
+    }
+}
+
+function method(imports: FunctionImports, prefix: string, suffix: string): Method? {
+    const entry = find(
+        {imports, namespace: null, name: strings.join("", [prefix, suffix])}
+    )
+
+    if (!entry.found) {
+        return null
+    }
+
+    const binding = read({imports, index: entry.index})
+
+    const {id, input_type, output_type} = binding
+
+    const missing = id.isNull || input_type.isNull || output_type.isNull
+
+    if (missing) {
+        return null
+    }
+
+    return {id, input_type, output_type}
+}

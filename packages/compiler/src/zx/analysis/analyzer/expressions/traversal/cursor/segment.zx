@@ -4,11 +4,11 @@ import { scalar_void } from "core/type_table/const"
 import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
 import { rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
 
+import delegate from "./delegate"
+import finish from "./finish"
 import { Mode, Op } from "./model"
 import resumePoint from "./resume_point"
 
-import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
-import type { Work } from "../model"
 import type { Plan, Point, Request, Arm, Bindings } from "./model"
 
 export type Input = Request
@@ -53,6 +53,7 @@ export default function (in: Input): Output {
     const base: Arm = {
         inputs,
         outputs,
+        result_symbol: null,
         bindings: work.scopes.bindings,
         first: in.first,
         end: work.state.local.expressions.kinds.length,
@@ -67,6 +68,10 @@ export default function (in: Input): Output {
         arms,
         arm: base,
         work
+    }
+
+    if (op == Op.Delegate || p.delegate.isNotNull) {
+        return delegate({request: in, arm: base})
     }
 
     if (p.mode == Mode.Check) {
@@ -337,24 +342,4 @@ export default function (in: Input): Output {
             arm.yes: head
         }
     )
-}
-
-function finish(arg: {
-    sig: ResolvedSignature,
-    work: Work,
-    arms: Arm[],
-    arm: Arm,
-    points: Point[]
-}): Plan {
-    const { sig, work, arm, points } = arg
-
-    const arms = arg.arms.push(arm).value
-
-    return {
-        sig,
-        points,
-        arms,
-        work: {...work, state.local.active: []},
-        running: arms.length < points.length
-    }
 }

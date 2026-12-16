@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const node_id = in.node
     const node = in.source.tree.nodes[node_id]
 
-    if (node.kind == ExprKind.Yield) {
+    if (node.kind == ExprKind.Yield || node.kind == ExprKind.YieldAll) {
         const index = in.yield_nodes.findIndex(id => id == node_id)
 
         if (index.isNotNull) {
@@ -41,9 +41,7 @@ export default function (in: Input): Output {
                 phase: Phase.Complete
             }
         }
-    }
 
-    if (node.kind == ExprKind.Yield || node.kind == ExprKind.YieldAll) {
         return {
             ...in,
             state.diagnostic: {

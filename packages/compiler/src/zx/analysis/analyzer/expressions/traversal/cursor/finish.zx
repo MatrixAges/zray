@@ -1,0 +1,27 @@
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Work } from "../model"
+import type { Plan, Point, Arm } from "./model"
+
+export type Input = {
+    sig: ResolvedSignature,
+    work: Work,
+    arms: Arm[],
+    arm: Arm,
+    points: Point[]
+}
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const { sig, work, arm, points } = in
+
+    const arms = in.arms.push(arm).value
+
+    return {
+        sig,
+        points,
+        arms,
+        work: {...work, state.local.active: []},
+        running: arms.length < points.length
+    }
+}

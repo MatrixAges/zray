@@ -48,7 +48,9 @@ export default function (in: Input): Output {
         return in
     }
 
-    if (sig.cursor_arity != 3 || sig.cursor_next_type == scalar_void) {
+    const replies = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
+
+    if (!found.spread && !replies) {
         const span = source.tree.nodes[found.yield_node].span
 
         return {
@@ -65,11 +67,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        op: Op.Yield,
+        op: found.spread ? Op.Delegate : Op.Yield,
         action: null,
         node: found.value_node,
         resume_node: found.yield_node,
-        work.expected: sig.output_type,
+        work.expected: found.spread ? null : sig.output_type,
         work.scopes.frames: [],
         work.scopes.bindings: {symbols: [], values: [], borrows: []}
     }

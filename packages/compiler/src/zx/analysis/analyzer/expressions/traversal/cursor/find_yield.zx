@@ -11,6 +11,7 @@ export type Input = {source: Source, root: u64, resolved: u64[]}
 
 export type Output = {
     found: bool,
+    spread: bool,
     yield_node: u64,
     value_node: u64,
     diagnostic: Diagnostic
@@ -26,6 +27,7 @@ export default function (in: Input): Output {
 
     const result: Output = {
         found: false,
+        spread: false,
         yield_node: 0,
         value_node: 0,
         diagnostic: {
@@ -87,6 +89,7 @@ export default function (in: Input): Output {
                 s.result = {
                     ...result,
                     found: true,
+                    spread: kind == ExprKind.YieldAll,
                     yield_node: visit.id,
                     value_node: node.first
                 }
@@ -117,15 +120,11 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (yielding) {
-                if (kind == ExprKind.YieldAll || visit.guarded) {
+                if (visit.guarded) {
                     s.result.diagnostic = {
                         code: "unsupported",
-                        message: match kind {
-                            ExprKind.YieldAll =>
-                                "yield ...expr in Cursor is not enabled yet",
-                            _ =>
-                                "yield inside conditional, match arm, or short-circuit RHS must be lifted to a statement or if/else branch"
-                        },
+                        message:
+                            "yield inside conditional, match arm, or short-circuit RHS must be lifted to a statement or if/else branch",
                         start: span.start,
                         end: span.end
                     }

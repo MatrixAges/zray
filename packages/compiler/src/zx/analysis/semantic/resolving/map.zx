@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { cursor_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import hashableKey from "../types/validation/hashable_key"
@@ -21,7 +22,7 @@ export default function (in: Input): Output {
     const head = current(in.frames)
 
     if (!head.waiting) {
-        const valid_key = hashableKey({
+        const valid_key = head.cursor_step || hashableKey({
             tables: {
                 base: in.context.base,
                 delta: in.delta
@@ -68,6 +69,24 @@ export default function (in: Input): Output {
             ...next,
             frames: next.frames.push(child).value
         }
+    }
+
+    if (head.cursor_step) {
+        return pop(construct({
+            state: in,
+            candidate: {
+                kind: Kind.TaggedUnion,
+                first: 0,
+                second: 0,
+                label: cursor_step_label,
+                children: [],
+                fields: {
+                    names: ["Yielded", "Done"],
+                    types: [integers.narrow(head.index), in.result]
+                },
+                names: []
+            }
+        }))
     }
 
     const result = construct({

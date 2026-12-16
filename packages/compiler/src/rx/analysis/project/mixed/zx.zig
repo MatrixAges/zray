@@ -7,6 +7,7 @@ const Finished = @import("state.zig").Finished;
 const target = @import("../../call/target.zig");
 const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
+const Cursor = frontend.project.signature_project.Cursor;
 const Signature = frontend.project.signature_project.Module;
 const Parse = frontend.project.ParseCache.ModuleResult;
 const Binding = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
@@ -173,7 +174,47 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         .type_suffix = analyzed.result.type_suffix,
     };
 
+    const first_type = state.types.items.count();
+
     try Body.link(state, &body, .{ .functions = analyzed.functions, .types = analyzed.types }, null, destination);
+
+    const surface = destination.value.surface;
+    const table = &state.types.items;
+    const signature = analyzed.signature.signature;
+
+    if (!signature.type_only) if (Cursor.key(table.view(), surface.output_type)) |key| {
+        if (analyzed.index == state.graph.entry) return state.reject(.{ .offset = 0, .line = 1, .column = 1 }, "contract", Cursor.entry_error);
+
+        const methods = try Cursor.membersFor(state.allocator, &state.functions, first_function, key, surface.members);
+
+        for (methods[surface.members.len..]) |*method| {
+            for (signature.members) |member| {
+                if (!std.mem.eql(u8, method.name, member.name)) continue;
+
+                const real = table.get(method.output_type.?).tuple;
+                const declared = table.get(member.ports.output_type).tuple;
+
+                for (0..2) |i| try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, real.values[i], declared.values[i]);
+                try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, @backingInt(method.input_type.?), @backingInt(member.ports.input_type));
+                try Cursor.remap(state.allocator, table, &state.functions, first_type, first_function, @backingInt(method.output_type.?), @backingInt(member.ports.output_type));
+
+                method.input_type = member.ports.input_type;
+                method.output_type = member.ports.output_type;
+
+                break;
+            }
+        }
+
+        for (methods[0..surface.members.len]) |*member| {
+            if (member.output_type == surface.output_type) member.output_type = signature.ports.output_type;
+        }
+
+        surface.members = methods;
+        surface.output_type = signature.ports.output_type;
+
+        state.types.base_index.invalidate();
+    };
+
     if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);
 }
 
@@ -391,6 +432,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         }
     }
 
+    var cursor_imports: std.ArrayList(Binding) = .empty;
+
     if (edges.len == imports.len) {
         const Slot = struct {
             exports: zx.memory.NamedRows,
@@ -484,6 +527,10 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 .native => unreachable,
             };
 
+            if (declaration.kind == .Function and !declaration.exported and !declaration.wildcard) {
+                if (function) |id| try Cursor.importMethods(allocator, &cursor_imports, state.types.items.view(), @fromBackingInt(state.functions.output_types.items[@backingInt(id)]), members);
+            }
+
             slot.exports = zx.ir.Export.borrowNames(types);
             slot.constants = zx.memory.borrowTextColumn("name", constants);
             slot.member_columns = Binding.borrowColumns(members);
@@ -528,7 +575,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
         return state.fail(loc, message);
     }
 
-    const functions = try retainBindings(allocator, sig.function_imports, outcome.functions);
+    const declared = try retainBindings(allocator, sig.function_imports, outcome.functions);
+    const functions = if (cursor_imports.items.len == 0) declared else try std.mem.concat(allocator, Binding, &.{ declared, cursor_imports.items });
     const void_type_id = @backingInt(frontend.types.scalarId(.void));
 
     for (functions) |imp| {

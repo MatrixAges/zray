@@ -1,3 +1,6 @@
+import strings from "std:string"
+import { cursor_next_prefix, cursor_start_prefix } from "core/type_table/const"
+
 import { alias as findAlias } from "@/zx/analysis/semantic/resolving"
 import { position } from "@/zx/modules/binding"
 import { capability_hook_intrinsic } from "@/zx/modules/intrinsic"
@@ -33,13 +36,20 @@ export default function (in: Input): Output {
             })
             const { name, namespace, id, input_type, output_type, intrinsic } = binding
 
-            current.valid = declared({
-                source_text: current.input.source_text,
-                native: current.input.native,
-                syntax: current.input.syntax,
-                name: namespace ?? name,
-                kind: DeclarationKind.Callable
-            })
+            const internal_cursor =
+                namespace.isNull &&
+                (strings.startsWith(name, cursor_start_prefix) ||
+                    strings.startsWith(name, cursor_next_prefix))
+
+            current.valid =
+                internal_cursor ||
+                declared({
+                    source_text: current.input.source_text,
+                    native: current.input.native,
+                    syntax: current.input.syntax,
+                    name: namespace ?? name,
+                    kind: DeclarationKind.Callable
+                })
 
             const local = namespace ?? name
             const constants = current.input.constants

@@ -2,7 +2,11 @@ import integers from "std:integer"
 import conditional from "core/expression_table/append/conditional"
 import scope from "core/expression_table/append/scope"
 import unionMatch from "core/expression_table/append/union_match"
+import { Ownership } from "core/symbol_table/model"
 
+import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+
+import delegateOptional from "./delegate_optional"
 import complete from "./done"
 import emit from "./emit"
 import machine from "./machine"
@@ -63,12 +67,7 @@ export default function (in: Input): Output {
                 claimed: copy(s.claimed)
             })
             const next_arm: Arm = {...arm, outputs}
-            const yes = transition({...in, state}, next_arm, next_arm.yes)
-
-            const result = match next_arm.op {
-                Op.Branch => branch({...in, state: yes.state}, next_arm, yes.value),
-                _ => yes
-            }
+            const result = resolve({...in, state}, next_arm)
 
             const scoped = scope({
                 table: result.state.local.expressions,
@@ -126,7 +125,13 @@ function collectDeclared(layout: Layout, count: u64): u32[] {
         while: s => s.i < count,
         next: s => {
             const index = layout.has_reply ? layout.run_arms[s.i] : s.i
-            const symbols = layout.arms[index].bindings.symbols
+            const arm = layout.arms[index]
+            const symbols = arm.bindings.symbols
+            const capture = arm.result_symbol
+
+            if (capture.isNotNull) {
+                s.ids = s.ids.push(capture).value
+            }
 
             s.ids = loop({j: 0, ids: s.ids}, {
                 while: b => b.j < symbols.length,
@@ -147,6 +152,88 @@ function collectDeclared(layout: Layout, count: u64): u32[] {
         },
         return: s => s.ids
     })
+}
+
+function resolve(arg: Input, arm: Arm): Result {
+    if (arm.op == Op.DelegateBranch) {
+        return delegated(arg, arm)
+    }
+
+    if (arm.op == Op.DelegateOptional) {
+        const item = delegateOptional({
+            state: arg.state,
+            span: arg.span,
+            subject: arm.value,
+            type_id: arg.layout.yield_type
+        })
+
+        const yes = transition(
+            {...arg, state: item.state},
+            {...arm, op: Op.Yield, value: item.payload},
+            arm.yes
+        )
+
+        return branch(
+            {...arg, state: yes.state},
+            {...arm, value: item.condition},
+            yes.value
+        )
+    }
+
+    const yes = transition(arg, arm, arm.yes)
+
+    return match arm.op {
+        Op.Branch => branch({...arg, state: yes.state}, arm, yes.value),
+        _ => yes
+    }
+}
+
+function delegated(arg: Input, arm: Arm): Result {
+    const {layout, span} = arg
+
+    const yielded = symbol({
+        state: arg.state,
+        name: "$sub_yield",
+        type_id: layout.yield_type,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref = reference({state: yielded.state, symbol: yielded.symbol, span})
+
+    const yes = transition(
+        {...arg, state: ref.state},
+        {...arm, op: Op.Yield, value: ref.value},
+        arm.yes
+    )
+
+    const result = arm.result_symbol
+
+    const outputs = match {
+        result.isNull => arm.outputs,
+        _ => copy(arm.outputs).with(arm.inputs.length - 2, result)
+    }
+
+    const no = transition({...arg, state: yes.state}, {...arm, outputs}, arm.no)
+
+    const selected = unionMatch({
+        table: no.state.local.expressions,
+        metadata: {
+            type_id: layout.machine,
+            span_start: span.start,
+            span_end: span.end
+        },
+        subject: arm.value,
+        fallback: null,
+        variants: [0, 1],
+        symbols: [yielded.symbol, result],
+        results: [yes.value, no.value]
+    })
+
+    return {
+        state: {...no.state, local.expressions: selected.table},
+        value: selected.id
+    }
 }
 
 function transition(arg: Input, arm: Arm, target: u64): Result {

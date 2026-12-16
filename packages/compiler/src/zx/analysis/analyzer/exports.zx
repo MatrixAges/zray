@@ -1,3 +1,5 @@
+import { cursorArgs, isSeq } from "@/zx/frontend/parser/types"
+
 import { initial, run } from "../semantic/resolving"
 import { count, declaration } from "../semantic/resolving/source"
 
@@ -33,34 +35,48 @@ export default function (in: Input): Output {
         while: current =>
             current.index < current.count && current.state.diagnostic.message.isEmpty,
         next: current => {
-            const name = declaration({
+            const source = current.state.types.context.source
+            const entry = declaration({
                 source: current.state.types.context.source,
                 index: current.index
-            }).name
-            const prepared = initial({
-                context: current.state.types.context,
-                delta: current.state.types.delta,
-                delta_index: current.state.types.delta_index,
-                cache: current.state.types.cache,
-                initialize: false,
-                named: true,
-                name,
-                reference: {
-                    enumeration: false,
-                    index: 0
-                }
             })
+            const name = entry.name
+            const args = {
+                source: source.indexed.bytes,
+                tree: source.indexed.types,
+                id: entry.value.index
+            }
 
-            const resolved = run(prepared)
+            const output =
+                source.native.isNull && !entry.value.enumeration && name.text == "Output"
+            const skip = output && (cursorArgs(args).isNotZero || isSeq(args))
 
-            current.state.types.delta = resolved.delta
-            current.state.types.delta_index = resolved.delta_index
-            current.state.types.cache = resolved.cache
-            current.state.diagnostic = resolved.diagnostic
+            if (!skip) {
+                const prepared = initial({
+                    context: current.state.types.context,
+                    delta: current.state.types.delta,
+                    delta_index: current.state.types.delta_index,
+                    cache: current.state.types.cache,
+                    initialize: false,
+                    named: true,
+                    name,
+                    reference: {
+                        enumeration: false,
+                        index: 0
+                    }
+                })
 
-            if (resolved.diagnostic.message.isEmpty) {
-                current.names = current.names.push(name.text).value
-                current.types = current.types.push(resolved.result).value
+                const resolved = run(prepared)
+
+                current.state.types.delta = resolved.delta
+                current.state.types.delta_index = resolved.delta_index
+                current.state.types.cache = resolved.cache
+                current.state.diagnostic = resolved.diagnostic
+
+                if (resolved.diagnostic.message.isEmpty) {
+                    current.names = current.names.push(name.text).value
+                    current.types = current.types.push(resolved.result).value
+                }
             }
 
             current.index += 1

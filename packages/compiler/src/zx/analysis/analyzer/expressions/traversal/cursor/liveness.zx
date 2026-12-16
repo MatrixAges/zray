@@ -59,12 +59,15 @@ export default function (in: Input): Output {
                     const yes = arm.yes.isZero ? arms.length : arm.yes - 1
                     const no = arm.no.isZero ? arms.length : arm.no - 1
                     const successors = copy(s.live[yes]).concat(s.live[no]).value
+                    const captures = arm.result_symbol.isNotNull
 
                     const next = loop({i: 0, ids: s.live[s.left]}, {
                         while: t => t.i < successors.length,
                         next: t => {
                             const slot = successors[t.i]
-                            const carried =
+                            const produced = captures && t.i >= s.live[yes].length &&
+                                slot + 2 == arm.inputs.length
+                            const carried = !produced &&
                                 slot < arm.inputs.length &&
                                 arm.inputs[slot] == arm.outputs[slot]
 

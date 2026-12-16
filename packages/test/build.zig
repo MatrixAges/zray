@@ -554,6 +554,8 @@ pub fn build(b: *std.Build) void {
         .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },
     });

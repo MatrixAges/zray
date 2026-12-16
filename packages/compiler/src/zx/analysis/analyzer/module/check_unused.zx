@@ -78,9 +78,29 @@ export default function (in: Input): Output {
         return: cur => cur
     })
 
-    const reachable = loop({
+    const cursor_prefix = strings.join("", [module.file_name, "#$cursor_"])
+
+    const seeded_cursors = loop({
+        idx: 0,
         visited: seeded.visited,
         work: seeded.work
+    }, {
+        while: cur => cur.idx < count,
+        next: cur => {
+            if (strings.startsWith(privates.files[cur.idx], cursor_prefix) &&
+                !cur.visited[cur.idx]) {
+                    cur.visited[cur.idx] = true
+                    cur.work = cur.work.push(cur.idx).value
+                }
+
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const reachable = loop({
+        visited: seeded_cursors.visited,
+        work: seeded_cursors.work
     }, {
         while: cur => cur.work.isNotEmpty,
         next: cur => {
@@ -127,7 +147,6 @@ export default function (in: Input): Output {
         return: cur => cur.visited
     })
 
-    const cursor_prefix = strings.join("", [module.file_name, "#$cursor_"])
     const empty_span: Span? = null
 
     const unused_span = loop({

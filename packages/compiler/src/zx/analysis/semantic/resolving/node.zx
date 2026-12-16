@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                     state: in,
                     code: "contract",
                     message:
-                        "Cursor<T> can only be used as a private generator return type",
+                        "Cursor<T> can only be used as a generator return type",
                     name: value.name
                 })
             }
@@ -141,12 +141,16 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (name == "Map") {
+            if (name == "Map" || name == "CursorStep") {
                 if (value.count != 2) {
                     return fail({
                         state: in,
                         code: "type_mismatch",
-                        message: "Map requires 2 type arguments",
+                        message: match {
+                            name == "CursorStep" =>
+                                "CursorStep<Y, R> requires 2 type arguments",
+                            _ => "Map requires 2 type arguments"
+                        },
                         name: value.name
                     })
                 }
@@ -162,6 +166,7 @@ export default function (in: Input): Output {
                     frame: {
                         ...head,
                         operation: Operation.Map,
+                        cursor_step: name == "CursorStep",
                         name: value.name,
                         position: first_arg.next,
                         waiting: false

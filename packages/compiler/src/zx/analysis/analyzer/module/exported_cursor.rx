@@ -1,0 +1,55 @@
+<Module>
+    <Type from="exported_cursor_sig" as="Cursor" />
+    <Type from="model" as="Model" />
+
+    <Args in={Cursor.Input} out={Model.Analysis} />
+
+    <Call fn="exported_cursor_sig" in={$in} />
+
+    <If on={$ctx.exported_cursor_sig.state.diagnostic.message.isNotEmpty}>
+        <Return value={{...$in.analysis, state: $ctx.exported_cursor_sig.state}} />
+    </If>
+
+    <Call
+        fn="privates/loop_init"
+        in={{
+            module: $in.module,
+            state: $ctx.exported_cursor_sig.state,
+            constant_scope: $in.analysis.constant_scope,
+            signatures: $ctx.exported_cursor_sig.signatures,
+            order: [0],
+            default_name: null,
+            gen_modules: $in.analysis.gen_modules,
+            imported_generators: $in.analysis.imported_generators
+        }}
+    />
+
+    <Call
+        module="../expressions/traversal/cursor/lower"
+        in={{
+            ...$ctx.loop_init,
+            generators: $in.analysis.private_generators,
+            privates:
+                $ctx.exported_cursor_sig.privates ?? $ctx.loop_init.privates,
+            bindings: $ctx.exported_cursor_sig.bindings,
+            tuples: $ctx.exported_cursor_sig.tuples,
+            spans: $ctx.exported_cursor_sig.spans
+        }}
+    />
+
+    <Call
+        fn="exported_cursor_finish"
+        in={{
+            analysis: $in.analysis,
+            ...$ctx.lower.state.pick(
+                "state",
+                "privates",
+                "bindings",
+                "tuples",
+                "spans"
+            )
+        }}
+    />
+
+    <Return value={$ctx.exported_cursor_finish} />
+</Module>

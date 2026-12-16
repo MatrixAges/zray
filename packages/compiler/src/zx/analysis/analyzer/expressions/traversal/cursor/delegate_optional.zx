@@ -1,0 +1,52 @@
+import binary from "core/expression_table/append/binary"
+import empty from "core/expression_table/append/empty"
+import { ValueKind } from "core/expression_table/append/model"
+import value from "core/expression_table/append/value"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = {
+    state: Prepared,
+    span: Span,
+    subject: u32,
+    type_id: u32
+}
+
+export type Output = {state: Prepared, condition: u32, payload: u32}
+
+export default function (in: Input): Output {
+    const {state, span, subject, type_id} = in
+
+    const table = state.local.expressions
+    const metadata = {type_id, span_start: span.start, span_end: span.end}
+
+    const none = empty({
+        table,
+        metadata: {...metadata, type_id: table.types[subject]},
+        optional: true
+    })
+
+    const condition = binary({
+        table: none.table,
+        metadata: {...metadata, type_id: scalar_bool},
+        operator: BinaryOperator.NotEqual,
+        left: subject,
+        right: none.id
+    })
+
+    const payload = value({
+        table: condition.table,
+        metadata,
+        kind: ValueKind.OptionalValue,
+        value: subject
+    })
+
+    return {
+        state: {...state, local.expressions: payload.table},
+        condition: condition.id,
+        payload: payload.id
+    }
+}

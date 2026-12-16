@@ -5,7 +5,9 @@ export enum Mode {
     Block,
     Check,
     Resume,
-    Case
+    Case,
+    DelegatePull,
+    DelegateStep
 }
 
 export enum Op {
@@ -17,10 +19,27 @@ export enum Op {
     Branch,
     Init,
     Select,
-    Compare
+    Compare,
+    Delegate,
+    DelegateOptional,
+    DelegateBranch
+}
+
+export type Delegate = {
+    cur_type: u32,
+    step_type: u32,
+    next_id: u32,
+    input_type: u32,
+    pair_type: u32,
+    return_type: u32,
+    sub_has_reply: bool,
+    is_optional: bool,
+    pull: u64,
+    step: u64
 }
 
 export type Point = {
+    delegate?: Delegate,
     mode: Mode,
     block: u64,
     pos: u64,
@@ -41,6 +60,7 @@ export type Bindings = { symbols: u32?[], values: u32[], borrows: bool[] }
 export type Arm = {
     inputs: u32[],
     outputs: u32[],
+    result_symbol?: u32,
     bindings: Bindings,
     first: u64,
     end: u64,
@@ -87,6 +107,7 @@ export type Layout = {
     optional: u32,
     has_reply: bool,
     reply_type: u32,
+    yield_type: u32,
     return_type: u32,
     step?: u32,
     init_cursor?: u32,

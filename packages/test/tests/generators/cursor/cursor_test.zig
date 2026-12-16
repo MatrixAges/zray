@@ -4,6 +4,7 @@ const allocator = std.testing.allocator;
 
 comptime {
     _ = @import("bidirectional_test.zig");
+    _ = @import("cross_module_test.zig");
 }
 
 fn compileSingle(source: []const u8) ![]const u8 {
@@ -518,16 +519,6 @@ test "cursor yield syntax and unidirectional contracts" {
         \\    yield n
         \\}
     , &.{.contract});
-
-    try reject(consumer ++ pull ++
-        \\function sub(x: u64): Cursor<u64> {
-        \\    yield x
-        \\}
-        \\
-        \\function one(x: u64): Cursor<u64> {
-        \\    yield ...sub(x)
-        \\}
-    , &.{ .unsupported, .contract });
 
     try reject(consumer ++ pull ++
         \\function one(x: u64): Cursor<u64> {

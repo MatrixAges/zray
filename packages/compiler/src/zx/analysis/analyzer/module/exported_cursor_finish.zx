@@ -1,0 +1,58 @@
+import type { Complete } from "core/function_table/complete"
+import type { Span } from "@/zx/frontend/lexer"
+import type { FunctionBinding } from "@/zx/modules/binding"
+import type { Prepared } from "../model"
+import type { Analysis } from "./model"
+
+export type Input = {
+    analysis: Analysis,
+    state: Prepared,
+    privates: Complete,
+    bindings: FunctionBinding[],
+    tuples: bool[],
+    spans: Span[]
+}
+
+export type Output = Analysis
+
+export default function (in: Input): Output {
+    const {analysis} = in
+
+    if (in.state.diagnostic.message.isNotEmpty) {
+        return {...analysis, state: in.state}
+    }
+
+    const functions = in.privates
+    const last = functions.files.length - 1
+
+    return {
+        ...analysis,
+        state: {
+            ...in.state,
+            local.symbols: functions.symbols[last],
+            local.expressions: functions.expressions[last],
+            local.control: functions.control[last],
+            local.output_type: functions.output_types[last]
+        },
+        root: functions.roots[last],
+        ownership: functions.ownership[last],
+        privates: {
+            ...functions,
+            files: functions.files.slice(0, last),
+            input_types: functions.input_types.slice(0, last),
+            output_types: functions.output_types.slice(0, last),
+            ownership: functions.ownership.slice(0, last),
+            store_modes: functions.store_modes.slice(0, last),
+            contracts: functions.contracts.slice(0, last),
+            externals: functions.externals.slice(0, last),
+            symbols: functions.symbols.slice(0, last),
+            expressions: functions.expressions.slice(0, last),
+            control: functions.control.slice(0, last),
+            roots: functions.roots.slice(0, last),
+            stores: functions.stores.slice(0, last)
+        },
+        private_bindings: in.bindings.slice(0, last),
+        private_tuples: in.tuples.slice(0, last),
+        private_spans: in.spans.slice(0, last)
+    }
+}

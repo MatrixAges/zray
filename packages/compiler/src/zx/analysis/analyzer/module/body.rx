@@ -11,84 +11,96 @@
     />
 
     <If on={$in.analysis.state.diagnostic.message.isEmpty && !$in.analysis.type_only}>
-        <Call
-            fn="./bindings"
-            in={{
-                state: $in.analysis.state,
-                module: $in.module,
-                private_bindings: $in.analysis.private_bindings,
-                private_tuples: $in.analysis.private_tuples
-            }}
-        />
+        <If
+            on={$in.module.syntax.generator_return_type.isNotNull &&
+                !$in.analysis.is_generator_module}
+        >
+            <Call module="exported_cursor" in={$in} />
 
-        <Call
-            fn="expression_source"
-            in={[
-                $in.module,
-                $in.analysis.constant_scope
-            ]}
-        />
-
-        <If on={$in.analysis.is_generator_module}>
-            <Call
-                module="check_generator"
-                in={{
-                    state: $ctx.bindings.state,
-                    source: $ctx.expression_source,
-                    imports: $ctx.bindings.imports,
-                    functions: $in.module.context.functions,
-                    extra_functions: $in.analysis.privates,
-                    native_modules: $in.module.context.native_modules,
-                    hook_allowed: false,
-                    generators: $in.analysis.private_generators,
-                    imported_generators: $in.analysis.imported_generators,
-                    gen_modules: $in.analysis.gen_modules,
-                    block: $in.module.syntax.body.orZero,
-                    span:
-                        $in.module.syntax.blocks.blocks[
-                            $in.module.syntax.body.orZero
-                        ].span
-                }}
-            />
-
-            <Return
-                value={{
-                    ...$in.analysis,
-                    state: $ctx.check_generator.state,
-                    root: $ctx.check_generator.root
-                }}
-            />
+            <Return value={$ctx.exported_cursor} />
 
             <Else>
                 <Call
-                    module="../body"
+                    fn="./bindings"
                     in={{
-                        state: $ctx.bindings.state,
-                        source: $ctx.expression_source,
-                        imports: $ctx.bindings.imports,
-                        functions: $in.module.context.functions,
-                        extra_functions: $in.analysis.privates,
-                        native_modules: $in.module.context.native_modules,
-                        hook_allowed: true,
-                        generators: $in.analysis.private_generators,
-                        imported_generators: $in.analysis.imported_generators,
-                        gen_modules: $in.analysis.gen_modules,
-                        block: $in.module.syntax.body.orZero,
-                        span:
-                            $in.module.syntax.blocks
-                            .blocks[
-                                $in.module.syntax.body.orZero
-                            ].span
+                        state: $in.analysis.state,
+                        module: $in.module,
+                        private_bindings: $in.analysis.private_bindings,
+                        private_tuples: $in.analysis.private_tuples
                     }}
                 />
 
-                <Return
-                    value={{
-                        ...$in.analysis,
-                        state: $ctx.body.state,
-                        root: $ctx.body.root
-                    }}
+                <Call
+                    fn="expression_source"
+                    in={[
+                        $in.module,
+                        $in.analysis.constant_scope
+                    ]}
                 />
+
+                <If on={$in.analysis.is_generator_module}>
+                    <Call
+                        module="check_generator"
+                        in={{
+                            state: $ctx.bindings.state,
+                            source: $ctx.expression_source,
+                            imports: $ctx.bindings.imports,
+                            functions: $in.module.context.functions,
+                            extra_functions: $in.analysis.privates,
+                            native_modules: $in.module.context.native_modules,
+                            hook_allowed: false,
+                            generators: $in.analysis.private_generators,
+                            imported_generators: $in.analysis.imported_generators,
+                            gen_modules: $in.analysis.gen_modules,
+                            block: $in.module.syntax.body.orZero,
+                            span:
+                                $in.module.syntax.blocks
+                                .blocks[
+                                    $in.module.syntax.body.orZero
+                                ].span
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            ...$in.analysis,
+                            state: $ctx.check_generator.state,
+                            root: $ctx.check_generator.root
+                        }}
+                    />
+
+                    <Else>
+                        <Call
+                            module="../body"
+                            in={{
+                                state: $ctx.bindings.state,
+                                source: $ctx.expression_source,
+                                imports: $ctx.bindings.imports,
+                                functions: $in.module.context.functions,
+                                extra_functions: $in.analysis.privates,
+                                native_modules: $in.module.context.native_modules,
+                                hook_allowed: true,
+                                generators: $in.analysis.private_generators,
+                                imported_generators: $in.analysis.imported_generators,
+                                gen_modules: $in.analysis.gen_modules,
+                                block: $in.module.syntax.body.orZero,
+                                span:
+                                    $in.module.syntax.blocks
+                                    .blocks[
+                                        $in.module.syntax.body.orZero
+                                    ].span
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                ...$in.analysis,
+                                state: $ctx.body.state,
+                                root: $ctx.body.root
+                            }}
+                        />
+                    </Else>
+                </If>
             </Else>
         </If>
 
