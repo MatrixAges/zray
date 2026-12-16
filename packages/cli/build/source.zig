@@ -3,16 +3,17 @@ const std = @import("std");
 pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     const core = b.dependency("core", .{ .target = target, .optimize = optimize });
     const files = b.addWriteFiles();
+    _ = files.addCopyDirectory(b.path("src/arguments"), "", .{ .include_extensions = &.{ ".rx", ".zx" } });
+    _ = files.add("arguments/.keep", "");
 
     for ([_][2][]const u8{
-        .{ "src/arguments", "arguments" },
-        .{ "src/package/archive", "archive" },
-        .{ "src/package/workspace", "workspace" },
-        .{ "src/package/project", "package_project" },
-        .{ "src/package/manifest", "package_manifest" },
-        .{ "src/package/install", "package_install" },
-        .{ "src/package/command", "package_command" },
-        .{ "src/package/graph", "package_graph" },
+        .{ "src/package/archive", "package/archive" },
+        .{ "src/package/workspace", "package/workspace" },
+        .{ "src/package/project", "package/project" },
+        .{ "src/package/manifest", "package/manifest" },
+        .{ "src/package/install", "package/install" },
+        .{ "src/package/command", "package/command" },
+        .{ "src/package/graph", "package/graph" },
         .{ "src/package/store", "store" },
         .{ "src/cli/native_sources", "native_sources" },
         .{ "src/cli/facade", "facade" },
@@ -21,14 +22,14 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         .{ "src/cli/toolchain", "toolchain" },
         .{ "src/cli/watch/driver", "driver" },
         .{ "src/cli/watch/observation", "observation" },
-        .{ "src/cli/backend/source", "backend_source" },
-        .{ "src/cli/rx/collection", "rx_collection" },
-        .{ "src/cli/rx/preparation", "rx_preparation" },
-        .{ "src/cli/rx/checking", "rx_checking" },
-        .{ "src/cli/rx/execution", "rx_execution" },
+        .{ "src/cli/backend/source", "backend" },
+        .{ "src/cli/rx/collection", "rx/collection" },
+        .{ "src/cli/rx/preparation", "rx/preparation" },
+        .{ "src/cli/rx/checking", "rx/checking" },
+        .{ "src/cli/rx/execution", "rx/execution" },
         .{ "src/cli/compilation", "compilation" },
-        .{ "src/cli/lint", "lint_workflow" },
-        .{ "src/cli/configuration", "configuration_workflow" },
+        .{ "src/cli/lint", "lint" },
+        .{ "src/cli/configuration", "configuration" },
         .{ "src/cli/build/lru", "build_lru" },
         .{ "src/cli/build/workspace", "workspace_files" },
         .{ "src/cli/loop_copy", "loop_copy" },
@@ -125,7 +126,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         _ = files.addCopyDirectory(lint.path(b, directory), b.fmt("lint_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
 
-    const generated = generate(b, compiler, files, "build/source.json", "cli");
+    const generated = generate(b, compiler, files, "build/pkg.yaml", "cli");
     const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });
 
     const standard = b.addModule("artifact_io", .{
@@ -209,7 +210,7 @@ fn generate(b: *std.Build, compiler: *std.Build.Dependency, files: *std.Build.St
     run.setCwd(files.getDirectory());
     run.setEnvironmentVariable("ZXC_RESIDENT_GENERATOR", "0");
     run.addArg("--manifest");
-    run.addFileArg2(files.addCopyFile(b.path(manifest), "manifest.json"), .{ .make_absolute = true });
+    run.addFileArg2(files.addCopyFile(b.path(manifest), "pkg.yaml"), .{ .make_absolute = true });
 
     const generated = run.addOutputDirectoryArg(output);
 

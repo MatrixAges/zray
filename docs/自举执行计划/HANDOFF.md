@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-468.md](waves/wave-468.md)：完成 `EU-3b`（`packages/pkgs` 首批试点将 `build/source.json` 迁至标准 `pkg.yaml`，实测 `PARITY_EXACT=PASS`、冷生成 `0.11s`/`66.09 MB`、`cli` `18,990,192 B` `+0 B`，9 组包与发布套件、`49/49` 规则测试及 `unref=0` 全通过）。
+- [wave-469.md](waves/wave-469.md)：完成 `EU-3c-1`（`packages/cli` 迁至标准 `pkg.yaml` 并清零最后 3 条包别名，14 处目录直连真实逻辑路径，`cli` 编译 `47.91s` / `18,990,192 B` `+0 B`，`EXPORTS_PARITY=PASS count=80`，11 组测试、`49/49` 规则测试与 `unref=0` 全绿）。
 
 ## Next Queue
 
-1. **`EU-3c`（`packages/cli` 迁至标准 `pkg.yaml` → `packages/compiler`）**：参照 `pkgs` 试点，将 [packages/cli/build/source.json](../../packages/cli/build/source.json)（`52` 入口、`3` 包别名、`native_interfaces`）迁至标准 `pkg.yaml` 并验证 `cli` 构建/测试/符号/RSS 一致；随后迁移 `packages/compiler` 4 分区清单。
+1. **`EU-3c-2`（`packages/compiler` 4 分区清单迁至标准 `pkg.yaml`，收口 `EU-3`）**：替代 [entries.zig](../../packages/compiler/build/entries.zig) / [parser.zig](../../packages/compiler/build/parser.zig) 序列化生成的 4 份 JSON 清单（`main`/`execution`/`io`/`host`），保持分区编译、增量缓存与 `report_unreferenced` 等价，并通过三阶段不动点验证。
 2. **后续主线**：`EU-4`（测试夹具迁移与退役 `--manifest <*.json>`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
