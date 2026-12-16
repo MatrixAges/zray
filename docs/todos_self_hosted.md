@@ -104,7 +104,7 @@ flowchart TD
     - [x] `G2-1`（单向 `Cursor<T>` 试点）：扩展 ZX 表达式级 `yield` 解析与 `Cursor<T>` 类型解析，在 `analyzer/expressions/traversal/cursor/` 落地单模块私有无栈标签联合状态机降级与单所有权仿射校验（零新 `TypeKind`/`ExpressionKind`），补齐 `packages/test/tests/generators/cursor/` 等价性 / `CountingAllocator` 零分配 / 反例套件
     - [x] `G2-2`（双向 `Cursor<Y, R, N>` 核心）：支持 `Cursor<Y, R>` 与 `Cursor<Y, R, N>`、合成 `$CursorStep`（`Yielded: Y | Done: R`）、`start()` / `next(reply)`、表达式级 `const v = yield req`、分支与嵌套 `loop` 跨 `yield` 存活变量打包、`try` 错误集透传，以及 Effect-TS 风格纯 ZX Mock 解释器端到端测试
     - [x] `G2-3`（跨模块、子流程委托与 RX 驱动）：打通跨模块导出 `Cursor`（含 RX 混合工程）、带返回值 `const r = yield ...sub(args)` 静态展平内联，以及 RX `<Loop>` + `<Switch>` 驱动 `Cursor` 对接真实能力/`State` 的端到端测试
-    - [ ] `G2-4`（`stage0` 晋升与冷态实测）：执行一次 Tier 2 三阶段不动点（`stage1 == stage2 == stage3`）晋升新 `stage0`，同步补测 `calc.zx` 与自举全冷 `zray -> bin` 耗时与峰值 RSS
+    - [x] `G2-4`（`stage0` 晋升与冷态实测）：执行一次 Tier 2 三阶段不动点（`stage1 == stage2 == stage3`）晋升新 `stage0`，同步补测 `calc.zx` 与自举全冷 `zray -> bin` 耗时与峰值 RSS
     - [ ] `G2-5`（Lint 启用、试点迁移与文档同步）：清洗 `prefer-cursor-step` 配置初始化对象误报并在 `zxc lint` 启用 G2 组规则（`prefer-cursor-step` / `prefer-cursor-machine`），完成 1 处代表性试点迁移且指标无回退，同步更新语言规范与 `packages/skills/rx/编码约定.md`
 - [x] **State 与 Hooks 重设计：Store → State（[方案](zx_state_hooks_plan.md)；前置：P0 生命周期模型收口；已完成阶段 `S0`–`S3` / `T-clean` / `H-clean` / `H-barrel` / `S2-rev` 已归档至 [archive/todos.md](archive/todos.md)；`S4`–`S6` 每阶段为独立功能波，与 P0 / ABI / 性能波及其它语言能力方案分离；对应阶段新 `stage0` 晋升前自举源码严禁使用新语法）**
     - [x] S4：在现有三纪元回收（`promote_T` / `evacuate_T`，Carbon S3-A1 已实现）基础上增强：按 slice 独立记账与疏散、可选暂存区整块收编；位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（身份 = RX `<Call>` 位置 + hook 序号，`{ key, capacity }` 基于内建 `Map` 的 LRU）；10⁶ 次更新 RSS 平台测试不高于现有 promote 路径
