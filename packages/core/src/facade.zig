@@ -35,7 +35,17 @@ fn Envelope(comptime T: type, comptime op_tag: []const u8, comptime field: []con
     };
 
     const is_union = @typeInfo(T) == .@"union";
-    const is_direct = is_union and @hasField(T, op_tag);
+
+    const is_direct = comptime blk: {
+        if (!is_union or !@hasField(T, op_tag)) break :blk false;
+
+        const PayloadT = @FieldType(T, op_tag);
+
+        if (@typeInfo(PayloadT) != .@"struct" or !@hasField(PayloadT, field)) break :blk true;
+
+        break :blk @typeInfo(@FieldType(PayloadT, field)) != .optional;
+    };
+
     const group_name: []const u8 = if (is_union and !is_direct) findUnionGroup(T, field) else "";
     const Group = if (is_union and !is_direct) @FieldType(T, group_name) else T;
     const Slot = if (is_direct) @FieldType(T, op_tag) else @FieldType(Group, field);

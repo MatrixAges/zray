@@ -22,7 +22,20 @@ export default function (in: Input): Output {
     const { source, owner } = in
 
     const name = strings.copy(source.name)
-    const parts = copyNames(owner.namespace).push(name).value
+    const empty: string[] = []
+
+    const parts = loop({
+        index: 0,
+        items: empty
+    }, {
+        while: state => state.index < owner.namespace.length,
+        next: state => {
+            state.items = state.items.push(owner.namespace[state.index]).value
+            state.index += 1
+        },
+        return: state => state.items.push(name).value
+    })
+
     const binding_name = strings.copy(source.export_name ?? source.name)
 
     const export_name: string? = match {
@@ -46,7 +59,7 @@ export default function (in: Input): Output {
     return {
         name: binding_name,
         signature: {
-            file: strings.copy(owner.path),
+            file: owner.path,
             ports: {
                 input: source.input,
                 output: source.output,

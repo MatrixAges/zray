@@ -64,11 +64,13 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
 }
 
 fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) zx.HostError!?zx.Diagnostic {
+    var buffer: [2048]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const result = try execute(arena.allocator(), program, verified, previous, false) orelse return invalid;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    const result = try execute(scratch.allocator(), program, verified, previous, false) orelse return invalid;
 
     return if (result.valid) null else invalid;
 }

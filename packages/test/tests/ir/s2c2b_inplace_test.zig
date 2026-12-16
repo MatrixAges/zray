@@ -1,7 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
 
-fn compileZx(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
+fn compileZx(allocator: std.mem.Allocator, source: []const u8) ![:0]u8 {
     const result = try compiler.compile(allocator, source, "s2c2b_inplace_test.zx");
 
     switch (result) {
@@ -12,11 +12,14 @@ fn compileZx(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
             return error.TestUnexpectedCompileFailure;
         },
         .source => |code| {
-            const zcode = try allocator.dupeZ(u8, code);
+            defer allocator.free(code);
 
-            allocator.free(code);
+            const zcode = try allocator.allocSentinel(u8, code.len, 0);
 
-            var ast = try std.zig.Ast.parse(allocator, zcode, .zig);
+            errdefer allocator.free(zcode);
+            @memcpy(zcode, code);
+
+            var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
 
             defer ast.deinit(allocator);
 

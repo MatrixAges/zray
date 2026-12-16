@@ -21,8 +21,9 @@ fn emitSingle(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
 
     errdefer allocator.free(emitted);
 
-    const sentinel = try allocator.dupeZ(u8, emitted);
+    const sentinel = try allocator.allocSentinel(u8, emitted.len, 0);
 
+    @memcpy(sentinel, emitted);
     defer allocator.free(sentinel);
 
     var tree = try std.zig.Ast.parse(allocator, sentinel, .{});
@@ -43,7 +44,7 @@ fn emitProject(allocator: std.mem.Allocator, sources: []const compiler.project.S
     try std.testing.expect(analyzed.value == .ir);
     try std.testing.expect(try compiler.validateIr(allocator, analyzed.value.ir) == null);
 
-    var bundle = try compiler.zig.create(allocator, analyzed.value.ir);
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
 
     errdefer bundle.deinit();
 
@@ -57,8 +58,9 @@ fn emitProject(allocator: std.mem.Allocator, sources: []const compiler.project.S
 }
 
 fn expectValidZig(allocator: std.mem.Allocator, source: []const u8) !void {
-    const sentinel = try allocator.dupeZ(u8, source);
+    const sentinel = try allocator.allocSentinel(u8, source.len, 0);
 
+    @memcpy(sentinel, source);
     defer allocator.free(sentinel);
 
     var tree = try std.zig.Ast.parse(allocator, sentinel, .{});

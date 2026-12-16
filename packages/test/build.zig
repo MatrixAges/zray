@@ -675,13 +675,8 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    const library_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "library-tests", target, optimize, &.{
-        .{ .name = "library-link", .module = library_link_mod },
-        .{ .name = "library-codec", .module = library_codec_mod },
-    })).step;
-
-    library_step.dependOn(library_tests_run);
-    library_codec_step.dependOn(library_tests_run);
+    library_step.dependOn(consolidate.addTestRun(b, "library-link", optimize, library_link_mod));
+    library_codec_step.dependOn(consolidate.addTestRun(b, "library-codec", optimize, library_codec_mod));
     test_step.dependOn(library_codec_step);
     test_step.dependOn(@import("build/library_runtime.zig").add(b, compiler, target, optimize));
 
@@ -803,13 +798,11 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    const backend_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "backend-tests", target, optimize, &.{
+    backend_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "backend-protocol-tests", target, optimize, &.{
         .{ .name = "backend-protocol", .module = backend_protocol_mod },
-        .{ .name = "backend-publish", .module = publish_mod },
-    })).step;
+    })).step);
 
-    backend_step.dependOn(backend_tests_run);
-    publish_step.dependOn(backend_tests_run);
+    publish_step.dependOn(consolidate.addTestRun(b, "backend-publish", optimize, publish_mod));
     test_step.dependOn(publish_step);
 
     const backend_runtime_step = b.step("test-backend-runtime", "Build and publish through real backend protocol processes");
@@ -939,8 +932,6 @@ pub fn build(b: *std.Build) void {
         .{ .name = "native-link", .module = native_link_mod },
         .{ .name = "artifact-slots", .module = slots_mod },
         .{ .name = "module-generation", .module = generation_mod },
-        .{ .name = "cache-codec", .module = codec_mod },
-        .{ .name = "semantic-cache", .module = semantic_mod },
         .{ .name = "link-boundaries", .module = link_boundaries_mod },
         .{ .name = "module-artifacts", .module = artifact_mod },
         .{ .name = "nominal-origins", .module = nominal_mod },
@@ -952,13 +943,13 @@ pub fn build(b: *std.Build) void {
     native_link_step.dependOn(incremental_tests_run);
     slots_step.dependOn(incremental_tests_run);
     generation_step.dependOn(incremental_tests_run);
-    codec_step.dependOn(incremental_tests_run);
-    semantic_step.dependOn(incremental_tests_run);
     link_boundaries_step.dependOn(incremental_tests_run);
     artifact_step.dependOn(incremental_tests_run);
     nominal_step.dependOn(incremental_tests_run);
     records_step.dependOn(incremental_tests_run);
     cache_step.dependOn(incremental_tests_run);
+    codec_step.dependOn(consolidate.addTestRun(b, "cache-codec", optimize, codec_mod));
+    semantic_step.dependOn(consolidate.addTestRun(b, "semantic-cache", optimize, semantic_mod));
 
     const native_step = b.step("test-native-declarations", "Validate native declaration diagnostics and allocation failures");
 
@@ -1078,33 +1069,31 @@ pub fn build(b: *std.Build) void {
 
     test_step.dependOn(hardware_step);
 
-    const compiler_core_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "compiler-core-tests", target, optimize, &.{
+    arena_step.dependOn(consolidate.addMultiTestRun(b, "core-arena-tests", optimize, &.{
         .{ .name = "core-arena", .module = arena_mod },
         .{ .name = "core-string-interner", .module = string_interner_mod },
         .{ .name = "core-external-table", .module = external_table_mod },
-        .{ .name = "expression-bindings", .module = expression_mod },
-        .{ .name = "contracts", .module = contracts_mod },
+    }));
+
+    expression_step.dependOn(consolidate.addTestRun(b, "expression-bindings", optimize, expression_mod));
+    contracts_step.dependOn(consolidate.addTestRun(b, "contracts", optimize, contracts_mod));
+
+    midend_opt_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "midend-opt-tests", target, optimize, &.{
         .{ .name = "midend-opt", .module = midend_opt_mod },
         .{ .name = "midend-opt-bce", .module = midend_opt_bce_mod },
         .{ .name = "midend-opt-inplace", .module = midend_opt_inplace_mod },
         .{ .name = "s4a2-slice", .module = s4a2_slice_mod },
+    })).step);
+
+    type_validation_step.dependOn(consolidate.addMultiTestRun(b, "type-validation-tests", optimize, &.{
         .{ .name = "type-validation", .module = type_validation_mod },
         .{ .name = "s4a1-recursive-types", .module = s4a1_recursive_mod },
-        .{ .name = "native-declarations", .module = native_mod },
-        .{ .name = "match-module-types", .module = module_types_mod },
-        .{ .name = "verification-resources", .module = verification_resources_mod },
-        .{ .name = "hardware-resources", .module = hardware_mod },
-    })).step;
+    }));
 
-    arena_step.dependOn(compiler_core_run);
-    expression_step.dependOn(compiler_core_run);
-    contracts_step.dependOn(compiler_core_run);
-    midend_opt_step.dependOn(compiler_core_run);
-    type_validation_step.dependOn(compiler_core_run);
-    native_step.dependOn(compiler_core_run);
-    module_types_step.dependOn(compiler_core_run);
-    resources_step.dependOn(compiler_core_run);
-    hardware_step.dependOn(compiler_core_run);
+    native_step.dependOn(consolidate.addTestRun(b, "native-declarations", optimize, native_mod));
+    module_types_step.dependOn(consolidate.addTestRun(b, "match-module-types", optimize, module_types_mod));
+    resources_step.dependOn(consolidate.addTestRun(b, "verification-resources", optimize, verification_resources_mod));
+    hardware_step.dependOn(consolidate.addTestRun(b, "hardware-resources", optimize, hardware_mod));
 
     const rx = compiler;
     const rx_inference_step = b.step("test-rx-inference", "Validate inferred RX contracts through real XML");
@@ -1439,18 +1428,14 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const package_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "package-tests", target, optimize, &.{
-        .{ .name = "package-archive", .module = archive_mod },
-        .{ .name = "package-store", .module = package_store_mod },
-        .{ .name = "package-lock", .module = package_lock_mod },
-        .{ .name = "package-index-resources", .module = index_resources_mod },
-    })).step;
+    archive_step.dependOn(consolidate.addTestRun(b, "package-archive", optimize, archive_mod));
+    store_step.dependOn(consolidate.addTestRun(b, "package-store", optimize, package_store_mod));
 
-    archive_step.dependOn(package_tests_run);
-    store_step.dependOn(package_tests_run);
-    lock_graph_step.dependOn(package_tests_run);
-    lock_parse_step.dependOn(package_tests_run);
-    index_resources_step.dependOn(package_tests_run);
+    const lock_run = consolidate.addTestRun(b, "package-lock", optimize, package_lock_mod);
+
+    lock_graph_step.dependOn(lock_run);
+    lock_parse_step.dependOn(lock_run);
+    index_resources_step.dependOn(consolidate.addTestRun(b, "package-index-resources", optimize, index_resources_mod));
     test_step.dependOn(lock_graph_step);
     test_step.dependOn(lock_parse_step);
     test_step.dependOn(index_resources_step);
@@ -1538,10 +1523,7 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    standard_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "standard-resources-tests", target, optimize, &.{
-        .{ .name = "standard-resources", .module = standard_resources_mod },
-    })).step);
-
+    standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
     standard_step.dependOn(@import("build/url_file.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/url_api_resources.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/url_parser.zig").add(b, compiler, target, optimize));

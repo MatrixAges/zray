@@ -23,7 +23,7 @@ fn sampleFunction(file_name: []const u8, external: ?ir.External) ir.Function {
         .input_type = @fromBackingInt(0),
         .output_type = @fromBackingInt(0),
         .output_ownership = .copy,
-        .store_mode = .none,
+        .store_mode = .transaction,
         .contracts = .{},
         .external = external,
         .symbols = .{},
@@ -149,7 +149,7 @@ test "FunctionStorage pop and retainPrefix keep external side-table synchronized
 
 test "SignatureStorage densely packs cold external rows and validates structure" {
     const allocator = std.testing.allocator;
-    var sigs: ir.SignatureStorage = .{};
+    var sigs: ir.SignatureTable.Storage = .{};
 
     defer sigs.deinit(allocator);
 

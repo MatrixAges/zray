@@ -8,13 +8,13 @@ pub fn unescape(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
 }
 
 pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry {
-    return parseWith(allocator, &.{ .query = input, .separator = "&", .assignment = "=", .max_keys = 1000 });
+    return parseWith(allocator, .{ .query = input, .separator = "&", .assignment = "=", .max_keys = 1000 });
 }
 
 pub const parseWith = @import("parse.zig").parse;
 
 pub fn stringify(allocator: std.mem.Allocator, input: []const abi.Entry) ![]const u8 {
-    return stringifyWith(allocator, &.{ .entries = input, .separator = "&", .assignment = "=" });
+    return stringifyWith(allocator, .{ .entries = input, .separator = "&", .assignment = "=" });
 }
 
 pub const stringifyWith = @import("stringify.zig").stringify;

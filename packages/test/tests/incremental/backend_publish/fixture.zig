@@ -110,9 +110,16 @@ pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
 
 fn artifactName(owned: std.mem.Allocator, options: Options) ![]const u8 {
     const query = if (options.target) |triple| try std.Target.Query.parse(.{ .arch_os_abi = triple }) else std.Target.Query{};
-    const target = try std.zig.system.resolveTargetQuery(query);
+    const target = try std.zig.system.resolveTargetQuery(std.testing.io, query);
 
-    return std.zig.binNameAlloc(owned, .{ .root_name = "application", .target = &target, .output_mode = .Exe });
+    return std.zig.binNameAlloc(owned, .{
+        .root_name = "application",
+        .cpu_arch = target.cpu.arch,
+        .os_tag = target.os.tag,
+        .ofmt = target.ofmt,
+        .abi = target.abi,
+        .output_mode = .Exe,
+    });
 }
 
 pub fn publish(self: *Self) !bool {

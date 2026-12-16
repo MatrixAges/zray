@@ -68,11 +68,12 @@ fn expectCompileValidZig(sources: []const compiler.project.Source) !void {
 
     defer bundle.deinit(allocator);
 
-    const zsrc = try allocator.dupeZ(u8, bundle.source);
+    const zsrc = try allocator.allocSentinel(u8, bundle.source.len, 0);
 
+    @memcpy(zsrc, bundle.source);
     defer allocator.free(zsrc);
 
-    var ast = try std.zig.Ast.parse(allocator, zsrc, .zig);
+    var ast = try std.zig.Ast.parse(allocator, zsrc, .{ .mode = .zig });
 
     defer ast.deinit(allocator);
 
@@ -86,11 +87,12 @@ fn expectCompileValidZig(sources: []const compiler.project.Source) !void {
 
     defer allocator.free(standalone);
 
-    const standalone_zsrc = try allocator.dupeZ(u8, standalone);
+    const standalone_zsrc = try allocator.allocSentinel(u8, standalone.len, 0);
 
+    @memcpy(standalone_zsrc, standalone);
     defer allocator.free(standalone_zsrc);
 
-    var standalone_ast = try std.zig.Ast.parse(allocator, standalone_zsrc, .zig);
+    var standalone_ast = try std.zig.Ast.parse(allocator, standalone_zsrc, .{ .mode = .zig });
 
     defer standalone_ast.deinit(allocator);
 
@@ -133,7 +135,7 @@ test "S4-A1 IR validation accepts slice-guarded recursive TaggedUnion and Object
 
     const union_id = storage.count();
     const union_list_id = union_id + 1;
-    _ = try storage.append(std.testing.allocator, .{ .tagged_union = .{ .name = "Node", .names = &.{ "Empty", "Items" }, .types = &.{ @intCast(@backingInt(ir.Scalar.void)), @intCast(union_list_id) }, .len = 2 } });
+    _ = try storage.append(std.testing.allocator, .{ .tagged_union = .{ .name = "Node", .variants = .{ .names = &.{ "Empty", "Items" }, .types = &.{ @intCast(@backingInt(ir.Scalar.void)), @intCast(union_list_id) }, .len = 2 } } });
     _ = try storage.append(std.testing.allocator, .{ .list = id(union_id) });
 
     try validateTable(storage.view(), true);
@@ -161,7 +163,7 @@ test "S4-A1 IR validation rejects direct and optional-wrapped value cycles" {
         try addScalars(&storage);
 
         const u = storage.count();
-        _ = try storage.append(std.testing.allocator, .{ .tagged_union = .{ .name = "Bad", .names = &.{ "Unit", "Self" }, .types = &.{ 0, @intCast(u) }, .len = 2 } });
+        _ = try storage.append(std.testing.allocator, .{ .tagged_union = .{ .name = "Bad", .variants = .{ .names = &.{ "Unit", "Self" }, .types = &.{ 0, @intCast(u) }, .len = 2 } } });
 
         try validateTable(storage.view(), false);
     }

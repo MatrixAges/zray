@@ -5,6 +5,49 @@ pub const SuiteEntry = struct {
     module: *std.Build.Module,
 };
 
+pub fn addTestRun(
+    b: *std.Build,
+    name: []const u8,
+    optimize: std.builtin.OptimizeMode,
+    module: *std.Build.Module,
+) *std.Build.Step {
+    if (optimize == .safe and module.strip == null) module.strip = true;
+
+    const clean_name = b.allocator.dupe(u8, name) catch @panic("out of memory");
+
+    for (clean_name) |*c| {
+        if (c.* == '/' or c.* == '\\') c.* = '-';
+    }
+
+    const tests = b.addTest(.{ .name = clean_name, .root_module = module });
+
+    return &b.addRunArtifact(tests).step;
+}
+
+pub fn addMultiTestRun(
+    b: *std.Build,
+    name: []const u8,
+    optimize: std.builtin.OptimizeMode,
+    entries: []const SuiteEntry,
+) *std.Build.Step {
+    // Keep this dependency group private to its named test step.
+    const group = b.allocator.create(std.Build.Step.TopLevel) catch @panic("out of memory");
+
+    group.* = .{
+        .step = .init(.{ .tag = .top_level, .name = name, .owner = b }),
+        .description = "",
+    };
+
+    for (entries) |entry| {
+        const test_name = b.fmt("{s}-{s}", .{ name, entry.name });
+
+        group.step.dependOn(addTestRun(b, test_name, optimize, entry.module));
+    }
+
+    return &group.step;
+}
+
+/// Only runtime.zig still needs this until it switches to a single-module group_root.zig.
 /// Consolidates multiple test modules into a single `b.addTest` binary via a
 /// generated aggregator root (`comptime { _ = @import("s0"); ... }`).
 /// Each child module retains its own isolated import table (`program`, `support`,

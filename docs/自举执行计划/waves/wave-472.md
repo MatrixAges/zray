@@ -1,0 +1,13 @@
+# Wave 472: 测试聚合器修复（Part 1 — 22 组套件恢复真跑并修复暴露的 4 项编译器/标准库真缺陷）
+
+**结论**：Zig 0.17 下 `consolidate.addConsolidatedTest` 通过 `_ = @import("sN")` 跨命名模块导入会导致测试块全部静默跳过（0 用例执行）。本波新增直跑接口 [addTestRun / addMultiTestRun](../../../packages/test/build/consolidate.zig#L8-L39)，先行将 **22** 组套件（含全部 `compiler-core` 非 `midend-opt` 组、`library`、`backend-publish`、`cache-codec`/`semantic-cache`、`package-*` 与 `standard-resources`）切至真实单模块直跑，顺藤排查并修复了掩盖其下的 **4 项编译器/标准库真缺陷** 与 **7 份 Zig 0.17 测试适配**；`test-arena (ReleaseSafe)` 从 `84.2s`（0 用例空编译）降至 `3.5s` 并真实执行全部 8/8 测试，`verify_tier1` 12/12 全绿（暂保留 `midend-opt`/`backend-protocol`/9 项 `incremental`/6 份辅助构筑文件与 `runtime.zig` 至下两波依次接力）。
+
+- **Stage0**: `.zig-cache/verification-tmp/w471-stage3/bin/zxc-bootstrap`（复用已固定版本，`12.79 MB`，SHA-256 `a852d8a0f95433bcfe071ae4ed248f5c8dd4231dae10d66b095c843dae80b27c`）
+- **Smoke / Perf**: `STAGE1_SMOKE=PASS`（`wall=10.06s`、`max_rss=330MB`、`bin=12.79MB`）；`verify_tier1.py` 总耗时 `382.8s`（较 `517.3s` 缩减 `-134.5s`）
+- **Verify**: **22/22 已恢复套件 100% 实测通过**（`test-arena` 8/8 含 `external-table` 3/3、`expression-bindings` 40/40、`contracts` 6/6、`type-validation` 105/105、`s4a1-recursive-types` 4/4、`native-declarations` 57/57、`match-module-types` 7/7、`verification-resources` 3/3、`hardware-resources` 7/7、`library-link` 47/47、`library-codec` 42/42、`backend-publish` 20/20、`cache-codec` 39/39、`semantic-cache` 7/7、`standard-resources` 78/78 + 子套件 `3,000+`、`package-archive` 39/39、`package-store` 21/21、`package-lock` 63/63、`package-index-resources` 6/6）；`verify_tier1.py` 12/12、`npm run test:rules` `49/49`、`REPO_RULES=PASS`（`unref=0`）、`AUDIT=PASS`
+
+## 核心改动
+
+- **编译器/标准库 4 项真缺陷修复**：[core/src/facade.zig](../../../packages/core/src/facade.zig#L37-L46) `Envelope` 误将同构分组并置的 `ArtifactBinding` 当直拆联合导致 `test-cache-codec` 报缺 `.entry`（`cache-codec` 39/39 恢复）；[record.zx](../../../packages/compiler/src/zx/modules/native/publication/record.zx#L25-L60) 消除多余 `copyNames`/`strings.copy` 令同文件原生签名共享属主路径与前缀字节而不触发 `ownership-conflict`（`native-declarations` 57/57 通过）；[validate.zig](../../../packages/compiler/src/zx/ir/validate.zig#L66-L77) `diagnose` 复用 2 KB 栈 `BufferFirstAllocator` 消除小表校验堆分配（`type-validation` 105/105 通过）；[querystring/root.zig](../../../packages/std/src/querystring/root.zig#L10-L18) 值传递选项修复 `standard-resources` 编不过。
+- **测试聚合与 Zig 0.17 适配（`packages/test/build/{consolidate.zig,build.zig}`、`external_table_test.zig`、`backend_publish/fixture.zig`、`tests/ir/*.zig`）**：将 22 组套件迁至 `addTestRun`/`addMultiTestRun`，补齐 `.store_mode = .transaction`/`ir.SignatureTable.Storage`/`BinNameOptions` 拆解与 `allocSentinel`/`Ast.parse(.{ .mode = .zig })`/`compiler.zig.emitModules` 适配（`tests/ir/s2c*`/`s4a2*` 留待下波统一 `zxc format` 测试用例与语义对齐）。
+- **Diff**: 13 changed files + 本波文档，零 `--serve` 或 worktree 残留。
