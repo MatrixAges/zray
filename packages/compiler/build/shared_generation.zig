@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const lint = @import("lint");
 const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
@@ -46,44 +45,6 @@ const Counts = struct {
 
 const ModuleSource = @import("rx").ModuleSource;
 pub const PartitionedModules = @import("resident/modules.zig").Partitioned;
-const CensusKind = enum { widen, shortcuts, pipeline, generators };
-
-fn reportLintCensus(io: std.Io, sources: []const compiler.project.Source, fns: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, types: zx.ir.TypeTable, out_path: []const u8, kind: CensusKind) !void {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer arena.deinit();
-
-    const alloc = arena.allocator();
-    var src_map: std.StringHashMapUnmanaged([]const u8) = .empty;
-
-    for (sources) |src| try src_map.put(alloc, src.path, src.original orelse src.source);
-
-    const Row = struct { path: []const u8, start: usize, end: usize, message: []const u8 };
-    var rows: std.ArrayList(Row) = .empty;
-
-    for (fns.expressions, 0..) |exprs, idx| {
-        const raw = if (idx < fns.files.len) fns.files[idx] else "";
-        const path = if (std.mem.indexOfScalar(u8, raw, '#')) |h| raw[0..h] else raw;
-
-        if (!std.mem.endsWith(u8, path, ".zx") or std.mem.endsWith(u8, path, ".d.zx")) continue;
-
-        const text = src_map.get(path) orelse continue;
-
-        const items = switch (kind) {
-            .widen => try lint.source.collectRedundantWidens(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
-            .shortcuts => try lint.source.collectSemanticShortcuts(alloc, text, exprs, fns.control[idx], fns, native_modules, types),
-            .pipeline => try lint.source.collectPipelineHints(alloc, text, exprs, fns.control[idx], fns.symbols[idx], fns, native_modules),
-            .generators => try lint.source.collectGeneratorCandidates(alloc, text, exprs, fns.control[idx], fns.symbols[idx], types, fns.input_types[idx], fns.output_types[idx]),
-        };
-
-        for (items) |w| try rows.append(alloc, .{ .path = path, .start = w.span.start, .end = w.span.end, .message = w.message });
-    }
-
-    const data = try std.json.Stringify.valueAlloc(alloc, rows.items, .{});
-
-    if (std.fs.path.dirname(out_path)) |dir| if (dir.len != 0) try std.Io.Dir.cwd().createDirPath(io, dir);
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = data });
-}
 
 /// Generates the tree for `entries` into `output`, unless it is null, and returns its summary line. Parsed modules,
 /// cached sources and the previous analysis come from `resident`, which keeps them for later requests.
@@ -161,22 +122,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         }
     }
 
-    const widen_path = if (std.c.getenv("ZXC_REPORT_REDUNDANT_WIDEN")) |val| std.mem.span(val) else "";
     const contract = analyzed.value.contract;
-
-    if (widen_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, widen_path, .widen);
-
-    const shortcut_path = if (std.c.getenv("ZXC_REPORT_SEMANTIC_SHORTCUTS")) |val| std.mem.span(val) else "";
-
-    if (shortcut_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, shortcut_path, .shortcuts);
-
-    const pipeline_path = if (std.c.getenv("ZXC_REPORT_PIPELINE_HINTS")) |val| std.mem.span(val) else "";
-
-    if (pipeline_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, pipeline_path, .pipeline);
-
-    const generator_path = if (std.c.getenv("ZXC_REPORT_GENERATOR_CANDIDATES")) |val| std.mem.span(val) else "";
-
-    if (generator_path.len != 0) try reportLintCensus(target.io, inputs.sources, contract.program.functions, contract.native_modules, contract.types, generator_path, .generators);
 
     var library = compiler.library.Result{
         .arena = analyzed.arena,

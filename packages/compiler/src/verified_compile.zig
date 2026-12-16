@@ -54,7 +54,7 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
 }
 
 fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types: []const u8, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) !void {
-    const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "SourceAbi", "source_abi", .{ .wrap_out = true });
+    const rule = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "SourceAbi", "source_abi", .{ .wrap_out = true });
     const Input = rule.ValueInput;
     const Modules = zx.facade.DerefOne(@FieldType(Input, "modules"));
     const Scopes = zx.facade.DerefOne(@FieldType(Input, "scopes"));

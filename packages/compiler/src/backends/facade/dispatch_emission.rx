@@ -77,20 +77,6 @@
             </If>
         </Case>
 
-        <Case value={Model.Operation.SourceAbi}>
-            <If on={$in.source_abi.isNotNull}>
-                <Call module="../zig/source_abi/select" in={$in.source_abi} />
-
-                <Return
-                    value={{
-                        source_abi: {
-                            value: $ctx.select
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Model.Operation.RegularCallsPrepare}>
             <If on={$in.regular_calls_prepare.isNotNull}>
                 <Call fn="../zig/regular_calls/prepare" in={$in.regular_calls_prepare} />

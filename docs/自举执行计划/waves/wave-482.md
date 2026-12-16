@@ -1,0 +1,13 @@
+# Wave 482: 编译器体积瘦身——剥离 CLI 专用 Lint 分支并收敛入口（`12.95MB -> 12.79MB`，`-165,600 B`）
+
+**结论**：按健康检查与 G2 体积红线触发一轮前置瘦身——合并 `execution_genz_heavy_facade` 进 `execution_genz_facade`、将 7 条仅 CLI 使用的 Lint 操作拆至 `lint_cli_facade` 并清除 `shared_generation.zig` 中无人调用的 `reportLintCensus` 离线统计钩子，同时移除 `backends/facade` 废弃 `LibrarySourceExports` 包装并将 `SourceAbi` 移至 `execution_compiler_facade`（`entries.zig` 注册项净变 `+0`）；`zxc-bootstrap` 从 `12.95MB`（`13,580,512 B`）降至 `12.79MB`（`13,414,912 B`），净减 `165,600 B`，为 `G2-2` 留出约 `215 KB` 余量。
+
+- **Self-Hosting / Perf**: `PROD_ZIG +18/-65`（`NET=-47`, `MAX_SINGLE=+6` `lint/build.zig`, `SEED_NET=0`, `EFF_RX_ZX=-4`, `entries.zig=+0`, `ptrCast=+0`, `mutable_opaque=+0`, `zig:*=+0`）；`STAGE1_SMOKE=PASS`（`wall=11.54s`、`max_rss=336MB`、`bin=12.79MB` / `13,414,912 B` vs `13,580,512 B`）；`PREFER_GEN_HITS=0`
+- **Verify**（增量 `stage1` + 受影响单测/E2E）：16 份新增/修改 `.zx`/`.rx` `zxc lint` 零报错零告警；`compiler test` 全过；`cli` 编译通过；`test-semantic-lint`、`test-shortcut-lint`、`test-zx-parallel-runtime`、`test-verification-resources`、`test-generators-cursor`（14/14）与 `test-generators`（27/27）全绿；`npm run test:rules` **49/49**；`REPO_RULES=PASS`；`AUDIT=PASS POW=EXEMPT(diagnosis)`
+
+## 核心改动
+
+- **隔离 CLI 专用 Lint 分支并清除死统计钩子（`packages/lint/`、`shared_generation.zig`）**：新建 [cli_model.zx](../../../packages/lint/src/facade/cli_model.zx) 与 [cli.rx](../../../packages/lint/src/facade/cli.rx)（`lint_cli_facade`）承载 `LintSemanticShortcuts`/`LintPipeline`/`LintGenerators`/`LintGeneratorSource`/`LintRedundantWiden`/`LintBarrel`/`LintPolicy`，[facade.rx](../../../packages/lint/src/facade/facade.rx) 仅留 `LintSource`/`LintShortcuts`；同步移除 [shared_generation.zig](../../../packages/compiler/build/shared_generation.zig) 废弃 `reportLintCensus` 钩子与 `@import("lint")`，确认 `prefer-generator-single-pass` 已完全从 `zxc-bootstrap` 剥离。
+- **合并 `execution_genz_heavy_facade` 进 `execution_genz_facade`（`packages/genz/`、`entries.zig`）**：将 `LowerParallel` 迁入 [execution.rx](../../../packages/genz/src/analysis/facade/execution.rx)，删除 `execution_heavy.{rx,_model.zx,_response.zx}` 3 份文件，保持 [entries.zig](../../../packages/compiler/build/entries.zig) `.path =` 净变 `0`。
+- **裁剪后端公共分支（`packages/compiler/src/backends/`、`verified_compile.zig`）**：删除死入口 `LibrarySourceExports`（保留仍被 `admit.rx` 使用的 `library/publication/` 4 文件）并将 `SourceAbi` 移入可被 `dead_strip` 的 [execution_facade](../../../packages/compiler/src/backends/execution_facade/facade.rx)，`VerificationRequirements` 仍保留于 `compiler_facade`。
+- **Diff**: `PROD_ZIG +18/-65`（`NET=-47`，`shared_generation.zig -54L`），删除 `execution_heavy.{rx,_model.zx,_response.zx}`（`EFF_RX_ZX -4`），`entries.zig` 净变 `0`，零 `--serve` 或 worktree 残留。

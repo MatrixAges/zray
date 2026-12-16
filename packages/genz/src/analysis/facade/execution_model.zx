@@ -17,6 +17,7 @@ import type { Request as ExecuteSimdInput } from "../simd/execute/model"
 import type {
     Request as StateConversionEmitInput
 } from "../state/conversion/emit/lowering/execute_model"
+import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 
 export type SharedStateRequest = SharedStateInput
@@ -43,6 +44,8 @@ export type LowerBufferedRequest = LowerBufferedInput
 
 export type ExecuteSimdRequest = ExecuteSimdInput
 
+export type LowerParallelRequest = LowerParallelInput
+
 export enum Request {
     SharedState(SharedStateRequest),
     NativeDeclarations(NativeDeclarationsRequest),
@@ -55,5 +58,6 @@ export enum Request {
     LowerEntryDeclarations(LowerEntryDeclarationsRequest),
     LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),
     LowerBuffered(LowerBufferedRequest),
-    ExecuteSimd(ExecuteSimdRequest)
+    ExecuteSimd(ExecuteSimdRequest),
+    LowerParallel(LowerParallelRequest)
 }

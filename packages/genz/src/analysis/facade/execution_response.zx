@@ -16,6 +16,7 @@ import type { Response as ExecuteSimdOutput } from "../simd/execute/model"
 import type {
     Dispatch as StateConversionEmitOutput
 } from "../state/conversion/emit/lowering/execute_model"
+import type { Dispatch as LowerParallelOutput } from "../tasks/parallel/execute/model"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
 
 export type SharedStateWrapped = {
@@ -44,6 +45,8 @@ export type LowerBufferedResponse = LowerBufferedOutput
 
 export type ExecuteSimdResponse = ExecuteSimdOutput
 
+export type LowerParallelResponse = LowerParallelOutput
+
 export enum Response {
     SharedState(SharedStateWrapped),
     NativeDeclarations(NativeDeclarationsResponse),
@@ -57,5 +60,5 @@ export enum Response {
     LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),
     LowerBuffered(LowerBufferedResponse),
     ExecuteSimd(ExecuteSimdResponse),
-    Empty(bool)
+    LowerParallel(LowerParallelResponse)
 }

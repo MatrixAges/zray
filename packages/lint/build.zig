@@ -21,6 +21,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }));
 
+    module.addImport("lint_cli_facade", b.createModule(.{
+        .root_source_file = generated.path(b, "lint_cli_facade.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
+
     const library = b.addLibrary(.{ .name = "zxc_lint", .root_module = module });
 
     b.installArtifact(library);

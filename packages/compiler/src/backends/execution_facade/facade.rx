@@ -76,5 +76,11 @@
 
             <Return value={$ctx.dispatch_hardware} />
         </Case>
+
+        <Case value={Requests.Request.SourceAbi}>
+            <Call module="../zig/source_abi/select" in={$in.SourceAbi} />
+
+            <Return value={Model.Response.SourceAbi({ value: $ctx.select })} />
+        </Case>
     </Switch>
 </Module>

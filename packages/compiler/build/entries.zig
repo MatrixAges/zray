@@ -15,6 +15,7 @@ pub const Set = enum { main, execution, io, host };
 pub const main = [_]Entry{
     .{ .path = "core/facade/exports.zx", .name = "core_facade", .owner = .core },
     .{ .path = "lint/facade/facade.rx", .name = "lint_facade", .owner = .lint },
+    .{ .path = "lint/facade/cli.rx", .name = "lint_cli_facade", .owner = .lint },
     .{ .path = "zx/frontend/facade/facade.rx", .name = "frontend_syntax_facade", .owner = .frontend, .import_name = "generated_parser" },
     .{ .path = "zx/modules/facade/facade.rx", .name = "frontend_modules_facade", .owner = .frontend },
     .{ .path = "zx/modules/execution_facade/facade.rx", .name = "execution_frontend_facade", .owner = .frontend },
@@ -34,7 +35,6 @@ pub const execution = [_]Entry{
     .{ .path = "rx/analysis/execution_facade/facade.rx", .name = "execution_rx_facade", .owner = .rx_analysis },
     .{ .path = "backends/execution_facade/facade.rx", .name = "execution_compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/execution.rx", .name = "execution_genz_facade", .owner = .genz },
-    .{ .path = "genz/analysis/facade/execution_heavy.rx", .name = "execution_genz_heavy_facade", .owner = .genz },
 };
 
 pub const io = [_]Entry{

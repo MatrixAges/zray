@@ -59,6 +59,7 @@ pub fn build(b: *std.Build) void {
 
     lint.addImport("zx", core);
     lint.import_table.get("lint_facade").?.addImport("generated", natives.generated);
+    lint.import_table.get("lint_cli_facade").?.addImport("generated", natives.generated);
 
     const parser_modules = parser.modules(b, target, optimize, core, parser_source, natives, generated_strip);
 
