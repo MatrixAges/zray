@@ -1,15 +1,28 @@
 import {
+    formatError,
     formatHelp,
+    formatUsage,
     getString,
     parse,
     ParseResult
 } from "std:cli"
 import strings from "std:string"
 
-import { command_init, command_install } from "./const"
+import {
+    buildCliSpec,
+    cmd_pkg,
+    cmd_pkg_graph,
+    cmd_pkg_index,
+    cmd_pkg_init,
+    cmd_pkg_inspect,
+    cmd_pkg_install,
+    cmd_pkg_resolve,
+    cmd_pkg_workspace
+} from "../spec"
+import dupFlags from "./dup_flags"
 import { Action } from "./model"
-import buildSpec from "./pkg_spec"
 
+import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Request } from "./model"
 
 export type Input = string[]
@@ -17,18 +30,25 @@ export type Input = string[]
 export type Output = Request
 
 export default function (in: Input): Output {
+    const spec = buildCliSpec(0)
+
     if (in.isSingle) {
         return {
-            action: Action.PackageUsage
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: missing subcommand for 'pkg'\n",
+                formatUsage({
+                    spec,
+                    command_id: cmd_pkg
+                }),
+                "\n"
+            ])
         }
     }
 
-    const spec = buildSpec(0)
-    const argv = in.slice(1, in.length)
-
     const parsed = parse({
         spec,
-        argv
+        argv: in
     })
 
     return match parsed {
@@ -42,76 +62,148 @@ export default function (in: Input): Output {
                 "\n"
             ])
         }),
-        ParseResult.Error(err) => match {
-            in[1] == command_init => ({
-                action: Action.PackageInit
-            }),
-            in[1] == command_install => ({
-                action: Action.PackageInstall
-            }),
-            err.command_id.orZero == 6 || err.command_id.orZero == 7 => ({
-                action: Action.PackageIndexUsage
-            }),
-            _ => ({
-                action: Action.PackageUsage
-            })
-        },
-        ParseResult.Matched(ok) => match ok.command_id {
-            1 => ({
-                action: Action.PackageInit
-            }),
-            2 => ({
-                action: Action.PackageInstall
-            }),
-            3 => ({
-                action: Action.PackageInspect,
-                path: getString({
-                    success: ok,
-                    name: "path"
-                })
-            }),
-            4 => ({
-                action: Action.PackageWorkspace,
-                path: getString({
-                    success: ok,
-                    name: "path"
-                })
-            }),
-            5 => ({
-                action: Action.PackageGraph,
-                path: getString({
-                    success: ok,
-                    name: "path"
-                })
-            }),
-            6 => ({
-                action: Action.PackageIndex,
-                path: getString({
-                    success: ok,
-                    name: "path"
-                })
-            }),
-            7 => ({
-                action: Action.PackageResolve,
-                path: getString({
-                    success: ok,
-                    name: "path"
+        ParseResult.Error(err) => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                formatError({
+                    error: err,
+                    spec
                 }),
-                name: getString({
-                    success: ok,
-                    name: "name"
-                }),
-                range: getString({
-                    success: ok,
-                    name: "range"
-                })
-            }),
-            _ => ({
-                action: Action.PackageUsage
-            })
-        },
+                "\n"
+            ])
+        }),
+        ParseResult.Matched(ok) => matchedPkg(spec, in, ok),
         _ => ({
-            action: Action.PackageUsage
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                formatUsage({
+                    spec,
+                    command_id: cmd_pkg
+                }),
+                "\n"
+            ])
         })
     }
+}
+
+function matchedPkg(spec: CliSpec, raw: string[], ok: ParseSuccess): Output {
+    const dup = dupFlags({
+        argv: raw.slice(1, raw.length),
+        value_flags: ["--version", "--entry", "--index"],
+        repeatable_flags: []
+    })
+
+    if (dup.isNotNull) {
+        return {
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: duplicate option '",
+                dup,
+                "'\n",
+                formatUsage({
+                    spec,
+                    command_id: ok.command_id
+                }),
+                "\n"
+            ])
+        }
+    }
+
+    if (ok.command_id == cmd_pkg_install && !validInstallArgs(ok)) {
+        return {
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: invalid install argument\n",
+                formatUsage({
+                    spec,
+                    command_id: cmd_pkg_install
+                }),
+                "\n"
+            ])
+        }
+    }
+
+    return match ok.command_id {
+        cmd_pkg_init => ({
+            action: Action.PackageInit
+        }),
+        cmd_pkg_install => ({
+            action: Action.PackageInstall
+        }),
+        cmd_pkg_inspect => ({
+            action: Action.PackageInspect,
+            path: getString({
+                success: ok,
+                name: "path"
+            })
+        }),
+        cmd_pkg_workspace => ({
+            action: Action.PackageWorkspace,
+            path: getString({
+                success: ok,
+                name: "path"
+            })
+        }),
+        cmd_pkg_graph => ({
+            action: Action.PackageGraph,
+            path: getString({
+                success: ok,
+                name: "path"
+            })
+        }),
+        cmd_pkg_index => ({
+            action: Action.PackageIndex,
+            path: getString({
+                success: ok,
+                name: "path"
+            })
+        }),
+        cmd_pkg_resolve => ({
+            action: Action.PackageResolve,
+            path: getString({
+                success: ok,
+                name: "path"
+            }),
+            name: getString({
+                success: ok,
+                name: "name"
+            }),
+            range: getString({
+                success: ok,
+                name: "range"
+            })
+        }),
+        _ => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                formatUsage({
+                    spec,
+                    command_id: cmd_pkg
+                }),
+                "\n"
+            ])
+        })
+    }
+}
+
+function validInstallArgs(ok: ParseSuccess): bool {
+    const path = getString({
+        success: ok,
+        name: "path"
+    })
+
+    const index = getString({
+        success: ok,
+        name: "index"
+    })
+
+    return validOptionalText(path) && validOptionalText(index)
+}
+
+function validOptionalText(value: string?): bool {
+    if (value.isNull) {
+        return true
+    }
+
+    return value.isNotEmpty && !strings.startsWith(value, "--")
 }

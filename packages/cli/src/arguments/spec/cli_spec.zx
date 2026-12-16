@@ -1,0 +1,20 @@
+import checkCommands from "./check_commands"
+import compileCommands from "./compile_commands"
+import toolCommands from "./tool_commands"
+
+import type { CliSpec } from "std:cli"
+
+export type Input = u8
+
+export type Output = CliSpec
+
+export default function (in: Input): Output {
+    const core = compileCommands(0).concat(checkCommands(0)).value
+
+    return {
+        name: "zxc",
+        description: "zray compiler and package toolchain",
+        root_executable: true,
+        commands: core.concat(toolCommands(0)).value
+    }
+}

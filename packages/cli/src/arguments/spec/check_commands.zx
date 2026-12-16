@@ -1,0 +1,289 @@
+import { OptionKind, OptionRule } from "std:cli"
+
+import type { CommandSpec } from "std:cli"
+
+export type Input = u8
+
+export type Output = CommandSpec[]
+
+export default function (in: Input): Output {
+    return [
+        {
+            name: "lint",
+            summary:
+                "Lint ZX/RX sources, manifests, semantic graphs, or workspaces",
+            description:
+                "Lint ZX/RX sources, manifests, semantic graphs, or workspaces",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source...",
+                    default_value: ".",
+                    description: "Source files, directories, or pkg.yaml"
+                },
+                {
+                    name: "extra-paths",
+                    kind: OptionKind.StringList,
+                    hidden: true
+                },
+                {
+                    name: "semantic",
+                    kind: OptionKind.Flag,
+                    description: "Run whole-project semantic lint"
+                },
+                {
+                    name: "workspace",
+                    kind: OptionKind.Flag,
+                    description: "Lint all workspace packages"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "kind",
+                    kind: OptionKind.Enum,
+                    value_name: "kind",
+                    choices: ["manifest", "index", "lock"],
+                    description: "Configuration file kind"
+                },
+                {
+                    name: "max-lines",
+                    kind: OptionKind.String,
+                    value_name: "n",
+                    description: "Maximum allowed lines per module"
+                },
+                {
+                    name: "no-comments",
+                    kind: OptionKind.Flag,
+                    description: "Disallow comments in source modules"
+                },
+                {
+                    name: "allow-comments",
+                    kind: OptionKind.Flag,
+                    description: "Allow comments in source modules"
+                },
+                {
+                    name: "warn-loop-copy",
+                    kind: OptionKind.Flag,
+                    description: "Warn on loop accumulator copy"
+                },
+                {
+                    name: "warn-shortcuts",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant wrapper shortcuts"
+                },
+                {
+                    name: "warn-redundant-widen",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant integer widening"
+                },
+                {
+                    name: "report-unreferenced",
+                    kind: OptionKind.Flag,
+                    description: "Report unreferenced files and exports"
+                },
+                {
+                    name: "fail-on-findings",
+                    kind: OptionKind.Flag,
+                    description: "Exit non-zero if unreferenced findings exist"
+                },
+                {
+                    name: "check-ownership",
+                    kind: OptionKind.Flag,
+                    description: "Run static ownership and loan checks"
+                }
+            ],
+            rules: [
+                OptionRule.Conflicts({
+                    left: "no-comments",
+                    right: "allow-comments"
+                }),
+                OptionRule.Requires({
+                    option: "project",
+                    dependency: "semantic"
+                }),
+                OptionRule.Conflicts({
+                    left: "semantic",
+                    right: "kind"
+                }),
+                OptionRule.Conflicts({
+                    left: "workspace",
+                    right: "project"
+                }),
+                OptionRule.Conflicts({
+                    left: "workspace",
+                    right: "kind"
+                }),
+                OptionRule.Requires({
+                    option: "fail-on-findings",
+                    dependency: "report-unreferenced"
+                })
+            ]
+        },
+        {
+            name: "check",
+            summary:
+                "Check ZX/RX sources for ownership, lint, and unreferenced code",
+            description:
+                "Check ZX/RX sources for ownership, lint, and unreferenced code",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source.zx|dir",
+                    description: "Source file or directory to check"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "no-cache",
+                    kind: OptionKind.Flag,
+                    description: "Disable incremental compilation cache"
+                },
+                {
+                    name: "cache-stats",
+                    kind: OptionKind.Flag,
+                    description: "Print cache hit/miss statistics"
+                },
+                {
+                    name: "warn-loop-copy",
+                    kind: OptionKind.Flag,
+                    description: "Warn on loop accumulator copy"
+                },
+                {
+                    name: "warn-shortcuts",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant wrapper shortcuts"
+                },
+                {
+                    name: "warn-redundant-widen",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant integer widening"
+                },
+                {
+                    name: "report-unreferenced",
+                    kind: OptionKind.Flag,
+                    description: "Report unreferenced files and exports"
+                },
+                {
+                    name: "fail-on-findings",
+                    kind: OptionKind.Flag,
+                    description: "Exit non-zero if unreferenced findings exist"
+                },
+                {
+                    name: "check-ownership",
+                    kind: OptionKind.Flag,
+                    description: "Run static ownership and loan checks"
+                }
+            ],
+            rules: [
+                OptionRule.Required("input"),
+                OptionRule.Requires({
+                    option: "fail-on-findings",
+                    dependency: "report-unreferenced"
+                })
+            ]
+        },
+        {
+            name: "verify",
+            summary: "Verify ZX modules or declared public package modules",
+            description: "Verify ZX modules or declared public package modules",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source.zx|pkg.yaml",
+                    description: "Module or package manifest to verify"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "out",
+                    kind: OptionKind.String,
+                    value_name: "query.smt2",
+                    description: "SMT query output path"
+                },
+                {
+                    name: "solver",
+                    kind: OptionKind.String,
+                    value_name: "z3",
+                    description: "SMT solver binary or mode"
+                },
+                {
+                    name: "no-cache",
+                    kind: OptionKind.Flag,
+                    description: "Disable incremental verification cache"
+                },
+                {
+                    name: "cache-stats",
+                    kind: OptionKind.Flag,
+                    description: "Print cache hit/miss statistics"
+                }
+            ],
+            rules: [OptionRule.Required("input")]
+        },
+        {
+            name: "fpga",
+            summary: "Emit SystemVerilog hardware kernel from ZX source",
+            description: "Emit SystemVerilog hardware kernel from ZX source",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source.zx",
+                    description: "Entry ZX hardware source file"
+                },
+                {
+                    name: "out",
+                    kind: OptionKind.String,
+                    value_name: "kernel.sv",
+                    description: "Output SystemVerilog file path"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "solver",
+                    kind: OptionKind.String,
+                    value_name: "z3",
+                    description: "SMT solver binary or mode"
+                },
+                {
+                    name: "clocked",
+                    kind: OptionKind.Flag,
+                    description: "Emit clocked synchronous hardware module"
+                },
+                {
+                    name: "no-cache",
+                    kind: OptionKind.Flag,
+                    description: "Disable incremental compilation cache"
+                },
+                {
+                    name: "cache-stats",
+                    kind: OptionKind.Flag,
+                    description: "Print cache hit/miss statistics"
+                }
+            ],
+            rules: [OptionRule.Required("input"), OptionRule.Required("out")]
+        }
+    ]
+}

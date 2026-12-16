@@ -1,0 +1,178 @@
+import { getBool, getString } from "std:cli"
+
+import { host_node, mode_lib } from "./const"
+import { cmd_build, cmd_lint } from "./spec"
+
+import type { ParseSuccess } from "std:cli"
+
+export type Input = {
+    ok: ParseSuccess,
+    args: string[],
+    inputs: string[],
+    explicit_input: bool,
+    explicit_opt: bool,
+    explicit_result: bool
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { ok, args, inputs, explicit_input, explicit_opt, explicit_result } =
+        in
+
+    const cid = ok.command_id
+    const has_dd = hasDoubleDash(args)
+
+    if (cid != cmd_build && has_dd) {
+        return "'--' forwarding arguments require 'build --watch --run'"
+    }
+
+    if (cid == cmd_build) {
+        return validateBuild({
+            ok,
+            has_dd,
+            explicit_opt,
+            explicit_result
+        })
+    }
+
+    if (cid == cmd_lint) {
+        return validateLint(ok, inputs, explicit_input)
+    }
+
+    return null
+}
+
+function validateBuild(req: {
+    ok: ParseSuccess,
+    has_dd: bool,
+    explicit_opt: bool,
+    explicit_result: bool
+}): string? {
+    const { ok, has_dd, explicit_opt, explicit_result } = req
+
+    const library =
+        getString({
+            success: ok,
+            name: "mode"
+        }).orEmpty ==
+        mode_lib
+
+    const node =
+        getString({
+            success: ok,
+            name: "host"
+        }).orEmpty ==
+        host_node
+
+    const has_node_lib = getString({
+        success: ok,
+        name: "node-lib"
+    }).isNotNull
+
+    const has_target = getString({
+        success: ok,
+        name: "target"
+    }).isNotNull
+
+    const has_asm = getString({
+        success: ok,
+        name: "asm"
+    }).isNotNull
+
+    const has_cpu = getString({
+        success: ok,
+        name: "cpu"
+    }).isNotNull
+
+    const has_opt = explicit_opt || has_cpu
+
+    const watch = getBool({
+        success: ok,
+        name: "watch"
+    })
+
+    const run = getBool({
+        success: ok,
+        name: "run"
+    })
+
+    if (has_dd && !run) {
+        return "'--' forwarding arguments require 'build --watch --run'"
+    }
+
+    const lib_backend = has_asm || has_target
+    const lib_flag = has_opt || explicit_result
+    const lib_bad_opt = lib_backend || lib_flag
+
+    if (library && lib_bad_opt) {
+        return "'--mode lib' cannot be combined with target, optimization, asm, or result options"
+    }
+
+    const node_bad_opt = library || explicit_result
+
+    if (node && node_bad_opt) {
+        return "'--host node' cannot be combined with '--mode lib' or '--result'"
+    }
+
+    if (has_node_lib && !node) {
+        return "'--node-lib' requires '--host node'"
+    }
+
+    const blocked_run = library || node || has_target
+    const missing_watch = !watch || blocked_run
+
+    if (run && missing_watch) {
+        return "'--run' requires '--watch' with native process host"
+    }
+
+    return null
+}
+
+function validateLint(ok: ParseSuccess, inputs: string[], explicit_input: bool): string? {
+    const unref = getBool({
+        success: ok,
+        name: "report-unreferenced"
+    })
+
+    const sem = getBool({
+        success: ok,
+        name: "semantic"
+    })
+
+    const ws = getBool({
+        success: ok,
+        name: "workspace"
+    })
+
+    const project_scope = sem || ws
+
+    if (unref && !project_scope) {
+        return "'--report-unreferenced' with lint requires '--semantic' or '--workspace'"
+    }
+
+    const bad_single = !explicit_input || inputs.length != 1
+
+    if (project_scope && bad_single) {
+        return "'--semantic' and '--workspace' require a single explicit input path"
+    }
+
+    return null
+}
+
+function hasDoubleDash(args: string[]): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < args.length,
+        next: s => {
+            if (args[s.index] == "--") {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

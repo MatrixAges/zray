@@ -1,0 +1,104 @@
+import { formatError, formatHelp, formatUsage, parse, ParseResult } from "std:cli"
+import strings from "std:string"
+
+import { dupFlags } from "./entry"
+import buildOptions from "./options"
+import prepareArgv from "./prepare_argv"
+import { buildCliSpec } from "./spec"
+
+import type { CliSpec, ParseSuccess } from "std:cli"
+import type { Output as OptionsOutput } from "./options"
+
+export type Request = {
+    args: string[],
+    maximum: u64
+}
+
+export type Input = Request
+
+export type Output = OptionsOutput
+
+export default function (in: Input): Output {
+    const spec = buildCliSpec(0)
+    const prepared = prepareArgv(in.args)
+
+    const parsed = parse({
+        spec,
+        argv: prepared
+    })
+
+    return match parsed {
+        ParseResult.Error(err) => ({
+            diagnostic: strings.concatAll([
+                formatError({
+                    error: err,
+                    spec
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Help(cid) => ({
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cid
+                }),
+                "\n"
+            ])
+        }),
+        ParseResult.Matched(ok) => matchedArgs(spec, in, ok),
+        _ => ({
+            diagnostic: strings.concatAll([
+                formatUsage({
+                    spec,
+                    command_id: 0
+                }),
+                "\n"
+            ])
+        })
+    }
+}
+
+function matchedArgs(spec: CliSpec, req: Input, ok: ParseSuccess): Output {
+    const dup = dupFlags({
+        argv: req.args,
+        value_flags: [
+            "--out",
+            "--project",
+            "--solver",
+            "--mode",
+            "--host",
+            "--node-lib",
+            "--result",
+            "--asm",
+            "--target",
+            "--cpu",
+            "--optimize",
+            "--kind",
+            "--max-lines"
+        ],
+        repeatable_flags: []
+    })
+
+    if (dup.isNotNull) {
+        return {
+            diagnostic: strings.concatAll([
+                "error: duplicate option '",
+                dup,
+                "'\n",
+                formatUsage({
+                    spec,
+                    command_id: ok.command_id
+                }),
+                "\n"
+            ])
+        }
+    }
+
+    return buildOptions({
+        ok,
+        args: req.args,
+        maximum: req.maximum,
+        spec
+    })
+}

@@ -8,7 +8,8 @@ import {
 } from "std:cli"
 import strings from "std:string"
 
-import buildSpec from "./check_spec"
+import { buildCliSpec, cmd_check_rx } from "../spec"
+import dupFlags from "./dup_flags"
 import { Action } from "./model"
 
 import type { CliSpec, ParseSuccess } from "std:cli"
@@ -17,7 +18,7 @@ import type { Request as Output } from "./model"
 export type Input = string[]
 
 export default function (in: Input): Output {
-    const spec = buildSpec(0)
+    const spec = buildCliSpec(0)
     const rest = in.slice(1, in.length)
 
     if (rest.isEmpty) {
@@ -27,7 +28,7 @@ export default function (in: Input): Output {
                 "check-rx requires the complete set of ordinary RX module paths\n",
                 formatUsage({
                     spec,
-                    command_id: 0
+                    command_id: cmd_check_rx
                 }),
                 "\n"
             ])
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
 
     const parsed = parse({
         spec,
-        argv: rest
+        argv: in
     })
 
     return match parsed {
@@ -66,7 +67,7 @@ export default function (in: Input): Output {
                 "\n"
             ])
         }),
-        ParseResult.Matched(ok) => matchedCheck(spec, ok),
+        ParseResult.Matched(ok) => matchedCheck(spec, rest, ok),
         _ => usageError(spec)
     }
 }
@@ -77,14 +78,36 @@ function usageError(spec: CliSpec): Output {
         diagnostic: strings.concatAll([
             formatUsage({
                 spec,
-                command_id: 0
+                command_id: cmd_check_rx
             }),
             "\n"
         ])
     }
 }
 
-function matchedCheck(spec: CliSpec, ok: ParseSuccess): Output {
+function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
+    const dup = dupFlags({
+        argv: rest,
+        value_flags: ["--entry", "--project"],
+        repeatable_flags: []
+    })
+
+    if (dup.isNotNull) {
+        return {
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: duplicate option '",
+                dup,
+                "'\n",
+                formatUsage({
+                    spec,
+                    command_id: cmd_check_rx
+                }),
+                "\n"
+            ])
+        }
+    }
+
     const entry = getString({
         success: ok,
         name: "entry"

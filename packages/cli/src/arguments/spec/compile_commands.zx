@@ -1,0 +1,272 @@
+import { OptionKind, OptionRule } from "std:cli"
+
+import type { CommandSpec } from "std:cli"
+
+export type Input = u8
+
+export type Output = CommandSpec[]
+
+export default function (in: Input): Output {
+    return [
+        {
+            name: "zxc",
+            description: "Compile a ZX or RX source module",
+            subcommands: [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ],
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source.zx|source.rx",
+                    description: "Entry ZX or RX source module"
+                },
+                {
+                    name: "out",
+                    kind: OptionKind.String,
+                    value_name: "output.zig",
+                    description: "Output Zig file path"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "solver",
+                    kind: OptionKind.String,
+                    value_name: "z3",
+                    description: "SMT solver binary or mode"
+                },
+                {
+                    name: "no-cache",
+                    kind: OptionKind.Flag,
+                    description: "Disable incremental compilation cache"
+                },
+                {
+                    name: "cache-stats",
+                    kind: OptionKind.Flag,
+                    description: "Print cache hit/miss statistics"
+                },
+                {
+                    name: "warn-loop-copy",
+                    kind: OptionKind.Flag,
+                    description: "Warn on loop accumulator copy"
+                },
+                {
+                    name: "warn-shortcuts",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant wrapper shortcuts"
+                },
+                {
+                    name: "warn-redundant-widen",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant integer widening"
+                },
+                {
+                    name: "check-ownership",
+                    kind: OptionKind.Flag,
+                    description: "Run static ownership and loan checks"
+                }
+            ],
+            rules: [OptionRule.Required("input")]
+        },
+        {
+            name: "build",
+            summary: "Build a native executable, Node addon, or library",
+            description: "Build a native executable, Node addon, or library",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source",
+                    description: "Entry source file or pkg.yaml"
+                },
+                {
+                    name: "out",
+                    kind: OptionKind.String,
+                    value_name: "program",
+                    description: "Output binary, addon, or library directory"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Package manifest path"
+                },
+                {
+                    name: "mode",
+                    kind: OptionKind.Enum,
+                    value_name: "mode",
+                    choices: ["app", "lib"],
+                    default_value: "app",
+                    description: "Build output mode"
+                },
+                {
+                    name: "host",
+                    kind: OptionKind.Enum,
+                    value_name: "host",
+                    choices: ["process", "node"],
+                    default_value: "process",
+                    description: "Target runtime host"
+                },
+                {
+                    name: "node-lib",
+                    kind: OptionKind.String,
+                    value_name: "file",
+                    description: "Node library output path"
+                },
+                {
+                    name: "result",
+                    kind: OptionKind.Enum,
+                    value_name: "mode",
+                    choices: ["json", "discard"],
+                    default_value: "json",
+                    description: "Application result handling mode"
+                },
+                {
+                    name: "watch",
+                    kind: OptionKind.Flag,
+                    description: "Watch sources and rebuild on changes"
+                },
+                {
+                    name: "run",
+                    kind: OptionKind.Flag,
+                    description: "Restart built program after watch rebuilds"
+                },
+                {
+                    name: "asm",
+                    kind: OptionKind.String,
+                    value_name: "program.s",
+                    description: "Assembly output path"
+                },
+                {
+                    name: "target",
+                    kind: OptionKind.String,
+                    value_name: "triple",
+                    description: "Target architecture triple"
+                },
+                {
+                    name: "cpu",
+                    kind: OptionKind.String,
+                    value_name: "features",
+                    description: "Target CPU model and features"
+                },
+                {
+                    name: "optimize",
+                    kind: OptionKind.Enum,
+                    value_name: "mode",
+                    choices: [
+                        "debug",
+                        "safe",
+                        "fast",
+                        "small",
+                        "Debug",
+                        "ReleaseSafe",
+                        "ReleaseFast",
+                        "ReleaseSmall"
+                    ],
+                    default_value: "safe",
+                    description: "Code optimization level"
+                },
+                {
+                    name: "solver",
+                    kind: OptionKind.String,
+                    value_name: "z3",
+                    description: "SMT solver binary or mode"
+                },
+                {
+                    name: "no-cache",
+                    kind: OptionKind.Flag,
+                    description: "Disable incremental compilation cache"
+                },
+                {
+                    name: "cache-stats",
+                    kind: OptionKind.Flag,
+                    description: "Print cache hit/miss statistics"
+                },
+                {
+                    name: "warn-loop-copy",
+                    kind: OptionKind.Flag,
+                    description: "Warn on loop accumulator copy"
+                },
+                {
+                    name: "warn-shortcuts",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant wrapper shortcuts"
+                },
+                {
+                    name: "warn-redundant-widen",
+                    kind: OptionKind.Flag,
+                    description: "Warn on redundant integer widening"
+                },
+                {
+                    name: "check-ownership",
+                    kind: OptionKind.Flag,
+                    description: "Run static ownership and loan checks"
+                }
+            ],
+            rules: [
+                OptionRule.Required("input"),
+                OptionRule.Required("out"),
+                OptionRule.Requires({
+                    option: "run",
+                    dependency: "watch"
+                })
+            ]
+        },
+        {
+            name: "format",
+            summary: "Format ZX, RX, or package configuration files",
+            description: "Format ZX, RX, or package configuration files",
+            parent: 0,
+            options: [
+                {
+                    name: "input",
+                    kind: OptionKind.Positional,
+                    value_name: "source...",
+                    default_value: ".",
+                    description: "Source files or directories to format"
+                },
+                {
+                    name: "extra-paths",
+                    kind: OptionKind.StringList,
+                    hidden: true
+                },
+                {
+                    name: "check",
+                    kind: OptionKind.Flag,
+                    description: "Check formatting without modifying files"
+                },
+                {
+                    name: "write",
+                    kind: OptionKind.Flag,
+                    description: "Write formatted output back to files"
+                },
+                {
+                    name: "kind",
+                    kind: OptionKind.Enum,
+                    value_name: "kind",
+                    choices: ["manifest", "index", "lock"],
+                    description: "Configuration file kind"
+                }
+            ],
+            rules: [
+                OptionRule.Conflicts({
+                    left: "check",
+                    right: "write"
+                })
+            ]
+        }
+    ]
+}

@@ -1,6 +1,5 @@
 const std = @import("std");
 const rules = @import("cli_source");
-const package_usage = rules.package_command_usage.@"zx.constants";
 pub const native_lookup = @import("zx").native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
@@ -32,11 +31,7 @@ pub fn main(init: std.process.Init) !void {
             else => return err,
         },
         .Help => help: {
-            if (request.diagnostic) |message| {
-                try stdout.writeAll(message);
-            } else {
-                try usage(stdout);
-            }
+            try stdout.writeAll(request.diagnostic.?);
 
             break :help true;
         },
@@ -167,8 +162,8 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
         .maximum = std.math.maxInt(usize),
     });
 
-    const options = parsed orelse {
-        try usage(stderr);
+    const options = parsed.options orelse {
+        try stderr.writeAll(parsed.diagnostic.?);
 
         return false;
     };
@@ -225,8 +220,4 @@ fn invalid(writer: *std.Io.Writer, message: []const u8) !bool {
     try writer.writeAll(message);
 
     return false;
-}
-
-fn usage(writer: *std.Io.Writer) std.Io.Writer.Error!void {
-    try writer.writeAll(package_usage.manifest_usage ++ package_usage.init_usage ++ package_usage.install_usage ++ package_usage.cli_check_usage ++ package_usage.index_usage ++ package_usage.cli_build_usage);
 }

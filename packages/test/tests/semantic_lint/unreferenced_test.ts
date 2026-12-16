@@ -191,7 +191,7 @@ for (const argv of [
         try {
             const result = fixture.run(argv)
             assert.notEqual(result.status, 0)
-            assert.match(result.stderr, /zxc lint <source/)
+            assert.match(result.stderr, /^error: .+\nusage: zxc lint \[options\]/)
         } finally {
             fixture.cleanup()
         }

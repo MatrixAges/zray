@@ -1,0 +1,76 @@
+import strings from "std:string"
+
+import {
+    command_format,
+    command_lint,
+    flag_kind,
+    flag_max_lines,
+    flag_project,
+    flag_tail
+} from "./const"
+
+export type Input = string[]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.isEmpty) {
+        return in
+    }
+
+    const head = in[0]
+    const is_style = head == command_format || head == command_lint
+
+    if (!is_style) {
+        return in
+    }
+
+    const empty_args: string[] = []
+    const init_out = empty_args.push(head).value
+
+    return loop({
+        index: 1,
+        seen_positional: false,
+        tail_mode: false,
+        out: init_out
+    }, {
+        while: s => s.index < in.length,
+        next: s => {
+            const token = in[s.index]
+
+            if (s.tail_mode) {
+                s.out = s.out.push(token).value
+                s.index += 1
+            } else if (token == flag_tail) {
+                s.tail_mode = true
+                s.out = s.out.push(token).value
+                s.index += 1
+            } else if (isStyleValueFlag(token)) {
+                s.out = s.out.push(token).value
+                if (s.index + 1 < in.length) {
+                    s.out = s.out.push(in[s.index + 1]).value
+                    s.index += 2
+                } else {
+                    s.index += 1
+                }
+            } else if (strings.startsWith(token, "-")) {
+                s.out = s.out.push(token).value
+                s.index += 1
+            } else if (!s.seen_positional) {
+                s.seen_positional = true
+                s.out = s.out.push(token).value
+                s.index += 1
+            } else {
+                s.out = s.out.push("--extra-paths").value.push(token).value
+                s.index += 1
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function isStyleValueFlag(token: string): bool {
+    return (
+        token == flag_kind || token == flag_project || token == flag_max_lines
+    )
+}

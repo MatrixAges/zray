@@ -1,0 +1,112 @@
+import { getString } from "std:cli"
+
+import { host_node, mode_lib } from "./const"
+
+import type { ParseSuccess } from "std:cli"
+
+export enum ConfigKind {
+    manifest,
+    index,
+    lock
+}
+
+export enum BuildMode {
+    app,
+    lib
+}
+
+export enum Host {
+    process,
+    node
+}
+
+export enum ResultMode {
+    json,
+    discard
+}
+
+export enum Optimize {
+    debug,
+    safe,
+    fast,
+    small
+}
+
+export type Input = ParseSuccess
+
+export type Output = {
+    config_kind?: ConfigKind,
+    mode: BuildMode,
+    host: Host,
+    result: ResultMode,
+    optimize: Optimize
+}
+
+export default function (in: Input): Output {
+    const opt_str = getString({
+        success: in,
+        name: "optimize"
+    }) ?? "safe"
+
+    return {
+        config_kind: decodeConfigKind(getString({
+            success: in,
+            name: "kind"
+        }).orEmpty),
+        mode: decodeMode(getString({
+            success: in,
+            name: "mode"
+        }).orEmpty),
+        host: decodeHost(getString({
+            success: in,
+            name: "host"
+        }).orEmpty),
+        result: decodeResult(getString({
+            success: in,
+            name: "result"
+        }).orEmpty),
+        optimize: decodeOptimize(opt_str)
+    }
+}
+
+function decodeConfigKind(name: string): ConfigKind? {
+    return match name {
+        "manifest" => ConfigKind.manifest,
+        "index" => ConfigKind.index,
+        "lock" => ConfigKind.lock,
+        _ => null
+    }
+}
+
+function decodeMode(name: string): BuildMode {
+    return match name {
+        mode_lib => BuildMode.lib,
+        _ => BuildMode.app
+    }
+}
+
+function decodeHost(name: string): Host {
+    return match name {
+        host_node => Host.node,
+        _ => Host.process
+    }
+}
+
+function decodeResult(name: string): ResultMode {
+    return match name {
+        "discard" => ResultMode.discard,
+        _ => ResultMode.json
+    }
+}
+
+function decodeOptimize(name: string): Optimize {
+    return match name {
+        "debug" => Optimize.debug,
+        "Debug" => Optimize.debug,
+        "fast" => Optimize.fast,
+        "ReleaseFast" => Optimize.fast,
+        "small" => Optimize.small,
+        "ReleaseSmall" => Optimize.small,
+        _ => Optimize.safe
+    }
+}

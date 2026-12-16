@@ -10,7 +10,7 @@ const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
 const Entry = rules.compile_command;
-pub const Options = std.meta.Child(rules.arguments.Output);
+pub const Options = std.meta.Child(@FieldType(rules.arguments.Output, "options"));
 const SemanticWalk = rules.walk_semantic_cache;
 pub const Status = std.meta.Child(@FieldType(Entry.Output, "completed"));
 

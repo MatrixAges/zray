@@ -41,7 +41,11 @@ export default function (in: Input): Output {
                 s.issue = validateSubcommandGraph(in, s.index)
 
                 if (s.issue.isNull) {
-                    s.issue = validateCommandOptions(s.index, cmd)
+                    s.issue = validateCommandOptions(
+                        s.index,
+                        cmd,
+                        in.root_executable.orFalse
+                    )
                 }
 
                 if (s.issue.isNull) {
@@ -70,9 +74,15 @@ function makeSchemaError(
     }
 }
 
-function validateCommandOptions(cmd_id: u64, cmd: CommandSpec): ParseError? {
+function validateCommandOptions(
+    cmd_id: u64,
+    cmd: CommandSpec,
+    root_executable: bool
+): ParseError? {
     const opts = cmd.options.orEmpty
     const subs = cmd.subcommands.orEmpty
+    const allow_root_pos = cmd_id.isZero && root_executable
+    const forbid_positional = subs.isNotEmpty && !allow_root_pos
     const empty_names: string[] = []
     const empty_shorts: u8[] = []
     const none_err: ParseError? = null
@@ -93,7 +103,7 @@ function validateCommandOptions(cmd_id: u64, cmd: CommandSpec): ParseError? {
                     option: null,
                     message: "option name cannot be empty"
                 })
-            } else if (subs.isNotEmpty && opt.kind == OptionKind.Positional) {
+            } else if (forbid_positional && opt.kind == OptionKind.Positional) {
                 s.issue = makeSchemaError({
                     command_id: cmd_id,
                     option: opt.name,

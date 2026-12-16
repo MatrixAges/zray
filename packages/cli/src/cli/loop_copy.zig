@@ -6,7 +6,7 @@ const project_loader = @import("project.zig");
 const shortcuts = @import("shortcuts.zig");
 const sources = @import("sources.zig");
 const Libraries = @import("library/inputs.zig");
-const Options = std.meta.Child(@import("cli_source").arguments.Output);
+const Options = std.meta.Child(@FieldType(@import("cli_source").arguments.Output, "options"));
 
 fn collectFiles(io: std.Io, allocator: std.mem.Allocator, options: Options, strict: bool, stderr: *std.Io.Writer) !?[]const []const u8 {
     const raw_inputs: []const []const u8 = if (options.inputs.len != 0) options.inputs else &.{options.input};

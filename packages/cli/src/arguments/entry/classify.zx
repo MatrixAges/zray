@@ -1,3 +1,8 @@
+import { formatHelp, parse, ParseResult } from "std:cli"
+import strings from "std:string"
+
+import prepareArgv from "../prepare_argv"
+import { buildCliSpec, cmd_root } from "../spec"
 import check from "./check"
 import {
     command_check,
@@ -22,18 +27,110 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.isSingle && in[0] == flag_help) {
+    const head = in[0]
+
+    if (head == command_package) {
+        return packageRequest(in)
+    }
+
+    if (head == command_check) {
+        return check(in)
+    }
+
+    if (head == command_report_unreferenced) {
+        return reportUnreferenced(in)
+    }
+
+    if (!hasHelpFlag(in)) {
         return {
-            action: Action.Help
+            action: Action.Compilation
         }
     }
 
-    return match in[0] {
-        command_package => packageRequest(in),
-        command_check => check(in),
-        command_report_unreferenced => reportUnreferenced(in),
+    const spec = buildCliSpec(0)
+
+    const parsed = parse({
+        spec,
+        argv: prepareArgv(in)
+    })
+
+    return match parsed {
+        ParseResult.Help(cid) => ({
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cid
+                }),
+                "\n"
+            ])
+        }),
         _ => ({
-            action: Action.Compilation
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({
+                    spec,
+                    command_id: cmd_root
+                }),
+                "\n"
+            ])
         })
     }
+}
+
+function hasHelpFlag(args: string[]): bool {
+    return loop({
+        index: 0,
+        found: false,
+        done: false
+    }, {
+        while: s => !s.found && !s.done && s.index < args.length,
+        next: s => {
+            const token = args[s.index]
+
+            if (token == "--") {
+                s.done = true
+            } else if (token == flag_help || token == "-h") {
+                s.found = true
+            } else if (isValueFlag(token)) {
+                s.index += 2
+            } else {
+                s.index += 1
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function isValueFlag(token: string): bool {
+    const flags: string[] = [
+        "--out",
+        "--project",
+        "--solver",
+        "--mode",
+        "--host",
+        "--node-lib",
+        "--result",
+        "--asm",
+        "--target",
+        "--cpu",
+        "--optimize",
+        "--kind",
+        "--max-lines"
+    ]
+
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < flags.length,
+        next: s => {
+            if (flags[s.index] == token) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
 }

@@ -1,8 +1,9 @@
 import { getBool, getString, parse, ParseResult } from "std:cli"
 import strings from "std:string"
 
-import { flag_frozen, flag_index, flag_offline, option_prefix } from "./const"
-import { buildPkgSpec, dupFlags as hasDuplicateFlag } from "./entry"
+import { flag_index, option_prefix } from "./const"
+import { dupFlags as hasDuplicateFlag } from "./entry"
+import { buildCliSpec, cmd_pkg_install } from "./spec"
 
 import type { ParseSuccess } from "std:cli"
 
@@ -29,18 +30,19 @@ export default function (in: Input): Output {
 
     const dup = hasDuplicateFlag({
         argv: in,
-        flags: [flag_offline, flag_frozen, flag_index]
+        value_flags: [flag_index],
+        repeatable_flags: []
     })
 
-    if (dup) {
+    if (dup.isNotNull) {
         return invalid_out
     }
 
-    const init_argv: string[] = ["install"]
+    const init_argv: string[] = ["pkg", "install"]
     const argv = init_argv.concat(in).value
 
     const parsed = parse({
-        spec: buildPkgSpec(0),
+        spec: buildCliSpec(0),
         argv
     })
 
@@ -70,7 +72,9 @@ function matchedInstall(ok: ParseSuccess): Output {
     })
 
     const valid =
-        ok.command_id == 2 && validOptionalValue(path) && validOptionalValue(index)
+        ok.command_id == cmd_pkg_install &&
+        validOptionalValue(path) &&
+        validOptionalValue(index)
 
     if (!valid) {
         return {

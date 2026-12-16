@@ -1,7 +1,8 @@
 import { getBool, getString, parse, ParseResult } from "std:cli"
 
-import { flag_entry, flag_private, flag_version } from "./const"
-import { buildPkgSpec, dupFlags as hasDuplicateFlag } from "./entry"
+import { flag_entry, flag_version } from "./const"
+import { dupFlags as hasDuplicateFlag } from "./entry"
+import { buildCliSpec, cmd_pkg_init } from "./spec"
 
 import type { ParseSuccess } from "std:cli"
 
@@ -27,16 +28,19 @@ export default function (in: Input): Output {
 
     const dup = hasDuplicateFlag({
         argv: in.slice(1, in.length),
-        flags: [flag_private, flag_version, flag_entry]
+        value_flags: [flag_version, flag_entry],
+        repeatable_flags: []
     })
 
-    if (dup) {
+    if (dup.isNotNull) {
         return empty_out
     }
 
+    const pkg_head: string[] = ["pkg"]
+
     const parsed = parse({
-        spec: buildPkgSpec(0),
-        argv: in
+        spec: buildCliSpec(0),
+        argv: pkg_head.concat(in).value
     })
 
     return match parsed {
@@ -51,7 +55,7 @@ function matchedInit(ok: ParseSuccess): Output {
         name: "name"
     })
 
-    if (ok.command_id != 1 || name.isNull) {
+    if (ok.command_id != cmd_pkg_init || name.isNull) {
         return {
             valid: false,
             private: false

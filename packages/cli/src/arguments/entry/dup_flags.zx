@@ -1,60 +1,67 @@
+import encoding from "std:encoding"
 import strings from "std:string"
 
 export type Input = {
     argv: string[],
-    flags: string[]
+    value_flags: string[],
+    repeatable_flags: string[]
 }
 
-export type Output = bool
+export type Output = string?
 
 export default function (in: Input): Output {
     const empty_seen: string[] = []
+    const none_dup: string? = null
 
     return loop({
         index: 0,
         seen: empty_seen,
-        dup: false,
+        dup: none_dup,
         done: false
     }, {
-        while: s => !s.dup && !s.done && s.index < in.argv.length,
+        while: s => s.dup.isNull && !s.done && s.index < in.argv.length,
         next: s => {
             const token = in.argv[s.index]
 
             if (token == "--") {
                 s.done = true
-            } else {
-                const matched = matchFlag(token, in.flags)
+                s.index += 1
+            } else if (strings.startsWith(token, "--") && token.bytes.length > 2) {
+                const eq = indexOfEq(token)
+                const flag = flagName(token, eq)
+                const repeatable = containsText(in.repeatable_flags, flag)
 
-                if (matched.isNotNull) {
-                    if (hasSeen(s.seen, matched)) {
-                        s.dup = true
-                    } else {
-                        s.seen = s.seen.push(matched).value
+                if (!repeatable && containsText(s.seen, flag)) {
+                    s.dup = flag
+                } else {
+                    if (!repeatable) {
+                        s.seen = s.seen.push(flag).value
                     }
-                }
-            }
 
-            s.index += 1
+                    const takes_value =
+                        eq.isNull && containsText(in.value_flags, flag)
+
+                    s.index += takes_value ? 2 : 1
+                }
+            } else {
+                s.index += 1
+            }
         },
         return: s => s.dup
     })
 }
 
-function matchFlag(token: string, flags: string[]): string? {
-    const none_flag: string? = null
+function indexOfEq(token: string): u64? {
+    const none_idx: u64? = null
 
     return loop({
-        index: 0,
-        found: none_flag
+        index: 2,
+        found: none_idx
     }, {
-        while: s => s.found.isNull && s.index < flags.length,
+        while: s => s.found.isNull && s.index < token.bytes.length,
         next: s => {
-            const flag = flags[s.index]
-            const eq_prefix = strings.concatAll([flag, "="])
-            const matches = token == flag || strings.startsWith(token, eq_prefix)
-
-            if (matches) {
-                s.found = flag
+            if (token.bytes[s.index] == '=') {
+                s.found = s.index
             }
 
             s.index += 1
@@ -63,7 +70,15 @@ function matchFlag(token: string, flags: string[]): string? {
     })
 }
 
-function hasSeen(items: string[], target: string): bool {
+function flagName(token: string, eq: u64?): string {
+    if (eq.isNotNull) {
+        return encoding.sliceBytes(token, 0, eq)
+    }
+
+    return token
+}
+
+function containsText(items: string[], target: string): bool {
     return loop({
         index: 0,
         found: false

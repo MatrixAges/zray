@@ -1,37 +1,35 @@
-import { borrowStringRange } from "memory"
+import {
+    formatUsage,
+    getBool,
+    getString,
+    getStringList,
+    ValueSource
+} from "std:cli"
+import strings from "std:string"
 
-import { host_node, mode_lib } from "./const"
-import { Command } from "./model"
+import decodeOptions from "./decode_options"
 
-import type { State } from "./model"
+export { BuildMode, ConfigKind, Host, Optimize, ResultMode } from "./decode_options"
 
-export enum ConfigKind {
-    manifest,
-    index,
-    lock
-}
+import limit from "./limit"
+import {
+    cmd_build,
+    cmd_check,
+    cmd_format,
+    cmd_fpga,
+    cmd_lint,
+    cmd_verify
+} from "./spec"
+import validateOptions from "./validate_options"
 
-export enum BuildMode {
-    app,
-    lib
-}
-
-export enum Host {
-    process,
-    node
-}
-
-export enum ResultMode {
-    json,
-    discard
-}
-
-export enum Optimize {
-    debug,
-    safe,
-    fast,
-    small
-}
+import type { BoundOption, CliSpec, ParseSuccess } from "std:cli"
+import type {
+    BuildMode,
+    ConfigKind,
+    Host,
+    Optimize,
+    ResultMode
+} from "./decode_options"
 
 export type Options = {
     input: string,
@@ -75,151 +73,233 @@ export type Options = {
 }
 
 export type Input = {
-    state: State,
-    args: string[]
+    ok: ParseSuccess,
+    args: string[],
+    maximum: u64,
+    spec: CliSpec
 }
 
-export type Output = Options?
+export type Output = {
+    options?: Options,
+    diagnostic?: string
+}
 
 export default function (in: Input): Output {
-    const { state, args } = in
+    const { ok, args, maximum, spec } = in
 
-    const indices: u64[] = [
-        state.kind,
-        state.mode,
-        state.host,
-        state.result,
-        state.optimize,
-        state.output,
-        state.project,
-        state.node_library,
-        state.assembly,
-        state.target,
-        state.cpu,
-        state.solver
-    ]
+    const cid = ok.command_id
+    const explicit_input = hasExplicit(ok.options, "input")
+    const resolved_inputs = resolveInputs(ok, explicit_input)
 
-    const [spellings, _] = indices.map(
-        index => {
-            const value: string? = index.isZero ? null : args[index]
+    const domain_err = validateOptions({
+        ok,
+        args,
+        inputs: resolved_inputs,
+        explicit_input,
+        explicit_opt: hasExplicit(ok.options, "optimize"),
+        explicit_result: hasExplicit(ok.options, "result")
+    })
 
-            return value
-        }
-    )
+    if (domain_err.isNotNull) {
+        return usageFail(spec, cid, domain_err)
+    }
 
-    const kind = spellings[0]
+    const max_lines_raw = getString({
+        success: ok,
+        name: "max-lines"
+    })
 
-    const kind_name = kind.orEmpty
+    const max_lines: u64? = match {
+        max_lines_raw.isNull => null,
+        _ => limit({
+            text: max_lines_raw,
+            maximum
+        })
+    }
 
-    const config: ConfigKind? = match kind_name {
-        "manifest" => ConfigKind.manifest,
-        "index" => ConfigKind.index,
-        "lock" => ConfigKind.lock,
+    if (max_lines_raw.isNotNull && max_lines.isNull) {
+        return usageFail(spec, cid, "invalid '--max-lines' value")
+    }
+
+    const no_c = getBool({
+        success: ok,
+        name: "no-comments"
+    })
+
+    const allow_c = getBool({
+        success: ok,
+        name: "allow-comments"
+    })
+
+    const no_comments: bool? = match {
+        no_c => true,
+        allow_c => false,
         _ => null
     }
 
-    const mode_name = spellings[1] ?? "app"
-
-    const mode: BuildMode? = match mode_name {
-        "app" => BuildMode.app,
-        mode_lib => BuildMode.lib,
-        _ => null
-    }
-
-    const host_name = spellings[2] ?? "process"
-
-    const host: Host? = match host_name {
-        "process" => Host.process,
-        host_node => Host.node,
-        _ => null
-    }
-
-    const result_name = spellings[3] ?? "json"
-
-    const result: ResultMode? = match result_name {
-        "json" => ResultMode.json,
-        "discard" => ResultMode.discard,
-        _ => null
-    }
-
-    const optimize = spellings[4] ?? "safe"
-    const debug = optimize == "debug" || optimize == "Debug"
-    const safe = optimize == "safe" || optimize == "ReleaseSafe"
-    const fast = optimize == "fast" || optimize == "ReleaseFast"
-    const small = optimize == "small" || optimize == "ReleaseSmall"
-
-    const optimization: Optimize? = match {
-        debug => Optimize.debug,
-        safe => Optimize.safe,
-        fast => Optimize.fast,
-        small => Optimize.small,
-        _ => null
-    }
-
-    if (kind.isNotNull && config.isNull) {
-        return null
-    }
-
-    if (mode.isNull || host.isNull) {
-        return null
-    }
-
-    if (result.isNull || optimization.isNull) {
-        return null
-    }
-
-    const tail: string[] = match {
-        state.tail.isZero => [],
-        _ => borrowStringRange(args, state.tail, args.length - state.tail)
-    }
-
-    const style =
-        state.command == Command.Format || state.command == Command.Lint
-
-    const resolved_inputs: string[] = match {
-        !style => [args[state.input]],
-        state.inputs.isEmpty => ["."],
-        _ => state.inputs
-    }
+    const decoded = decodeOptions(ok)
 
     return {
-        input: resolved_inputs[0],
-        inputs: resolved_inputs,
-        output: spellings[5],
-        project: spellings[6],
-        formatting: state.command == Command.Format,
-        linting: state.command == Command.Lint,
-        semantic_lint: state.semantic,
-        workspace_lint: state.workspace,
-        config_kind: config,
-        no_comments: state.no_comments,
-        max_lines: state.max_lines,
-        check: state.check,
-        write: state.write,
-        native: state.command == Command.Build,
-        mode,
-        host,
-        node_library: spellings[7],
-        result,
-        verifying: state.command == Command.Verify,
-        checking: state.command == Command.Check,
-        fpga: state.command == Command.Hardware,
-        clocked: state.clocked,
-        assembly: spellings[8],
-        target: spellings[9],
-        cpu: spellings[10],
-        optimize: optimization,
-        solver: spellings[11],
-        cache: !state.no_cache,
-        cache_stats: state.cache_stats,
-        warn_loop_copy: state.warn_loop_copy,
-        warn_shortcuts: state.warn_shortcuts,
-        warn_redundant_widen: state.warn_redundant_widen,
-        report_unreferenced: state.report_unreferenced,
-        fail_on_findings: state.fail_on_findings,
-        check_ownership: state.check_ownership,
-        watch: state.watch,
-        run: state.run,
-        run_args: tail
+        options: {
+            input: resolved_inputs[0],
+            inputs: resolved_inputs,
+            output: getString({
+                success: ok,
+                name: "out"
+            }),
+            project: getString({
+                success: ok,
+                name: "project"
+            }),
+            formatting: cid == cmd_format,
+            linting: cid == cmd_lint,
+            semantic_lint: getBool({
+                success: ok,
+                name: "semantic"
+            }),
+            workspace_lint: getBool({
+                success: ok,
+                name: "workspace"
+            }),
+            config_kind: decoded.config_kind,
+            no_comments,
+            max_lines,
+            check: getBool({
+                success: ok,
+                name: "check"
+            }),
+            write: getBool({
+                success: ok,
+                name: "write"
+            }),
+            native: cid == cmd_build,
+            mode: decoded.mode,
+            host: decoded.host,
+            node_library: getString({
+                success: ok,
+                name: "node-lib"
+            }),
+            result: decoded.result,
+            verifying: cid == cmd_verify,
+            checking: cid == cmd_check,
+            fpga: cid == cmd_fpga,
+            clocked: getBool({
+                success: ok,
+                name: "clocked"
+            }),
+            assembly: getString({
+                success: ok,
+                name: "asm"
+            }),
+            target: getString({
+                success: ok,
+                name: "target"
+            }),
+            cpu: getString({
+                success: ok,
+                name: "cpu"
+            }),
+            optimize: decoded.optimize,
+            solver: getString({
+                success: ok,
+                name: "solver"
+            }),
+            cache: !getBool({
+                success: ok,
+                name: "no-cache"
+            }),
+            cache_stats: getBool({
+                success: ok,
+                name: "cache-stats"
+            }),
+            warn_loop_copy: getBool({
+                success: ok,
+                name: "warn-loop-copy"
+            }),
+            warn_shortcuts: getBool({
+                success: ok,
+                name: "warn-shortcuts"
+            }),
+            warn_redundant_widen: getBool({
+                success: ok,
+                name: "warn-redundant-widen"
+            }),
+            report_unreferenced: getBool({
+                success: ok,
+                name: "report-unreferenced"
+            }),
+            fail_on_findings: getBool({
+                success: ok,
+                name: "fail-on-findings"
+            }),
+            check_ownership: getBool({
+                success: ok,
+                name: "check-ownership"
+            }),
+            watch: getBool({
+                success: ok,
+                name: "watch"
+            }),
+            run: getBool({
+                success: ok,
+                name: "run"
+            }),
+            run_args: ok.tail
+        }
     }
+}
+
+function usageFail(spec: CliSpec, cid: u64, message: string): Output {
+    return {
+        diagnostic: strings.concatAll([
+            "error: ",
+            message,
+            "\n",
+            formatUsage({
+                spec,
+                command_id: cid
+            }),
+            "\n"
+        ])
+    }
+}
+
+function resolveInputs(ok: ParseSuccess, explicit_input: bool): string[] {
+    const cid = ok.command_id
+    const is_style = cid == cmd_format || cid == cmd_lint
+
+    const main_input = getString({
+        success: ok,
+        name: "input"
+    }) ?? "."
+
+    if (!is_style || !explicit_input) {
+        return [main_input]
+    }
+
+    const extra = getStringList({
+        success: ok,
+        name: "extra-paths"
+    })
+
+    return [main_input].concat(extra).value
+}
+
+function hasExplicit(opts: BoundOption[], name: string): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+
+            if (opt.name == name && opt.source != ValueSource.Default) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
 }

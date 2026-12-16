@@ -4,27 +4,29 @@ import {
     getBool,
     getString,
     getStringList,
-    OptionKind,
-    OptionRule,
     parse,
     ParseResult
 } from "std:cli"
 import strings from "std:string"
 
+import { buildCliSpec, cmd_report_unreferenced } from "../spec"
+import dupFlags from "./dup_flags"
 import { Action } from "./model"
 
-import type { CliSpec } from "std:cli"
+import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Request as Output } from "./model"
 
 export type Input = string[]
 
 export default function (in: Input): Output {
-    const spec = buildSpec(0)
-    const expanded = expandReportsArgv(in.slice(1, in.length))
+    const spec = buildCliSpec(0)
+    const rest = in.slice(1, in.length)
+    const expanded = expandReportsArgv(rest)
+    const cmd_head: string[] = ["report-unreferenced"]
 
     const parsed = parse({
         spec,
-        argv: expanded
+        argv: cmd_head.concat(expanded).value
     })
 
     return match parsed {
@@ -46,38 +48,18 @@ export default function (in: Input): Output {
                 "\n",
                 formatUsage({
                     spec,
-                    command_id: 0
+                    command_id: cmd_report_unreferenced
                 }),
                 "\n"
             ])
         }),
-        ParseResult.Matched(ok) => ({
-            action: Action.ReportUnreferenced,
-            report_unreferenced: {
-                reports: getStringList({
-                    success: ok,
-                    name: "reports"
-                }),
-                json_mode: getBool({
-                    success: ok,
-                    name: "json"
-                }),
-                out_json: getString({
-                    success: ok,
-                    name: "out-json"
-                }).orEmpty,
-                fail_on_findings: getBool({
-                    success: ok,
-                    name: "fail-on-findings"
-                })
-            }
-        }),
+        ParseResult.Matched(ok) => matchedReports(spec, rest, ok),
         _ => ({
             action: Action.UsageError,
             diagnostic: strings.concatAll([
                 formatUsage({
                     spec,
-                    command_id: 0
+                    command_id: cmd_report_unreferenced
                 }),
                 "\n"
             ])
@@ -85,41 +67,49 @@ export default function (in: Input): Output {
     }
 }
 
-function buildSpec(dummy: u8): CliSpec {
+function matchedReports(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
+    const dup = dupFlags({
+        argv: rest,
+        value_flags: ["--out-json"],
+        repeatable_flags: ["--reports"]
+    })
+
+    if (dup.isNotNull) {
+        return {
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: duplicate option '",
+                dup,
+                "'\n",
+                formatUsage({
+                    spec,
+                    command_id: cmd_report_unreferenced
+                }),
+                "\n"
+            ])
+        }
+    }
+
     return {
-        name: "zxc report-unreferenced",
-        description: "Merge unreferenced-code JSON reports across packages",
-        commands: [
-            {
-                name: "report-unreferenced",
-                description: "Merge unreferenced-code JSON reports across packages",
-                options: [
-                    {
-                        name: "reports",
-                        kind: OptionKind.StringList,
-                        value_name: "file",
-                        description: "Input JSON report files ([scope=]path)"
-                    },
-                    {
-                        name: "json",
-                        kind: OptionKind.Flag,
-                        description: "Emit JSON report to stdout"
-                    },
-                    {
-                        name: "out-json",
-                        kind: OptionKind.String,
-                        value_name: "path",
-                        description: "Write JSON report to file"
-                    },
-                    {
-                        name: "fail-on-findings",
-                        kind: OptionKind.Flag,
-                        description: "Exit non-zero if any findings are present"
-                    }
-                ],
-                rules: [OptionRule.Required("reports")]
-            }
-        ]
+        action: Action.ReportUnreferenced,
+        report_unreferenced: {
+            reports: getStringList({
+                success: ok,
+                name: "reports"
+            }),
+            json_mode: getBool({
+                success: ok,
+                name: "json"
+            }),
+            out_json: getString({
+                success: ok,
+                name: "out-json"
+            }).orEmpty,
+            fail_on_findings: getBool({
+                success: ok,
+                name: "fail-on-findings"
+            })
+        }
     }
 }
 
@@ -138,7 +128,7 @@ function expandReportsArgv(raw: string[]): string[] {
             if (token == "--reports") {
                 s.collecting = true
                 s.index += 1
-            } else if (strings.startsWith(token, "--")) {
+            } else if (strings.startsWith(token, "--") || token == "-h") {
                 s.collecting = false
                 s.out = s.out.push(token).value
                 s.index += 1
