@@ -1,4 +1,6 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
+import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { text } from "@/zx/analysis/semantic/resolving/source"
@@ -117,7 +119,8 @@ export default function (in: Input): Output {
                     const hook = isHookName(fn_text)
 
                     const ret_type_idx: u64 = match {
-                        cursor && node.count == 1 => syntax.types.extra_data[node.head],
+                        cursor && node.count.isNotZero =>
+                            syntax.types.extra_data[node.head],
                         cursor || pf.generator => node.child,
                         _ => pf.return_type
                     }
@@ -125,20 +128,17 @@ export default function (in: Input): Output {
                     const cursor_hook = cursor && hook
 
                     const ret: {state: Prepared, id: u32} = match {
-                        count > 1 || cursor_hook => {
+                        count > 3 || cursor_hook => {
                             state: {
                                 ...cur.state,
                                 diagnostic: {
                                     code: match {
                                         count > 3 => "type_mismatch",
-                                        count > 1 => "unsupported",
                                         _ => "contract"
                                     },
                                     message: match {
                                         count > 3 =>
                                             "Cursor requires 1 to 3 type arguments",
-                                        count > 1 =>
-                                            "Cursor<Y, R> and Cursor<Y, R, N> are not enabled yet",
                                         _ => "Cursor functions cannot be hooks"
                                     },
                                     start: pf.name.start,
@@ -156,7 +156,36 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    cur.state = ret.state
+                    const returned = match {
+                        count >= 2 && ret.state.diagnostic.message.isEmpty => annotation({
+                            state: ret.state,
+                            reference: {
+                                enumeration: false,
+                                index: syntax.types.extra_data[node.head + 1]
+                            }
+                        }),
+                        _ => {
+                            state: ret.state,
+                            id: scalar_void
+                        }
+                    }
+
+                    const reply = match {
+                        count == 3 && returned.state.diagnostic.message.isEmpty =>
+                            annotation({
+                                state: returned.state,
+                                reference: {
+                                    enumeration: false,
+                                    index: syntax.types.extra_data[node.head + 2]
+                                }
+                            }),
+                        _ => {
+                            state: returned.state,
+                            id: scalar_void
+                        }
+                    }
+
+                    cur.state = reply.state
 
                     if (cur.state.diagnostic.message.isEmpty) {
                         const input_res: {
@@ -200,22 +229,47 @@ export default function (in: Input): Output {
                                 tables,
                                 id: ret.id
                             })
+                            const no_cap = {
+                                has_capability: false,
+                                invalid_container: false
+                            }
+                            const return_cap = match {
+                                count >= 2 => containsCapability({
+                                    tables,
+                                    id: returned.id
+                                }),
+                                _ => no_cap
+                            }
+                            const next_cap = match {
+                                count == 3 => containsCapability({
+                                    tables,
+                                    id: reply.id
+                                }),
+                                _ => no_cap
+                            }
+                            const invalid_container = (
+                                - in_cap.invalid_container
+                                - or out_cap.invalid_container
+                                - or return_cap.invalid_container
+                                - or next_cap.invalid_container
+                            )
+
                             const is_hook = !pf.generator && hook
 
                             const bad_in_cap = !is_hook && in_cap.has_capability
                             const bad_out_cap =
                                 !is_hook && out_cap.has_capability
                             const cap_bad = (
-                                - in_cap.invalid_container
-                                - or out_cap.invalid_container
+                                - invalid_container
+                                - or return_cap.has_capability
+                                - or next_cap.has_capability
                                 - or bad_in_cap
                                 - or bad_out_cap
                             )
 
                             if (cap_bad) {
                                 const cap_err = match {
-                                    in_cap.invalid_container ||
-                                        out_cap.invalid_container =>
+                                    invalid_container =>
                                         {
                                             code: "capability",
                                             msg:
@@ -249,7 +303,10 @@ export default function (in: Input): Output {
                                     output_type: ret.id,
                                     body: pf.body,
                                     generator: !cursor && pf.generator,
-                                    cursor
+                                    cursor,
+                                    cursor_arity: integers.narrowByte(count),
+                                    cursor_return_type: returned.id,
+                                    cursor_next_type: reply.id
                                 }).value
                             }
                         }

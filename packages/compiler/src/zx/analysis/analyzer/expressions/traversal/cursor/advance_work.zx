@@ -1,0 +1,40 @@
+import { mark } from "@/zx/ir/canonical/refinement/facts"
+
+import { next } from "../scopes"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    id: u64,
+    block: u64,
+    mark: u64,
+    state_symbol: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const facts_mark = mark(in.work.state.local.refinement.facts)
+
+    return next({
+        ...in.work,
+        scopes: {
+            bindings: in.work.scopes.bindings,
+            frames: [{
+                source_block: in.block,
+                statements: [in.id],
+                next: 0,
+                active_mark: in.mark,
+                binding_mark: 0,
+                facts_mark,
+                state_symbol: in.state_symbol,
+                gen_symbol: null,
+                value_block: false,
+                expected: null,
+                result: null
+            }]
+        }
+    })
+}
+

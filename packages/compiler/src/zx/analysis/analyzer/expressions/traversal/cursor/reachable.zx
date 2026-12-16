@@ -1,0 +1,80 @@
+import { scalar_void } from "core/type_table/const"
+
+import { Op } from "./model"
+
+import type { Arm, Plan } from "./model"
+
+export type Input = Plan
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const {sig, arms} = in
+
+    if (
+        in.work.state.diagnostic.message.isNotEmpty ||
+            sig.cursor_return_type == scalar_void
+    ) {
+        return in
+    }
+
+    const unseen: u64 = 0
+    const order: u64[] = [0]
+    const ids = arms.map(arm => unseen).value.with(0, 1)
+
+    const graph = loop({
+        order,
+        ids,
+        i: 0,
+        missing: false
+    }, {
+        while: s => s.i < s.order.length && !s.missing,
+        next: s => {
+            const arm = arms[s.order[s.i]]
+
+            if (arm.op != Op.Return) {
+                if (arm.yes.isZero) {
+                    s.missing = true
+                } else if (s.ids[arm.yes - 1].isZero) {
+                    s.order = s.order.push(arm.yes - 1).value
+                    s.ids[arm.yes - 1] = s.order.length
+                }
+
+                if (arm.op == Op.Branch) {
+                    if (arm.no.isZero) {
+                        s.missing = true
+                    } else if (s.ids[arm.no - 1].isZero) {
+                        s.order = s.order.push(arm.no - 1).value
+                        s.ids[arm.no - 1] = s.order.length
+                    }
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (graph.missing) {
+        return {
+            ...in,
+            work.state.diagnostic: {
+                code: "return_path",
+                message: "Cursor<Y, R> must return a value on all paths",
+                start: sig.span.start,
+                end: sig.span.end
+            }
+        }
+    }
+
+    const live: Arm[] = graph.order.map(index => {
+        const arm = arms[index]
+
+        return {
+            ...arm,
+            yes: arm.yes.isZero ? 0 : graph.ids[arm.yes - 1],
+            no: arm.no.isZero ? 0 : graph.ids[arm.no - 1]
+        }
+    }).value
+
+    return {...in, arms: live}
+}

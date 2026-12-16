@@ -1,11 +1,18 @@
 import strings from "std:string"
 import appendCall from "core/expression_table/append/call"
-import { cursor_next_prefix, cursor_state_prefix } from "core/type_table/const"
+import {
+    cursor_next_prefix,
+    cursor_state_prefix,
+    cursor_start_prefix,
+    cursor_init_suffix
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { read } from "@/zx/analysis/analyzer/imports"
 
 import { find } from "../../calls"
-import { Phase } from "../model"
+import { Phase, Action } from "../model"
 
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { Work } from "../model"
@@ -24,33 +31,37 @@ export default function (in: Input): Output {
 
     const node = work.source.tree.nodes[in.node]
 
-    if (name.text != "next" || node.count.isNotZero) {
-        const unknown = name.text != "next"
+    const init = strings.endsWith(label, cursor_init_suffix)
 
+    const message = match {
+        init && name.text == "next" => "call .start() before .next(reply)",
+        !init && name.text == "start" => "cannot call .start() on a started Cursor",
+        name.text != "start" && name.text != "next" => "unknown Cursor<T> method",
+        init && node.count.isNotZero => "Cursor.start() takes no arguments",
+        _ => ""
+    }
+
+    if (message.isNotEmpty) {
         return {
             ...work,
             state.diagnostic: {
                 code: "type_mismatch",
-                message: match unknown {
-                    true => "unknown Cursor<T> method",
-                    _ => "Cursor<T>.next() takes no arguments"
-                },
-                start: unknown ? name.start : node.span.start,
-                end: unknown ? name.end : node.span.end
+                message,
+                start: name.start,
+                end: name.end
             }
         }
     }
 
+    const end = init ? label.length - cursor_init_suffix.length : label.length
+
     const step = find({
         imports: work.imports,
         namespace: null,
-        name: strings.join(
-            "",
-            [
-                cursor_next_prefix,
-                label.slice(cursor_state_prefix.length, label.length)
-            ]
-        )
+        name: strings.join("", [
+            init ? cursor_start_prefix : cursor_next_prefix,
+            label.slice(cursor_state_prefix.length, end)
+        ])
     })
 
     if (!step.found) {
@@ -68,8 +79,11 @@ export default function (in: Input): Output {
     const step_fn = read({ imports: work.imports, index: step.index })
     const step_id = step_fn.id
     const step_output = step_fn.output_type
+    const input = step_fn.input_type
 
-    if (step_id.isNull || step_output.isNull) {
+    const missing = step_id.isNull || step_output.isNull || input.isNull
+
+    if (missing) {
         return {
             ...work,
             state.diagnostic: {
@@ -78,6 +92,49 @@ export default function (in: Input): Output {
                 start: name.start,
                 end: name.end
             }
+        }
+    }
+
+    const tables = {
+        base: work.state.types.context.base,
+        delta: work.state.types.delta
+    }
+
+    const target = row({tables, id: input})
+    const reply = target.kind == Kind.Tuple
+
+    if (node.count != (reply ? 1 : 0)) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: match {
+                    reply => "Cursor.next(reply) requires one argument",
+                    _ => "Cursor<T>.next() takes no arguments"
+                },
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
+    if (reply) {
+        const table = target.delta ? tables.delta : tables.base
+
+        return {
+            ...work,
+            node: work.source.tree.extra_data[node.head],
+            expected: table.children[target.first + 1],
+            phase: Phase.Evaluate,
+            frames.methods: work.frames.methods.pop().value,
+            frames.actions: work.frames.actions.push(Action.CursorReply).value,
+            frames.cursor_calls: work.frames.cursor_calls.push({
+                node: in.node,
+                step_id,
+                step_output,
+                tuple_type: input,
+                cursor_value: work.value
+            }).value
         }
     }
 

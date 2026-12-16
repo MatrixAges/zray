@@ -120,13 +120,26 @@ export default function (in: Input): Output {
         const lhs: u64 = expressions.lhs[in.payload]
         const argument: u64 = expressions.extra[lhs + 1]
 
+        const tables = in.machine.program.types
+
         const target = row({
-            tables: in.machine.program.types,
+            tables,
             id: expressions.types[argument]
         })
 
-        const cursor = target.kind == Kind.TaggedUnion &&
-            strings.startsWith(target.label, cursor_state_prefix)
+        const table = target.delta ? tables.delta : tables.base
+        const first: u64 = target.first
+
+        const child = match {
+            target.kind == Kind.Tuple && target.second.isNotZero => row({
+                tables,
+                id: table.children[first]
+            }),
+            _ => target
+        }
+
+        const cursor = child.kind == Kind.TaggedUnion &&
+            strings.startsWith(child.label, cursor_state_prefix)
 
         const captured = save({
             memory: in.machine.memory,

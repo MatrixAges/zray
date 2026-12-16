@@ -1,0 +1,22 @@
+import type { Point } from "./model"
+
+export type Input = {point: Point, clean: Point, reply: u32}
+
+export type Output = Point
+
+export default function (in: Input): Output {
+    const {point, clean, reply} = in
+
+    const node = point.resume_node
+
+    if (node.isNull) {
+        return clean
+    }
+
+    return {
+        ...clean,
+        env: copy(point.env).push(reply).value,
+        yield_nodes: point.yield_nodes.push(node).value,
+        yield_symbols: point.yield_symbols.push(reply).value
+    }
+}

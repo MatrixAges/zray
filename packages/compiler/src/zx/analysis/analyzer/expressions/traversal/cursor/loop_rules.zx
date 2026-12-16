@@ -84,8 +84,33 @@ export default function (in: Input): Output {
         return inside && suspend
     })
 
-    if (!suspends) {
+    const nested = tree.nodes.some(expr => {
+        const inside =
+            expr.span.start >= body.span.start && expr.span.end <= body.span.end
+        return inside && (
+            expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll
+        )
+    })
+
+    if (!suspends && !nested) {
         return unmatched(no_diagnostic)
+    }
+
+    const forbidden = tree.nodes.some(expr => {
+        const inside =
+            expr.span.start >= cond.span.start && expr.span.end <= cond.span.end
+        return inside && (
+            expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll
+        )
+    })
+
+    if (forbidden) {
+        return unmatched({
+            code: "unsupported",
+            message: "yield is not allowed inside callbacks, async, or parallel",
+            start: cond.span.start,
+            end: cond.span.end
+        })
     }
 
     const invalid = step.count != 1 || cond.count != 1

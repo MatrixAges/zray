@@ -1,0 +1,46 @@
+import call from "core/expression_table/append/call"
+import { SequenceKind } from "core/expression_table/append/model"
+import sequence from "core/expression_table/append/sequence"
+
+import { Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const calls = in.frames.cursor_calls
+    const frame = calls[calls.length - 1]
+    const span = in.source.tree.nodes[frame.node].span
+
+    const metadata = {
+        type_id: frame.tuple_type,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const argument = sequence({
+        table: in.state.local.expressions,
+        metadata,
+        kind: SequenceKind.Tuple,
+        values: [frame.cursor_value, in.value]
+    })
+
+    const result = call({
+        table: argument.table,
+        metadata: {...metadata, type_id: frame.step_output},
+        function_id: frame.step_id,
+        argument: argument.id,
+        stores: []
+    })
+
+    return {
+        ...in,
+        state.local.expressions: result.table,
+        value: result.id,
+        phase: Phase.Complete,
+        frames.cursor_calls: calls.pop().value
+    }
+}

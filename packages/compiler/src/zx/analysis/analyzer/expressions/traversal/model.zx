@@ -139,7 +139,16 @@ export type Context = {
     walks: WalkContext[]
 }
 
+export type CursorCall = {
+    node: u64,
+    step_id: u32,
+    step_output: u32,
+    cursor_value: u32,
+    tuple_type: u32
+}
+
 export type Frames = {
+    cursor_calls: CursorCall[]
     actions: Action[]
     coercions: Coercion[]
     singles: u64[]
@@ -185,6 +194,8 @@ export type Work = {
     root_module?: SavedModule
     scopes: Scopes
     context: Context
+    yield_nodes: u64[]
+    yield_symbols: u32[]
     frames: Frames
     node: u64
     expected?: u32

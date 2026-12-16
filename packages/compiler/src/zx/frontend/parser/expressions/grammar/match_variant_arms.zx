@@ -27,11 +27,13 @@ export default function (in: Input): Output {
             const row: u64 = in.scratch[in.head + state.index]
             const arm = in.arms[row]
             const condition = in.nodes[arm.condition]
-            const call_field =
+            const bare = condition.kind == ExprKind.Identifier
+            const call_variant =
                 condition.kind == ExprKind.Call &&
-                in.nodes[condition.first].kind == ExprKind.Field
+                (in.nodes[condition.first].kind == ExprKind.Field ||
+                    in.nodes[condition.first].kind == ExprKind.Identifier)
 
-            state.valid = condition.kind == ExprKind.Field || call_field
+            state.valid = condition.kind == ExprKind.Field || bare || call_variant
             state.index += 1
         },
         return: state => state.valid

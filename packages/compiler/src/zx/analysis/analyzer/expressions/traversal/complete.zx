@@ -3,6 +3,7 @@ import binary from "./binary"
 import { target, unionResume as unionPayload } from "./calls"
 import coercion from "./coercion"
 import conditional from "./conditional"
+import cursorReply from "./cursor/reply"
 import draft from "./draft/resume"
 import { isAction as isGenAction, resume as genResume } from "./generator"
 import { resume as imported } from "./imported"
@@ -41,6 +42,10 @@ export default function (in: Input): Output {
     const work = {
         ...in,
         frames.actions: in.frames.actions.pop().value
+    }
+
+    if (action == Action.CursorReply) {
+        return cursorReply(work)
     }
 
     if (action == Action.ValueReturn) {

@@ -1,7 +1,11 @@
+import binary from "core/expression_table/append/binary"
+import empty from "core/expression_table/append/empty"
 import iteration from "core/expression_table/append/iteration"
+import { ValueKind } from "core/expression_table/append/model"
 import scope from "core/expression_table/append/scope"
 import unary from "core/expression_table/append/unary"
-import { UnaryOperator } from "core/expression_table/kinds"
+import appendValue from "core/expression_table/append/value"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 import { cursor_step_label, scalar_bool } from "core/type_table/const"
 
@@ -11,6 +15,7 @@ import { projectField as project } from "../generator"
 import arms from "./arms"
 import machine from "./machine"
 
+import type { Result as Appended } from "core/expression_table/append/model"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
@@ -35,40 +40,46 @@ export default function (in: Input): Output {
 
     const input = reference({state, symbol: 0, span})
 
-    const init = machine({
+    const {state: init_state, value: initial} = machine({
         state: input.state,
         cursor: input.value,
         optional: layout.optional,
         span,
+        has_reply: layout.has_reply,
         ready: false,
         yielded: null
     })
 
-    const cond = symbol({
-        state: init.state,
+    const {state: cond_state, symbol: condition_parameter} = symbol({
+        state: init_state,
         name: "$condition",
         type_id: layout.machine,
         ownership: Ownership.Borrowed,
         span
     })
 
-    const test = reference({state: cond.state, symbol: cond.symbol, span})
+    const test = reference({state: cond_state, symbol: condition_parameter, span})
+
+    const field = layout.has_reply ? "out" : "yielded"
 
     const ready = project({
         state: test.state,
         target: test.value,
-        name: "has_output",
+        name: layout.step.isNull ? "has_output" : field,
         span
     })
 
-    const more = unary({
-        table: ready.state.local.expressions,
-        metadata: {...metadata, type_id: scalar_bool},
-        operator: UnaryOperator.Not,
-        operand: ready.value
-    })
+    const more = match {
+        layout.step.isNull => unary({
+            table: ready.state.local.expressions,
+            metadata: {...metadata, type_id: scalar_bool},
+            operator: UnaryOperator.Not,
+            operand: ready.value
+        }),
+        _ => moreSteps(ready, layout.optional, span)
+    }
 
-    const param = symbol({
+    const {state: param_state, symbol: parameter} = symbol({
         state: {...ready.state, local.expressions: more.table},
         name: cursor_step_label,
         type_id: layout.machine,
@@ -76,12 +87,14 @@ export default function (in: Input): Output {
         span
     })
 
-    const current = reference({state: param.state, symbol: param.symbol, span})
+    const {state: current_state, value: current_id} = reference(
+        {state: param_state, symbol: parameter, span}
+    )
 
     const subject = project({
-        state: current.state,
-        target: current.value,
-        name: "cur",
+        state: current_state,
+        target: current_id,
+        name: layout.has_reply ? "run" : "cur",
         span
     })
 
@@ -89,47 +102,107 @@ export default function (in: Input): Output {
         state: subject.state,
         layout,
         span,
+        current: current_id,
         subject: subject.value
     })
 
-    const iter = iteration({
+    const {table: iter_table, id: iter_id} = iteration({
         table: body.state.local.expressions,
         metadata,
-        initial: init.value,
-        condition_parameter: cond.symbol,
-        parameter: param.symbol,
+        initial,
+        condition_parameter,
+        parameter,
         environment_symbol: null,
         condition: more.id,
         body: body.value,
         postcondition: false
     })
 
-    const final = symbol({
-        state: {...body.state, local.expressions: iter.table},
+    const {state: final_state, symbol: final_id} = symbol({
+        state: {...body.state, local.expressions: iter_table},
         name: "$final",
         type_id: layout.machine,
         ownership: Ownership.Copy,
         span
     })
 
-    const ref = reference({state: final.state, symbol: final.symbol, span})
+    const {state: ref_state, value: final_ref} = reference(
+        {state: final_state, symbol: final_id, span}
+    )
 
-    const cursor = project({
-        state: ref.state,
-        target: ref.value,
+    if (layout.step.isNotNull) {
+        const {state: out_state, value: out_id} = project({
+            state: ref_state,
+            target: final_ref,
+            name: field,
+            span
+        })
+
+        const {state: opt_state, symbol: opt_id} = symbol({
+            state: out_state,
+            name: "$step_opt",
+            type_id: layout.optional,
+            ownership: Ownership.Copy,
+            span
+        })
+
+        const read = reference({state: opt_state, symbol: opt_id, span})
+        const type_id: u32 = layout.out_tuple ?? layout.step
+
+        const item = appendValue({
+            table: read.state.local.expressions,
+            metadata: {...metadata, type_id},
+            kind: ValueKind.OptionalValue,
+            value: read.value
+        })
+
+        const unwrapped = {...read.state, local.expressions: item.table}
+
+        const result = match {
+            layout.has_reply => {state: unwrapped, value: item.id},
+            _ => pair({state: unwrapped, value: final_ref}, item.id, span)
+        }
+
+        const output_type = result.state.local.expressions.types[result.value]
+
+        const root = scope({
+            table: result.state.local.expressions,
+            metadata: {...metadata, type_id: output_type},
+            symbols: [final_id, opt_id],
+            values: [iter_id, out_id],
+            borrows: [false, false],
+            result: result.value
+        })
+
+        return {
+            body: {
+                state: {
+                    ...result.state,
+                    local.expressions: root.table,
+                    local.output_type: output_type
+                },
+                value: root.id
+            },
+            layout
+        }
+    }
+
+    const {state: cursor_state, value: cursor_id} = project({
+        state: ref_state,
+        target: final_ref,
         name: "cur",
         span
     })
 
     const yielded = project({
-        state: cursor.state,
-        target: ref.value,
+        state: cursor_state,
+        target: final_ref,
         name: "yielded",
         span
     })
 
     const result = tuple(
-        {state: yielded.state, values: [cursor.value, yielded.value], span}
+        {state: yielded.state, values: [cursor_id, yielded.value], span}
     )
 
     const output_type = result.state.local.expressions.types[result.value]
@@ -137,8 +210,8 @@ export default function (in: Input): Output {
     const root = scope({
         table: result.state.local.expressions,
         metadata: {...metadata, type_id: output_type},
-        symbols: [final.symbol],
-        values: [iter.id],
+        symbols: [final_id],
+        values: [iter_id],
         borrows: [false],
         result: result.value
     })
@@ -153,4 +226,33 @@ export default function (in: Input): Output {
     }
 
     return {body: step, layout}
+}
+
+function pair(ref: Result, step: u32, span: Span): Result {
+    const cursor = project({
+        state: ref.state,
+        target: ref.value,
+        name: "cur",
+        span
+    })
+
+    return tuple({state: cursor.state, values: [cursor.value, step], span})
+}
+
+function moreSteps(ready: Result, optional: u32, span: Span): Appended {
+    const metadata = {type_id: optional, span_start: span.start, span_end: span.end}
+
+    const none = empty({
+        table: ready.state.local.expressions,
+        metadata,
+        optional: true
+    })
+
+    return binary({
+        table: none.table,
+        metadata: {...metadata, type_id: scalar_bool},
+        operator: BinaryOperator.Equal,
+        left: ready.value,
+        right: none.id
+    })
 }

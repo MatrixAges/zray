@@ -2,6 +2,10 @@ const std = @import("std");
 const compiler = @import("compiler");
 const allocator = std.testing.allocator;
 
+comptime {
+    _ = @import("bidirectional_test.zig");
+}
+
 fn compileSingle(source: []const u8) ![]const u8 {
     var result = try compiler.analyzeProject(
         allocator,
@@ -29,7 +33,7 @@ fn compileSingle(source: []const u8) ![]const u8 {
     return try compiler.zig.emit(allocator, result.value.ir);
 }
 
-fn runGeneratedRunner(source: []const u8, comptime checks: []const u8) !void {
+pub fn runGeneratedRunner(source: []const u8, comptime checks: []const u8) !void {
     const generated_code = try compileSingle(source);
 
     defer allocator.free(generated_code);
@@ -373,7 +377,7 @@ test "zip advances both cursors until the shorter one ends" {
 
 const Code = @FieldType(compiler.Diagnostic, "code");
 
-fn reject(source: []const u8, expected: []const Code) !void {
+pub fn reject(source: []const u8, expected: []const Code) !void {
     var result = try compiler.analyzeProject(
         allocator,
         &.{.{ .path = "main.zx", .source = source }},
@@ -556,15 +560,7 @@ test "cursor cannot escape through direct or aliased public output" {
 
 test "cursor type arity and method diagnostics" {
     try reject(consumer ++ pull ++
-        \\function one(x: u64): Cursor<u64, bool> {
-        \\    yield x
-        \\
-        \\    return true
-        \\}
-    , &.{.unsupported});
-
-    try reject(consumer ++ pull ++
-        \\function one(x: u64): Cursor<u64, bool, u64, u8> {
+        \\function one(x: u64): Cursor<u64, u64, u64, u64> {
         \\    yield x
         \\}
     , &.{.type_mismatch});

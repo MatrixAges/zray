@@ -1,0 +1,144 @@
+import integers from "std:integer"
+import scope from "core/expression_table/append/scope"
+import unary from "core/expression_table/append/unary"
+import unionValue from "core/expression_table/append/union_value"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_void } from "core/type_table/const"
+
+import {
+    object as buildObject,
+    reference,
+    symbol
+} from "@/zx/analysis/analyzer/collections/building"
+
+import { projectField as project } from "../generator"
+import emit from "./emit"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Layout } from "./model"
+
+export type Input = {
+    state: Prepared,
+    layout: Layout,
+    span: Span,
+    direct: bool,
+    value?: u32
+}
+
+export type Output = {result: Result, capture?: u32}
+
+export default function (in: Input): Output {
+    const {layout, span, direct, value} = in
+
+    const metadata = {
+        type_id: layout.cursor,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const variant = integers.narrow(match {
+        layout.has_reply => layout.resume_arms.length,
+        _ => layout.arms.length
+    })
+
+    if (layout.return_type == scalar_void) {
+        const cursor = unionValue({
+            table: in.state.local.expressions,
+            metadata,
+            variant,
+            payload: null
+        })
+
+        return {
+            capture: null,
+            result: emit({
+                state: {...in.state, local.expressions: cursor.table},
+                layout,
+                span,
+                direct,
+                done: true,
+                cursor: cursor.id,
+                payload: null
+            })
+        }
+    }
+
+    const {state: bound, symbol: binding} = symbol({
+        state: in.state,
+        name: value.isNull ? "$payload" : "$ret",
+        type_id: match {
+            value.isNull => layout.payloads[layout.arms.length],
+            _ => layout.return_type
+        },
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref = reference({state: bound, symbol: binding, span})
+
+    const res = match {
+        value.isNull => project({
+            state: ref.state,
+            target: ref.value,
+            name: "result",
+            span
+        }),
+        _ => ref
+    }
+
+    const result_id = res.value
+
+    const clone = unary({
+        table: res.state.local.expressions,
+        metadata: {...metadata, type_id: layout.return_type},
+        operator: UnaryOperator.Copy,
+        operand: result_id
+    })
+
+    const payload = buildObject({
+        state: {...res.state, local.expressions: clone.table},
+        fields: {names: ["result"], values: [clone.id]},
+        span
+    })
+
+    const cursor = unionValue({
+        table: payload.state.local.expressions,
+        metadata,
+        variant,
+        payload: payload.value
+    })
+
+    const out = emit({
+        state: {...payload.state, local.expressions: cursor.table},
+        layout,
+        span,
+        cursor: cursor.id,
+        direct,
+        done: true,
+        payload: result_id
+    })
+
+    if (value.isNull) {
+        return {result: out, capture: binding}
+    }
+
+    const root = scope({
+        table: out.state.local.expressions,
+        metadata: {...metadata, type_id: layout.machine},
+        symbols: [binding],
+        values: [value],
+        borrows: [false],
+        result: out.value
+    })
+
+    return {
+        capture: null,
+        result: {
+            state: {...out.state, local.expressions: root.table},
+            value: root.id
+        }
+    }
+}

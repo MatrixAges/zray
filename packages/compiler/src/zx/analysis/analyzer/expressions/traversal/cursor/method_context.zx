@@ -1,0 +1,22 @@
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { FunctionBinding } from "@/zx/modules/binding"
+
+export type Input = {bindings: FunctionBinding[], local: Local}
+
+export type Output = {
+    run_id: u32,
+    bindings: FunctionBinding[],
+    start_local: Local,
+    next_local: Local
+}
+
+export default function (in: Input): Output {
+    const {bindings, local} = in
+
+    return {
+        run_id: bindings[bindings.length - 1].id.orZero,
+        bindings: copy(bindings),
+        start_local: copy(local),
+        next_local: copy(local)
+    }
+}

@@ -1,0 +1,77 @@
+import integers from "std:integer"
+import unionValue from "core/expression_table/append/union_value"
+
+import { tuple } from "@/zx/analysis/analyzer/collections/building"
+
+import machine from "./machine"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Layout } from "./model"
+
+export type Input = {
+    state: Prepared,
+    layout: Layout,
+    span: Span,
+    cursor: u32,
+    done: bool,
+    direct: bool,
+    payload?: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const {layout, span, cursor} = in
+
+    const metadata = {
+        type_id: layout.step.orZero,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const step = unionValue({
+        table: in.state.local.expressions,
+        metadata,
+        variant: in.done ? 1 : 0,
+        payload: in.payload
+    })
+
+    const state = {...in.state, local.expressions: step.table}
+
+    if (!layout.has_reply) {
+        return machine({
+            state,
+            span,
+            cursor,
+            optional: layout.optional,
+            has_reply: false,
+            ready: true,
+            yielded: step.id
+        })
+    }
+
+    const out = tuple({state, values: [cursor, step.id], span})
+
+    if (in.direct) {
+        return out
+    }
+
+    const exit = unionValue({
+        table: out.state.local.expressions,
+        metadata: {...metadata, type_id: layout.run_cursor.orZero},
+        variant: integers.narrow(layout.run_arms.length),
+        payload: null
+    })
+
+    return machine({
+        state: {...out.state, local.expressions: exit.table},
+        span,
+        cursor: exit.id,
+        optional: layout.optional,
+        has_reply: true,
+        ready: true,
+        yielded: out.value
+    })
+}

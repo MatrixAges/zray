@@ -2,25 +2,25 @@ import integers from "std:integer"
 import conditional from "core/expression_table/append/conditional"
 import scope from "core/expression_table/append/scope"
 import unionMatch from "core/expression_table/append/union_match"
-import { ExpressionKind } from "core/expression_table/kinds"
-import { Ownership } from "core/symbol_table/model"
 
-import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
-
-import { projectField as project } from "../generator"
+import complete from "./done"
+import emit from "./emit"
 import machine from "./machine"
 import { Op } from "./model"
 import pack from "./pack"
+import unpack from "./unpack"
 
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
+import type { Output as Completion } from "./done"
 import type { Arm, Layout, Bindings } from "./model"
 
 export type Input = {
     state: Prepared,
     layout: Layout,
     span: Span,
+    current: u32,
     subject: u32
 }
 
@@ -38,42 +38,38 @@ export default function (in: Input): Output {
     const ids: u32[] = []
     const symbols: u32?[] = []
 
-    const done: Arm = {
-        inputs: [],
-        outputs: [],
-        bindings: {symbols: [], values: [], borrows: []},
-        first: 0,
-        end: 0,
-        op: Op.Finish,
-        value: 0,
-        yes: 0,
-        no: 0
-    }
+    const count = layout.has_reply ? layout.run_arms.length : layout.arms.length
+
+    const claimed_init = collectDeclared(layout, count)
 
     const arms = loop({
         state: in.state,
         i: 0,
+        claimed: claimed_init,
         symbols,
         variants: ids,
         results: ids
     }, {
-        while: s => s.i < layout.slots.length && s.state.diagnostic.message.isEmpty,
+        while: s => s.i < count && s.state.diagnostic.message.isEmpty,
         next: s => {
-            const arm = match {
-                s.i == layout.arms.length => done,
-                _ => layout.arms[s.i]
-            }
-
-            const bound = unpack({...in, state: s.state}, s.i, arm)
-            const next_arm: Arm = {...arm, outputs: bound.outputs}
-            const yes = transition({...in, state: bound.state}, next_arm, next_arm.yes)
+            const index = layout.has_reply ? layout.run_arms[s.i] : s.i
+            const arm = layout.arms[index]
+            const {state, outputs, bindings, capture, claimed} = unpack({
+                state: s.state,
+                layout: in.layout,
+                span,
+                index,
+                arm,
+                claimed: copy(s.claimed)
+            })
+            const next_arm: Arm = {...arm, outputs}
+            const yes = transition({...in, state}, next_arm, next_arm.yes)
 
             const result = match next_arm.op {
                 Op.Branch => branch({...in, state: yes.state}, next_arm, yes.value),
                 _ => yes
             }
 
-            const bindings = bound.bindings
             const scoped = scope({
                 table: result.state.local.expressions,
                 metadata,
@@ -84,141 +80,72 @@ export default function (in: Input): Output {
             })
 
             s.state = {...result.state, local.expressions: scoped.table}
-            s.symbols = s.symbols.push(bound.capture).value
+            s.claimed = claimed
+            s.symbols = s.symbols.push(capture).value
             s.variants = s.variants.push(integers.narrow(s.i)).value
             s.results = s.results.push(scoped.id).value
             s.i += 1
         }
     })
 
+    const last: Completion = match {
+        layout.has_reply => {
+            result: {state: arms.state, value: in.current},
+            capture: null
+        },
+        layout.step.isNotNull => complete({
+            state: arms.state,
+            layout,
+            span,
+            direct: false,
+            value: null
+        }),
+        _ => legacyDone({...in, state: arms.state})
+    }
+
     const matched = unionMatch({
-        table: arms.state.local.expressions,
+        table: last.result.state.local.expressions,
         metadata,
         subject: in.subject,
         fallback: null,
-        variants: arms.variants,
-        symbols: arms.symbols,
-        results: arms.results
+        variants: arms.variants.push(integers.narrow(count)).value,
+        symbols: arms.symbols.push(last.capture).value,
+        results: arms.results.push(last.result.value).value
     })
 
     return {
-        state: {...arms.state, local.expressions: matched.table},
+        state: {...last.result.state, local.expressions: matched.table},
         value: matched.id
     }
 }
 
-function unpack(arg: Input, index: u64, arm: Arm): {
-    state: Prepared,
-    bindings: Bindings,
-    outputs: u32[],
-    capture?: u32
-} {
-    const {layout, span, state} = arg
+function collectDeclared(layout: Layout, count: u64): u32[] {
+    const empty: u32[] = []
 
-    const slots = layout.slots[index]
-    const bindings: Bindings = {symbols: [], values: [], borrows: []}
-
-    if (slots.isEmpty) {
-        return {
-            state,
-            bindings,
-            outputs: arm.outputs,
-            capture: null
-        }
-    }
-
-    const type_id = layout.payloads[index]
-
-    const capture = symbol({
-        state,
-        type_id,
-        name: "$payload",
-        ownership: Ownership.Copy,
-        span
-    })
-
-    const ref = reference({state: capture.state, symbol: capture.symbol, span})
-
-    return loop({
-        state: ref.state,
-        bindings,
-        outputs: copy(arm.outputs),
-        i: 0
-    }, {
-        while: s => s.i < slots.length,
+    return loop({i: 0, ids: empty}, {
+        while: s => s.i < count,
         next: s => {
-            const name = layout.names[index][s.i]
-            const old_id = arm.inputs[slots[s.i]]
-            const value = project({
-                state: s.state,
-                target: ref.value,
-                name,
-                span
-            })
+            const index = layout.has_reply ? layout.run_arms[s.i] : s.i
+            const symbols = layout.arms[index].bindings.symbols
 
-            if (index.isNotZero) {
-                const sym_name = value.state.local.symbols.names[old_id]
-                const sym_type = value.state.local.symbols.types[old_id]
-                const fresh = symbol({
-                    state: value.state,
-                    name: sym_name,
-                    type_id: sym_type,
-                    ownership: Ownership.Copy,
-                    span
-                })
+            s.ids = loop({j: 0, ids: s.ids}, {
+                while: b => b.j < symbols.length,
+                next: b => {
+                    const sym = symbols[b.j]
 
-                const kinds = copy(fresh.state.local.expressions.kinds)
-
-                const rewritten = loop({
-                    lhs: fresh.state.local.expressions.lhs,
-                    k: arm.first
-                }, {
-                    while: r => r.k < arm.end,
-                    next: r => {
-                        if (
-                            kinds[r.k] == ExpressionKind.Reference &&
-                                r.lhs[r.k] == old_id
-                        ) {
-                            r.lhs[r.k] = fresh.symbol
-                        }
-                        r.k += 1
+                    if (
+                        sym.isNotNull && !b.ids.some(existing => existing == sym)
+                    ) {
+                        b.ids = b.ids.push(sym).value
                     }
-                })
 
-                const next_outputs = loop({outputs: s.outputs, m: 0}, {
-                    while: o => o.m < o.outputs.length,
-                    next: o => {
-                        if (o.outputs[o.m] == old_id) {
-                            o.outputs[o.m] = fresh.symbol
-                        }
-                        o.m += 1
-                    },
-                    return: o => o.outputs
-                })
-
-                s.state = {
-                    ...fresh.state,
-                    local.expressions.lhs: rewritten.lhs
-                }
-                s.outputs = next_outputs
-                s.bindings.symbols = s.bindings.symbols.push(fresh.symbol).value
-            } else {
-                s.state = value.state
-                s.bindings.symbols = s.bindings.symbols.push(old_id).value
-            }
-
-            s.bindings.values = s.bindings.values.push(value.value).value
-            s.bindings.borrows = s.bindings.borrows.push(false).value
+                    b.j += 1
+                },
+                return: b => b.ids
+            })
             s.i += 1
         },
-        return: s => (
-            {
-                state: s.state,
-                bindings: s.bindings,
-                outputs: s.outputs,
-                capture: capture.symbol
-            }
-        )
+        return: s => s.ids
     })
 }
 
@@ -226,6 +153,18 @@ function transition(arg: Input, arm: Arm, target: u64): Result {
     const {layout, span} = arg
 
     const yielding = arm.op == Op.Yield
+
+    const finishing = !yielding && target.isZero && layout.step.isNotNull
+
+    if (finishing) {
+        return complete({
+            state: arg.state,
+            layout,
+            span,
+            direct: false,
+            value: arm.op == Op.Return ? arm.value : null
+        }).result
+    }
 
     const packed = pack({
         state: arg.state,
@@ -236,7 +175,20 @@ function transition(arg: Input, arm: Arm, target: u64): Result {
         index: target.isZero ? layout.arms.length : target - 1
     })
 
+    if (yielding && layout.step.isNotNull) {
+        return emit({
+            state: packed.state,
+            layout,
+            span,
+            cursor: packed.value,
+            direct: false,
+            done: false,
+            payload: arm.value
+        })
+    }
+
     return machine({
+        has_reply: layout.has_reply,
         state: packed.state,
         cursor: packed.value,
         optional: layout.optional,
@@ -266,5 +218,49 @@ function branch(arg: Input, arm: Arm, yes: u32): Result {
     return {
         state: {...no.state, local.expressions: selected.table},
         value: selected.id
+    }
+}
+
+function legacyDone(arg: Input): Completion {
+    const {layout, span} = arg
+
+    const packed = pack({
+        state: arg.state,
+        layout,
+        span,
+        outputs: [],
+        constructor: false,
+        index: layout.arms.length
+    })
+
+    const result = machine({
+        state: packed.state,
+        cursor: packed.value,
+        optional: layout.optional,
+        span,
+        has_reply: false,
+        yielded: null,
+        ready: true
+    })
+
+    const scoped = scope({
+        table: result.state.local.expressions,
+        metadata: {
+            type_id: layout.machine,
+            span_start: span.start,
+            span_end: span.end
+        },
+        result: result.value,
+        symbols: [],
+        values: [],
+        borrows: []
+    })
+
+    return {
+        result: {
+            state: {...result.state, local.expressions: scoped.table},
+            value: scoped.id
+        },
+        capture: null
     }
 }

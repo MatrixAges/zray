@@ -1,0 +1,291 @@
+import integers from "std:integer"
+import call from "core/expression_table/append/call"
+import projection from "core/expression_table/append/projection"
+import scope from "core/expression_table/append/scope"
+import unionMatch from "core/expression_table/append/union_match"
+import unionValue from "core/expression_table/append/union_value"
+import { Ownership } from "core/symbol_table/model"
+import { cursor_next_prefix } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import {
+    object as buildObject,
+    reference,
+    symbol
+} from "@/zx/analysis/analyzer/collections/building"
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import { projectField as project } from "../generator"
+import done from "./done"
+import stepBody from "./step_body"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Layout } from "./model"
+import type { Input as Method } from "./start_body"
+import type { Output as Body } from "./step_body"
+
+export type Input = Method
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const {layout, signatures, index} = in
+
+    const span = signatures[index].span
+
+    const {state: prepared, id: input_type} = construct({
+        state: in.state,
+        candidate: {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [layout.cursor, layout.reply_type],
+            fields: {names: [], types: []},
+            names: []
+        },
+        span
+    })
+
+    const output_type = layout.out_tuple.orZero
+
+    const metadata = {
+        type_id: output_type,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const state = {
+        ...prepared,
+        input_type,
+        local.symbols.types: prepared.local.symbols.types.with(0, input_type),
+        local.output_type: output_type
+    }
+
+    const ref = reference({state, symbol: 0, span})
+
+    const {table: expressions, id: subject} = projection({
+        table: ref.state.local.expressions,
+        metadata: {...metadata, type_id: layout.cursor},
+        target: ref.value,
+        tuple: true,
+        index: 0
+    })
+
+    const ids: u32[] = []
+    const symbols: u32?[] = []
+
+    const arms = loop({
+        state: {...ref.state, local.expressions: expressions},
+        i: 0,
+        symbols,
+        results: ids,
+        variants: ids
+    }, {
+        while: s => s.i < layout.resume_arms.length,
+        next: s => {
+            const pos = layout.resume_arms[s.i]
+            const arm = layout.arms[pos]
+            const branch = match {
+                arm.yes.isZero => done({
+                    state: s.state,
+                    layout,
+                    span,
+                    direct: true,
+                    value: null
+                }),
+                _ => resume({
+                    state: s.state,
+                    layout,
+                    span,
+                    pos,
+                    run_id: in.run_id
+                })
+            }
+
+            s.state = branch.result.state
+            s.symbols = s.symbols.push(branch.capture).value
+            s.variants = s.variants.push(integers.narrow(s.i)).value
+            s.results = s.results.push(branch.result.value).value
+            s.i += 1
+        }
+    })
+
+    const {state: after_arms, variants, symbols: captures, results, i: count} = arms
+
+    const last = done({
+        state: after_arms,
+        layout,
+        span,
+        direct: true,
+        value: null
+    })
+
+    const root = unionMatch({
+        table: last.result.state.local.expressions,
+        metadata,
+        subject,
+        fallback: null,
+        variants: variants.push(integers.narrow(count)).value,
+        symbols: captures.push(last.capture).value,
+        results: results.push(last.result.value).value
+    })
+
+    return stepBody({
+        signatures: copy(signatures),
+        index,
+        prefix: cursor_next_prefix,
+        body: {
+            state: {...last.result.state, local.expressions: root.table},
+            value: root.id
+        }
+    })
+}
+
+function resume(arg: {
+    state: Prepared,
+    layout: Layout,
+    span: Span,
+    pos: u64,
+    run_id: u32
+}): {
+    result: Result,
+    capture?: u32
+} {
+    const {state, layout, span, pos, run_id} = arg
+
+    const arm = layout.arms[pos]
+    const target = arm.yes - 1
+    const slots = layout.slots[target]
+    const carried = layout.slots[pos]
+
+    const metadata = {
+        type_id: layout.out_tuple.orZero,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const capture = match {
+        carried.isEmpty => {state, symbol: arm.value},
+        _ => symbol({
+            state,
+            name: "$payload",
+            type_id: layout.payloads[pos],
+            ownership: Ownership.Copy,
+            span
+        })
+    }
+
+    const capture_id = capture.symbol
+
+    const params = match {
+        arm.value.isZero => capture,
+        _ => symbol({
+            state: capture.state,
+            name: "$reply",
+            type_id: layout.reply_type,
+            ownership: Ownership.Copy,
+            span
+        })
+    }
+
+    const ids: u32[] = []
+
+    const reply_id = params.symbol
+
+    const fields = loop({state: params.state, i: 0, values: ids}, {
+        while: s => s.i < slots.length,
+        next: s => {
+            const slot = slots[s.i]
+
+            if (slot == arm.inputs.length) {
+                const reply = reference({state: s.state, symbol: reply_id, span})
+                s.state = reply.state
+                s.values = s.values.push(reply.value).value
+            } else {
+                const offset = loop({i: 0}, {
+                    while: a => carried[a.i] != slot,
+                    next: a => { a.i += 1 },
+                    return: a => a.i
+                })
+
+                const ref = reference({state: s.state, symbol: capture_id, span})
+                const field = project({
+                    state: ref.state,
+                    target: ref.value,
+                    name: layout.names[pos][offset],
+                    span
+                })
+
+                s.state = field.state
+                s.values = s.values.push(field.value).value
+            }
+
+            s.i += 1
+        }
+    })
+
+    const payload: Result = match {
+        slots.isEmpty => {state: fields.state, value: 0},
+        _ => buildObject({
+            state: fields.state,
+            fields: {names: layout.names[target], values: fields.values},
+            span
+        })
+    }
+
+    const {table: run_table, id: run_value} = unionValue({
+        table: payload.state.local.expressions,
+        metadata: {...metadata, type_id: layout.run_cursor.orZero},
+        variant: integers.narrow(layout.run_variant[target]),
+        payload: slots.isEmpty ? null : payload.value
+    })
+
+    const {table: out_table, id: out_value} = call({
+        table: run_table,
+        metadata,
+        function_id: run_id,
+        argument: run_value,
+        stores: []
+    })
+
+    const result = {
+        state: {...payload.state, local.expressions: out_table},
+        value: out_value
+    }
+
+    const captured: u32? = carried.isEmpty ? null : capture_id
+
+    if (arm.value.isZero) {
+        return {result, capture: captured}
+    }
+
+    const input = reference({state: result.state, symbol: 0, span})
+
+    const reply = projection({
+        table: input.state.local.expressions,
+        metadata: {...metadata, type_id: layout.reply_type},
+        target: input.value,
+        tuple: true,
+        index: 1
+    })
+
+    const bound = scope({
+        table: reply.table,
+        metadata,
+        symbols: [reply_id],
+        values: [reply.id],
+        borrows: [false],
+        result: out_value
+    })
+
+    return {
+        result: {
+            state: {...input.state, local.expressions: bound.table},
+            value: bound.id
+        },
+        capture: captured
+    }
+}

@@ -1,0 +1,106 @@
+import call from "core/expression_table/append/call"
+import unionMatch from "core/expression_table/append/union_match"
+import unionValue from "core/expression_table/append/union_value"
+import { Ownership } from "core/symbol_table/model"
+import { cursor_start_prefix } from "core/type_table/const"
+
+import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+
+import stepBody from "./step_body"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Layout } from "./model"
+import type { Output as Body } from "./step_body"
+
+export type Input = {
+    signatures: ResolvedSignature[],
+    index: u64,
+    layout: Layout,
+    state: Prepared,
+    run_id: u32
+}
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const {layout, signatures, index} = in
+
+    const span = signatures[index].span
+    const input_type = layout.init_cursor.orZero
+    const output_type = layout.out_tuple.orZero
+
+    const metadata = {
+        type_id: output_type,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const state = {
+        ...in.state,
+        input_type,
+        local.symbols.types: in.state.local.symbols.types.with(0, input_type),
+        local.output_type: output_type
+    }
+
+    const {state: after_subject, value: subject} = reference({state, symbol: 0, span})
+    const {state: after_init, capture, payload} = initPayload(after_subject, layout, span)
+
+    const {table: run_table, id: run_id} = unionValue({
+        table: after_init.local.expressions,
+        metadata: {...metadata, type_id: layout.run_cursor.orZero},
+        variant: 0,
+        payload
+    })
+
+    const {table: out_table, id: out_id} = call({
+        table: run_table,
+        metadata,
+        function_id: in.run_id,
+        argument: run_id,
+        stores: []
+    })
+
+    const root = unionMatch({
+        table: out_table,
+        metadata,
+        subject,
+        fallback: null,
+        variants: [0],
+        symbols: [capture],
+        results: [out_id]
+    })
+
+    return stepBody({
+        signatures: copy(signatures),
+        index,
+        prefix: cursor_start_prefix,
+        body: {
+            state: {...after_init, local.expressions: root.table},
+            value: root.id
+        }
+    })
+}
+
+function initPayload(state: Prepared, layout: Layout, span: Span): {
+    state: Prepared,
+    capture?: u32,
+    payload?: u32
+} {
+    if (layout.slots[0].isEmpty) {
+        return {state, capture: null, payload: null}
+    }
+
+    const {state: bound, symbol: capture} = symbol({
+        state,
+        name: "$init",
+        type_id: layout.payloads[0],
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref = reference({state: bound, symbol: capture, span})
+
+    return {state: ref.state, capture, payload: ref.value}
+}

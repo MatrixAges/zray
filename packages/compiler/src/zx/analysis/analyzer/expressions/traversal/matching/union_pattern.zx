@@ -1,5 +1,7 @@
 import integers from "std:integer"
+import { cursor_step_label } from "core/type_table/const"
 import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { name as readName } from "@/zx/analysis/analyzer/source"
@@ -25,60 +27,6 @@ export default function (in: Input): Output {
     const frame = in.frames.selections[position]
     const arm = in.source.tree.arms[frame.arms[frame.index]]
     const pat = in.source.tree.nodes[arm.condition]
-    const is_call = pat.kind == ExprKind.Call
-    const is_field = pat.kind == ExprKind.Field
-
-    if (!is_call && !is_field) {
-        return {
-            variant_id: 0,
-            payload_type: 0,
-            is_field: false,
-            diagnostic: {
-                code: "type_mismatch",
-                message: "match arm on tagged union must be a variant pattern",
-                start: pat.span.start,
-                end: pat.span.end
-            }
-        }
-    }
-
-    const variant_node = is_call ? pat.first : arm.condition
-    const variant_expr = in.source.tree.nodes[variant_node]
-
-    if (variant_expr.kind != ExprKind.Field) {
-        return {
-            variant_id: 0,
-            payload_type: 0,
-            is_field: false,
-            diagnostic: {
-                code: "type_mismatch",
-                message: "match arm on tagged union must be a variant pattern",
-                start: pat.span.start,
-                end: pat.span.end
-            }
-        }
-    }
-
-    const owner = enumOwner({
-        state: in.state,
-        source: in.source,
-        expected: null,
-        node: variant_expr.first
-    })
-
-    if (!owner.found || owner.id != frame.subject_type) {
-        return {
-            variant_id: 0,
-            payload_type: 0,
-            is_field: false,
-            diagnostic: {
-                code: "type_mismatch",
-                message: "variant pattern does not match subject union type",
-                start: pat.span.start,
-                end: pat.span.end
-            }
-        }
-    }
 
     const tables = {
         base: in.state.types.context.base,
@@ -89,6 +37,62 @@ export default function (in: Input): Output {
         tables,
         id: frame.subject_type
     })
+
+    const is_cursor_step =
+        target.kind == Kind.TaggedUnion && target.label == cursor_step_label
+
+    const is_call = pat.kind == ExprKind.Call
+    const is_field = !is_call
+    const variant_node = is_call ? pat.first : arm.condition
+    const variant_expr = in.source.tree.nodes[variant_node]
+    const bare = is_cursor_step && variant_expr.kind == ExprKind.Identifier
+
+    if (!bare && variant_expr.kind != ExprKind.Field) {
+        return {
+            variant_id: 0,
+            payload_type: 0,
+            is_field: false,
+            diagnostic: {
+                code: "type_mismatch",
+                message: "match arm on tagged union must be a variant pattern",
+                start: pat.span.start,
+                end: pat.span.end
+            }
+        }
+    }
+
+    const qualified = match {
+        !is_cursor_step || bare => false,
+        in.source.tree.nodes[variant_expr.first].kind != ExprKind.Identifier => false,
+        _ => readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: variant_expr.first
+        }).text == "Cursor"
+    }
+
+    if (!bare && !qualified) {
+        const owner = enumOwner({
+            state: in.state,
+            source: in.source,
+            expected: null,
+            node: variant_expr.first
+        })
+
+        if (!owner.found || owner.id != frame.subject_type) {
+            return {
+                variant_id: 0,
+                payload_type: 0,
+                is_field: false,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "variant pattern does not match subject union type",
+                    start: pat.span.start,
+                    end: pat.span.end
+                }
+            }
+        }
+    }
 
     const table = target.delta ? tables.delta : tables.base
     const first: u64 = target.first

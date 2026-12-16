@@ -4,11 +4,14 @@ import type { Action, Work } from "../model"
 export enum Mode {
     Block,
     Check,
+    Resume,
     Case
 }
 
 export enum Op {
     Finish,
+    Resume,
+    Return,
     Jump,
     Yield,
     Branch,
@@ -26,6 +29,9 @@ export type Point = {
     slot?: u64,
     mark: u64,
     env: u32[],
+    yield_nodes: u64[],
+    yield_symbols: u32[],
+    resume_node?: u64,
     test: u64,
     alias: string
 }
@@ -65,6 +71,7 @@ export type Request = {
     lo?: u32,
     upper?: u64,
     node?: u64,
+    resume_node?: u64,
     name: string,
     test: u64,
     body: u64,
@@ -78,5 +85,16 @@ export type Layout = {
     payloads: u32[],
     cursor: u32,
     optional: u32,
+    has_reply: bool,
+    reply_type: u32,
+    return_type: u32,
+    step?: u32,
+    init_cursor?: u32,
+    run_cursor?: u32,
+    out_tuple?: u32,
+    run_arms: u64[],
+    run_variant: u64[],
+    resume_arms: u64[],
+    resume_variant: u64[],
     machine: u32
 }

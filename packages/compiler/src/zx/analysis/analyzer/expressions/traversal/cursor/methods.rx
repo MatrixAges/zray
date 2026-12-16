@@ -1,0 +1,83 @@
+<Module>
+    <Type from="@/zx/analysis/analyzer/module/privates/model" as="Privates" />
+    <Type from="@/zx/analysis/analyzer/local" as="Analyzer" />
+    <Type from="model" as="Cursor" />
+
+    <Args
+        in={{
+            step: Privates.Traversal,
+            layout: Cursor.Layout,
+            local: Analyzer.Local,
+            index: u64,
+            signatures: Privates.ResolvedSignature[]
+        }}
+        out={Privates.Traversal}
+    />
+
+    <If on={!$in.layout.has_reply}>
+        <Return value={$in.step} />
+    </If>
+
+    <Call
+        fn="method_context"
+        in={{bindings: $in.step.state.bindings, local: $in.local}}
+    />
+
+    <Call
+        fn="start_body"
+        in={{
+            signatures: $in.signatures,
+            index: $in.index,
+            layout: $in.layout,
+            state: {...$in.step.state.state, local: $ctx.method_context.start_local},
+            run_id: $ctx.method_context.run_id
+        }}
+    />
+
+    <Task name="start" out={$ctx.append}>
+        <Call
+            module="append"
+            in={{
+                ...$ctx.start_body.body,
+                loop_state: {
+                    ...$in.step.state,
+                    pos: $in.step.state.pos - 1,
+                    bindings: $ctx.method_context.bindings,
+                    signatures: $ctx.start_body.signatures
+                }
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.start.state.state.diagnostic.message.isNotEmpty}>
+        <Return value={$ctx.task.start} />
+    </If>
+
+    <Call
+        fn="next_body"
+        in={{
+            signatures: $in.signatures,
+            index: $in.index,
+            layout: $in.layout,
+            state: {
+                ...$ctx.task.start.state.state,
+                local: $ctx.method_context.next_local
+            },
+            run_id: $ctx.method_context.run_id
+        }}
+    />
+
+    <Call
+        module="append"
+        in={{
+            ...$ctx.next_body.body,
+            loop_state: {
+                ...$ctx.task.start.state,
+                pos: $ctx.task.start.state.pos - 1,
+                signatures: $ctx.next_body.signatures
+            }
+        }}
+    />
+
+    <Return value={$ctx.append} />
+</Module>

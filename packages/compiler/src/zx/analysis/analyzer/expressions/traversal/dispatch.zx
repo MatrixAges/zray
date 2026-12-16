@@ -3,12 +3,13 @@ import { scalar_bool } from "core/type_table/const"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
+import { reference } from "../../collections/building"
 import { payload } from "../../types"
 import { binary as binaryHint } from "../hints"
 import { enter as call } from "./calls"
 import mapLiteral from "./map/enter"
 import matching from "./matching/enter"
-import { Action } from "./model"
+import { Phase, Action } from "./model"
 import object from "./objects/enter"
 import sequence from "./sequence/enter"
 import template from "./templates/enter"
@@ -22,6 +23,25 @@ export type Output = Work
 export default function (in: Input): Output {
     const node_id = in.node
     const node = in.source.tree.nodes[node_id]
+
+    if (node.kind == ExprKind.Yield) {
+        const index = in.yield_nodes.findIndex(id => id == node_id)
+
+        if (index.isNotNull) {
+            const result = reference({
+                state: in.state,
+                symbol: in.yield_symbols[index],
+                span: node.span
+            })
+
+            return {
+                ...in,
+                state: result.state,
+                value: result.value,
+                phase: Phase.Complete
+            }
+        }
+    }
 
     if (node.kind == ExprKind.Yield || node.kind == ExprKind.YieldAll) {
         return {

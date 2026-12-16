@@ -1,0 +1,144 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+
+import { projectField as project } from "../generator"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Arm, Bindings, Layout } from "./model"
+
+export type Input = {
+    state: Prepared,
+    layout: Layout,
+    span: Span,
+    index: u64,
+    arm: Arm,
+    claimed: u32[]
+}
+
+export type Output = {
+    state: Prepared,
+    bindings: Bindings,
+    outputs: u32[],
+    capture?: u32,
+    claimed: u32[]
+}
+
+export default function (in: Input): Output {
+    const {state, layout, span, index, arm, claimed: in_claimed} = in
+
+    const slots = layout.slots[index]
+    const bindings: Bindings = {symbols: [], values: [], borrows: []}
+
+    if (slots.isEmpty) {
+        return {
+            state,
+            bindings,
+            outputs: arm.outputs,
+            capture: null,
+            claimed: in_claimed
+        }
+    }
+
+    const type_id = layout.payloads[index]
+
+    const {state: bound, symbol: capture} = symbol({
+        state,
+        type_id,
+        name: "$payload",
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const {state: projected, value: target} = reference(
+        {state: bound, symbol: capture, span}
+    )
+
+    return loop({
+        state: projected,
+        bindings,
+        outputs: copy(arm.outputs),
+        claimed: in_claimed,
+        i: 0
+    }, {
+        while: s => s.i < slots.length,
+        next: s => {
+            const name = layout.names[index][s.i]
+            const old_id = arm.inputs[slots[s.i]]
+            const {state: field_state, value: field_id} = project({
+                state: s.state,
+                target,
+                name,
+                span
+            })
+            const clone = s.claimed.some(existing => existing == old_id)
+
+            if (clone) {
+                const sym_name = field_state.local.symbols.names[old_id]
+                const sym_type = field_state.local.symbols.types[old_id]
+                const fresh = symbol({
+                    state: field_state,
+                    name: sym_name,
+                    type_id: sym_type,
+                    ownership: Ownership.Copy,
+                    span
+                })
+
+                const kinds = copy(fresh.state.local.expressions.kinds)
+
+                const rewritten = loop({
+                    lhs: fresh.state.local.expressions.lhs,
+                    k: arm.first
+                }, {
+                    while: r => r.k < arm.end,
+                    next: r => {
+                        if (
+                            kinds[r.k] == ExpressionKind.Reference &&
+                                r.lhs[r.k] == old_id
+                        ) {
+                            r.lhs[r.k] = fresh.symbol
+                        }
+                        r.k += 1
+                    }
+                })
+
+                const next_outputs = loop({outputs: s.outputs, m: 0}, {
+                    while: o => o.m < o.outputs.length,
+                    next: o => {
+                        if (o.outputs[o.m] == old_id) {
+                            o.outputs[o.m] = fresh.symbol
+                        }
+                        o.m += 1
+                    },
+                    return: o => o.outputs
+                })
+
+                s.state = {
+                    ...fresh.state,
+                    local.expressions.lhs: rewritten.lhs
+                }
+                s.outputs = next_outputs
+                s.bindings.symbols = s.bindings.symbols.push(fresh.symbol).value
+            } else {
+                s.state = field_state
+                s.bindings.symbols = s.bindings.symbols.push(old_id).value
+                s.claimed = s.claimed.push(old_id).value
+            }
+
+            s.bindings.values = s.bindings.values.push(field_id).value
+            s.bindings.borrows = s.bindings.borrows.push(false).value
+            s.i += 1
+        },
+        return: s => (
+            {
+                state: s.state,
+                bindings: s.bindings,
+                outputs: s.outputs,
+                capture,
+                claimed: s.claimed
+            }
+        )
+    })
+}

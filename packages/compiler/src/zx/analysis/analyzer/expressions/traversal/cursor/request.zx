@@ -1,11 +1,12 @@
-import { scalar_bool } from "core/type_table/const"
+import { Ownership } from "core/symbol_table/model"
+import { scalar_bool, scalar_void } from "core/type_table/const"
 
+import { symbol } from "@/zx/analysis/analyzer/collections/building"
 import { StatementKind } from "@/zx/frontend/parser/body"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
-import { mark } from "@/zx/ir/canonical/refinement/facts"
 
 import initial from "../initial"
-import { next } from "../scopes"
+import advanceWork from "./advance_work"
 import loopRules from "./loop_rules"
 import { Mode, Op } from "./model"
 
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    const fresh = initial({
+    const fresh = prepareReply(initial({
         request: {
             state: {...in_work.state, local.active: copy(inputs)},
             source,
@@ -50,7 +51,7 @@ export default function (in: Input): Output {
         },
         imports: in_work.imports,
         functions: in_work.functions
-    })
+    }), point.resume_node, sig.cursor_next_type)
 
     const aliased_names = match {
         check_alias => fresh.state.local.symbols.names.with(inputs[slot], point.alias),
@@ -60,6 +61,8 @@ export default function (in: Input): Output {
     const work = {
         ...fresh,
         state.local.symbols.names: aliased_names,
+        yield_nodes: point.yield_nodes,
+        yield_symbols: point.yield_symbols,
         extra_functions: in_work.extra_functions,
         native_modules: in_work.native_modules,
         hook_allowed: in_work.hook_allowed,
@@ -74,6 +77,17 @@ export default function (in: Input): Output {
         sig,
         points,
         arms
+    }
+
+    if (point.mode == Mode.Resume) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work,
+            op: Op.Resume,
+            node: null
+        })
     }
 
     if (point.mode == Mode.Check) {
@@ -139,11 +153,21 @@ export default function (in: Input): Output {
     const evaluate = kind == StatementKind.Evaluate
     const spread = evaluate && source.tree.nodes[stmt.first].kind == ExprKind.YieldAll
 
+    const returns = sig.cursor_return_type != scalar_void
+
+    const invalid_value = kind == StatementKind.Result && !returns && stmt.first.isNotZero
+
     const message = match {
+        (kind == StatementKind.YieldAll || spread) && sig.cursor_arity >= 2 =>
+            "yield ...expr in Cursor is not enabled yet",
         kind == StatementKind.YieldAll || spread =>
             "yield ...expr in Cursor<T> is not enabled yet",
         kind == StatementKind.StoreSet => "Cursor functions cannot access Store",
-        kind == StatementKind.Result && stmt.first.isNotZero =>
+        kind == StatementKind.Result && returns && stmt.first.isZero =>
+            "Cursor<Y, R> must return a value",
+        invalid_value && sig.cursor_arity >= 2 =>
+            "Cursor<Y, void> cannot return a value",
+        invalid_value =>
             "Cursor<T> cannot return a value",
         kind == StatementKind.StateUpdate && slot.isNull =>
             "state updates are only allowed in loop",
@@ -179,9 +203,9 @@ export default function (in: Input): Output {
             header,
             first_expr,
             inputs,
-            work,
-            op: Op.Finish,
-            node: null
+            work: {...work, expected: sig.cursor_return_type},
+            op: returns ? Op.Return : Op.Finish,
+            node: returns ? stmt.first - 1 : null
         })
     }
 
@@ -257,13 +281,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const next_work = match {
-        evaluate => {...work, expected: null},
-        _ => work
-    }
-
     const pending = advanceWork({
-        work: next_work,
+        work,
         id,
         block: block_id,
         mark: active_mark,
@@ -290,36 +309,6 @@ export default function (in: Input): Output {
     }
 }
 
-function advanceWork(req: {
-    work: Work,
-    id: u64,
-    block: u64,
-    mark: u64,
-    state_symbol: u32
-}): Work {
-    const facts_mark = mark(req.work.state.local.refinement.facts)
-
-    return next({
-        ...req.work,
-        scopes: {
-            bindings: req.work.scopes.bindings,
-            frames: [{
-                source_block: req.block,
-                statements: [req.id],
-                next: 0,
-                active_mark: req.mark,
-                binding_mark: 0,
-                facts_mark,
-                state_symbol: req.state_symbol,
-                gen_symbol: null,
-                value_block: false,
-                expected: null,
-                result: null
-            }]
-        }
-    })
-}
-
 function makeBase(req: {
     header: Header,
     first_expr: u64,
@@ -341,9 +330,28 @@ function makeBase(req: {
         lo: null,
         upper: null,
         node: req.node,
+        resume_node: null,
         name: "",
         test: 0,
         body: 0,
         alias: ""
     }
+}
+
+function prepareReply(work: Work, node: u64?, type_id: u32): Work {
+    if (node.isNull) {
+        return work
+    }
+
+    const span = work.source.tree.nodes[node].span
+
+    const reply = symbol({
+        state: work.state,
+        name: "$reply",
+        type_id,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    return {...work, state: reply.state, value: reply.symbol}
 }

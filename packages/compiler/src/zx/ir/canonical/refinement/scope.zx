@@ -1,7 +1,9 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import bind from "./bind"
+import { add } from "./facts"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Facts } from "./facts"
@@ -91,10 +93,94 @@ export default function (in: Input): Output {
                     err: pair.err,
                     result: pair.result
                 })
+            } else if (
+                symbol.isNotNull && expressions.kinds[value] == ExpressionKind.Iteration
+            ) {
+                const checked = exitField(expressions, expressions.lhs[value])
+
+                if (checked.isNotNull) {
+                    const result_symbol: u32 = symbol
+                    const checked_field: u32 = checked
+
+                    current.facts = loop({
+                        facts: current.facts,
+                        index: current.index + 1
+                    }, {
+                        while: scan => scan.index < current.count,
+                        next: scan => {
+                            const pos = current.first + scan.index
+                            const binding = decodeOptional(expressions.extra[pos])
+                            const field = fieldIndex(
+                                expressions,
+                                expressions.extra[pos + current.count],
+                                result_symbol
+                            )
+
+                            const matches = field.isNotNull && field == checked_field
+
+                            if (binding.isNotNull && matches) {
+                                scan.facts = add({
+                                    facts: scan.facts,
+                                    symbol: binding
+                                })
+                            }
+
+                            scan.index += 1
+                        },
+                        return: scan => scan.facts
+                    })
+                }
             }
 
             current.index += 1
         },
         return: state => state.facts
     })
+}
+
+function exitField(expressions: Expressions, first: u64): u32? {
+    const condition: u64 = expressions.extra[first + 4]
+
+    if (expressions.kinds[condition] != ExpressionKind.Binary) {
+        return null
+    }
+
+    const operator = decodeBinaryOperator(expressions.rhs[condition])
+
+    if (operator != BinaryOperator.Equal) {
+        return null
+    }
+
+    const binary: u64 = expressions.lhs[condition]
+    const left: u64 = expressions.extra[binary]
+    const right: u64 = expressions.extra[binary + 1]
+
+    const value = match {
+        expressions.kinds[right] == ExpressionKind.None => left,
+        expressions.kinds[left] == ExpressionKind.None => right,
+        _ => expressions.kinds.length
+    }
+
+    return fieldIndex(expressions, value, expressions.extra[first + 1])
+}
+
+function fieldIndex(expressions: Expressions, value: u64, symbol: u32): u32? {
+    if (value >= expressions.kinds.length) {
+        return null
+    }
+
+    if (expressions.kinds[value] != ExpressionKind.Field) {
+        return null
+    }
+
+    const target: u64 = expressions.lhs[value]
+
+    if (
+        expressions.kinds[target] != ExpressionKind.Reference ||
+            expressions.lhs[target] != symbol
+    ) {
+        return null
+    }
+
+    return expressions.rhs[value]
 }

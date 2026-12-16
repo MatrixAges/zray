@@ -1,3 +1,4 @@
+import strings from "std:string"
 import calls from "core/expression_table/calls"
 
 import type { Span } from "@/zx/frontend/lexer"
@@ -126,6 +127,7 @@ export default function (in: Input): Output {
         return: cur => cur.visited
     })
 
+    const cursor_prefix = strings.join("", [module.file_name, "#$cursor_"])
     const empty_span: Span? = null
 
     const unused_span = loop({
@@ -134,7 +136,12 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.idx < count,
         next: cur => {
-            if (!reachable[cur.idx]) {
+            const internal_cursor = strings.startsWith(
+                privates.files[cur.idx],
+                cursor_prefix
+            )
+
+            if (!reachable[cur.idx] && !internal_cursor) {
                 const span = analysis.private_spans[cur.idx]
                 const prev = cur.best
 

@@ -1,10 +1,20 @@
 import strings from "std:string"
-import { cursor_state_prefix, scalar_void, scalar_bool } from "core/type_table/const"
+import {
+    cursor_state_prefix,
+    cursor_init_suffix,
+    cursor_run_suffix,
+    cursor_step_label,
+    scalar_void,
+    scalar_bool
+} from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { construct } from "@/zx/analysis/analyzer/types"
 
+import { Op } from "./model"
+
 import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Candidate } from "@/zx/analysis/semantic/types"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Layout, Plan } from "./model"
 
@@ -27,7 +37,9 @@ export default function (in: Input): Output {
     const names: string[] = []
     const fields: string[][] = []
     const types: u32[] = []
-    const symbols = plan.work.state.local.symbols
+
+    const has_reply = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
+    const returns = sig.cursor_return_type != scalar_void
 
     const rows = loop({
         state: plan.work.state,
@@ -45,19 +57,25 @@ export default function (in: Input): Output {
                 next: f => {
                     const slot = ids[f.j]
                     const sym = arms[s.i].inputs[slot]
-                    const raw = symbols.names[sym]
+                    const raw = s.state.local.symbols.names[sym]
                     const duplicate = f.names.some(n => n == raw)
 
                     f.names = f.names.push(match {
                         duplicate => `$slot_${slot}`,
                         _ => raw
                     }).value
-                    f.types = f.types.push(symbols.types[sym]).value
+                    f.types = f.types.push(s.state.local.symbols.types[sym]).value
                     f.j += 1
                 }
             })
 
             const built = match {
+                s.i == arms.length && returns => constructObject({
+                    state: s.state,
+                    names: ["result"],
+                    types: [sig.cursor_return_type],
+                    span
+                }),
                 ids.isEmpty => {state: s.state, id: scalar_void},
                 _ => constructObject({
                     state: s.state,
@@ -75,56 +93,184 @@ export default function (in: Input): Output {
         }
     })
 
-    const cursor = construct({
-        state: rows.state,
+    const empty: u64[] = []
+
+    const variants = loop({
+        run: empty,
+        resume: empty,
+        runs: empty,
+        resumes: empty,
+        i: 0
+    }, {
+        while: v => has_reply && v.i < arms.length,
+        next: v => {
+            v.runs = v.runs.push(v.run.length).value
+            v.resumes = v.resumes.push(v.resume.length).value
+
+            if (arms[v.i].op == Op.Resume) {
+                v.resume = v.resume.push(v.i).value
+            } else {
+                v.run = v.run.push(v.i).value
+            }
+
+            v.i += 1
+        }
+    })
+
+    const {state: row_state, names: states, fields: slot_names, types: payloads} = rows
+
+    const label = strings.join("", [cursor_state_prefix, sig.name])
+
+    const base: Candidate = {
+        kind: Kind.TaggedUnion,
+        first: 0,
+        second: 0,
+        label,
+        children: types,
+        fields: {names: states, types: payloads},
+        names
+    }
+
+    const {id: cursor_id, state: cursor_state} = construct({
+        state: row_state,
         candidate: {
-            kind: Kind.TaggedUnion,
-            first: 0,
-            second: 0,
-            label: strings.join("", [cursor_state_prefix, sig.name]),
-            children: [],
-            fields: {names: rows.names, types: rows.types},
-            names: []
+            ...base,
+            fields: match {
+                has_reply => {
+                    names:
+                        variants.resume.map((id, i) => `Resume_${i}`).value.push(
+                            "Done"
+                        ).value,
+                    types:
+                        variants.resume.map(id => payloads[id]).value.push(
+                            payloads[arms.length]
+                        ).value
+                },
+                _ => base.fields
+            }
         },
         span
     })
 
-    const optional = construct({
-        state: cursor.state,
+    const {id: step_id, state: step_state} = constructIf({
+        state: cursor_state,
+        span,
+        fallback: sig.output_type,
+        candidate: match {
+            sig.cursor_arity >= 2 => {
+                ...base,
+                label: cursor_step_label,
+                fields: {
+                    names: ["Yielded", "Done"],
+                    types: [sig.output_type, sig.cursor_return_type]
+                }
+            },
+            _ => null
+        }
+    })
+
+    const {id: init_id, state: init_state} = constructIf({
+        state: step_state,
+        span,
+        fallback: cursor_id,
+        candidate: match {
+            has_reply => {
+                ...base,
+                label: strings.join("", [label, cursor_init_suffix]),
+                fields: {names: ["Init"], types: [payloads[0]]}
+            },
+            _ => null
+        }
+    })
+
+    const {id: run_id, state: run_state} = constructIf({
+        state: init_state,
+        span,
+        fallback: cursor_id,
+        candidate: match {
+            has_reply => {
+                ...base,
+                label: strings.join("", [label, cursor_run_suffix]),
+                fields: {
+                    names:
+                        variants.run.map((id, i) => `Run_${i}`).value.push("Exit").value,
+                    types:
+                        variants.run.map(id => payloads[id]).value.push(
+                            scalar_void
+                        ).value
+                }
+            },
+            _ => null
+        }
+    })
+
+    const {id: output_id, state: output_state} = constructIf({
+        state: run_state,
+        span,
+        fallback: step_id,
+        candidate: match {
+            has_reply => {
+                ...base,
+                kind: Kind.Tuple,
+                label: "",
+                children: [cursor_id, step_id],
+                fields: {names, types}
+            },
+            _ => null
+        }
+    })
+
+    const {id: optional_id, state: optional_state} = construct({
+        state: output_state,
         candidate: {
+            ...base,
             kind: Kind.Optional,
-            first: sig.output_type,
-            second: 0,
             label: "",
-            children: [],
-            fields: {names: [], types: []},
-            names: []
+            first: output_id,
+            fields: {names, types}
         },
         span
     })
 
-    const machine = constructObject({
-        state: optional.state,
-        names: ["cur", "has_output", "yielded"],
-        types: [cursor.id, scalar_bool, optional.id],
+    const {id: machine_id, state: machine_state} = constructObject({
+        state: optional_state,
+        names: match {
+            has_reply => ["run", "out"],
+            _ => ["cur", "has_output", "yielded"]
+        },
+        types: match {
+            has_reply => [run_id, optional_id],
+            _ => [cursor_id, scalar_bool, optional_id]
+        },
         span
     })
 
     return {
         span,
         state: {
-            ...machine.state,
-            input_type: cursor.id,
-            local.symbols.types: machine.state.local.symbols.types.with(0, cursor.id)
+            ...machine_state,
+            input_type: run_id,
+            local.symbols.types: machine_state.local.symbols.types.with(0, run_id)
         },
         layout: {
             arms,
+            has_reply,
+            reply_type: sig.cursor_next_type,
+            return_type: sig.cursor_return_type,
+            step: sig.cursor_arity >= 2 ? step_id : null,
+            init_cursor: has_reply ? init_id : null,
+            run_cursor: has_reply ? run_id : null,
+            out_tuple: has_reply ? output_id : null,
+            run_arms: variants.run,
+            run_variant: variants.runs,
+            resume_arms: variants.resume,
+            resume_variant: variants.resumes,
             slots,
-            names: rows.fields,
-            payloads: rows.types,
-            cursor: cursor.id,
-            optional: optional.id,
-            machine: machine.id
+            names: slot_names,
+            payloads,
+            cursor: cursor_id,
+            optional: optional_id,
+            machine: machine_id
         }
     }
 }
@@ -148,4 +294,19 @@ function constructObject(arg: {
         },
         span: arg.span
     })
+}
+
+function constructIf(arg: {
+    state: Prepared,
+    span: Span,
+    fallback: u32,
+    candidate?: Candidate
+}): {state: Prepared, id: u32} {
+    const {state, span, fallback, candidate} = arg
+
+    if (candidate.isNull) {
+        return {state, id: fallback}
+    }
+
+    return construct({state, candidate, span})
 }

@@ -1,0 +1,76 @@
+import { scalar_void } from "core/type_table/const"
+
+import { StatementKind } from "@/zx/frontend/parser/body"
+
+import findYield from "./find_yield"
+import { Mode, Op } from "./model"
+
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const {work, sig, node} = in
+
+    const point = in.points[in.arms.length]
+
+    const {source} = work
+    const {blocks} = source
+
+    if (work.state.diagnostic.message.isNotEmpty || point.mode != Mode.Block) {
+        return in
+    }
+
+    if (node.isNull || node >= source.tree.nodes.length) {
+        return in
+    }
+
+    const block = blocks.blocks[point.block]
+    const stmt = blocks.statements[blocks.extra_data[block.head + point.pos]]
+    const resolved = point.yield_nodes
+    const first = findYield({source, root: node, resolved})
+
+    const found = match {
+        stmt.kind == StatementKind.StateUpdate && !first.found &&
+            first.diagnostic.message.isEmpty => findYield(
+                {source, root: stmt.second, resolved}
+            ),
+        _ => first
+    }
+
+    if (found.diagnostic.message.isNotEmpty) {
+        return {...in, work.state.diagnostic: found.diagnostic}
+    }
+
+    if (!found.found) {
+        return in
+    }
+
+    if (sig.cursor_arity != 3 || sig.cursor_next_type == scalar_void) {
+        const span = source.tree.nodes[found.yield_node].span
+
+        return {
+            ...in,
+            work.state.diagnostic: {
+                code: "contract",
+                message:
+                    "yield cannot be used as a value when Cursor has no next(reply) type",
+                start: span.start,
+                end: span.end
+            }
+        }
+    }
+
+    return {
+        ...in,
+        op: Op.Yield,
+        action: null,
+        node: found.value_node,
+        resume_node: found.yield_node,
+        work.expected: sig.output_type,
+        work.scopes.frames: [],
+        work.scopes.bindings: {symbols: [], values: [], borrows: []}
+    }
+}

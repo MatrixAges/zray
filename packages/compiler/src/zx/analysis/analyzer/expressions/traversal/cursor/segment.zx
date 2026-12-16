@@ -1,9 +1,11 @@
 import { Ownership } from "core/symbol_table/model"
+import { scalar_void } from "core/type_table/const"
 
 import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
 import { rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
 
 import { Mode, Op } from "./model"
+import resumePoint from "./resume_point"
 
 import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
 import type { Work } from "../model"
@@ -28,11 +30,10 @@ export default function (in: Input): Output {
 
     const p = points[arms.length]
 
+    const { slot } = p
     const { blocks } = work.source
 
     const block = blocks.blocks[p.block]
-
-    const { slot } = p
 
     const active = work.state.local.active
 
@@ -136,6 +137,55 @@ export default function (in: Input): Output {
         })
     }
 
+    const finish_root = op == Op.Finish && sig.cursor_arity >= 2 && slot.isNull
+
+    if (op == Op.Return || finish_root) {
+        return finish({...pending, points, arm.yes: 0})
+    }
+
+    const clean: Point = {
+        ...p,
+        mode: Mode.Block,
+        resume_node: null,
+        yield_nodes: [],
+        yield_symbols: []
+    }
+
+    if (p.mode == Mode.Resume) {
+        const node = p.resume_node
+
+        if (node.isNull && p.pos == block.count) {
+            return finish({...pending, points})
+        }
+
+        const resumed = resumePoint({point: p, clean, reply: work.value})
+
+        return finish({
+            ...pending,
+            points: points.push(resumed).value,
+            arm.outputs: resumed.env,
+            arm.yes: points.length + 1
+        })
+    }
+
+    const has_reply = sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void
+
+    if (op == Op.Yield && has_reply) {
+        const resume: Point = {
+            ...p,
+            mode: Mode.Resume,
+            pos: in.resume_node.isNull ? p.pos + 1 : p.pos,
+            resume_node: in.resume_node,
+            env: outputs
+        }
+
+        return finish({
+            ...pending,
+            points: points.push(resume).value,
+            arm.yes: points.length + 1
+        })
+    }
+
     if (op == Op.Finish) {
         return finish({
             ...pending,
@@ -177,7 +227,7 @@ export default function (in: Input): Output {
 
     const more = p.pos + 1 < block.count
     const next = more ? points.length + 1 : p.exit
-    const tail = { ...p, pos: p.pos + 1, env: outputs }
+    const tail = { ...clean, pos: p.pos + 1, env: outputs }
 
     const queued = match more {
         true => points.push(tail).value,
@@ -188,7 +238,7 @@ export default function (in: Input): Output {
 
     if (op == Op.Branch) {
         const yes = {
-            ...p,
+            ...clean,
             block: stmt.second,
             pos: 0,
             exit: next,
@@ -245,7 +295,7 @@ export default function (in: Input): Output {
                 const test: u64 = blocks.extra_data[stmt.head + c.left]
 
                 c.points = c.points.push({
-                    ...p,
+                    ...clean,
                     mode: Mode.Case,
                     env,
                     test,
@@ -260,7 +310,7 @@ export default function (in: Input): Output {
     }
 
     const check: Point = {
-        ...p,
+        ...clean,
         mode: Mode.Check,
         env,
         test: in.test,

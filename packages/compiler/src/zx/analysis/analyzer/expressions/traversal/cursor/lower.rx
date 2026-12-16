@@ -25,7 +25,9 @@
         <Call module="step" in={$ctx.initial.plan} />
     </Loop>
 
-    <If on={$ctx.step.work.state.diagnostic.message.isNotEmpty}>
+    <Call fn="reachable" />
+
+    <If on={$ctx.reachable.work.state.diagnostic.message.isNotEmpty}>
         <Call
             fn="@/zx/analysis/analyzer/module/privates/fail_one"
             in={{
@@ -33,14 +35,14 @@
                     ...$ctx.prepare_one.loop_state,
                     signatures: $ctx.input_signature.original
                 },
-                state: $ctx.step.work.state
+                state: $ctx.reachable.work.state
             }}
         />
 
         <Return value={$ctx.fail_one} />
     </If>
 
-    <Call fn="liveness" in={$ctx.step} />
+    <Call fn="liveness" in={$ctx.reachable} />
 
     <Call fn="layout" />
 
@@ -66,6 +68,7 @@
         in={{
             signatures: $ctx.prepare_one.loop_state.signatures,
             index: $ctx.input_signature.index,
+            prefix: "",
             body: $ctx.trampoline.body
         }}
     />
@@ -88,13 +91,27 @@
     </If>
 
     <Call
+        module="methods"
+        in={{
+            step: $ctx.task.step_function,
+            layout: $ctx.trampoline.layout,
+            local: $ctx.initial.local,
+            index: $ctx.input_signature.index,
+            signatures: $ctx.input_signature.original
+        }}
+    />
+
+    <If on={$ctx.methods.state.state.diagnostic.message.isNotEmpty}>
+        <Return value={$ctx.methods} />
+    </If>
+
+    <Call
         fn="constructor"
         in={{
-            signatures: $ctx.task.step_function.state.signatures,
+            signatures: $ctx.input_signature.original,
             index: $ctx.input_signature.index,
-            sig: $ctx.input_signature.original[$ctx.input_signature.index],
             state: {
-                ...$ctx.task.step_function.state.state,
+                ...$ctx.methods.state.state,
                 local: $ctx.initial.local
             },
             layout: $ctx.trampoline.layout
@@ -106,8 +123,8 @@
         in={{
             ...$ctx.constructor.body,
             loop_state: {
-                ...$ctx.task.step_function.state,
-                pos: $ctx.task.step_function.state.pos - 1,
+                ...$ctx.methods.state,
+                pos: $ctx.methods.state.pos - 1,
                 signatures: $ctx.constructor.signatures
             }
         }}

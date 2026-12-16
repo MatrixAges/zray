@@ -1,5 +1,9 @@
 import strings from "std:string"
-import { cursor_next_prefix } from "core/type_table/const"
+import {
+    cursor_next_prefix,
+    cursor_run_prefix,
+    scalar_void
+} from "core/type_table/const"
 
 import functionBody from "./function_body"
 
@@ -10,6 +14,7 @@ import type { Output as Body } from "./function_body"
 export type Input = {
     signatures: ResolvedSignature[],
     index: u64,
+    prefix: string,
     body: Result
 }
 
@@ -20,9 +25,15 @@ export default function (in: Input): Output {
 
     const sig = signatures[index]
 
+    const prefix = match {
+        in.prefix.isNotEmpty => in.prefix,
+        sig.cursor_arity == 3 && sig.cursor_next_type != scalar_void => cursor_run_prefix,
+        _ => cursor_next_prefix
+    }
+
     const step = {
         ...sig,
-        name: strings.join("", [cursor_next_prefix, sig.name]),
+        name: strings.join("", [prefix, sig.name]),
         input_type: body.state.input_type,
         output_type: body.state.local.output_type,
         params: [{name: "in", type_id: body.state.input_type, span: sig.name_span}]

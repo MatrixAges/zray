@@ -9,7 +9,6 @@ import type { Layout } from "./model"
 export type Input = {
     signatures: ResolvedSignature[],
     index: u64,
-    sig: ResolvedSignature,
     state: Prepared,
     layout: Layout
 }
@@ -19,12 +18,14 @@ export type Output = {body: Body, signatures: ResolvedSignature[]}
 export default function (in: Input): Output {
     const {signatures, index, layout} = in
 
-    const sig = {...in.sig, output_type: layout.cursor}
+    const output_type = layout.has_reply ? layout.init_cursor.orZero : layout.cursor
+    const sig = {...signatures[index], output_type}
 
     const state = {
         ...in.state,
         input_type: sig.input_type,
-        local.output_type: layout.cursor
+        local.symbols.types: in.state.local.symbols.types.with(0, sig.input_type),
+        local.output_type: output_type
     }
 
     const types = sig.params.map(p => p.type_id).value
@@ -38,5 +39,8 @@ export default function (in: Input): Output {
         constructor: true
     })
 
-    return {body: functionBody({body}), signatures: signatures.with(index, sig)}
+    return {
+        body: functionBody({body}),
+        signatures: copy(signatures).with(index, sig)
+    }
 }

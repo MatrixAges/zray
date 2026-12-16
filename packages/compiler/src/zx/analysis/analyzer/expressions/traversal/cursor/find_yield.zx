@@ -1,0 +1,234 @@
+import { name } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+
+export type Input = {source: Source, root: u64, resolved: u64[]}
+
+export type Output = {
+    found: bool,
+    yield_node: u64,
+    value_node: u64,
+    diagnostic: Diagnostic
+}
+
+export type Visit = {id: u64, guarded: bool, emit: bool}
+
+export default function (in: Input): Output {
+    const {source, root, resolved} = in
+    const {tree, blocks} = source
+
+    const stack: Visit[] = [{id: root, guarded: false, emit: false}]
+
+    const result: Output = {
+        found: false,
+        yield_node: 0,
+        value_node: 0,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }
+
+    return loop({stack, result}, {
+        while: s => s.stack.isNotEmpty && !s.result.found &&
+            s.result.diagnostic.message.isEmpty,
+        next: s => {
+            const visit = s.stack[s.stack.length - 1]
+            s.stack = s.stack.pop().value
+            const node = tree.nodes[visit.id]
+            const {kind, span} = node
+            const first = {...visit, id: node.first}
+            const yielding = kind == ExprKind.Yield || kind == ExprKind.YieldAll
+            const parallel = kind == ExprKind.Call &&
+                tree.nodes[node.first].kind == ExprKind.Identifier &&
+                name({
+                    source,
+                    kind: NameKind.Expression,
+                    index: node.first
+                }).text == "parallel"
+            const callback = kind == ExprKind.Lambda || kind == ExprKind.Async || parallel
+
+            const pair = match kind {
+                ExprKind.Binary => true,
+                ExprKind.Index => true,
+                ExprKind.Range => true,
+                ExprKind.Pipeline => true,
+                _ => false
+            }
+
+            const many = match kind {
+                ExprKind.Call => true,
+                ExprKind.List => true,
+                ExprKind.Map => true,
+                ExprKind.Match => true,
+                ExprKind.Object => true,
+                ExprKind.Template => true,
+                _ => false
+            }
+
+            const single = match kind {
+                ExprKind.Capture => true,
+                ExprKind.Propagate => true,
+                ExprKind.Await => true,
+                ExprKind.Cancel => true,
+                ExprKind.Field => true,
+                ExprKind.Unary => true,
+                _ => false
+            }
+
+            if (visit.emit) {
+                s.result = {
+                    ...result,
+                    found: true,
+                    yield_node: visit.id,
+                    value_node: node.first
+                }
+            } else if (callback || kind == ExprKind.StateBlock) {
+                const nested = tree.nodes.some(n => {
+                    const inside = n.span.start >= span.start && n.span.end <= span.end
+                    return inside &&
+                        (
+                            n.kind == ExprKind.Yield || n.kind == ExprKind.YieldAll
+                        )
+                }) || blocks.statements.some(stmt => {
+                    const inside =
+                        stmt.span.start >= span.start && stmt.span.end <= span.end
+                    return inside &&
+                        (
+                            stmt.kind == StatementKind.Yield ||
+                                stmt.kind == StatementKind.YieldAll
+                        )
+                })
+
+                if (nested) {
+                    s.result.diagnostic = {
+                        code: "unsupported",
+                        message:
+                            "yield is not allowed inside callbacks, async, or parallel",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            } else if (yielding) {
+                if (kind == ExprKind.YieldAll || visit.guarded) {
+                    s.result.diagnostic = {
+                        code: "unsupported",
+                        message: match kind {
+                            ExprKind.YieldAll =>
+                                "yield ...expr in Cursor is not enabled yet",
+                            _ =>
+                                "yield inside conditional, match arm, or short-circuit RHS must be lifted to a statement or if/else branch"
+                        },
+                        start: span.start,
+                        end: span.end
+                    }
+                } else if (!resolved.some(id => id == visit.id)) {
+                    s.stack = s.stack.push({...visit, emit: true}).value.push(
+                        first
+                    ).value
+                }
+            } else if (kind == ExprKind.Conditional) {
+                s.stack = s.stack.push(
+                    {...visit, id: node.third, guarded: true}
+                ).value
+                s.stack = s.stack.push(
+                    {
+                        ...visit,
+                        id: node.second,
+                        guarded: true
+                    }
+                ).value
+                s.stack = s.stack.push(first).value
+            } else if (pair) {
+                const op = node.operator
+                const short =
+                    op == Operator.And || op == Operator.Or || op == Operator.Coalesce
+                const lazy = kind == ExprKind.Binary && short
+                s.stack = s.stack.push({
+                    ...visit,
+                    id: node.second,
+                    guarded: visit.guarded || lazy
+                }).value.push(first).value
+            } else if (many) {
+                if (kind == ExprKind.Match && node.flag) {
+                    s.stack = s.stack.push(
+                        {
+                            ...visit,
+                            id: node.second,
+                            guarded: true
+                        }
+                    ).value
+                }
+
+                const count = kind == ExprKind.Map ? node.count * 2 : node.count
+
+                s.stack = loop({left: count, pending: s.stack}, {
+                    while: a => a.left.isNotZero,
+                    next: a => {
+                        a.left -= 1
+                        const id: u64 = tree.extra_data[node.head + a.left]
+
+                        if (kind == ExprKind.Match) {
+                            const arm = tree.arms[id]
+                            a.pending = a.pending.push(
+                                {
+                                    ...visit,
+                                    id: arm.result,
+                                    guarded: true
+                                }
+                            ).value
+                            a.pending = a.pending.push(
+                                {
+                                    ...visit,
+                                    id: arm.condition,
+                                    guarded: true
+                                }
+                            ).value
+                        } else if (kind == ExprKind.Template) {
+                            const part = tree.parts[id]
+                            if (part.expression) {
+                                a.pending = a.pending.push(
+                                    {
+                                        ...visit,
+                                        id: part.value
+                                    }
+                                ).value
+                            }
+                        } else {
+                            const child =
+                                match kind {
+                                    ExprKind.Object => tree.fields[id].value,
+                                    _ => id
+                                }
+                            a.pending = a.pending.push(
+                                {
+                                    ...visit,
+                                    id: child
+                                }
+                            ).value
+                        }
+                    },
+                    return: a => a.pending
+                })
+
+                if (kind == ExprKind.Call) {
+                    s.stack = s.stack.push(first).value
+                } else if (kind == ExprKind.Match && node.first.isNotZero) {
+                    s.stack = s.stack.push(
+                        {...visit, id: node.first - 1}
+                    ).value
+                }
+            } else if (single) {
+                s.stack = s.stack.push(first).value
+            }
+        },
+        return: s => s.result
+    })
+}

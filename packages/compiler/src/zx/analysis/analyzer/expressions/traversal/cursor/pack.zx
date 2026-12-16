@@ -7,6 +7,8 @@ import {
     reference
 } from "@/zx/analysis/analyzer/collections/building"
 
+import { Op } from "./model"
+
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Result } from "../../model"
@@ -77,14 +79,29 @@ export default function (in: Input): Output {
         )
     }
 
+    const resume = layout.has_reply && !in.constructor &&
+        layout.arms[index].op == Op.Resume
+
+    const type_id = match {
+        in.constructor && layout.has_reply => layout.init_cursor.orZero,
+        layout.has_reply && !resume => layout.run_cursor.orZero,
+        _ => layout.cursor
+    }
+
+    const variant = match {
+        resume => layout.resume_variant[index],
+        layout.has_reply && !in.constructor => layout.run_variant[index],
+        _ => index
+    }
+
     const value = unionValue({
         table: payload.state.local.expressions,
         metadata: {
-            type_id: layout.cursor,
+            type_id,
             span_start: span.start,
             span_end: span.end
         },
-        variant: integers.narrow(index),
+        variant: integers.narrow(variant),
         payload: slots.isEmpty ? null : payload.value
     })
 
