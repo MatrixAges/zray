@@ -144,7 +144,7 @@ flowchart TD
 
 - [ ] **`CB-1`：`zig -> bin` 并行度/长尾治理与开发态 Zig `-fno-llvm` 借力（独立性能波，可立即可做，严禁与功能波或删 Zig 波混编）**
     - [x] `CB-1a`：统一全仓 5 处 `build.zig` 的自适应分区默认值（`build.zig`、`packages/{compiler,cli,test,pkgs}/build.zig`；原生 `Safe/Small` 默认启用 `4` 分区消除 `2.42 GB` 单 TU 误编，实测 `N=8/12` 可降全冷至 `102.8s/98.2s`，但因每分区复制 ABI/封装 `zxc-bootstrap` 膨胀至 `13.22/13.77 MB` 触及 `13.00 MB` 上限且 `4x` LPT 溢流权重无效，现锁 `CAP=4` 待 `CB-1c` 缩减 ABI 体量后再上调）
-    - [ ] `CB-1b`：`bootstrap-stage` 接入平台系统链接器（复用 `cli/build/system_link.zig` Apple `ld` 替代 Zig Mach-O 链接器，验证三阶段确定性）
+    - [x] `CB-1b`：`bootstrap-stage` 接入平台系统链接器（复用 `cli/build/system_link.zig` Apple `ld` 替代 Zig Mach-O 链接器，验证三阶段确定性）
     - [ ] `CB-1c`：拆分 `zxc-bootstrap` 主 `exe` 单线程 LLVM 长尾（`io`/`host`/手写 Zig 主干拆独立 `.o` 并行编译）并缩小每分区 ABI 导入体量（消除 `~106 KB/分区` 膨胀后放开 `N=8/12` 默认上限）
     - [ ] `CB-1d`：`zxc build --optimize debug` 在 `x86_64` 原生开放 `-fno-llvm` 快速路径 + 新增 `scripts/probe_zig_self_hosted.py` 3 项探针（空 `main()`、`@Vector/@reduce`、`std.hash`），待 Zig `0.18+` 修复 `aarch64-macos` 阻断后放开 `parser.zig`
 - [ ] **`CB-2`：`packages/simd` 向量化数据结构包与编译器热路径加速（独立性能波，先小试点 A/B 实测无回退再扩面，须带 `comptime` 标量回退以兼容 `-fno-llvm`，严禁向用户态 `packages/std` 暴露 `mutable_opaque`）**

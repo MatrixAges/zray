@@ -1,9 +1,7 @@
 const std = @import("std");
 
-pub fn configure(b: *std.Build, executable: *std.Build.Step.Compile) void {
-    const root = executable.root_module;
-
-    if (root.optimize != .small) return;
+pub fn buildObject(b: *std.Build, root: *std.Build.Module) ?*std.Build.Step.Compile {
+    if (root.optimize != .small) return null;
 
     const object = b.addObject(.{
         .name = "host-compiler-rt",
@@ -22,7 +20,14 @@ pub fn configure(b: *std.Build, executable: *std.Build.Step.Compile) void {
     });
 
     object.bundle_compiler_rt = false;
+
+    return object;
+}
+
+pub fn configure(b: *std.Build, executable: *std.Build.Step.Compile) void {
+    const object = buildObject(b, executable.root_module) orelse return;
+
     executable.bundle_compiler_rt = false;
 
-    root.addObject(object);
+    executable.root_module.addObject(object);
 }

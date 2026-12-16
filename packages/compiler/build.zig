@@ -124,12 +124,14 @@ pub fn build(b: *std.Build) void {
         owner.addImport(binding.metadata.import_name, binding.module);
     }
 
-    const bootstrap_tool = b.addExecutable(.{ .name = "zxc-bootstrap", .root_module = b.createModule(.{
+    const bootstrap_strip = generated_strip orelse false;
+
+    const root = b.createModule(.{
         .root_source_file = b.path("build/generate_parser.zig"),
         .target = target,
         .optimize = if (optimize == .debug or optimize == .safe) .small else optimize,
-        .unwind_tables = if (generated_strip orelse false) .none else null,
-        .omit_frame_pointer = if (generated_strip orelse false) true else null,
+        .unwind_tables = if (bootstrap_strip) .none else null,
+        .omit_frame_pointer = if (bootstrap_strip) true else null,
         .strip = generated_strip,
         .imports = &.{
             .{ .name = "compiler", .module = module },
@@ -138,17 +140,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "zx", .module = core },
             .{ .name = "lint", .module = lint },
         },
-    }) });
-
-    const root = bootstrap_tool.root_module;
-
-    if (generated_strip orelse false) {
-        bootstrap_tool.discard_local_symbols = true;
-        bootstrap_tool.link_gc_sections = true;
-        bootstrap_tool.link_function_sections = true;
-        bootstrap_tool.link_data_sections = true;
-        bootstrap_tool.dead_strip_dylibs = true;
-    }
+    });
 
     for (parser_modules.bindings) |binding| {
         if (binding.metadata.entry.owner == .bootstrap) root.addImport(binding.metadata.import_name, binding.module);
@@ -156,11 +148,67 @@ pub fn build(b: *std.Build) void {
 
     root.addImport("generation_execution_abi", parser_modules.io.import_table.get("zxc_abi").?);
     parser_modules.io.addImport("generation_host", root);
-    b.addNamedLazyPath("bootstrap_generator", bootstrap_tool.getEmittedBin());
-    @import("build/compiler_rt.zig").configure(b, bootstrap_tool);
 
-    linkGenerated(bootstrap_tool, natives);
-    b.step("bootstrap-stage", "Build the next bootstrap generator using the selected stage0").dependOn(&b.addInstallArtifact(bootstrap_tool, .{}).step);
+    if (natives.objects) |objects| root.addImport("zxc_generated_objects", objects);
+
+    const system_link = @import("build/system_link.zig");
+    const use_platform_link = natives.objects != null and system_link.available(b, target);
+
+    if (use_platform_link) {
+        root.link_libc = true;
+
+        const host = b.addLibrary(.{ .name = "zxc_bootstrap_host", .linkage = .static, .root_module = root });
+
+        if (bootstrap_strip) {
+            host.link_function_sections = true;
+            host.link_data_sections = true;
+        }
+
+        const rt_obj = @import("build/compiler_rt.zig").buildObject(b, root);
+
+        if (rt_obj != null) {
+            host.bundle_compiler_rt = false;
+        } else {
+            host.bundle_compiler_rt = true;
+            host.bundle_ubsan_rt = true;
+        }
+
+        var linked: std.ArrayList(*std.Build.Step.Compile) = .empty;
+        var files: std.ArrayList(std.Build.LazyPath) = .empty;
+
+        if (rt_obj) |obj| linked.append(b.allocator, obj) catch @panic("OOM");
+
+        for (natives.objects.?.link_objects.items) |item| switch (item) {
+            .other_step => |partition| {
+                host.step.dependOn(&partition.step);
+                linked.append(b.allocator, partition) catch @panic("OOM");
+            },
+            .static_path => |path| {
+                path.addStepDependencies(&host.step);
+                files.append(b.allocator, path) catch @panic("OOM");
+            },
+            else => {},
+        };
+
+        const bootstrap_bin = system_link.link(b, target, host, linked.items, files.items, bootstrap_strip);
+
+        b.addNamedLazyPath("bootstrap_generator", bootstrap_bin);
+        b.step("bootstrap-stage", "Build the next bootstrap generator using the selected stage0").dependOn(&b.addInstallBinFile(bootstrap_bin, "zxc-bootstrap").step);
+    } else {
+        const bootstrap_tool = b.addExecutable(.{ .name = "zxc-bootstrap", .root_module = root });
+
+        if (bootstrap_strip) {
+            bootstrap_tool.discard_local_symbols = true;
+            bootstrap_tool.link_gc_sections = true;
+            bootstrap_tool.link_function_sections = true;
+            bootstrap_tool.link_data_sections = true;
+            bootstrap_tool.dead_strip_dylibs = true;
+        }
+
+        b.addNamedLazyPath("bootstrap_generator", bootstrap_tool.getEmittedBin());
+        @import("build/compiler_rt.zig").configure(b, bootstrap_tool);
+        b.step("bootstrap-stage", "Build the next bootstrap generator using the selected stage0").dependOn(&b.addInstallArtifact(bootstrap_tool, .{}).step);
+    }
 
     const rx_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rx/root.zig"),
