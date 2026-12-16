@@ -17,6 +17,7 @@ pub const udp = @import("udp.zig");
 pub const kcp = @import("kcp.zig");
 pub const quic = @import("quic.zig");
 pub const pqc = @import("pqc.zig");
+pub const pqc_overlay = @import("pqc_overlay.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -93,6 +94,10 @@ pub const PqcKemAlgorithm = pqc.KemAlgorithm;
 pub const PqcSignatureAlgorithm = pqc.SignatureAlgorithm;
 pub const PqcCipherSuite = pqc.CipherSuite;
 pub const PqcSessionKeys = pqc.SessionKeys;
+pub const OverlayFrameType = pqc_overlay.FrameType;
+pub const OverlayConfig = pqc_overlay.OverlayConfig;
+pub const ProtocolOverlay = pqc_overlay.ProtocolOverlay;
+pub const PqcClient = pqc_overlay.PqcClient;
 
 /// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", "grpc", "udp", "kcp", or "quic").
 pub fn serve(
@@ -130,4 +135,34 @@ pub fn serve(
     }
 
     return http1_mod.serveHttp(gpa, listen_cfg, http_cfg);
+}
+
+/// Statically dispatches Gateway execution with optional comptime `security` mode.
+/// When `security == .none`, routes directly to `serve` with zero overlay overhead.
+pub fn serveWithOverlay(
+    gpa: @import("std").mem.Allocator,
+    listen_cfg: types_mod.ListenConfig,
+    comptime protocol: []const u8,
+    comptime security: pqc.SecurityMode,
+    http_cfg: http1_mod.Http1Config,
+    overlay_cfg: pqc_overlay.OverlayConfig,
+) !void {
+    if (comptime security == .none) {
+        return serve(gpa, listen_cfg, protocol, http_cfg);
+    }
+
+    if (comptime security == .pqc_envelope) {
+        var overlay = try pqc_overlay.ProtocolOverlay.init(gpa, overlay_cfg, http_cfg);
+
+        defer overlay.deinit();
+
+        return serve(gpa, listen_cfg, protocol, overlay.wrappedHttpConfig());
+    }
+
+    // Reserved for GW-6c transport-layer hybrid TLS 1.3 / QUIC.
+    var overlay = try pqc_overlay.ProtocolOverlay.init(gpa, overlay_cfg, http_cfg);
+
+    defer overlay.deinit();
+
+    return serve(gpa, listen_cfg, protocol, overlay.wrappedHttpConfig());
 }

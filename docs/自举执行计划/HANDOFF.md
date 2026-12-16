@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-445.md](waves/wave-445.md)：完成 `[x] GW-6a`——落地纯 Zig 后量子密码底座 `packages/std/src/gateway/pqc.zig`（`X25519+ML-KEM-768/1024`、`ML-DSA-65/87`、`AEGIS-256`/`AES-256-GCM` 就地零拷贝 + `rekey` + 防重放窗），`test-gateway-reactor 23/23`、四目标交叉编译 4/4 通过，`AEGIS-256` 吞吐达 `10.95 GB/s`。
+- [wave-446.md](waves/wave-446.md)：完成 `[x] GW-6b`——落地协议无关量子加密信封 `ProtocolOverlay` 与 `PqcClient`（兼容全 8 协议、双模式 `REKEY`、真实 HTTP/TCP/UDP 套接字端到端验证通过），`test-gateway-reactor 25/25` 与四目标交叉编译 4/4 通过。
 
 ## Next Queue
 
-1. **`GW-6` 后续（`GW-6b` → `GW-6c`）**：接下来实现 `GW-6b`（协议无关上层端到端量子加密信封 `ProtocolOverlay`，兼容全部 8 协议并支持自动 `REKEY`）→ `GW-6c`（声明式 `<Gateway security="none|pqc_envelope|tls_pqc_hybrid">` 与标准混合 `TLS 1.3 X25519MLKEM768` / PQC-QUIC），整段完成后一次性跑 4 端 CI 测试与 Benchmark。
+1. **`GW-6c`（传输层标准混合后量子 TLS 1.3 / QUIC 与 `<Gateway security=...>` 集成 + 4 端 CI 验证）**：扩展 `<Gateway>` `security="none|pqc_envelope|tls_pqc_hybrid"` 编译期透传，对接标准 `TLS 1.3 (X25519MLKEM768)` 与 PQC-QUIC 数据报加密，完成后一次性跑 GitHub Actions 4 端 PQC 测试与 Benchmark（`--mode ceiling` + 加解密吞吐/握手延迟）。
 2. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）** → **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**。

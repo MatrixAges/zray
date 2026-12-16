@@ -892,4 +892,61 @@ test "Gateway PQC foundation works cross-platform (ML-KEM, ML-DSA, AEGIS-256, AE
         try s.openInPlace(&buf2, "ad2", m2.seq, m2.tag, true);
         try std.testing.expectEqualStrings("epoch-1", &buf2);
     }
+
+    const overlay_mod = gateway.pqc_overlay;
+
+    const ov_dispatch = struct {
+        fn call(_: ?*anyopaque, _: std.mem.Allocator, req: *const gateway.HttpRequest, res: *gateway.HttpResponse) !void {
+            return res.send(200, "OK", &.{}, req.body);
+        }
+    }.call;
+
+    const id65 = pqc.MlDsa65.KeyPair.generate(io);
+
+    var ov = try overlay_mod.ProtocolOverlay.init(std.testing.allocator, .{
+        .io = io,
+        .sig_alg = .mldsa65,
+        .mldsa65_kp = id65,
+    }, .{ .dispatch = ov_dispatch });
+
+    defer ov.deinit();
+
+    var cli = overlay_mod.PqcClient.init(.x25519_mlkem768, .aegis256, true);
+
+    defer cli.deinit();
+
+    const ch = try cli.buildClientHello(io, std.testing.allocator);
+
+    defer std.testing.allocator.free(ch);
+
+    const sh = try ov.processEnvelope(std.testing.allocator, ch, null);
+
+    defer std.testing.allocator.free(sh);
+
+    try cli.processServerHello(sh, &id65.public_key, null);
+
+    const d = try cli.sealData(std.testing.allocator, "cross-overlay");
+
+    defer std.testing.allocator.free(d);
+
+    const resp = try ov.processEnvelope(std.testing.allocator, d, null);
+
+    defer std.testing.allocator.free(resp);
+
+    const opened = try cli.openData(std.testing.allocator, resp);
+
+    defer std.testing.allocator.free(opened.plaintext);
+
+    try std.testing.expectEqualStrings("cross-overlay", opened.plaintext);
+
+    const rk_req = try cli.buildRekeyReq(io, std.testing.allocator, true);
+
+    defer std.testing.allocator.free(rk_req);
+
+    const rk_ack = try ov.processEnvelope(std.testing.allocator, rk_req, null);
+
+    defer std.testing.allocator.free(rk_ack);
+
+    try cli.processRekeyAck(std.testing.allocator, rk_ack);
+    try std.testing.expectEqual(@as(u16, 1), cli.session.epoch);
 }
