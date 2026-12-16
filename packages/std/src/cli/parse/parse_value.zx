@@ -1,0 +1,160 @@
+import strings from "std:string"
+
+import { OptionKind, ParsedValue, ParseErrorKind } from "../model"
+import { hasText } from "../schema"
+import parseFloat64 from "./parse_float64"
+import parseInt64 from "./parse_int64"
+
+import type { ParseError } from "../model"
+import type { ParseValueRequest, ValueOutcome } from "./model"
+
+export type Input = ParseValueRequest
+
+export type Output = ValueOutcome
+
+export default function (in: Input): Output {
+    const { cmd_id, opt, raw, argument } = in
+
+    const none_err: ParseError? = null
+
+    if (opt.kind == OptionKind.Flag) {
+        const flag_val = parseFlagBool(raw)
+
+        if (flag_val.isNull) {
+            return {
+                value: ParsedValue.None,
+                issue: {
+                    kind: ParseErrorKind.InvalidEnum,
+                    command_id: cmd_id,
+                    option: opt.name,
+                    argument,
+                    message: strings.concatAll([
+                        "invalid boolean value '",
+                        raw,
+                        "' for '--",
+                        opt.name,
+                        "'"
+                    ])
+                }
+            }
+        }
+
+        return {
+            value: ParsedValue.Flag(flag_val),
+            issue: none_err
+        }
+    }
+
+    const is_text_kind =
+        opt.kind == OptionKind.String ||
+        opt.kind == OptionKind.Positional ||
+        opt.kind == OptionKind.StringList
+
+    if (is_text_kind) {
+        return {
+            value: ParsedValue.Text(raw),
+            issue: none_err
+        }
+    }
+
+    if (opt.kind == OptionKind.Int) {
+        const parsed = parseInt64(raw)
+
+        if (parsed.isNull) {
+            return {
+                value: ParsedValue.None,
+                issue: {
+                    kind: ParseErrorKind.InvalidInt,
+                    command_id: cmd_id,
+                    option: opt.name,
+                    argument,
+                    message: strings.concatAll([
+                        "invalid integer '",
+                        raw,
+                        "' for '--",
+                        opt.name,
+                        "'"
+                    ])
+                }
+            }
+        }
+
+        return {
+            value: ParsedValue.Int(parsed),
+            issue: none_err
+        }
+    }
+
+    if (opt.kind == OptionKind.Float) {
+        const parsed = parseFloat64(raw)
+
+        if (parsed.isNull) {
+            return {
+                value: ParsedValue.None,
+                issue: {
+                    kind: ParseErrorKind.InvalidFloat,
+                    command_id: cmd_id,
+                    option: opt.name,
+                    argument,
+                    message: strings.concatAll([
+                        "invalid number '",
+                        raw,
+                        "' for '--",
+                        opt.name,
+                        "'"
+                    ])
+                }
+            }
+        }
+
+        return {
+            value: ParsedValue.Float(parsed),
+            issue: none_err
+        }
+    }
+
+    const choices = opt.choices.orEmpty
+
+    if (
+        !hasText({
+            items: choices,
+            target: raw
+        })
+    ) {
+        return {
+            value: ParsedValue.None,
+            issue: {
+                kind: ParseErrorKind.InvalidEnum,
+                command_id: cmd_id,
+                option: opt.name,
+                argument,
+                message: strings.concatAll([
+                    "invalid value '",
+                    raw,
+                    "' for '--",
+                    opt.name,
+                    "' (expected: ",
+                    strings.join(", ", choices),
+                    ")"
+                ])
+            }
+        }
+    }
+
+    return {
+        value: ParsedValue.Text(raw),
+        issue: none_err
+    }
+}
+
+function parseFlagBool(raw: string): bool? {
+    return match raw {
+        "true" => true,
+        "1" => true,
+        "yes" => true,
+        "false" => false,
+        "0" => false,
+        "no" => false,
+        _ => null
+    }
+}

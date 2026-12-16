@@ -1,0 +1,129 @@
+import encoding from "std:encoding"
+
+import { OptionKind, ParsedValue, ParseErrorKind, ValueSource } from "../model"
+import { findShortOption } from "../schema"
+import flagError from "./flag_error"
+import parseTypedValue from "./parse_value"
+import setSlotValue from "./set_slot"
+
+import type { OptionSpec, ParseError } from "../model"
+import type { OptionSlot } from "./model"
+
+export type Input = {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    argv: string[],
+    index: u64
+}
+
+export type Output = {
+    slots: OptionSlot[],
+    next_index: u64,
+    issue?: ParseError
+}
+
+export default function (in: Input): Output {
+    const { cmd_id, opts, slots, argv, index } = in
+
+    const token = argv[index]
+    const raw = token.bytes
+    const none_err: ParseError? = null
+
+    return loop({
+        k: 1,
+        cur_slots: slots,
+        next_index: index + 1,
+        done: false,
+        issue: none_err
+    }, {
+        while: s => !s.done && s.issue.isNull && s.k < raw.length,
+        next: s => {
+            const ch = raw[s.k]
+            const found = findShortOption({
+                opts,
+                ch
+            })
+
+            if (found.isNull) {
+                s.issue = flagError({
+                    kind: ParseErrorKind.UnknownOption,
+                    cmd_id,
+                    opt_name: null,
+                    argument: token
+                })
+            } else {
+                const opt = opts[found]
+
+                if (opt.kind == OptionKind.Flag) {
+                    s.cur_slots = setSlotValue({
+                        slots: s.cur_slots,
+                        opts,
+                        opt_idx: found,
+                        value: ParsedValue.Flag(true),
+                        raw: "true",
+                        source: ValueSource.Flag
+                    })
+                    s.k += 1
+                } else if (s.k + 1 < raw.length) {
+                    const attached = encoding.sliceBytes(token, s.k + 1, raw.length)
+                    const parsed = parseTypedValue({
+                        cmd_id,
+                        opt,
+                        raw: attached,
+                        argument: token
+                    })
+
+                    if (parsed.issue.isNotNull) {
+                        s.issue = parsed.issue
+                    } else {
+                        s.cur_slots = setSlotValue({
+                            slots: s.cur_slots,
+                            opts,
+                            opt_idx: found,
+                            value: parsed.value,
+                            raw: attached,
+                            source: ValueSource.Flag
+                        })
+                        s.done = true
+                    }
+                } else if (index + 1 < argv.length) {
+                    const next_val = argv[index + 1]
+                    const parsed = parseTypedValue({
+                        cmd_id,
+                        opt,
+                        raw: next_val,
+                        argument: token
+                    })
+
+                    if (parsed.issue.isNotNull) {
+                        s.issue = parsed.issue
+                    } else {
+                        s.cur_slots = setSlotValue({
+                            slots: s.cur_slots,
+                            opts,
+                            opt_idx: found,
+                            value: parsed.value,
+                            raw: next_val,
+                            source: ValueSource.Flag
+                        })
+                        s.next_index = index + 2
+                        s.done = true
+                    }
+                } else {
+                    s.issue = flagError({
+                        kind: ParseErrorKind.MissingValue,
+                        cmd_id,
+                        opt_name: opt.name,
+                        argument: token
+                    })
+                }
+            }
+        },
+        return: s => ({
+            slots: s.cur_slots,
+            next_index: s.next_index,
+            issue: s.issue
+        })
+    })
+}

@@ -1,0 +1,297 @@
+import strings from "std:string"
+
+import { OptionKind, ParseErrorKind } from "../model"
+import hasText from "./has_text"
+import validateCommandRules from "./validate_rules"
+
+import type { CliSpec, CommandSpec, ParseError } from "../model"
+
+export type Input = CliSpec
+
+export type Output = ParseError?
+
+export default function (in: Input): Output {
+    if (in.commands.isEmpty) {
+        return {
+            kind: ParseErrorKind.InvalidSchema,
+            command_id: null,
+            option: null,
+            argument: null,
+            message: "cli spec must define at least one command"
+        }
+    }
+
+    const none_err: ParseError? = null
+
+    return loop({
+        index: 0,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < in.commands.length,
+        next: s => {
+            const cmd = in.commands[s.index]
+
+            if (cmd.name.isEmpty) {
+                s.issue = makeSchemaError({
+                    command_id: s.index,
+                    option: null,
+                    message: "command name cannot be empty"
+                })
+            } else {
+                s.issue = validateSubcommandGraph(in, s.index)
+
+                if (s.issue.isNull) {
+                    s.issue = validateCommandOptions(s.index, cmd)
+                }
+
+                if (s.issue.isNull) {
+                    s.issue = validateCommandRules({
+                        cmd_id: s.index,
+                        cmd
+                    })
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}
+
+function makeSchemaError(
+    req: { command_id: u64?, option: string?, message: string }
+): ParseError {
+    return {
+        kind: ParseErrorKind.InvalidSchema,
+        command_id: req.command_id,
+        option: req.option,
+        argument: null,
+        message: req.message
+    }
+}
+
+function validateCommandOptions(cmd_id: u64, cmd: CommandSpec): ParseError? {
+    const opts = cmd.options.orEmpty
+    const subs = cmd.subcommands.orEmpty
+    const empty_names: string[] = []
+    const empty_shorts: u8[] = []
+    const none_err: ParseError? = null
+
+    return loop({
+        index: 0,
+        names: empty_names,
+        shorts: empty_shorts,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+
+            if (opt.name.isEmpty) {
+                s.issue = makeSchemaError({
+                    command_id: cmd_id,
+                    option: null,
+                    message: "option name cannot be empty"
+                })
+            } else if (subs.isNotEmpty && opt.kind == OptionKind.Positional) {
+                s.issue = makeSchemaError({
+                    command_id: cmd_id,
+                    option: opt.name,
+                    message: strings.concatAll([
+                        "command '",
+                        cmd.name,
+                        "' cannot mix subcommands and positional arguments"
+                    ])
+                })
+            } else if (
+                hasText({
+                    items: s.names,
+                    target: opt.name
+                })
+            ) {
+                s.issue = makeSchemaError({
+                    command_id: cmd_id,
+                    option: opt.name,
+                    message: strings.concatAll(
+                        [
+                            "duplicate option '--",
+                            opt.name,
+                            "'"
+                        ]
+                    )
+                })
+            } else if (opt.kind == OptionKind.Enum && opt.choices.orEmpty.isEmpty) {
+                s.issue = makeSchemaError({
+                    command_id: cmd_id,
+                    option: opt.name,
+                    message: strings.concatAll(
+                        [
+                            "enum option '--",
+                            opt.name,
+                            "' requires choices"
+                        ]
+                    )
+                })
+            } else {
+                s.names = s.names.push(opt.name).value
+
+                const short = opt.short
+
+                if (short.isNotNull) {
+                    const dup_short = loop({
+                        j: 0,
+                        found: false
+                    }, {
+                        while: t => !t.found && t.j < s.shorts.length,
+                        next: t => {
+                            if (s.shorts[t.j] == short) {
+                                t.found = true
+                            }
+
+                            t.j += 1
+                        },
+                        return: t => t.found
+                    })
+
+                    if (dup_short) {
+                        s.issue = makeSchemaError({
+                            command_id: cmd_id,
+                            option: opt.name,
+                            message: strings.concatAll(
+                                [
+                                    "duplicate short flag on '--",
+                                    opt.name,
+                                    "'"
+                                ]
+                            )
+                        })
+                    } else {
+                        s.shorts = s.shorts.push(short).value
+                    }
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}
+
+function validateSubcommandGraph(spec: CliSpec, cmd_id: u64): ParseError? {
+    const cmd = spec.commands[cmd_id]
+    const subs = cmd.subcommands.orEmpty
+    const empty_names: string[] = []
+    const none_err: ParseError? = null
+
+    const parent = cmd.parent
+
+    if (parent.isNotNull) {
+        if (parent >= spec.commands.length || parent == cmd_id) {
+            return makeSchemaError({
+                command_id: cmd_id,
+                option: null,
+                message: strings.concatAll(
+                    [
+                        "invalid parent on command '",
+                        cmd.name,
+                        "'"
+                    ]
+                )
+            })
+        }
+    }
+
+    return loop({
+        index: 0,
+        names: empty_names,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < subs.length,
+        next: s => {
+            const sub_id = subs[s.index]
+
+            if (sub_id >= spec.commands.length || sub_id == cmd_id) {
+                s.issue = makeSchemaError({
+                    command_id: cmd_id,
+                    option: null,
+                    message: strings.concatAll(
+                        [
+                            "invalid subcommand index on '",
+                            cmd.name,
+                            "'"
+                        ]
+                    )
+                })
+            } else {
+                const sub = spec.commands[sub_id]
+
+                if (
+                    hasText({
+                        items: s.names,
+                        target: sub.name
+                    })
+                ) {
+                    s.issue = makeSchemaError({
+                        command_id: cmd_id,
+                        option: null,
+                        message: strings.concatAll(
+                            [
+                                "duplicate subcommand '",
+                                sub.name,
+                                "'"
+                            ]
+                        )
+                    })
+                } else {
+                    s.names = s.names.push(sub.name).value
+
+                    const aliases = sub.aliases.orEmpty
+
+                    const alias_check = loop({
+                        a: 0,
+                        names: s.names,
+                        err: none_err
+                    }, {
+                        while: t => t.err.isNull && t.a < aliases.length,
+                        next: t => {
+                            const alias = aliases[t.a]
+
+                            if (
+                                hasText({
+                                    items: t.names,
+                                    target: alias
+                                })
+                            ) {
+                                t.err = makeSchemaError({
+                                    command_id: cmd_id,
+                                    option: null,
+                                    message: strings.concatAll(
+                                        [
+                                            "duplicate command alias '",
+                                            alias,
+                                            "'"
+                                        ]
+                                    )
+                                })
+                            } else {
+                                t.names = t.names.push(alias).value
+                            }
+
+                            t.a += 1
+                        },
+                        return: t => ({
+                            names: t.names,
+                            err: t.err
+                        })
+                    })
+
+                    s.names = alias_check.names
+                    s.issue = alias_check.err
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}

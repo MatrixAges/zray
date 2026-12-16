@@ -1,0 +1,26 @@
+import { ParsedValue } from "../model"
+import { findBound } from "../schema"
+
+import type { ParseSuccess } from "../model"
+
+export type Input = {
+    success: ParseSuccess,
+    name: string
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const bound = findBound(in)
+
+    if (bound.isNull) {
+        return []
+    }
+
+    const empty_list: string[] = []
+
+    return match bound.value {
+        ParsedValue.TextList(v) => v,
+        _ => empty_list
+    }
+}

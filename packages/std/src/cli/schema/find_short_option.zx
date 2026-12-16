@@ -1,0 +1,29 @@
+import type { OptionSpec } from "../model"
+
+export type Input = {
+    opts: OptionSpec[],
+    ch: u8
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const none_id: u64? = null
+
+    return loop({
+        index: 0,
+        matched: none_id
+    }, {
+        while: s => s.matched.isNull && s.index < in.opts.length,
+        next: s => {
+            const short = in.opts[s.index].short
+
+            if (short.isNotNull && short == in.ch) {
+                s.matched = s.index
+            }
+
+            s.index += 1
+        },
+        return: s => s.matched
+    })
+}

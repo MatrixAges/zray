@@ -1,0 +1,54 @@
+import type { CliSpec } from "../model"
+
+export type Input = {
+    spec: CliSpec,
+    command_id: u64
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.spec.commands.isEmpty || in.command_id >= in.spec.commands.length) {
+        return []
+    }
+
+    const start_id: u64? = in.command_id
+    const empty_parts: string[] = []
+
+    const rev = loop({
+        cur: start_id,
+        steps: 0,
+        parts: empty_parts
+    }, {
+        while: s => s.cur.isNotNull && s.steps < in.spec.commands.length,
+        next: s => {
+            const id = s.cur
+
+            if (id.isNotNull && id < in.spec.commands.length) {
+                const cmd = in.spec.commands[id]
+
+                s.parts = s.parts.push(cmd.name).value
+                s.cur = cmd.parent
+            } else {
+                s.cur = null
+            }
+
+            s.steps += 1
+        },
+        return: s => s.parts
+    })
+
+    return loop({
+        index: rev.length,
+        ordered: empty_parts
+    }, {
+        while: s => s.index.isPositive,
+        next: s => {
+            const next_idx = s.index - 1
+
+            s.ordered = s.ordered.push(rev[next_idx]).value
+            s.index = next_idx
+        },
+        return: s => s.ordered
+    })
+}

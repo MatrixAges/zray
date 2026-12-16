@@ -1,0 +1,22 @@
+import strings from "std:string"
+
+import commandPath from "./command_path"
+
+import type { CliSpec } from "../model"
+
+export type Input = {
+    spec: CliSpec,
+    command_id: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const parts = commandPath(in)
+
+    if (parts.isEmpty) {
+        return in.spec.name
+    }
+
+    return strings.join(" ", parts)
+}

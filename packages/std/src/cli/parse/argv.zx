@@ -1,0 +1,233 @@
+import strings from "std:string"
+
+import { ParseErrorKind } from "../model"
+import { findOptionIndex, findShortOption, findSubcommand } from "../schema"
+import { RouteAction } from "./model"
+
+import type { CliSpec, CommandSpec, ParseError } from "../model"
+import type { RouteOutcome } from "./model"
+
+export type Input = {
+    spec: CliSpec,
+    argv: string[]
+}
+
+export type Output = RouteOutcome
+
+export default function (in: Input): Output {
+    const { spec, argv } = in
+
+    const none_err: ParseError? = null
+    const none_out: RouteOutcome? = null
+
+    const routed = loop({
+        command_id: 0,
+        index: 0,
+        done: false,
+        outcome: none_out
+    }, {
+        while: s => !s.done && s.index < argv.length,
+        next: s => {
+            const token = argv[s.index]
+            const cmd = spec.commands[s.command_id]
+            const has_subs = cmd.subcommands.orEmpty.isNotEmpty
+
+            if (token == "--") {
+                s.done = true
+            } else if (isHelpFlag(token)) {
+                s.outcome = {
+                    action: RouteAction.Help,
+                    command_id: s.command_id,
+                    arg_index: s.index,
+                    issue: none_err
+                }
+                s.done = true
+            } else if (isRootVersionFlag(spec, s.command_id, token)) {
+                s.outcome = {
+                    action: RouteAction.Version,
+                    command_id: 0,
+                    arg_index: s.index,
+                    issue: none_err
+                }
+                s.done = true
+            } else if (!has_subs) {
+                s.done = true
+            } else if (strings.startsWith(token, "-")) {
+                if (s.command_id.isZero && spec.root_executable.orFalse) {
+                    s.done = true
+                } else {
+                    s.outcome = {
+                        action: RouteAction.Error,
+                        command_id: s.command_id,
+                        arg_index: s.index,
+                        issue: {
+                            kind: ParseErrorKind.UnknownOption,
+                            command_id: s.command_id,
+                            option: null,
+                            argument: token,
+                            message: strings.concatAll([
+                                "unknown option '",
+                                token,
+                                "' for command '",
+                                cmd.name,
+                                "'"
+                            ])
+                        }
+                    }
+                    s.done = true
+                }
+            } else {
+                const sub_id = findSubcommand({
+                    spec,
+                    command_id: s.command_id,
+                    token
+                })
+
+                if (sub_id.isNotNull) {
+                    s.command_id = sub_id
+                    s.index += 1
+                } else if (s.command_id.isZero && spec.root_executable.orFalse) {
+                    s.done = true
+                } else {
+                    s.outcome = {
+                        action: RouteAction.Error,
+                        command_id: s.command_id,
+                        arg_index: s.index,
+                        issue: {
+                            kind: ParseErrorKind.UnknownCommand,
+                            command_id: s.command_id,
+                            option: null,
+                            argument: token,
+                            message: strings.concatAll(
+                                [
+                                    "unknown command '",
+                                    token,
+                                    "'"
+                                ]
+                            )
+                        }
+                    }
+                    s.done = true
+                }
+            }
+        },
+        return: s => s
+    })
+
+    const early = routed.outcome
+
+    if (early.isNotNull) {
+        return early
+    }
+
+    const special = scanSpecialFlags({
+        spec,
+        command_id: routed.command_id,
+        argv,
+        start: routed.index
+    })
+
+    if (special.isNotNull) {
+        return special
+    }
+
+    const landed = spec.commands[routed.command_id]
+
+    const needs_subcommand =
+        landed.subcommands.orEmpty.isNotEmpty &&
+        !(routed.command_id.isZero && spec.root_executable.orFalse)
+
+    if (needs_subcommand && routed.index >= argv.length) {
+        return {
+            action: RouteAction.Help,
+            command_id: routed.command_id,
+            arg_index: routed.index,
+            issue: none_err
+        }
+    }
+
+    return {
+        action: RouteAction.Command,
+        command_id: routed.command_id,
+        arg_index: routed.index,
+        issue: none_err
+    }
+}
+
+function isHelpFlag(token: string): bool {
+    return token == "-h" || token == "--help"
+}
+
+function isRootVersionFlag(spec: CliSpec, command_id: u64, token: string): bool {
+    if (command_id.isNotZero || spec.version.isNull) {
+        return false
+    }
+
+    return isVersionFlag(token, spec.commands[0])
+}
+
+function isVersionFlag(token: string, cmd: CommandSpec): bool {
+    const opts = cmd.options.orEmpty
+
+    if (token == "--version") {
+        return findOptionIndex({
+            opts,
+            name: "version"
+        }).isNull
+    }
+
+    if (token == "-v") {
+        return findShortOption({
+            opts,
+            ch: 'v'
+        }).isNull
+    }
+
+    return false
+}
+
+function scanSpecialFlags(req: {
+    spec: CliSpec,
+    command_id: u64,
+    argv: string[],
+    start: u64
+}): RouteOutcome? {
+    const { spec, command_id, argv, start } = req
+
+    const none_out: RouteOutcome? = null
+    const none_err: ParseError? = null
+
+    return loop({
+        index: start,
+        done: false,
+        outcome: none_out
+    }, {
+        while: s => !s.done && s.index < argv.length,
+        next: s => {
+            const token = argv[s.index]
+
+            if (token == "--") {
+                s.done = true
+            } else if (isHelpFlag(token)) {
+                s.outcome = {
+                    action: RouteAction.Help,
+                    command_id,
+                    arg_index: s.index,
+                    issue: none_err
+                }
+                s.done = true
+            } else if (isRootVersionFlag(spec, command_id, token)) {
+                s.outcome = {
+                    action: RouteAction.Version,
+                    command_id,
+                    arg_index: s.index,
+                    issue: none_err
+                }
+                s.done = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.outcome
+    })
+}

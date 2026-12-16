@@ -1,0 +1,141 @@
+import encoding from "std:encoding"
+
+import parseInt64 from "./parse_int64"
+
+export type Input = string
+
+export type Output = f64?
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        return null
+    }
+
+    const negative = raw[0] == '-'
+    const start: u64 = (negative || raw[0] == '+') ? 1 : 0
+
+    if (start >= raw.length) {
+        return null
+    }
+
+    const int_scan = loop({
+        index: start,
+        acc: 0.0,
+        digits: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.index < raw.length && isMantissaChar(raw[s.index]),
+        next: s => {
+            const ch = raw[s.index]
+
+            if (ch >= '0' && ch <= '9') {
+                s.acc = s.acc * 10.0 + digitToFloat(ch)
+                s.digits += 1
+                s.index += 1
+            } else {
+                s.valid = false
+            }
+        },
+        return: s => s
+    })
+
+    if (!int_scan.valid) {
+        return null
+    }
+
+    const frac_scan = match int_scan.index < raw.length && raw[int_scan.index] == '.' {
+        true => loop({
+            index: int_scan.index + 1,
+            acc: int_scan.acc,
+            scale: 1.0,
+            digits: int_scan.digits,
+            valid: true
+        }, {
+            while: s => s.valid && s.index < raw.length && isExponentChar(raw[s.index]),
+            next: s => {
+                const ch = raw[s.index]
+
+                if (ch >= '0' && ch <= '9') {
+                    s.scale = s.scale * 10.0
+                    s.acc = s.acc + digitToFloat(ch) / s.scale
+                    s.digits += 1
+                    s.index += 1
+                } else {
+                    s.valid = false
+                }
+            },
+            return: s => s
+        }),
+        _ => ({
+            index: int_scan.index,
+            acc: int_scan.acc,
+            scale: 1.0,
+            digits: int_scan.digits,
+            valid: true
+        })
+    }
+
+    if (!frac_scan.valid || frac_scan.digits.isZero) {
+        return null
+    }
+
+    if (frac_scan.index < raw.length) {
+        const exp_str = encoding.sliceBytes(in, frac_scan.index + 1, raw.length)
+        const exp_val = parseInt64(exp_str)
+
+        if (exp_val.isNull) {
+            return null
+        }
+
+        const out_of_range = exp_val < -308 || exp_val > 308
+
+        if (out_of_range) {
+            return null
+        }
+
+        const abs_exp = exp_val.isNegative ? -exp_val : exp_val
+        const zero_step: i64 = 0
+
+        const scaled = loop({
+            step: zero_step,
+            value: frac_scan.acc
+        }, {
+            while: s => s.step < abs_exp,
+            next: s => {
+                s.value = exp_val.isNegative ? s.value / 10.0 : s.value * 10.0
+                s.step += 1
+            },
+            return: s => s.value
+        })
+
+        return negative ? -scaled : scaled
+    }
+
+    return negative ? -frac_scan.acc : frac_scan.acc
+}
+
+function digitToFloat(ch: u8): f64 {
+    return match ch {
+        '0' => 0.0,
+        '1' => 1.0,
+        '2' => 2.0,
+        '3' => 3.0,
+        '4' => 4.0,
+        '5' => 5.0,
+        '6' => 6.0,
+        '7' => 7.0,
+        '8' => 8.0,
+        '9' => 9.0,
+        _ => 0.0
+    }
+}
+
+function isExponentChar(ch: u8): bool {
+    return ch != 'e' && ch != 'E'
+}
+
+function isMantissaChar(ch: u8): bool {
+    return ch != '.' && ch != 'e' && ch != 'E'
+}

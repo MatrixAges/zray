@@ -1,0 +1,38 @@
+export enum OptionKind {
+    Flag,
+    String,
+    Int,
+    Float,
+    StringList,
+    Enum,
+    Positional
+}
+
+export type RequiresRule = {
+    option: string,
+    dependency: string
+}
+
+export type ConflictsRule = {
+    left: string,
+    right: string
+}
+
+export enum OptionRule {
+    Required(string),
+    Requires(RequiresRule),
+    Conflicts(ConflictsRule),
+    OneOf(string[])
+}
+
+export type OptionSpec = {
+    name: string,
+    short?: u8,
+    kind: OptionKind,
+    description?: string,
+    value_name?: string,
+    default_value?: string,
+    choices?: string[],
+    negatable?: bool,
+    hidden?: bool
+}

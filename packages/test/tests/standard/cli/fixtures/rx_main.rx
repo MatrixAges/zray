@@ -1,0 +1,13 @@
+<Module>
+    <Type from="std:cli" as="Cli" />
+
+    <Args in={string[]} out={Cli.ParseErrorKind} />
+
+    <Call fn="./rx_helper" in={$in} />
+
+    <If on={$ctx.rx_helper.isZero}>
+        <Return value={Cli.ParseErrorKind.UnknownCommand} />
+    </If>
+
+    <Return value={Cli.ParseErrorKind.InvalidSchema} />
+</Module>

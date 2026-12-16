@@ -1,0 +1,65 @@
+export enum ParsedValue {
+    Flag(bool),
+    Text(string),
+    Int(i64),
+    Float(f64),
+    TextList(string[]),
+    None
+}
+
+export enum ValueSource {
+    Default,
+    Flag,
+    Positional
+}
+
+export type BoundOption = {
+    name: string,
+    value: ParsedValue,
+    source: ValueSource
+}
+
+export enum ParseErrorKind {
+    InvalidSchema,
+    UnknownCommand,
+    UnknownOption,
+    MissingValue,
+    InvalidInt,
+    InvalidFloat,
+    InvalidEnum,
+    UnexpectedPositional,
+    MissingRequired,
+    MissingDependency,
+    Conflict,
+    OneOfViolation
+}
+
+export type ParseError = {
+    kind: ParseErrorKind,
+    command_id?: u64,
+    option?: string,
+    argument?: string,
+    message: string
+}
+
+export type ParseSuccess = {
+    command_id: u64,
+    command_path: string[],
+    options: BoundOption[],
+    positionals: string[],
+    tail: string[]
+}
+
+export enum ParseResult {
+    Matched(ParseSuccess),
+    Help(u64),
+    Version,
+    Error(ParseError)
+}
+
+export type CommandInfo = {
+    command_id: u64,
+    path: string,
+    summary: string,
+    hidden: bool
+}

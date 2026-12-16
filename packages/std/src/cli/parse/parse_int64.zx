@@ -1,0 +1,78 @@
+export type Input = string
+
+export type Output = i64?
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    if (raw.isEmpty) {
+        return null
+    }
+
+    const negative = raw[0] == '-'
+    const start: u64 = (negative || raw[0] == '+') ? 1 : 0
+
+    if (start >= raw.length) {
+        return null
+    }
+
+    const min_div10: i64 = -922337203685477580
+    const min_rem: i64 = 8
+    const pos_rem: i64 = 7
+    const zero_i64: i64 = 0
+
+    const state = loop({
+        index: start,
+        acc: zero_i64,
+        valid: true
+    }, {
+        while: s => s.valid && s.index < raw.length,
+        next: s => {
+            const ch = raw[s.index]
+
+            if (ch < '0' || ch > '9') {
+                s.valid = false
+            } else {
+                const digit = byteToDigit(ch)
+                const limit = negative ? min_rem : pos_rem
+                const overflow =
+                    s.acc < min_div10 || (s.acc == min_div10 && digit > limit)
+
+                if (overflow) {
+                    s.valid = false
+                } else {
+                    s.acc = s.acc * 10 - digit
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    if (!state.valid) {
+        return null
+    }
+
+    if (negative) {
+        return state.acc
+    }
+
+    return -state.acc
+}
+
+function byteToDigit(ch: u8): i64 {
+    return match ch {
+        '0' => 0,
+        '1' => 1,
+        '2' => 2,
+        '3' => 3,
+        '4' => 4,
+        '5' => 5,
+        '6' => 6,
+        '7' => 7,
+        '8' => 8,
+        '9' => 9,
+        _ => 0
+    }
+}

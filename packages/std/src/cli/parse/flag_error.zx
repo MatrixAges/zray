@@ -1,0 +1,30 @@
+import strings from "std:string"
+
+import { ParseErrorKind } from "../model"
+
+import type { ParseError } from "../model"
+
+export type Input = {
+    kind: ParseErrorKind,
+    cmd_id: u64,
+    opt_name?: string,
+    argument: string
+}
+
+export type Output = ParseError
+
+export default function (in: Input): Output {
+    const message = match in.kind {
+        ParseErrorKind.MissingValue =>
+            strings.concatAll(["option '", in.argument, "' requires a value"]),
+        _ => strings.concatAll(["unknown option '", in.argument, "'"])
+    }
+
+    return {
+        kind: in.kind,
+        command_id: in.cmd_id,
+        option: in.opt_name,
+        argument: in.argument,
+        message
+    }
+}

@@ -1,11 +1,38 @@
 const std = @import("std");
-const Module = struct { specifier: []const u8, path: []const u8, fragments: []const []const u8 = &.{}, module: []const u8, namespace: []const []const u8, implementation_path: []const u8 };
+const builtin = @import("builtin");
 
-pub fn create(b: *std.Build, generator: *std.Build.Step.Compile) *std.Build.Module {
+const Module = struct {
+    specifier: []const u8,
+    kind: []const u8 = "interface",
+    path: []const u8 = "",
+    fragments: []const []const u8 = &.{},
+    module: []const u8 = "",
+    namespace: []const []const u8 = &.{},
+    implementation_path: []const u8 = "",
+    root: []const u8 = "",
+    entry: []const u8 = "",
+};
+
+const Entry = struct {
+    specifier: []const u8,
+    path: []const u8,
+    source: []const u8,
+    text: ?[]const u8 = null,
+    module: []const u8,
+    namespace: []const []const u8,
+    implementation_path: []const u8,
+};
+
+pub const Modules = struct {
+    interfaces: *std.Build.Module,
+    sources: *std.Build.Module,
+};
+
+pub fn create(b: *std.Build, generator: *std.Build.Step.Compile) Modules {
     return generate(b, generator) catch @panic("unable to package standard module declarations");
 }
 
-fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !*std.Build.Module {
+fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
     const standard = b.dependency("zxc_std", .{});
 
     b.dependOnFileContents(standard.path("modules.json"));
@@ -14,9 +41,17 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !*std.Build.Modul
     const manifest = try std.Io.Dir.cwd().readFileAlloc(b.graph.io, manifest_path, b.allocator, .limited(1024 * 1024));
     const modules = try std.json.parseFromSliceLeaky([]const Module, b.allocator, manifest, .{});
     const files = b.addWriteFiles();
-    var entries: std.ArrayList(struct { specifier: []const u8, path: []const u8, source: []const u8, text: ?[]const u8 = null, module: []const u8, namespace: []const []const u8, implementation_path: []const u8 }) = .empty;
+    const src_files = b.addWriteFiles();
+    var entries: std.ArrayList(Entry) = .empty;
+    var src_entries: std.ArrayList(Entry) = .empty;
 
     for (modules, 0..) |module, index| {
+        if (std.mem.eql(u8, module.kind, "source")) {
+            try collectSourceModule(b, standard, module, index, src_files, &src_entries);
+
+            continue;
+        }
+
         const destination = b.fmt("interfaces/{d}.d.zx", .{index});
         const text = try fragments(b, module);
 
@@ -33,13 +68,91 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !*std.Build.Modul
         });
     }
 
+    return .{
+        .interfaces = try renderCatalog(b, generator, files, entries.items, "interfaces"),
+        .sources = try renderCatalog(b, generator, src_files, src_entries.items, "sources"),
+    };
+}
+
+fn collectSourceModule(
+    b: *std.Build,
+    standard: *std.Build.Dependency,
+    module: Module,
+    index: usize,
+    src_files: *std.Build.Step.WriteFile,
+    src_entries: *std.ArrayList(Entry),
+) !void {
+    const abs_root = try standard.builder.root.joinString(b.allocator, module.root);
+    var dir = try std.Io.Dir.cwd().openDir(b.graph.io, abs_root, .{ .iterate = true });
+
+    defer dir.close(b.graph.io);
+
+    var walker = try dir.walk(b.allocator);
+
+    defer walker.deinit();
+
+    var rel_paths: std.ArrayList([]const u8) = .empty;
+
+    while (try walker.next(b.graph.io)) |entry| {
+        if (entry.kind != .file) continue;
+        if (!std.mem.endsWith(u8, entry.path, ".zx") and !std.mem.endsWith(u8, entry.path, ".rx")) continue;
+
+        const duped = try b.allocator.dupe(u8, entry.path);
+
+        if (builtin.os.tag == .windows) {
+            for (duped) |*ch| {
+                if (ch.* == '\\') ch.* = '/';
+            }
+        }
+
+        try rel_paths.append(b.allocator, duped);
+    }
+
+    std.mem.sort([]const u8, rel_paths.items, {}, struct {
+        fn lt(_: void, lhs: []const u8, rhs: []const u8) bool {
+            return std.mem.order(u8, lhs, rhs) == .lt;
+        }
+    }.lt);
+
+    const module_entry = b.fmt("std/{s}", .{module.entry});
+    const impl_root = b.fmt("std/{s}", .{module.root});
+
+    for (rel_paths.items) |walked_path| {
+        const rel_in_pkg = b.fmt("{s}/{s}", .{ module.root, walked_path });
+        const destination = b.fmt("sources/{d}/{s}", .{ index, walked_path });
+
+        b.dependOnFileContents(standard.path(rel_in_pkg));
+
+        _ = src_files.addCopyFile(standard.path(rel_in_pkg), destination);
+
+        try src_entries.append(b.allocator, .{
+            .specifier = module.specifier,
+            .path = b.fmt("std/{s}", .{rel_in_pkg}),
+            .source = destination,
+            .text = null,
+            .module = module_entry,
+            .namespace = &.{},
+            .implementation_path = impl_root,
+        });
+    }
+}
+
+fn renderCatalog(
+    b: *std.Build,
+    generator: *std.Build.Step.Compile,
+    files: *std.Build.Step.WriteFile,
+    entries: []const Entry,
+    label: []const u8,
+) !*std.Build.Module {
     const inputs = b.addWriteFiles();
     const run = b.addRunArtifact(generator);
+    const json_name = b.fmt("{s}_catalog.json", .{label});
+    const zig_name = b.fmt("{s}_catalog.zig", .{label});
 
     run.addArg("--catalog");
-    run.addFileArg(inputs.add("catalog.json", try std.json.Stringify.valueAlloc(b.allocator, entries.items, .{})));
+    run.addFileArg(inputs.add(json_name, try std.json.Stringify.valueAlloc(b.allocator, entries, .{})));
 
-    const generated = run.addOutputFileArg("catalog.zig");
+    const generated = run.addOutputFileArg(zig_name);
 
     return b.createModule(.{ .root_source_file = files.addCopyFile(generated, "catalog.zig") });
 }

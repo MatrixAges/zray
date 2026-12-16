@@ -1,0 +1,188 @@
+import strings from "std:string"
+
+import { OptionRule, ParseErrorKind } from "../model"
+import { findOptionIndex } from "../schema"
+
+import type { CommandSpec, OptionSpec, ParseError } from "../model"
+import type { OptionSlot } from "./model"
+
+export type Input = {
+    cmd_id: u64,
+    cmd: CommandSpec,
+    slots: OptionSlot[]
+}
+
+export type Output = ParseError?
+
+export default function (in: Input): Output {
+    const { cmd_id, cmd, slots } = in
+
+    const opts = cmd.options.orEmpty
+    const rules = cmd.rules.orEmpty
+    const none_err: ParseError? = null
+
+    return loop({
+        index: 0,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < rules.length,
+        next: s => {
+            s.issue = match rules[s.index] {
+                OptionRule.Required(name) => match {
+                    !isSlotPresent({
+                        opts,
+                        slots,
+                        name
+                    }) => ({
+                        kind: ParseErrorKind.MissingRequired,
+                        command_id: cmd_id,
+                        option: name,
+                        argument: null,
+                        message: strings.concatAll(
+                            [
+                                "missing required option '--",
+                                name,
+                                "'"
+                            ]
+                        )
+                    }),
+                    _ => none_err
+                },
+                OptionRule.Requires(req) => match {
+                    isSlotPresent({
+                        opts,
+                        slots,
+                        name: req.option
+                    }) && !isSlotPresent({
+                        opts,
+                        slots,
+                        name: req.dependency
+                    }) => ({
+                        kind: ParseErrorKind.MissingDependency,
+                        command_id: cmd_id,
+                        option: req.dependency,
+                        argument: req.option,
+                        message: strings.concatAll([
+                            "option '--",
+                            req.option,
+                            "' requires '--",
+                            req.dependency,
+                            "'"
+                        ])
+                    }),
+                    _ => none_err
+                },
+                OptionRule.Conflicts(conf) => match {
+                    isSlotPresent({
+                        opts,
+                        slots,
+                        name: conf.left
+                    }) && isSlotPresent({
+                        opts,
+                        slots,
+                        name: conf.right
+                    }) => ({
+                        kind: ParseErrorKind.Conflict,
+                        command_id: cmd_id,
+                        option: conf.right,
+                        argument: conf.left,
+                        message: strings.concatAll([
+                            "option '--",
+                            conf.left,
+                            "' conflicts with '--",
+                            conf.right,
+                            "'"
+                        ])
+                    }),
+                    _ => none_err
+                },
+                OptionRule.OneOf(names) => validateOneOf({
+                    cmd_id,
+                    opts,
+                    slots,
+                    names
+                })
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}
+
+function isSlotPresent(
+    req: { opts: OptionSpec[], slots: OptionSlot[], name: string }
+): bool {
+    const idx = findOptionIndex({
+        opts: req.opts,
+        name: req.name
+    })
+
+    if (idx.isNull) {
+        return false
+    }
+
+    return req.slots[idx].present
+}
+
+function validateOneOf(req: {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    names: string[]
+}): ParseError? {
+    const { cmd_id, opts, slots, names } = req
+
+    const empty_names: string[] = []
+
+    const active = loop({
+        index: 0,
+        items: empty_names
+    }, {
+        while: s => s.index < names.length,
+        next: s => {
+            const name = names[s.index]
+
+            if (
+                isSlotPresent({
+                    opts,
+                    slots,
+                    name
+                })
+            ) {
+                s.items = s.items.push(name).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.items
+    })
+
+    if (active.isSingle) {
+        return null
+    }
+
+    if (active.isEmpty) {
+        return {
+            kind: ParseErrorKind.OneOfViolation,
+            command_id: cmd_id,
+            option: names[0],
+            argument: null,
+            message: strings.concatAll([
+                "must specify one of: ",
+                strings.join(", ", names)
+            ])
+        }
+    }
+
+    return {
+        kind: ParseErrorKind.OneOfViolation,
+        command_id: cmd_id,
+        option: active[1],
+        argument: null,
+        message: strings.concatAll([
+            "options cannot be used together: ",
+            strings.join(", ", active)
+        ])
+    }
+}

@@ -1,0 +1,191 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { OptionKind, ParsedValue, ParseErrorKind, ValueSource } from "../model"
+import { findOptionIndex } from "../schema"
+import flagError from "./flag_error"
+import parseTypedValue from "./parse_value"
+import setSlotValue from "./set_slot"
+
+import type { OptionSpec, ParseError } from "../model"
+import type { OptionSlot } from "./model"
+
+export type Input = {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    argv: string[],
+    index: u64
+}
+
+export type Output = {
+    slots: OptionSlot[],
+    next_index: u64,
+    issue?: ParseError
+}
+
+export default function (in: Input): Output {
+    const { cmd_id, opts, slots, argv, index } = in
+
+    const token = argv[index]
+    const raw_flag = encoding.sliceBytes(token, 2, token.bytes.length)
+    const eq = bytes.indexOfScalar(raw_flag.bytes, 0, '=')
+
+    const name = match {
+        eq.isNotNull => encoding.sliceBytes(raw_flag, 0, eq),
+        _ => raw_flag
+    }
+
+    const found = findOptionIndex({
+        opts,
+        name
+    })
+
+    const none_err: ParseError? = null
+
+    if (found.isNull) {
+        if (eq.isNull && strings.startsWith(name, "no-")) {
+            const base = encoding.sliceBytes(name, 3, name.bytes.length)
+
+            const neg_idx = findOptionIndex({
+                opts,
+                name: base
+            })
+
+            if (neg_idx.isNotNull) {
+                const neg_opt = opts[neg_idx]
+
+                if (neg_opt.kind == OptionKind.Flag && neg_opt.negatable.orFalse) {
+                    return {
+                        slots: setSlotValue({
+                            slots,
+                            opts,
+                            opt_idx: neg_idx,
+                            value: ParsedValue.Flag(false),
+                            raw: "false",
+                            source: ValueSource.Flag
+                        }),
+                        next_index: index + 1,
+                        issue: none_err
+                    }
+                }
+            }
+        }
+
+        return {
+            slots,
+            next_index: index + 1,
+            issue: flagError({
+                kind: ParseErrorKind.UnknownOption,
+                cmd_id,
+                opt_name: null,
+                argument: token
+            })
+        }
+    }
+
+    const opt = opts[found]
+
+    if (opt.kind == OptionKind.Flag) {
+        if (eq.isNull) {
+            return {
+                slots: setSlotValue({
+                    slots,
+                    opts,
+                    opt_idx: found,
+                    value: ParsedValue.Flag(true),
+                    raw: "true",
+                    source: ValueSource.Flag
+                }),
+                next_index: index + 1,
+                issue: none_err
+            }
+        }
+
+        return applyValue({
+            cmd_id,
+            opts,
+            slots,
+            opt_idx: found,
+            raw: encoding.sliceBytes(raw_flag, eq + 1, raw_flag.bytes.length),
+            argument: token,
+            next_index: index + 1
+        })
+    }
+
+    if (eq.isNotNull) {
+        return applyValue({
+            cmd_id,
+            opts,
+            slots,
+            opt_idx: found,
+            raw: encoding.sliceBytes(raw_flag, eq + 1, raw_flag.bytes.length),
+            argument: token,
+            next_index: index + 1
+        })
+    }
+
+    if (index + 1 >= argv.length) {
+        return {
+            slots,
+            next_index: index + 1,
+            issue: flagError({
+                kind: ParseErrorKind.MissingValue,
+                cmd_id,
+                opt_name: opt.name,
+                argument: token
+            })
+        }
+    }
+
+    return applyValue({
+        cmd_id,
+        opts,
+        slots,
+        opt_idx: found,
+        raw: argv[index + 1],
+        argument: token,
+        next_index: index + 2
+    })
+}
+
+function applyValue(req: {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    opt_idx: u64,
+    raw: string,
+    argument: string,
+    next_index: u64
+}): Output {
+    const none_err: ParseError? = null
+
+    const parsed = parseTypedValue({
+        cmd_id: req.cmd_id,
+        opt: req.opts[req.opt_idx],
+        raw: req.raw,
+        argument: req.argument
+    })
+
+    if (parsed.issue.isNotNull) {
+        return {
+            slots: req.slots,
+            next_index: req.next_index,
+            issue: parsed.issue
+        }
+    }
+
+    return {
+        slots: setSlotValue({
+            slots: req.slots,
+            opts: req.opts,
+            opt_idx: req.opt_idx,
+            value: parsed.value,
+            raw: req.raw,
+            source: ValueSource.Flag
+        }),
+        next_index: req.next_index,
+        issue: none_err
+    }
+}

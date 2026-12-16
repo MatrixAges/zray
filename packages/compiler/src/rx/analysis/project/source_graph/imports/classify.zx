@@ -47,8 +47,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const selected = match route {
-        Route.Package => select({
+    const package_or_interface = route == Route.Package || route == Route.Interface
+
+    const selected = match {
+        package_or_interface => select({
             specifiers: scan.packages,
             name: reference,
             check_duplicates: true
@@ -59,11 +61,16 @@ export default function (in: Input): Output {
         })
     }
 
+    const effective_route = match {
+        route == Route.Interface && selected.first.isNotNull => Route.Package,
+        _ => route
+    }
+
     return publishImport({
         internal: scan.internal,
         reference,
         site,
-        route,
+        route: effective_route,
         ...selected
     })
 }

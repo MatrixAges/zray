@@ -1,0 +1,166 @@
+import strings from "std:string"
+
+import { OptionRule, ParseErrorKind } from "../model"
+import findOptionIndex from "./find_option_index"
+
+import type { CommandSpec, OptionSpec, ParseError } from "../model"
+
+export type Input = {
+    cmd_id: u64,
+    cmd: CommandSpec
+}
+
+export type Output = ParseError?
+
+export default function (in: Input): Output {
+    const opts = in.cmd.options.orEmpty
+    const rules = in.cmd.rules.orEmpty
+    const none_err: ParseError? = null
+
+    return loop({
+        index: 0,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < rules.length,
+        next: s => {
+            s.issue = match rules[s.index] {
+                OptionRule.Required(name) => match {
+                    findOptionIndex({
+                        opts,
+                        name
+                    }).isNull => schemaErr({
+                        cmd_id: in.cmd_id,
+                        option: name,
+                        message: strings.concatAll(
+                            [
+                                "rule references unknown option '",
+                                name,
+                                "'"
+                            ]
+                        )
+                    }),
+                    _ => none_err
+                },
+                OptionRule.Requires(req) => match {
+                    findOptionIndex({
+                        opts,
+                        name: req.option
+                    }).isNull => schemaErr({
+                        cmd_id: in.cmd_id,
+                        option: req.option,
+                        message: strings.concatAll(
+                            [
+                                "rule references unknown option '",
+                                req.option,
+                                "'"
+                            ]
+                        )
+                    }),
+                    findOptionIndex({
+                        opts,
+                        name: req.dependency
+                    }).isNull => schemaErr({
+                        cmd_id: in.cmd_id,
+                        option: req.dependency,
+                        message: strings.concatAll([
+                            "rule references unknown dependency '",
+                            req.dependency,
+                            "'"
+                        ])
+                    }),
+                    _ => none_err
+                },
+                OptionRule.Conflicts(conf) => match {
+                    findOptionIndex({
+                        opts,
+                        name: conf.left
+                    }).isNull => schemaErr({
+                        cmd_id: in.cmd_id,
+                        option: conf.left,
+                        message: strings.concatAll(
+                            [
+                                "rule references unknown option '",
+                                conf.left,
+                                "'"
+                            ]
+                        )
+                    }),
+                    findOptionIndex({
+                        opts,
+                        name: conf.right
+                    }).isNull => schemaErr({
+                        cmd_id: in.cmd_id,
+                        option: conf.right,
+                        message: strings.concatAll(
+                            [
+                                "rule references unknown option '",
+                                conf.right,
+                                "'"
+                            ]
+                        )
+                    }),
+                    _ => none_err
+                },
+                OptionRule.OneOf(names) => validateOneOfRule(in.cmd_id, opts, names)
+            }
+
+            s.index += 1
+        },
+        return: s => s.issue
+    })
+}
+
+function schemaErr(req: { cmd_id: u64, option: string?, message: string }): ParseError {
+    return {
+        kind: ParseErrorKind.InvalidSchema,
+        command_id: req.cmd_id,
+        option: req.option,
+        argument: null,
+        message: req.message
+    }
+}
+
+function validateOneOfRule(cmd_id: u64, opts: OptionSpec[], names: string[]): ParseError?
+    {
+        const none_err: ParseError? = null
+
+        if (names.isEmpty) {
+            return schemaErr({
+                cmd_id,
+                option: null,
+                message: "oneOf rule cannot be empty"
+            })
+        }
+
+        return loop({
+            index: 0,
+            issue: none_err
+        }, {
+            while: s => s.issue.isNull && s.index < names.length,
+            next: s => {
+                const name = names[s.index]
+
+                if (
+                    findOptionIndex({
+                        opts,
+                        name
+                    }).isNull
+                ) {
+                    s.issue = schemaErr({
+                        cmd_id,
+                        option: name,
+                        message: strings.concatAll(
+                            [
+                                "rule references unknown option '",
+                                name,
+                                "'"
+                            ]
+                        )
+                    })
+                }
+
+                s.index += 1
+            },
+            return: s => s.issue
+        })
+    }

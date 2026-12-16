@@ -1,0 +1,73 @@
+import strings from "std:string"
+
+import parseLongFlag from "./long_flag"
+import parseShortFlags from "./short_flags"
+
+import type { ParseError } from "../model"
+import type { FlagsOutcome, ParseTokensRequest } from "./model"
+
+export type Input = ParseTokensRequest
+
+export type Output = FlagsOutcome
+
+export default function (in: Input): Output {
+    const { cmd_id, opts, slots, argv, start } = in
+
+    const empty_pos: string[] = []
+    const none_err: ParseError? = null
+
+    return loop({
+        index: start,
+        slots,
+        positionals: empty_pos,
+        tail: empty_pos,
+        done: false,
+        issue: none_err
+    }, {
+        while: s => !s.done && s.issue.isNull && s.index < argv.length,
+        next: s => {
+            const token = argv[s.index]
+
+            if (token == "--") {
+                s.tail = match {
+                    s.index + 1 < argv.length => argv.slice(s.index + 1, argv.length),
+                    _ => empty_pos
+                }
+                s.done = true
+            } else if (strings.startsWith(token, "--") && token.bytes.length > 2) {
+                const step = parseLongFlag({
+                    cmd_id,
+                    opts,
+                    slots: s.slots,
+                    argv,
+                    index: s.index
+                })
+
+                s.slots = step.slots
+                s.index = step.next_index
+                s.issue = step.issue
+            } else if (strings.startsWith(token, "-") && token.bytes.length > 1) {
+                const step = parseShortFlags({
+                    cmd_id,
+                    opts,
+                    slots: s.slots,
+                    argv,
+                    index: s.index
+                })
+
+                s.slots = step.slots
+                s.index = step.next_index
+                s.issue = step.issue
+            } else {
+                s.positionals = s.positionals.push(token).value
+                s.index += 1
+            }
+        },
+        return: s => ({
+            slots: s.slots,
+            positionals: s.positionals,
+            tail: s.tail,
+            issue: s.issue
+        })
+    })
+}

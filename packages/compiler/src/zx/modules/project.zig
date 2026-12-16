@@ -52,6 +52,7 @@ pub const prepareSources = resources.prepareSources;
 pub const compiled = @import("compiled.zig");
 pub const External = @import("interface.zig").External;
 pub const standard = @import("standard_interfaces").modules;
+pub const standard_sources = @import("standard_sources.zig");
 pub const NativeInterface = @import("interface.zig").Native;
 pub const package_scope = @import("package_scope.zig");
 pub const Package = package_scope.Package;
@@ -469,6 +470,14 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     errdefer arena.deinit();
 
     const owned = arena.allocator();
+
+    const active: standard_sources.Augmented = if (registered == null)
+        try standard_sources.augment(owned, sources, options)
+    else
+        .{ .sources = sources, .options = options };
+
+    const active_sources = active.sources;
+    const active_options = active.options;
     var local = ParseCache{ .allocator = owned };
 
     defer local.deinit();
@@ -476,13 +485,13 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     const cache = shared orelse &local;
     var reporter: zx.Reporter = .{};
 
-    const state = switch (try openShared(owned, &options.context)) {
+    const state = switch (try openShared(owned, &active_options.context)) {
         .state => |state| state,
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
 
-    const backing = options.scratch_allocator orelse allocator;
-    const units = try backing.alloc(Unit, sources.len);
+    const backing = active_options.scratch_allocator orelse allocator;
+    const units = try backing.alloc(Unit, active_sources.len);
 
     defer backing.free(units);
 
@@ -490,16 +499,16 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
 
     defer backing.free(load_states);
 
-    const indexed_paths = if (registered) |index| index.keys[0..sources.len] else null;
+    const indexed_paths = if (registered) |index| index.keys[0..active_sources.len] else null;
     const paths = if (prefetched) |batch| batch.paths else indexed_paths;
 
     if (paths) |canonical| {
         for (units, canonical) |*unit, path| unit.* = .{ .path = path };
     } else {
-        for (units, sources) |*unit, source| unit.* = .{ .path = try std.fs.path.resolve(owned, &.{ options.root_dir, source.path }) };
+        for (units, active_sources) |*unit, source| unit.* = .{ .path = try std.fs.path.resolve(owned, &.{ active_options.root_dir, source.path }) };
     }
 
-    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
+    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = active_sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = active_options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();
 
@@ -548,13 +557,15 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     const temporary = arena.allocator();
     var reporter: zx.Reporter = .{};
+    const active = try standard_sources.augment(temporary, raw_sources, options);
+    const active_options = active.options;
 
-    const sources = switch (try prepareSources(temporary, raw_sources, options)) {
+    const sources = switch (try prepareSources(temporary, active.sources, active_options)) {
         .sources => |items| items,
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
 
-    const state = switch (try openShared(temporary, &options.context)) {
+    const state = switch (try openShared(temporary, &active_options.context)) {
         .state => |state| state,
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
@@ -567,11 +578,13 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     defer allocator.free(load_states);
 
-    for (sources, 0..) |source, index| units[index] = .{ .path = try std.fs.path.resolve(temporary, &.{ options.root_dir, source.path }) };
+    for (sources, 0..) |source, index| units[index] = .{ .path = try std.fs.path.resolve(temporary, &.{ active_options.root_dir, source.path }) };
 
-    const backing = options.scratch_allocator orelse allocator;
-    var normalized = options;
-    normalized.entry = try std.fs.path.resolve(temporary, &.{ options.root_dir, options.entry });
+    const backing = active_options.scratch_allocator orelse allocator;
+    var normalized = active_options;
+
+    normalized.entry = try std.fs.path.resolve(temporary, &.{ active_options.root_dir, active_options.entry });
+
     var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = semantic_cache, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();

@@ -1,0 +1,88 @@
+import strings from "std:string"
+
+import { OptionKind } from "../model"
+import { commandPathString } from "../schema"
+
+import type { CliSpec, OptionSpec } from "../model"
+
+export type Input = {
+    spec: CliSpec,
+    command_id?: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const id = in.command_id.orZero
+
+    if (in.spec.commands.isEmpty || id >= in.spec.commands.length) {
+        return strings.concatAll(["usage: ", in.spec.name])
+    }
+
+    const cmd = in.spec.commands[id]
+    const empty_parts: string[] = []
+
+    const base = commandPathString({
+        spec: in.spec,
+        command_id: id
+    })
+
+    const subs = cmd.subcommands.orEmpty
+    const opts = cmd.options.orEmpty
+
+    const initial = empty_parts.push("usage:").value.push(base).value
+
+    const with_sub = subs.isNotEmpty ? initial.push("<command>").value : initial
+
+    const with_opts = match {
+        hasNonPositionalOption(opts) => with_sub.push("[options]").value,
+        _ => with_sub
+    }
+
+    const parts = loop({
+        index: 0,
+        items: with_opts
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+
+            if (opt.kind == OptionKind.Positional && !opt.hidden.orFalse) {
+                const vname = opt.value_name.orEmpty
+                const label = vname.isNotEmpty ? vname : opt.name
+                const has_def = opt.default_value.isNotNull
+                const wrapped = match {
+                    has_def => strings.concatAll(["[", label, "]"]),
+                    _ => strings.concatAll(["<", label, ">"])
+                }
+
+                s.items = s.items.push(wrapped).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.items
+    })
+
+    return strings.join(" ", parts)
+}
+
+function hasNonPositionalOption(opts: OptionSpec[]): bool {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < opts.length,
+        next: s => {
+            if (
+                opts[s.index].kind != OptionKind.Positional &&
+                    !opts[s.index].hidden.orFalse
+            ) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

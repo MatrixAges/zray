@@ -250,6 +250,11 @@ const InferencePhase = struct {
         }
 
         fn normalize(self: *State) Error!void {
+            const augmented = try frontend.project.standard_sources.augment(self.allocator, self.options.sources, self.options.project);
+
+            self.options.sources = augmented.sources;
+            self.options.project = augmented.options;
+
             const prepared = switch (try frontend.project.prepareSources(self.allocator, self.options.sources, self.options.project)) {
                 .sources => |items| items,
                 .diagnostic => |issue| {

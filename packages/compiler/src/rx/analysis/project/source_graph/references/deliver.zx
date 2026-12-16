@@ -64,11 +64,9 @@ export default function (in: Input): Output {
                 const intrinsic = scan.intrinsic
 
                 const import_route = match {
-                    intrinsic.isNull => ImportRoute.Package,
-                    _ => classify({
-                        path: reference,
-                        intrinsic
-                    })
+                    intrinsic.isNotNull && reference == intrinsic =>
+                        ImportRoute.Intrinsic,
+                    _ => ImportRoute.Package
                 }
 
                 return publishImport({

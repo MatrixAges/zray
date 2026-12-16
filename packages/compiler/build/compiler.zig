@@ -22,6 +22,8 @@ pub const ParserModules = struct {
 pub const Modules = struct { frontend: *std.Build.Module, compiler: *std.Build.Module };
 
 pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, parser: ParserModules, lint: *std.Build.Module) Modules {
+    const standard = @import("standard.zig").create(b, parser.host_metadata);
+
     const frontend = b.createModule(.{
         .root_source_file = b.path("src/zx/frontend.zig"),
         .target = target,
@@ -30,7 +32,8 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .{ .name = "zx", .module = core },
             .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
             .{ .name = "lint", .module = lint },
-            .{ .name = "standard_interfaces", .module = @import("standard.zig").create(b, parser.host_metadata) },
+            .{ .name = "standard_interfaces", .module = standard.interfaces },
+            .{ .name = "standard_source_catalog", .module = standard.sources },
         },
     });
 

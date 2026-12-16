@@ -1,0 +1,58 @@
+import type { OptionSpec, ParsedValue, ParseError, ValueSource } from "../model"
+
+export type OptionSlot = {
+    present: bool,
+    source: ValueSource,
+    value: ParsedValue,
+    list: string[]
+}
+
+export type ValueOutcome = {
+    value: ParsedValue,
+    issue?: ParseError
+}
+
+export type ParseValueRequest = {
+    cmd_id: u64,
+    opt: OptionSpec,
+    raw: string,
+    argument: string
+}
+
+export type SetSlotRequest = {
+    slots: OptionSlot[],
+    opts: OptionSpec[],
+    opt_idx: u64,
+    value: ParsedValue,
+    raw: string,
+    source: ValueSource
+}
+
+export enum RouteAction {
+    Command,
+    Help,
+    Version,
+    Error
+}
+
+export type RouteOutcome = {
+    action: RouteAction,
+    command_id: u64,
+    arg_index: u64,
+    issue?: ParseError
+}
+
+export type FlagsOutcome = {
+    slots: OptionSlot[],
+    positionals: string[],
+    tail: string[],
+    issue?: ParseError
+}
+
+export type ParseTokensRequest = {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    argv: string[],
+    start: u64
+}

@@ -1,0 +1,27 @@
+import type { BoundOption, ParseSuccess } from "../model"
+
+export type Input = {
+    success: ParseSuccess,
+    name: string
+}
+
+export type Output = BoundOption?
+
+export default function (in: Input): Output {
+    const none_bound: BoundOption? = null
+
+    return loop({
+        index: 0,
+        found: none_bound
+    }, {
+        while: s => s.found.isNull && s.index < in.success.options.length,
+        next: s => {
+            if (in.success.options[s.index].name == in.name) {
+                s.found = in.success.options[s.index]
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

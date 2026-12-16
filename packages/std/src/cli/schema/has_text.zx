@@ -1,0 +1,23 @@
+export type Input = {
+    items: string[],
+    target: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < in.items.length,
+        next: s => {
+            if (in.items[s.index] == in.target) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

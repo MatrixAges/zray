@@ -1,0 +1,59 @@
+import { OptionKind, ParsedValue } from "../model"
+
+import type { OptionSlot, SetSlotRequest } from "./model"
+
+export type Input = SetSlotRequest
+
+export type Output = OptionSlot[]
+
+export default function (in: Input): Output {
+    const { slots, opts, opt_idx, value, raw, source } = in
+
+    const prev = slots[opt_idx]
+
+    if (opts[opt_idx].kind == OptionKind.StringList) {
+        const next_list = prev.list.push(raw).value
+
+        return replaceSlot({
+            slots,
+            target: opt_idx,
+            next: {
+                present: true,
+                source,
+                value: ParsedValue.TextList(next_list),
+                list: next_list
+            }
+        })
+    }
+
+    return replaceSlot({
+        slots,
+        target: opt_idx,
+        next: {
+            present: true,
+            source,
+            value,
+            list: prev.list
+        }
+    })
+}
+
+function replaceSlot(req: { slots: OptionSlot[], target: u64, next: OptionSlot }):
+    OptionSlot[] {
+        const empty_slots: OptionSlot[] = []
+
+        return loop({
+            index: 0,
+            out: empty_slots
+        }, {
+            while: s => s.index < req.slots.length,
+            next: s => {
+                s.out =
+                    s.out.push(
+                        s.index == req.target ? req.next : req.slots[s.index]
+                    ).value
+                s.index += 1
+            },
+            return: s => s.out
+        })
+    }

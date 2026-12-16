@@ -1,0 +1,308 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { OptionKind } from "../model"
+import { commandPathString } from "../schema"
+import formatUsage from "./usage"
+
+import type { CliSpec, OptionSpec } from "../model"
+
+export type Input = {
+    spec: CliSpec,
+    command_id?: u64
+}
+
+export type Output = string
+
+export type OptionsSectionRequest = {
+    spec: CliSpec,
+    cmd_id: u64,
+    opts: OptionSpec[],
+    lines: string[]
+}
+
+export default function (in: Input): Output {
+    const { spec } = in
+
+    const id = in.command_id.orZero
+
+    if (spec.commands.isEmpty || id >= spec.commands.length) {
+        return spec.name
+    }
+
+    const cmd = spec.commands[id]
+
+    const title = commandPathString({
+        spec,
+        command_id: id
+    })
+
+    const empty_lines: string[] = []
+    const cmd_desc = cmd.description.orEmpty
+
+    const desc = match {
+        cmd_desc.isNotEmpty => cmd_desc,
+        id.isZero => spec.description.orEmpty,
+        _ => ""
+    }
+
+    const ver_raw = spec.version.orEmpty
+
+    const ver = match {
+        id.isZero && ver_raw.isNotEmpty => strings.concatAll([" ", ver_raw]),
+        _ => ""
+    }
+
+    const header = match {
+        desc.isNotEmpty => strings.concatAll([
+            title,
+            ver,
+            " - ",
+            desc
+        ]),
+        _ => strings.concatAll([title, ver])
+    }
+
+    const usage_line = formatUsage({
+        spec,
+        command_id: id
+    })
+
+    const base_lines =
+        empty_lines.push(header).value.push("").value.push(usage_line).value
+
+    const with_cmds = appendCommandsSection(spec, cmd.subcommands.orEmpty, base_lines)
+
+    const all_lines = appendOptionsSection({
+        spec,
+        cmd_id: id,
+        opts: cmd.options.orEmpty,
+        lines: with_cmds
+    })
+
+    return strings.join("\n", all_lines)
+}
+
+function shortChar(ch: u8): string {
+    const printable_ascii =
+        "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+    if (ch < '!' || ch > '~') {
+        return "?"
+    }
+
+    const offset: u64 = ch - '!'
+
+    return encoding.sliceBytes(printable_ascii, offset, offset + 1)
+}
+
+function formatOptionLabel(opt: OptionSpec): string {
+    const short = opt.short
+
+    const prefix = match {
+        short.isNotNull => strings.concatAll(["-", shortChar(short), ", "]),
+        _ => "    "
+    }
+
+    const name_part = match {
+        opt.kind == OptionKind.Flag && opt.negatable.orFalse =>
+            strings.concatAll(["--[no-]", opt.name]),
+        _ => strings.concatAll(["--", opt.name])
+    }
+
+    if (opt.kind == OptionKind.Flag) {
+        return strings.concatAll([prefix, name_part])
+    }
+
+    const raw_vname = opt.value_name.orEmpty
+    const vname = raw_vname.isNotEmpty ? raw_vname : "value"
+
+    return strings.concatAll([
+        prefix,
+        name_part,
+        " <",
+        vname,
+        ">"
+    ])
+}
+
+function appendCommandsSection(spec: CliSpec, subs: u64[], lines: string[]): string[] {
+    const visible_count = loop({
+        index: 0,
+        count: 0
+    }, {
+        while: s => s.index < subs.length,
+        next: s => {
+            const sub_id = subs[s.index]
+
+            if (
+                sub_id < spec.commands.length && !spec.commands[sub_id].hidden.orFalse
+            ) {
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => s.count
+    })
+
+    if (visible_count.isZero) {
+        return lines
+    }
+
+    const with_hdr = lines.push("").value.push("Commands:").value
+
+    return loop({
+        index: 0,
+        out: with_hdr
+    }, {
+        while: s => s.index < subs.length,
+        next: s => {
+            const sub_id = subs[s.index]
+
+            if (sub_id < spec.commands.length) {
+                const sub = spec.commands[sub_id]
+
+                if (!sub.hidden.orFalse) {
+                    const sum = sub.summary.orEmpty
+                    const text = sum.isNotEmpty ? sum : sub.description.orEmpty
+
+                    const aliases = sub.aliases.orEmpty
+                    const alias_note = match {
+                        aliases.isNotEmpty =>
+                            strings.concatAll(
+                                [
+                                    " (aliases: ",
+                                    strings.join(", ", aliases),
+                                    ")"
+                                ]
+                            ),
+                        _ => ""
+                    }
+
+                    const entry = match {
+                        text.isNotEmpty =>
+                            strings.concatAll([
+                                "  ",
+                                sub.name,
+                                alias_note,
+                                "  ",
+                                text
+                            ]),
+                        _ => strings.concatAll(["  ", sub.name, alias_note])
+                    }
+
+                    s.out = s.out.push(entry).value
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+}
+
+function appendOptionsSection(req: OptionsSectionRequest): string[] {
+    const { spec, cmd_id, opts, lines } = req
+
+    const pos_lines = loop({
+        index: 0,
+        has_pos: false,
+        out: lines
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+
+            if (!opt.hidden.orFalse && opt.kind == OptionKind.Positional) {
+                if (!s.has_pos) {
+                    s.out = s.out.push("").value.push("Arguments:").value
+                    s.has_pos = true
+                }
+
+                const raw_vname = opt.value_name.orEmpty
+                const label = raw_vname.isNotEmpty ? raw_vname : opt.name
+                const desc = opt.description.orEmpty
+                const def_val = opt.default_value.orEmpty
+                const def_note = match {
+                    def_val.isNotEmpty => strings.concatAll(
+                        [" (default: ", def_val, ")"]
+                    ),
+                    _ => ""
+                }
+
+                const row = strings.concatAll([
+                    "  <",
+                    label,
+                    ">  ",
+                    desc,
+                    def_note
+                ])
+
+                s.out = s.out.push(row).value
+            }
+
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    const with_opt_hdr = pos_lines.out.push("").value.push("Options:").value
+
+    const with_declared = loop({
+        index: 0,
+        out: with_opt_hdr
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            const opt = opts[s.index]
+
+            if (opt.kind != OptionKind.Positional && !opt.hidden.orFalse) {
+                const label = formatOptionLabel(opt)
+                const desc = opt.description.orEmpty
+                const choices = opt.choices.orEmpty
+                const choice_note = match {
+                    choices.isNotEmpty =>
+                        strings.concatAll(
+                            [
+                                " (choices: ",
+                                strings.join(", ", choices),
+                                ")"
+                            ]
+                        ),
+                    _ => ""
+                }
+
+                const def_val = opt.default_value.orEmpty
+                const def_note = match {
+                    def_val.isNotEmpty => strings.concatAll(
+                        [" (default: ", def_val, ")"]
+                    ),
+                    _ => ""
+                }
+
+                const row = strings.concatAll([
+                    "  ",
+                    label,
+                    desc.isNotEmpty ? "  " : "",
+                    desc,
+                    choice_note,
+                    def_note
+                ])
+
+                s.out = s.out.push(row).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.out
+    })
+
+    const with_help = with_declared.push("  -h, --help  Show help").value
+
+    if (cmd_id.isZero && spec.version.isNotNull) {
+        return with_help.push("  -v, --version  Show version").value
+    }
+
+    return with_help
+}

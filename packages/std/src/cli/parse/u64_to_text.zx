@@ -1,0 +1,54 @@
+import strings from "std:string"
+
+export type Input = u64
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.isZero) {
+        return "0"
+    }
+
+    const empty_chars: string[] = []
+
+    const rev = loop({
+        cur: in,
+        digits: empty_chars
+    }, {
+        while: s => s.cur.isPositive,
+        next: s => {
+            const d = match s.cur % 10 {
+                0 => "0",
+                1 => "1",
+                2 => "2",
+                3 => "3",
+                4 => "4",
+                5 => "5",
+                6 => "6",
+                7 => "7",
+                8 => "8",
+                _ => "9"
+            }
+
+            s.digits = s.digits.push(d).value
+            s.cur = s.cur / 10
+        },
+        return: s => s.digits
+    })
+
+    const ordered = loop({
+        index: rev.length,
+        items: empty_chars
+    }, {
+        while: s => s.index.isPositive,
+        next: s => {
+            const next_idx = s.index - 1
+
+            s.items = s.items.push(rev[next_idx]).value
+            s.index = next_idx
+        },
+        return: s => s.items
+    })
+
+    return strings.concatAll(ordered)
+}

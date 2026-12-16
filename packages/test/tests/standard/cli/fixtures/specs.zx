@@ -1,0 +1,202 @@
+import { OptionKind, OptionRule } from "std:cli"
+
+import type { CliSpec } from "std:cli"
+
+export type Input = string
+
+export type Output = CliSpec
+
+export default function (in: Input): Output {
+    if (in == "root_fallback") {
+        return buildRootFallbackSpec(0)
+    }
+
+    if (in == "invalid_schema") {
+        return buildInvalidBrocliSpec(0)
+    }
+
+    return buildMainSpec(0)
+}
+
+function buildMainSpec(dummy: u8): CliSpec {
+    return {
+        name: "mytool",
+        version: "1.2.3",
+        description: "Demo build CLI",
+        commands: [
+            {
+                name: "mytool",
+                description: "Demo build CLI",
+                subcommands: [1, 2]
+            },
+            {
+                name: "build",
+                aliases: ["b"],
+                summary: "Compile targets",
+                parent: 0,
+                options: [
+                    {
+                        name: "target",
+                        kind: OptionKind.Enum,
+                        choices: ["debug", "release"],
+                        default_value: "debug",
+                        description: "Build profile"
+                    },
+                    {
+                        name: "jobs",
+                        short: 'j',
+                        kind: OptionKind.Int,
+                        value_name: "N",
+                        description: "Parallel jobs"
+                    },
+                    {
+                        name: "scale",
+                        kind: OptionKind.Float,
+                        value_name: "F",
+                        description: "Scale factor"
+                    },
+                    {
+                        name: "define",
+                        short: 'D',
+                        kind: OptionKind.StringList,
+                        value_name: "KV",
+                        description: "Preprocessor define"
+                    },
+                    {
+                        name: "out",
+                        short: 'o',
+                        kind: OptionKind.String,
+                        value_name: "PATH",
+                        description: "Output path"
+                    },
+                    {
+                        name: "color",
+                        kind: OptionKind.Flag,
+                        negatable: true,
+                        default_value: "true",
+                        description: "Colorize output"
+                    },
+                    {
+                        name: "verbose",
+                        short: 'v',
+                        kind: OptionKind.Flag,
+                        description: "Verbose logging"
+                    },
+                    {
+                        name: "force",
+                        short: 'f',
+                        kind: OptionKind.Flag,
+                        description: "Force rebuild"
+                    },
+                    {
+                        name: "quiet",
+                        short: 'q',
+                        kind: OptionKind.Flag,
+                        description: "Suppress logs"
+                    },
+                    {
+                        name: "emit",
+                        kind: OptionKind.Flag,
+                        description: "Emit artifact"
+                    }
+                ],
+                rules: [
+                    OptionRule.Conflicts({
+                        left: "quiet",
+                        right: "verbose"
+                    }),
+                    OptionRule.Requires({
+                        option: "emit",
+                        dependency: "out"
+                    })
+                ]
+            },
+            {
+                name: "db",
+                summary: "Database operations",
+                parent: 0,
+                subcommands: [3]
+            },
+            {
+                name: "migrate",
+                summary: "Run migration",
+                parent: 2,
+                options: [
+                    {
+                        name: "file",
+                        kind: OptionKind.Positional,
+                        value_name: "SQL",
+                        description: "Migration SQL file"
+                    },
+                    {
+                        name: "up",
+                        kind: OptionKind.Flag,
+                        description: "Apply up migration"
+                    },
+                    {
+                        name: "down",
+                        kind: OptionKind.Flag,
+                        description: "Rollback migration"
+                    }
+                ],
+                rules: [
+                    OptionRule.Required("file"),
+                    OptionRule.OneOf(["up", "down"])
+                ]
+            }
+        ]
+    }
+}
+
+function buildRootFallbackSpec(dummy: u8): CliSpec {
+    return {
+        name: "app",
+        root_executable: true,
+        commands: [
+            {
+                name: "app",
+                subcommands: [1],
+                options: [
+                    {
+                        name: "out",
+                        short: 'o',
+                        kind: OptionKind.String
+                    }
+                ]
+            },
+            {
+                name: "serve",
+                parent: 0,
+                options: [
+                    {
+                        name: "jobs",
+                        short: 'j',
+                        kind: OptionKind.Int
+                    }
+                ]
+            }
+        ]
+    }
+}
+
+function buildInvalidBrocliSpec(dummy: u8): CliSpec {
+    return {
+        name: "bad",
+        commands: [
+            {
+                name: "bad",
+                subcommands: [1],
+                options: [
+                    {
+                        name: "input",
+                        kind: OptionKind.Positional
+                    }
+                ]
+            },
+            {
+                name: "sub",
+                parent: 0
+            }
+        ]
+    }
+}

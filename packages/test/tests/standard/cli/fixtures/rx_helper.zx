@@ -1,0 +1,31 @@
+import { OptionKind, parse, ParseResult } from "std:cli"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const res = parse({
+        spec: {
+            name: "rxcli",
+            commands: [
+                {
+                    name: "rxcli",
+                    options: [
+                        {
+                            name: "flag",
+                            short: 'f',
+                            kind: OptionKind.Flag
+                        }
+                    ]
+                }
+            ]
+        },
+        argv: in
+    })
+
+    return match res {
+        ParseResult.Matched(ok) => ok.command_id,
+        _ => 99
+    }
+}

@@ -37,7 +37,11 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
     return switch (route) {
         .File => resolveFile(memory.source, from, path, options.aliasRoot(from, scope.root(options.root_dir)), options.source_index, scope, allow_rx, true, reporter, span),
         .Package => resolvePackage(memory, options, scope.dependencies(options.packages), scope.scopes.len == 0, path, matched_package, allow_rx, reporter, span),
-        .Intrinsic, .Interface => reporter.fail(.module, span, "native and standard imports must use the interface registry"),
+        .Interface => if (@import("../../standard_sources.zig").isSourceStandard(path))
+            resolvePackage(memory, options, scope.dependencies(options.packages), scope.scopes.len == 0, path, matched_package, allow_rx, reporter, span)
+        else
+            reporter.fail(.module, span, "native and standard imports must use the interface registry"),
+        .Intrinsic => reporter.fail(.module, span, "native and standard imports must use the interface registry"),
         .Invalid => unreachable,
     };
 }

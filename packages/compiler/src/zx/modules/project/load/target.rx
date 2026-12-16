@@ -4,6 +4,14 @@
 
     <Args in={Load.Target} out={Load.TargetRoute} />
 
+    <If on={$in.standard_source}>
+        <Return
+            value={{
+                route: Target.Route.Package
+            }}
+        />
+    </If>
+
     <Call
         fn="../target/classify/classify"
         in={$in.pick("path", "intrinsic")}

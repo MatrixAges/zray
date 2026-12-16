@@ -1,0 +1,207 @@
+import {
+    commandsInfo,
+    formatError,
+    formatHelp,
+    formatUsage,
+    getBool,
+    getFloat,
+    getInt,
+    getString,
+    getStringList,
+    parse,
+    ParseErrorKind,
+    ParseResult
+} from "std:cli"
+import strings from "std:string"
+
+import buildSpec from "./specs"
+
+import type { ParseSuccess } from "std:cli"
+
+export type Input = {
+    argv: string[],
+    mode: string
+}
+
+export type Output = {
+    tag: string,
+    cmd_id: u64,
+    cmd_path: string,
+    verbose: bool,
+    force: bool,
+    color: bool,
+    jobs: i64,
+    scale: f64,
+    target: string,
+    out: string,
+    defines: string[],
+    positionals: string[],
+    tail: string[],
+    error_kind: string,
+    text: string
+}
+
+export type EmptyOut = {
+    tag: string,
+    cmd_id: u64,
+    error_kind: string,
+    text: string
+}
+
+export default function (in: Input): Output {
+    if (in.mode == "help_root") {
+        const spec = buildSpec("main")
+
+        return emptyOut({
+            tag: "Text",
+            cmd_id: 0,
+            error_kind: "",
+            text: formatHelp({
+                spec,
+                command_id: 0
+            })
+        })
+    }
+
+    if (in.mode == "usage_migrate") {
+        const spec = buildSpec("main")
+
+        return emptyOut({
+            tag: "Text",
+            cmd_id: 3,
+            error_kind: "",
+            text: formatUsage({
+                spec,
+                command_id: 3
+            })
+        })
+    }
+
+    if (in.mode == "info") {
+        const spec = buildSpec("main")
+        const info = commandsInfo(spec)
+
+        return emptyOut({
+            tag: "Info",
+            cmd_id: info.length,
+            error_kind: "",
+            text: info[3].path
+        })
+    }
+
+    const spec = buildSpec(in.mode)
+
+    const res = parse({
+        spec,
+        argv: in.argv
+    })
+
+    return match res {
+        ParseResult.Matched(ok) => matchedOut(ok),
+        ParseResult.Help(cid) => emptyOut({
+            tag: "Help",
+            cmd_id: cid,
+            error_kind: "",
+            text: formatHelp({
+                spec,
+                command_id: cid
+            })
+        }),
+        ParseResult.Version => emptyOut({
+            tag: "Version",
+            cmd_id: 0,
+            error_kind: "",
+            text: spec.version.orEmpty
+        }),
+        ParseResult.Error(err) => emptyOut({
+            tag: "Error",
+            cmd_id: err.command_id.orZero,
+            error_kind: errorTag(err.kind),
+            text: formatError({
+                error: err,
+                spec
+            })
+        })
+    }
+}
+
+function emptyOut(req: EmptyOut): Output {
+    return {
+        tag: req.tag,
+        cmd_id: req.cmd_id,
+        cmd_path: "",
+        verbose: false,
+        force: false,
+        color: false,
+        jobs: 0,
+        scale: 0.0,
+        target: "",
+        out: "",
+        defines: [],
+        positionals: [],
+        tail: [],
+        error_kind: req.error_kind,
+        text: req.text
+    }
+}
+
+function errorTag(kind: ParseErrorKind): string {
+    return match kind {
+        ParseErrorKind.InvalidSchema => "InvalidSchema",
+        ParseErrorKind.UnknownCommand => "UnknownCommand",
+        ParseErrorKind.UnknownOption => "UnknownOption",
+        ParseErrorKind.MissingValue => "MissingValue",
+        ParseErrorKind.InvalidInt => "InvalidInt",
+        ParseErrorKind.InvalidFloat => "InvalidFloat",
+        ParseErrorKind.InvalidEnum => "InvalidEnum",
+        ParseErrorKind.UnexpectedPositional => "UnexpectedPositional",
+        ParseErrorKind.MissingRequired => "MissingRequired",
+        ParseErrorKind.MissingDependency => "MissingDependency",
+        ParseErrorKind.Conflict => "Conflict",
+        _ => "OneOfViolation"
+    }
+}
+
+function matchedOut(ok: ParseSuccess): Output {
+    return {
+        tag: "Matched",
+        cmd_id: ok.command_id,
+        cmd_path: strings.join(" ", ok.command_path),
+        verbose: getBool({
+            success: ok,
+            name: "verbose"
+        }),
+        force: getBool({
+            success: ok,
+            name: "force"
+        }),
+        color: getBool({
+            success: ok,
+            name: "color"
+        }),
+        jobs: getInt({
+            success: ok,
+            name: "jobs"
+        }).orZero,
+        scale: getFloat({
+            success: ok,
+            name: "scale"
+        }).orZero,
+        target: getString({
+            success: ok,
+            name: "target"
+        }).orEmpty,
+        out: getString({
+            success: ok,
+            name: "out"
+        }).orEmpty,
+        defines: getStringList({
+            success: ok,
+            name: "define"
+        }),
+        positionals: ok.positionals,
+        tail: ok.tail,
+        error_kind: "",
+        text: ""
+    }
+}

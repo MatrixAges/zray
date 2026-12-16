@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
         const fn_path = in.policy == Policy.Type || in.policy == Policy.Module
 
-        const valid = path({
+        const valid = (fn_path && isStandardSpecifier(reference.bytes)) || path({
             path: reference.bytes,
             kind: fn_path ? Kind.FunctionReference : Kind.ModuleReference,
             suffix: ""
@@ -59,4 +59,45 @@ export default function (in: Input): Output {
     }
 
     return Issue.None
+}
+
+function isStandardSpecifier(raw: u8[]): bool {
+    if (raw.length <= 4) {
+        return false
+    }
+
+    const std_prefix = (
+        - raw[0] == 's'
+        - and raw[1] == 't'
+        - and raw[2] == 'd'
+        - and raw[3] == ':'
+    )
+
+    if (!std_prefix) {
+        return false
+    }
+
+    return loop({
+        index: 4,
+        valid: true
+    }, {
+        while: s => s.valid && s.index < raw.length,
+        next: s => {
+            const byte = raw[s.index]
+
+            const invalid = (
+                - byte.isZero
+                - or byte == ' '
+                - or byte == '\\'
+                - or byte == ':'
+            )
+
+            if (invalid) {
+                s.valid = false
+            }
+
+            s.index += 1
+        },
+        return: s => s.valid
+    })
 }

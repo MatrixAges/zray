@@ -1,0 +1,306 @@
+import strings from "std:string"
+
+import {
+    OptionKind,
+    ParsedValue,
+    ParseErrorKind,
+    ParseResult,
+    ValueSource
+} from "../model"
+import { commandPath, validate } from "../schema"
+import routeCommand from "./argv"
+import parseTokens from "./flags"
+import { RouteAction } from "./model"
+import parseTypedValue from "./parse_value"
+import validateRules from "./rules"
+import setSlotValue from "./set_slot"
+
+import type {
+    BoundOption,
+    CliSpec,
+    OptionSpec,
+    ParseError
+} from "../model"
+import type { OptionSlot } from "./model"
+
+export type Input = {
+    spec: CliSpec,
+    argv: string[]
+}
+
+export type Output = ParseResult
+
+export type BindOutcome = {
+    slots: OptionSlot[],
+    issue?: ParseError
+}
+
+export default function (in: Input): Output {
+    const { spec, argv } = in
+
+    const schema_err = validate(spec)
+
+    if (schema_err.isNotNull) {
+        return ParseResult.Error(schema_err)
+    }
+
+    const routed = routeCommand({
+        spec,
+        argv
+    })
+
+    if (routed.action == RouteAction.Help) {
+        return ParseResult.Help(routed.command_id)
+    }
+
+    if (routed.action == RouteAction.Version) {
+        return ParseResult.Version
+    }
+
+    if (routed.action == RouteAction.Error) {
+        const route_err = routed.issue
+
+        if (route_err.isNotNull) {
+            return ParseResult.Error(route_err)
+        }
+    }
+
+    const cmd_id = routed.command_id
+    const cmd = spec.commands[cmd_id]
+    const opts = cmd.options.orEmpty
+    const initial = initSlots(opts)
+
+    const token_out = parseTokens({
+        cmd_id,
+        opts,
+        slots: initial,
+        argv,
+        start: routed.arg_index
+    })
+
+    const token_err = token_out.issue
+
+    if (token_err.isNotNull) {
+        return ParseResult.Error(token_err)
+    }
+
+    const pos_out = bindPositionals({
+        cmd_id,
+        opts,
+        slots: token_out.slots,
+        positionals: token_out.positionals
+    })
+
+    const pos_err = pos_out.issue
+
+    if (pos_err.isNotNull) {
+        return ParseResult.Error(pos_err)
+    }
+
+    const def_out = applyDefaults(cmd_id, opts, pos_out.slots)
+    const def_err = def_out.issue
+
+    if (def_err.isNotNull) {
+        return ParseResult.Error(def_err)
+    }
+
+    const rule_err = validateRules({
+        cmd_id,
+        cmd,
+        slots: def_out.slots
+    })
+
+    if (rule_err.isNotNull) {
+        return ParseResult.Error(rule_err)
+    }
+
+    return ParseResult.Matched({
+        command_id: cmd_id,
+        command_path: commandPath({
+            spec,
+            command_id: cmd_id
+        }),
+        options: collectBoundOptions(opts, def_out.slots),
+        positionals: token_out.positionals,
+        tail: token_out.tail
+    })
+}
+
+function initSlots(opts: OptionSpec[]): OptionSlot[] {
+    const empty_slots: OptionSlot[] = []
+    const empty_list: string[] = []
+
+    return loop({
+        index: 0,
+        slots: empty_slots
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            s.slots = s.slots.push({
+                present: false,
+                source: ValueSource.Default,
+                value: ParsedValue.None,
+                list: empty_list
+            }).value
+
+            s.index += 1
+        },
+        return: s => s.slots
+    })
+}
+
+function positionalIndices(opts: OptionSpec[]): u64[] {
+    const empty_idx: u64[] = []
+
+    return loop({
+        index: 0,
+        items: empty_idx
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            if (opts[s.index].kind == OptionKind.Positional) {
+                s.items = s.items.push(s.index).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.items
+    })
+}
+
+function bindPositionals(req: {
+    cmd_id: u64,
+    opts: OptionSpec[],
+    slots: OptionSlot[],
+    positionals: string[]
+}): BindOutcome {
+    const { cmd_id, opts, slots, positionals } = req
+
+    const pos_indices = positionalIndices(opts)
+    const none_err: ParseError? = null
+
+    if (positionals.length > pos_indices.length) {
+        const extra = positionals[pos_indices.length]
+
+        return {
+            slots,
+            issue: {
+                kind: ParseErrorKind.UnexpectedPositional,
+                command_id: cmd_id,
+                option: null,
+                argument: extra,
+                message: strings.concatAll(["unexpected argument '", extra, "'"])
+            }
+        }
+    }
+
+    return loop({
+        index: 0,
+        cur_slots: slots,
+        issue: none_err
+    }, {
+        while: s => s.issue.isNull && s.index < positionals.length,
+        next: s => {
+            const opt_idx = pos_indices[s.index]
+            const opt = opts[opt_idx]
+            const raw = positionals[s.index]
+            const parsed = parseTypedValue({
+                cmd_id,
+                opt,
+                raw,
+                argument: raw
+            })
+
+            if (parsed.issue.isNotNull) {
+                s.issue = parsed.issue
+            } else {
+                s.cur_slots = setSlotValue({
+                    slots: s.cur_slots,
+                    opts,
+                    opt_idx,
+                    value: parsed.value,
+                    raw,
+                    source: ValueSource.Positional
+                })
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            slots: s.cur_slots,
+            issue: s.issue
+        })
+    })
+}
+
+function applyDefaults(cmd_id: u64, opts: OptionSpec[], slots: OptionSlot[]):
+    BindOutcome {
+        const none_err: ParseError? = null
+
+        return loop({
+            index: 0,
+            cur_slots: slots,
+            issue: none_err
+        }, {
+            while: s => s.issue.isNull && s.index < opts.length,
+            next: s => {
+                const opt = opts[s.index]
+                if (!s.cur_slots[s.index].present) {
+                    const def_val = opt.default_value
+
+                    if (def_val.isNotNull) {
+                        const parsed = parseTypedValue({
+                            cmd_id,
+                            opt,
+                            raw: def_val,
+                            argument: def_val
+                        })
+
+                        if (parsed.issue.isNotNull) {
+                            s.issue = parsed.issue
+                        } else {
+                            s.cur_slots = setSlotValue({
+                                slots: s.cur_slots,
+                                opts,
+                                opt_idx: s.index,
+                                value: parsed.value,
+                                raw: def_val,
+                                source: ValueSource.Default
+                            })
+                        }
+                    }
+                }
+
+                s.index += 1
+            },
+            return: s => ({
+                slots: s.cur_slots,
+                issue: s.issue
+            })
+        })
+    }
+
+function collectBoundOptions(opts: OptionSpec[], slots: OptionSlot[]): BoundOption[] {
+    const empty_bound: BoundOption[] = []
+
+    return loop({
+        index: 0,
+        items: empty_bound
+    }, {
+        while: s => s.index < opts.length,
+        next: s => {
+            const slot = slots[s.index]
+
+            if (slot.present) {
+                s.items = s.items.push({
+                    name: opts[s.index].name,
+                    value: slot.value,
+                    source: slot.source
+                }).value
+            }
+
+            s.index += 1
+        },
+        return: s => s.items
+    })
+}

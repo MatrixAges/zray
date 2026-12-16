@@ -68,6 +68,7 @@ pub fn RouteView(comptime Input: type) type {
                 .intrinsic = @import("../../function_import.zig").Intrinsic.specifier,
                 .internal = self.internal_rows,
                 .interfaces = self.interfaces,
+                .standard_source = @import("../../standard_sources.zig").isSourceStandard(item.path),
             };
 
             self.input = .{ .target = self.target, .claim = null };
