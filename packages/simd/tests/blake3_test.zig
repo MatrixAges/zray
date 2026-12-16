@@ -10,7 +10,7 @@ fn check(comptime Hash: type, data: []const u8, expected: *const [32]u8) !void {
     try std.testing.expectEqualSlices(u8, expected, &actual);
 
     for ([_]usize{ 1, 7, 63, 500, 4095, 8192 }) |step| {
-        var h = Hash.init();
+        var h = Hash.init(.{});
         var offset: usize = 0;
 
         while (offset < data.len) {
@@ -44,8 +44,51 @@ test "one-shot and streaming BLAKE3 match the standard library" {
     }
 }
 
+fn writerDigest(comptime Hasher: type, data: []const u8) ![32]u8 {
+    var buf: [128]u8 = undefined;
+    var hashing = std.Io.Writer.Hashing(Hasher).init(&buf);
+    var offset: usize = 0;
+
+    while (offset < data.len) {
+        for ([_]usize{ 7, 61, 1025, 8193 }) |size| {
+            const end = @min(offset + size, data.len);
+
+            try hashing.writer.writeAll(data[offset..end]);
+
+            offset = end;
+
+            if (offset == data.len) break;
+        }
+    }
+
+    try hashing.writer.flush();
+
+    var digest: [32]u8 = undefined;
+
+    hashing.hasher.final(&digest);
+
+    return digest;
+}
+
+test "BLAKE3 hashing writers match the standard library across uneven writes" {
+    var bytes: [16384]u8 = undefined;
+
+    for (&bytes, 0..) |*b, i| b.* = @intCast(i % 251);
+
+    for ([_]usize{ 0, 64, 1024, 4096, 16384 }) |len| {
+        const data = bytes[0..len];
+        const expected = try writerDigest(Reference, data);
+
+        inline for (.{ simd.SimdBlake3, simd.blake3.Blake3(true) }) |Hasher| {
+            const actual = try writerDigest(Hasher, data);
+
+            try std.testing.expectEqualSlices(u8, &expected, &actual);
+        }
+    }
+}
+
 test "final preserves the rightmost branch for later updates" {
-    var h = simd.SimdBlake3.init();
+    var h = simd.SimdBlake3.init(.{});
     var bytes: [17411]u8 = undefined;
 
     for (&bytes, 0..) |*b, i| b.* = @truncate(i ^ (i >> 8));

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const backend = @import("backend_protocol");
 const compiler = @import("compiler");
 const builtin = @import("builtin");
@@ -7,7 +8,7 @@ const Compile = @import("../compilation/state.zig");
 const project_model = @import("../project.zig");
 const Loaded = project_model.Loaded;
 const Paths = @import("toolchain_cache").Paths;
-const memory = @import("zx").memory;
+const memory = zx.memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const Inputs = @import("watch_inputs").Inputs;
 const Invocation = application_entry.Input;
@@ -87,7 +88,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var type_edges: TypeEdges = undefined;
 
     if (bundle.signature) |value| {
-        type_edges = try @import("zx").columns.bridge(TypeEdges, scratch, value.types);
+        type_edges = try zx.columns.bridge(TypeEdges, scratch, value.types);
 
         signature_edges = .{
             .input = @backingInt(value.input),
@@ -100,7 +101,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const AbiInput = if (@typeInfo(AbiInputField) == .optional) @typeInfo(AbiInputField).optional.child else AbiInputField;
     const GeneratedField = @FieldType(Invocation, "generated");
     const Generated = if (@typeInfo(GeneratedField) == .optional) @typeInfo(GeneratedField).optional.child else GeneratedField;
-    const zx_columns = @import("zx").columns;
+    const zx_columns = zx.columns;
 
     var invocation = try source.initial_native_application.executeIn(scratch, .{
         .abi = null,
@@ -337,7 +338,7 @@ fn fingerprintModules(allocator: std.mem.Allocator, modules: []const compiler.zi
 
 fn fingerprintJson(allocator: std.mem.Allocator, value: anytype) ![]const u8 {
     var buffer: [1024]u8 = undefined;
-    var hashing = std.Io.Writer.Hashing(std.crypto.hash.Blake3).init(&buffer);
+    var hashing = std.Io.Writer.Hashing(zx.simd.SimdBlake3).init(&buffer);
 
     std.json.Stringify.value(value, .{}, &hashing.writer) catch return error.OutOfMemory;
     hashing.writer.flush() catch return error.OutOfMemory;

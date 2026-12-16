@@ -164,14 +164,15 @@ pub fn Blake3(comptime force_scalar: bool) type {
     return struct {
         const Self = @This();
         const lanes = config.blake3_lanes;
-
+        pub const digest_length: usize = 32;
+        pub const Options = struct {};
         stack: [54]CV = undefined,
         depth: usize = 0,
         chunks: u64 = 0,
         buffer: [chunk_len]u8 = undefined,
         used: usize = 0,
         pending: ?CV = null,
-        pub fn init() Self {
+        pub fn init(_: Options) Self {
             return .{};
         }
         fn push(self: *Self, value: CV) void {
@@ -243,7 +244,7 @@ pub fn Blake3(comptime force_scalar: bool) type {
 
             self.used = rest.len;
         }
-        pub fn final(self: *const Self, out: *[digest_length]u8) void {
+        pub fn final(self: *const Self, out: *[Self.digest_length]u8) void {
             var depth = self.depth;
 
             var output = if (self.pending) |cv| blk: {
@@ -261,8 +262,8 @@ pub fn Blake3(comptime force_scalar: bool) type {
 
             inline for (output.value(), 0..) |word, i| std.mem.writeInt(u32, out[i * 4 ..][0..4], word, .little);
         }
-        pub fn hash(data: []const u8, out: *[digest_length]u8) void {
-            var state = init();
+        pub fn hash(data: []const u8, out: *[Self.digest_length]u8) void {
+            var state = init(.{});
 
             state.update(data);
             state.final(out);

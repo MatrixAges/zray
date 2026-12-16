@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 
 pub const Verdict = enum {
     proved,
@@ -21,7 +22,7 @@ const max_entries = 256;
 var map: std.AutoHashMapUnmanaged([32]u8, Entry) = .{};
 
 pub fn digest(version: []const u8, feasibility: []const u8, correctness: []const u8) [32]u8 {
-    var hasher = std.crypto.hash.Blake3.init(.{});
+    var hasher = zx.simd.SimdBlake3.init(.{});
 
     hasher.update(version);
     hasher.update("\x00");

@@ -1,5 +1,6 @@
 const std = @import("std");
-const Digest = [std.crypto.hash.Blake3.digest_length]u8;
+const SimdBlake3 = @import("simd").SimdBlake3;
+const Digest = [SimdBlake3.digest_length]u8;
 
 /// Fingerprints the compiler sources into the identity that names zxc's persistent caches:
 ///
@@ -53,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
 
     try work.spread(allocator);
 
-    var hash = std.crypto.hash.Blake3.init(.{});
+    var hash = SimdBlake3.init(.{});
 
     field(&hash, "zxc.semantic.cache.v2");
 
@@ -121,7 +122,7 @@ fn digestOf(io: std.Io, path: []const u8, buffer: []u8) !Digest {
     defer file.close(io);
 
     var reader = file.reader(io, &.{});
-    var hash = std.crypto.hash.Blake3.init(.{});
+    var hash = SimdBlake3.init(.{});
 
     while (true) {
         const count = try reader.interface.readSliceShort(buffer);
@@ -183,12 +184,12 @@ fn update(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, name:
     try directory.writeFile(io, .{ .sub_path = name, .data = content });
 }
 
-fn field(hash: *std.crypto.hash.Blake3, bytes: []const u8) void {
+fn field(hash: *SimdBlake3, bytes: []const u8) void {
     integer(hash, bytes.len);
     hash.update(bytes);
 }
 
-fn integer(hash: *std.crypto.hash.Blake3, value: u64) void {
+fn integer(hash: *SimdBlake3, value: u64) void {
     var bytes: [8]u8 = undefined;
 
     std.mem.writeInt(u64, &bytes, value, .little);

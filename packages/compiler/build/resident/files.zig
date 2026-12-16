@@ -4,6 +4,7 @@
 //! file's last change is older than the read by more than the clock's resolution could hide; a file changed close
 //! to its read is read again. Replaced texts stay alive until `release`, since analyses may point into them.
 const std = @import("std");
+const zx = @import("zx");
 const compiler = @import("compiler");
 const snapshot = compiler.input_snapshot;
 const versions = compiler.file_versions;
@@ -213,7 +214,7 @@ pub fn digest(self: *Self, key: []const u8, text: []const u8) [32]u8 {
 pub fn hash(text: []const u8) [32]u8 {
     var result: [32]u8 = undefined;
 
-    std.crypto.hash.Blake3.hash(text, &result, .{});
+    zx.simd.SimdBlake3.hash(text, &result);
 
     return result;
 }

@@ -28,6 +28,13 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .root_source_file = b.path("build/cache_identity/digest.zig"),
         .target = b.graph.host,
         .optimize = .ReleaseSmall,
+        .imports = &.{.{
+            .name = "simd",
+            .module = b.dependency("core", .{
+                .target = b.graph.host,
+                .optimize = .ReleaseSmall,
+            }).module("core").import_table.get("simd").?,
+        }},
     }) });
 
     const run = b.addRunArtifact(tool);
