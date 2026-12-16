@@ -3,7 +3,7 @@ const std = @import("std");
 const config = @import("config.zig");
 const Allocator = std.mem.Allocator;
 const width = config.group_width;
-const empty = 0x80;
+const empty_byte = 0x80;
 const deleted = 0xfe;
 
 pub const BytesContext = struct {
@@ -28,98 +28,25 @@ pub const U64Context = struct {
     }
 };
 
-pub fn SimdMap(comptime K: type, comptime V: type, comptime Context: type) type {
-    return SimdMapWithMode(K, V, Context, false);
-}
+pub const U32Context = struct {
+    pub fn hash(_: U32Context, key: u32) u64 {
+        return U64Context.hash(.{}, @as(u64, key));
+    }
 
-pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: type, comptime force_scalar: bool) type {
+    pub fn eql(_: U32Context, a: u32, b: u32) bool {
+        return a == b;
+    }
+};
+
+pub fn ControlGroup(comptime force_scalar: bool) type {
     return struct {
-        const Self = @This();
-        const ctx: Context = .{};
-        const Entry = struct { key: K, value: V };
-
         const nibble_mask = config.simdEnabled(force_scalar) and
             builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little;
 
         const Mask = if (nibble_mask) u64 else u16;
         const mask_shift = if (nibble_mask) 2 else 0;
 
-        pub const GetOrPutResult = struct {
-            key_ptr: *K,
-            value_ptr: *V,
-            found_existing: bool,
-        };
-
-        controls: []u8 = &.{},
-        entries: []Entry = &.{},
-        len: usize = 0,
-        tombstones: usize = 0,
-        pub fn init() Self {
-            return .{};
-        }
-
-        pub fn deinit(self: *Self, allocator: Allocator) void {
-            allocator.free(self.controls);
-            allocator.free(self.entries);
-
-            self.* = .{};
-        }
-
-        pub fn count(self: *const Self) usize {
-            return self.len;
-        }
-        pub fn capacity(self: *const Self) usize {
-            return self.entries.len;
-        }
-
-        pub fn clearRetainingCapacity(self: *Self) void {
-            @memset(self.controls, empty);
-
-            self.len = 0;
-            self.tombstones = 0;
-        }
-        fn limit(cap: usize) usize {
-            return cap - cap / 8;
-        }
-        pub fn ensureTotalCapacity(self: *Self, allocator: Allocator, new_capacity: usize) !void {
-            if (@max(self.len, new_capacity) <= limit(self.capacity()) - self.tombstones) return;
-
-            var cap = @max(width, self.capacity());
-
-            while (limit(cap) < new_capacity) cap = try std.math.mul(usize, cap, 2);
-
-            var next: Self = .{};
-
-            errdefer next.deinit(allocator);
-
-            next.controls = try allocator.alloc(u8, cap + width);
-            next.entries = try allocator.alloc(Entry, cap);
-
-            @memset(next.controls, empty);
-
-            for (0..self.capacity()) |i| {
-                if (self.controls[i] >= empty) continue;
-
-                const key = self.entries[i].key;
-                const hash = ctx.hash(key);
-                const slot = next.probe(key, hash, true);
-
-                next.insert(slot, hash, key);
-
-                next.entries[slot].value = self.entries[i].value;
-            }
-
-            self.deinit(allocator);
-
-            self.* = next;
-        }
-        fn setControl(self: *Self, i: usize, byte: u8) void {
-            self.controls[i] = byte;
-
-            if (i < width) self.controls[self.capacity() + i] = byte;
-        }
-
-        inline fn hasByte(group: *const [width]u8, byte: u8) bool {
+        pub inline fn hasByte(group: *const [width]u8, byte: u8) bool {
             if (comptime nibble_mask) return matches(group, byte) != 0;
 
             if (comptime config.simdEnabled(force_scalar)) {
@@ -134,7 +61,7 @@ pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: typ
 
             return false;
         }
-        inline fn matches(group: *const [width]u8, byte: u8) Mask {
+        pub inline fn matches(group: *const [width]u8, byte: u8) Mask {
             if (comptime config.simdEnabled(force_scalar)) {
                 const bytes: @Vector(width, u8) = group.*;
                 const eq = bytes == @as(@Vector(width, u8), @splat(byte));
@@ -167,9 +94,104 @@ pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: typ
 
             return mask;
         }
-
-        inline fn firstLane(mask: Mask) usize {
+        pub inline fn firstLane(mask: Mask) usize {
             return @ctz(mask) >> mask_shift;
+        }
+    };
+}
+
+pub fn SimdMap(comptime K: type, comptime V: type, comptime Context: type) type {
+    return SimdMapWithMode(K, V, Context, false);
+}
+
+pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: type, comptime force_scalar: bool) type {
+    return struct {
+        const Self = @This();
+        const ctx: Context = .{};
+        const Entry = struct { key: K, value: V };
+        const Group = ControlGroup(force_scalar);
+        pub const empty: Self = .{};
+        pub const GetOrPutResult = struct {
+            key_ptr: *K,
+            value_ptr: *V,
+            found_existing: bool,
+        };
+
+        controls: []u8 = &.{},
+        entries: []Entry = &.{},
+        len: usize = 0,
+        tombstones: usize = 0,
+        pub fn init() Self {
+            return .{};
+        }
+
+        pub fn deinit(self: *Self, allocator: Allocator) void {
+            allocator.free(self.controls);
+            allocator.free(self.entries);
+
+            self.* = .{};
+        }
+
+        pub fn count(self: *const Self) usize {
+            return self.len;
+        }
+        pub fn capacity(self: *const Self) usize {
+            return self.entries.len;
+        }
+
+        pub fn clearRetainingCapacity(self: *Self) void {
+            @memset(self.controls, empty_byte);
+
+            self.len = 0;
+            self.tombstones = 0;
+        }
+        fn limit(cap: usize) usize {
+            return cap - cap / 8;
+        }
+        pub fn ensureUnusedCapacity(self: *Self, allocator: Allocator, additional: usize) !void {
+            if (additional > std.math.maxInt(usize) - self.len) return error.OutOfMemory;
+            try self.ensureTotalCapacity(allocator, self.len + additional);
+        }
+        pub fn ensureTotalCapacity(self: *Self, allocator: Allocator, new_capacity: usize) !void {
+            if (@max(self.len, new_capacity) <= limit(self.capacity()) - self.tombstones) return;
+
+            var cap = @max(width, self.capacity());
+
+            while (limit(cap) < new_capacity) {
+                if (cap > std.math.maxInt(usize) / 2) return error.OutOfMemory;
+
+                cap *= 2;
+            }
+
+            var next: Self = .{};
+
+            errdefer next.deinit(allocator);
+
+            next.controls = try allocator.alloc(u8, cap + width);
+            next.entries = try allocator.alloc(Entry, cap);
+
+            @memset(next.controls, empty_byte);
+
+            for (0..self.capacity()) |i| {
+                if (self.controls[i] >= empty_byte) continue;
+
+                const key = self.entries[i].key;
+                const hash = ctx.hash(key);
+                const slot = next.probe(key, hash, true);
+
+                next.insert(slot, hash, key);
+
+                next.entries[slot].value = self.entries[i].value;
+            }
+
+            self.deinit(allocator);
+
+            self.* = next;
+        }
+        fn setControl(self: *Self, i: usize, byte: u8) void {
+            self.controls[i] = byte;
+
+            if (i < width) self.controls[self.capacity() + i] = byte;
         }
 
         // A group is searched in full before an empty lane ends the probe.
@@ -187,32 +209,32 @@ pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: typ
                 base = (base + stride) & wrap;
             }) {
                 const group = self.controls[base..][0..width];
-                var tags = matches(group, @intCast(hash >> 57));
+                var tags = Group.matches(group, @intCast(hash >> 57));
 
                 while (tags != 0) : (tags &= tags - 1) {
-                    const i = (base + firstLane(tags)) & wrap;
+                    const i = (base + Group.firstLane(tags)) & wrap;
 
                     if (ctx.eql(self.entries[i].key, key)) return i;
                 }
 
                 if (!inserting) {
-                    if (hasByte(group, empty)) return cap;
+                    if (Group.hasByte(group, empty_byte)) return cap;
 
                     continue;
                 }
 
                 if (self.tombstones != 0 and reuse == cap) {
-                    const holes = matches(group, deleted);
+                    const holes = Group.matches(group, deleted);
 
-                    if (holes != 0) reuse = (base + firstLane(holes)) & wrap;
+                    if (holes != 0) reuse = (base + Group.firstLane(holes)) & wrap;
                 }
 
-                const free = matches(group, empty);
+                const free = Group.matches(group, empty_byte);
 
                 if (free != 0) {
                     if (reuse != cap) return reuse;
 
-                    return (base + firstLane(free)) & wrap;
+                    return (base + Group.firstLane(free)) & wrap;
                 }
             }
         }
@@ -256,16 +278,29 @@ pub fn SimdMapWithMode(comptime K: type, comptime V: type, comptime Context: typ
             if (self.capacity() == 0) try self.ensureTotalCapacity(allocator, 1);
 
             const hash = ctx.hash(key);
-            var i = self.probe(key, hash, true);
-            const found = self.controls[i] < empty;
+            const i = self.probe(key, hash, true);
+
+            if (self.controls[i] == empty_byte and self.len + self.tombstones == limit(self.capacity())) {
+                try self.ensureUnusedCapacity(allocator, 1);
+
+                return self.finishPut(self.probe(key, hash, true), hash, key);
+            }
+
+            return self.finishPut(i, hash, key);
+        }
+
+        pub fn getOrPutAssumeCapacity(self: *Self, key: K) GetOrPutResult {
+            std.debug.assert(self.capacity() > 0);
+
+            const hash = ctx.hash(key);
+
+            return self.finishPut(self.probe(key, hash, true), hash, key);
+        }
+        fn finishPut(self: *Self, i: usize, hash: u64, key: K) GetOrPutResult {
+            const found = self.controls[i] < empty_byte;
 
             if (!found) {
-                if (self.controls[i] == empty and self.len + self.tombstones == limit(self.capacity())) {
-                    try self.ensureTotalCapacity(allocator, self.len + 1);
-
-                    i = self.probe(key, hash, true);
-                }
-
+                std.debug.assert(self.controls[i] == deleted or self.len + self.tombstones < limit(self.capacity()));
                 self.insert(i, hash, key);
             }
 

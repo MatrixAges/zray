@@ -156,3 +156,70 @@ fn grow(a: std.mem.Allocator) !void {
 test "allocation failures preserve existing entries and release partial allocations" {
     try testing.checkAllAllocationFailures(allocator, grow, .{});
 }
+
+test "u32 map reserves from empty and rejects overflowing reservations" {
+    const U32Map = simd.SimdMap(u32, u32, simd.U32Context);
+    var map: U32Map = .empty;
+
+    defer map.deinit(allocator);
+
+    try map.ensureUnusedCapacity(allocator, 0);
+    try testing.expectEqual(0, map.capacity());
+    try map.ensureUnusedCapacity(allocator, 2);
+
+    for ([_]u32{ 0, std.math.maxInt(u32) }) |key| {
+        try testing.expectEqual(simd.U64Context.hash(.{}, key), simd.U32Context.hash(.{}, key));
+
+        const item = map.getOrPutAssumeCapacity(key);
+
+        try testing.expect(!item.found_existing);
+        try testing.expectEqual(key, item.key_ptr.*);
+
+        item.value_ptr.* = ~key;
+    }
+
+    try testing.expectError(error.OutOfMemory, map.ensureUnusedCapacity(allocator, std.math.maxInt(usize)));
+    try testing.expectEqual(2, map.count());
+    try testing.expectEqual(0, map.get(std.math.maxInt(u32)).?);
+}
+
+test "reserved batches replace tombstones at the load limit without growing" {
+    inline for (.{ false, true }) |scalar| {
+        const U32Map = simd.SimdMapWithMode(u32, u32, simd.U32Context, scalar);
+        var map: U32Map = .empty;
+
+        defer map.deinit(allocator);
+
+        try map.ensureUnusedCapacity(allocator, 56);
+
+        for (0..56) |i| {
+            const key: u32 = @intCast(i);
+            const item = map.getOrPutAssumeCapacity(key);
+
+            item.value_ptr.* = key;
+        }
+
+        for (0..64) |round| {
+            const start = round * 28;
+
+            for (start..start + 28) |i| try testing.expect(map.remove(@intCast(i)));
+            try map.ensureUnusedCapacity(allocator, 28);
+            try testing.expectEqual(64, map.capacity());
+
+            for (start + 28..start + 84) |i| {
+                const key: u32 = @intCast(i);
+                const item = map.getOrPutAssumeCapacity(key);
+
+                try testing.expectEqual(i < start + 56, item.found_existing);
+
+                if (item.found_existing) {
+                    try testing.expectEqual(key, item.value_ptr.*);
+                } else {
+                    item.value_ptr.* = key;
+                }
+            }
+
+            try testing.expectEqual(56, map.count());
+        }
+    }
+}

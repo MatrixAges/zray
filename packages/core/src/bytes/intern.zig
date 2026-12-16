@@ -8,11 +8,13 @@ pub const StringInterner = struct {
 
     pool: std.ArrayList(u8) = .empty,
     entries: std.ArrayList(table.Entry) = .empty,
-    buckets: std.ArrayList(u32) = .empty,
+    controls: []u8 = &.{},
+    buckets: []u32 = &.{},
     pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
         self.pool.deinit(allocator);
         self.entries.deinit(allocator);
-        self.buckets.deinit(allocator);
+        allocator.free(self.controls);
+        allocator.free(self.buckets);
     }
 
     pub fn count(self: *const Self) usize {
@@ -24,23 +26,28 @@ pub const StringInterner = struct {
 
         return self.pool.items[entry.offset..][0..entry.len];
     }
-
+    fn probe(self: *const Self, text: []const u8, hash: u64) table.Probe {
+        return table.probe(self.controls, self.buckets, self.entries.items, self.pool.items, text, hash);
+    }
     pub fn find(self: *const Self, text: []const u8) ?StringId {
-        return table.probe(self.buckets.items, self.entries.items, self.pool.items, text, std.hash.Wyhash.hash(0, text)).id;
+        return self.probe(text, std.hash.Wyhash.hash(0, text)).id;
     }
     pub fn intern(self: *Self, allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error!StringId {
         const hash = std.hash.Wyhash.hash(0, text);
-        var hit = table.probe(self.buckets.items, self.entries.items, self.pool.items, text, hash);
+        var hit = self.probe(text, hash);
 
         if (hit.id) |id| return id;
 
-        if ((self.entries.items.len + 1) * 4 > self.buckets.items.len * 3) {
-            try table.grow(allocator, &self.buckets, self.entries.items);
+        if (text.len > std.math.maxInt(u32) - self.pool.items.len or
+            self.count() >= std.math.maxInt(u32)) return error.OutOfMemory;
 
-            hit = table.probe(self.buckets.items, self.entries.items, self.pool.items, text, hash);
+        if (self.count() == self.buckets.len - self.buckets.len / 8) {
+            try table.grow(allocator, &self.controls, &self.buckets, self.entries.items);
+
+            hit = self.probe(text, hash);
         }
 
-        if (text.len > std.math.maxInt(u32) - self.pool.items.len or self.entries.items.len >= std.math.maxInt(u32)) return error.OutOfMemory;
+        // Both lists own any reserved space even if the second reservation fails.
         try self.entries.ensureUnusedCapacity(allocator, 1);
         try self.pool.ensureUnusedCapacity(allocator, text.len);
 
@@ -48,8 +55,7 @@ pub const StringInterner = struct {
 
         self.entries.appendAssumeCapacity(.{ .offset = @intCast(self.pool.items.len), .len = @intCast(text.len), .hash = hash });
         self.pool.appendSliceAssumeCapacity(text);
-
-        self.buckets.items[hit.slot] = id + 1;
+        table.insert(self.controls, self.buckets, hit.slot, hash, id);
 
         return id;
     }

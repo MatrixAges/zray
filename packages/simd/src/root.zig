@@ -6,6 +6,7 @@ pub const blake3 = @import("blake3.zig");
 pub const SimdMap = hash_map.SimdMap;
 pub const SimdMapWithMode = hash_map.SimdMapWithMode;
 pub const BytesContext = hash_map.BytesContext;
+pub const U32Context = hash_map.U32Context;
 pub const U64Context = hash_map.U64Context;
 pub const SimdScanner = scanner.SimdScanner;
 pub const Scanner = scanner.Scanner;

@@ -120,7 +120,7 @@ pub const NameCache = struct {
         ids: std.ArrayList(u32) = .empty,
     };
     columns: Columns = .{},
-    by_name: std.StringHashMapUnmanaged(u32) = .empty,
+    by_name: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
     pub fn count(self: *const Self) u32 {
         return @intCast(self.columns.names.items.len);
     }
@@ -134,7 +134,7 @@ pub const NameCache = struct {
         if (cache.names.len > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
         try self.columns.names.ensureUnusedCapacity(allocator, cache.names.len);
         try self.columns.ids.ensureUnusedCapacity(allocator, cache.ids.len);
-        try self.by_name.ensureUnusedCapacity(allocator, @intCast(cache.names.len));
+        try self.by_name.ensureUnusedCapacity(allocator, cache.names.len);
 
         self.columns.names.appendSliceAssumeCapacity(cache.names);
         self.columns.ids.appendSliceAssumeCapacity(cache.ids);

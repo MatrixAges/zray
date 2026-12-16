@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-457.md](waves/wave-457.md)：完成 `[x] CB-2b`（`SimdScanner.isAsciiOnly` 接入 `core/src/utf8.zig`；`std/src/bytes/{fast,find}.zig` 与 `bytes.zig` 升级为 16B ARM64 NEON `shrn` 扫描、`findScalar` 与非 LLVM 标量回退且保持 `packages/std` 零外部依赖；`compiler/src/rx/syntax/{until,starts,comment,whitespace}.zx` 迁至 `std:bytes` 消除 4 处逐字节循环；`smoke_stage1 wall=9.98s / infer=2715ms / 334MB / 12.79MB`，`test-standard-runtime`/`test-rx-text`/`test-standard-cli`/`test-rx-cli`/`test-bytes-index` 与 `test:rules 49/49` 全绿）。
+- [wave-458.md](waves/wave-458.md)：完成 `[x] CB-2c`（扩展 `SimdMap` 并抽取共享 `ControlGroup`；将 `core/bytes/StringInterner`、`core.bytes.Map` 及编译器 7 张热查找表迁至 `SimdMap` / SwissTable NEON 探测；`6` 份核心清单 `PARITY_EXACT=PASS`，`smoke_stage1 wall=10.08s / infer=2758ms / 334MB / 12.79MB`，`simd` `Debug`/`ReleaseSafe`、`compiler test-rx`、`cli`、`test-arena`/`test-bytes-index`/`test-standard-cli`/`test-rx-cli`/`test-semantic-lint` 与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`CB-2c`（试点 2 — `SimdMap` 接入 `BytesIndex` / `U64Map` / `TypeTable` 去重与语义缓存查找，[方案](../zx_cold_build_10s_simd_backend_plan.md#L196)）**：实测 `main.json` `infer` 降耗、峰值 RSS 无退化且 6 清单输出与 `stage0` **逐字节完全一致（`PARITY_EXACT`）**。
-2. **后续主线**：`CB-2d`（`SimdBitSet` 接入 `genz` `05a`/`05c`）→ `CB-2e`（`SimdBlake3` 接入指纹与缓存 + `FS-2` 契约）→ `EU-1` / `GW` → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`CB-2d`（试点 3 — `SimdBitSet` / `DenseBitSet` 接入 `genz` 唯一性/所有权/借用/DCE 热路径 `05a`/`05c`，[方案](../zx_cold_build_10s_simd_backend_plan.md#L197)）**：实测 `05a`/`05c` 降耗及全仓 `[ownership-audit] total=0`。
+2. **后续主线**：`CB-2e`（`SimdBlake3` 接入指纹与缓存 + `FS-2` 契约）→ `EU-1` / `GW` 优先接入 → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

@@ -6,6 +6,7 @@ pub const ir = @import("ir.zig");
 pub const utf8 = @import("utf8.zig");
 pub const columns = @import("columns.zig");
 pub const facade = @import("facade.zig");
+pub const simd = @import("simd");
 pub const memory = @import("memory");
 pub const parallel = @import("parallel.zig");
 pub const profile = @import("profile.zig");
@@ -72,7 +73,7 @@ pub const bytes = struct {
         }
     };
     pub fn Map(comptime Value: type) type {
-        return std.HashMapUnmanaged([]const u8, Value, Context, std.hash_map.default_max_load_percentage);
+        return simd.SimdMap([]const u8, Value, Context);
     }
 };
 
