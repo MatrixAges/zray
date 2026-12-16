@@ -747,18 +747,6 @@ pub fn build(b: *std.Build) void {
     const backend_step = b.step("test-backend-protocol", "Validate backend framing ownership and malformed diagnostics");
     const backend_protocol = cli_dependency.module("backend_protocol");
 
-    const backend_protocol_mod = consolidate.addDirectoryTestModule(
-        b,
-        "tests/incremental/backend_protocol",
-        &.{ "state", "invalid", "edges", "resources", "graph", "source" },
-        target,
-        optimize,
-        &.{
-            .{ .name = "backend_protocol", .module = backend_protocol },
-            .{ .name = "allocation_testing", .module = allocation_testing },
-        },
-    );
-
     test_step.dependOn(backend_step);
 
     const publish_step = b.step("test-backend-publish", "Validate real artifact publication gates and preserved outputs");
@@ -784,6 +772,20 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const backend_protocol_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/backend_protocol",
+        &.{ "state", "invalid", "edges", "resources", "graph", "source" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "backend_protocol", .module = backend_protocol },
+            .{ .name = "cli_source", .module = observed.import_table.get("cli_source").? },
+            .{ .name = "cli_abi", .module = observed.import_table.get("cli_abi").? },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
+
     const publish_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/incremental/backend_publish",
@@ -798,10 +800,7 @@ pub fn build(b: *std.Build) void {
         },
     );
 
-    backend_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "backend-protocol-tests", target, optimize, &.{
-        .{ .name = "backend-protocol", .module = backend_protocol_mod },
-    })).step);
-
+    backend_step.dependOn(consolidate.addTestRun(b, "backend-protocol", optimize, backend_protocol_mod));
     publish_step.dependOn(consolidate.addTestRun(b, "backend-publish", optimize, publish_mod));
     test_step.dependOn(publish_step);
 

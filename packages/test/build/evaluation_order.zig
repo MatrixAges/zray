@@ -69,7 +69,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             test_source = emit.addOutputFileArg("logical_test.zig");
 
             const check_copy = b.addWriteFiles();
-            const check_src = check_copy.addCopyFile(b.path("tests/runtime/evaluation_order/logical_check.zig"), "logical_check.zig");
+
+            const check_src = check_copy.addCopyFile(
+                b.path("tests/runtime/evaluation_order/logical_check.zig"),
+                b.fmt("{d}/logical_check.zig", .{index}),
+            );
 
             const trace_check = b.createModule(.{
                 .root_source_file = check_src,
@@ -98,7 +102,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         entries.appendAssumeCapacity(.{ .name = path, .module = suite_mod });
     }
 
-    const run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "evaluation-order-tests", target, optimize, entries.items)).step;
+    const run = consolidate.addMultiTestRun(b, "evaluation-order-tests", optimize, entries.items);
 
     step.dependOn(run);
     template_step.dependOn(run);

@@ -1,6 +1,5 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const protocol = @import("backend_protocol");
 const fixture = @import("fixture.zig");
 const allocator = std.testing.allocator;
 
@@ -10,14 +9,14 @@ test "backend result owns inputs and stderr" {
     defer allocator.free(bytes);
 
     var stderr = [_]u8{ 'l', 'o', 'g' };
-    var result = try protocol.decode(allocator, bytes, &stderr, .{ .exited = 0 });
+    var result = try fixture.decode(allocator, bytes, &stderr, .{ .exited = 0 });
 
     defer result.deinit();
     @memset(bytes, 0);
     @memset(&stderr, 0);
 
-    try std.testing.expect(result.succeeded and result.inputs_complete);
-    try std.testing.expectEqualStrings("a.zig", result.inputs[0].path);
+    try std.testing.expect(result.response.status == .SuccessWithInputs);
+    try std.testing.expectEqualStrings("a.zig", result.response.paths.rows[0].path);
     try std.testing.expectEqualStrings("log", result.stderr);
 }
 
@@ -26,11 +25,11 @@ test "backend success without input frame is incomplete for dependency tracking"
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "", .{ .exited = 0 });
+    var result = try fixture.decode(allocator, bytes, "", .{ .exited = 0 });
 
     defer result.deinit();
 
-    try std.testing.expect(result.succeeded and !result.inputs_complete);
+    try std.testing.expect(result.response.status == .Success);
 }
 
 test "backend nonzero termination prevents success" {
@@ -38,11 +37,11 @@ test "backend nonzero termination prevents success" {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "failed", .{ .exited = 1 });
+    var result = try fixture.decode(allocator, bytes, "failed", .{ .exited = 1 });
 
     defer result.deinit();
 
-    try std.testing.expect(!result.succeeded and !result.inputs_complete);
+    try std.testing.expect(result.response.status == .BackendFailed);
 }
 
 test "backend missing digest prevents success" {
@@ -50,11 +49,11 @@ test "backend missing digest prevents success" {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "", .{ .exited = 0 });
+    var result = try fixture.decode(allocator, bytes, "", .{ .exited = 0 });
 
     defer result.deinit();
 
-    try std.testing.expect(!result.succeeded);
+    try std.testing.expect(result.response.status == .BackendFailed);
 }
 
 test "backend later input snapshot replaces earlier paths" {
@@ -62,12 +61,12 @@ test "backend later input snapshot replaces earlier paths" {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "", .{ .exited = 0 });
+    var result = try fixture.decode(allocator, bytes, "", .{ .exited = 0 });
 
     defer result.deinit();
 
-    try std.testing.expect(result.inputs_complete);
-    try std.testing.expectEqual(@as(usize, 0), result.inputs.len);
+    try std.testing.expect(result.response.status == .SuccessWithInputs);
+    try std.testing.expectEqual(@as(usize, 0), result.response.paths.rows.len);
 }
 
 test "backend decoder cleans up every allocation failure" {
@@ -79,11 +78,11 @@ fn checkAllocations(gpa: std.mem.Allocator) !void {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(gpa, bytes, "stderr", .{ .exited = 0 });
+    var result = try fixture.decode(gpa, bytes, "stderr", .{ .exited = 0 });
 
     defer result.deinit();
 
-    try std.testing.expect(result.succeeded);
+    try std.testing.expect(result.response.status == .SuccessWithInputs);
 }
 
 test "backend valid diagnostic remains readable and prevents success" {
@@ -95,18 +94,19 @@ test "backend valid diagnostic remains readable and prevents success" {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "", .{ .exited = 0 });
+    var result = try fixture.decode(allocator, bytes, "", .{ .exited = 0 });
 
     defer result.deinit();
     @memset(bytes, 0);
 
-    try std.testing.expect(!result.succeeded);
+    try std.testing.expect(result.response.status == .BackendFailed);
 
-    const messages = result.diagnostics.getMessages();
+    const diagnostics = result.diagnostics();
+    const messages = diagnostics.getMessages();
 
     try std.testing.expectEqual(@as(usize, 1), messages.len);
 
-    const message = result.diagnostics.getErrorMessage(messages[0]);
+    const message = diagnostics.getErrorMessage(messages[0]);
 
-    try std.testing.expectEqualStrings("bad", result.diagnostics.nullTerminatedString(message.msg));
+    try std.testing.expectEqualStrings("bad", diagnostics.nullTerminatedString(message.msg));
 }

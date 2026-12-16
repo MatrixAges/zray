@@ -1,6 +1,5 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const protocol = @import("backend_protocol");
 const fixture = @import("fixture.zig");
 const allocator = std.testing.allocator;
 
@@ -21,13 +20,13 @@ fn checkDiagnostics(gpa: std.mem.Allocator, malformed: bool) !void {
 
     defer allocator.free(bytes);
 
-    if (protocol.decode(gpa, bytes, "stderr", .{ .exited = 1 })) |decoded| {
+    if (fixture.decode(gpa, bytes, "stderr", .{ .exited = 1 })) |decoded| {
         var result = decoded;
 
         defer result.deinit();
 
         try std.testing.expect(!malformed);
-        try std.testing.expectEqual(@as(u32, 1), result.diagnostics.errorMessageCount());
+        try std.testing.expectEqual(@as(u32, 1), result.diagnostics().errorMessageCount());
     } else |err| {
         if (malformed and err == error.InvalidBackendProtocol) return;
 

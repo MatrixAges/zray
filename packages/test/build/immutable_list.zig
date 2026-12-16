@@ -77,7 +77,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     }
 
     if (entries.items.len > 0) {
-        step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "immutable-list-tests", target, optimize, entries.items)).step);
+        step.dependOn(consolidate.addMultiTestRun(b, "immutable-list-tests", optimize, entries.items));
     }
 
     return step;

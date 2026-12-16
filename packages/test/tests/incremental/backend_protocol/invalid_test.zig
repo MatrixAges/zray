@@ -1,5 +1,4 @@
 const std = @import("std");
-const protocol = @import("backend_protocol");
 const fixture = @import("fixture.zig");
 const allocator = std.testing.allocator;
 
@@ -9,7 +8,7 @@ test "backend rejects truncated headers and frame bodies" {
     defer allocator.free(bytes);
 
     for (1..bytes.len) |length| {
-        try std.testing.expectError(error.InvalidBackendProtocol, protocol.decode(allocator, bytes[0..length], "", .{ .exited = 0 }));
+        try std.testing.expectError(error.InvalidBackendProtocol, fixture.decode(allocator, bytes[0..length], "", .{ .exited = 0 }));
     }
 }
 
@@ -50,7 +49,7 @@ fn expectFailure(expected: anyerror, frames: []const fixture.Frame) !void {
 
     defer allocator.free(bytes);
 
-    if (protocol.decode(allocator, bytes, "", .{ .exited = 0 })) |decoded| {
+    if (fixture.decode(allocator, bytes, "", .{ .exited = 0 })) |decoded| {
         var result = decoded;
 
         defer result.deinit();
@@ -105,7 +104,7 @@ test "backend rejects wrong digest lengths" {
 }
 
 test "backend rejects unknown message tag" {
-    try expectFailure(error.InvalidBackendProtocol, &.{ fixture.version, .{ .tag = @enumFromInt(0xffffffff), .body = "" } });
+    try expectFailure(error.InvalidBackendProtocol, &.{ fixture.version, .{ .tag = @fromBackingInt(@intCast(0xffffffff)), .body = "" } });
 }
 
 test "backend rejects invalid input path prefix" {

@@ -1,5 +1,4 @@
 const std = @import("std");
-const protocol = @import("backend_protocol");
 const fixture = @import("fixture.zig");
 
 pub fn chain(allocator: std.mem.Allocator, depth: usize, branches: u32) ![]u32 {
@@ -34,13 +33,13 @@ pub fn check(allocator: std.mem.Allocator, extra: []const u32, expected: ?anyerr
 
     defer backing.free(bytes);
 
-    if (protocol.decode(allocator, bytes, "", .{ .exited = 1 })) |decoded| {
+    if (fixture.decode(allocator, bytes, "", .{ .exited = 1 })) |decoded| {
         var result = decoded;
 
         defer result.deinit();
 
         try std.testing.expect(expected == null);
-        try std.testing.expectEqual(extra[0], result.diagnostics.errorMessageCount());
+        try std.testing.expectEqual(extra[0], result.diagnostics().errorMessageCount());
     } else |err| {
         if (err == error.OutOfMemory) return err;
         try std.testing.expectEqual(expected orelse return err, err);

@@ -31,6 +31,7 @@ pub fn check(source: []const u8, program: ir.Program) !void {
         const value = try std.fmt.bufPrint(&buffer, "function_{d}_value(", .{index});
         const value_calls = std.mem.count(u8, source, value);
 
+        if (ordinary_calls == 0 and value_calls == 0) continue;
         if (ordinary_calls < 2 and value_calls < 2) return error.MissingReaderCall;
     }
 

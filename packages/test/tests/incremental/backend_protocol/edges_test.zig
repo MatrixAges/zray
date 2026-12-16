@@ -1,5 +1,4 @@
 const std = @import("std");
-const protocol = @import("backend_protocol");
 const fixture = @import("fixture.zig");
 const allocator = std.testing.allocator;
 
@@ -14,14 +13,14 @@ test "backend cache flag preserves every digest byte" {
 
         defer allocator.free(bytes);
 
-        var result = try protocol.decode(allocator, bytes, "", .{ .exited = 0 });
+        var result = try fixture.decode(allocator, bytes, "", .{ .exited = 0 });
 
         defer result.deinit();
         @memset(bytes, 0);
 
-        try std.testing.expect(result.succeeded);
-        try std.testing.expectEqual(flag == 1, result.cached);
-        try std.testing.expectEqualSlices(u8, body[1..], &result.digest.?);
+        try std.testing.expect(result.response.status == .Success);
+        try std.testing.expectEqual(flag == 1, result.response.cached);
+        try std.testing.expectEqualSlices(u8, body[1..], result.response.digest.?);
     }
 }
 
@@ -30,10 +29,10 @@ test "backend signal termination prevents success" {
 
     defer allocator.free(bytes);
 
-    var result = try protocol.decode(allocator, bytes, "", .{ .signal = .KILL });
+    var result = try fixture.decode(allocator, bytes, "", .{ .signal = .KILL });
 
     defer result.deinit();
 
-    try std.testing.expect(!result.succeeded and !result.inputs_complete);
+    try std.testing.expect(result.response.status == .BackendFailed);
     try std.testing.expectEqual(std.posix.SIG.KILL, result.termination.signal);
 }

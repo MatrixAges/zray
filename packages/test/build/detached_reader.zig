@@ -47,7 +47,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         }
     }
 
-    const run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "detached-reader-tests", target, optimize, entries.items)).step;
+    const run = consolidate.addMultiTestRun(b, "detached-reader-tests", optimize, entries.items);
 
     step.dependOn(run);
     views_step.dependOn(run);

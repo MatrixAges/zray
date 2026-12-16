@@ -49,7 +49,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     }
 
     if (entries.items.len > 0) {
-        step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "object-shorthand-tests", target, optimize, entries.items)).step);
+        step.dependOn(consolidate.addMultiTestRun(b, "object-shorthand-tests", optimize, entries.items));
     }
 
     return step;

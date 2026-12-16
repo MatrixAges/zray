@@ -23,7 +23,7 @@ pub fn check(result: program.Output, seed: *const seed_input.Seed, args: Case, l
 
     defer values.deinit(std.testing.allocator);
 
-    for (seed.values[0..args.seed]) |cell| try values.append(std.testing.allocator, cell);
+    for (seed.pointers[0..args.seed]) |cell| try values.append(std.testing.allocator, cell);
 
     var seen: u64 = 0;
     var current_label = label;
