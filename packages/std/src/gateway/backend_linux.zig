@@ -522,6 +522,16 @@ pub fn LinuxReactor(comptime Handler: type) type {
             _ = linux.epoll_ctl(epfd, linux.EPOLL.CTL_MOD, fd, &ev);
             conn.write_armed = enable;
         }
+        fn epollRearmIn(epfd: linux.fd_t, conn: *pool.Conn) void {
+            const fd: linux.fd_t = @intCast(conn.os_handle);
+
+            var ev = linux.epoll_event{
+                .events = linux.EPOLL.IN | linux.EPOLL.ET | linux.EPOLL.RDHUP,
+                .data = .{ .u64 = conn.slot_idx },
+            };
+
+            _ = linux.epoll_ctl(epfd, linux.EPOLL.CTL_MOD, fd, &ev);
+        }
         fn epollFlushWrite(
             ctx: Handler.Context,
             gpa: std.mem.Allocator,
@@ -625,8 +635,10 @@ pub fn LinuxReactor(comptime Handler: type) type {
             peer_eof: bool,
         ) void {
             if (peer_eof) conn.peer_eof = true;
+            if (conn.write_armed) return;
 
             const fd: linux.fd_t = @intCast(conn.os_handle);
+            var flushed_count: u8 = 0;
 
             while (true) {
                 const avail = conn.prepareReadSlice();
@@ -655,6 +667,15 @@ pub fn LinuxReactor(comptime Handler: type) type {
                             scratch.resetRequest();
 
                             if (!flushed) return;
+                            if (conn.write_armed) return;
+
+                            flushed_count += 1;
+
+                            if (flushed_count >= 4) {
+                                epollRearmIn(epfd, conn);
+
+                                return;
+                            }
 
                             continue;
                         },
@@ -691,7 +712,7 @@ pub fn LinuxReactor(comptime Handler: type) type {
                 }
             }
 
-            if (conn.hasPendingWrite()) {
+            if (conn.hasPendingWrite() and !conn.write_armed) {
                 _ = epollFlushWrite(ctx, gpa, epfd, conn_pool, states, conn, scratch);
 
                 scratch.resetRequest();
@@ -817,6 +838,7 @@ pub fn LinuxReactor(comptime Handler: type) type {
 
                     if ((ev.events & linux.EPOLL.OUT) != 0) {
                         if (!epollFlushWrite(ctx.handler_ctx, ctx.gpa, epfd, &conn_pool, states, conn, &scratch)) continue;
+                        if (conn.write_armed) continue;
                     }
 
                     if ((ev.events & (linux.EPOLL.IN | linux.EPOLL.RDHUP)) != 0) {

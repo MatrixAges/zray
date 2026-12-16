@@ -64,9 +64,26 @@ jobs:
                   reactor_bin = reactor_dir / "zig-out" / "bin" / f"zray_reactor{exe}"
                   baseline_bin = reactor_dir / "zig-out" / "bin" / f"zig_std_baseline{exe}"
 
-                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None) -> None:
+                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None, timeout_s: int = 180) -> None:
                       print(f"=== [{os.environ['JOB_ID']}] {name} ===", flush=True)
-                      proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                      try:
+                          proc = subprocess.run(
+                              cmd,
+                              cwd=cwd,
+                              stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT,
+                              text=True,
+                              timeout=timeout_s,
+                          )
+                      except subprocess.TimeoutExpired as exc:
+                          out = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+                          if out:
+                              print(out, flush=True)
+                          lines = out.splitlines()
+                          snippet = lines[:15] + ["..."] + lines[-25:] if len(lines) > 40 else lines
+                          clean = " | ".join(snippet).replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
+                          print(f"::error title={os.environ['JOB_ID']}-{name}-TIMEOUT::{clean[:1500]}", flush=True)
+                          sys.exit(124)
                       if proc.stdout:
                           print(proc.stdout, flush=True)
                       if proc.returncode != 0:
@@ -76,9 +93,10 @@ jobs:
                           print(f"::error title={os.environ['JOB_ID']}-{name}::{clean[:1500]}", flush=True)
                           sys.exit(proc.returncode)
 
-                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir)
-                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir)
+                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir, timeout_s=180)
+                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir, timeout_s=240)
                   run_step(
                       "protocol-parity-tests",
                       [sys.executable, str(scripts_dir / "test_reactor.py"), "--reactor", str(reactor_bin), "--baseline", str(baseline_bin)],
+                      timeout_s=180,
                   )

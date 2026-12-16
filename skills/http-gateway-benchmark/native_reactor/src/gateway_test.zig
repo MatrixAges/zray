@@ -313,6 +313,9 @@ const win_net = if (is_windows) struct {
     const SOCK_STREAM: i32 = 1;
     const INVALID_SOCKET: usize = ~@as(usize, 0);
     const SD_SEND: i32 = 1;
+    const SOL_SOCKET: i32 = 0xffff;
+    const SO_SNDTIMEO: i32 = 0x1005;
+    const SO_RCVTIMEO: i32 = 0x1006;
 
     const SockAddrIn = extern struct {
         sin_family: i16,
@@ -322,7 +325,9 @@ const win_net = if (is_windows) struct {
     };
 
     extern "ws2_32" fn WSAStartup(wVersionRequested: u16, lpWSAData: *anyopaque) callconv(.winapi) i32;
+    extern "ws2_32" fn WSAGetLastError() callconv(.winapi) i32;
     extern "ws2_32" fn socket(af: i32, kind: i32, protocol: i32) callconv(.winapi) usize;
+    extern "ws2_32" fn setsockopt(s: usize, level: i32, optname: i32, optval: *const anyopaque, optlen: i32) callconv(.winapi) i32;
     extern "ws2_32" fn connect(s: usize, name: *const anyopaque, namelen: i32) callconv(.winapi) i32;
     extern "ws2_32" fn send(s: usize, buf: [*]const u8, len: i32, flags: i32) callconv(.winapi) i32;
     extern "ws2_32" fn recv(s: usize, buf: [*]u8, len: i32, flags: i32) callconv(.winapi) i32;
@@ -368,6 +373,10 @@ fn connectLoopback(port: u16) !Sock {
         if (sock == win_net.INVALID_SOCKET) return error.SocketFailed;
 
         errdefer closeSock(sock);
+
+        const timeout_ms: u32 = 5000;
+        _ = win_net.setsockopt(sock, win_net.SOL_SOCKET, win_net.SO_RCVTIMEO, &timeout_ms, @sizeOf(u32));
+        _ = win_net.setsockopt(sock, win_net.SOL_SOCKET, win_net.SO_SNDTIMEO, &timeout_ms, @sizeOf(u32));
 
         const addr = win_net.SockAddrIn{
             .sin_family = win_net.AF_INET,
@@ -485,15 +494,28 @@ fn recvExactPrefix(sock: Sock, buf: []u8, needle: []const u8) !usize {
 }
 
 fn runLoopbackSuite(mode: types.BackendMode) !void {
+    var stage: []const u8 = "start";
+
+    errdefer std.debug.print(
+        "[gateway_test] FAIL mode={s} stage={s} wsa={d}\n",
+        .{ @tagName(mode), stage, if (is_windows) win_net.WSAGetLastError() else 0 },
+    );
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=start\n", .{@tagName(mode)});
+    }
+
     var harness = ServerHarness{ .mode = mode };
 
     try harness.start();
 
-    defer harness.stop();
+    errdefer harness.stop();
 
     const port = harness.ready.port;
 
     // 1. 16-way pipelining + HEAD + Content-Length & no Transfer-Encoding
+    stage = "1_pipeline";
+
     {
         const sock = try connectLoopback(port);
 
@@ -532,6 +554,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 2. 128 KB large GET zero-copy scatter-gather response
+    stage = "2_large128k";
+
     {
         const sock = try connectLoopback(port);
 
@@ -553,6 +577,12 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 3. 64 KB large POST dynamic body echo
+    stage = "3_post64k";
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=3_post64k\n", .{@tagName(mode)});
+    }
+
     {
         const sock = try connectLoopback(port);
 
@@ -584,6 +614,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 4. Expect: 100-continue + oversized 413 refusal
+    stage = "4a_expect100";
+
     {
         const sock = try connectLoopback(port);
 
@@ -603,6 +635,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.endsWith(u8, final_buf[0..n_fin], "\r\n\r\n42"));
     }
 
+    stage = "4b_expect413";
+
     {
         const sock = try connectLoopback(port);
 
@@ -618,6 +652,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 5. Slowloris partial header held open while concurrent requests finish
+    stage = "5_slowloris";
+
     {
         const slow = try connectLoopback(port);
 
@@ -641,6 +677,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 6. Chunked POST + trailers, truncated EOF -> 400, trailing bytes -> 200 + 400
+    stage = "6a_chunked";
+
     {
         const sock = try connectLoopback(port);
 
@@ -653,6 +691,12 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         defer std.testing.allocator.free(raw);
 
         try std.testing.expect(std.mem.endsWith(u8, raw, "\r\n\r\n42"));
+    }
+
+    stage = "6b_trunc_eof";
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=6b_trunc_eof\n", .{@tagName(mode)});
     }
 
     {
@@ -671,6 +715,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.startsWith(u8, raw, "HTTP/1.1 400 Bad Request\r\n"));
     }
 
+    stage = "6c_trail_eof";
+
     {
         const sock = try connectLoopback(port);
 
@@ -687,6 +733,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.startsWith(u8, raw, "HTTP/1.1 200 OK\r\n"));
         try std.testing.expect(std.mem.indexOf(u8, raw, "HTTP/1.1 400 Bad Request\r\n") != null);
     }
+
+    stage = "6d_delayed_eof";
 
     {
         const sock = try connectLoopback(port);
@@ -710,6 +758,12 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 7. HttpResponse.respond keep-alive vs close, closeAfterSend, and 20 KB scratch response
+    stage = "7a_scratch20k";
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=7a_scratch20k\n", .{@tagName(mode)});
+    }
+
     {
         const sock = try connectLoopback(port);
 
@@ -733,6 +787,9 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         }
 
         try std.testing.expectEqual(@as(usize, 20480), got_len);
+
+        stage = "7a_mna";
+
         try sendAll(sock, "PUT /method-not-allowed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 
         var mna_buf: [512]u8 = undefined;
@@ -740,6 +797,9 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
 
         try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "405 Method Not Allowed") != null);
         try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "allow: GET, POST") != null);
+
+        stage = "7a_unavail";
+
         try sendAll(sock, "GET /unavail HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 
         const raw_unavail = try recvUntilEof(std.testing.allocator, sock);
@@ -749,6 +809,8 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.startsWith(u8, raw_unavail, "HTTP/1.1 503 Service Unavailable\r\n"));
         try std.testing.expect(std.mem.indexOf(u8, raw_unavail, "connection: close") != null);
     }
+
+    stage = "7b_silent_close";
 
     {
         const sock = try connectLoopback(port);
@@ -762,6 +824,18 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         defer std.testing.allocator.free(raw);
 
         try std.testing.expectEqual(@as(usize, 0), raw.len);
+    }
+
+    stage = "stop";
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=stop\n", .{@tagName(mode)});
+    }
+
+    harness.stop();
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage=done\n", .{@tagName(mode)});
     }
 }
 

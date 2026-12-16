@@ -256,6 +256,8 @@ def main() -> int:
             md_lines.extend(summarize_tier(f"{runner_tag} Pipe16", pipe16, "wrk", ["plaintext"], "256"))
         md_lines.extend(summarize_tier(f"{runner_tag} Business", business, "oha", ["biz_get", "biz_post"], "64"))
         md_lines.extend(summarize_tier(f"{runner_tag} Large", large, "oha", ["large_get", "large_post"], "64"))
+        if shutil.which("wrk"):
+            md_lines.extend(summarize_tier(f"{runner_tag} Large (wrk)", large, "wrk", ["large_get", "large_post"], "64"))
 
         md_text = "\n".join(md_lines)
         out_md = Path(args.out_md)

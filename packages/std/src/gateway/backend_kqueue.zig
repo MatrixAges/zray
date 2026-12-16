@@ -150,6 +150,20 @@ pub fn KqueueReactor(comptime Handler: type) type {
                 _ = c.kevent(self.kq, &ev, 1, &empty, 0, null);
                 conn.write_armed = true;
             }
+            fn rearmRead(self: *Worker, fd: c_int) void {
+                const ev = [1]c.Kevent{.{
+                    .ident = @intCast(fd),
+                    .filter = c.EVFILT.READ,
+                    .flags = c.EV.ADD | c.EV.CLEAR,
+                    .fflags = 0,
+                    .data = 0,
+                    .udata = 0,
+                }};
+
+                var empty: [0]c.Kevent = undefined;
+
+                _ = c.kevent(self.kq, &ev, 1, &empty, 0, null);
+            }
             fn flushWrite(self: *Worker, conn: *pool.Conn) bool {
                 const fd: c_int = @intCast(conn.os_handle);
 
@@ -239,8 +253,10 @@ pub fn KqueueReactor(comptime Handler: type) type {
             }
             fn handleRead(self: *Worker, conn: *pool.Conn, peer_eof: bool) void {
                 if (peer_eof) conn.peer_eof = true;
+                if (conn.write_armed) return;
 
                 const fd: c_int = @intCast(conn.os_handle);
+                var flushed_count: u8 = 0;
 
                 while (true) {
                     const avail = conn.prepareReadSlice();
@@ -272,6 +288,15 @@ pub fn KqueueReactor(comptime Handler: type) type {
                                 self.scratch.resetRequest();
 
                                 if (!flushed) return;
+                                if (conn.write_armed) return;
+
+                                flushed_count += 1;
+
+                                if (flushed_count >= 4) {
+                                    self.rearmRead(fd);
+
+                                    return;
+                                }
 
                                 continue;
                             },
@@ -316,7 +341,7 @@ pub fn KqueueReactor(comptime Handler: type) type {
                     }
                 }
 
-                if (conn.hasPendingWrite()) {
+                if (conn.hasPendingWrite() and !conn.write_armed) {
                     _ = self.flushWrite(conn);
 
                     self.scratch.resetRequest();
@@ -393,7 +418,10 @@ pub fn KqueueReactor(comptime Handler: type) type {
                             }
 
                             conn.write_armed = false;
-                            _ = self.flushWrite(conn);
+
+                            const ok = self.flushWrite(conn);
+
+                            if (ok and !conn.write_armed) self.rearmRead(fd);
                         }
                     }
 

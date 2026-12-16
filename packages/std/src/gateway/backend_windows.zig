@@ -267,6 +267,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
         const RioWorker = struct {
             gpa: std.mem.Allocator,
             ctx: Handler.Context,
+            control: ?*types.ServerControl,
             iocp: HANDLE,
             rio: RIO_EXTENSION_FUNCTION_TABLE,
             cq: RIO_CQ,
@@ -303,6 +304,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
             fn init(
                 gpa: std.mem.Allocator,
                 ctx: Handler.Context,
+                control: ?*types.ServerControl,
                 rio: RIO_EXTENSION_FUNCTION_TABLE,
             ) !*RioWorker {
                 const self = try gpa.create(RioWorker);
@@ -320,6 +322,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 self.* = .{
                     .gpa = gpa,
                     .ctx = ctx,
+                    .control = control,
                     .iocp = iocp,
                     .rio = rio,
                     .cq = undefined,
@@ -366,6 +369,8 @@ pub fn WindowsReactor(comptime Handler: type) type {
                     }
                 }
 
+                self.rio.RIOCloseCompletionQueue.?(self.cq);
+
                 for (self.chunk_regs[0..self.pool.chunk_count]) |reg| {
                     if (reg.registered) {
                         dereg(reg.read_id);
@@ -377,7 +382,6 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 if (self.large_bufs) |lb| self.gpa.free(lb);
 
                 self.pool.deinit();
-                self.rio.RIOCloseCompletionQueue.?(self.cq);
                 windows.CloseHandle(self.iocp);
                 self.scratch.deinit();
                 self.gpa.free(self.states);
@@ -605,7 +609,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 var removed: u32 = 0;
                 var notify_armed: bool = false;
 
-                while (true) {
+                while (self.control == null or !self.control.?.isStopped()) {
                     while (true) {
                         const n = self.rio.RIODequeueCompletion.?(self.cq, &results, results.len);
 
@@ -732,12 +736,13 @@ pub fn WindowsReactor(comptime Handler: type) type {
         const IocpWorker = struct {
             gpa: std.mem.Allocator,
             ctx: Handler.Context,
+            control: ?*types.ServerControl,
             iocp: HANDLE,
             pool: pool.ChunkedConnPool,
             states: []Handler.ConnState,
             scratch: pool.WorkerScratch,
             slot_exts: [pool.MAX_SLOTS]IocpSlotExt = @splat(.{}),
-            fn init(gpa: std.mem.Allocator, ctx: Handler.Context) !*IocpWorker {
+            fn init(gpa: std.mem.Allocator, ctx: Handler.Context, control: ?*types.ServerControl) !*IocpWorker {
                 const self = try gpa.create(IocpWorker);
 
                 errdefer gpa.destroy(self);
@@ -757,6 +762,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 self.* = .{
                     .gpa = gpa,
                     .ctx = ctx,
+                    .control = control,
                     .iocp = iocp,
                     .pool = conn_pool,
                     .states = states,
@@ -863,7 +869,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 var entries: [64]OVERLAPPED_ENTRY = undefined;
                 var removed: u32 = 0;
 
-                while (true) {
+                while (self.control == null or !self.control.?.isStopped()) {
                     if (GetQueuedCompletionStatusEx(self.iocp, &entries, entries.len, &removed, 50, .FALSE) == .FALSE) {
                         continue;
                     }
@@ -1053,8 +1059,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 }
 
                 for (ws, 0..) |*slot, i| {
-                    const w = try RioWorker.init(gpa, handler_ctx, rio);
-
+                    const w = try RioWorker.init(gpa, handler_ctx, config.control, rio);
                     slot.* = w;
                     iocps[i] = w.iocp;
                     n_init += 1;
@@ -1074,8 +1079,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 }
 
                 for (ws, 0..) |*slot, i| {
-                    const w = try IocpWorker.init(gpa, handler_ctx);
-
+                    const w = try IocpWorker.init(gpa, handler_ctx, config.control);
                     slot.* = w;
                     iocps[i] = w.iocp;
                     n_init += 1;
