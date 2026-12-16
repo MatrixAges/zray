@@ -78,6 +78,8 @@ pub fn fill(table: *Table, variation: Variation) !Ids {
     const node = try add(table, .{ .native_reference = if (variation == .native_label) "OtherNode" else "Node" });
     const task = try add(table, .{ .task = .{ .result = if (variation == .task_result) pair else record, .errors = if (variation == .task_errors or variation == .error_kind) other_errors else errors } });
     const event = try add(table, .{ .tagged_union = .{ .name = "Event", .variants = .{ .names = &.{ "Empty", "Pair" }, .types = &.{ @backingInt(void_id), @backingInt(pair) }, .len = 2 } } });
+    _ = try add(table, .{ .map = .{ .key = number, .value = record } });
+    _ = try add(table, .{ .set = number });
 
     return .{ .pair = pair, .saved = saved, .record = record, .list = list, .errors = errors, .other_errors = other_errors, .mode = mode, .node = node, .task = task, .event = event };
 }

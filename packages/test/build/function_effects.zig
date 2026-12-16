@@ -34,6 +34,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = compiler.module("generated_standard") },
+            .{ .name = "zxc_string", .module = compiler.module("generated_string") },
         },
     });
 
@@ -46,9 +47,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .{ .name = "allocation_testing", .module = allocation_testing },
     });
 
-    step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "function-effects-tests", target, optimize, &.{
-        .{ .name = "function-effects", .module = effects_mod },
-    })).step);
+    step.dependOn(consolidate.addTestRun(b, "function-effects-tests", optimize, effects_mod));
 
     return step;
 }

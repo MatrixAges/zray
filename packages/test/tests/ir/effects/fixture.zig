@@ -3,7 +3,7 @@ const zx = @import("zx");
 const analyze = @import("function_effects").analyze_effects;
 const AnalyzeInput = analyze.Input;
 pub const ir = zx.ir;
-pub const programPure = @import("frontend").isParallelSafe;
+pub const programPure = @import("frontend").isProgramPure;
 const scalar: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.u64));
 
 fn effects(allocator: std.mem.Allocator, table: ir.FunctionTable, concurrent: bool) ![]const bool {
@@ -16,6 +16,8 @@ fn effects(allocator: std.mem.Allocator, table: ir.FunctionTable, concurrent: bo
     const result = try analyze.executeIn(arena.allocator(), .{
         .functions = columns,
         .concurrent = concurrent,
+        .allow_state_writes = null,
+        .readonly_stores = null,
         .prefix = null,
     });
 

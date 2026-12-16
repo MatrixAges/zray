@@ -55,7 +55,7 @@ pub fn add(b: *std.Build, checks: *std.Build.Module, core: *std.Build.Module, ta
         entries.append(b.allocator, .{ .name = b.fmt("function-analysis-{s}-{s}-{d}", .{ route, case.kind, case.count }), .module = root }) catch @panic("out of memory");
     };
 
-    step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "function-analysis-runtime-tests", target, optimize, entries.items)).step);
+    step.dependOn(consolidate.addMultiTestRun(b, "function-analysis-runtime-tests", optimize, entries.items));
 
     return step;
 }

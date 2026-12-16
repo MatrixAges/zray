@@ -38,6 +38,11 @@ const Graph = struct {
             .scalar => |value| try std.testing.expectEqual(value, b.scalar),
             .optional => |child| try self.append(child, b.optional),
             .list => |child| try self.append(child, b.list),
+            .map => |value| {
+                try self.append(value.key, b.map.key);
+                try self.append(value.value, b.map.value);
+            },
+            .set => |child| try self.append(child, b.set),
             .task => |task| {
                 try self.append(task.result, b.task.result);
                 try self.append(task.errors, b.task.errors);

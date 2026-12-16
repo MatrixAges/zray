@@ -28,7 +28,7 @@ test "signature columns reject every independent row count mismatch before acces
     const index = try entry(&detached.values);
     const original = detached.values[index].functions;
 
-    inline for (@typeInfo(f.ir.SignatureTable).@"struct".field_names) |name| {
+    inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
         var values = detached.values;
         const column = @field(original, name);
 
@@ -47,20 +47,26 @@ test "source signatures reject stray native ABI effect flags" {
     try control(&detached.values);
 
     const index = try entry(&detached.values);
+    var values = detached.values;
+    const functions = &values[index].functions;
 
-    inline for (.{ "native_allocators", "native_io", "native_process", "native_tuples", "native_fallible", "native_concurrent" }) |name| {
-        var values = detached.values;
-        const column = try std.testing.allocator.dupe(bool, @field(values[index].functions, name));
+    try std.testing.expectEqual(0, functions.external.count());
 
-        defer std.testing.allocator.free(column);
+    const externals = try std.testing.allocator.dupe(?u32, functions.externals);
 
-        column[0] = true;
+    defer std.testing.allocator.free(externals);
 
-        @field(values[index].functions, name) = column;
+    externals[0] = 0;
+    functions.externals = externals;
 
-        try std.testing.expect(!values[index].functions.validStructure());
-        try std.testing.expectError(error.InvalidModule, f.artifact.linker.link(std.testing.allocator, &values, "/project/main.zx"));
-    }
+    try std.testing.expect(!functions.validStructure());
+    try std.testing.expectError(error.InvalidModule, f.artifact.linker.link(std.testing.allocator, &values, "/project/main.zx"));
+
+    functions.externals = detached.values[index].functions.externals;
+    functions.external.fallible = &.{true};
+
+    try std.testing.expect(!functions.validStructure());
+    try std.testing.expectError(error.InvalidModule, f.artifact.linker.link(std.testing.allocator, &values, "/project/main.zx"));
 }
 
 test "source signature ownership must match its linked function implementation" {

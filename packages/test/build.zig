@@ -926,28 +926,15 @@ pub fn build(b: *std.Build) void {
     });
 
     test_step.dependOn(cache_step);
-
-    const incremental_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "incremental-tests", target, optimize, &.{
-        .{ .name = "type-merge", .module = type_merge_mod },
-        .{ .name = "native-link", .module = native_link_mod },
-        .{ .name = "artifact-slots", .module = slots_mod },
-        .{ .name = "module-generation", .module = generation_mod },
-        .{ .name = "link-boundaries", .module = link_boundaries_mod },
-        .{ .name = "module-artifacts", .module = artifact_mod },
-        .{ .name = "nominal-origins", .module = nominal_mod },
-        .{ .name = "module-records", .module = records_mod },
-        .{ .name = "parse-cache", .module = cache_mod },
-    })).step;
-
-    type_merge_step.dependOn(incremental_tests_run);
-    native_link_step.dependOn(incremental_tests_run);
-    slots_step.dependOn(incremental_tests_run);
-    generation_step.dependOn(incremental_tests_run);
-    link_boundaries_step.dependOn(incremental_tests_run);
-    artifact_step.dependOn(incremental_tests_run);
-    nominal_step.dependOn(incremental_tests_run);
-    records_step.dependOn(incremental_tests_run);
-    cache_step.dependOn(incremental_tests_run);
+    type_merge_step.dependOn(consolidate.addTestRun(b, "type-merge", optimize, type_merge_mod));
+    native_link_step.dependOn(consolidate.addTestRun(b, "native-link", optimize, native_link_mod));
+    slots_step.dependOn(consolidate.addTestRun(b, "artifact-slots", optimize, slots_mod));
+    generation_step.dependOn(consolidate.addTestRun(b, "module-generation", optimize, generation_mod));
+    link_boundaries_step.dependOn(consolidate.addTestRun(b, "link-boundaries", optimize, link_boundaries_mod));
+    artifact_step.dependOn(consolidate.addTestRun(b, "module-artifacts", optimize, artifact_mod));
+    nominal_step.dependOn(consolidate.addTestRun(b, "nominal-origins", optimize, nominal_mod));
+    records_step.dependOn(consolidate.addTestRun(b, "module-records", optimize, records_mod));
+    cache_step.dependOn(consolidate.addTestRun(b, "parse-cache", optimize, cache_mod));
     codec_step.dependOn(consolidate.addTestRun(b, "cache-codec", optimize, codec_mod));
     semantic_step.dependOn(consolidate.addTestRun(b, "semantic-cache", optimize, semantic_mod));
 

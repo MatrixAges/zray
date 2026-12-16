@@ -681,7 +681,7 @@ pub const PackageMatch = Target.PackageMatch;
 
 pub fn executionError(err: anyerror) zx.Error {
     return switch (err) {
-        error.OutOfMemory => error.OutOfMemory,
+        error.OutOfMemory, error.WriteFailed => error.OutOfMemory,
         error.Overflow, error.IntegerOverflow, error.TableFull, error.InternalOverflow => error.InternalOverflow,
         error.InvalidSource => error.InvalidSource,
         else => unreachable,
