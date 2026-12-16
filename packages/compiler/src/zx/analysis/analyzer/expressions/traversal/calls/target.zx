@@ -1,4 +1,6 @@
+import strings from "std:string"
 import { type_id_string, type_id_u8 } from "core/const"
+import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -23,6 +25,7 @@ import {
 } from "../../calls/list"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection"
+import cursorTarget from "../cursor/target"
 import next from "../lists/next"
 import capabilityTarget from "./capability_target"
 import mapTarget from "./map_target"
@@ -49,12 +52,25 @@ export default function (in: Input): Output {
         index: node.first
     })
 
+    const list = in.state.local.expressions.types[in.value]
+
+    const target = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: list
+    })
+
+    const cursor = target.kind == Kind.TaggedUnion &&
+        strings.startsWith(target.label, cursor_state_prefix)
+
     const message = match name.text {
         method_clone => clone_message,
         _ => ""
     }
 
-    if (message.isNotEmpty) {
+    if (message.isNotEmpty && !cursor) {
         return {
             ...in,
             state.diagnostic: {
@@ -65,16 +81,6 @@ export default function (in: Input): Output {
             }
         }
     }
-
-    const list = in.state.local.expressions.types[in.value]
-
-    const target = row({
-        tables: {
-            base: in.state.types.context.base,
-            delta: in.state.types.delta
-        },
-        id: list
-    })
 
     if (isCapability({
         tables: {
@@ -89,6 +95,15 @@ export default function (in: Input): Output {
             cap_type: list,
             cap_label: target.label,
             name
+        })
+    }
+
+    if (cursor) {
+        return cursorTarget({
+            work: in,
+            name,
+            label: target.label,
+            node: frame.node
         })
     }
 

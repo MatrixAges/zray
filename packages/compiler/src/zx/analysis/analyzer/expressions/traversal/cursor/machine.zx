@@ -1,0 +1,56 @@
+import empty from "core/expression_table/append/empty"
+
+import { object as buildObject } from "@/zx/analysis/analyzer/collections/building"
+
+import boolean from "../../boolean"
+import coerce from "../../coerce"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    span: Span,
+    cursor: u32,
+    optional: u32,
+    yielded?: u32,
+    ready: bool
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const {span, yielded, optional} = in
+
+    const flag = boolean({state: in.state, value: in.ready, span})
+
+    const value = match {
+        yielded.isNotNull => coerce({
+            state: flag.state,
+            value: yielded,
+            expected: optional,
+            span
+        }),
+        _ => none(flag.state, optional, span)
+    }
+
+    return buildObject({
+        state: value.state,
+        fields: {
+            names: ["cur", "has_output", "yielded"],
+            values: [in.cursor, flag.value, value.value]
+        },
+        span
+    })
+}
+
+function none(state: Prepared, type_id: u32, span: Span): Result {
+    const item = empty({
+        table: state.local.expressions,
+        metadata: {type_id, span_start: span.start, span_end: span.end},
+        optional: true
+    })
+
+    return {state: {...state, local.expressions: item.table}, value: item.id}
+}

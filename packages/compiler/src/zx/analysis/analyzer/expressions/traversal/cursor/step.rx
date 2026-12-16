@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Cursor" />
+
+    <Args in={Cursor.Plan} out={Cursor.Plan} />
+
+    <Call fn="request" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="evaluate" />
+    </Loop>
+
+    <Call fn="segment" />
+
+    <Return value={$ctx.segment} />
+</Module>

@@ -1,0 +1,103 @@
+import strings from "std:string"
+import appendCall from "core/expression_table/append/call"
+import { cursor_next_prefix, cursor_state_prefix } from "core/type_table/const"
+
+import { read } from "@/zx/analysis/analyzer/imports"
+
+import { find } from "../../calls"
+import { Phase } from "../model"
+
+import type { Name } from "@/zx/analysis/semantic/resolving/source"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    name: Name,
+    label: string,
+    node: u64
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, name, label } = in
+
+    const node = work.source.tree.nodes[in.node]
+
+    if (name.text != "next" || node.count.isNotZero) {
+        const unknown = name.text != "next"
+
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: match unknown {
+                    true => "unknown Cursor<T> method",
+                    _ => "Cursor<T>.next() takes no arguments"
+                },
+                start: unknown ? name.start : node.span.start,
+                end: unknown ? name.end : node.span.end
+            }
+        }
+    }
+
+    const step = find({
+        imports: work.imports,
+        namespace: null,
+        name: strings.join(
+            "",
+            [
+                cursor_next_prefix,
+                label.slice(cursor_state_prefix.length, label.length)
+            ]
+        )
+    })
+
+    if (!step.found) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "unsupported",
+                message: "Cursor<T> must be consumed in its defining module",
+                start: name.start,
+                end: name.end
+            }
+        }
+    }
+
+    const step_fn = read({ imports: work.imports, index: step.index })
+    const step_id = step_fn.id
+    const step_output = step_fn.output_type
+
+    if (step_id.isNull || step_output.isNull) {
+        return {
+            ...work,
+            state.diagnostic: {
+                code: "unsupported",
+                message: "Cursor<T> must be consumed in its defining module",
+                start: name.start,
+                end: name.end
+            }
+        }
+    }
+
+    const call = appendCall({
+        table: work.state.local.expressions,
+        metadata: {
+            type_id: step_output,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        function_id: step_id,
+        argument: work.value,
+        stores: []
+    })
+
+    return {
+        ...work,
+        state.local.expressions: call.table,
+        value: call.id,
+        phase: Phase.Complete,
+        frames.methods: work.frames.methods.pop().value
+    }
+}

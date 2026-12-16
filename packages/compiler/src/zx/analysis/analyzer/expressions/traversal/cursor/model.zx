@@ -1,0 +1,82 @@
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Action, Work } from "../model"
+
+export enum Mode {
+    Block,
+    Check,
+    Case
+}
+
+export enum Op {
+    Finish,
+    Jump,
+    Yield,
+    Branch,
+    Init,
+    Select,
+    Compare
+}
+
+export type Point = {
+    mode: Mode,
+    block: u64,
+    pos: u64,
+    exit: u64,
+    stop: u64,
+    slot?: u64,
+    mark: u64,
+    env: u32[],
+    test: u64,
+    alias: string
+}
+
+export type Bindings = { symbols: u32?[], values: u32[], borrows: bool[] }
+
+export type Arm = {
+    inputs: u32[],
+    outputs: u32[],
+    bindings: Bindings,
+    first: u64,
+    end: u64,
+    op: Op,
+    value: u32,
+    yes: u64,
+    no: u64
+}
+
+export type Plan = {
+    sig: ResolvedSignature,
+    work: Work,
+    points: Point[],
+    arms: Arm[],
+    running: bool
+}
+
+export type Request = {
+    sig: ResolvedSignature,
+    points: Point[],
+    arms: Arm[],
+    first: u64,
+    running: bool,
+    work: Work,
+    inputs: u32[],
+    op: Op,
+    action?: Action,
+    lo?: u32,
+    upper?: u64,
+    node?: u64,
+    name: string,
+    test: u64,
+    body: u64,
+    alias: string
+}
+
+export type Layout = {
+    arms: Arm[],
+    slots: u64[][],
+    names: string[][],
+    payloads: u32[],
+    cursor: u32,
+    optional: u32,
+    machine: u32
+}

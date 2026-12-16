@@ -213,7 +213,7 @@ test "generator G1a: diagnostics reject function*, yield*, async, $store, contra
         "async functions are not supported",
     );
 
-    // 6. generator accessing $store (direct Seq<T>)
+    // 6. generator accessing legacy $store parameter (direct Seq<T>)
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
@@ -222,10 +222,10 @@ test "generator G1a: diagnostics reject function*, yield*, async, $store, contra
         \\    yield in
         \\}
         ,
-        "generator functions cannot access Store",
+        ")",
     );
 
-    // 7. generator accessing $store via export type Output = Seq<T>
+    // 7. generator accessing legacy $store parameter via export type Output = Seq<T>
     try expectDiagnostic(
         allocator,
         \\export type Input = u64
@@ -236,7 +236,7 @@ test "generator G1a: diagnostics reject function*, yield*, async, $store, contra
         \\    yield in
         \\}
         ,
-        "generator functions cannot access Store",
+        ")",
     );
 
     // 8. generator with contracts

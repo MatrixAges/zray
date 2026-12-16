@@ -28,6 +28,8 @@ export default function (in: Input): Output {
             FrameKind.Async => true,
             FrameKind.Await => true,
             FrameKind.Cancel => true,
+            FrameKind.Yield => true,
+            FrameKind.YieldAll => true,
             _ => false
         }
     )
@@ -38,6 +40,8 @@ export default function (in: Input): Output {
             FrameKind.Propagate => ExprKind.Propagate,
             FrameKind.Async => ExprKind.Async,
             FrameKind.Await => ExprKind.Await,
+            FrameKind.Yield => ExprKind.Yield,
+            FrameKind.YieldAll => ExprKind.YieldAll,
             _ => ExprKind.Cancel
         }
 
@@ -51,8 +55,15 @@ export default function (in: Input): Output {
             first: result
         }
 
+        const yielding = kind == ExprKind.Yield || kind == ExprKind.YieldAll
+
         const control = {
             ...in.state.control,
+            minimum: yielding ? in.frame.minimum : in.state.control.minimum,
+            allow_lambda: match {
+                yielding => in.frame.allow_lambda,
+                _ => in.state.control.allow_lambda
+            },
             depth: in.frame.depth - 1,
             phase: Phase.Returning
         }

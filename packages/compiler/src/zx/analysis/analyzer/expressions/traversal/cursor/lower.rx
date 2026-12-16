@@ -1,0 +1,125 @@
+<Module>
+    <Type from="@/zx/analysis/analyzer/module/privates/model" as="Privates" />
+
+    <Args in={Privates.LoopState} out={Privates.Traversal} />
+
+    <Call
+        fn="input_signature"
+        in={{signatures: $in.signatures, index: $in.order[$in.pos]}}
+    />
+
+    <Call
+        fn="@/zx/analysis/analyzer/module/privates/prepare_one"
+        in={{...$in, signatures: $ctx.input_signature.signatures}}
+    />
+
+    <Call
+        fn="initial"
+        in={{
+            sig: $ctx.input_signature.original[$ctx.input_signature.index],
+            base: $ctx.prepare_one.body.expression
+        }}
+    />
+
+    <Loop on={$in.running}>
+        <Call module="step" in={$ctx.initial.plan} />
+    </Loop>
+
+    <If on={$ctx.step.work.state.diagnostic.message.isNotEmpty}>
+        <Call
+            fn="@/zx/analysis/analyzer/module/privates/fail_one"
+            in={{
+                loop_state: {
+                    ...$ctx.prepare_one.loop_state,
+                    signatures: $ctx.input_signature.original
+                },
+                state: $ctx.step.work.state
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call fn="liveness" in={$ctx.step} />
+
+    <Call fn="layout" />
+
+    <If on={$ctx.layout.state.diagnostic.message.isNotEmpty}>
+        <Call
+            fn="@/zx/analysis/analyzer/module/privates/fail_one"
+            in={{
+                loop_state: {
+                    ...$ctx.prepare_one.loop_state,
+                    signatures: $ctx.input_signature.original
+                },
+                state: $ctx.layout.state
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call fn="trampoline" in={$ctx.layout} />
+
+    <Call
+        fn="step_body"
+        in={{
+            signatures: $ctx.prepare_one.loop_state.signatures,
+            index: $ctx.input_signature.index,
+            body: $ctx.trampoline.body
+        }}
+    />
+
+    <Task name="step_function" out={$ctx.append}>
+        <Call
+            module="append"
+            in={{
+                ...$ctx.step_body.body,
+                loop_state: {
+                    ...$ctx.prepare_one.loop_state,
+                    signatures: $ctx.step_body.signatures
+                }
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.step_function.state.state.diagnostic.message.isNotEmpty}>
+        <Return value={$ctx.task.step_function} />
+    </If>
+
+    <Call
+        fn="constructor"
+        in={{
+            signatures: $ctx.task.step_function.state.signatures,
+            index: $ctx.input_signature.index,
+            sig: $ctx.input_signature.original[$ctx.input_signature.index],
+            state: {
+                ...$ctx.task.step_function.state.state,
+                local: $ctx.initial.local
+            },
+            layout: $ctx.trampoline.layout
+        }}
+    />
+
+    <Call
+        module="append"
+        in={{
+            ...$ctx.constructor.body,
+            loop_state: {
+                ...$ctx.task.step_function.state,
+                pos: $ctx.task.step_function.state.pos - 1,
+                signatures: $ctx.constructor.signatures
+            }
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.append,
+            state: {
+                ...$ctx.append.state,
+                signatures: $ctx.input_signature.original
+            }
+        }}
+    />
+</Module>

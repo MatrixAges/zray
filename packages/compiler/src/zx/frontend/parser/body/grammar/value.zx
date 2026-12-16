@@ -61,6 +61,10 @@ export default function (in: Input): Output {
     const not_pipeline = expression_kind != ExprKind.Pipeline
     const not_await = expression_kind != ExprKind.Await
     const not_cancel = expression_kind != ExprKind.Cancel
+
+    const not_yield =
+        expression_kind != ExprKind.Yield && expression_kind != ExprKind.YieldAll
+
     const not_propagate = expression_kind != ExprKind.Propagate
 
     const condition = (
@@ -69,6 +73,7 @@ export default function (in: Input): Output {
         - and not_pipeline
         - and not_await
         - and not_cancel
+        - and not_yield
         - and not_propagate
     )
 

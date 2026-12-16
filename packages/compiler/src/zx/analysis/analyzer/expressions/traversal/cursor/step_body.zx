@@ -1,0 +1,32 @@
+import strings from "std:string"
+import { cursor_next_prefix } from "core/type_table/const"
+
+import functionBody from "./function_body"
+
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Result } from "../../model"
+import type { Output as Body } from "./function_body"
+
+export type Input = {
+    signatures: ResolvedSignature[],
+    index: u64,
+    body: Result
+}
+
+export type Output = {body: Body, signatures: ResolvedSignature[]}
+
+export default function (in: Input): Output {
+    const {signatures, index, body} = in
+
+    const sig = signatures[index]
+
+    const step = {
+        ...sig,
+        name: strings.join("", [cursor_next_prefix, sig.name]),
+        input_type: body.state.input_type,
+        output_type: body.state.local.output_type,
+        params: [{name: "in", type_id: body.state.input_type, span: sig.name_span}]
+    }
+
+    return {body: functionBody({body}), signatures: signatures.with(index, step)}
+}

@@ -1,5 +1,9 @@
+import strings from "std:string"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { cursor_state_prefix } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { widenOptional as optionalId } from "@/zx/ownership/ir"
 
@@ -112,7 +116,17 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Call) {
-        const lhs: u64 = in.machine.program.expressions.lhs[in.payload]
+        const expressions = in.machine.program.expressions
+        const lhs: u64 = expressions.lhs[in.payload]
+        const argument: u64 = expressions.extra[lhs + 1]
+
+        const target = row({
+            tables: in.machine.program.types,
+            id: expressions.types[argument]
+        })
+
+        const cursor = target.kind == Kind.TaggedUnion &&
+            strings.startsWith(target.label, cursor_state_prefix)
 
         const captured = save({
             memory: in.machine.memory,
@@ -137,8 +151,8 @@ export default function (in: Input): Output {
                 work: work,
                 frame: {
                     action: WorkAction.Value,
-                    subject: in.machine.program.expressions.extra[lhs + 1],
-                    moving: false,
+                    subject: argument,
+                    moving: cursor,
                     index: 0
                 }
             })

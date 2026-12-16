@@ -1,0 +1,42 @@
+import functionBody from "./function_body"
+import pack from "./pack"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Output as Body } from "./function_body"
+import type { Layout } from "./model"
+
+export type Input = {
+    signatures: ResolvedSignature[],
+    index: u64,
+    sig: ResolvedSignature,
+    state: Prepared,
+    layout: Layout
+}
+
+export type Output = {body: Body, signatures: ResolvedSignature[]}
+
+export default function (in: Input): Output {
+    const {signatures, index, layout} = in
+
+    const sig = {...in.sig, output_type: layout.cursor}
+
+    const state = {
+        ...in.state,
+        input_type: sig.input_type,
+        local.output_type: layout.cursor
+    }
+
+    const types = sig.params.map(p => p.type_id).value
+
+    const body = pack({
+        state,
+        layout,
+        span: sig.span,
+        index: 0,
+        outputs: types,
+        constructor: true
+    })
+
+    return {body: functionBody({body}), signatures: signatures.with(index, sig)}
+}

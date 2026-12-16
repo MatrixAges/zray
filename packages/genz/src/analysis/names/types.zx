@@ -1,6 +1,6 @@
 import strings from "std:string"
 import fromBytes from "core/hash/base36/from_bytes"
-import { walk_step_label } from "core/type_table/const"
+import { isStructuralUnion } from "core/type_table"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 Kind.Enumeration => true,
                 Kind.NativeReference => true,
                 Kind.TaggedUnion =>
-                    current.source.types.labels[current.index] != walk_step_label,
+                    !isStructuralUnion(current.source.types.labels[current.index]),
                 _ => false
             }
 

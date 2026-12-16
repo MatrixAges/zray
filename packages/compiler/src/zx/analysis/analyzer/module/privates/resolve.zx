@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 import { Kind } from "core/type_table/model"
 
 import { text } from "@/zx/analysis/semantic/resolving/source"
+import { cursorArgs } from "@/zx/frontend/parser/types"
 
 import { contains as containsCapability, isHookName } from "../../capability"
 import { annotation, construct } from "../../types"
@@ -104,18 +105,56 @@ export default function (in: Input): Output {
                 cur.state = param_res.state
 
                 if (cur.state.diagnostic.message.isEmpty) {
-                    const ret_type_idx = match pf.generator {
-                        true => syntax.types.nodes[pf.return_type].child,
+                    const count = cursorArgs(
+                        {
+                            source: bytes,
+                            tree: syntax.types,
+                            id: pf.return_type
+                        }
+                    )
+                    const cursor = count.isNotZero
+                    const node = syntax.types.nodes[pf.return_type]
+                    const hook = isHookName(fn_text)
+
+                    const ret_type_idx: u64 = match {
+                        cursor && node.count == 1 => syntax.types.extra_data[node.head],
+                        cursor || pf.generator => node.child,
                         _ => pf.return_type
                     }
 
-                    const ret = annotation({
-                        state: cur.state,
-                        reference: {
-                            enumeration: false,
-                            index: ret_type_idx
-                        }
-                    })
+                    const cursor_hook = cursor && hook
+
+                    const ret: {state: Prepared, id: u32} = match {
+                        count > 1 || cursor_hook => {
+                            state: {
+                                ...cur.state,
+                                diagnostic: {
+                                    code: match {
+                                        count > 3 => "type_mismatch",
+                                        count > 1 => "unsupported",
+                                        _ => "contract"
+                                    },
+                                    message: match {
+                                        count > 3 =>
+                                            "Cursor requires 1 to 3 type arguments",
+                                        count > 1 =>
+                                            "Cursor<Y, R> and Cursor<Y, R, N> are not enabled yet",
+                                        _ => "Cursor functions cannot be hooks"
+                                    },
+                                    start: pf.name.start,
+                                    end: pf.name.end
+                                }
+                            },
+                            id: 0
+                        },
+                        _ => annotation({
+                            state: cur.state,
+                            reference: {
+                                enumeration: false,
+                                index: ret_type_idx
+                            }
+                        })
+                    }
 
                     cur.state = ret.state
 
@@ -161,7 +200,7 @@ export default function (in: Input): Output {
                                 tables,
                                 id: ret.id
                             })
-                            const is_hook = !pf.generator && isHookName(fn_text)
+                            const is_hook = !pf.generator && hook
 
                             const bad_in_cap = !is_hook && in_cap.has_capability
                             const bad_out_cap =
@@ -209,7 +248,8 @@ export default function (in: Input): Output {
                                     input_type: input_res.id,
                                     output_type: ret.id,
                                     body: pf.body,
-                                    generator: pf.generator
+                                    generator: !cursor && pf.generator,
+                                    cursor
                                 }).value
                             }
                         }

@@ -1,4 +1,6 @@
+import strings from "std:string"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -53,15 +55,21 @@ export default function (in: Input): Output {
                         id: type_id,
                         native_references: true
                     })
-                    const task = row({
+                    const target = row({
                         tables,
                         id: type_id
-                    }).kind == Kind.Task
+                    })
 
-                    if (host || task) {
+                    const cursor = target.kind == Kind.TaggedUnion &&
+                        strings.startsWith(target.label, cursor_state_prefix)
+
+                    const linear = cursor || target.kind == Kind.Task
+
+                    if (host || linear) {
                         current.state.diagnostic = {
-                            code: host ? "capability" : "ownership",
+                            code: host && !cursor ? "capability" : "ownership",
                             message: match {
+                                cursor => "tasks cannot capture cursor handles",
                                 host => "tasks cannot capture host references",
                                 _ => "tasks cannot capture other task handles"
                             },

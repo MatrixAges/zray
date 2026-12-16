@@ -1,0 +1,349 @@
+import { scalar_bool } from "core/type_table/const"
+
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+import { mark } from "@/zx/ir/canonical/refinement/facts"
+
+import initial from "../initial"
+import { next } from "../scopes"
+import loopRules from "./loop_rules"
+import { Mode, Op } from "./model"
+
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Action, Work } from "../model"
+import type { Arm, Plan, Point, Request } from "./model"
+
+export type Header = {
+    sig: ResolvedSignature,
+    points: Point[],
+    arms: Arm[]
+}
+
+export type Input = Plan
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const { sig, points, arms, work: in_work } = in
+
+    const point = points[arms.length]
+
+    const { source } = in_work
+    const { blocks } = source
+
+    const block = blocks.blocks[point.block]
+    const slot = point.slot
+    const inputs = point.env
+    const check_alias = point.mode == Mode.Check && slot.isNotNull
+
+    const orig_name = match {
+        check_alias => in_work.state.local.symbols.names[inputs[slot]],
+        _ => ""
+    }
+
+    const fresh = initial({
+        request: {
+            state: {...in_work.state, local.active: copy(inputs)},
+            source,
+            node: 0,
+            expected: null
+        },
+        imports: in_work.imports,
+        functions: in_work.functions
+    })
+
+    const aliased_names = match {
+        check_alias => fresh.state.local.symbols.names.with(inputs[slot], point.alias),
+        _ => fresh.state.local.symbols.names
+    }
+
+    const work = {
+        ...fresh,
+        state.local.symbols.names: aliased_names,
+        extra_functions: in_work.extra_functions,
+        native_modules: in_work.native_modules,
+        hook_allowed: in_work.hook_allowed,
+        hook_top_level: in_work.hook_top_level,
+        generators: in_work.generators,
+        gen_modules: in_work.gen_modules
+    }
+
+    const first_expr = work.state.local.expressions.kinds.length
+
+    const header: Header = {
+        sig,
+        points,
+        arms
+    }
+
+    if (point.mode == Mode.Check) {
+        return {
+            ...makeBase({
+                header,
+                first_expr,
+                inputs,
+                work: {...work, expected: scalar_bool},
+                op: Op.Branch,
+                node: point.test
+            }),
+            alias: orig_name
+        }
+    }
+
+    if (point.mode == Mode.Case) {
+        const item = blocks.cases[point.test]
+        const subject = inputs[inputs.length - 1]
+
+        if (item.value.isZero) {
+            return makeBase({
+                header,
+                first_expr,
+                inputs,
+                work,
+                op: Op.Jump,
+                node: null
+            })
+        }
+
+        const pattern = source.tree.nodes[item.value - 1]
+        const range = pattern.kind == ExprKind.Range
+        const expected = work.state.local.symbols.types[subject]
+
+        return {
+            ...makeBase({
+                header,
+                first_expr,
+                inputs,
+                work: {...work, expected},
+                op: Op.Compare,
+                node: range ? pattern.first : item.value - 1
+            }),
+            upper: range ? pattern.second : null
+        }
+    }
+
+    if (point.pos == block.count) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work,
+            op: Op.Jump,
+            node: null
+        })
+    }
+
+    const id: u64 = blocks.extra_data[block.head + point.pos]
+    const stmt = blocks.statements[id]
+    const kind = stmt.kind
+    const evaluate = kind == StatementKind.Evaluate
+    const spread = evaluate && source.tree.nodes[stmt.first].kind == ExprKind.YieldAll
+
+    const message = match {
+        kind == StatementKind.YieldAll || spread =>
+            "yield ...expr in Cursor<T> is not enabled yet",
+        kind == StatementKind.StoreSet => "Cursor functions cannot access Store",
+        kind == StatementKind.Result && stmt.first.isNotZero =>
+            "Cursor<T> cannot return a value",
+        kind == StatementKind.StateUpdate && slot.isNull =>
+            "state updates are only allowed in loop",
+        kind == StatementKind.Yield && stmt.first.isZero => "yield requires a value",
+        _ => ""
+    }
+
+    if (message.isNotEmpty) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work: {
+                ...work,
+                state.diagnostic: {
+                    code: match kind {
+                        StatementKind.StoreSet => "capability",
+                        StatementKind.Result => "return_path",
+                        _ => "unsupported"
+                    },
+                    message,
+                    start: stmt.span.start,
+                    end: stmt.span.end
+                }
+            },
+            op: Op.Finish,
+            node: null
+        })
+    }
+
+    if (kind == StatementKind.Result) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work,
+            op: Op.Finish,
+            node: null
+        })
+    }
+
+    if (kind == StatementKind.Yield) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work: {...work, expected: header.sig.output_type},
+            op: Op.Yield,
+            node: stmt.first - 1
+        })
+    }
+
+    if (kind == StatementKind.Branch) {
+        return makeBase({
+            header,
+            first_expr,
+            inputs,
+            work: {...work, expected: scalar_bool},
+            op: Op.Branch,
+            node: stmt.first
+        })
+    }
+
+    if (kind == StatementKind.Switch) {
+        return {
+            ...makeBase({
+                header,
+                first_expr,
+                inputs,
+                work: {...work, expected: null},
+                op: Op.Select,
+                node: stmt.first
+            }),
+            name: "$subject"
+        }
+    }
+
+    const block_id = point.block
+    const active_mark = point.mark
+    const state_symbol: u32 = slot.isNotNull ? inputs[slot] : 0
+
+    if (evaluate) {
+        const loop_info = loopRules({source, id: stmt.first})
+
+        if (loop_info.diagnostic.message.isNotEmpty) {
+            return makeBase({
+                header,
+                first_expr,
+                inputs,
+                work: {...work, state.diagnostic: loop_info.diagnostic},
+                op: Op.Finish,
+                node: null
+            })
+        }
+
+        if (loop_info.matched) {
+            return {
+                ...makeBase({
+                    header,
+                    first_expr,
+                    inputs,
+                    work: {...work, expected: null},
+                    op: Op.Init,
+                    node: loop_info.node
+                }),
+                name: loop_info.name,
+                alias: loop_info.alias,
+                test: loop_info.test,
+                body: loop_info.body
+            }
+        }
+    }
+
+    const next_work = match {
+        evaluate => {...work, expected: null},
+        _ => work
+    }
+
+    const pending = advanceWork({
+        work: next_work,
+        id,
+        block: block_id,
+        mark: active_mark,
+        state_symbol
+    })
+
+    const action: Action? = match {
+        pending.frames.actions.isEmpty => null,
+        _ => pending.frames.actions[0]
+    }
+
+    const pending_node = pending.node
+
+    return {
+        ...makeBase({
+            header,
+            first_expr,
+            inputs,
+            work: {...pending, frames.actions: []},
+            op: Op.Jump,
+            node: pending_node
+        }),
+        action
+    }
+}
+
+function advanceWork(req: {
+    work: Work,
+    id: u64,
+    block: u64,
+    mark: u64,
+    state_symbol: u32
+}): Work {
+    const facts_mark = mark(req.work.state.local.refinement.facts)
+
+    return next({
+        ...req.work,
+        scopes: {
+            bindings: req.work.scopes.bindings,
+            frames: [{
+                source_block: req.block,
+                statements: [req.id],
+                next: 0,
+                active_mark: req.mark,
+                binding_mark: 0,
+                facts_mark,
+                state_symbol: req.state_symbol,
+                gen_symbol: null,
+                value_block: false,
+                expected: null,
+                result: null
+            }]
+        }
+    })
+}
+
+function makeBase(req: {
+    header: Header,
+    first_expr: u64,
+    inputs: u32[],
+    work: Work,
+    op: Op,
+    node?: u64
+}): Request {
+    return {
+        sig: req.header.sig,
+        points: req.header.points,
+        arms: req.header.arms,
+        first: req.first_expr,
+        running: true,
+        work: req.work,
+        inputs: req.inputs,
+        op: req.op,
+        action: null,
+        lo: null,
+        upper: null,
+        node: req.node,
+        name: "",
+        test: 0,
+        body: 0,
+        alias: ""
+    }
+}

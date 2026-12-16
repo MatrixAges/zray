@@ -1,0 +1,151 @@
+import strings from "std:string"
+import { cursor_state_prefix, scalar_void, scalar_bool } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { construct } from "@/zx/analysis/analyzer/types"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Layout, Plan } from "./model"
+
+export type Input = {
+    plan: Plan,
+    slots: u64[][]
+}
+
+export type Output = {
+    span: Span,
+    state: Prepared,
+    layout: Layout
+}
+
+export default function (in: Input): Output {
+    const { plan, slots } = in
+    const { sig, arms } = plan
+    const { span } = sig
+
+    const names: string[] = []
+    const fields: string[][] = []
+    const types: u32[] = []
+    const symbols = plan.work.state.local.symbols
+
+    const rows = loop({
+        state: plan.work.state,
+        names,
+        fields,
+        types,
+        i: 0
+    }, {
+        while: s => s.i < slots.length && s.state.diagnostic.message.isEmpty,
+        next: s => {
+            const ids = slots[s.i]
+
+            const payload = loop({names, types, j: 0}, {
+                while: f => f.j < ids.length,
+                next: f => {
+                    const slot = ids[f.j]
+                    const sym = arms[s.i].inputs[slot]
+                    const raw = symbols.names[sym]
+                    const duplicate = f.names.some(n => n == raw)
+
+                    f.names = f.names.push(match {
+                        duplicate => `$slot_${slot}`,
+                        _ => raw
+                    }).value
+                    f.types = f.types.push(symbols.types[sym]).value
+                    f.j += 1
+                }
+            })
+
+            const built = match {
+                ids.isEmpty => {state: s.state, id: scalar_void},
+                _ => constructObject({
+                    state: s.state,
+                    names: payload.names,
+                    types: payload.types,
+                    span
+                })
+            }
+
+            s.state = built.state
+            s.names = s.names.push(`State_${s.i}`).value
+            s.fields = s.fields.push(payload.names).value
+            s.types = s.types.push(built.id).value
+            s.i += 1
+        }
+    })
+
+    const cursor = construct({
+        state: rows.state,
+        candidate: {
+            kind: Kind.TaggedUnion,
+            first: 0,
+            second: 0,
+            label: strings.join("", [cursor_state_prefix, sig.name]),
+            children: [],
+            fields: {names: rows.names, types: rows.types},
+            names: []
+        },
+        span
+    })
+
+    const optional = construct({
+        state: cursor.state,
+        candidate: {
+            kind: Kind.Optional,
+            first: sig.output_type,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {names: [], types: []},
+            names: []
+        },
+        span
+    })
+
+    const machine = constructObject({
+        state: optional.state,
+        names: ["cur", "has_output", "yielded"],
+        types: [cursor.id, scalar_bool, optional.id],
+        span
+    })
+
+    return {
+        span,
+        state: {
+            ...machine.state,
+            input_type: cursor.id,
+            local.symbols.types: machine.state.local.symbols.types.with(0, cursor.id)
+        },
+        layout: {
+            arms,
+            slots,
+            names: rows.fields,
+            payloads: rows.types,
+            cursor: cursor.id,
+            optional: optional.id,
+            machine: machine.id
+        }
+    }
+}
+
+function constructObject(arg: {
+    state: Prepared,
+    names: string[],
+    types: u32[],
+    span: Span
+}): {state: Prepared, id: u32} {
+    return construct({
+        state: arg.state,
+        candidate: {
+            kind: Kind.Object,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {names: arg.names, types: arg.types},
+            names: []
+        },
+        span: arg.span
+    })
+}

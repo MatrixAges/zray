@@ -1,0 +1,95 @@
+import integers from "std:integer"
+import project from "core/expression_table/append/projection"
+import unionValue from "core/expression_table/append/union_value"
+
+import {
+    object as buildObject,
+    reference
+} from "@/zx/analysis/analyzer/collections/building"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Layout } from "./model"
+
+export type Input = {
+    state: Prepared,
+    layout: Layout,
+    span: Span,
+    index: u64,
+    outputs: u32[],
+    constructor: bool
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { layout, index, span, outputs } = in
+
+    const slots = layout.slots[index]
+    const ids: u32[] = []
+
+    const fields = loop({state: in.state, values: ids, i: 0}, {
+        while: s => s.i < slots.length,
+        next: s => {
+            const slot = slots[s.i]
+            const id = outputs[slot]
+            const ref = reference(
+                {
+                    state: s.state,
+                    symbol: in.constructor ? 0 : id,
+                    span
+                }
+            )
+
+            if (in.constructor && !outputs.isSingle) {
+                const field = project({
+                    table: ref.state.local.expressions,
+                    metadata: {
+                        type_id: id,
+                        span_start: span.start,
+                        span_end: span.end
+                    },
+                    target: ref.value,
+                    tuple: true,
+                    index: integers.narrow(slot)
+                })
+
+                s.state = {...ref.state, local.expressions: field.table}
+                s.values = s.values.push(field.id).value
+            } else {
+                s.state = ref.state
+                s.values = s.values.push(ref.value).value
+            }
+
+            s.i += 1
+        }
+    })
+
+    const payload: Result = match {
+        slots.isEmpty => {state: fields.state, value: 0},
+        _ => buildObject(
+            {
+                state: fields.state,
+                fields: {names: layout.names[index], values: fields.values},
+                span
+            }
+        )
+    }
+
+    const value = unionValue({
+        table: payload.state.local.expressions,
+        metadata: {
+            type_id: layout.cursor,
+            span_start: span.start,
+            span_end: span.end
+        },
+        variant: integers.narrow(index),
+        payload: slots.isEmpty ? null : payload.value
+    })
+
+    return {
+        state: {...payload.state, local.expressions: value.table},
+        value: value.id
+    }
+}

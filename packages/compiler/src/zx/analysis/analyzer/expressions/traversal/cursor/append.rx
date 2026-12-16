@@ -1,0 +1,38 @@
+<Module>
+    <Type from="@/zx/analysis/analyzer/model" as="Analyzer" />
+    <Type from="@/zx/analysis/analyzer/module/privates/model" as="Privates" />
+
+    <Args
+        in={{loop_state: Privates.LoopState, state: Analyzer.Prepared, root?: u32}}
+        out={Privates.Traversal}
+    />
+
+    <If on={$in.state.diagnostic.message.isNotEmpty}>
+        <Call
+            fn="@/zx/analysis/analyzer/module/privates/fail_one"
+            in={{loop_state: $in.loop_state, state: $in.state}}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call
+        fn="@/zx/analysis/analyzer/ownership/request"
+        in={{
+            state: $in.state,
+            root: $in.root,
+            functions: $in.loop_state.base_functions,
+            extra_functions: $in.loop_state.privates,
+            type_only: false
+        }}
+    />
+
+    <Call module="@/zx/ownership/check" />
+
+    <Call
+        fn="@/zx/analysis/analyzer/module/privates/append_one"
+        in={{...$in, outcome: $ctx.check}}
+    />
+
+    <Return value={$ctx.append_one} />
+</Module>

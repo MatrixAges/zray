@@ -1,0 +1,139 @@
+import { rules } from "@/zx/analysis/analyzer/iteration"
+import { name } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+
+export type Input = {
+    source: Source,
+    id: u64
+}
+
+export type Output = {
+    matched: bool,
+    diagnostic: Diagnostic,
+    node?: u64,
+    name: string,
+    alias: string,
+    test: u64,
+    body: u64
+}
+
+export default function (in: Input): Output {
+    const no_diagnostic: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const { source, id } = in
+    const { tree, blocks } = source
+
+    const node = tree.nodes[id]
+
+    if (
+        node.kind != ExprKind.Call ||
+            tree.nodes[node.first].kind != ExprKind.Identifier
+    ) {
+        return unmatched(no_diagnostic)
+    }
+
+    if (
+        name({source, kind: NameKind.Expression, index: node.first}).text != "loop"
+    ) {
+        return unmatched(no_diagnostic)
+    }
+
+    const parsed = rules({source, node: id})
+
+    if (parsed.diagnostic.message.isNotEmpty) {
+        return unmatched(parsed.diagnostic)
+    }
+
+    const step = tree.nodes[parsed.step]
+    const cond = tree.nodes[parsed.condition]
+
+    if (step.kind != ExprKind.Lambda || cond.kind != ExprKind.Lambda) {
+        return unmatched(no_diagnostic)
+    }
+
+    const body = tree.nodes[step.first]
+
+    if (body.kind != ExprKind.StateBlock) {
+        return unmatched(no_diagnostic)
+    }
+
+    const suspends = blocks.statements.some(stmt => {
+        const inside =
+            stmt.span.start >= body.span.start && stmt.span.end <= body.span.end
+        const tail =
+            stmt.kind == StatementKind.Yield || stmt.kind == StatementKind.YieldAll
+        const exits = stmt.kind == StatementKind.Result && stmt.first.isZero
+
+        const expression = match {
+            stmt.kind == StatementKind.Evaluate => tree.nodes[stmt.first].kind,
+            _ => ExprKind.Identifier
+        }
+        const yielding = expression == ExprKind.Yield || expression == ExprKind.YieldAll
+        const suspend = tail || exits || yielding
+
+        return inside && suspend
+    })
+
+    if (!suspends) {
+        return unmatched(no_diagnostic)
+    }
+
+    const invalid = step.count != 1 || cond.count != 1
+    const unsupported = parsed.postcondition || parsed.result_node.isNotNull
+
+    if (invalid || unsupported) {
+        return unmatched(
+            {
+                code: "unsupported",
+                message:
+                    "yielding loops require while and next with one state parameter and no return callback",
+                start: node.span.start,
+                end: node.span.end
+            }
+        )
+    }
+
+    return {
+        matched: true,
+        diagnostic: no_diagnostic,
+        node: parsed.initial,
+        name: name(
+            {
+                source,
+                kind: NameKind.Parameter,
+                index: tree.extra_data[step.head]
+            }
+        ).text,
+        alias: name(
+            {
+                source,
+                kind: NameKind.Parameter,
+                index: tree.extra_data[cond.head]
+            }
+        ).text,
+        test: cond.first,
+        body: body.first
+    }
+}
+
+function unmatched(diagnostic: Diagnostic): Output {
+    return {
+        matched: false,
+        diagnostic,
+        node: null,
+        name: "",
+        alias: "",
+        test: 0,
+        body: 0
+    }
+}

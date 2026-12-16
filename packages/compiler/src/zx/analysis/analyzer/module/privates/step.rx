@@ -17,6 +17,17 @@
         />
     </If>
 
+    <Call
+        fn="../../expressions/traversal/cursor/is_cursor_sig"
+        in={$in.state.signatures[$in.state.order[$in.state.pos]]}
+    />
+
+    <If on={$ctx.is_cursor_sig}>
+        <Call module="../../expressions/traversal/cursor/lower" in={$in.state} />
+
+        <Return value={$ctx.lower} />
+    </If>
+
     <Call fn="prepare_one" in={$in.state} />
 
     <If on={$ctx.prepare_one.body.expression.state.diagnostic.message.isNotEmpty}>

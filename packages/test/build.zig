@@ -545,6 +545,27 @@ pub fn build(b: *std.Build) void {
     generators_step.dependOn(&b.addRunArtifact(generators_test).step);
     test_step.dependOn(generators_step);
 
+    const generators_cursor_step = b.step("test-generators-cursor", "Validate stackless unidirectional Cursor<T> generators (G2-1)");
+
+    const generators_cursor_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generators/cursor/cursor_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    });
+
+    const generators_cursor_test = b.addTest(.{
+        .name = "generators-cursor-tests",
+        .root_module = generators_cursor_mod,
+    });
+
+    generators_cursor_step.dependOn(&b.addRunArtifact(generators_cursor_test).step);
+    test_step.dependOn(generators_cursor_step);
+
     const state_step = b.step("test-state", "Validate State & Hooks compiler intrinsics and native interface declarations");
 
     const state_mod = b.createModule(.{

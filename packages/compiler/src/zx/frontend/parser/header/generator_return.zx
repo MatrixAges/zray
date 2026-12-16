@@ -16,9 +16,17 @@ export default function (in: Input): Output {
     const token = in.control.token
     const source = in.expression.prepared.source
 
-    const is_seq_ident =
-        token.kind == Kind.Identifier &&
-        bytes.equals(source.slice(token.span.start, token.span.end), "Seq")
+    const name = source.slice(token.span.start, token.span.end)
+
+    if (token.kind == Kind.Identifier && bytes.equals(name, "Cursor")) {
+        return fail({
+            state: in,
+            code: "contract",
+            message: "exported Cursor<T> is not enabled yet; declare as a private helper"
+        })
+    }
+
+    const is_seq_ident = token.kind == Kind.Identifier && bytes.equals(name, "Seq")
 
     if (!is_seq_ident) {
         return fail({

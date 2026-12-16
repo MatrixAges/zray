@@ -1,6 +1,6 @@
 import { Keyword, Symbol } from "@/zx/frontend/lexer"
 
-import { consume, frame, Phase, FrameKind } from "../state"
+import { consume, fail, frame, Phase, FrameKind } from "../state"
 
 import type { ExprState } from "../state"
 
@@ -23,6 +23,52 @@ export default function (in: Input): Output {
 
     const is_try = in.control.token.word == Keyword.Try
     const has_next = next_index < tokens.length
+
+    if (in.control.token.word == Keyword.Yield) {
+        if (has_next && tokens[next_index].symbol == Symbol.Star) {
+            return fail({
+                state: in,
+                code: "syntax",
+                message: "yield* is not supported; use yield ...expr instead"
+            })
+        }
+
+        const spread = has_next && tokens[next_index].symbol == Symbol.Spread
+
+        const continuation = {
+            ...frame({
+                kind: spread ? FrameKind.YieldAll : FrameKind.Yield,
+                start,
+                depth
+            }),
+            minimum: in.control.minimum,
+            allow_lambda: in.control.allow_lambda
+        }
+
+        const operand = consume({
+            state: {
+                ...in,
+                frames: in.frames.push(continuation).value,
+                control.minimum: 0,
+                control.allow_lambda: true,
+                control.fresh_family: true
+            },
+            phase: Phase.BeginBinary
+        })
+
+        if (spread) {
+            return consume({
+                state: {
+                    ...operand,
+                    control.token: tokens[next_index]
+                },
+                phase: Phase.BeginBinary
+            })
+        }
+
+        return operand
+    }
+
     const is_not = has_next && tokens[next_index].symbol == Symbol.Not
 
     const attached =

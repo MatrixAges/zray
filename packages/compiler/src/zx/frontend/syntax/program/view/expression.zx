@@ -16,6 +16,8 @@ export enum Kind {
     task,
     await_task,
     cancel_task,
+    yield_value,
+    yield_all,
     identifier,
     field,
     index,
@@ -48,6 +50,8 @@ export type Output = {
     task?: u64,
     await_task?: u64,
     cancel_task?: u64,
+    yield_value?: u64,
+    yield_all?: u64,
     field?: {
         target: u64
     },
@@ -173,6 +177,14 @@ export default function (in: Input): Output {
         ExprKind.Cancel => {
             kind: Kind.cancel_task,
             cancel_task: first
+        },
+        ExprKind.Yield => {
+            kind: Kind.yield_value,
+            yield_value: first
+        },
+        ExprKind.YieldAll => {
+            kind: Kind.yield_all,
+            yield_all: first
         },
         ExprKind.StateBlock => {
             kind: Kind.state_block,

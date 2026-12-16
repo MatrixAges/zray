@@ -1,0 +1,94 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Plan } from "./model"
+
+export type Input = Plan
+
+export type Output = {plan: Plan, slots: u64[][]}
+
+export default function (in: Input): Output {
+    const { arms } = in
+
+    const expr = in.work.state.local.expressions
+    const empty: u64[] = []
+    const rows: u64[][] = []
+
+    const uses = loop({ i: 0, rows }, {
+        while: s => s.i < arms.length,
+        next: s => {
+            const arm = arms[s.i]
+
+            const slots = loop({j: 0, ids: empty}, {
+                while: a => a.j < arm.inputs.length,
+                next: a => {
+                    const id = arm.inputs[a.j]
+                    const read = s.i.isZero || loop({k: arm.first, found: false}, {
+                        while: r => r.k < arm.end && !r.found,
+                        next: r => {
+                            r.found =
+                                expr.kinds[r.k] == ExpressionKind.Reference &&
+                                expr.lhs[r.k] == id
+                            r.k += 1
+                        },
+                        return: r => r.found
+                    })
+
+                    if (read) {
+                        a.ids = a.ids.push(a.j).value
+                    }
+
+                    a.j += 1
+                },
+                return: a => a.ids
+            })
+
+            s.rows = s.rows.push(slots).value
+            s.i += 1
+        },
+        return: s => s.rows.push(empty).value
+    })
+
+    const slots = loop({live: uses, changed: true}, {
+        while: pass => pass.changed,
+        next: pass => {
+            const result = loop({live: pass.live, left: arms.length, changed: false}, {
+                while: s => s.left.isNotZero,
+                next: s => {
+                    s.left -= 1
+                    const arm = arms[s.left]
+                    const yes = arm.yes.isZero ? arms.length : arm.yes - 1
+                    const no = arm.no.isZero ? arms.length : arm.no - 1
+                    const successors = copy(s.live[yes]).concat(s.live[no]).value
+
+                    const next = loop({i: 0, ids: s.live[s.left]}, {
+                        while: t => t.i < successors.length,
+                        next: t => {
+                            const slot = successors[t.i]
+                            const carried =
+                                slot < arm.inputs.length &&
+                                arm.inputs[slot] == arm.outputs[slot]
+
+                            if (carried && !t.ids.some(id => id == slot)) {
+                                t.ids = t.ids.push(slot).value
+                            }
+
+                            t.i += 1
+                        },
+                        return: t => t.ids
+                    })
+
+                    if (next.length != s.live[s.left].length) {
+                        s.live[s.left] = next
+                        s.changed = true
+                    }
+                }
+            })
+
+            pass.live = result.live
+            pass.changed = result.changed
+        },
+        return: pass => pass.live
+    })
+
+    return {plan: in, slots}
+}

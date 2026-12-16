@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+
+import { TypeKind } from "./model"
+
+import type { TypeTree } from "./model"
+
+export type Input = {
+    source: u8[],
+    tree: TypeTree,
+    id: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { source, tree, id } = in
+
+    if (id >= tree.nodes.length) {
+        return 0
+    }
+
+    const node = tree.nodes[id]
+
+    if (node.kind != TypeKind.Application) {
+        return 0
+    }
+
+    const raw = source.slice(node.name.start, node.name.end)
+
+    if (!bytes.equals(raw, "Cursor")) {
+        return 0
+    }
+
+    return node.count.isZero ? 1 : node.count
+}

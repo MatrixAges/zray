@@ -1,0 +1,310 @@
+import { Ownership } from "core/symbol_table/model"
+
+import { reference, symbol } from "@/zx/analysis/analyzer/collections/building"
+import { rangeCondition } from "@/zx/analysis/analyzer/statements/selection"
+
+import { Mode, Op } from "./model"
+
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Work } from "../model"
+import type { Plan, Point, Request, Arm, Bindings } from "./model"
+
+export type Input = Request
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const { sig, work, inputs, op, arms, points } = in
+
+    if (work.state.diagnostic.message.isNotEmpty) {
+        return {
+            sig,
+            work,
+            points,
+            arms,
+            running: false
+        }
+    }
+
+    const p = points[arms.length]
+
+    const { blocks } = work.source
+
+    const block = blocks.blocks[p.block]
+
+    const { slot } = p
+
+    const active = work.state.local.active
+
+    const state_symbol = match {
+        work.scopes.frames.isNotEmpty => work.scopes.frames[0].state_symbol,
+        _ => 0
+    }
+
+    const outputs = match {
+        slot.isNotNull && work.scopes.frames.isNotEmpty => match {
+            state_symbol != inputs[slot] => copy(inputs).with(slot, state_symbol),
+            _ => active
+        },
+        _ => active
+    }
+
+    const base: Arm = {
+        inputs,
+        outputs,
+        bindings: work.scopes.bindings,
+        first: in.first,
+        end: work.state.local.expressions.kinds.length,
+        op,
+        value: work.value,
+        yes: p.exit,
+        no: 0
+    }
+
+    const pending = {
+        sig,
+        arms,
+        arm: base,
+        work
+    }
+
+    if (p.mode == Mode.Check) {
+        const restored = match {
+            slot.isNotNull => {
+                ...work,
+                state.local.symbols.names:
+                    work.state.local.symbols.names.with(inputs[slot], in.alias)
+            },
+            _ => work
+        }
+
+        return finish({
+            ...pending,
+            work: restored,
+            points,
+            arm.yes: p.pos,
+            arm.no: p.exit
+        })
+    }
+
+    if (p.mode == Mode.Case) {
+        const item = blocks.cases[p.test]
+        const target = points.length + 1
+
+        const child = {
+            ...p,
+            mode: Mode.Block,
+            block: item.body,
+            pos: 0,
+            env: inputs.slice(0, inputs.length - 1),
+            mark: inputs.length - 1,
+            exit: p.exit
+        }
+
+        const children = points.push(child).value
+
+        if (item.value.isZero) {
+            return finish({...pending, points: children, arm.yes: target})
+        }
+
+        const subject = reference(
+            {
+                state: work.state,
+                symbol: inputs[inputs.length - 1],
+                span: item.span
+            }
+        )
+
+        const cmp = rangeCondition({
+            table: subject.state.local.expressions,
+            subject: subject.value,
+            span: item.span,
+            lo: in.lo,
+            hi: work.value,
+            cond: work.value
+        })
+
+        return finish({
+            ...pending,
+            points: children,
+            work.state.local.expressions: cmp.table,
+            arm.op: Op.Branch,
+            arm.value: cmp.id,
+            arm.yes: target,
+            arm.no: p.pos,
+            arm.end: cmp.table.kinds.length
+        })
+    }
+
+    if (op == Op.Finish) {
+        return finish({
+            ...pending,
+            points,
+            arm.yes: p.stop,
+            arm.op: Op.Jump
+        })
+    }
+
+    if (p.pos == block.count) {
+        return finish({...pending, points})
+    }
+
+    const stmt = blocks.statements[blocks.extra_data[block.head + p.pos]]
+    const binds = op == Op.Init || op == Op.Select
+
+    const type_id: u32 = match {
+        binds => work.state.local.expressions.types[work.value],
+        _ => 0
+    }
+
+    if (binds && type_id.isZero) {
+        return {
+            sig,
+            points,
+            arms,
+            running: false,
+            work: {
+                ...work,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "loop or switch requires a non-void value",
+                    start: stmt.span.start,
+                    end: stmt.span.end
+                }
+            }
+        }
+    }
+
+    const more = p.pos + 1 < block.count
+    const next = more ? points.length + 1 : p.exit
+    const tail = { ...p, pos: p.pos + 1, env: outputs }
+
+    const queued = match more {
+        true => points.push(tail).value,
+        _ => points
+    }
+
+    const head = queued.length + 1
+
+    if (op == Op.Branch) {
+        const yes = {
+            ...p,
+            block: stmt.second,
+            pos: 0,
+            exit: next,
+            mark: inputs.length,
+            env: inputs
+        }
+
+        const branches = queued.push(yes).value
+
+        return finish({
+            ...pending,
+            arm.yes: head,
+            arm.no: stmt.third.isZero ? next : head + 1,
+            points: match {
+                stmt.third.isZero => branches,
+                _ => branches.push({...yes, block: stmt.third - 1}).value
+            }
+        })
+    }
+
+    if (!binds) {
+        return finish({...pending, points: queued, arm.yes: next})
+    }
+
+    const bound = symbol({
+        state: work.state,
+        name: in.name,
+        type_id,
+        ownership: Ownership.Copy,
+        span: stmt.span
+    })
+
+    const env = copy(inputs).push(bound.symbol).value
+
+    const bindings: Bindings = {
+        symbols: [bound.symbol],
+        values: [work.value],
+        borrows: [false]
+    }
+
+    const jump = {
+        ...pending,
+        work.state: bound.state,
+        arm.op: Op.Jump,
+        arm.outputs: env,
+        arm.bindings: bindings
+    }
+
+    if (op == Op.Select) {
+        const cases = loop({points: queued, left: stmt.count, target: next}, {
+            while: c => c.left.isNotZero,
+            next: c => {
+                c.left -= 1
+                const test: u64 = blocks.extra_data[stmt.head + c.left]
+
+                c.points = c.points.push({
+                    ...p,
+                    mode: Mode.Case,
+                    env,
+                    test,
+                    pos: c.target,
+                    exit: next
+                }).value
+                c.target = c.points.length
+            }
+        })
+
+        return finish({...jump, points: cases.points, arm.yes: cases.target})
+    }
+
+    const check: Point = {
+        ...p,
+        mode: Mode.Check,
+        env,
+        test: in.test,
+        alias: in.alias,
+        slot: inputs.length,
+        pos: head + 1,
+        exit: next
+    }
+
+    const body: Point = {
+        ...check,
+        mode: Mode.Block,
+        block: in.body,
+        pos: 0,
+        mark: inputs.length,
+        stop: next,
+        exit: head
+    }
+
+    return finish(
+        {
+            ...jump,
+            points: queued.push(check).value.push(body).value,
+            arm.yes: head
+        }
+    )
+}
+
+function finish(arg: {
+    sig: ResolvedSignature,
+    work: Work,
+    arms: Arm[],
+    arm: Arm,
+    points: Point[]
+}): Plan {
+    const { sig, work, arm, points } = arg
+
+    const arms = arg.arms.push(arm).value
+
+    return {
+        sig,
+        points,
+        arms,
+        work: {...work, state.local.active: []},
+        running: arms.length < points.length
+    }
+}

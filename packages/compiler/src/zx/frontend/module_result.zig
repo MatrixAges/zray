@@ -294,6 +294,8 @@ pub const IndexedSyntax = struct {
                     task: Expression,
                     await_task: Expression,
                     cancel_task: Expression,
+                    yield_value: Expression,
+                    yield_all: Expression,
                     identifier: zx.ast.Name,
                     field: struct { target: Expression, name: zx.ast.Name },
                     index: struct { target: Expression, index: Expression },

@@ -1,5 +1,7 @@
+import strings from "std:string"
 import symbol from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
+import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -63,14 +65,21 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    if (target.kind == Kind.Task) {
+    const cursor = target.kind == Kind.TaggedUnion &&
+        strings.startsWith(target.label, cursor_state_prefix)
+
+    if (target.kind == Kind.Task || cursor) {
         return {
             state: {
                 ...state,
                 diagnostic: {
                     code: "ownership",
-                    message:
-                        "collection callbacks cannot repeatedly consume a captured task handle",
+                    message: match {
+                        cursor =>
+                            "collection callbacks cannot repeatedly consume a captured cursor handle",
+                        _ =>
+                            "collection callbacks cannot repeatedly consume a captured task handle"
+                    },
                     start: in.span.start,
                     end: in.span.end
                 }

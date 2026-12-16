@@ -89,7 +89,8 @@ export default function (in: Input): Output {
         kind == ExprKind.Binary
 
     const nf5 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline
-    const nf_front = nf1 || nf2
+    const yielding = kind == ExprKind.Yield || kind == ExprKind.YieldAll
+    const nf_front = nf1 || nf2 || yielding
     const nf_mid = nf3 || nf4
     const need_first = nf_front || nf_mid || nf5
 

@@ -1,0 +1,156 @@
+import iteration from "core/expression_table/append/iteration"
+import scope from "core/expression_table/append/scope"
+import unary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+import { cursor_step_label, scalar_bool } from "core/type_table/const"
+
+import { reference, symbol, tuple } from "@/zx/analysis/analyzer/collections/building"
+
+import { projectField as project } from "../generator"
+import arms from "./arms"
+import machine from "./machine"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Result } from "../../model"
+import type { Layout } from "./model"
+
+export type Input = {
+    state: Prepared,
+    span: Span,
+    layout: Layout
+}
+
+export type Output = {body: Result, layout: Layout}
+
+export default function (in: Input): Output {
+    const { state, span, layout } = in
+
+    const metadata = {
+        type_id: layout.machine,
+        span_start: span.start,
+        span_end: span.end
+    }
+
+    const input = reference({state, symbol: 0, span})
+
+    const init = machine({
+        state: input.state,
+        cursor: input.value,
+        optional: layout.optional,
+        span,
+        ready: false,
+        yielded: null
+    })
+
+    const cond = symbol({
+        state: init.state,
+        name: "$condition",
+        type_id: layout.machine,
+        ownership: Ownership.Borrowed,
+        span
+    })
+
+    const test = reference({state: cond.state, symbol: cond.symbol, span})
+
+    const ready = project({
+        state: test.state,
+        target: test.value,
+        name: "has_output",
+        span
+    })
+
+    const more = unary({
+        table: ready.state.local.expressions,
+        metadata: {...metadata, type_id: scalar_bool},
+        operator: UnaryOperator.Not,
+        operand: ready.value
+    })
+
+    const param = symbol({
+        state: {...ready.state, local.expressions: more.table},
+        name: cursor_step_label,
+        type_id: layout.machine,
+        ownership: Ownership.Borrowed,
+        span
+    })
+
+    const current = reference({state: param.state, symbol: param.symbol, span})
+
+    const subject = project({
+        state: current.state,
+        target: current.value,
+        name: "cur",
+        span
+    })
+
+    const body = arms({
+        state: subject.state,
+        layout,
+        span,
+        subject: subject.value
+    })
+
+    const iter = iteration({
+        table: body.state.local.expressions,
+        metadata,
+        initial: init.value,
+        condition_parameter: cond.symbol,
+        parameter: param.symbol,
+        environment_symbol: null,
+        condition: more.id,
+        body: body.value,
+        postcondition: false
+    })
+
+    const final = symbol({
+        state: {...body.state, local.expressions: iter.table},
+        name: "$final",
+        type_id: layout.machine,
+        ownership: Ownership.Copy,
+        span
+    })
+
+    const ref = reference({state: final.state, symbol: final.symbol, span})
+
+    const cursor = project({
+        state: ref.state,
+        target: ref.value,
+        name: "cur",
+        span
+    })
+
+    const yielded = project({
+        state: cursor.state,
+        target: ref.value,
+        name: "yielded",
+        span
+    })
+
+    const result = tuple(
+        {state: yielded.state, values: [cursor.value, yielded.value], span}
+    )
+
+    const output_type = result.state.local.expressions.types[result.value]
+
+    const root = scope({
+        table: result.state.local.expressions,
+        metadata: {...metadata, type_id: output_type},
+        symbols: [final.symbol],
+        values: [iter.id],
+        borrows: [false],
+        result: result.value
+    })
+
+    const step: Result = {
+        state: {
+            ...result.state,
+            local.expressions: root.table,
+            local.output_type: output_type
+        },
+        value: root.id
+    }
+
+    return {body: step, layout}
+}

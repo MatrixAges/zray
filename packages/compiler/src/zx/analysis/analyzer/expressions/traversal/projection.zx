@@ -1,6 +1,9 @@
+import strings from "std:string"
 import { max_u32 } from "core/const"
 import { UnaryOperator } from "core/expression_table/kinds"
-import { scalar_u64 } from "core/type_table/const"
+import { cursor_state_prefix, scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
@@ -77,6 +80,32 @@ export default function (in: Input): Output {
         const node =
             work.source.tree
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
+
+        if (in.action == Action.Copy) {
+            const target = row({
+                tables: {
+                    base: work.state.types.context.base,
+                    delta: work.state.types.delta
+                },
+                id: work.state.local.expressions.types[work.value]
+            })
+
+            if (
+                target.kind == Kind.TaggedUnion &&
+                    strings.startsWith(target.label, cursor_state_prefix)
+            ) {
+                return {
+                    ...work,
+                    frames.singles: work.frames.singles.pop().value,
+                    state.diagnostic: {
+                        code: "ownership",
+                        message: "Cursor handles are affine and cannot be copied",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
 
         const operator = match {
             in.action == Action.Copy => UnaryOperator.Copy,

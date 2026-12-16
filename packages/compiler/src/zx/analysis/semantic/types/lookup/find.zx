@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { walk_step_label } from "core/type_table/const"
+import { isStructuralUnion } from "core/type_table"
 import { Kind } from "core/type_table/model"
 
 import { candidate as entry } from "../../entries"
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const is_nominal = match candidate.kind {
         Kind.Enumeration => true,
         Kind.NativeReference => true,
-        Kind.TaggedUnion => candidate.label != walk_step_label,
+        Kind.TaggedUnion => !isStructuralUnion(candidate.label),
         _ => false
     }
 

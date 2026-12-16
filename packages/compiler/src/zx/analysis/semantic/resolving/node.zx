@@ -72,6 +72,16 @@ export default function (in: Input): Output {
         if (value.kind == NodeKind.Application) {
             const name = value.name.text
 
+            if (name == "Cursor") {
+                return fail({
+                    state: in,
+                    code: "contract",
+                    message:
+                        "Cursor<T> can only be used as a private generator return type",
+                    name: value.name
+                })
+            }
+
             if (name == "Seq") {
                 return fail({
                     state: in,

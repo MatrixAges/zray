@@ -1,3 +1,5 @@
+import strings from "std:string"
+import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -31,23 +33,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const linear = in.position < in.symbols.types.length && row({
-        tables: in.types,
-        id: in.symbols.types[in.position]
-    }).kind == Kind.Task
+    const moving_owned = in.moving && in.current == State.Owned
 
-    const condition = (
-        - in.moving
-        - and in.current == State.Owned
-        - and linear
-    )
+    if (moving_owned && in.position < in.symbols.types.length) {
+        const target = row({
+            tables: in.types,
+            id: in.symbols.types[in.position]
+        })
 
-    if (condition) {
-        return {
-            failed: false,
-            value: in.current,
-            assign: true,
-            assigned: State.Moved
+        const cursor = target.kind == Kind.TaggedUnion &&
+            strings.startsWith(target.label, cursor_state_prefix)
+
+        if (target.kind == Kind.Task || cursor) {
+            return {
+                failed: false,
+                value: in.current,
+                assign: true,
+                assigned: State.Moved
+            }
         }
     }
 

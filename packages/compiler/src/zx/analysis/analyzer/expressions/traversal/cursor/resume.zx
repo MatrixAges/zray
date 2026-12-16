@@ -1,0 +1,53 @@
+import { Action } from "../model"
+import { binding, update } from "../scopes"
+
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const { action, work } = in
+
+    if (work.state.diagnostic.message.isNotEmpty) {
+        return {...in, running: false, node: null}
+    }
+
+    if (in.upper.isNotNull) {
+        const type_id = work.state.local.expressions.types[work.value]
+
+        return {
+            ...in,
+            lo: work.value,
+            node: in.upper,
+            upper: null,
+            work.expected: type_id
+        }
+    }
+
+    if (action.isNull) {
+        return {...in, running: false, node: null}
+    }
+
+    if (action == Action.StateTarget) {
+        const prepared = update({work, action})
+
+        return {
+            ...in,
+            work: {...prepared, frames.actions: []},
+            node: prepared.node,
+            action: Action.StateValue
+        }
+    }
+
+    return {
+        ...in,
+        running: false,
+        node: null,
+        work: match action {
+            Action.StateValue => update({work, action}),
+            _ => binding({work, action})
+        }
+    }
+}

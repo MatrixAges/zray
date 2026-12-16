@@ -1,0 +1,60 @@
+import { Ownership } from "core/symbol_table/model"
+
+import { symbol } from "@/zx/analysis/analyzer/collections/building"
+
+import { Mode } from "./model"
+
+import type { Local } from "@/zx/analysis/analyzer/local"
+import type { ResolvedSignature } from "@/zx/analysis/analyzer/module/privates"
+import type { Work } from "../model"
+import type { Plan } from "./model"
+
+export type Input = {sig: ResolvedSignature, base: Work}
+
+export type Output = {plan: Plan, local: Local}
+
+export default function (in: Input): Output {
+    const {sig, base} = in
+
+    const local = copy(base.state.local)
+    const ids: u32[] = []
+
+    const params = loop({ state: base.state, env: ids, i: 0 }, {
+        while: s => s.i < sig.params.length,
+        next: s => {
+            const p = sig.params[s.i]
+            const sym = symbol({
+                state: s.state,
+                name: p.name,
+                type_id: p.type_id,
+                ownership: Ownership.Copy,
+                span: p.span
+            })
+
+            s.env = s.env.push(sym.symbol).value
+            s.state = sym.state
+            s.i += 1
+        }
+    })
+
+    const plan: Plan = {
+        sig,
+        work: { ...base, state: params.state },
+        points: [{
+            mode: Mode.Block,
+            block: sig.body,
+            pos: 0,
+            exit: 0,
+            stop: 0,
+            slot: null,
+            mark: 0,
+            env: params.env,
+            test: 0,
+            alias: ""
+        }],
+        arms: [],
+        running: true
+    }
+
+    return {plan, local}
+}

@@ -22,6 +22,20 @@ export type Output = Work
 export default function (in: Input): Output {
     const node_id = in.node
     const node = in.source.tree.nodes[node_id]
+
+    if (node.kind == ExprKind.Yield || node.kind == ExprKind.YieldAll) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "contract",
+                message:
+                    "expression-level yield requires Cursor<Y, R, N> with non-void N",
+                start: node.span.start,
+                end: node.span.end
+            }
+        }
+    }
+
     const expected = in.expected
     const async_first = in.state.local.expressions.kinds.length
     const async_symbols = in.state.local.symbols.names.length
