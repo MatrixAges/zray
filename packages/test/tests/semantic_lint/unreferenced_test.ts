@@ -41,7 +41,9 @@ workspace:
 `,
         'packages/app/pkg.yaml': `name: unref-app
 version: 1.0.0
-entry: main.zx
+
+exports:
+  .: main.zx
 
 dependencies:
     unref-numbers: workspace:*
@@ -50,7 +52,7 @@ dependencies:
 
 ${identity.replace('return in', 'return numbers(in)')}`,
         'packages/app/private.zx': 'export const dead_app_const: u64 = 1\n',
-        'packages/numbers/pkg.yaml': 'name: unref-numbers\nversion: 1.0.0\nentry: main.zx\n',
+        'packages/numbers/pkg.yaml': 'name: unref-numbers\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'packages/numbers/helper.zx': `export const used_in_numbers: u64 = 10
 
 export const dead_export: u64 = 20
@@ -184,7 +186,7 @@ for (const argv of [
 ]) {
     test(`unreferenced lint / rejects invalid options / ${argv.join(' ')}`, () => {
         const fixture = createFixture({
-            'pkg.yaml': 'name: invalid-unref\nversion: 1.0.0\nentry: main.zx\n',
+            'pkg.yaml': 'name: invalid-unref\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
             'main.zx': identity
         })
 

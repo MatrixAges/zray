@@ -20,15 +20,8 @@ const cases: Array<Case> = [
     {
         name: 'RX file overrides a different manifest entry',
         input: 'main.rx',
-        config: { entry: 'identity.zx' },
+        config: { entry: 'flow.rx' },
         kind: 'bool',
-        public_name: 'library'
-    },
-    {
-        name: 'ZX manifest entry',
-        input: 'pkg.yaml',
-        config: { entry: 'identity.zx' },
-        kind: 'u8',
         public_name: 'library'
     },
     {
@@ -46,6 +39,26 @@ const cases: Array<Case> = [
         public_name: '.'
     }
 ]
+
+test('unified entry publication / rejects ZX manifest entry', () => {
+    const fixture = createFixture()
+
+    try {
+        writeFileSync(
+            join(fixture.source, 'pkg.yaml'),
+            stringify({ name: 'bundle', version: '1.0.0', entry: 'identity.zx' })
+        )
+
+        const rejected = fixture.publish()
+        assert.equal(rejected.status, 1, rejected.stderr)
+        assert.match(
+            rejected.stderr,
+            /entry must be a package-relative \.rx file path; use exports for \.zx library modules/
+        )
+    } finally {
+        fixture.cleanup()
+    }
+})
 
 for (const entry of cases) {
     test(`unified entry publication / ${entry.name}`, () => {

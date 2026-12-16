@@ -39,7 +39,7 @@ export default function createFixture(
         stringify({
             name: 'consumer',
             version: '1.0.0',
-            entry: 'main.zx',
+            exports: { '.': 'main.zx' },
             workspace: { packages: ['pkgs/*'] },
             dependencies: { [dependency_name]: `workspace:${package_name}@*` }
         })

@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-460.md](waves/wave-460.md)：完成 `[x] CB-2e` 并收口 `[x] CB-2`（`SimdBlake3` 对齐 `Options`/`init(.{})`/类型级 `digest_length` 并接入编译器/CLI 缓存与 `cache-identity` 指纹，沉淀面向 `FS-2` 的 SIMD 迁移契约；`6` 份核心清单 `PARITY_EXACT=PASS` 且 `[ownership-audit] total=0`，`smoke_stage1 wall=9.87s / infer=2697ms / 335MB / 12.81MB`，`simd` `Debug`/`ReleaseSafe`、`compiler test-rx`、`cli`、`test-arena`/`test-standard-cli`/`test-rx-cli` 与 `test:rules 49/49` 全绿）。
+- [wave-461.md](waves/wave-461.md)：完成 `[x] EU-1a`（`pkg.yaml` `entry` 收口仅接受 `.rx`/`.gateway.rx`，清除 `policy.zig` `main.zx` 微包装特例，同步 CLI 帮助、文档、`test_repo_rules.py` 与 `27` 份测试夹具；`15` 组核心包/发布/检查/运行时套件与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`EU-1`（应用入口统一收口为 `.rx`，[方案](../zx_entry_and_manifest_unification_plan.md)）**：`pkg.yaml` `entry` 与 CLI 应用构建/运行仅接受 `.rx`/`.gateway.rx` 并给出清晰迁移诊断，收敛 `cli/compilation` `is_rx` 双轨分流与 `policy.zig` `main.zx` 特例，分类迁移 `packages/test` 应用夹具并同步文档（无需新 `stage0`）。
+1. **`EU-1b`（应用单文件入口收敛 `.rx`，[方案](../zx_entry_and_manifest_unification_plan.md#L68)）**：收敛 `cli/compilation/{entry.rx,project.rx,application.rx,state.zig}` 应用构建与运行双轨逻辑，拒绝直接对单 `.zx` 文件做应用构建/运行并给出清晰迁移提示，保持 `zxc build --mode lib` 与 `zxc lint`/`format` 对 `.zx` 的完整支持，并分类迁移剩余 `packages/test` 应用 CLI 夹具。
 2. **后续主线**：`EU-2`..`EU-4` / `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

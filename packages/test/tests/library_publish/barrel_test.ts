@@ -66,7 +66,7 @@ test('named-only multi-symbol barrel publishes and executes through ZX and Zig c
             stringify({
                 name: 'consumer',
                 version: '1.0.0',
-                entry: 'main.zx',
+                exports: { '.': 'main.zx' },
                 workspace: { packages: ['pkgs/*'] },
                 dependencies: { bundle: 'workspace:*' }
             })

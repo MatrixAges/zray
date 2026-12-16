@@ -86,6 +86,8 @@ zig build test
 
 ## 能力边界
 
+`pkg.yaml` 的 `entry` 用于应用、可执行程序和服务，只接受包内的 `.rx` 文件（含 `.gateway.rx`）。源码库用 `exports` 声明公开模块，与 `entry` 互斥。编排模块直接指向 `.rx`，纯计算、类型或常量模块直接指向 `.zx`，禁止添加空的 `.rx` 包装文件。
+
 `zxc check-rx` 支持显式普通模块文件集合，以及 `--entry` 的普通模块/Gateway 可达依赖装载与 `.state.zx`/`.listener.zx` 检查。Gateway 先沿所有嵌套 Route.service 找到普通模块；普通模块沿 Import、所有嵌套 Call.module 和 `<State from=...>` 装载。入口装载检查物理身份和项目根边界，普通模块子集最终仍调用完整集合校验；Gateway 仅进入 Gateway Schema 校验。它不扫描不可达文件。`zxc build` 已支持普通模块 Call.fn/Call.module/Return、Loop、Task、If、Switch、Dispatch、Transaction、Provider 与 Emit 的项目推导与应用构建；`<State>` 与 State hooks（`useState`/`setState`/`useSelector`/`useDispatch`/`useRef`/`useEffect`/`useEmit`）及 direct Effect Modules 由编译器静态推断读写集合与 effect 行；状态始终位于应用内存（无 `--state-dir` 或磁盘保存），由三纪元无锁快照与 per-slice 增量回收管理生命周期。Parallel 按编译期 State effect 行放行只读与不相交 slice 并发写并拦截冲突写；`<Transaction>` 与 `<Emit>` 支持原子提交、回滚与监听器 DAG 调度；HTTP Gateway 已接通静态路由、共享 State 并发请求与 `useRequest`/`useSignal`/`useDeadline`/路由超时。
 
 维护公开指导时，用使用者能理解的版本和环境能力描述这些限制，不要求使用者阅读内部 AST、修改编译器或运行 zray 仓库测试。

@@ -73,8 +73,15 @@ test "exports later invalid source releases earlier entries" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, rejected, .{ "name: sample\nversion: 1.0.0\nexports:\n  ./a: a.zx\n  ./b: ../b.zx\n", "export implementation must stay inside the package" });
 }
 
+test "ZX library entry requires exports" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, rejected, .{
+        "name: sample\nversion: 1.0.0\nentry: main.zx\n",
+        "entry must be a package-relative .rx file path; use exports for .zx library modules",
+    });
+}
+
 test "exports entry conflict releases complete map" {
-    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, rejected, .{ "name: sample\nversion: 1.0.0\nentry: a.zx\nexports:\n  .: a.zx\n", "entry and exports cannot both define the package public interface" });
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, rejected, .{ "name: sample\nversion: 1.0.0\nentry: a.rx\nexports:\n  .: a.zx\n", "entry and exports cannot both define the package public interface" });
 }
 
 test "exports writer reports bounded output failure" {
@@ -91,7 +98,7 @@ test "exports writer reports bounded output failure" {
 }
 
 test "legacy entry round trip keeps exports empty" {
-    var parsed = try manifest.parse(std.testing.allocator, "name: sample\nversion: 1.0.0\nentry: main.zx\n");
+    var parsed = try manifest.parse(std.testing.allocator, "name: sample\nversion: 1.0.0\nentry: main.rx\n");
 
     defer parsed.deinit();
 

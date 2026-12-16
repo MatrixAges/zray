@@ -593,7 +593,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
     def test_zxc_check_report_unreferenced_zx_and_rx(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "pkg.yaml").write_text("name: sample_unref\nversion: 0.1.0\nentry: main.zx\n", encoding="utf-8")
+            (root / "pkg.yaml").write_text("name: sample_unref\nversion: 0.1.0\nexports:\n  .: main.zx\n", encoding="utf-8")
             (root / "dep.zx").write_text(
                 "export const used_const: u64 = 1\n\n"
                 "export const dead_const: u64 = 2\n\n"
@@ -769,7 +769,7 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
     def test_barrel_filename_micro_wrapper_and_boundary_enforced_by_lint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "pkg.yaml").write_text("name: proof\nversion: 1.0.0\nentry: src/main.zx\n", encoding="utf-8")
+            (root / "pkg.yaml").write_text("name: proof\nversion: 1.0.0\n\nexports:\n  .: src/main.zx\n", encoding="utf-8")
             (root / "src/util").mkdir(parents=True)
             (root / "src/util/index.zx").write_text(
                 'export { default as one } from "./one"\nexport { default as two } from "./two"\n',

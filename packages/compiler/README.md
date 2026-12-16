@@ -114,11 +114,13 @@ parse 返回拥有源码副本的 ParseResult，analyze/project.analyze 返回�
 
 缓存不属于项目 Options，不参与配置序列化；不同调用仍重新进行风格、导入、环、类型和所有权检查。缓存可在分析结果之前释放，IR 拥有自己的数据。同一路径的新源码会替换旧条目，借用的 parse result 随之失效；缓存不支持并发读写，未再使用的路径条目保留到缓存释放。CLI 在一次命令内将同一缓存传给依赖装载、完整分析、验证/FPGA 分支及 lib 源码导入重写；RX 的单次 ZX 函数检查也共享装载与分析缓存。这里的 ParseCache 仅复用内存语法结果；持久语义缓存与持续构建见后文。
 
-有 pkg.yaml 时，CLI 从入口文件定位最近的包及包含它的工作区，工作区成员来自根清单内的 `workspace.packages`。每个包分别声明 dependencies/dev_dependencies；裸导入查当前包的直接依赖，或以自身 name 引用自身 entry。`@/` 指向当前包根，文件路径不能越过包边界绕过声明。`project.Options.package_scopes` 以绝对包根和直接依赖映射提供相同的库接口。原生模块、接口及链接配置也位于当前包的 pkg.yaml。
+有 pkg.yaml 时，CLI 从入口文件定位最近的包及包含它的工作区，工作区成员来自根清单内的 `workspace.packages`。每个包分别声明 dependencies/dev_dependencies；裸导入查当前包的直接依赖，或以自身包名引用公开模块。`@/` 指向当前包根，文件路径不能越过包边界绕过声明。`project.Options.package_scopes` 以绝对包根和直接依赖映射提供相同的库接口。原生模块、接口及链接配置也位于当前包的 pkg.yaml。
 
 `zxc pkg inspect [pkg.yaml]` 校验清单，`zxc pkg workspace [pkg.yaml]` 发现成员，`zxc pkg graph [pkg.yaml]` 校验并输出依赖图。当前解析 workspace: 来源，支持 `workspace:*`、`workspace:^`、`workspace:~`、显式语义版本范围、`workspace:包名@范围` 别名和 `workspace:../成员` 路径引用；缺失成员、版本不匹配和循环依赖均失败。范围支持精确版本、部分版本、x/*、^、~、比较符交集、|| 及连字符区间，预发布版本按比较集合约束。目录与源码别名不能绕过物理包边界。真实 app 示例见 [包管理示例](../../docs/2026-10-03/包管理示例/)。外部依赖通过 `zxc pkg install` 从显式索引安装，生成 pkg.lock.json 并使用校验过的共享缓存；支持 `--offline` 与 `--frozen-lockfile`。构建读取已有安装，不自动联网。graph 成功不代表已安装外部依赖；完整参数、来源与锁定规则见 [包管理 reference](../pkgs/README.md)。
 
-`zxc pkg init <name> [--version <version>] [--entry <path>] [--private]` 在当前目录创建 pkg.yaml，默认版本 0.1.0，不覆盖已有文件。入口可选，必须是包内 .zx 路径；命令只创建清单，不生成源码。例如 `zxc pkg init @sample/quote --entry main.zx --private`。未知、重复、缺值参数或无效清单字段均失败；字段校验与 inspect 使用同一 Schema。
+`zxc pkg init <name> [--version <version>] [--entry <path>] [--private]` 在当前目录创建 pkg.yaml，默认版本 0.1.0，不覆盖已有文件。命令只创建清单，不生成源码。可选的 `--entry` 设置应用、可执行程序或服务的 `entry`，只接受包内的 `.rx` 文件（含 `.gateway.rx`）。例如 `zxc pkg init @sample/quote --entry main.rx --private`。未知、重复、缺值参数或无效清单字段均失败；字段校验与 inspect 使用同一 Schema。
+
+源码库在 `pkg.yaml` 中声明 `exports`，与 `entry` 互斥。编排模块直接导出 `.rx`，纯计算、类型或常量模块直接导出 `.zx`，无需空的 `.rx` 包装文件。
 
 `zxc pkg index [index.json]` 校验并显示多版本索引；`zxc pkg resolve <name> <range> [index.json]` 选择最高匹配版本，输出来源及 SHA-256。默认使用内嵌索引，由 [pkgs 包](../pkgs/README.md)维护；当前没有已发布条目。resolve 只查询索引，不下载或安装。
 
@@ -168,7 +170,7 @@ app 构建在 `.zxc/build/` 中按生成源码、ABI、runner 和构建配置的
 
 watch 构建失败时保留上一份产物；发现新后端输入或构建期间输入变化时，重新构建验证后再发布。库先生成暂存目录，通过输入复核后逐文件原子替换，保留输出目录中其他文件；整个库目录并非原子事务，发布途中 I/O 错误可能留下新旧混合文件。输出应放在源码与工作区包发现范围之外，避免生成的文件反过来成为输入。单独 `--watch` 只负责构建；显式 `--watch --run` 可在成功构建后重启本机原生应用，不迁移内存状态，见 [开发热重载参考](../../docs/2026-10-05/开发热重载参考.md)。输入观测机制见 [持续构建与输入观测](../../docs/2026-10-04/热重载输入观测方案.md)。
 
-`--mode app` 是 build 的默认模式。`zxc build pkg.yaml --mode lib --out directory` 按 exports 发布统一库；pkg.yaml 指向 library.zxcir，library.json 的 public_modules 描述公开 Zig 模块。公开 facade 位于 public/，内部生成模块位于 modules/，native/ 与 interfaces/ 保存所需原生资源及声明；消费方不需要原 RX/ZX 实现源码。直接文件或单 entry 发布保留 root.zig 和 Zig module("library") 便利接口，多公开模块按完整 exports 键取得 Zig 模块。无输入清单时使用 library@0.0.0，有清单则保留包名和版本。原生参数随生成的 build.zig 发布，调整原始配置后应重新导出库。目标和优化由消费方构建选择，lib 模式不接受 app 的汇编、target、cpu、optimize 参数。用法与边界见 [统一库发布参考](../../docs/2026-10-05/统一库发布参考.md)。
+`--mode app` 是 build 的默认模式。`zxc build pkg.yaml --mode lib --out directory` 按 exports 发布统一库；pkg.yaml 指向 library.zxcir，library.json 的 public_modules 描述公开 Zig 模块。公开 facade 位于 public/，内部生成模块位于 modules/，native/ 与 interfaces/ 保存所需原生资源及声明；消费方不需要原 RX/ZX 实现源码。直接文件发布保留 root.zig 和 Zig module("library") 便利接口，多公开模块按完整 exports 键取得 Zig 模块。无输入清单时使用 library@0.0.0，有清单则保留包名和版本。原生参数随生成的 build.zig 发布，调整原始配置后应重新导出库。目标和优化由消费方构建选择，lib 模式不接受 app 的汇编、target、cpu、optimize 参数。用法与边界见 [统一库发布参考](../../docs/2026-10-05/统一库发布参考.md)。
 
 lib 会按真实 Zig AST 复制 native.path 的文件导入与字面量嵌入资源，保留模块内目录布局并使用包内路径；计算资源路径需在 native_modules.bundle_files 声明相对文件或目录，清单会标记其未获静态闭包证明。Zig 模块的资源清单相对入口目录，纯 C header 模块相对所属包根。包含已打包资源的 include 搜索目录须完整覆盖其文件，构建器才将其改写为库内路径；声明目录可递归收集资源，并在 watch 中追踪新增、删除与内容变化。原产物清单拥有且内容未修改的退休资源会被清理，未登记的用户文件保留。未打包的搜索根、系统 SDK 和系统链接库仍是外部构建要求；显式清单不等于 C 预处理器依赖闭包证明。没有独立 C ABI 或动态库导出入口。详见 [C 原生库资源搬迁](../../docs/2026-10-04/C原生库资源搬迁实施计划.md)。详情见 [原生库依赖打包实施](../../docs/2026-10-03/原生库依赖打包实施.md) 与 [库构建实施](../../docs/2026-10-03/应用与库构建实施.md)。
 

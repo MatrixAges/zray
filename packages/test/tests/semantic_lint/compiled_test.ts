@@ -9,7 +9,9 @@ const consumer = {
     ...archive,
     'pkg.yaml': `name: consumer
 version: 1.0.0
-entry: main.zx
+
+exports:
+  .: main.zx
 
 workspace:
     packages: ['pkgs/*']

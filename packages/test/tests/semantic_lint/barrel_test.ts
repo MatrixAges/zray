@@ -32,7 +32,7 @@ function rxWithRefs(type_from: string, call_attr: 'fn' | 'module', call_target: 
 
 test('barrel lint / prefer-barrel-import for relative and @/ groups plus same-file dedup', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: barrel-prefer\nversion: 1.0.0\nentry: src/main.zx\n',
+        'pkg.yaml': 'name: barrel-prefer\nversion: 1.0.0\n\nexports:\n  .: src/main.zx\n',
         'src/main.zx': `import dupA from "@/bag/alpha"
 import dupB from "@/bag/beta"
 import single from "@/single/one"
@@ -112,7 +112,7 @@ export type Input = u64
 export type Output = u64
 
 export default function (in: Input): Output {
-    return rootAnc(in)
+    return rootAnc(in) + 1
 }
 `,
         'src/nested/leaf/local_a.zx': identityFn(),
@@ -164,7 +164,7 @@ ${identityFn('return listFn(in) + 1')}`
 
 test('barrel lint / no-barrel-bypass fires on single and multi imports when directory has index.zx', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: barrel-bypass\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: barrel-bypass\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'util/index.zx': `export { default as one } from "./one"
 export { default as two } from "./two"
 `,
@@ -215,7 +215,7 @@ ${identityFn('return one(two(in))')}`
 
 test('barrel lint / index.zx validation, explicit-index, self-import, .d.zx exemption, and .rx checks', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: barrel-rules\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: barrel-rules\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'native.d.zx': `export declare function ping(in: u64): u64 concurrent
 `,
         'good/a.zx': identityFn(),
@@ -371,7 +371,7 @@ private: true
 workspace:
     packages: [packages/*]
 `,
-        'packages/util/pkg.yaml': 'name: util\nversion: 1.0.0\nentry: src/main.zx\n',
+        'packages/util/pkg.yaml': 'name: util\nversion: 1.0.0\n\nexports:\n  .: src/main.zx\n',
         'packages/util/src/main.zx': `import { a, b } from "./bag"
 
 ${identityFn('return a(b(in))')}`,
@@ -382,7 +382,9 @@ export { default as b } from "./b"
         'packages/util/src/bag/b.zx': identityFn(),
         'packages/app/pkg.yaml': `name: app
 version: 1.0.0
-entry: src/main.zx
+
+exports:
+  .: src/main.zx
 
 dependencies:
     util: workspace:*

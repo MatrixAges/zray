@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 `
 const main = `import increment from "./nested/increment"
 
-${identity.replace('return in', 'return increment(in)')}`
+${identity.replace('return in', 'return increment(in) + 1')}`
 const manifest = `name: semantic-test
 version: 1.0.0
 
@@ -64,7 +64,7 @@ for (const target of ['nested/increment.zx', 'extra.zx']) {
 }
 
 for (const entry of [
-    { name: 'entry fallback', manifest: 'name: semantic-test\nversion: 1.0.0\nentry: main.zx\n', status: 0 },
+    { name: 'default export', manifest: 'name: semantic-test\nversion: 1.0.0\n\nexports:\n  .: main.zx\n', status: 0 },
     { name: 'no public modules', manifest: 'name: semantic-test\nversion: 1.0.0\n', status: 1 }
 ]) {
     test(`semantic lint / ${entry.name}`, () => {

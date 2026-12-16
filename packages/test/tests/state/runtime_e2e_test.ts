@@ -1658,7 +1658,8 @@ export default function (in: Input): Output {
         writeProjectFiles(consumer, {
             'pkg.yaml': `name: cap-consumer
 version: 1.0.0
-entry: main.zx
+exports:
+  .: main.zx
 workspace:
   packages:
     - pkgs/*

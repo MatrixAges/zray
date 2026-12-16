@@ -78,7 +78,7 @@ export const counter = createState<Counter>({
 </Module>
 `
     const ok_fixture = createFixture({
-        'pkg.yaml': 'name: valid-names\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: valid-names\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'main.zx': `import helper from "./sub_helper"
 
 ${identityFn('return helper(in) + 1')}`,
@@ -135,7 +135,7 @@ ${identityFn('return helper(in) + 1')}`,
     }
 
     const sem_bad = createFixture({
-        'pkg.yaml': 'name: sem-names\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: sem-names\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'main.zx': `import badHelper from "./BadHelper"
 
 ${identityFn('return badHelper(in) + 1')}`,
@@ -153,7 +153,7 @@ ${identityFn('return badHelper(in) + 1')}`,
 
 test('policy lint / AST micro-wrapper rejects pure intra-package forwarders and exempts adapters and non-trivial modules', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: micro-wrap\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: micro-wrap\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'helper.zx': identityFn('return in + 1'),
         'wrap.zx': `import helper from "./helper"
 
@@ -211,15 +211,11 @@ export default function (in: Input): Output {
         assert.equal(sem.status, 1, sem.stderr)
         assert.match(sem.stderr, /error\[micro-wrapper\]:.*wrap\.zx:/)
 
-        for (const allowed of [
-            'main.zx',
-            'const.zx',
-            'model.zx',
-            'types.zx',
-            'plus_one.zx',
-            'branch.zx',
-            'std_adapter.zx'
-        ]) {
+        const main = fixture.run(['lint', 'main.zx'])
+        assert.equal(main.status, 1, main.stderr)
+        assert.match(main.stderr, /error\[micro-wrapper\]: main\.zx:.*helper/)
+
+        for (const allowed of ['const.zx', 'model.zx', 'types.zx', 'plus_one.zx', 'branch.zx', 'std_adapter.zx']) {
             const res = fixture.run(['lint', allowed])
             assert.equal(res.status, 0, `${allowed}: ${res.stderr}`)
         }

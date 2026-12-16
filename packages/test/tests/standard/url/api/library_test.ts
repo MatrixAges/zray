@@ -34,7 +34,7 @@ function run(args: { command: string; argv: Array<string>; expected_error?: stri
 try {
     writeFileSync(
         join(root, 'pkg.yaml'),
-        'name: url-api-consumer\nversion: 0.0.0\nentry: main.zx\ndependencies:\n  library: workspace:*\nworkspace:\n  packages: [library]\n'
+        'name: url-api-consumer\nversion: 0.0.0\nexports:\n  .: main.zx\ndependencies:\n  library: workspace:*\nworkspace:\n  packages: [library]\n'
     )
     writeFileSync(
         join(root, 'main.zx'),

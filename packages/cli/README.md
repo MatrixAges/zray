@@ -73,7 +73,7 @@ service 相对当前模块文件解析；同一个服务文件在所有调用处
 
 RX 与直接函数路径受项目根边界约束。已声明依赖包沿既有 package scope 解析；无包配置时导入闭包也检查物理路径。默认构建不启动业务程序；显式 `--watch --run` 提供开发期进程重启，参数、Store 重置和进程清理边界见 [开发热重载 reference](../../docs/2026-10-05/开发热重载参考.md)。
 
-RX 支持独立 verify 与 fpga 命令，使用与 ZX 相同的证明和硬件后端；详见 [RX 证明与硬件 reference](../../docs/2026-10-05/RX证明与硬件参考.md)。RX 支持 `zxc format file.rx --check/--write`，规则与边界见 [RX 格式化参考](../../docs/2026-10-05/RX格式化参考.md)。源码包现在支持统一 lib 发布，可在同一公开集合中包含 RX 与 ZX 模块；单 entry 或直接文件构建归一为默认公开模块，见 [统一库设计](../../docs/2026-10-05/统一库设计.md)。Store 声明、Call.in 读取视图与单 Object setter 支持源码生成及原生 app；应用启动时初始化共享内存，进程结束后释放，不自动落盘。纯计算 Parallel Call/Task 与 HTTP Gateway 已接通；事件订阅和调度尚未实现。语法和公开库接口见 [RX reference](../compiler/src/rx/README.md)。
+RX 支持独立 verify 与 fpga 命令，使用与 ZX 相同的证明和硬件后端；详见 [RX 证明与硬件 reference](../../docs/2026-10-05/RX证明与硬件参考.md)。RX 支持 `zxc format file.rx --check/--write`，规则与边界见 [RX 格式化参考](../../docs/2026-10-05/RX格式化参考.md)。源码包现在支持统一 lib 发布，可在同一公开集合中包含 RX 与 ZX 模块；直接文件构建归一为默认公开模块，见 [统一库设计](../../docs/2026-10-05/统一库设计.md)。Store 声明、Call.in 读取视图与单 Object setter 支持源码生成及原生 app；应用启动时初始化共享内存，进程结束后释放，不自动落盘。纯计算 Parallel Call/Task 与 HTTP Gateway 已接通；事件订阅和调度尚未实现。语法和公开库接口见 [RX reference](../compiler/src/rx/README.md)。
 
 `zxc verify path/to/pkg.yaml --solver /path/to/z3 --out build/proof` 加载源码清单的全部 `exports`，统一联结后逐个验证公开可调用模块；纯类型模块仅报告接口校验通过。清单必须声明 exports。`--out` 在此作为文件名前缀，每个模块使用 `前缀.公开名称摘要.smt2` 及配套证据文件，避免多个导出相互覆盖；省略时沿用默认证明缓存路径。任一公开入口存在反例、不支持的证明语义或求解失败，命令退出非零。该命令沿用现有证明范围，不证明任意业务意图，包级发布使用下面的 build 命令。
 
@@ -96,7 +96,9 @@ exports:
 
 ## 包的公开模块
 
-pkg.yaml 可以通过 exports 显式列出公开模块：
+应用、可执行程序和服务在 `pkg.yaml` 中用 `entry` 指定入口，只接受包内的 `.rx` 文件（含 `.gateway.rx`）。例如 `zxc pkg init arithmetic --entry main.rx`。
+
+源码库用 `exports` 列出公开模块，与 `entry` 互斥。编排模块直接指向 `.rx`，纯计算、类型或常量模块直接指向 `.zx`，无需空的 `.rx` 包装文件。
 
 ```yaml
 name: arithmetic
@@ -108,13 +110,13 @@ exports:
 
 已声明该包依赖的消费者可导入 `arithmetic/increment` 与 `arithmetic/multiply`；包内部可以使用相同公开名称自引用。`.` 表示默认公开模块，没有声明时不自动提供。公开路径不能包含空段、上级目录或通配符；实现路径必须位于包内，消费时继续进行物理路径检查。
 
-entry 与 exports 不能同时声明。entry 支持包内 .zx 或 .rx 路径，构建时归一为默认公开模块。发布全部公开模块：
+发布全部公开模块：
 
 ```sh
 zxc build pkg.yaml --mode lib --out dist/arithmetic
 ```
 
-输出包含 library.zxcir、pkg.yaml、build.zig、公共与内部 Zig 模块、共享 ABI 及原生资源。消费方不需要原 RX/ZX 实现源码。使用 Zig 的路径依赖时，通过 `dependency.module("./increment")` 获取公开模块；名称完整保留 exports 键，默认公开模块使用 `dependency.module(".")`。单 entry 或直接文件构建保留既有 Zig `library` 模块名与 `root.zig` 文件，zxc 则通过默认包导入消费；不再发布 source/module_0.zx。调用 execute 时沿用生成签名，例如 `try increment.execute(&arena, value)`。
+输出包含 library.zxcir、pkg.yaml、build.zig、公共与内部 Zig 模块、共享 ABI 及原生资源。消费方不需要原 RX/ZX 实现源码。使用 Zig 的路径依赖时，通过 `dependency.module("./increment")` 获取公开模块；名称完整保留 exports 键，默认公开模块使用 `dependency.module(".")`。直接文件构建保留既有 Zig `library` 模块名与 `root.zig` 文件，zxc 则通过默认包导入消费；不再发布 source/module_0.zx。调用 execute 时沿用生成签名，例如 `try increment.execute(&arena, value)`。
 
 构建先验证所有公开模块的契约，再从暂存目录发布；`--watch` 沿用输入变化检查，`--cache-stats` 可观察模块级 Zig 生成复用。原生路径与 ABI 别名随包搬迁，外部系统库和外部头文件搜索路径仍是显式构建要求。
 

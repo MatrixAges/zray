@@ -6,6 +6,7 @@ export type Case = {
 }
 
 const base = 'name: sample\nversion: 1.0.0\n'
+const bad_entry = 'entry must be a package-relative .rx file path; use exports for .zx library modules'
 const cases: Array<Case> = [
     { name: 'minimal', source: base, expected: { name: 'sample', version: '1.0.0', entry: null, private: false } },
     {
@@ -16,8 +17,8 @@ const cases: Array<Case> = [
     { name: 'private boolean', source: base + 'private: true\n', expected: { private: true } },
     {
         name: 'entry with spaces',
-        source: base + 'entry: source folder/main.zx\n',
-        expected: { entry: 'source folder/main.zx' }
+        source: base + 'entry: source folder/main.rx\n',
+        expected: { entry: 'source folder/main.rx' }
     },
     {
         name: 'dependency groups',
@@ -114,18 +115,23 @@ const cases: Array<Case> = [
     },
     {
         name: 'parent entry',
-        source: base + 'entry: ../main.zx\n',
-        diagnostic: { message: 'entry must be a package-relative .zx or .rx file path', line: 3, column: 8 }
+        source: base + 'entry: ../main.rx\n',
+        diagnostic: { message: bad_entry, line: 3, column: 8 }
     },
     {
         name: 'absolute entry',
-        source: base + 'entry: /main.zx\n',
-        diagnostic: { message: 'entry must be a package-relative .zx or .rx file path', line: 3, column: 8 }
+        source: base + 'entry: /main.rx\n',
+        diagnostic: { message: bad_entry, line: 3, column: 8 }
+    },
+    {
+        name: 'ZX library entry',
+        source: base + 'entry: main.zx\n',
+        diagnostic: { message: bad_entry, line: 3, column: 8 }
     },
     {
         name: 'wrong entry extension',
         source: base + 'entry: main.js\n',
-        diagnostic: { message: 'entry must be a package-relative .zx or .rx file path', line: 3, column: 8 }
+        diagnostic: { message: bad_entry, line: 3, column: 8 }
     },
     {
         name: 'dependency sequence',

@@ -27,7 +27,7 @@ test('compiled Store transaction authorization and required initializers remain 
         cpSync(join(inputs, 'identity.zx'), join(source_package, 'main.zx'))
         writeFileSync(
             join(source_package, 'pkg.yaml'),
-            stringify({ name: 'source', version: '1.0.0', entry: 'main.zx' })
+            stringify({ name: 'source', version: '1.0.0', exports: { '.': 'main.zx' } })
         )
         writeFileSync(
             join(consumer, 'pkg.yaml'),

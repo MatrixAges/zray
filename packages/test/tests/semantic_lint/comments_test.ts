@@ -20,7 +20,7 @@ const rxPassthrough = `<Module>
 
 test('lint comments / default allows comments when unconfigured', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: default-comments\nversion: 1.0.0\nentry: main.zx\n',
+        'pkg.yaml': 'name: default-comments\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'main.zx': `// header comment\n${identityZx}`,
         'flow.rx': `<!-- rx comment -->\n${rxPassthrough}`
     })
@@ -169,8 +169,8 @@ export default function (in: Input): Output {
 
 test('lint comments / pkg.yaml lint.no_comments enforces across single, batch, semantic, and CLI overrides', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: configured-lint\nversion: 1.0.0\nentry: main.zx\n\nlint:\n    no_comments: true\n',
-        'main.zx': `import helper from "./src/sub/helper"\n\n${identityZx.replace('return in', 'return helper(in)')}`,
+        'pkg.yaml': 'name: configured-lint\nversion: 1.0.0\n\nexports:\n  .: main.zx\n\nlint:\n    no_comments: true\n',
+        'main.zx': `import helper from "./src/sub/helper"\n\n${identityZx.replace('return in', 'return helper(in) + 1')}`,
         'src/sub/helper.zx': `// nested comment\n${identityZx}`
     })
 
@@ -199,7 +199,7 @@ test('lint comments / pkg.yaml lint.no_comments enforces across single, batch, s
 
 test('lint comments / pkg.yaml lint.no_comments false overridden by --no-comments', () => {
     const fixture = createFixture({
-        'pkg.yaml': 'name: allow-lint\nversion: 1.0.0\nentry: main.zx\n\nlint:\n    no_comments: false\n',
+        'pkg.yaml': 'name: allow-lint\nversion: 1.0.0\n\nexports:\n  .: main.zx\n\nlint:\n    no_comments: false\n',
         'main.zx': `// permitted by pkg.yaml\n${identityZx}`
     })
 
@@ -227,10 +227,10 @@ workspace:
 lint:
     no_comments: true
 `,
-        'packages/strict/pkg.yaml': 'name: strict-pkg\nversion: 1.0.0\nentry: main.zx\n',
+        'packages/strict/pkg.yaml': 'name: strict-pkg\nversion: 1.0.0\n\nexports:\n  .: main.zx\n',
         'packages/strict/main.zx': `// inherited from workspace\n${identityZx}`,
         'packages/relaxed/pkg.yaml':
-            'name: relaxed-pkg\nversion: 1.0.0\nentry: main.zx\n\nlint:\n    no_comments: false\n',
+            'name: relaxed-pkg\nversion: 1.0.0\n\nexports:\n  .: main.zx\n\nlint:\n    no_comments: false\n',
         'packages/relaxed/main.zx': `// member override allows comments\n${identityZx}`
     })
 

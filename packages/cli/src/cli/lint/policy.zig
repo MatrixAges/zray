@@ -58,7 +58,6 @@ const forbidden_std_prefixes = [_][]const u8{
 
 const exempt_wrapper_names = [_][]const u8{
     "index.zx",
-    "main.zx",
     "model.zx",
     "const.zx",
     "types.zx",
