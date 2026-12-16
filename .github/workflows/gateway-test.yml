@@ -54,49 +54,72 @@ jobs:
               run: |
                   import os
                   import pathlib
+                  import signal
                   import subprocess
                   import sys
 
                   root = pathlib.Path.cwd()
                   reactor_dir = root / "skills" / "http-gateway-benchmark" / "native_reactor"
                   scripts_dir = root / "skills" / "http-gateway-benchmark" / "scripts"
+                  log_dir = pathlib.Path(os.environ.get("RUNNER_TEMP") or str(root))
                   exe = os.environ["EXE_EXT"]
                   reactor_bin = reactor_dir / "zig-out" / "bin" / f"zray_reactor{exe}"
                   baseline_bin = reactor_dir / "zig-out" / "bin" / f"zig_std_baseline{exe}"
 
-                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None, timeout_s: int = 180) -> None:
+                  def emit_error(tag: str, out: str) -> None:
+                      lines = out.splitlines()
+                      snippet = lines[:15] + ["..."] + lines[-25:] if len(lines) > 40 else lines
+                      clean = " | ".join(snippet).replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
+                      print(f"::error title={os.environ['JOB_ID']}-{tag}::{clean[:1500]}", flush=True)
+
+                  def run_step(name: str, cmd: list[str], cwd: pathlib.Path | None = None, timeout_s: int = 120) -> None:
                       print(f"=== [{os.environ['JOB_ID']}] {name} ===", flush=True)
-                      try:
-                          proc = subprocess.run(
+                      log_path = log_dir / f"ci-step-{name}.log"
+                      timed_out = False
+                      rc = 0
+                      with open(log_path, "wb") as log_fh:
+                          proc = subprocess.Popen(
                               cmd,
                               cwd=cwd,
-                              stdout=subprocess.PIPE,
+                              stdout=log_fh,
                               stderr=subprocess.STDOUT,
-                              text=True,
-                              timeout=timeout_s,
+                              start_new_session=(os.name != "nt"),
                           )
-                      except subprocess.TimeoutExpired as exc:
-                          out = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-                          if out:
-                              print(out, flush=True)
-                          lines = out.splitlines()
-                          snippet = lines[:15] + ["..."] + lines[-25:] if len(lines) > 40 else lines
-                          clean = " | ".join(snippet).replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
-                          print(f"::error title={os.environ['JOB_ID']}-{name}-TIMEOUT::{clean[:1500]}", flush=True)
+                          try:
+                              rc = proc.wait(timeout=timeout_s)
+                          except subprocess.TimeoutExpired:
+                              timed_out = True
+                              if os.name == "nt":
+                                  subprocess.run(
+                                      ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                                      stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL,
+                                      check=False,
+                                  )
+                              else:
+                                  try:
+                                      os.killpg(proc.pid, signal.SIGKILL)
+                                  except ProcessLookupError:
+                                      pass
+                                  proc.kill()
+                              try:
+                                  proc.wait(timeout=10)
+                              except subprocess.TimeoutExpired:
+                                  pass
+                      out = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+                      if out:
+                          print(out, flush=True)
+                      if timed_out:
+                          emit_error(f"{name}-TIMEOUT", out or f"Timed out after {timeout_s}s with no output")
                           sys.exit(124)
-                      if proc.stdout:
-                          print(proc.stdout, flush=True)
-                      if proc.returncode != 0:
-                          lines = (proc.stdout or "").splitlines()
-                          snippet = lines[:15] + ["..."] + lines[-25:] if len(lines) > 40 else lines
-                          clean = " | ".join(snippet).replace("%", "%25").replace("\r", "%0D").replace("\n", " | ")
-                          print(f"::error title={os.environ['JOB_ID']}-{name}::{clean[:1500]}", flush=True)
-                          sys.exit(proc.returncode)
+                      if rc != 0:
+                          emit_error(name, out or f"Exited with code {rc}")
+                          sys.exit(rc)
 
-                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir, timeout_s=180)
-                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir, timeout_s=240)
+                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir, timeout_s=120)
+                  run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir, timeout_s=180)
                   run_step(
                       "protocol-parity-tests",
                       [sys.executable, str(scripts_dir / "test_reactor.py"), "--reactor", str(reactor_bin), "--baseline", str(baseline_bin)],
-                      timeout_s=180,
+                      timeout_s=120,
                   )

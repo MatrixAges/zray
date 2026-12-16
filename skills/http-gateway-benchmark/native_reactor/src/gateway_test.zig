@@ -493,6 +493,14 @@ fn recvExactPrefix(sock: Sock, buf: []u8, needle: []const u8) !usize {
     return total;
 }
 
+fn winStage(mode: types.BackendMode, stage_ptr: *[]const u8, name: []const u8) void {
+    stage_ptr.* = name;
+
+    if (comptime is_windows) {
+        std.debug.print("[gateway_test] mode={s} stage={s}\n", .{ @tagName(mode), name });
+    }
+}
+
 fn runLoopbackSuite(mode: types.BackendMode) !void {
     var stage: []const u8 = "start";
 
@@ -501,20 +509,19 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         .{ @tagName(mode), stage, if (is_windows) win_net.WSAGetLastError() else 0 },
     );
 
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=start\n", .{@tagName(mode)});
-    }
+    winStage(mode, &stage, "start");
 
     var harness = ServerHarness{ .mode = mode };
 
     try harness.start();
 
     errdefer harness.stop();
+    winStage(mode, &stage, "after_start");
 
     const port = harness.ready.port;
 
     // 1. 16-way pipelining + HEAD + Content-Length & no Transfer-Encoding
-    stage = "1_pipeline";
+    winStage(mode, &stage, "1_pipeline");
 
     {
         const sock = try connectLoopback(port);
@@ -554,7 +561,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 2. 128 KB large GET zero-copy scatter-gather response
-    stage = "2_large128k";
+    winStage(mode, &stage, "2_large128k");
 
     {
         const sock = try connectLoopback(port);
@@ -577,11 +584,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 3. 64 KB large POST dynamic body echo
-    stage = "3_post64k";
-
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=3_post64k\n", .{@tagName(mode)});
-    }
+    winStage(mode, &stage, "3_post64k");
 
     {
         const sock = try connectLoopback(port);
@@ -614,7 +617,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 4. Expect: 100-continue + oversized 413 refusal
-    stage = "4a_expect100";
+    winStage(mode, &stage, "4a_expect100");
 
     {
         const sock = try connectLoopback(port);
@@ -635,7 +638,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.endsWith(u8, final_buf[0..n_fin], "\r\n\r\n42"));
     }
 
-    stage = "4b_expect413";
+    winStage(mode, &stage, "4b_expect413");
 
     {
         const sock = try connectLoopback(port);
@@ -652,7 +655,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 5. Slowloris partial header held open while concurrent requests finish
-    stage = "5_slowloris";
+    winStage(mode, &stage, "5_slowloris");
 
     {
         const slow = try connectLoopback(port);
@@ -677,7 +680,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 6. Chunked POST + trailers, truncated EOF -> 400, trailing bytes -> 200 + 400
-    stage = "6a_chunked";
+    winStage(mode, &stage, "6a_chunked");
 
     {
         const sock = try connectLoopback(port);
@@ -693,11 +696,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.endsWith(u8, raw, "\r\n\r\n42"));
     }
 
-    stage = "6b_trunc_eof";
-
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=6b_trunc_eof\n", .{@tagName(mode)});
-    }
+    winStage(mode, &stage, "6b_trunc_eof");
 
     {
         const sock = try connectLoopback(port);
@@ -715,7 +714,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.startsWith(u8, raw, "HTTP/1.1 400 Bad Request\r\n"));
     }
 
-    stage = "6c_trail_eof";
+    winStage(mode, &stage, "6c_trail_eof");
 
     {
         const sock = try connectLoopback(port);
@@ -734,7 +733,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.indexOf(u8, raw, "HTTP/1.1 400 Bad Request\r\n") != null);
     }
 
-    stage = "6d_delayed_eof";
+    winStage(mode, &stage, "6d_delayed_eof");
 
     {
         const sock = try connectLoopback(port);
@@ -758,12 +757,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
     }
 
     // 7. HttpResponse.respond keep-alive vs close, closeAfterSend, and 20 KB scratch response
-    stage = "7a_scratch20k";
-
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=7a_scratch20k\n", .{@tagName(mode)});
-    }
-
+    winStage(mode, &stage, "7a_scratch20k");
     {
         const sock = try connectLoopback(port);
 
@@ -788,7 +782,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
 
         try std.testing.expectEqual(@as(usize, 20480), got_len);
 
-        stage = "7a_mna";
+        winStage(mode, &stage, "7a_mna");
 
         try sendAll(sock, "PUT /method-not-allowed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 
@@ -798,7 +792,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "405 Method Not Allowed") != null);
         try std.testing.expect(std.mem.indexOf(u8, mna_buf[0..n_mna], "allow: GET, POST") != null);
 
-        stage = "7a_unavail";
+        winStage(mode, &stage, "7a_unavail");
 
         try sendAll(sock, "GET /unavail HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
 
@@ -810,7 +804,7 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expect(std.mem.indexOf(u8, raw_unavail, "connection: close") != null);
     }
 
-    stage = "7b_silent_close";
+    winStage(mode, &stage, "7b_silent_close");
 
     {
         const sock = try connectLoopback(port);
@@ -826,17 +820,9 @@ fn runLoopbackSuite(mode: types.BackendMode) !void {
         try std.testing.expectEqual(@as(usize, 0), raw.len);
     }
 
-    stage = "stop";
-
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=stop\n", .{@tagName(mode)});
-    }
-
+    winStage(mode, &stage, "stop");
     harness.stop();
-
-    if (comptime is_windows) {
-        std.debug.print("[gateway_test] mode={s} stage=done\n", .{@tagName(mode)});
-    }
+    winStage(mode, &stage, "done");
 }
 
 test "Reactor(Http1Handler) handles primary/auto and fallback backends cleanly across OS" {

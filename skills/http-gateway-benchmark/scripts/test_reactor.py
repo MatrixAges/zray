@@ -64,7 +64,7 @@ def build_payloads() -> dict[str, bytes]:
 
 
 def start_and_wait_ready(cmd: list[str], port: int, timeout_s: float = 15.0) -> tuple[subprocess.Popen[bytes], str, list[str]]:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines: list[str] = []
     ready_line: str | None = None
     done_evt = threading.Event()
@@ -90,13 +90,11 @@ def start_and_wait_ready(cmd: list[str], port: int, timeout_s: float = 15.0) -> 
         if done_evt.wait(timeout=0.05):
             break
         if proc.poll() is not None:
-            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-            raise RuntimeError(f"Server exited early code={proc.returncode} stdout={lines} stderr={stderr}")
+            raise RuntimeError(f"Server exited early code={proc.returncode} stdout={lines}")
 
     if ready_line is None:
         stop_proc(proc)
-        stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-        raise RuntimeError(f"Timed out waiting READY line on port {port}; stdout={lines}; stderr={stderr}")
+        raise RuntimeError(f"Timed out waiting READY line on port {port}; stdout={lines}")
 
     # Wait briefly until TCP accepts cleanly.
     end = time.monotonic() + 5.0
