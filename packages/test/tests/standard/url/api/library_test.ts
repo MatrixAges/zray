@@ -1,6 +1,5 @@
 import type { Json } from '../../../../src/shared/json.ts'
 import assert from 'node:assert/strict'
-import { isUtf8 } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,7 +66,6 @@ try {
         })
 
         const rows = readRows<Case>(`${path}.jsonl`)
-        const output_is_bytes = /export type Output = u8\[\]/.test(readFileSync(`${path}.zx`, 'utf8'))
 
         for (const row of rows) {
             const result = run({
@@ -77,17 +75,7 @@ try {
             })
 
             if (!row.expected.error) {
-                let expected = row.expected.value
-
-                if (output_is_bytes) {
-                    assert.ok(Array.isArray(expected))
-
-                    const bytes = Buffer.from(expected as Array<number>)
-
-                    if (isUtf8(bytes)) expected = bytes.toString()
-                }
-
-                assert.deepEqual(JSON.parse(result), expected, row.id)
+                assert.deepEqual(JSON.parse(result), row.expected.value, row.id)
             }
         }
 

@@ -14,20 +14,29 @@ const source =
     \\  other: ^1.0.0
 ;
 
-fn roundTrip(allocator: std.mem.Allocator) !void {
+fn ownedExports(allocator: std.mem.Allocator) !void {
     const input = try allocator.dupe(u8, source);
 
     defer allocator.free(input);
 
-    var first = try manifest.parse(allocator, input);
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-    defer first.deinit();
+    defer arena.deinit();
+
+    const result = try manifest.parsePackageManifest(arena.allocator(), input);
+
     @memset(input, 'x');
 
-    try std.testing.expect(first.value == .data);
+    try std.testing.expect(result.diagnostic == null);
 
-    const data = first.value.data;
+    const data = result.data orelse return error.TestUnexpectedResult;
 
+    try std.testing.expectEqualStrings("sample", data.name);
+    try std.testing.expectEqualStrings("1.2.3", data.version);
+    try std.testing.expect(data.private);
+    try std.testing.expectEqual(@as(usize, 1), data.dependencies.len);
+    try std.testing.expectEqualStrings("other", data.dependencies[0].name);
+    try std.testing.expectEqualStrings("^1.0.0", data.dependencies[0].requirement);
     try std.testing.expectEqual(@as(usize, 3), data.exports.len);
     try std.testing.expectEqualStrings("./z", data.exports[0].path);
     try std.testing.expectEqualStrings("source folder/模块.zx", data.exports[0].source);
@@ -35,34 +44,39 @@ fn roundTrip(allocator: std.mem.Allocator) !void {
     try std.testing.expectEqualStrings("quoted \"name\".rx", data.exports[1].source);
     try std.testing.expectEqualStrings("./nested/a_b-c", data.exports[2].path);
     try std.testing.expectEqualStrings("hash# spaced file.zx", data.exports[2].source);
-
-    var output: std.Io.Writer.Allocating = .init(allocator);
-
-    defer output.deinit();
-    manifest.write(allocator, &output.writer, data) catch return error.OutOfMemory;
-
-    var second = try manifest.parse(allocator, output.written());
-
-    defer second.deinit();
-
-    try std.testing.expect(second.value == .data);
-    try std.testing.expectEqualDeep(data, second.value.data);
-
-    @memset(output.writer.buffer, 0);
-    try std.testing.expectEqualStrings("source folder/模块.zx", second.value.data.exports[0].source);
 }
 
 fn rejected(allocator: std.mem.Allocator, text: []const u8, message: []const u8) !void {
-    var result = try manifest.parse(allocator, text);
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-    defer result.deinit();
+    defer arena.deinit();
 
-    try std.testing.expect(result.value == .diagnostic);
-    try std.testing.expectEqualStrings(message, result.value.diagnostic.message);
+    const result = try manifest.parsePackageManifest(arena.allocator(), text);
+
+    try std.testing.expect(result.data == null);
+
+    const diagnostic = result.diagnostic orelse return error.TestUnexpectedResult;
+
+    try std.testing.expectEqualStrings(message, diagnostic.message);
 }
 
-test "exports own input and round trip all manifest fields across allocation failures" {
-    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, roundTrip, .{});
+fn legacyEntry(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const result = try manifest.parsePackageManifest(arena.allocator(), "name: sample\nversion: 1.0.0\nentry: main.rx\n");
+
+    try std.testing.expect(result.diagnostic == null);
+
+    const data = result.data orelse return error.TestUnexpectedResult;
+
+    try std.testing.expectEqualStrings("main.rx", data.entry orelse return error.TestUnexpectedResult);
+    try std.testing.expectEqual(@as(usize, 0), data.exports.len);
+}
+
+test "manifest fields and exports survive input overwrite across allocation failures" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, ownedExports, .{});
 }
 
 test "exports duplicate map releases partial parse allocations" {
@@ -84,36 +98,6 @@ test "exports entry conflict releases complete map" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, rejected, .{ "name: sample\nversion: 1.0.0\nentry: a.rx\nexports:\n  .: a.zx\n", "entry and exports cannot both define the package public interface" });
 }
 
-test "exports writer reports bounded output failure" {
-    var parsed = try manifest.parse(std.testing.allocator, source);
-
-    defer parsed.deinit();
-
-    try std.testing.expect(parsed.value == .data);
-
-    var buffer: [80]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&buffer);
-
-    try std.testing.expectError(error.WriteFailed, manifest.write(std.testing.allocator, &writer, parsed.value.data));
-}
-
-test "legacy entry round trip keeps exports empty" {
-    var parsed = try manifest.parse(std.testing.allocator, "name: sample\nversion: 1.0.0\nentry: main.rx\n");
-
-    defer parsed.deinit();
-
-    try std.testing.expect(parsed.value == .data);
-
-    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
-
-    defer output.deinit();
-
-    try manifest.write(std.testing.allocator, &output.writer, parsed.value.data);
-
-    var second = try manifest.parse(std.testing.allocator, output.written());
-
-    defer second.deinit();
-
-    try std.testing.expectEqualDeep(parsed.value, second.value);
-    try std.testing.expectEqual(@as(usize, 0), second.value.data.exports.len);
+test "legacy RX entry keeps exports empty" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, legacyEntry, .{});
 }

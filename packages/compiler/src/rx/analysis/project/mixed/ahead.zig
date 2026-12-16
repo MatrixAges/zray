@@ -18,9 +18,9 @@ const Frame = History.Frame;
 const Inputs = @import("../prepare.zig").CallInputs;
 const Self = @This();
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
-
 pub const Window = struct { first: usize, end: usize };
 
+arena_backing: SyncedAllocator = undefined,
 arenas: []std.heap.ArenaAllocator = &.{},
 zx_scratches: []zx.Arena = &.{},
 check_scratches: []std.heap.ArenaAllocator = &.{},
@@ -47,6 +47,55 @@ const Result = union(enum) {
     rx: struct { options: Compilation.Options, value: ?Compilation.Value = null },
 };
 
+const SyncedAllocator = struct {
+    child: std.mem.Allocator,
+    lock: std.atomic.Value(bool) = .init(false),
+    fn acquire(self: *@This()) void {
+        while (self.lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    }
+
+    fn release(self: *@This()) void {
+        self.lock.store(false, .release);
+    }
+
+    const vtable = std.mem.Allocator.VTable{ .alloc = alloc, .resize = resize, .remap = remap, .free = free };
+
+    fn allocator(self: *@This()) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &vtable };
+    }
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, addr: usize) ?[*]u8 {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+
+        self.acquire();
+        defer self.release();
+
+        return self.child.rawAlloc(len, alignment, addr);
+    }
+    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, len: usize, addr: usize) bool {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+
+        self.acquire();
+        defer self.release();
+
+        return self.child.rawResize(buf, alignment, len, addr);
+    }
+    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, len: usize, addr: usize) ?[*]u8 {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+
+        self.acquire();
+        defer self.release();
+
+        return self.child.rawRemap(buf, alignment, len, addr);
+    }
+    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, addr: usize) void {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+
+        self.acquire();
+        defer self.release();
+        self.child.rawFree(buf, alignment, addr);
+    }
+};
+
 fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
@@ -54,8 +103,10 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing
     const zx_scratches = try allocator.alloc(zx.Arena, workers);
     const check_scratches = try allocator.alloc(std.heap.ArenaAllocator, workers);
 
+    self.arena_backing = .{ .child = backing };
+
     for (arenas, zx_scratches, check_scratches) |*arena, *zx_scratch, *check_scratch| {
-        arena.* = .init(backing);
+        arena.* = .init(self.arena_backing.allocator());
         zx_scratch.* = zx.Arena.init(std.heap.page_allocator);
         check_scratch.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     }

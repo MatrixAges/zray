@@ -634,8 +634,11 @@ pub fn LinuxReactor(comptime Handler: type) type {
             scratch: *pool.WorkerScratch,
             peer_eof: bool,
         ) void {
-            if (peer_eof) conn.peer_eof = true;
-            if (conn.write_armed) return;
+            if (conn.write_armed) {
+                if (peer_eof) conn.peer_eof = true;
+
+                return;
+            }
 
             const fd: linux.fd_t = @intCast(conn.os_handle);
             var flushed_count: u8 = 0;
@@ -694,6 +697,8 @@ pub fn LinuxReactor(comptime Handler: type) type {
 
                 return;
             }
+
+            if (peer_eof) conn.peer_eof = true;
 
             if (conn.peer_eof and !conn.hasPendingWrite() and !conn.close_after_write) {
                 switch (Handler.onRead(ctx, gpa, conn, &states[conn.slot_idx], 0, scratch, false)) {

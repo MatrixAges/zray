@@ -252,8 +252,11 @@ pub fn KqueueReactor(comptime Handler: type) type {
                 return true;
             }
             fn handleRead(self: *Worker, conn: *pool.Conn, peer_eof: bool) void {
-                if (peer_eof) conn.peer_eof = true;
-                if (conn.write_armed) return;
+                if (conn.write_armed) {
+                    if (peer_eof) conn.peer_eof = true;
+
+                    return;
+                }
 
                 const fd: c_int = @intCast(conn.os_handle);
                 var flushed_count: u8 = 0;
@@ -323,6 +326,8 @@ pub fn KqueueReactor(comptime Handler: type) type {
 
                     return;
                 }
+
+                if (peer_eof) conn.peer_eof = true;
 
                 if (conn.peer_eof and !conn.hasPendingWrite() and !conn.close_after_write) {
                     switch (Handler.onRead(self.ctx, self.allocator, conn, &self.states[conn.slot_idx], 0, &self.scratch, false)) {

@@ -1,11 +1,16 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Dependency, pkgs: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
-    const step = b.step("test-package-manifest-resources", "Validate manifest exports ownership serialization and allocation failures");
+    const step = b.step("test-package-manifest-resources", "Validate manifest exports ownership and allocation failures");
     const files = b.addWriteFiles();
-    const root = files.add("root.zig", "pub const parse = @import(\"manifest.zig\").parse;\npub const write = @import(\"manifest/write.zig\").write;\n");
+
+    const root = files.add("root.zig",
+        \\pub const parsePackageManifest = @import("manifest.zig").parsePackageManifest;
+        \\pub const scanManifestLayout = @import("manifest.zig").scanManifestLayout;
+        \\
+    );
+
     _ = files.addCopyFile(cli.path("src/package/manifest.zig"), "manifest.zig");
-    _ = files.addCopyDirectory(cli.path("src/package/manifest"), "manifest", .{});
 
     const yaml = cli.builder.dependency("libyaml", .{});
 
@@ -16,6 +21,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "cli_source", .module = cli.module("cli_source") },
+            .{ .name = "cli_abi", .module = cli.module("cli_source").import_table.get("zxc_abi").? },
             .{ .name = "compiler", .module = compiler.module("compiler") },
             .{ .name = "zx", .module = compiler.module("compiler").import_table.get("zx").? },
             .{ .name = "pkgs", .module = pkgs },

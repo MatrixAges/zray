@@ -7,19 +7,32 @@ export type Input = DataInput
 export type Output = DataOutput
 
 export default function (in: Input): Output {
-  const initial: ListState = { box: { values: in.values, total: in.start, previous: in.start }, index: 0, limit: in.count }
-
-  const result = loop(initial, {
-    while: state => state.index < state.limit,
-    next: state => {
-      const old = readOld(state)
-
-      state.box.values[0] += 1
-      state.box.total += old.values[0]
-      state.box.previous = old.total
-      state.index += 1
+    const initial: ListState = {
+        box: { values: in.values, total: in.start, previous: in.start },
+        index: 0,
+        limit: in.count
     }
-  })
 
-  return { initial: initial.box.total, total: result.box.total, previous: result.box.previous, steps: result.index, other: 0, values: result.box.values }
+    const result = loop(initial, {
+        while: state => state.index < state.limit,
+        next: state => {
+            const old = readOld(state)
+            const old_first = old.values[0]
+            const old_total = old.total
+
+            state.box.values[0] += 1
+            state.box.total += old_first
+            state.box.previous = old_total
+            state.index += 1
+        }
+    })
+
+    return {
+        initial: initial.box.total,
+        total: result.box.total,
+        previous: result.box.previous,
+        steps: result.index,
+        other: 0,
+        values: result.box.values
+    }
 }

@@ -132,17 +132,20 @@ try {
         assert.equal(fixture.run({ command: executable, argv: [] }).stdout, '7\n')
     })
 
-    for (const args of [
-        ['--result', 'yaml'],
-        ['--result'],
-        ['--result', 'json', '--result', 'discard'],
-        ['--mode', 'lib', '--result', 'json']
+    for (const { args, failure } of [
+        { args: ['--result', 'yaml'], failure: "error: invalid value 'yaml' for '--result' (expected: json, discard)" },
+        { args: ['--result'], failure: "error: option '--result' requires a value" },
+        { args: ['--result', 'json', '--result', 'discard'], failure: "error: duplicate option '--result'" },
+        {
+            args: ['--mode', 'lib', '--result', 'json'],
+            failure: "error: '--mode lib' cannot be combined with target, optimization, backend, asm, or result"
+        }
     ]) {
         check(`build rejects invalid result options ${args.join(' ')}`, () => {
             fixture.run({
                 command: fixture.compiler,
                 argv: ['build', join(fixture.project, 'workflow.rx'), '--out', join(fixture.root, 'invalid'), ...args],
-                failure: '[--result json|discard]'
+                failure
             })
             assert.equal(existsSync(join(fixture.root, 'invalid')), false)
         })
@@ -152,7 +155,7 @@ try {
         fixture.run({
             command: fixture.compiler,
             argv: [join(fixture.project, 'pure.zx'), '--out', join(fixture.root, 'invalid.zig'), '--result', 'json'],
-            failure: '[--result json|discard]'
+            failure: "error: unknown option '--result'"
         })
     })
 
