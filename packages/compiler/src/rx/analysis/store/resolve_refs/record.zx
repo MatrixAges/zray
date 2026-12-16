@@ -1,0 +1,27 @@
+import type { RefSyncModelOutput } from "../../app_state"
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, RefSyncModelOutput]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, sync] = in
+
+    const item = cursor.pending[cursor.index]
+
+    const resolved = cursor.response.resolved.push({
+        value_type: item.value_type,
+        dispose_fn_id: item.dispose_fn_id,
+        sync
+    }).value
+
+    return {
+        pending: cursor.pending,
+        index: cursor.index + 1,
+        response: {
+            ...cursor.response.omit("resolved"),
+            resolved
+        }
+    }
+}

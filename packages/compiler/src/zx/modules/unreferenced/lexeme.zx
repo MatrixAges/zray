@@ -1,0 +1,115 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+export type Input = {
+    source: u8[],
+    start: u64,
+    zx: bool
+}
+
+export type Output = {
+    end: u64,
+    name: string,
+    symbol: bool
+}
+
+export default function (in: Input): Output {
+    const { source, start, zx } = in
+
+    const c = source[start]
+    const after = start + 1
+    const quoted = c == '"' || c == 39 || c == 96
+    const numeric = zx && digit(c)
+    const comment = zx && c == '/'
+    const space = c == ' ' || c == 9
+    const newline = c == 10 || c == 13
+
+    if (quoted) {
+        return {
+            end: quoteEnd(source, start),
+            name: "",
+            symbol: false
+        }
+    }
+
+    if (comment && bytes.startsWithText(source, start, "//")) {
+        return {
+            end: bytes.indexOfScalar(source, start + 2, 10) ?? source.length,
+            name: "",
+            symbol: false
+        }
+    }
+
+    if (comment && bytes.startsWithText(source, start, "/*")) {
+        const close = bytes.indexOfText(source, start + 2, "*/")
+
+        return {
+            end: close.isNotNull ? close + 2 : source.length,
+            name: "",
+            symbol: false
+        }
+    }
+
+    if (letter(c) || numeric) {
+        const end = loop(after, {
+            while: i => i < source.length && part(source[i], numeric),
+            next: i => {
+                i += 1
+            }
+        })
+
+        const text = match numeric {
+            true => "",
+            _ => encoding.decodeUtf8(bytes.slice(source, start, end))
+        }
+
+        return {
+            end,
+            name: text,
+            symbol: false
+        }
+    }
+
+    return {
+        end: after,
+        name: "",
+        symbol: !space && !newline
+    }
+}
+
+function letter(c: u8): bool {
+    const lower = c >= 'a' && c <= 'z'
+    const upper = c >= 'A' && c <= 'Z'
+
+    return lower || upper || c == '_'
+}
+
+function digit(c: u8): bool {
+    return c >= '0' && c <= '9'
+}
+
+function part(c: u8, numeric: bool): bool {
+    const dot = numeric && c == '.'
+
+    return letter(c) || digit(c) || dot
+}
+
+function quoteEnd(source: u8[], start: u64): u64 {
+    return loop({
+        i: start + 1,
+        done: false
+    }, {
+        while: s => s.i < source.length && !s.done,
+        next: s => {
+            const c = source[s.i]
+
+            if (c == 92 && s.i + 1 < source.length) {
+                s.i += 2
+            } else {
+                s.done = c == source[start]
+                s.i += 1
+            }
+        },
+        return: s => s.i
+    })
+}

@@ -1,0 +1,86 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import validateUtf8 from "@/zx/frontend/lexer/utf8/validate"
+
+export type Input = {
+    text: string,
+    indent: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = in.text.bytes
+
+    if (!validateUtf8(raw)) {
+        const prefix = strings.concatAll([
+            "\n",
+            in.indent,
+            "  "
+        ])
+
+        const values = raw.map(byte => `${byte}`).value
+
+        return strings.concatAll([
+            "[",
+            prefix,
+            strings.join(`,${prefix}`, values),
+            "\n",
+            in.indent,
+            "]"
+        ])
+    }
+
+    const parts: string[] = ["\""]
+
+    const result = loop({
+        i: 0,
+        start: 0,
+        parts
+    }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const escape = escapeByte(raw[s.i])
+
+            if (escape.isNotNull) {
+                const chunk = encoding.sliceBytes(in.text, s.start, s.i)
+
+                s.parts = s.parts.push(chunk).value.push(escape).value
+                s.start = s.i + 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const tail = encoding.sliceBytes(in.text, result.start, raw.length)
+
+    return strings.concatAll(result.parts.push(tail).value.push("\"").value)
+}
+
+function escapeByte(c: u8): string? {
+    if (c >= 32) {
+        return match c {
+            34 => "\\\"",
+            92 => "\\\\",
+            _ => null
+        }
+    }
+
+    const digits = "0123456789abcdef"
+    const wide: u64 = c
+    const high = wide < 16 ? "0" : "1"
+    const index = wide % 16
+    const low = encoding.sliceBytes(digits, index, index + 1)
+
+    return match c {
+        8 => "\\b",
+        9 => "\\t",
+        10 => "\\n",
+        12 => "\\f",
+        13 => "\\r",
+        _ => `\\u00${high}${low}`
+    }
+}

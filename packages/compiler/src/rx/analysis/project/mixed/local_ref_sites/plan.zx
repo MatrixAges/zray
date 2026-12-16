@@ -1,0 +1,192 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+export type CloneSpec = {
+    orig_fn_id: u32,
+    new_fn_id: u32,
+    remap_old: u32[],
+    remap_new: u32[],
+    store_old: string[],
+    store_new: string[]
+}
+
+export type Input = {
+    owner: string,
+    row: u64,
+    root_fn_id: u32,
+    next_fn_id: u32,
+    fn_count: u64,
+    fn_is_external: bool[],
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    fn_store_starts: u32[],
+    fn_store_counts: u32[],
+    fn_store_paths: string[]
+}
+
+export type Scoped = {
+    orig: string,
+    scoped: string,
+    is_state: bool
+}
+
+export type Output = {
+    cloned_root_id?: u32,
+    clones: CloneSpec[],
+    scoped: Scoped[]
+}
+
+export type Frame = {
+    fn_id: u32,
+    cursor: u32,
+    old_f: u32[],
+    new_f: u32[],
+    paths: string[]
+}
+
+export default function (in: Input): Output {
+    const empty: Frame[] = []
+    const none: u32? = null
+    const clones: CloneSpec[] = []
+    const scoped: Scoped[] = []
+
+    const site = `${in.owner}@${in.row}/`
+    const base: u64 = in.next_fn_id
+
+    return loop({
+        stack: enter(in, empty, in.root_fn_id),
+        cloned_root_id: none,
+        clones,
+        scoped
+    }, {
+        while: st => st.stack.isNotEmpty,
+        next: st => {
+            const [rest, top] = st.stack.pop()
+
+            st.stack = rest
+
+            if (top.isNotNull) {
+                const id = top.fn_id
+
+                if (top.cursor < in.fn_callee_counts[id]) {
+                    const child = in.fn_callee_ids[in.fn_callee_starts[id] + top.cursor]
+
+                    st.stack = st.stack.push({
+                        fn_id: id,
+                        cursor: top.cursor + 1,
+                        old_f: top.old_f,
+                        new_f: top.new_f,
+                        paths: top.paths
+                    }).value
+
+                    if (!top.old_f.includes(child)) {
+                        st.stack = enter(in, st.stack, child)
+                    }
+                } else {
+                    const next_id: u32 = integers.narrow(base + st.clones.length)
+                    const stores = scopePaths(top.paths, site, st.scoped)
+
+                    st.scoped = stores.scoped
+                    st.clones = st.clones.push({
+                        orig_fn_id: id,
+                        new_fn_id: next_id,
+                        remap_old: top.old_f,
+                        remap_new: top.new_f,
+                        store_old: top.paths,
+                        store_new: stores.paths
+                    }).value
+
+                    if (st.stack.isNotEmpty) {
+                        const index = st.stack.length - 1
+                        const parent = st.stack[index]
+
+                        st.stack[index] = {
+                            ...parent,
+                            old_f: parent.old_f.push(id).value,
+                            new_f: parent.new_f.push(next_id).value
+                        }
+                    } else {
+                        st.cloned_root_id = next_id
+                    }
+                }
+            }
+        },
+        return: st => ({
+            cloned_root_id: st.cloned_root_id,
+            clones: st.clones,
+            scoped: st.scoped
+        })
+    })
+}
+
+function enter(src: Input, stack: Frame[], id: u32): Frame[] {
+    const index: u64 = id
+
+    if (index >= src.fn_count || src.fn_is_external[index]) {
+        return stack
+    }
+
+    const start = src.fn_store_starts[index]
+    const count = src.fn_store_counts[index]
+    const empty: string[] = []
+
+    const paths = loop({ pos: start, items: empty }, {
+        while: c => c.pos < start + count,
+        next: c => {
+            const path = src.fn_store_paths[c.pos]
+            const is_ref = strings.startsWith(path, "$lref.")
+
+            if (is_ref || strings.startsWith(path, "$store.$hooks/")) {
+                c.items = c.items.push(path).value
+            }
+
+            c.pos += 1
+        },
+        return: c => c.items
+    })
+
+    if (paths.isEmpty) {
+        return stack
+    }
+
+    return stack.push({
+        fn_id: id,
+        cursor: 0,
+        old_f: [],
+        new_f: [],
+        paths
+    }).value
+}
+
+function scopePaths(paths: string[], site: string, scoped: Scoped[]): {
+    paths: string[],
+    scoped: Scoped[]
+} {
+    const empty: string[] = []
+
+    return loop({
+        pos: 0,
+        paths: empty,
+        scoped
+    }, {
+        while: c => c.pos < paths.length,
+        next: c => {
+            const orig = paths[c.pos]
+            const is_state = strings.startsWith(orig, "$store.$hooks/")
+            const prefix = is_state ? "$store.$hooks/" : "$lref."
+            const tail = encoding.sliceBytes(orig, prefix.length, orig.length)
+            const identity = `${prefix}${site}${tail}`
+
+            c.paths = c.paths.push(identity).value
+            c.scoped = c.scoped.push({
+                orig,
+                scoped: identity,
+                is_state
+            }).value
+            c.pos += 1
+        },
+        return: c => ({ paths: c.paths, scoped: c.scoped })
+    })
+}

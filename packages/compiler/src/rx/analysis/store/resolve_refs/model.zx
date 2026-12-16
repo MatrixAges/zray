@@ -1,0 +1,61 @@
+import type { RefSyncModelInput } from "../../app_state"
+
+export type RefInput = {
+    owned: bool,
+    dispose_source?: string,
+    dispose_export?: string,
+    value_type?: u32
+}
+
+export type ExtFnInput = {
+    fn_idx: u32,
+    module_idx: u32,
+    export_name?: string,
+    single_member?: string,
+    input_type: u32,
+    output_type: u32
+}
+
+export type NativeInput = {
+    specifier: string,
+    identity?: string,
+    type_ids: u32[],
+    source?: string
+}
+
+export type Request = {
+    refs: RefInput[],
+    ext_fns: ExtFnInput[],
+    natives: NativeInput[],
+    type_kinds: u8[],
+    type_first: u32[],
+    type_labels: string[],
+    native_ref_kind: u8,
+    void_type_id: u32
+}
+
+export type ResolvedRef = {
+    value_type: u32,
+    dispose_fn_id?: u32,
+    sync: bool
+}
+
+export type Response = {
+    ok: bool,
+    error_ref_idx: u64,
+    error_message: string,
+    resolved: ResolvedRef[]
+}
+
+export type Pending = {
+    value_type: u32,
+    dispose_fn_id?: u32,
+    has_query: bool,
+    query: RefSyncModelInput
+}
+
+export type Cursor = {
+    pending: Pending[],
+    index: u64,
+    response: Response
+}

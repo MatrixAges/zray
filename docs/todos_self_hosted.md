@@ -253,7 +253,7 @@ flowchart TD
         - [ ] **轨道 `SH3-G`：`zx/modules/project/execution/` 与 `delivery/frame.zig` 自举清零（OWNS: `packages/compiler/src/zx/modules/project/execution`）**
             - [ ] 端到端迁出 `execution/delivery/frame.zig`（472L）、`execution/body.zig`、`execution/entry.zig` 等全部桥接 `.zig` 至已有 `execution/*.rx/*.zx`
         - [ ] **轨道 `SH3-H`：`zx/modules/project.zig`（624L）与 `zx/modules/*.zig` 根文件清零（OWNS: `packages/compiler/src/zx/modules` 排除已清零子目录）**
-            - [ ] 将 `project.zig` 中的工程装配、库签名汇总、缓存键构建与导出打包全链路吸收至 RX/ZX，物理删除 `zx/modules` 剩余 `.zig`
+            - [ ] 将 `project.zig` 中的工程装配、库签名汇总、缓存键构建与导出打包全链路吸收至 RX/ZX，物理删除 `zx/modules` 剩余 `.zig`（已将 `zx/modules/unreferenced.zig` 导出词法扫描、RX 别名引用、报告排序构建、路径重映射/归一化与格式化/JSON 序列化 5 组核心算法迁入 `zx/modules/unreferenced/` 纯 RX/ZX，减 `unreferenced.zig` `-319L`）
 
 ---
 
@@ -274,7 +274,7 @@ flowchart TD
         - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
             - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与宿主胶水并视入口收敛情况 `git rm constraints.zig`（已物理删除 `rx/analysis/project/contracts.zig` `-150L`，将合约解析 `contracts/resolve`、Store 字段类型解析 `store/type/resolve_fields` 与推理输入准备 `constraints/infer/prepare/*` 接入 `RxExecuteInference`，退役 `rx/analysis/facade` 11 项死/冗余操作，再减 `constraints.zig` `-134L`）
         - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
-            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`
+            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`（已将 `mixed/local_ref_sites.zig` 与 `store/resolve_refs.zig` 迁入纯 RX/ZX 经现有外观接入并物理删除 `-165L`）
 
     - [ ] **`SH-4.4`：`compiler/src/backends/zig/` 代码生成后端自举（并行组：2 轨并行，前置：`SH-2.3` `[x]` + `SH-3.3` `[x]`）**
         - 执行条件：`genz` 与 `zx/modules` 均已清零，此时后端 2,916L（`modules.zig` 936L、`library.zig` 884L、`cache.zig` 730L、`output.zig` 366L）可端到端退为纯 RX/ZX 编排 + 极薄并发/磁盘原语。

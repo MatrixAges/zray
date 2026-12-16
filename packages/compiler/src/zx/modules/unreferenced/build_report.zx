@@ -1,0 +1,137 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { Finding, Inventory as Input } from "./model"
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const empty: Set<string> = Set.empty()
+    const reachable = addPaths(empty, in.reachable_paths)
+    const excluded = addPaths(addPaths(empty, in.entry_paths), in.wildcard_paths)
+    const findings: Finding[] = []
+
+    const first = collectFileFindings({
+        paths: in.all_paths,
+        reachable,
+        seen: empty,
+        findings
+    })
+
+    const files = collectFileFindings({
+        paths: in.extra_all_files,
+        reachable,
+        seen: first.seen,
+        findings: first.findings
+    }).findings
+
+    const zero: u8[] = [0]
+    const separator = encoding.decodeUtf8(zero)
+
+    const referenced = loop({
+        i: 0,
+        keys: empty
+    }, {
+        while: s => s.i < in.ref_paths.length,
+        next: s => {
+            const path = in.ref_paths[s.i]
+            const name = in.ref_names[s.i]
+
+            s.keys = s.keys.add(`${path}${separator}${name}`).value
+            s.i += 1
+        },
+        return: s => s.keys
+    })
+
+    const rows = loop({
+        i: 0,
+        findings: files
+    }, {
+        while: s => s.i < in.exports.length,
+        next: s => {
+            const item = in.exports[s.i]
+
+            if (!item.self_used && !excluded.has(item.path)) {
+                const key = `${item.path}${separator}${item.name}`
+
+                if (!referenced.has(key)) {
+                    s.findings = s.findings.push({
+                        kind: 1,
+                        export_kind: item.kind,
+                        path: item.path,
+                        name: item.name,
+                        line: item.line,
+                        col: item.col
+                    }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.findings
+    })
+
+    return rows.sort((left, right) => compare(left, right)).value
+}
+
+function collectFileFindings(req: {
+    paths: string[],
+    reachable: Set<string>,
+    seen: Set<string>,
+    findings: Finding[]
+}): {
+    seen: Set<string>,
+    findings: Finding[]
+} {
+    return loop({
+        i: 0,
+        seen: req.seen,
+        findings: req.findings
+    }, {
+        while: s => s.i < req.paths.length,
+        next: s => {
+            const path = req.paths[s.i]
+            const skip = strings.endsWith(path, ".d.zx") || req.reachable.has(path)
+
+            if (!skip && !s.seen.has(path)) {
+                s.seen = s.seen.add(path).value
+                s.findings = s.findings.push({
+                    kind: 0,
+                    export_kind: 0,
+                    path,
+                    name: "",
+                    line: 1,
+                    col: 1
+                }).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            seen: s.seen,
+            findings: s.findings
+        })
+    })
+}
+
+function addPaths(initial: Set<string>, paths: string[]): Set<string> {
+    return paths.reduce((seen, path) => seen.add(path).value, initial).part
+}
+
+function compare(left: Finding, right: Finding): i64 {
+    const less: i64 = -1
+    const greater: i64 = 1
+
+    return match {
+        bytes.lessThan(left.path.bytes, right.path.bytes) => less,
+        left.path != right.path => greater,
+        left.line < right.line => less,
+        left.line > right.line => greater,
+        left.col < right.col => less,
+        left.col > right.col => greater,
+        bytes.lessThan(left.name.bytes, right.name.bytes) => less,
+        left.name != right.name => greater,
+        _ => 0
+    }
+}

@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Request} out={Model.Response} />
+
+    <Switch on={$in}>
+        <Case value={Model.Request.ScanExports}>
+            <Call fn="scan_exports" in={$in.ScanExports} />
+
+            <Return value={Model.Response.Exports($ctx.scan_exports)} />
+        </Case>
+
+        <Case value={Model.Request.ScanAliases}>
+            <Call fn="scan_rx_aliases" in={$in.ScanAliases} />
+
+            <Return value={Model.Response.References($ctx.scan_rx_aliases)} />
+        </Case>
+
+        <Case value={Model.Request.BuildReport}>
+            <Call fn="build_report" in={$in.BuildReport} />
+
+            <Return value={Model.Response.Findings($ctx.build_report)} />
+        </Case>
+
+        <Case value={Model.Request.Fixture}>
+            <Call fn="is_test_fixture" in={$in.Fixture} />
+
+            <Return value={Model.Response.Fixture($ctx.is_test_fixture)} />
+        </Case>
+
+        <Case value={Model.Request.Path}>
+            <Call fn="paths" in={$in.Path} />
+
+            <Return value={Model.Response.Text($ctx.paths)} />
+        </Case>
+
+        <Case value={Model.Request.Format}>
+            <Call fn="format" in={$in.Format} />
+
+            <Return value={Model.Response.Text($ctx.format)} />
+        </Case>
+    </Switch>
+</Module>

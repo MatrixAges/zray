@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Cursor} out={Model.Cursor} />
+
+    <If on={$in.pending[$in.index].has_query}>
+        <Call
+            module="../../app_state/ref_sync.rx"
+            in={$in.pending[$in.index].query}
+        />
+
+        <Call fn="record" in={[$in, $ctx.ref_sync]} />
+
+        <Return value={$ctx.record} />
+
+        <Else>
+            <Call fn="record" in={[$in, false]} />
+
+            <Return value={$ctx.record} />
+        </Else>
+    </If>
+</Module>

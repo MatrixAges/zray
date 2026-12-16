@@ -1,0 +1,109 @@
+import bytes from "std:bytes"
+
+import lexeme from "./lexeme"
+
+import type { Declaration, Source as Input } from "./model"
+
+export type Output = Declaration[]
+
+export default function (in: Input): Output {
+    const source = in.source
+    const counts: Map<string, u64> = Map.empty()
+    const declarations: Declaration[] = []
+    const none: u8 = 4
+
+    const scan = loop({
+        i: 0,
+        line: 1,
+        col: 1,
+        depth: 0,
+        exporting: false,
+        kind: none,
+        has_default: false,
+        counts,
+        declarations
+    }, {
+        while: s => s.i < source.length,
+        next: s => {
+            const token = lexeme({
+                source,
+                start: s.i,
+                zx: true
+            })
+
+            const name = token.name
+
+            if (token.symbol) {
+                const c = source[s.i]
+
+                if (c == '{') {
+                    s.depth += 1
+                } else if (c == '}' && s.depth.isPositive) {
+                    s.depth -= 1
+                }
+
+                s.exporting = false
+                s.kind = none
+            } else if (name.isNotEmpty) {
+                const total = s.counts.get(name).orZero
+
+                s.counts = s.counts.set(name, total + 1).value
+
+                if (s.kind != none) {
+                    s.declarations = s.declarations.push({
+                        kind: s.kind,
+                        name,
+                        line: s.line,
+                        col: s.col,
+                        self_used: false
+                    }).value
+                }
+
+                if (s.exporting && name == "default") {
+                    s.has_default = true
+                }
+
+                s.kind = s.exporting ? exportKind(name) : none
+                s.exporting = s.depth.isZero && name == "export"
+            }
+
+            const span = bytes.slice(source, s.i, token.end)
+            const last = bytes.lastIndexOfScalar(span, 10)
+
+            if (last.isNotNull) {
+                s.line += bytes.count(span, 10)
+                s.col = span.length - last
+            } else {
+                s.col += span.length
+            }
+
+            s.i = token.end
+        },
+        return: s => s
+    })
+
+    const visible = scan.declarations.filter(item =>
+        !scan.has_default || !implicitType(item)
+    ).value
+
+    return visible.map(item => ({
+        ...item,
+        self_used: scan.counts.get(item.name).orZero > 1
+    })).value
+}
+
+function implicitType(item: Declaration): bool {
+    const reserved = item.name == "Input" || item.name == "Output"
+
+    return item.kind == 1 && reserved
+}
+
+function exportKind(name: string): u8 {
+    return match name {
+        "const" => 0,
+        "type" => 1,
+        "enum" => 2,
+        "function" => 3,
+        _ => 4
+    }
+}

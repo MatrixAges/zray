@@ -74,7 +74,7 @@ pub fn loadSignaturesWithStates(
         data.definitions[row].roots = result.analyzed.roots;
         data.context.types = result.analyzed.definition.types;
 
-        if (try @import("resolve_refs.zig").resolve(backing, doc.path, result.analyzed.refs, data.context.types, data.context.native_modules, functions, project_options)) |diag| return .{ .diagnostic = diag };
+        if (result.analyzed.refs.len != 0) if (try resolveRefs(allocator, values.allocator(), doc.path, result.analyzed.refs, data.context.types, data.context.native_modules, functions, project_options)) |diag| return .{ .diagnostic = diag };
         if (try @import("compile_ref_init.zig").compile(allocator, backing, doc, edges[row], aliases, result.analyzed.refs, &data.context, functions)) |diag| return .{ .diagnostic = diag };
 
         data.definitions[row].types = data.context.types;
@@ -86,6 +86,48 @@ pub fn loadSignaturesWithStates(
     if (try @import("resolve_roots.zig").resolve(allocator, backing, data.definitions, app_states, sources.len)) |diag| return .{ .diagnostic = diag };
 
     return .{ .data = data };
+}
+
+fn resolveRefs(alloc: std.mem.Allocator, tmp: std.mem.Allocator, path: []const u8, refs: []AppState.StateRef, types: zx.ir.TypeTable, mods: zx.ir.NativeModuleTable, fns: zx.ir.FunctionTable, opts: frontend.project.Options) rx.HostError!?target.Diagnostic {
+    const Rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResolveRefs", "rx_resolve_refs");
+    const inputs = try tmp.alloc(std.meta.Child(@FieldType(Rule.Input, "refs")), refs.len);
+
+    for (inputs, refs) |*out, rf| out.* = .{ .owned = rf.owned, .dispose_source = rf.dispose_source, .dispose_export = rf.dispose_export, .value_type = if (rf.value_type) |v| @backingInt(v) else null };
+
+    var ext: std.ArrayList(std.meta.Child(@FieldType(Rule.Input, "ext_fns"))) = .empty;
+
+    for (0..fns.count()) |i| if (fns.readExternal(i)) |e| try ext.append(tmp, .{
+        .fn_idx = @intCast(i), .module_idx = @backingInt(e.module), .export_name = e.export_name,
+        .single_member = if (e.member.len == 1) e.member[0] else null, .input_type = fns.input_types[i], .output_type = fns.output_types[i],
+    });
+
+    const natives = try tmp.alloc(std.meta.Child(@FieldType(Rule.Input, "natives")), mods.specifiers.len);
+    const global = [_][]const frontend.project.NativeInterface{ opts.native_interfaces, opts.internal_modules };
+
+    for (natives, mods.specifiers, mods.identities, mods.type_ids) |*out, spec, id, ids| {
+        const source = search: for (0..global.len + opts.package_scopes.len) |i| {
+            const list = if (i < global.len) global[i] else opts.package_scopes[i - global.len].native_interfaces;
+
+            for (list) |ni| if (std.mem.eql(u8, ni.specifier, spec) or std.mem.eql(u8, ni.key(), id orelse spec)) break :search ni.source;
+        } else null;
+
+        out.* = .{ .specifier = spec, .identity = id, .type_ids = ids, .source = source };
+    }
+
+    const res = Rule.executeCanonical(tmp, .{
+        .refs = inputs, .ext_fns = ext.items, .natives = natives, .type_kinds = types.kinds, .type_first = types.first, .type_labels = types.labels,
+        .native_ref_kind = @backingInt(zx.ir.TypeTable.Rows.Kind.native_reference), .void_type_id = @backingInt(zx.ir.Scalar.void),
+    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
+
+    if (!res.ok) return .{ .path = path, .location = refs[res.error_ref_idx].location, .code = "contract", .message = try alloc.dupe(u8, res.error_message) };
+
+    for (refs, res.resolved) |*rf, r| {
+        rf.value_type = @fromBackingInt(r.value_type);
+        rf.dispose_fn_id = if (r.dispose_fn_id) |d| @fromBackingInt(d) else null;
+        rf.sync = r.sync;
+    }
+
+    return null;
 }
 
 fn findSignatureExports(signatures: Signatures, source_row: usize) ?[]const zx.ir.Export {

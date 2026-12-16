@@ -1,0 +1,90 @@
+import encoding from "std:encoding"
+import paths from "std:path"
+import strings from "std:string"
+
+import { directory_separator, resolve, trimDirectory } from "../path"
+import { PathRequest } from "./model"
+
+import type { PackagePath, WorkspacePath } from "./model"
+
+export type Input = PathRequest
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return match in {
+        PathRequest.RemapPath(item) => remap(item),
+        PathRequest.NormalizePath(item) => normalize(item)
+    }
+}
+
+function remap(item: PackagePath): string {
+    const { path, scope } = item
+
+    if (path.isEmpty || scope.isEmpty) {
+        return path
+    }
+
+    if (scope == "compiler" || scope == "test") {
+        return path
+    }
+
+    const shared = strings.startsWith(path, "core/") || strings.startsWith(path, "genz/")
+
+    const internal = strings.startsWith(path, "memory/") ||
+        strings.startsWith(path, "genz_rows/")
+
+    if (shared || internal) {
+        return path
+    }
+
+    return match {
+        strings.startsWith(path, "compiler_rules/inputs/") =>
+            replacePrefix(path, "compiler_rules/inputs/", "inputs/"),
+        strings.startsWith(path, "compiler_rules/source_abi/") =>
+            replacePrefix(path, "compiler_rules/source_abi/", "backends/zig/source_abi/"),
+        strings.startsWith(path, "compiler_rules/") =>
+            replacePrefix(path, "compiler_rules/", "zx/modules/"),
+        strings.startsWith(path, "compiler_path/") =>
+            replacePrefix(path, "compiler_path/", "zx/modules/path/"),
+        strings.startsWith(path, "lint_rules/") =>
+            replacePrefix(path, "lint_rules/", "lint/"),
+        strings.startsWith(path, "package_rules/") =>
+            replacePrefix(path, "package_rules/", "pkgs/"),
+        _ => `${scope}/${path}`
+    }
+}
+
+function replacePrefix(path: string, prefix: string, target: string): string {
+    const tail = encoding.sliceBytes(path, prefix.length, path.length)
+
+    return `${target}${tail}`
+}
+
+function normalize(item: WorkspacePath): string {
+    const raw = match {
+        paths.isAbsolute(item.path) => item.path,
+        _ => resolve({
+            root: item.member_root,
+            path: item.path
+        })
+    }
+
+    const resolved = strings.replaceAll(raw, "\\", directory_separator)
+    const normalized = strings.replaceAll(item.base_root, "\\", directory_separator)
+    const base = trimDirectory(normalized)
+
+    if (base.isEmpty || !strings.startsWith(resolved, base)) {
+        return resolved
+    }
+
+    if (resolved.length == base.length) {
+        return ""
+    }
+
+    if (resolved.bytes[base.length] == '/') {
+        return encoding.sliceBytes(resolved, base.length + 1, resolved.length)
+    }
+
+    return resolved
+}

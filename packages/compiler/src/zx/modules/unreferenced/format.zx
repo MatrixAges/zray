@@ -1,0 +1,123 @@
+import strings from "std:string"
+
+import { FormatRequest } from "./model"
+import quote from "./quote"
+
+import type { Finding, Report } from "./model"
+
+export type Input = FormatRequest
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return match in {
+        FormatRequest.Warning(item) => warning(item),
+        FormatRequest.Summary(report) => summary(report),
+        FormatRequest.MergedJson(report) => merged(report)
+    }
+}
+
+function label(kind: u8): string {
+    return match kind {
+        0 => "constant",
+        1 => "type",
+        2 => "enum",
+        _ => "function"
+    }
+}
+
+function warning(item: Finding): string {
+    if (item.kind.isZero) {
+        return strings.concatAll([
+            item.path,
+            ":1:1: warning[unreferenced-file]: module is not reachable from any entry\n"
+        ])
+    }
+
+    const kind = label(item.export_kind)
+
+    return strings.concatAll([
+        `${item.path}:${item.line}:${item.col}: warning[unreferenced-export]: `,
+        `exported ${kind} '${item.name}' is not referenced`,
+        "\n"
+    ])
+}
+
+function summary(report: Report): string {
+    const zero: u64 = 0
+
+    const files = report.findings.reduce(
+        (count, item) => item.kind.isZero ? count + 1 : count,
+        zero
+    ).part
+
+    const exports = report.findings.length - files
+
+    return strings.concatAll([
+        `UNREFERENCED_SUMMARY: manifests=${report.manifests} `,
+        `files=${files} exports=${exports} `,
+        `reachable=${report.reachable_files_count}/${report.all_files_count}`,
+        "\n"
+    ])
+}
+
+function merged(report: Report): string {
+    const files = report.findings.filter(item => item.kind.isZero).value
+    const exports = report.findings.filter(item => item.kind.isNotZero).value
+
+    return strings.concatAll([
+        "{\n  \"manifests\": ",
+        `${report.manifests}`,
+        ",\n  \"all_files_count\": ",
+        `${report.all_files_count}`,
+        ",\n  \"reachable_files_count\": ",
+        `${report.reachable_files_count}`,
+        ",\n  \"exports_count\": ",
+        `${report.exports_count}`,
+        ",\n  \"unreferenced_files\": ",
+        arrayText(files.map(item => quote({
+            text: item.path,
+            indent: "    "
+        })).value),
+        ",\n  \"unreferenced_exports\": ",
+        arrayText(exports.map(item => exportText(item)).value),
+        "\n}"
+    ])
+}
+
+function arrayText(items: string[]): string {
+    if (items.isEmpty) {
+        return "[]"
+    }
+
+    return strings.concatAll([
+        "[\n    ",
+        strings.join(",\n    ", items),
+        "\n  ]"
+    ])
+}
+
+function exportText(item: Finding): string {
+    return strings.concatAll([
+        "{\n      \"path\": ",
+        quote({
+            text: item.path,
+            indent: "      "
+        }),
+        ",\n      \"kind\": ",
+        quote({
+            text: label(item.export_kind),
+            indent: "      "
+        }),
+        ",\n      \"name\": ",
+        quote({
+            text: item.name,
+            indent: "      "
+        }),
+        ",\n      \"line\": ",
+        `${item.line}`,
+        ",\n      \"col\": ",
+        `${item.col}`,
+        ",\n      \"self_used\": false\n    }"
+    ])
+}

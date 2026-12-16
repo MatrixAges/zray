@@ -3,6 +3,18 @@ const dsl = @import("dsl");
 const zx = @import("zx");
 const project = @import("project.zig");
 const standard_sources = @import("standard_sources.zig");
+const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "Unreferenced", "unreferenced");
+const Alias = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "ScanAliases"), "aliases"));
+const Format = @FieldType(Rule.Input, "Format");
+const ReportInput = @FieldType(Format, "MergedJson");
+const FindingInput = @FieldType(Format, "Warning");
+
+fn run(allocator: std.mem.Allocator, request: Rule.Input) std.mem.Allocator.Error!Rule.Output {
+    return Rule.executeIn(allocator, request) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => unreachable,
+    };
+}
 
 pub const ExportKind = enum {
     constant,
@@ -53,184 +65,13 @@ pub const Report = struct {
 };
 
 pub fn formatFinding(writer: *std.Io.Writer, finding: Finding) !void {
-    if (finding.kind == .unreferenced_file) {
-        try writer.print(
-            "{s}:1:1: warning[unreferenced-file]: module is not reachable from any entry\n",
-            .{finding.path},
-        );
-    } else {
-        try writer.print(
-            "{s}:{d}:{d}: warning[unreferenced-export]: exported {s} '{s}' is not referenced\n",
-            .{ finding.path, finding.line, finding.col, finding.export_kind.?.label(), finding.name },
-        );
-    }
-}
+    var temp = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-const TokenKind = enum { identifier, symbol };
+    defer temp.deinit();
 
-const Token = struct {
-    kind: TokenKind,
-    text: []const u8,
-    line: usize,
-    col: usize,
-    brace_depth: usize,
-};
+    const result = try run(temp.allocator(), .{ .Format = .{ .Warning = findingInput(finding) } });
 
-fn isIdentStart(c: u8) bool {
-    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or c == '_';
-}
-
-fn isIdentPart(c: u8) bool {
-    return isIdentStart(c) or (c >= '0' and c <= '9');
-}
-
-fn tokenizeZx(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error![]const Token {
-    var tokens: std.ArrayList(Token) = .empty;
-    var i: usize = 0;
-    var line: usize = 1;
-    var col: usize = 1;
-    var brace_depth: usize = 0;
-
-    while (i < source.len) {
-        const c = source[i];
-
-        if (c == '\n') {
-            line += 1;
-            col = 1;
-            i += 1;
-
-            continue;
-        }
-
-        if (c == ' ' or c == '\t' or c == '\r') {
-            col += 1;
-            i += 1;
-
-            continue;
-        }
-
-        if (c == '/' and i + 1 < source.len and source[i + 1] == '/') {
-            i += 2;
-            col += 2;
-
-            while (i < source.len and source[i] != '\n') {
-                i += 1;
-                col += 1;
-            }
-
-            continue;
-        }
-
-        if (c == '/' and i + 1 < source.len and source[i + 1] == '*') {
-            i += 2;
-            col += 2;
-
-            while (i < source.len) {
-                if (source[i] == '*' and i + 1 < source.len and source[i + 1] == '/') {
-                    i += 2;
-                    col += 2;
-
-                    break;
-                }
-
-                if (source[i] == '\n') {
-                    line += 1;
-                    col = 1;
-                } else {
-                    col += 1;
-                }
-
-                i += 1;
-            }
-
-            continue;
-        }
-
-        if (c == '"' or c == '\'' or c == '`') {
-            const quote = c;
-
-            i += 1;
-            col += 1;
-
-            while (i < source.len) {
-                const ch = source[i];
-
-                if (ch == '\\' and i + 1 < source.len) {
-                    if (source[i + 1] == '\n') {
-                        line += 1;
-                        col = 1;
-                    } else {
-                        col += 2;
-                    }
-
-                    i += 2;
-
-                    continue;
-                }
-
-                if (ch == '\n') {
-                    line += 1;
-                    col = 1;
-                } else {
-                    col += 1;
-                }
-
-                i += 1;
-
-                if (ch == quote) break;
-            }
-
-            continue;
-        }
-
-        if (isIdentStart(c)) {
-            const start = i;
-            const start_col = col;
-
-            while (i < source.len and isIdentPart(source[i])) {
-                i += 1;
-                col += 1;
-            }
-
-            try tokens.append(allocator, .{
-                .kind = .identifier,
-                .text = source[start..i],
-                .line = line,
-                .col = start_col,
-                .brace_depth = brace_depth,
-            });
-
-            continue;
-        }
-
-        if (c >= '0' and c <= '9') {
-            while (i < source.len and (isIdentPart(source[i]) or source[i] == '.')) {
-                i += 1;
-                col += 1;
-            }
-
-            continue;
-        }
-
-        if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' and brace_depth > 0) {
-            brace_depth -= 1;
-        }
-
-        try tokens.append(allocator, .{
-            .kind = .symbol,
-            .text = source[i .. i + 1],
-            .line = line,
-            .col = col,
-            .brace_depth = brace_depth,
-        });
-
-        i += 1;
-        col += 1;
-    }
-
-    return tokens.toOwnedSlice(allocator);
+    try writer.writeAll(result.Text);
 }
 
 pub fn scanZxExports(allocator: std.mem.Allocator, scratch: std.mem.Allocator, path: []const u8, source: []const u8) std.mem.Allocator.Error![]const DeclaredExport {
@@ -238,67 +79,29 @@ pub fn scanZxExports(allocator: std.mem.Allocator, scratch: std.mem.Allocator, p
 
     defer temp.deinit();
 
-    const ta = temp.allocator();
-    const tokens = try tokenizeZx(ta, source);
-    var counts: std.StringHashMapUnmanaged(usize) = .empty;
-    var has_default = false;
+    const result = try run(temp.allocator(), .{ .ScanExports = .{ .path = path, .source = source } });
+    const rows = try allocator.alloc(DeclaredExport, result.Exports.len);
 
-    for (tokens, 0..) |tok, idx| {
-        if (tok.kind == .identifier) {
-            const gop = try counts.getOrPut(ta, tok.text);
+    errdefer allocator.free(rows);
 
-            if (!gop.found_existing) gop.value_ptr.* = 0;
+    var initialized: usize = 0;
 
-            gop.value_ptr.* += 1;
-        }
+    errdefer for (rows[0..initialized]) |row| allocator.free(row.name);
 
-        if (tok.brace_depth == 0 and tok.kind == .identifier and std.mem.eql(u8, tok.text, "export")) {
-            if (idx + 1 < tokens.len and tokens[idx + 1].kind == .identifier and std.mem.eql(u8, tokens[idx + 1].text, "default")) {
-                has_default = true;
-            }
-        }
-    }
-
-    var results: std.ArrayList(DeclaredExport) = .empty;
-
-    for (tokens, 0..) |tok, idx| {
-        if (tok.brace_depth != 0 or tok.kind != .identifier or !std.mem.eql(u8, tok.text, "export")) continue;
-        if (idx + 2 >= tokens.len) continue;
-
-        const kind_tok = tokens[idx + 1];
-        const name_tok = tokens[idx + 2];
-
-        if (kind_tok.kind != .identifier or name_tok.kind != .identifier) continue;
-
-        const kind: ExportKind = if (std.mem.eql(u8, kind_tok.text, "const"))
-            .constant
-
-        else if (std.mem.eql(u8, kind_tok.text, "type"))
-            .@"type"
-        else if (std.mem.eql(u8, kind_tok.text, "enum"))
-            .enumeration
-        else if (std.mem.eql(u8, kind_tok.text, "function"))
-            .function
-        else
-            continue;
-
-        if (has_default and kind == .@"type" and (std.mem.eql(u8, name_tok.text, "Input") or std.mem.eql(u8, name_tok.text, "Output"))) {
-            continue;
-        }
-
-        const total = counts.get(name_tok.text) orelse 0;
-
-        try results.append(allocator, .{
+    for (rows, result.Exports) |*row, item| {
+        row.* = .{
             .path = path,
-            .kind = kind,
-            .name = try allocator.dupe(u8, name_tok.text),
-            .line = name_tok.line,
-            .col = name_tok.col,
-            .self_used = total > 1,
-        });
+            .kind = @fromBackingInt(@intCast(item.kind)),
+            .name = try allocator.dupe(u8, item.name),
+            .line = @intCast(item.line),
+            .col = @intCast(item.col),
+            .self_used = item.self_used,
+        };
+
+        initialized += 1;
     }
 
-    return results.toOwnedSlice(allocator);
+    return rows;
 }
 
 pub const Collector = struct {
@@ -352,27 +155,6 @@ pub const Collector = struct {
         const key = try std.fmt.allocPrint(self.alloc(), "{s}\x00{s}", .{ path, name });
 
         _ = try self.referenced_set.getOrPut(self.alloc(), key);
-    }
-    fn hasReference(self: *const Collector, path: []const u8, name: []const u8) bool {
-        var stack_buf: [512]u8 = undefined;
-
-        if (path.len + 1 + name.len <= stack_buf.len) {
-            @memcpy(stack_buf[0..path.len], path);
-
-            stack_buf[path.len] = 0;
-
-            @memcpy(stack_buf[path.len + 1 ..][0..name.len], name);
-
-            return self.referenced_set.contains(stack_buf[0 .. path.len + 1 + name.len]);
-        }
-
-        var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
-
-        defer arena.deinit();
-
-        const key = std.fmt.allocPrint(arena.allocator(), "{s}\x00{s}", .{ path, name }) catch return false;
-
-        return self.referenced_set.contains(key);
     }
     pub fn recordExportDecl(self: *Collector, decl: DeclaredExport) std.mem.Allocator.Error!void {
         const owned_path = try self.alloc().dupe(u8, decl.path);
@@ -504,7 +286,17 @@ pub const Collector = struct {
         var aliases: std.StringHashMapUnmanaged([]const u8) = .empty;
 
         try self.collectRxAliases(&aliases, ta, root_node, edges, paths);
-        try self.scanRxNode(&aliases, root_node, edges, paths);
+
+        const rows = try ta.alloc(Alias, aliases.count());
+        var it = aliases.iterator();
+
+        for (rows) |*row| {
+            const item = it.next().?;
+
+            row.* = .{ .name = item.key_ptr.*, .target_path = item.value_ptr.* };
+        }
+
+        try self.scanRxNode(rows, root_node, edges, paths);
     }
     fn findSourceEdge(edges: anytype, paths: []const []const u8, offset: usize) ?struct { path: []const u8, named: bool } {
         for (edges) |edge| {
@@ -540,7 +332,7 @@ pub const Collector = struct {
             try self.collectRxAliases(aliases, ta, child, edges, paths);
         }
     }
-    fn scanRxNode(self: *Collector, aliases: *const std.StringHashMapUnmanaged([]const u8), node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
+    fn scanRxNode(self: *Collector, aliases: []const Alias, node: dsl.ast.Node, edges: anytype, paths: []const []const u8) std.mem.Allocator.Error!void {
         if (std.mem.eql(u8, node.name, "Call")) {
             if (findAttr(node, "fn")) |fn_attr| {
                 if (findSourceEdge(edges, paths, fn_attr.value_location.offset)) |found| {
@@ -563,132 +355,77 @@ pub const Collector = struct {
             try self.scanRxNode(aliases, child, edges, paths);
         }
     }
-    fn scanRxExpressionAliases(self: *Collector, aliases: *const std.StringHashMapUnmanaged([]const u8), expr: []const u8) std.mem.Allocator.Error!void {
-        var i: usize = 0;
+    fn scanRxExpressionAliases(self: *Collector, aliases: []const Alias, expr: []const u8) std.mem.Allocator.Error!void {
+        if (aliases.len == 0) return;
 
-        while (i < expr.len) {
-            const c = expr[i];
+        var temp = std.heap.ArenaAllocator.init(self.arena.child_allocator);
 
-            if (c == '"' or c == '\'' or c == '`') {
-                const quote = c;
+        defer temp.deinit();
 
-                i += 1;
+        const result = try run(temp.allocator(), .{ .ScanAliases = .{ .expr = expr, .aliases = aliases } });
 
-                while (i < expr.len) {
-                    if (expr[i] == '\\' and i + 1 < expr.len) {
-                        i += 2;
-
-                        continue;
-                    }
-
-                    const ch = expr[i];
-
-                    i += 1;
-
-                    if (ch == quote) break;
-                }
-
-                continue;
-            }
-
-            if (isIdentStart(c)) {
-                const start = i;
-
-                while (i < expr.len and isIdentPart(expr[i])) i += 1;
-
-                const ident = expr[start..i];
-                var j = i;
-
-                while (j < expr.len and (expr[j] == ' ' or expr[j] == '\t' or expr[j] == '\n' or expr[j] == '\r')) j += 1;
-
-                if (j < expr.len and expr[j] == '.') {
-                    j += 1;
-
-                    while (j < expr.len and (expr[j] == ' ' or expr[j] == '\t' or expr[j] == '\n' or expr[j] == '\r')) j += 1;
-
-                    if (j < expr.len and isIdentStart(expr[j])) {
-                        const m_start = j;
-
-                        while (j < expr.len and isIdentPart(expr[j])) j += 1;
-
-                        const member = expr[m_start..j];
-
-                        if (aliases.get(ident)) |target_path| {
-                            try self.markReference(target_path, member);
-                        }
-                    }
-                }
-
-                continue;
-            }
-
-            i += 1;
-        }
+        for (result.References) |ref| try self.markReference(ref.target_path, ref.member);
     }
     pub fn buildReport(self: *const Collector, backing: std.mem.Allocator, extra_all_files: []const []const u8) std.mem.Allocator.Error!Report {
+        var temp = std.heap.ArenaAllocator.init(backing);
+
+        defer temp.deinit();
+
+        const ta = temp.allocator();
+        const Export = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "BuildReport"), "exports"));
+        const exports = try ta.alloc(Export, self.exports.items.len);
+
+        for (exports, self.exports.items) |*row, decl| {
+            row.* = .{
+                .path = decl.path,
+                .name = decl.name,
+                .kind = @backingInt(decl.kind),
+                .line = decl.line,
+                .col = decl.col,
+                .self_used = decl.self_used,
+            };
+        }
+
+        const keys = self.referenced_set.keys();
+        const paths = try ta.alloc([]const u8, keys.len);
+        const names = try ta.alloc([]const u8, keys.len);
+
+        for (keys, paths, names) |key, *path, *name| {
+            const sep = std.mem.indexOfScalar(u8, key, 0).?;
+            path.* = key[0..sep];
+            name.* = key[sep + 1 ..];
+        }
+
+        const result = try run(ta, .{ .BuildReport = .{
+            .all_paths = self.all_set.keys(),
+            .extra_all_files = extra_all_files,
+            .reachable_paths = self.reachable_set.keys(),
+            .entry_paths = self.entry_set.keys(),
+            .wildcard_paths = self.wildcard_set.keys(),
+            .ref_paths = paths,
+            .ref_names = names,
+            .exports = exports,
+        } });
+
         var arena = std.heap.ArenaAllocator.init(backing);
 
         errdefer arena.deinit();
 
         const ra = arena.allocator();
-        var findings: std.ArrayList(Finding) = .empty;
-        var seen_files: std.StringHashMapUnmanaged(void) = .empty;
+        const findings = try ra.alloc(Finding, result.Findings.len);
 
-        for (self.all_set.keys()) |path| {
-            if (std.mem.endsWith(u8, path, ".d.zx")) continue;
-            if ((try seen_files.getOrPut(ra, path)).found_existing) continue;
-
-            if (!self.reachable_set.contains(path)) {
-                try findings.append(ra, .{
-                    .kind = .unreferenced_file,
-                    .path = try ra.dupe(u8, path),
-                });
-            }
+        for (findings, result.Findings) |*row, item| {
+            row.* = .{
+                .kind = @fromBackingInt(@intCast(item.kind)),
+                .export_kind = if (item.kind == 0) null else @as(ExportKind, @fromBackingInt(@intCast(item.export_kind))),
+                .path = try ra.dupe(u8, item.path),
+                .name = try ra.dupe(u8, item.name),
+                .line = @intCast(item.line),
+                .col = @intCast(item.col),
+            };
         }
 
-        for (extra_all_files) |path| {
-            if (std.mem.endsWith(u8, path, ".d.zx")) continue;
-            if ((try seen_files.getOrPut(ra, path)).found_existing) continue;
-
-            if (!self.reachable_set.contains(path)) {
-                try findings.append(ra, .{
-                    .kind = .unreferenced_file,
-                    .path = try ra.dupe(u8, path),
-                });
-            }
-        }
-
-        for (self.exports.items) |decl| {
-            if (self.entry_set.contains(decl.path)) continue;
-            if (self.wildcard_set.contains(decl.path)) continue;
-            if (decl.self_used) continue;
-            if (self.hasReference(decl.path, decl.name)) continue;
-
-            try findings.append(ra, .{
-                .kind = .unreferenced_export,
-                .export_kind = decl.kind,
-                .path = try ra.dupe(u8, decl.path),
-                .name = try ra.dupe(u8, decl.name),
-                .line = decl.line,
-                .col = decl.col,
-            });
-        }
-
-        const owned = try findings.toOwnedSlice(ra);
-
-        std.mem.sort(Finding, owned, {}, struct {
-            fn lessThan(_: void, a: Finding, b: Finding) bool {
-                const path_ord = std.mem.order(u8, a.path, b.path);
-
-                if (path_ord != .eq) return path_ord == .lt;
-                if (a.line != b.line) return a.line < b.line;
-                if (a.col != b.col) return a.col < b.col;
-
-                return std.mem.order(u8, a.name, b.name) == .lt;
-            }
-        }.lessThan);
-
-        return .{ .arena = arena, .findings = owned };
+        return .{ .arena = arena, .findings = findings };
     }
     pub fn writeJson(self: *const Collector, io: std.Io, out_path: []const u8) !void {
         var arena = std.heap.ArenaAllocator.init(self.arena.child_allocator);
@@ -992,126 +729,74 @@ fn parseExportKind(label: []const u8) ExportKind {
 }
 
 pub fn isTestFixturePath(path: []const u8) bool {
-    return std.mem.startsWith(u8, path, "fixtures/") or std.mem.startsWith(u8, path, "probe/");
+    return (run(std.heap.page_allocator, .{ .Fixture = path }) catch unreachable).Fixture;
 }
 
 pub fn remapPackagePath(allocator: std.mem.Allocator, path: []const u8, scope: []const u8) std.mem.Allocator.Error![]const u8 {
-    if (path.len == 0 or scope.len == 0 or std.mem.eql(u8, scope, "compiler") or std.mem.eql(u8, scope, "test")) {
-        return path;
-    }
+    const result = try run(allocator, .{ .Path = .{ .RemapPath = .{ .path = path, .scope = scope } } });
 
-    const Mapping = struct { from: []const u8, to: []const u8 };
-
-    const mappings = [_]Mapping{
-        .{ .from = "compiler_rules/inputs/", .to = "inputs/" },
-        .{ .from = "compiler_rules/source_abi/", .to = "backends/zig/source_abi/" },
-        .{ .from = "compiler_rules/", .to = "zx/modules/" },
-        .{ .from = "compiler_path/", .to = "zx/modules/path/" },
-        .{ .from = "lint_rules/", .to = "lint/" },
-        .{ .from = "package_rules/", .to = "pkgs/" },
-    };
-
-    for (mappings) |m| {
-        if (std.mem.startsWith(u8, path, m.from)) {
-            return std.fmt.allocPrint(allocator, "{s}{s}", .{ m.to, path[m.from.len..] });
-        }
-    }
-
-    const shared_prefixes = [_][]const u8{ "core/", "genz/", "memory/", "genz_rows/" };
-
-    for (shared_prefixes) |prefix| {
-        if (std.mem.startsWith(u8, path, prefix)) return path;
-    }
-
-    return std.fmt.allocPrint(allocator, "{s}/{s}", .{ scope, path });
+    return result.Text;
 }
 
 pub fn normalizeWorkspacePath(allocator: std.mem.Allocator, path: []const u8, member_root: []const u8, base_root: []const u8) std.mem.Allocator.Error![]const u8 {
-    const resolved = if (std.fs.path.isAbsolute(path))
-        try allocator.dupe(u8, path)
-    else
-        try std.fs.path.resolve(allocator, &.{ member_root, path });
+    var temp = std.heap.ArenaAllocator.init(allocator);
 
-    std.mem.replaceScalar(u8, resolved, '\\', '/');
+    defer temp.deinit();
 
-    const base_copy = try allocator.dupe(u8, base_root);
+    const result = try run(temp.allocator(), .{ .Path = .{ .NormalizePath = .{
+        .path = path,
+        .member_root = member_root,
+        .base_root = base_root,
+    } } });
 
-    std.mem.replaceScalar(u8, base_copy, '\\', '/');
-
-    const trimmed_base = std.mem.trimEnd(u8, base_copy, "/");
-
-    if (trimmed_base.len != 0 and std.mem.startsWith(u8, resolved, trimmed_base)) {
-        if (resolved.len == trimmed_base.len) return "";
-        if (resolved[trimmed_base.len] == '/') return resolved[trimmed_base.len + 1 ..];
-    }
-
-    return resolved;
+    return allocator.dupe(u8, result.Text);
 }
 
-pub fn formatMergedJson(allocator: std.mem.Allocator, manifest_count: usize, collector: *const Collector, report: *const Report) ![]u8 {
-    var files: std.ArrayList([]const u8) = .empty;
-
-    const ExportRow = struct {
-        path: []const u8,
-        kind: []const u8,
-        name: []const u8,
-        line: usize,
-        col: usize,
-        self_used: bool,
+fn findingInput(item: Finding) FindingInput {
+    return .{
+        .kind = @backingInt(item.kind),
+        .export_kind = @backingInt(item.export_kind orelse .constant),
+        .path = item.path,
+        .name = item.name,
+        .line = item.line,
+        .col = item.col,
     };
+}
 
-    var export_rows: std.ArrayList(ExportRow) = .empty;
+fn reportInput(allocator: std.mem.Allocator, manifests: usize, collector: *const Collector, report: *const Report) !ReportInput {
+    const rows = try allocator.alloc(FindingInput, report.findings.len);
 
-    for (report.findings) |finding| {
-        if (finding.kind == .unreferenced_file) {
-            try files.append(allocator, finding.path);
-        } else {
-            try export_rows.append(allocator, .{
-                .path = finding.path,
-                .kind = finding.export_kind.?.label(),
-                .name = finding.name,
-                .line = finding.line,
-                .col = finding.col,
-                .self_used = false,
-            });
-        }
-    }
+    for (rows, report.findings) |*row, item| row.* = findingInput(item);
 
-    const MergedPayload = struct {
-        manifests: usize,
-        all_files_count: usize,
-        reachable_files_count: usize,
-        exports_count: usize,
-        unreferenced_files: []const []const u8,
-        unreferenced_exports: []const ExportRow,
-    };
-
-    return std.json.Stringify.valueAlloc(allocator, MergedPayload{
-        .manifests = manifest_count,
+    return .{
+        .manifests = manifests,
         .all_files_count = collector.all_set.count(),
         .reachable_files_count = collector.reachable_set.count(),
         .exports_count = collector.exports.items.len,
-        .unreferenced_files = files.items,
-        .unreferenced_exports = export_rows.items,
-    }, .{ .whitespace = .indent_2 });
+        .findings = rows,
+    };
+}
+
+pub fn formatMergedJson(allocator: std.mem.Allocator, manifest_count: usize, collector: *const Collector, report: *const Report) ![]u8 {
+    var temp = std.heap.ArenaAllocator.init(allocator);
+
+    defer temp.deinit();
+
+    const input = try reportInput(temp.allocator(), manifest_count, collector, report);
+    const result = try run(temp.allocator(), .{ .Format = .{ .MergedJson = input } });
+
+    return allocator.dupe(u8, result.Text);
 }
 
 pub fn writeSummary(writer: *std.Io.Writer, manifest_count: usize, collector: *const Collector, report: *const Report) !void {
-    var file_count: usize = 0;
-    var export_count: usize = 0;
+    var temp = std.heap.ArenaAllocator.init(collector.arena.child_allocator);
 
-    for (report.findings) |finding| {
-        if (finding.kind == .unreferenced_file) {
-            file_count += 1;
-        } else {
-            export_count += 1;
-        }
-    }
+    defer temp.deinit();
 
-    try writer.print(
-        "UNREFERENCED_SUMMARY: manifests={d} files={d} exports={d} reachable={d}/{d}\n",
-        .{ manifest_count, file_count, export_count, collector.reachable_set.count(), collector.all_set.count() },
-    );
+    const input = try reportInput(temp.allocator(), manifest_count, collector, report);
+    const result = try run(temp.allocator(), .{ .Format = .{ .Summary = input } });
+
+    try writer.writeAll(result.Text);
 }
 
 pub fn emitMergedReport(io: std.Io, allocator: std.mem.Allocator, manifest_count: usize, collector: *const Collector, report: *const Report, json_mode: bool, out_json_path: []const u8, stdout: *std.Io.Writer) !void {

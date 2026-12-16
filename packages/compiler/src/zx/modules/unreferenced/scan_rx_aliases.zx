@@ -1,0 +1,67 @@
+import lexeme from "./lexeme"
+
+import type { Expression as Input, Reference } from "./model"
+
+export type Output = Reference[]
+
+export default function (in: Input): Output {
+    const { expr, aliases } = in
+
+    const empty: Reference[] = []
+
+    return loop({
+        i: 0,
+        refs: empty
+    }, {
+        while: s => s.i < expr.length,
+        next: s => {
+            const token = lexeme({
+                source: expr,
+                start: s.i,
+                zx: false
+            })
+
+            s.i = token.end
+
+            if (token.name.isNotEmpty) {
+                const dot = skipSpace(expr, token.end)
+
+                if (dot < expr.length && expr[dot] == '.') {
+                    const alias = aliases.find(item => item.name == token.name)
+                    const start = skipSpace(expr, dot + 1)
+
+                    if (alias.isNotNull && start < expr.length) {
+                        const member = lexeme({
+                            source: expr,
+                            start,
+                            zx: false
+                        })
+
+                        if (member.name.isNotEmpty) {
+                            s.refs = s.refs.push({
+                                target_path: alias.target_path,
+                                member: member.name
+                            }).value
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.refs
+    })
+}
+
+function skipSpace(expr: u8[], start: u64): u64 {
+    return loop(start, {
+        while: i => i < expr.length && whitespace(expr[i]),
+        next: i => {
+            i += 1
+        }
+    })
+}
+
+function whitespace(c: u8): bool {
+    const horizontal = c == ' ' || c == 9
+
+    return horizontal || c == 10 || c == 13
+}

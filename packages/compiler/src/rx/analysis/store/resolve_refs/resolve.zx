@@ -1,0 +1,154 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { capability_method_prefix } from "@/zx/modules/intrinsic"
+
+import type { RefSyncModelInput } from "../../app_state"
+import type { Cursor, ExtFnInput, NativeInput, Pending, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const empty: Pending[] = []
+    const none: ExtFnInput? = null
+
+    return loop({
+        pos: 0,
+        pending: empty,
+        message: ""
+    }, {
+        while: cur => cur.pos < in.refs.length && cur.message.isEmpty,
+        next: cur => {
+            const item = in.refs[cur.pos]
+            const dispose = match {
+                item.owned => in.ext_fns.find(ext => matchesDispose({
+                    native: in.natives[ext.module_idx],
+                    ext,
+                    spec: item.dispose_source.orEmpty,
+                    name: item.dispose_export.orEmpty
+                })),
+                _ => none
+            }
+
+            if (item.owned && dispose.isNull) {
+                cur.message =
+                    "createRef dispose must reference a declared native dispose function"
+            } else if (dispose.isNotNull) {
+                const tid = dispose.input_type
+                const owned = in.type_kinds[tid] == in.native_ref_kind &&
+                    in.type_first[tid] == 1
+
+                if (!owned || dispose.output_type != in.void_type_id) {
+                    cur.message =
+                        "createRef dispose must take an owned ref and return void"
+                } else if (item.value_type.isNotNull && item.value_type != tid) {
+                    cur.message =
+                        "createRef dispose parameter type does not match ref type argument"
+                } else {
+                    const sync = syncQuery(in, tid)
+
+                    cur.pending = cur.pending.push({
+                        value_type: tid,
+                        dispose_fn_id: dispose.fn_idx,
+                        has_query: sync.has_query,
+                        query: sync.query
+                    }).value
+                }
+            } else {
+                const tid = item.value_type.orZero
+                const sync = syncQuery(in, tid)
+
+                cur.pending = cur.pending.push({
+                    value_type: tid,
+                    dispose_fn_id: null,
+                    has_query: sync.has_query,
+                    query: sync.query
+                }).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            pending: cur.pending,
+            index: 0,
+            response: {
+                ok: cur.message.isEmpty,
+                error_ref_idx: cur.message.isEmpty ? 0 : cur.pending.length,
+                error_message: cur.message,
+                resolved: []
+            }
+        })
+    })
+}
+
+function matchesDispose(req: {
+    native: NativeInput,
+    ext: ExtFnInput,
+    spec: string,
+    name: string
+}): bool {
+    const { native, ext, spec, name } = req
+
+    const same_identity = native.identity.isNotNull && native.identity == spec
+
+    if (native.specifier != spec && !same_identity) {
+        return false
+    }
+
+    const raw = ext.export_name
+
+    if (raw.isNull) {
+        return ext.single_member.isNotNull && ext.single_member == name
+    }
+
+    if (raw == name) {
+        return true
+    }
+
+    if (!strings.startsWith(raw, capability_method_prefix)) {
+        return false
+    }
+
+    const start = capability_method_prefix.length
+    const sep = bytes.indexOfText(raw.bytes, start, "__")
+
+    if (sep.isNull) {
+        return false
+    }
+
+    if (sep <= start || sep + 2 >= raw.length) {
+        return false
+    }
+
+    return encoding.sliceBytes(raw, sep + 2, raw.length) == name
+}
+
+function syncQuery(req: Request, tid: u32): {
+    has_query: bool,
+    query: RefSyncModelInput
+} {
+    const entry = req.natives.find(item =>
+        item.source.isNotNull && item.type_ids.some(id => id == tid)
+    )
+
+    if (entry.isNull) {
+        return {
+            has_query: false,
+            query: {
+                source: [],
+                name: ""
+            }
+        }
+    }
+
+    return {
+        has_query: true,
+        query: {
+            source: entry.source.orEmpty.bytes,
+            name: req.type_labels[tid]
+        }
+    }
+}

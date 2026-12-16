@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Cursor} out={Model.Response} />
+
+    <Loop on={$in.index < $in.pending.length}>
+        <Call module="sync_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.sync_step.response} />
+</Module>

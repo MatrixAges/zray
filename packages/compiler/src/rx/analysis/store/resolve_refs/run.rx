@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Request} out={Model.Response} />
+
+    <Call fn="resolve" in={$in} />
+
+    <If on={!$ctx.resolve.response.ok || $ctx.resolve.pending.isEmpty}>
+        <Return value={$ctx.resolve.response} />
+    </If>
+
+    <Call module="sync_loop" in={$ctx.resolve} />
+
+    <Return value={$ctx.sync_loop} />
+</Module>

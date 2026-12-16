@@ -714,7 +714,38 @@ pub const Callees = struct {
     const FunctionsField = @FieldType(Input, "functions");
     const Functions = zx.facade.DerefOne(FunctionsField);
     const Loading = @import("../prepare.zig");
+    const LocalSites = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPlanLocalRefSites", "rx_plan_local_ref_sites");
 
+    fn ensureScoped(a: std.mem.Allocator, list: anytype, site: anytype) !void {
+        for (list.items) |item| if (std.mem.eql(u8, item.identity, site.scoped)) return;
+
+        for (list.items) |item| if (std.mem.eql(u8, item.identity, site.orig)) {
+            var entry = item;
+
+            entry.identity = try a.dupe(u8, site.scoped);
+
+            return list.append(a, entry);
+        };
+    }
+    fn specializeOne(state: *State, input: LocalSites.ValueInput) State.Error!?u32 {
+        var temporary = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+
+        defer temporary.deinit();
+
+        const res = LocalSites.executeCanonical(temporary.allocator(), input) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow, error.TableFull => error.InternalOverflow,
+            else => unreachable,
+        };
+
+        for (res.scoped) |site| {
+            if (site.is_state) try ensureScoped(state.allocator, &state.local_states, site) else try ensureScoped(state.allocator, &state.local_refs, site);
+        }
+
+        for (res.clones) |cl| try state.cloneFunctionWithRemap(cl.orig_fn_id, cl.new_fn_id, cl.remap_old, cl.remap_new, cl.store_old, cl.store_new);
+
+        return res.cloned_root_id;
+    }
     pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]zx.ir.FunctionId {
         const calls = module.calls;
 
@@ -776,7 +807,12 @@ pub const Callees = struct {
                 .Done => {
                     const bound_ids = std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids));
                     const out_ids = try allocator.dupe(zx.ir.FunctionId, bound_ids);
-                    const owner_path = state.graph.modules.items(.path)[owner];
+                    const Preparation = @import("ahead.zig").Preparation;
+                    const a = arena.allocator();
+                    const edges, const fs = .{ try Preparation.collectCallEdges(state, a), try Preparation.collectStoreSlots(state, a) };
+                    const ext_flags = try a.alloc(bool, state.functions.count());
+
+                    for (state.functions.externals.items, ext_flags) |ext, *flag| flag.* = ext != null;
 
                     for (0..calls.len) |call_row| {
                         if (calls.items(.setter)[call_row] != null or calls.items(.dispatch)[call_row] != null) continue;
@@ -809,9 +845,12 @@ pub const Callees = struct {
                             }
                         }
 
-                        if (try @import("local_ref_sites.zig").specializeOne(state, allocator, owner_path, call_row, @backingInt(bound_ids[call_row]))) |cloned| {
-                            out_ids[call_row] = @fromBackingInt(cloned);
-                        }
+                        if (try specializeOne(state, .{
+                            .owner = state.graph.modules.items(.path)[owner], .row = call_row, .root_fn_id = @backingInt(bound_ids[call_row]),
+                            .next_fn_id = @intCast(state.functions.count()), .fn_count = ext_flags.len, .fn_is_external = ext_flags,
+                            .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
+                            .fn_store_starts = fs.starts, .fn_store_counts = fs.counts, .fn_store_paths = fs.paths,
+                        })) |cloned| out_ids[call_row] = @fromBackingInt(cloned);
                     }
 
                     if (state.local_states.items.len > 0) {

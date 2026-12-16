@@ -1,0 +1,98 @@
+export type Source = {
+    path: string,
+    source: u8[]
+}
+
+export type Declaration = {
+    kind: u8,
+    name: string,
+    line: u64,
+    col: u64,
+    self_used: bool
+}
+
+export type Alias = {
+    name: string,
+    target_path: string
+}
+
+export type Expression = {
+    expr: u8[],
+    aliases: Alias[]
+}
+
+export type Reference = {
+    target_path: string,
+    member: string
+}
+
+export type Located = Declaration & {
+    path: string
+}
+
+export type Inventory = {
+    all_paths: string[],
+    extra_all_files: string[],
+    reachable_paths: string[],
+    entry_paths: string[],
+    wildcard_paths: string[],
+    ref_paths: string[],
+    ref_names: string[],
+    exports: Located[]
+}
+
+export type Finding = {
+    kind: u8,
+    export_kind: u8,
+    path: string,
+    name: string,
+    line: u64,
+    col: u64
+}
+
+export type PackagePath = {
+    path: string,
+    scope: string
+}
+
+export type WorkspacePath = {
+    path: string,
+    member_root: string,
+    base_root: string
+}
+
+export enum PathRequest {
+    RemapPath(PackagePath),
+    NormalizePath(WorkspacePath)
+}
+
+export type Report = {
+    manifests: u64,
+    all_files_count: u64,
+    reachable_files_count: u64,
+    exports_count: u64,
+    findings: Finding[]
+}
+
+export enum FormatRequest {
+    Warning(Finding),
+    Summary(Report),
+    MergedJson(Report)
+}
+
+export enum Request {
+    ScanExports(Source),
+    ScanAliases(Expression),
+    BuildReport(Inventory),
+    Fixture(string),
+    Path(PathRequest),
+    Format(FormatRequest)
+}
+
+export enum Response {
+    Exports(Declaration[]),
+    References(Reference[]),
+    Findings(Finding[]),
+    Fixture(bool),
+    Text(string)
+}
