@@ -7,7 +7,7 @@ const Zx = @import("zx.zig");
 const AppState = @import("../../app_state.zig");
 const StateHooks = @import("state_hooks.zig");
 const EffectHooks = @import("effect_hooks.zig");
-const RefInitImports = @import("../../store/ref_init_imports.zig");
+const RefInit = @import("../../store/compile_ref_init.zig");
 const op_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxListenerOp", "rx_listener_op");
 const scan_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
 const mix_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
@@ -382,11 +382,8 @@ fn collectListenerImports(
     scanned: *const scan_rule.ValueOutput,
 ) State.Error!Zx.Imports {
     const edges = state.graph.modules.items(.dependencies)[owner_row];
-    const natives = try RefInitImports.collect(temp, .{ .path = lst.owner_path, .source = lst.source }, edges, state.native_modules.view(), state.functions.view());
     var funcs: std.ArrayList(frontend.project.FunctionImport) = .empty;
-
-    try funcs.appendSlice(temp, natives.imports);
-
+    _ = try RefInit.collectImports(temp, lst.source, edges, state.native_modules.view(), state.functions.view(), .{}, &.{}, &funcs);
     var state_imports: std.ArrayList(Zx.StateImport) = .empty;
     var selector_imports: std.ArrayList(Zx.SelectorImport) = .empty;
     var action_imports: std.ArrayList(Zx.ActionImport) = .empty;

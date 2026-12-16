@@ -5,7 +5,9 @@ const zx = @import("zx");
 const State = @import("state.zig");
 const Zx = @import("zx.zig");
 const AppState = @import("../../app_state.zig");
-const init_helper = @import("local_ref_init.zig");
+const Ahead = @import("ahead.zig");
+const LocalStates = @import("local_states.zig");
+const init_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckLocalInit", "rx_check_local_init");
 
 pub fn compile(temp: std.mem.Allocator, state: *State, path: []const u8, prepared: Zx.Prepared, specs: anytype, f_bindings: []const frontend.project.FunctionImport) State.Error![]const AppState.StateRef {
     if (specs.len == 0) return &.{};
@@ -20,12 +22,31 @@ pub fn compile(temp: std.mem.Allocator, state: *State, path: []const u8, prepare
 
     for (f_bindings) |b| if (!std.mem.startsWith(u8, b.name, "__zx_")) try funcs.append(temp, b);
 
+    const alias_names = try temp.alloc([]const u8, aliases.items.len);
+    const alias_ids = try temp.alloc(u32, aliases.items.len);
+
+    for (aliases.items, alias_names, alias_ids) |a, *name, *id| name.*, id.* = .{ a.name, @backingInt(a.type_id) };
+
+    const edges = try Ahead.Preparation.collectCallEdges(state, temp);
     const out = try temp.alloc(AppState.StateRef, specs.len);
+
+    // Parallel entries share the edge table, but only Call participates in purity.
+    for (state.functions.expressions.items, edges.starts, edges.counts) |exprs, start, *count| {
+        if (std.mem.indexOfScalar(@TypeOf(exprs.kinds[0]), exprs.kinds, .Parallel) == null) continue;
+
+        count.* = 0;
+
+        for (exprs.kinds, exprs.lhs) |kind, lhs| if (kind == .Call) {
+            edges.ids[start + count.*] = exprs.extra[lhs];
+            count.* += 1;
+        };
+    }
 
     for (specs, out, 0..) |spec, *dst, slot| {
         const loc = zx.source.locate(prepared.source, @intCast(spec.offset));
         const rloc: rx.ast.Location = .{ .offset = @intCast(spec.offset), .line = loc.line, .column = loc.column };
-        const expected = init_helper.resolveTypeName(spec.type_source, aliases.items) orelse return state.reject(rloc, "type_mismatch", "unknown type in local useRef<T>");
+        const resolved = init_rule.executeCanonical(temp, .{ .ResolveType = .{ .name = spec.type_source, .alias_names = alias_names, .alias_ids = alias_ids } }) catch |err| return Ahead.Preparation.mapFacadeError(err);
+        const expected: zx.ir.TypeId = @fromBackingInt(resolved.TypeId orelse return state.reject(rloc, "type_mismatch", "unknown type in local useRef<T>"));
         var parsed = try frontend.parseExpressionInput(temp, spec.initial_source, path);
 
         defer parsed.deinit();
@@ -36,8 +57,12 @@ pub fn compile(temp: std.mem.Allocator, state: *State, path: []const u8, prepare
 
         if (p.value == .diagnostic) return state.reject(rloc, @tagName(p.value.diagnostic.code), p.value.diagnostic.message);
 
-        const prog = try init_helper.finalize(state, p.value.ir, rloc);
+        var prog = p.value.ir;
+        const res = init_rule.executeCanonical(temp, .{ .CheckInit = LocalStates.initRequest(state, prog, edges, true) }) catch |err| return Ahead.Preparation.mapFacadeError(err);
 
+        if (!res.Flag) return state.reject(rloc, "contract", "Local useRef<T> only supports pure scalar, enum, or ref initializers");
+
+        prog.types = state.types.items.view();
         dst.* = .{ .name = try std.fmt.allocPrint(state.allocator, "__lref_{d}", .{slot}), .is_default = false, .identity = try std.fmt.allocPrint(state.allocator, "$lref.{s}:{d}", .{ path, slot }), .value_type = prog.output_type, .owned = false, .sync = true, .is_atomic = true, .init_program = prog, .location = rloc };
 
         try state.local_refs.append(state.allocator, dst.*);

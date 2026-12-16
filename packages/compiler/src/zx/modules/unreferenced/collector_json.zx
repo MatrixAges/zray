@@ -1,0 +1,58 @@
+import strings from "std:string"
+
+import label from "./label"
+import quote from "./quote"
+
+import type { CollectorPayload as Input, CollectorReference, Located } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return strings.concatAll([
+        "{\"all_files\":[",
+        pathList(in.all_files),
+        "],\"reachable_files\":[",
+        pathList(in.reachable_files),
+        "],\"entry_files\":[",
+        pathList(in.entry_files),
+        "],\"wildcards\":[",
+        pathList(in.wildcards),
+        "],\"referenced\":[",
+        strings.join(",", in.referenced.map(item => referenceJson(item)).value),
+        "],\"exports\":[",
+        strings.join(",", in.exports.map(item => exportJson(item)).value),
+        "]}"
+    ])
+}
+
+function pathList(items: string[]): string {
+    return strings.join(",", items.map(text => quote({ text, indent: "" })).value)
+}
+
+function referenceJson(item: CollectorReference): string {
+    return strings.concatAll([
+        "{\"path\":",
+        quote({ text: item.path, indent: "" }),
+        ",\"name\":",
+        quote({ text: item.name, indent: "" }),
+        "}"
+    ])
+}
+
+function exportJson(item: Located): string {
+    return strings.concatAll([
+        "{\"path\":",
+        quote({ text: item.path, indent: "" }),
+        ",\"kind\":",
+        quote({ text: label(item.kind), indent: "" }),
+        ",\"name\":",
+        quote({ text: item.name, indent: "" }),
+        ",\"line\":",
+        `${item.line}`,
+        ",\"col\":",
+        `${item.col}`,
+        ",\"self_used\":",
+        item.self_used ? "true" : "false",
+        "}"
+    ])
+}

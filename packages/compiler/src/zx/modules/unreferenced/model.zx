@@ -74,7 +74,31 @@ export type Report = {
     findings: Finding[]
 }
 
+export type CollectorReference = {
+    path: string,
+    name: string
+}
+
+export type CollectorPayload = {
+    all_files: string[],
+    reachable_files: string[],
+    entry_files: string[],
+    wildcards: string[],
+    referenced: CollectorReference[],
+    exports: Located[]
+}
+
+export type ParseJsonInput = {
+    bytes: u8[],
+    scope: string
+}
+
+export type ParsedReport = CollectorPayload & {
+    valid: bool
+}
+
 export enum FormatRequest {
+    CollectorJson(CollectorPayload),
     Warning(Finding),
     Summary(Report),
     MergedJson(Report)
@@ -86,7 +110,8 @@ export enum Request {
     BuildReport(Inventory),
     Fixture(string),
     Path(PathRequest),
-    Format(FormatRequest)
+    Format(FormatRequest),
+    ParseJson(ParseJsonInput)
 }
 
 export enum Response {
@@ -94,5 +119,6 @@ export enum Response {
     References(Reference[]),
     Findings(Finding[]),
     Fixture(bool),
-    Text(string)
+    Text(string),
+    Parsed(ParsedReport)
 }

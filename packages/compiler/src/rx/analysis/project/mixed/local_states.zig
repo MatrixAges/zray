@@ -5,7 +5,10 @@ const zx = @import("zx");
 const State = @import("state.zig");
 const Store = @import("../../store.zig");
 const Zx = @import("zx.zig");
-const init_helper = @import("local_ref_init.zig");
+const Preparation = @import("ahead.zig").Preparation;
+const init_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckLocalInit", "rx_check_local_init");
+const ExprKind = std.meta.Elem(@FieldType(zx.ir.ExpressionTable, "kinds"));
+const StmtKind = std.meta.Elem(@FieldType(zx.ir.ControlTable, "statement_kinds"));
 
 const lru_rule = zx.facade.Operation(
     @import("generated_rx_analysis_facade"),
@@ -232,6 +235,7 @@ fn probeLocalTypes(
 
     const out = try temp.alloc(ProbeTypes, specs.len);
     const view = state.types.items.view();
+    var memo: ?@FieldType(init_rule.Input, "CheckMemo") = null;
 
     for (specs, out) |spec, *dst| {
         const loc = zx.source.locate(prepared.source, @intCast(spec.offset));
@@ -242,9 +246,13 @@ fn probeLocalTypes(
         var dts: []zx.ir.TypeId = &.{};
 
         if (spec.is_memo) {
-            if (isMemoValImpure(p.value.ir, vn)) {
-                return state.reject(rloc, "contract", "useMemo factory must be pure and cannot call capabilities");
-            }
+            if (memo == null) memo = try memoRequest(temp, p.value.ir);
+
+            memo.?.target_name = vn;
+
+            const res = init_rule.executeCanonical(temp, .{ .CheckMemo = memo.? }) catch |err| return Preparation.mapFacadeError(err);
+
+            if (res.Flag) return state.reject(rloc, "contract", "useMemo factory must be pure and cannot call capabilities");
 
             if (!spec.is_keyed and spec.dep_count > 0) {
                 dts = try temp.alloc(zx.ir.TypeId, @intCast(spec.dep_count));
@@ -273,56 +281,51 @@ fn probeLocalTypes(
     return out;
 }
 
-fn isMemoValImpure(prog: zx.ir.Program, target_name: []const u8) bool {
-    const ctrl = prog.body.control;
-    const root_idx = @intFromEnum(prog.body.root orelse return false);
-    const first = ctrl.block_first[root_idx];
-    const count = ctrl.block_count[root_idx];
-    var prev_end: usize = 0;
+fn callEdges(temp: std.mem.Allocator, fns: zx.ir.FunctionTable) !struct { starts: []u32, counts: []u32, ids: []u32 } {
+    const starts, const counts = .{ try temp.alloc(u32, fns.count()), try temp.alloc(u32, fns.count()) };
+    var ids: std.ArrayList(u32) = .empty;
 
-    for (first..first + count) |si| {
-        const pl = ctrl.statement_payloads[si];
+    for (fns.expressions, starts, counts) |exprs, *start, *count| {
+        start.* = @intCast(ids.items.len);
 
-        switch (ctrl.statement_kinds[si]) {
-            .Destructure => prev_end = @max(prev_end, @min(@as(usize, @intCast(ctrl.destructure_values[pl])) + 1, prog.expressions.kinds.len)),
-            .Evaluate => prev_end = @max(prev_end, @min(@as(usize, @intCast(ctrl.evaluations[pl])) + 1, prog.expressions.kinds.len)),
-            .Constant => {},
-            else => continue,
-        }
+        for (exprs.kinds, exprs.lhs) |kind, lhs| if (kind == .Call) try ids.append(temp, exprs.extra[lhs]);
 
-        if (ctrl.statement_kinds[si] != .Constant) continue;
-
-        const val_expr: usize = @intCast(ctrl.constant_values[pl]);
-        const sym_idx: usize = @intCast(ctrl.constant_symbols[pl]);
-        const end = @min(val_expr + 1, prog.expressions.kinds.len);
-        const start = @min(prev_end, end);
-
-        if (std.mem.eql(u8, prog.symbols.names[sym_idx], target_name)) {
-            return hasImpureRange(prog.functions, prog.expressions, start, end);
-        }
-
-        prev_end = @max(prev_end, end);
+        count.* = @intCast(ids.items.len - start.*);
     }
 
-    return false;
+    return .{ .starts = starts, .counts = counts, .ids = ids.items };
 }
 
-fn hasImpureRange(fns: zx.ir.FunctionTable, exprs: zx.ir.ExpressionTable, start: usize, end: usize) bool {
-    for (exprs.kinds[start..end], exprs.lhs[start..end]) |ek, l| {
-        if (ek == .StoreGet) return true;
-        if (ek != .Call) continue;
+fn memoRequest(temp: std.mem.Allocator, prog: zx.ir.Program) !@FieldType(init_rule.Input, "CheckMemo") {
+    const fns, const exprs, const ctrl, const root = .{ prog.functions, prog.expressions, prog.body.control, prog.body.block() };
+    const edges = try callEdges(temp, fns);
+    const flags = try temp.alloc(bool, fns.count());
 
-        const fid = exprs.extra[l];
+    for (flags, fns.stores, fns.contracts) |*flag, stores, contracts| flag.* = stores.count() != 0 or contracts.kinds.len != 0;
 
-        if (fid >= fns.count()) continue;
-        if (fns.stores[fid].count() != 0 or fns.contracts[fid].kinds.len != 0) return true;
+    return .{
+        .target_name = "", .root_first = @intCast(root.first), .root_count = @intCast(root.len),
+        .stmt_kinds = std.mem.sliceAsBytes(ctrl.statement_kinds), .stmt_payloads = ctrl.statement_payloads,
+        .destructure_values = ctrl.destructure_values, .evaluations = ctrl.evaluations, .constant_values = ctrl.constant_values,
+        .constant_symbols = ctrl.constant_symbols, .symbol_names = prog.symbols.names,
+        .destructure_tag = @intFromEnum(StmtKind.Destructure), .evaluate_tag = @intFromEnum(StmtKind.Evaluate), .constant_tag = @intFromEnum(StmtKind.Constant),
+        .store_get_tag = @intFromEnum(ExprKind.StoreGet), .call_tag = @intFromEnum(ExprKind.Call),
+        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds), .expr_lhs = exprs.lhs, .expr_extra = exprs.extra,
+        .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
+        .fn_has_stores_or_contracts = flags, .fn_externals = fns.externals, .ext_io = fns.external.io, .ext_proc = fns.external.process,
+    };
+}
 
-        if (fns.readExternal(fid)) |ext| {
-            if (ext.io_argument or ext.process_argument) return true;
-        } else if (init_helper.hasIoOrProc(fns, fns.expressions[fid])) return true;
-    }
+pub fn initRequest(state: *State, prog: zx.ir.Program, edges: anytype, check_ref: bool) @FieldType(init_rule.Input, "CheckInit") {
+    const fns, const exprs, const tid = .{ state.functions.view(), prog.expressions, @backingInt(prog.output_type) };
 
-    return false;
+    return .{
+        .check_ref_kind = check_ref, .output_type = tid, .output_kind = state.types.items.kinds.items[tid],
+        .has_stores_or_contracts = prog.stores.count() != 0 or prog.contracts.kinds.len != 0,
+        .expr_kinds = std.mem.sliceAsBytes(exprs.kinds), .expr_lhs = exprs.lhs, .expr_extra = exprs.extra, .call_tag = @intFromEnum(ExprKind.Call),
+        .fn_callee_starts = edges.starts, .fn_callee_counts = edges.counts, .fn_callee_ids = edges.ids,
+        .fn_externals = fns.externals, .ext_io = fns.external.io, .ext_proc = fns.external.process,
+    };
 }
 
 fn isComparableDep(view: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
@@ -412,10 +415,10 @@ fn compilePureInit(temp: std.mem.Allocator, state: *State, path: []const u8, ini
     if (p.value == .diagnostic) return state.reject(rloc, "contract", "Local state initializer must be pure");
 
     const prog = p.value.ir;
+    const edges = try callEdges(temp, state.functions.view());
+    const res = init_rule.executeCanonical(temp, .{ .CheckInit = initRequest(state, prog, edges, false) }) catch |err| return Preparation.mapFacadeError(err);
 
-    if (prog.stores.count() != 0 or prog.contracts.kinds.len != 0 or init_helper.hasIoOrProc(state.functions.view(), prog.expressions)) {
-        return state.reject(rloc, "contract", "Local state initializer must be pure");
-    }
+    if (!res.Flag) return state.reject(rloc, "contract", "Local state initializer must be pure");
 
     return prog;
 }

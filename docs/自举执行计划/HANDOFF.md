@@ -8,9 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-479.md](waves/wave-479.md)：迁出 `unreferenced.zig` 五组核心算法（`-319L`）与 `local_ref_sites.zig`（`-95L`）、`resolve_refs.zig`（`-70L`）至纯 RX/ZX 并物理删除后两文件——`PROD_ZIG_NET=-414`（`DEL_FILES=2`, `MAX_SINGLE=+35`, `SEED_NET=0`）；增量 `stage1` + `smoke_stage1`（`wall=9.83s` / `max_rss=335MB` / `bin=12.86MB`）、`compiler test`、`cli`（`19,059,536 B`）、`test-semantic-lint`/`test-state`/`test-state-runtime`（33/33 E2E）、`test:rules` 49/49、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
+- [wave-480.md](waves/wave-480.md)：迁出 `unreferenced.zig` Collector JSON 读写至纯 ZX（`-135L`，零 `std:json`），将 `ref_init_imports.zig`（`-91L`）与 `local_ref_init.zig`（`-43L` + `local_states.zig` 纯度检查）迁入 RX/ZX 并物理删除后两文件——`PROD_ZIG_NET=-206`（`DEL_FILES=2`, `MAX_SINGLE=+40`, `SEED_NET=0`）；增量 `stage1` + `smoke_stage1`（`wall=11.57s` / `max_rss=333MB` / `bin=12.84MB`）、`compiler test`、`cli`（`19,095,264 B`）、`test-semantic-lint`/`test-state`/`test-state-runtime`（33/33 E2E）、`test:rules` 49/49、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
 
 ## Next Queue
 
-1. **`SH-1` / `SH-2.1` / `SH-3.1`（纯逻辑 `.zig` 物理清零与减负）**：继续推进 `packages/dsl`（或 `compiler/src/zx/ir/compare/function.zig` / `genz/src/zx/expression_map.zig` / `packages/pkgs/src/root.zig` / `compiler/src/rx/syntax_adapter/root.zig`），保持 `--wave-gate`（`PROD_ZIG_NET <= -150`、`DELETED_PROD_ZIG >= 2`、`POW=PASS`）。
-2. **后续主线**：`SH-1`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。
+1. **置顶最高优先级 — `G2` 拉取式与双向生成器 `Cursor<Y, R?, N?>`（先于剩余 `SH-1`..`SH-6`，见 [zx_generators_plan.md §4](../zx_generators_plan.md#4-part-g2拉取式与双向生成器cursory-r-n-置顶优先实施) 与 [behavior_health_diagnosis.md](../behavior_health_diagnosis.md)）**：
+    - 下一波立即启动 **`G2-1`（单向 `Cursor<T>` 试点）**：扩展 ZX 表达式级 `yield` 与 `Cursor<T>` 解析，在 `analyzer/expressions/traversal/cursor/` 落地单模块私有无栈标签联合状态机降级与单所有权仿射校验，补齐 `packages/test/tests/generators/cursor/` 等价性 / `CountingAllocator` 零分配 / 反例套件；随后依次推进 `G2-2` → `G2-3` → `G2-4`（Tier 2 晋升 `stage0`）→ `G2-5`；全程严守 `zxc-bootstrap <= 13.00 MB`。
+2. **暂后置队列（待 `G2-1..G2-5` 完成后恢复）**：`SH-1`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。

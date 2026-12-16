@@ -1,0 +1,54 @@
+export type ResolveTypeRequest = {
+    name: string,
+    alias_names: string[],
+    alias_ids: u32[]
+}
+
+export type Calls = {
+    expr_kinds: u8[],
+    expr_lhs: u32[],
+    expr_extra: u32[],
+    call_tag: u8,
+    fn_callee_starts: u32[],
+    fn_callee_counts: u32[],
+    fn_callee_ids: u32[],
+    fn_externals: u32?[],
+    ext_io: bool[],
+    ext_proc: bool[]
+}
+
+export type CheckInitRequest = Calls & {
+    has_stores_or_contracts: bool,
+    check_ref_kind: bool,
+    output_type: u32,
+    output_kind: u8
+}
+
+export type CheckMemoRequest = Calls & {
+    target_name: string,
+    root_first: u32,
+    root_count: u32,
+    stmt_kinds: u8[],
+    stmt_payloads: u32[],
+    destructure_values: u32[],
+    evaluations: u32[],
+    constant_values: u32[],
+    constant_symbols: u32[],
+    symbol_names: string[],
+    destructure_tag: u8,
+    evaluate_tag: u8,
+    constant_tag: u8,
+    store_get_tag: u8,
+    fn_has_stores_or_contracts: bool[]
+}
+
+export enum Request {
+    ResolveType(ResolveTypeRequest),
+    CheckInit(CheckInitRequest),
+    CheckMemo(CheckMemoRequest)
+}
+
+export enum Response {
+    TypeId(u32?),
+    Flag(bool)
+}

@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Request} out={Model.Response} />
+
+    <Call module="../../app_state/imports.rx" in={$in.source} />
+
+    <Call
+        fn="resolve"
+        in={{
+            request: $in,
+            scanned: $ctx.imports
+        }}
+    />
+
+    <Return value={$ctx.resolve} />
+</Module>

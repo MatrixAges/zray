@@ -1,0 +1,287 @@
+import encoding from "std:encoding"
+
+import isTestFixture from "./is_test_fixture"
+import { Kind, readNext, space } from "./json_cursor"
+import { PathRequest } from "./model"
+import paths from "./paths"
+
+import type {
+    CollectorReference,
+    Located,
+    ParsedReport,
+    ParseJsonInput
+} from "./model"
+
+export type Input = ParseJsonInput
+
+export type Output = ParsedReport
+
+export type Parent = {
+    object: bool,
+    keys: Set<string>
+}
+
+export default function (in: Input): Output {
+    const invalid: Output = {
+        valid: false,
+        all_files: [],
+        reachable_files: [],
+        entry_files: [],
+        wildcards: [],
+        referenced: [],
+        exports: []
+    }
+
+    const [_, source] = try encoding.decodeUtf8(in.bytes)
+
+    if (source.isNotNull) {
+        return parse(source, in.scope, invalid)
+    }
+
+    return invalid
+}
+
+function parse(source: string, scope: string, invalid: Output): Output {
+    const start = space({ source, offset: 0 })
+
+    if (start == source.length || source[start] != '{') {
+        return invalid
+    }
+
+    const stack: Parent[] = []
+    const empty: Set<string> = Set.empty()
+    const files: string[] = []
+    const reachable: string[] = []
+    const entries: string[] = []
+    const wildcards: string[] = []
+    const summary_files: string[] = []
+    const references: CollectorReference[] = []
+    const exports: Located[] = []
+    const summary_exports: Located[] = []
+
+    const blank: Located = {
+        path: "",
+        name: "",
+        line: 1,
+        col: 1,
+        kind: 0,
+        self_used: false
+    }
+
+    const result = loop({
+        stack,
+        object: true,
+        keys: empty,
+        done: false,
+        offset: start + 1,
+        first: true,
+        valid: true,
+        has_all: false,
+        has_summary: false,
+        field: "",
+        row: blank,
+        has_name: false,
+        files,
+        reachable,
+        entries,
+        wildcards,
+        summary_files,
+        references,
+        exports,
+        summary_exports
+    }, {
+        while: s => s.valid && !s.done,
+        next: s => {
+            const depth = s.stack.length + 1
+            const object = s.object
+            const item = readNext({
+                source,
+                offset: s.offset,
+                first: s.first,
+                object
+            })
+
+            const { kind, key, text } = item
+            const opening = kind == Kind.OpenObject || kind == Kind.OpenArray
+            const closing = kind == Kind.CloseObject || kind == Kind.CloseArray
+
+            s.offset = item.after
+            s.first = opening
+
+            if (object && !closing) {
+                if (s.keys.has(key)) {
+                    s.valid = false
+                } else {
+                    s.keys = s.keys.add(key).value
+                }
+            }
+
+            if (kind == Kind.Invalid) {
+                s.valid = false
+            } else if (opening) {
+                s.stack = s.stack.push({ object, keys: s.keys }).value
+                s.object = kind == Kind.OpenObject
+                s.keys = empty
+            } else if (closing) {
+                if (s.stack.isEmpty) {
+                    s.done = true
+                } else {
+                    const parent = s.stack[s.stack.length - 1]
+
+                    s.object = parent.object
+                    s.keys = parent.keys
+                    s.stack = s.stack.pop().value
+                }
+            }
+
+            const row_field = s.field == "referenced" || s.field == "exports" ||
+                s.field == "unreferenced_exports"
+            const row_member = depth == 3 && object && row_field
+
+            if (depth == 1 && !closing) {
+                s.has_all = s.has_all || key == "all_files"
+                s.has_summary = s.has_summary || key == "unreferenced_files"
+                s.field = kind == Kind.OpenArray ? key : ""
+            } else if (depth == 2 && s.field.isNotEmpty) {
+                if (kind == Kind.Text && pathField(s.field)) {
+                    const path = remap(text, scope)
+
+                    if (path.isNotNull) {
+                        switch (s.field) {
+                            case "all_files":
+                                s.files = s.files.push(path).value
+                            case "reachable_files":
+                                s.reachable = s.reachable.push(path).value
+                            case "entry_files":
+                                s.entries = s.entries.push(path).value
+                            case "wildcards":
+                                s.wildcards = s.wildcards.push(path).value
+                            case "unreferenced_files":
+                                s.summary_files = s.summary_files.push(path).value
+                        }
+                    }
+                } else if (kind == Kind.OpenObject && row_field) {
+                    s.row = blank
+                    s.has_name = false
+                }
+            } else if (row_member) {
+                if (kind == Kind.CloseObject && s.has_name) {
+                    const row = s.row
+                    const path = remap(row.path, scope)
+                    const complete = row.path.isNotEmpty && row.name.isNotEmpty
+
+                    if (path.isNotNull) {
+                        switch (s.field) {
+                            case "referenced":
+                                if (complete) {
+                                    s.references = s.references.push({
+                                        path,
+                                        name: row.name
+                                    }).value
+                                }
+                            case "exports":
+                                s.exports = s.exports.push({ ...row, path }).value
+                            case "unreferenced_exports":
+                                s.summary_exports = s.summary_exports.push({
+                                    ...row,
+                                    path,
+                                    self_used: false
+                                }).value
+                        }
+                    }
+                } else {
+                    const value = kind == Kind.Text ? text : ""
+
+                    switch (key) {
+                        case "path":
+                            s.row.path = value
+                        case "name":
+                            s.has_name = kind == Kind.Text
+                            s.row.name = value
+                        case "kind":
+                            s.row.kind = match value {
+                                "type" => 1,
+                                "enum" => 2,
+                                "function" => 3,
+                                _ => 0
+                            }
+                        case "line":
+                            s.row.line = position(kind, text)
+                        case "col":
+                            s.row.col = position(kind, text)
+                        case "self_used":
+                            s.row.self_used = kind == Kind.True
+                    }
+                }
+            }
+        }
+    })
+
+    const end = space({ source, offset: result.offset })
+
+    if (!result.valid || end != source.length) {
+        return invalid
+    }
+
+    if (!result.has_all && result.has_summary) {
+        return {
+            ...invalid,
+            valid: true,
+            all_files: result.summary_files,
+            exports: result.summary_exports
+        }
+    }
+
+    return {
+        valid: true,
+        all_files: result.files,
+        reachable_files: result.reachable,
+        entry_files: result.entries,
+        wildcards: result.wildcards,
+        referenced: result.references,
+        exports: result.exports
+    }
+}
+
+function pathField(key: string): bool {
+    return match key {
+        "all_files" => true,
+        "reachable_files" => true,
+        "entry_files" => true,
+        "wildcards" => true,
+        "unreferenced_files" => true,
+        _ => false
+    }
+}
+
+function remap(path: string, scope: string): string? {
+    if (scope == "test" && isTestFixture(path)) {
+        return null
+    }
+
+    return paths(PathRequest.RemapPath({ path, scope }))
+}
+
+function position(kind: Kind, text: string): u64 {
+    if (kind != Kind.Number || text.length > 19) {
+        return 1
+    }
+
+    const parsed = loop({ i: 0, value: 0, valid: true }, {
+        while: s => s.valid && s.i < text.length,
+        next: s => {
+            const c: u64 = text[s.i]
+
+            if (c < 48 || c > 57) {
+                s.valid = false
+            } else {
+                s.value = s.value * 10 + c - 48
+                s.i += 1
+            }
+        }
+    })
+
+    const valid = parsed.valid && parsed.value <= 9223372036854775807
+
+    return valid ? parsed.value : 1
+}

@@ -1,5 +1,7 @@
 import strings from "std:string"
 
+import collectorJson from "./collector_json"
+import label from "./label"
 import { FormatRequest } from "./model"
 import quote from "./quote"
 
@@ -11,18 +13,10 @@ export type Output = string
 
 export default function (in: Input): Output {
     return match in {
+        FormatRequest.CollectorJson(payload) => collectorJson(payload),
         FormatRequest.Warning(item) => warning(item),
         FormatRequest.Summary(report) => summary(report),
         FormatRequest.MergedJson(report) => merged(report)
-    }
-}
-
-function label(kind: u8): string {
-    return match kind {
-        0 => "constant",
-        1 => "type",
-        2 => "enum",
-        _ => "function"
     }
 }
 

@@ -1,0 +1,214 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+import { capability_method_prefix } from "@/zx/modules/intrinsic"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { ImportsModelOutput } from "../../app_state"
+import type { Request, ResolvedImport, Response } from "./model"
+
+export type Input = {
+    request: Request,
+    scanned: ImportsModelOutput
+}
+
+export type Output = Response
+
+export default function (in: Input): Output {
+    const empty: ResolvedImport[] = []
+    const req = in.request
+
+    const imports = loop({
+        pos: 0,
+        rows: empty
+    }, {
+        while: c => c.pos < in.scanned.imports.length,
+        next: c => {
+            const imp = in.scanned.imports[c.pos]
+            const module_idx = nativeModule(req, imp)
+
+            if (module_idx.isNotNull) {
+                const wildcard = imp.kind == ImportKind.Function
+                const limit = wildcard ? req.fn_externals.length : imp.count
+                const namespace = match {
+                    wildcard => text(req.source, in.scanned.names[imp.first]),
+                    _ => ""
+                }
+
+                const binding = {
+                    module_idx,
+                    first: imp.first,
+                    wildcard,
+                    namespace
+                }
+
+                c.rows = loop({
+                    index: 0,
+                    rows: c.rows
+                }, {
+                    while: it => it.index < limit,
+                    next: it => {
+                        const row = resolveBinding(in, binding, it.index)
+
+                        if (row.isNotNull) {
+                            it.rows = it.rows.push(row).value
+                        }
+
+                        it.index += 1
+                    },
+                    return: it => it.rows
+                })
+            }
+
+            c.pos += 1
+        },
+        return: c => c.rows
+    })
+
+    return {
+        imports,
+        cap_type_ids: req.cap_vt_indices.map(vt => findCapType(req, vt)).value
+    }
+}
+
+function nativeModule(req: Request, imp: Import): u64? {
+    if (imp.kind == ImportKind.TypeOnly || imp.count.isZero) {
+        return null
+    }
+
+    const edge = req.edges.find(item => item.offset == imp.span.start)
+
+    if (edge.isNull) {
+        return null
+    }
+
+    if (edge.native_specifier == "std:state") {
+        return null
+    }
+
+    return req.native_specifiers.indexOf(edge.native_specifier)
+}
+
+function resolveBinding(data: Input, binding: {
+    module_idx: u64,
+    first: u64,
+    wildcard: bool,
+    namespace: string
+}, index: u64): ResolvedImport? {
+    const req = data.request
+    const scanned = data.scanned
+
+    if (binding.wildcard) {
+        const ext = req.fn_externals[index]
+        const method = externalName(req, ext, binding.module_idx)
+
+        if (method.isNull) {
+            return null
+        }
+
+        return {
+            has_namespace: true,
+            namespace: binding.namespace,
+            name: method,
+            fn_id: integers.narrow(index),
+            input_type: req.fn_input_types[index],
+            output_type: req.fn_output_types[index]
+        }
+    }
+
+    const k = binding.first + index
+    const name = text(req.source, scanned.sources[k])
+
+    if (strings.startsWith(name, capability_method_prefix)) {
+        return null
+    }
+
+    const fi = req.fn_externals.findIndex(ext =>
+        externalName(req, ext, binding.module_idx) == name
+    )
+
+    if (fi.isNull) {
+        return null
+    }
+
+    return {
+        has_namespace: false,
+        namespace: "",
+        name: text(req.source, scanned.names[k]),
+        fn_id: integers.narrow(fi),
+        input_type: req.fn_input_types[fi],
+        output_type: req.fn_output_types[fi]
+    }
+}
+
+function text(source: u8[], span: Span): string {
+    return encoding.decodeUtf8(source.slice(span.start, span.end))
+}
+
+function externalName(req: Request, ext: u32?, module_idx: u64): string? {
+    if (ext.isNull) {
+        return null
+    }
+
+    if (req.ext_modules[ext] != module_idx) {
+        return null
+    }
+
+    const raw = req.ext_exports[ext]
+
+    if (raw.isNull) {
+        return req.ext_single_member[ext]
+    }
+
+    if (!strings.startsWith(raw, capability_method_prefix)) {
+        return raw
+    }
+
+    const start = capability_method_prefix.length
+    const sep = bytes.indexOfText(raw.bytes, start, "__")
+
+    if (sep.isNull) {
+        return raw
+    }
+
+    if (sep <= start || sep + 2 >= raw.length) {
+        return raw
+    }
+
+    return encoding.sliceBytes(raw, sep + 2, raw.length)
+}
+
+function findCapType(req: Request, vt: u32): u32? {
+    const none: u32? = null
+
+    return loop({
+        pos: 0,
+        found: none
+    }, {
+        while: c => c.pos < req.native_type_ids_starts.length && c.found.isNull,
+        next: c => {
+            const start = req.native_type_ids_starts[c.pos]
+            const end = start + req.native_type_ids_counts[c.pos]
+            const ids = req.native_type_ids_flat.slice(start, end)
+
+            if (ids.some(id => id == vt)) {
+                c.found = ids.find(id => isCapability(req, id))
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function isCapability(req: Request, id: u32): bool {
+    if (req.type_kinds[id] != req.enum_kind || req.type_second[id] != 1) {
+        return false
+    }
+
+    return req.type_names[req.type_first[id]] == "capability"
+}

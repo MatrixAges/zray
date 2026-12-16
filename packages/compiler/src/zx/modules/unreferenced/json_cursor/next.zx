@@ -1,0 +1,122 @@
+import bytes from "std:bytes"
+
+import { Kind } from "./model"
+import number from "./number"
+import space from "./space"
+import text from "./text"
+
+import type { Cursor, Read } from "./model"
+
+export type Input = Cursor & {
+    object: bool,
+    first: bool
+}
+
+export type Output = Read & {
+    key: string
+}
+
+export default function (in: Input): Output {
+    const { source, object, first } = in
+
+    const start = space({ source, offset: in.offset })
+
+    const invalid: Output = {
+        key: "",
+        kind: Kind.Invalid,
+        text: "",
+        after: start
+    }
+
+    if (start == source.length) {
+        return invalid
+    }
+
+    const close = object ? '}' : ']'
+
+    if (source[start] == close) {
+        return {
+            key: "",
+            kind: object ? Kind.CloseObject : Kind.CloseArray,
+            text: "",
+            after: start + 1
+        }
+    }
+
+    if (!first && source[start] != ',') {
+        return invalid
+    }
+
+    const offset = match first {
+        true => start,
+        _ => space({ source, offset: start + 1 })
+    }
+
+    if (!object) {
+        const item = value(source, offset)
+
+        return { ...item, key: "" }
+    }
+
+    if (offset == source.length || source[offset] != '"') {
+        return invalid
+    }
+
+    const key = text({ source, offset })
+    const colon = space({ source, offset: key.after })
+
+    if (key.kind == Kind.Invalid || colon == source.length) {
+        return invalid
+    }
+
+    if (source[colon] != ':') {
+        return invalid
+    }
+
+    const item = value(source, space({ source, offset: colon + 1 }))
+
+    return { ...item, key: key.text }
+}
+
+function value(source: string, offset: u64): Read {
+    const invalid: Read = { kind: Kind.Invalid, text: "", after: offset }
+
+    if (offset == source.length) {
+        return invalid
+    }
+
+    const byte = source[offset]
+    const digit = byte >= '0' && byte <= '9'
+
+    if (digit || byte == '-') {
+        return number({ source, offset })
+    }
+
+    if (byte == '"') {
+        return text({ source, offset })
+    }
+
+    const literal = match byte {
+        't' => "true",
+        'f' => "false",
+        'n' => "null",
+        _ => ""
+    }
+
+    if (literal.isNotEmpty && !bytes.startsWithText(source.bytes, offset, literal)) {
+        return invalid
+    }
+
+    const kind = match byte {
+        't' => Kind.True,
+        'f' => Kind.False,
+        'n' => Kind.Null,
+        '{' => Kind.OpenObject,
+        '[' => Kind.OpenArray,
+        _ => Kind.Invalid
+    }
+
+    const size = literal.isEmpty ? 1 : literal.length
+
+    return { kind, text: "", after: offset + size }
+}

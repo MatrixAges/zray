@@ -1,0 +1,240 @@
+import { Request, Response } from "./model"
+
+import type {
+    Calls,
+    CheckInitRequest,
+    CheckMemoRequest,
+    ResolveTypeRequest
+} from "./model"
+
+export type Input = Request
+
+export type Output = Response
+
+export type Range = {
+    first: u64,
+    end: u64
+}
+
+export default function (in: Input): Output {
+    return match in {
+        Request.ResolveType(req) => Response.TypeId(resolveType(req)),
+        Request.CheckInit(req) => Response.Flag(checkInit(req)),
+        Request.CheckMemo(req) => Response.Flag(checkMemo(req))
+    }
+}
+
+function resolveType(req: ResolveTypeRequest): u32? {
+    const scalar: u32? = match req.name {
+        "void" => 0,
+        "bool" => 1,
+        "u8" => 2,
+        "u16" => 3,
+        "u32" => 4,
+        "u64" => 5,
+        "i32" => 6,
+        "i64" => 7,
+        "f32" => 8,
+        "f64" => 9,
+        "string" => 10,
+        _ => null
+    }
+
+    if (scalar.isNotNull) {
+        return scalar
+    }
+
+    const index = req.alias_names.findIndex(name => name == req.name)
+
+    if (index.isNotNull) {
+        return req.alias_ids[index]
+    }
+
+    return null
+}
+
+function checkInit(req: CheckInitRequest): bool {
+    if (req.has_stores_or_contracts) {
+        return false
+    }
+
+    if (req.check_ref_kind) {
+        const scalar = req.output_type.isPositive && req.output_type != 10
+
+        const valid = match req.output_kind {
+            0 => scalar,
+            7 => true,
+            8 => true,
+            _ => false
+        }
+
+        if (!valid) {
+            return false
+        }
+    }
+
+    const calls = req.omit(
+        "has_stores_or_contracts",
+        "check_ref_kind",
+        "output_type",
+        "output_kind"
+    )
+
+    return !impure(calls, {
+        first: 0,
+        end: req.expr_kinds.length
+    }, null)
+}
+
+function checkMemo(req: CheckMemoRequest): bool {
+    const first: u64 = req.root_first
+    const limit = first + req.root_count
+
+    const range = loop({
+        pos: first,
+        first: 0,
+        end: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.pos < limit,
+        next: st => {
+            const kind = req.stmt_kinds[st.pos]
+            const pl = req.stmt_payloads[st.pos]
+            const value: u32? = match {
+                kind == req.destructure_tag => req.destructure_values[pl],
+                kind == req.evaluate_tag => req.evaluations[pl],
+                kind == req.constant_tag => req.constant_values[pl],
+                _ => null
+            }
+
+            if (value.isNotNull) {
+                const idx: u64 = value
+                const size = req.expr_kinds.length
+                const end = idx < size ? idx + 1 : size
+
+                if (kind == req.constant_tag) {
+                    const sym = req.constant_symbols[pl]
+
+                    st.found = req.symbol_names[sym] == req.target_name
+                }
+
+                if (st.found) {
+                    st.first = st.end < end ? st.end : end
+                    st.end = end
+                } else if (end > st.end) {
+                    st.end = end
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st
+    })
+
+    if (!range.found) {
+        return false
+    }
+
+    const calls = req.pick(
+        "expr_kinds",
+        "expr_lhs",
+        "expr_extra",
+        "call_tag",
+        "fn_callee_starts",
+        "fn_callee_counts",
+        "fn_callee_ids",
+        "fn_externals",
+        "ext_io",
+        "ext_proc"
+    )
+
+    return impure(calls, {
+        first: range.first,
+        end: range.end
+    }, req)
+}
+
+function impure(calls: Calls, range: Range, memo: CheckMemoRequest?): bool {
+    const empty: u32[] = []
+
+    const roots = loop({
+        pos: range.first,
+        ids: empty,
+        dirty: false
+    }, {
+        while: st => !st.dirty && st.pos < range.end,
+        next: st => {
+            const kind = calls.expr_kinds[st.pos]
+
+            if (memo.isNotNull && kind == memo.store_get_tag) {
+                st.dirty = true
+            } else if (kind == calls.call_tag) {
+                const fid = calls.expr_extra[calls.expr_lhs[st.pos]]
+                const index: u64 = fid
+
+                if (index < calls.fn_externals.length) {
+                    if (memo.isNotNull && memo.fn_has_stores_or_contracts[index]) {
+                        st.dirty = true
+                    } else {
+                        st.ids = st.ids.push(fid).value
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st
+    })
+
+    if (roots.dirty || roots.ids.isEmpty) {
+        return roots.dirty
+    }
+
+    return hasIoOrProc(calls, roots.ids)
+}
+
+function hasIoOrProc(calls: Calls, roots: u32[]): bool {
+    return loop({
+        visited: calls.fn_externals.map(ext => false).value,
+        queue: roots,
+        pos: 0,
+        dirty: false
+    }, {
+        while: st => !st.dirty && st.pos < st.queue.length,
+        next: st => {
+            const fid: u64 = st.queue[st.pos]
+
+            st.pos += 1
+
+            if (fid < st.visited.length && !st.visited[fid]) {
+                st.visited[fid] = true
+
+                const ext = calls.fn_externals[fid]
+
+                if (ext.isNotNull) {
+                    const index: u64 = ext
+
+                    st.dirty = calls.ext_io[index] || calls.ext_proc[index]
+                } else {
+                    const first: u64 = calls.fn_callee_starts[fid]
+                    const end = first + calls.fn_callee_counts[fid]
+
+                    st.queue = loop({
+                        pos: first,
+                        ids: st.queue
+                    }, {
+                        while: q => q.pos < end,
+                        next: q => {
+                            const child = calls.fn_callee_ids[q.pos]
+
+                            q.ids = q.ids.push(child).value
+                            q.pos += 1
+                        },
+                        return: q => q.ids
+                    })
+                }
+            }
+        },
+        return: st => st.dirty
+    })
+}

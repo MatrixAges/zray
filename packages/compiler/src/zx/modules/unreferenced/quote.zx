@@ -14,13 +14,21 @@ export default function (in: Input): Output {
     const raw = in.text.bytes
 
     if (!validateUtf8(raw)) {
+        const values = raw.map(byte => `${byte}`).value
+
+        if (in.indent.isEmpty) {
+            return strings.concatAll([
+                "[",
+                strings.join(",", values),
+                "]"
+            ])
+        }
+
         const prefix = strings.concatAll([
             "\n",
             in.indent,
             "  "
         ])
-
-        const values = raw.map(byte => `${byte}`).value
 
         return strings.concatAll([
             "[",

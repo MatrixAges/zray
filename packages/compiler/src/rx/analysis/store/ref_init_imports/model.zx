@@ -1,0 +1,39 @@
+export type EdgeRow = {
+    offset: u64,
+    native_specifier: string
+}
+
+export type Request = {
+    source: u8[],
+    edges: EdgeRow[],
+    native_specifiers: string[],
+    fn_externals: u32?[],
+    fn_input_types: u32[],
+    fn_output_types: u32[],
+    ext_modules: u32[],
+    ext_exports: string?[],
+    ext_single_member: string?[],
+    cap_vt_indices: u32[],
+    native_type_ids_starts: u64[],
+    native_type_ids_counts: u64[],
+    native_type_ids_flat: u32[],
+    type_kinds: u8[],
+    type_first: u32[],
+    type_names: string[],
+    type_second: u32[],
+    enum_kind: u8
+}
+
+export type ResolvedImport = {
+    has_namespace: bool,
+    namespace: string,
+    name: string,
+    fn_id: u32,
+    input_type: u32,
+    output_type: u32
+}
+
+export type Response = {
+    imports: ResolvedImport[],
+    cap_type_ids: u32?[]
+}

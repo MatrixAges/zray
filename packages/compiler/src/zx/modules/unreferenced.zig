@@ -113,7 +113,7 @@ pub const Collector = struct {
     referenced_set: std.StringArrayHashMapUnmanaged(void) = .empty,
     exports: std.ArrayList(DeclaredExport) = .empty,
     exports_index: std.StringHashMapUnmanaged(usize) = .empty,
-    pub const ReferencePair = struct { path: []const u8, name: []const u8 };
+    pub const ReferencePair = std.meta.Elem(@FieldType(@FieldType(Format, "CollectorJson"), "referenced"));
 
     pub fn init(backing: std.mem.Allocator) Collector {
         return .{ .arena = std.heap.ArenaAllocator.init(backing) };
@@ -366,14 +366,11 @@ pub const Collector = struct {
 
         for (result.References) |ref| try self.markReference(ref.target_path, ref.member);
     }
-    pub fn buildReport(self: *const Collector, backing: std.mem.Allocator, extra_all_files: []const []const u8) std.mem.Allocator.Error!Report {
-        var temp = std.heap.ArenaAllocator.init(backing);
 
-        defer temp.deinit();
+    const Located = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "BuildReport"), "exports"));
 
-        const ta = temp.allocator();
-        const Export = std.meta.Elem(@FieldType(@FieldType(Rule.Input, "BuildReport"), "exports"));
-        const exports = try ta.alloc(Export, self.exports.items.len);
+    fn exportRows(self: *const Collector, ta: std.mem.Allocator) ![]const Located {
+        const exports = try ta.alloc(Located, self.exports.items.len);
 
         for (exports, self.exports.items) |*row, decl| {
             row.* = .{
@@ -386,6 +383,15 @@ pub const Collector = struct {
             };
         }
 
+        return exports;
+    }
+    pub fn buildReport(self: *const Collector, backing: std.mem.Allocator, extra_all_files: []const []const u8) std.mem.Allocator.Error!Report {
+        var temp = std.heap.ArenaAllocator.init(backing);
+
+        defer temp.deinit();
+
+        const ta = temp.allocator();
+        const exports = try self.exportRows(ta);
         const keys = self.referenced_set.keys();
         const paths = try ta.alloc([]const u8, keys.len);
         const names = try ta.alloc([]const u8, keys.len);
@@ -441,45 +447,16 @@ pub const Collector = struct {
             }
         }
 
-        const ExportRow = struct {
-            path: []const u8,
-            kind: []const u8,
-            name: []const u8,
-            line: usize,
-            col: usize,
-            self_used: bool,
-        };
-
-        var export_rows = try ta.alloc(ExportRow, self.exports.items.len);
-
-        for (self.exports.items, 0..) |decl, idx| {
-            export_rows[idx] = .{
-                .path = decl.path,
-                .kind = decl.kind.label(),
-                .name = decl.name,
-                .line = decl.line,
-                .col = decl.col,
-                .self_used = decl.self_used,
-            };
-        }
-
-        const Payload = struct {
-            all_files: []const []const u8,
-            reachable_files: []const []const u8,
-            entry_files: []const []const u8,
-            wildcards: []const []const u8,
-            referenced: []const ReferencePair,
-            exports: []const ExportRow,
-        };
-
-        const data = try std.json.Stringify.valueAlloc(ta, Payload{
+        const result = try run(ta, .{ .Format = .{ .CollectorJson = .{
             .all_files = self.all_set.keys(),
             .reachable_files = self.reachable_set.keys(),
             .entry_files = self.entry_set.keys(),
             .wildcards = self.wildcard_set.keys(),
             .referenced = refs.items,
-            .exports = export_rows,
-        }, .{});
+            .exports = try self.exportRows(ta),
+        } } });
+
+        const data = result.Text;
 
         if (std.fs.path.dirname(out_path)) |dir| {
             if (dir.len != 0) try std.Io.Dir.cwd().createDirPath(io, dir);
@@ -589,144 +566,32 @@ pub const Collector = struct {
         defer arena.deinit();
 
         const ta = arena.allocator();
-        const parsed = try std.json.parseFromSlice(std.json.Value, ta, json_bytes, .{});
+        const result = try run(ta, .{ .ParseJson = .{ .bytes = json_bytes, .scope = scope } });
 
-        if (parsed.value != .object) return error.InvalidUnreferencedReport;
+        const parsed = switch (result) {
+            .Parsed => |report| report,
+            else => unreachable,
+        };
 
-        const obj = parsed.value.object;
+        if (!parsed.valid) return error.InvalidUnreferencedReport;
+        for (parsed.all_files) |path| try self.markAll(path);
+        for (parsed.reachable_files) |path| try self.markReachable(path);
+        for (parsed.entry_files) |path| try self.markEntry(path);
+        for (parsed.wildcards) |path| try self.markWildcard(path);
+        for (parsed.referenced) |ref| try self.markReference(ref.path, ref.name);
 
-        if (obj.get("all_files") == null and obj.get("unreferenced_files") != null) {
-            try self.mergeSummaryObject(ta, obj, scope);
-
-            return;
-        }
-
-        try self.mergeStringArrayField(ta, obj, "all_files", scope, markAll);
-        try self.mergeStringArrayField(ta, obj, "reachable_files", scope, markReachable);
-        try self.mergeStringArrayField(ta, obj, "entry_files", scope, markEntry);
-        try self.mergeStringArrayField(ta, obj, "wildcards", scope, markWildcard);
-
-        if (obj.get("referenced")) |refs_val| {
-            if (refs_val == .array) {
-                for (refs_val.array.items) |item| {
-                    if (item != .object) continue;
-
-                    const raw_path = jsonString(item.object.get("path")) orelse "";
-                    const name = jsonString(item.object.get("name")) orelse "";
-
-                    if (raw_path.len == 0 or name.len == 0) continue;
-                    if (std.mem.eql(u8, scope, "test") and isTestFixturePath(raw_path)) continue;
-
-                    const path = try remapPackagePath(ta, raw_path, scope);
-
-                    try self.markReference(path, name);
-                }
-            }
-        }
-
-        if (obj.get("exports")) |exports_val| {
-            if (exports_val == .array) {
-                for (exports_val.array.items) |item| {
-                    if (item != .object) continue;
-
-                    const raw_path = jsonString(item.object.get("path")) orelse "";
-
-                    if (std.mem.eql(u8, scope, "test") and isTestFixturePath(raw_path)) continue;
-
-                    const path = try remapPackagePath(ta, raw_path, scope);
-                    const name = jsonString(item.object.get("name")) orelse continue;
-                    const kind_str = jsonString(item.object.get("kind")) orelse "constant";
-                    const line = jsonUsize(item.object.get("line")) orelse 1;
-                    const col = jsonUsize(item.object.get("col")) orelse 1;
-                    const self_used = jsonBool(item.object.get("self_used")) orelse false;
-
-                    try self.recordExportDecl(.{
-                        .path = path,
-                        .kind = parseExportKind(kind_str),
-                        .name = name,
-                        .line = line,
-                        .col = col,
-                        .self_used = self_used,
-                    });
-                }
-            }
-        }
-    }
-    fn mergeSummaryObject(self: *Collector, ta: std.mem.Allocator, obj: std.json.ObjectMap, scope: []const u8) !void {
-        try self.mergeStringArrayField(ta, obj, "unreferenced_files", scope, markAll);
-
-        if (obj.get("unreferenced_exports")) |exports_val| {
-            if (exports_val == .array) {
-                for (exports_val.array.items) |item| {
-                    if (item != .object) continue;
-
-                    const raw_path = jsonString(item.object.get("path")) orelse "";
-
-                    if (std.mem.eql(u8, scope, "test") and isTestFixturePath(raw_path)) continue;
-
-                    const path = try remapPackagePath(ta, raw_path, scope);
-                    const name = jsonString(item.object.get("name")) orelse continue;
-                    const kind_str = jsonString(item.object.get("kind")) orelse "constant";
-                    const line = jsonUsize(item.object.get("line")) orelse 1;
-                    const col = jsonUsize(item.object.get("col")) orelse 1;
-
-                    try self.recordExportDecl(.{
-                        .path = path,
-                        .kind = parseExportKind(kind_str),
-                        .name = name,
-                        .line = line,
-                        .col = col,
-                        .self_used = false,
-                    });
-                }
-            }
-        }
-    }
-    fn mergeStringArrayField(self: *Collector, ta: std.mem.Allocator, obj: std.json.ObjectMap, field_name: []const u8, scope: []const u8, add_fn: *const fn (*Collector, []const u8) std.mem.Allocator.Error!void) !void {
-        const arr_val = obj.get(field_name) orelse return;
-
-        if (arr_val != .array) return;
-
-        for (arr_val.array.items) |item| {
-            const raw_path = jsonString(item) orelse continue;
-
-            if (std.mem.eql(u8, scope, "test") and isTestFixturePath(raw_path)) continue;
-
-            const path = try remapPackagePath(ta, raw_path, scope);
-
-            try add_fn(self, path);
+        for (parsed.exports) |e| {
+            try self.recordExportDecl(.{
+                .path = e.path,
+                .kind = @fromBackingInt(@intCast(e.kind)),
+                .name = e.name,
+                .line = @intCast(e.line),
+                .col = @intCast(e.col),
+                .self_used = e.self_used,
+            });
         }
     }
 };
-
-fn jsonString(maybe: ?std.json.Value) ?[]const u8 {
-    const val = maybe orelse return null;
-
-    return if (val == .string) val.string else null;
-}
-
-fn jsonUsize(maybe: ?std.json.Value) ?usize {
-    const val = maybe orelse return null;
-
-    return switch (val) {
-        .integer => |n| if (n >= 0) @intCast(n) else null,
-        else => null,
-    };
-}
-
-fn jsonBool(maybe: ?std.json.Value) ?bool {
-    const val = maybe orelse return null;
-
-    return if (val == .bool) val.bool else null;
-}
-
-fn parseExportKind(label: []const u8) ExportKind {
-    if (std.mem.eql(u8, label, "type")) return .@"type";
-    if (std.mem.eql(u8, label, "enum")) return .enumeration;
-    if (std.mem.eql(u8, label, "function")) return .function;
-
-    return .constant;
-}
 
 pub fn isTestFixturePath(path: []const u8) bool {
     return (run(std.heap.page_allocator, .{ .Fixture = path }) catch unreachable).Fixture;
