@@ -189,6 +189,7 @@ const AttributePosition = struct {
 
 pub const GatewaySchema = struct {
     pub const Protocol = enum { http, grpc, websocket, tcp, mqtt, udp, kcp, quic };
+    pub const Security = enum { none, pqc_envelope, tls_pqc_hybrid };
     pub const Method = enum(u8) { GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH };
 
     pub const Route = label("Route", struct {
@@ -203,6 +204,7 @@ pub const GatewaySchema = struct {
     pub const Gateway = label("Gateway", struct {
         name: []const u8,
         protocol: ?Protocol = null,
+        security: ?Security = null,
         listen: ?[]const u8 = null,
         max_header_bytes: u32 = 8192,
         max_body_bytes: u32 = 1024 * 1024,

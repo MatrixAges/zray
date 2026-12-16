@@ -141,11 +141,135 @@ fn parseBackendMode(backend_arg: []const u8) !gateway.BackendMode {
     }
 }
 
+fn runPqcBench(allocator: std.mem.Allocator, io: std.Io) !void {
+    const pqc = gateway.pqc;
+    const kem768_iters: usize = 300;
+    const t0 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    var checksum: u8 = 0;
+
+    for (0..kem768_iters) |_| {
+        var kp = try pqc.X25519MlKem768.KeyPair.generate(io);
+        const enc = try kp.public_key.encapsulate(io);
+        const ss = try kp.secret_key.decapsulate(&enc.ciphertext);
+        checksum ^= ss[0];
+
+        kp.zeroize();
+    }
+
+    const t1 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const kem768_us = @as(f64, @floatFromInt(t1 - t0)) / 1000.0 / @as(f64, kem768_iters);
+    const kem1024_iters: usize = 200;
+    const t2 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+
+    for (0..kem1024_iters) |_| {
+        var kp = try pqc.X25519MlKem1024.KeyPair.generate(io);
+        const enc = try kp.public_key.encapsulate(io);
+        const ss = try kp.secret_key.decapsulate(&enc.ciphertext);
+        checksum ^= ss[0];
+
+        kp.zeroize();
+    }
+
+    const t3 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const kem1024_us = @as(f64, @floatFromInt(t3 - t2)) / 1000.0 / @as(f64, kem1024_iters);
+    const sig_iters: usize = 100;
+    const sig_msg = "zray-gateway-pqc-bench-v1";
+    const sig_kp = pqc.MlDsa65.KeyPair.generate(io);
+    const t4 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+
+    for (0..sig_iters) |_| {
+        const s = try sig_kp.sign(io, sig_msg, "zray");
+        checksum ^= s.toBytes()[0];
+    }
+
+    const t5 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const sample_sig = try sig_kp.sign(io, sig_msg, "zray");
+    const t6 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+
+    for (0..sig_iters) |_| {
+        try sample_sig.verify(sig_msg, sig_kp.public_key, "zray");
+    }
+
+    const t7 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const sign_us = @as(f64, @floatFromInt(t5 - t4)) / 1000.0 / @as(f64, sig_iters);
+    const verify_us = @as(f64, @floatFromInt(t7 - t6)) / 1000.0 / @as(f64, sig_iters);
+    const buf_len: usize = 16 * 1024;
+    const buf = try allocator.alloc(u8, buf_len);
+
+    defer allocator.free(buf);
+
+    @memset(buf, 0x5A);
+
+    const aead_iters: usize = 2048;
+    const th: [32]u8 = @splat(0x11);
+    const ss: [32]u8 = @splat(0x22);
+    const total_mb = @as(f64, @floatFromInt(buf_len * aead_iters * 2)) / (1024.0 * 1024.0);
+    var c_aegis = pqc.SessionKeys.derive(.client, .aegis256, &ss, &th);
+    var s_aegis = pqc.SessionKeys.derive(.server, .aegis256, &ss, &th);
+    c_aegis.rekey_max_bytes = std.math.maxInt(u64);
+    const ta0 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+
+    for (0..aead_iters) |_| {
+        const meta = try c_aegis.sealInPlace(buf, "ad");
+
+        try s_aegis.openInPlace(buf, "ad", meta.seq, meta.tag, true);
+    }
+
+    const ta1 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const aegis_mbps = total_mb / (@as(f64, @floatFromInt(ta1 - ta0)) / 1e9);
+    var c_gcm = pqc.SessionKeys.derive(.client, .aes256_gcm, &ss, &th);
+    var s_gcm = pqc.SessionKeys.derive(.server, .aes256_gcm, &ss, &th);
+    c_gcm.rekey_max_bytes = std.math.maxInt(u64);
+    const tg0 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+
+    for (0..aead_iters) |_| {
+        const meta = try c_gcm.sealInPlace(buf, "ad");
+
+        try s_gcm.openInPlace(buf, "ad", meta.seq, meta.tag, true);
+    }
+
+    const tg1 = std.Io.Timestamp.now(io, .awake).nanoseconds;
+    const gcm_mbps = total_mb / (@as(f64, @floatFromInt(tg1 - tg0)) / 1e9);
+    var out_buf: [1024]u8 = undefined;
+
+    const line = try std.fmt.bufPrint(
+        &out_buf,
+        "PQC_BENCH checksum={d} kem768_us={d:.1} kem1024_us={d:.1} mldsa65_sign_us={d:.1} mldsa65_verify_us={d:.1} aegis256_mbps={d:.1} aes256gcm_mbps={d:.1}\n",
+        .{ checksum, kem768_us, kem1024_us, sign_us, verify_us, aegis_mbps, gcm_mbps },
+    );
+
+    try std.Io.File.stdout().writeStreamingAll(io, line);
+}
+
+fn dispatchSecured(
+    gpa: std.mem.Allocator,
+    listen_cfg: gateway.ListenConfig,
+    comptime protocol: []const u8,
+    security_arg: []const u8,
+    http_cfg: gateway.Http1Config,
+) !void {
+    if (std.mem.eql(u8, security_arg, "none")) {
+        return gateway.serve(gpa, listen_cfg, protocol, http_cfg);
+    }
+
+    if (std.mem.eql(u8, security_arg, "pqc_envelope")) {
+        return gateway.serveSecured(gpa, listen_cfg, protocol, "pqc_envelope", http_cfg);
+    }
+
+    if (std.mem.eql(u8, security_arg, "tls_pqc_hybrid")) {
+        return gateway.serveSecured(gpa, listen_cfg, protocol, "tls_pqc_hybrid", http_cfg);
+    }
+
+    return error.UnsupportedSecurityMode;
+}
+
 pub fn main(init: std.process.Init) !void {
     var port: u16 = 18086;
     var workers: usize = 0;
     var backend_arg: []const u8 = "auto";
     var protocol_arg: []const u8 = "http";
+    var security_arg: []const u8 = "none";
+    var pqc_bench = false;
     var args_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, init.gpa);
 
     defer args_it.deinit();
@@ -169,7 +293,17 @@ pub fn main(init: std.process.Init) !void {
             protocol_arg = try init.arena.allocator().dupe(u8, arg["--protocol=".len..]);
         } else if (std.mem.eql(u8, arg, "--protocol")) {
             if (args_it.next()) |v| protocol_arg = try init.arena.allocator().dupe(u8, v);
+        } else if (std.mem.startsWith(u8, arg, "--security=")) {
+            security_arg = try init.arena.allocator().dupe(u8, arg["--security=".len..]);
+        } else if (std.mem.eql(u8, arg, "--security")) {
+            if (args_it.next()) |v| security_arg = try init.arena.allocator().dupe(u8, v);
+        } else if (std.mem.eql(u8, arg, "--pqc-bench")) {
+            pqc_bench = true;
         }
+    }
+
+    if (pqc_bench) {
+        return runPqcBench(init.gpa, init.io);
     }
 
     if (workers == 0) {
@@ -197,21 +331,21 @@ pub fn main(init: std.process.Init) !void {
     };
 
     if (std.mem.eql(u8, protocol_arg, "http")) {
-        return gateway.serve(init.gpa, listen_cfg, "http", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "http", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "websocket")) {
-        return gateway.serve(init.gpa, listen_cfg, "websocket", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "websocket", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "tcp")) {
-        return gateway.serve(init.gpa, listen_cfg, "tcp", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "tcp", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "mqtt")) {
-        return gateway.serve(init.gpa, listen_cfg, "mqtt", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "mqtt", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "grpc")) {
-        return gateway.serve(init.gpa, listen_cfg, "grpc", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "grpc", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "udp")) {
-        return gateway.serve(init.gpa, listen_cfg, "udp", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "udp", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "kcp")) {
-        return gateway.serve(init.gpa, listen_cfg, "kcp", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "kcp", security_arg, http_cfg);
     } else if (std.mem.eql(u8, protocol_arg, "quic")) {
-        return gateway.serve(init.gpa, listen_cfg, "quic", http_cfg);
+        return dispatchSecured(init.gpa, listen_cfg, "quic", security_arg, http_cfg);
     } else {
         return error.UnsupportedProtocol;
     }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createConnection } from 'node:net'
 import { resolve } from 'node:path'
 import createApplication from './application.ts'
 import checkRouting from './routing.ts'
@@ -122,6 +123,32 @@ try {
         udpProbe: buildQuicInitial(Buffer.from('initcid0'), Buffer.from('probeci0'), 1, Buffer.from([0x01]))
     })
     await checkQuic({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('pqc_envelope.gateway.rx')
+    await check('compiled Gateway security="pqc_envelope" rejects plaintext with 426 ZPQE alert', async () => {
+        const response = await gateway!.request({ method: 'POST', path: '/echo', body: 'plaintext' })
+
+        assert.equal(response.status, 426)
+        assert.equal(response.body.subarray(0, 4).toString(), 'ZPQE')
+    })
+
+    await gateway.stop()
+    gateway = await application.start('tls_pqc_hybrid.gateway.rx')
+    await check('compiled Gateway security="tls_pqc_hybrid" rejects plaintext HTTP with TLS fatal alert', async () => {
+        const wire = await new Promise<Buffer>((resolveAlert, rejectAlert) => {
+            const chunks: Buffer[] = []
+            const socket = createConnection({ host: '127.0.0.1', port: gateway!.port }, () => {
+                socket.write('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n')
+            })
+
+            socket.on('data', (chunk: Buffer) => chunks.push(chunk))
+            socket.on('end', () => resolveAlert(Buffer.concat(chunks)))
+            socket.on('error', rejectAlert)
+        })
+
+        assert.deepEqual(Array.from(wire), [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x0a])
+    })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {

@@ -18,6 +18,7 @@ pub const kcp = @import("kcp.zig");
 pub const quic = @import("quic.zig");
 pub const pqc = @import("pqc.zig");
 pub const pqc_overlay = @import("pqc_overlay.zig");
+pub const tls_pqc = @import("tls_pqc.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -98,6 +99,11 @@ pub const OverlayFrameType = pqc_overlay.FrameType;
 pub const OverlayConfig = pqc_overlay.OverlayConfig;
 pub const ProtocolOverlay = pqc_overlay.ProtocolOverlay;
 pub const PqcClient = pqc_overlay.PqcClient;
+pub const TlsCipherSuite = tls_pqc.TlsCipherSuite;
+pub const TlsServerConfig = tls_pqc.TlsServerConfig;
+pub const TlsPqcClient = tls_pqc.TlsPqcClient;
+pub const TlsPqcHandler = tls_pqc.TlsPqcHandler;
+pub const serveTlsHttp = tls_pqc.serveTlsHttp;
 
 /// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", "grpc", "udp", "kcp", or "quic").
 pub fn serve(
@@ -159,10 +165,43 @@ pub fn serveWithOverlay(
         return serve(gpa, listen_cfg, protocol, overlay.wrappedHttpConfig());
     }
 
-    // Reserved for GW-6c transport-layer hybrid TLS 1.3 / QUIC.
-    var overlay = try pqc_overlay.ProtocolOverlay.init(gpa, overlay_cfg, http_cfg);
+    if (comptime @import("std").mem.eql(u8, protocol, "http")) {
+        return tls_pqc.serveTlsHttp(gpa, listen_cfg, http_cfg, .{});
+    }
+
+    var resolved_overlay_cfg = overlay_cfg;
+
+    resolved_overlay_cfg.ordered_replay = !(comptime @import("std").mem.eql(u8, protocol, "udp") or
+        @import("std").mem.eql(u8, protocol, "kcp") or
+        @import("std").mem.eql(u8, protocol, "quic"));
+
+    var overlay = try pqc_overlay.ProtocolOverlay.init(gpa, resolved_overlay_cfg, http_cfg);
 
     defer overlay.deinit();
 
     return serve(gpa, listen_cfg, protocol, overlay.wrappedHttpConfig());
+}
+
+/// Compiler-facing entry dispatching Gateway statically by `protocol` and `security`
+/// ("none" | "pqc_envelope" | "tls_pqc_hybrid").
+pub fn serveSecured(
+    gpa: @import("std").mem.Allocator,
+    listen_cfg: types_mod.ListenConfig,
+    comptime protocol: []const u8,
+    comptime security: []const u8,
+    http_cfg: http1_mod.Http1Config,
+) !void {
+    if (comptime @import("std").mem.eql(u8, security, "none")) {
+        return serve(gpa, listen_cfg, protocol, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, security, "pqc_envelope")) {
+        return serveWithOverlay(gpa, listen_cfg, protocol, .pqc_envelope, http_cfg, .{});
+    }
+
+    if (comptime @import("std").mem.eql(u8, security, "tls_pqc_hybrid")) {
+        return serveWithOverlay(gpa, listen_cfg, protocol, .tls_pqc_hybrid, http_cfg, .{});
+    }
+
+    @compileError("unsupported gateway security mode: " ++ security);
 }

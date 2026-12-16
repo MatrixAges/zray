@@ -37,6 +37,14 @@ test "gateway supports each declared adapter and rejects invalid HTTP methods" {
         try h.expectValid("api.gateway.rx", h.node("Gateway", .{ .name = "api", .protocol = protocol }, &.{}));
     }
 
+    inline for (.{ "none", "pqc_envelope", "tls_pqc_hybrid" }) |security| {
+        try h.expectValid("api.gateway.rx", h.node("Gateway", .{ .name = "api", .security = security }, &.{}));
+    }
+
+    const bad_sec = try h.expectError("api.gateway.rx", h.node("Gateway", .{ .name = "api", .security = "rsa1024" }, &.{}), .invalid_attribute);
+
+    try std.testing.expectEqualStrings("security", bad_sec.attribute.?);
+
     const route = h.node("Route", .{ .method = "post", .path = "/orders", .service = "orders/create" }, &.{});
     const issue = try h.expectError("api.gateway.rx", h.node("Gateway", .{ .name = "api" }, &.{route}), .invalid_attribute);
 

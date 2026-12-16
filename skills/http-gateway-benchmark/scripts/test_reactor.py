@@ -360,6 +360,11 @@ def main() -> int:
         print(f"[test_reactor] testing 7 multi-protocol adapters on backend={backend}...", flush=True)
         test_extra_protocols(args.reactor, backend, args.workers, payloads["echo"])
 
+    print("[test_reactor] running PQC crypto & AEAD throughput probe...", flush=True)
+    pqc_res = subprocess.run([args.reactor, "--pqc-bench"], capture_output=True, text=True, timeout=60, check=True)
+    print(f"  {pqc_res.stdout.strip()}", flush=True)
+    assert "PQC_BENCH " in pqc_res.stdout and "aegis256_mbps=" in pqc_res.stdout, f"unexpected --pqc-bench output: {pqc_res.stdout!r}"
+
     print("[test_reactor] ALL BACKENDS & PROTOCOLS PASSED", flush=True)
     return 0
 

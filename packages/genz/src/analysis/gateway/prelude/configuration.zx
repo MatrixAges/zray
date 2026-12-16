@@ -4,6 +4,7 @@ import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model
 import {
     listen_name,
     protocol_name,
+    security_name,
     max_header_bytes_name,
     max_body_bytes_name
 } from "./const"
@@ -37,12 +38,25 @@ export default function (in: Input): Output {
         exported: true
     }).value
 
-    const header = integer({
+    const security = text({
         state: protocol.state,
+        kind: K.String,
+        value: in.source.security.bytes
+    })
+
+    const with_security = with_protocol.push({
+        name: security_name.bytes,
+        value: security.id,
+        type_expr: null,
+        exported: true
+    }).value
+
+    const header = integer({
+        state: security.state,
         value: in.source.max_header_bytes
     })
 
-    const limited = with_protocol.push({
+    const limited = with_security.push({
         name: max_header_bytes_name.bytes,
         value: header.id,
         type_expr: null,

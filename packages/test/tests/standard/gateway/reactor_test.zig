@@ -775,4 +775,5 @@ comptime {
     _ = @import("udp_kcp_quic_test.zig");
     _ = @import("pqc_test.zig");
     _ = @import("pqc_overlay_test.zig");
+    _ = @import("tls_pqc_test.zig");
 }

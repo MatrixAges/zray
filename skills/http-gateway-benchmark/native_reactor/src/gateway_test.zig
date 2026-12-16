@@ -950,3 +950,148 @@ test "Gateway PQC foundation works cross-platform (ML-KEM, ML-DSA, AEGIS-256, AE
     try cli.processRekeyAck(std.testing.allocator, rk_ack);
     try std.testing.expectEqual(@as(u16, 1), cli.session.epoch);
 }
+
+test "Gateway hybrid PQC TLS 1.3 loopback HTTP handshake and KeyUpdate work cross-platform" {
+    const pqc = gateway.pqc;
+    const tls_pqc = gateway.tls_pqc;
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    const kp = pqc.MlDsa65.KeyPair.generate(io);
+
+    const dispatch = struct {
+        fn call(_: ?*anyopaque, a: std.mem.Allocator, req: *const gateway.HttpRequest, res: *gateway.HttpResponse) !void {
+            if (std.mem.eql(u8, req.path, "/echo")) {
+                const body = try std.fmt.allocPrint(a, "tls:{s}", .{req.body});
+
+                return res.send(200, "OK", &.{}, body);
+            }
+
+            return res.send(200, "OK", &.{}, "ok");
+        }
+    }.call;
+    const TlsHarness = struct {
+        control: types.ServerControl = .{},
+        ready: ServerReady = .{},
+        err: ?anyerror = null,
+        thread: std.Thread = undefined,
+        id_kp: pqc.MlDsa65.KeyPair,
+        fn run(self: *@This()) void {
+            tls_pqc.serveTlsHttp(
+                alloc,
+                .{
+                    .listen = "127.0.0.1:0",
+                    .worker_count = 2,
+                    .ready_cb = onServerReady,
+                    .ready_ctx = &self.ready,
+                    .control = &self.control,
+                },
+                .{ .dispatch = dispatch },
+                .{
+                    .io = io,
+                    .preferred_suite = .aegis_256_sha512,
+                    .mldsa65_kp = self.id_kp,
+                },
+            ) catch |e| {
+                self.err = e;
+
+                self.ready.done.store(true, .release);
+            };
+        }
+    };
+
+    var harness = TlsHarness{ .id_kp = kp };
+
+    harness.thread = try std.Thread.spawn(.{}, TlsHarness.run, .{&harness});
+
+    while (!harness.ready.done.load(.acquire)) std.atomic.spinLoopHint();
+
+    defer {
+        harness.control.requestStop();
+        harness.thread.join();
+    }
+
+    if (harness.err) |e| return e;
+
+    const sock = try connectLoopback(harness.ready.port);
+
+    defer closeSock(sock);
+
+    var client = tls_pqc.TlsPqcClient.init(.aegis_256_sha512);
+
+    defer client.deinit();
+
+    const ch = try client.buildClientHello(io, alloc);
+
+    defer alloc.free(ch);
+
+    try sendAll(sock, ch);
+
+    const readRec = struct {
+        fn exact(s: Sock, dst: []u8) !void {
+            var got: usize = 0;
+
+            while (got < dst.len) {
+                const rc = sockRecv(s, dst[got..]);
+
+                if (rc > 0) {
+                    got += @intCast(rc);
+                } else {
+                    if (!is_windows and rc < 0 and posix.errno(rc) == .INTR) continue;
+
+                    return error.RecvFailed;
+                }
+            }
+        }
+        fn one(a: std.mem.Allocator, s: Sock) ![]u8 {
+            var hdr: [tls_pqc.TLS_RECORD_HEADER_LEN]u8 = undefined;
+
+            try exact(s, &hdr);
+
+            const len = std.mem.readInt(u16, hdr[3..5], .big);
+            const full = try a.alloc(u8, tls_pqc.TLS_RECORD_HEADER_LEN + len);
+
+            errdefer a.free(full);
+            @memcpy(full[0..tls_pqc.TLS_RECORD_HEADER_LEN], &hdr);
+
+            try exact(s, full[tls_pqc.TLS_RECORD_HEADER_LEN..]);
+
+            return full;
+        }
+    };
+
+    const r_sh = try readRec.one(alloc, sock);
+
+    defer alloc.free(r_sh);
+
+    const r_hs = try readRec.one(alloc, sock);
+
+    defer alloc.free(r_hs);
+
+    const flight = try alloc.alloc(u8, r_sh.len + r_hs.len);
+
+    defer alloc.free(flight);
+    @memcpy(flight[0..r_sh.len], r_sh);
+    @memcpy(flight[r_sh.len..], r_hs);
+
+    const cfin = try client.processServerFlight(alloc, flight, &kp.public_key);
+
+    defer alloc.free(cfin);
+
+    try sendAll(sock, cfin);
+
+    const req = try client.sealApplicationData(alloc, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 3\r\n\r\npqc");
+
+    defer alloc.free(req);
+
+    try sendAll(sock, req);
+
+    const resp_rec = try readRec.one(alloc, sock);
+
+    defer alloc.free(resp_rec);
+
+    const resp = try client.openRecord(alloc, resp_rec);
+
+    defer alloc.free(resp.plaintext);
+
+    try std.testing.expect(std.mem.endsWith(u8, resp.plaintext, "tls:pqc"));
+}

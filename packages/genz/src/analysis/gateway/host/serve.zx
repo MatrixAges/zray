@@ -18,6 +18,7 @@ import {
     max_body_bytes_name,
     max_header_bytes_name,
     protocol_name,
+    security_name,
     serve_name,
     state_name,
     user_ctx_name,
@@ -110,8 +111,16 @@ export default function (in: Input): Output {
         ]
     })
 
-    const dispatch_fn = path({
+    const security_val = path({
         state: protocol_val.state,
+        path: [
+            application_name,
+            security_name
+        ]
+    })
+
+    const dispatch_fn = path({
+        state: security_val.state,
         path: [dispatch_request_name]
     })
 
@@ -174,6 +183,7 @@ export default function (in: Input): Output {
             dispatch_fn.state.symbols.gpa,
             listen_cfg.id,
             protocol_val.id,
+            security_val.id,
             http_cfg.id
         ],
         fallible: true
