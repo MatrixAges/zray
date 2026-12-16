@@ -34,13 +34,23 @@ export default function (in: Input): Output {
             const entry = entries[state.row]
 
             if (entry.kind == EntryKind.Directory) {
-                const relative = qualify({
-                    prefix: "",
-                    parent,
-                    name: entry.name
-                })
+                const condition = (
+                    - entry.name != ".zig-cache"
+                    - and entry.name != "zig-out"
+                    - and entry.name != ".zxc"
+                    - and entry.name != ".git"
+                    - and entry.name != "node_modules"
+                )
 
-                state.children = state.children.push(relative).value
+                if (condition) {
+                    const relative = qualify({
+                        prefix: "",
+                        parent,
+                        name: entry.name
+                    })
+
+                    state.children = state.children.push(relative).value
+                }
             } else if (entry.kind == EntryKind.File) {
                 const route = file({
                     base: prefix,

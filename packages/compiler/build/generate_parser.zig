@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
-const manifest = @import("generation_manifest.zig");
+const manifest_loader = @import("manifest_loader.zig");
 const Resident = @import("resident/state.zig");
 const Files = @import("resident/files.zig");
 const fingerprint = compiler.input_fingerprint;
@@ -48,8 +48,9 @@ pub const Request = compiler.resident_protocol.Request;
 
 /// Runs `request` and returns its summary line, or nothing when the output is already current.
 pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, request: Request) ![]const u8 {
-    const manifest_source = try std.Io.Dir.cwd().readFileAlloc(io, request.manifest, allocator, .unlimited);
-    const project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, manifest_source, .{ .ignore_unknown_fields = true });
+    const loaded = try manifest_loader.load(io, allocator, request.manifest);
+    const manifest_source = loaded.source;
+    const project = loaded.project;
 
     if (project.entries.len == 0) return error.EmptyEntrySet;
 
@@ -64,6 +65,14 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         const trimmed = std.mem.trimEnd(u8, root.alias_root orelse root.prefix, "/\\");
 
         if (trimmed.len != 0) try alias_roots_list.append(allocator, trimmed);
+    }
+
+    extras: for (loaded.extra_alias_roots) |extra| {
+        for (alias_roots_list.items) |existing| {
+            if (std.mem.eql(u8, existing, extra)) continue :extras;
+        }
+
+        try alias_roots_list.append(allocator, extra);
     }
 
     const alias_roots = alias_roots_list.items;
