@@ -1,6 +1,8 @@
 const std = @import("std");
 
-pub fn check(comptime program: type, input: *const struct { left: ?u64, right: ?u64 }, expected: union(enum) { value: program.Output, failure: anyerror }) !void {
+pub const Input = struct { left: ?u64, right: ?u64 };
+
+pub fn check(comptime program: type, input: *const Input, expected: union(enum) { value: program.Output, failure: anyerror }) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();

@@ -47,48 +47,6 @@ pub fn addMultiTestRun(
     return &group.step;
 }
 
-/// Only runtime.zig still needs this until it switches to a single-module group_root.zig.
-/// Consolidates multiple test modules into a single `b.addTest` binary via a
-/// generated aggregator root (`comptime { _ = @import("s0"); ... }`).
-/// Each child module retains its own isolated import table (`program`, `support`,
-/// `compiler`, `allocation_testing`, etc.).
-pub fn addConsolidatedTest(
-    b: *std.Build,
-    name: []const u8,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-    entries: []const SuiteEntry,
-) *std.Build.Step.Compile {
-    var source: std.ArrayList(u8) = .empty;
-
-    source.appendSlice(b.allocator, "comptime {\n") catch @panic("out of memory");
-
-    for (entries, 0..) |_, index| {
-        source.print(b.allocator, "    _ = @import(\"s{d}\");\n", .{index}) catch @panic("out of memory");
-    }
-
-    source.appendSlice(b.allocator, "}\n") catch @panic("out of memory");
-
-    const files = b.addWriteFiles();
-    const root_file = files.add(b.fmt("{s}_root.zig", .{name}), source.items);
-
-    const root_module = b.createModule(.{
-        .root_source_file = root_file,
-        .target = target,
-        .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
-    });
-
-    for (entries, 0..) |entry, index| {
-        root_module.addImport(b.fmt("s{d}", .{index}), entry.module);
-    }
-
-    return b.addTest(.{
-        .name = name,
-        .root_module = root_module,
-    });
-}
-
 /// Runs one or more deterministic `src/generate_*.ts --check` (or `audit_matrix.ts`)
 /// scripts inside a single Node process via `scripts/batch_node_runner.mjs` and
 /// emits an explicit `.ok` stamp file so Zig caches the check without

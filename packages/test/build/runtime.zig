@@ -285,10 +285,14 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
             if (local_idx > 0) manifest_json.append(b.allocator, ',') catch @panic("out of memory");
 
+            const kind = @tagName(suite.kind);
+            const program_name = if (suite.shared_abi) b.fmt("program_{d}", .{local_idx}) else "program.zig";
+
             manifest_json.print(
                 b.allocator,
-                "{{\"id\":\"{d}\",\"zx\":\"{s}\",\"jsonl\":\"{s}\",\"emitter\":\"{s}\"}}",
-                .{ local_idx, zx_path, jsonl_path, emitter },
+                "{{\"id\":\"{d}\",\"name\":\"{s}\",\"kind\":\"{s}\",\"support\":\"support_{s}\"," ++
+                    "\"program\":\"{s}\",\"zx\":\"{s}\",\"jsonl\":\"{s}\",\"emitter\":\"{s}\"}}",
+                .{ local_idx, suite.name, kind, kind, program_name, zx_path, jsonl_path, emitter },
             ) catch @panic("out of memory");
 
             batch_compile.addFileInput(b.path(zx_path));
@@ -304,10 +308,13 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         batch_compile.addArg("--manifest");
         batch_compile.addFileArg(manifest_file);
 
-        var entries: std.ArrayList(consolidate.SuiteEntry) = .empty;
+        const group_mod = b.createModule(.{
+            .root_source_file = compiled_dir.path(b, "group_root.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
 
-        entries.ensureTotalCapacity(b.allocator, group_list.items.len) catch @panic("out of memory");
-
+        var added_support: [kind_count]bool = @splat(false);
         const std_copies = if (group_index == @backingInt(Group.standard)) b.addWriteFiles() else null;
 
         for (group_list.items, 0..) |suite, local_idx| {
@@ -325,16 +332,19 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
                 break :blk mod;
             };
 
-            const program_source = compiled_dir.path(b, b.fmt("{d}/program.zig", .{local_idx}));
-            const test_source = compiled_dir.path(b, b.fmt("{d}/cases.zig", .{local_idx}));
+            if (!added_support[kind_index]) {
+                added_support[kind_index] = true;
 
-            const program = b.createModule(.{
-                .root_source_file = program_source,
-                .target = target,
-                .optimize = optimize,
-            });
+                group_mod.addImport(b.fmt("support_{s}", .{@tagName(suite.kind)}), support);
+            }
 
             if (suite.shared_abi) {
+                const program = b.createModule(.{
+                    .root_source_file = compiled_dir.path(b, b.fmt("{d}/program.zig", .{local_idx})),
+                    .target = target,
+                    .optimize = optimize,
+                });
+
                 const abi = b.createModule(.{
                     .root_source_file = compiled_dir.path(b, b.fmt("{d}/program.zig.abi.zig", .{local_idx})),
                     .target = target,
@@ -354,25 +364,18 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
                 standard.addImport("bytes_backend", bytes_backend);
                 program.addImport("zxc_abi", abi);
                 program.addImport("zxc_standard", standard);
+                group_mod.addImport(b.fmt("program_{d}", .{local_idx}), program);
             }
-
-            const suite_mod = b.createModule(.{
-                .root_source_file = test_source,
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "support", .module = support },
-                    .{ .name = "program", .module = program },
-                },
-            });
-
-            entries.appendAssumeCapacity(.{ .name = suite.name, .module = suite_mod });
         }
 
-        const consolidated = consolidate.addConsolidatedTest(b, group_names[group_index], target, optimize, entries.items);
-        const run = b.addRunArtifact(consolidated);
-        const run_step = &run.step;
+        const run_step = consolidate.addTestRun(b, group_names[group_index], optimize, group_mod);
 
+        const group_step = b.step(
+            b.fmt("test-{s}", .{group_names[group_index]}),
+            b.fmt("Run {s} conformance suite group", .{group_names[group_index]}),
+        );
+
+        group_step.dependOn(run_step);
         step.dependOn(run_step);
 
         for (group_list.items) |suite| {

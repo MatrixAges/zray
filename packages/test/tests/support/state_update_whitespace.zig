@@ -13,6 +13,6 @@ pub fn check(comptime program: type, left: u64, right: u64, shape: u64, expected
     try std.testing.expectEqual(shape, @as(u64, input.shape));
 
     inline for (.{ "scalar", "field", "element" }) |name| {
-        try std.testing.expectEqual(expected, @as(u64, @bitCast(@field(actual.*, name))));
+        try std.testing.expectEqual(expected, @as(u64, @bitCast(@field(actual, name))));
     }
 }

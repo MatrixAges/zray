@@ -6,16 +6,23 @@ import { concat } from "@/ast/fields"
 import fields from "../../buffer/fields"
 import { fields as project, select } from "../../buffer/redirect"
 
+import type { Node } from "@/ast/context"
 import type { Step as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
     const index = in.state.index
 
-    const projected = field({
-        state: in.state.context,
-        target: in.state.value,
-        name: in.source.plan.names[index]
-    })
+    const projected: Node = match {
+        in.source.plan.unboxed[index] => {
+            state: in.state.context,
+            id: in.state.value
+        },
+        _ => field({
+            state: in.state.context,
+            target: in.state.value,
+            name: in.source.plan.names[index]
+        })
+    }
 
     if (!in.source.plan.buffered[index]) {
         return {

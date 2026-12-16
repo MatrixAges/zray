@@ -19,7 +19,7 @@ pub fn check(comptime program: type, left: u64, right: u64, expected: ?u64) !voi
     try std.testing.expectEqual(@as(Bits, @intCast(right)), @as(Bits, @bitCast(input.right)));
 
     inline for (.{ "scalar", "field", "element" }) |name| {
-        const value = @field(actual.*, name);
+        const value = @field(actual, name);
 
         if (expected) |bits| {
             try std.testing.expectEqual(@as(Bits, @intCast(bits)), @as(Bits, @bitCast(value)));

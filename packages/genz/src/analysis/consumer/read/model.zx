@@ -46,6 +46,7 @@ export type Prepare = Request.Pick(
 ) & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
+    active: bool,
     plan: Output
 }
 
@@ -57,6 +58,8 @@ export type Cursor = Request.Pick(
 ) & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
+    active: bool,
+    raw: bool,
     rows: u32[],
     representations: Representation[],
     length_type?: u32,

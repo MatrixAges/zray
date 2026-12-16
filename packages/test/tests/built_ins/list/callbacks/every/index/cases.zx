@@ -18,10 +18,18 @@ export default function (in: Input): Output {
         limit: in.limit
     }
 
-    return in.items.reduce((state, item) => state.result ? {
+    return in.items.reduce((state, item) => next(state, item), initial).part
+}
+
+function next(state: Output, item: i64): Output {
+    if (!state.result) {
+        return state
+    }
+
+    return {
         result: state.calls <= state.limit,
         calls: state.calls + 1,
-        visited: state.visited.push(item)[0],
+        visited: state.visited.push(item).value,
         limit: state.limit
-    } : state, initial)[1]
+    }
 }

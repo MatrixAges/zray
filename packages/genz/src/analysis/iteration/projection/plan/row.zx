@@ -28,6 +28,14 @@ export default function (in: Input): Output {
         const parent_type: u64 = source.table.types[parent]
         const member: u64 = source.table.rhs[id]
 
+        const known = parent_type < source.unboxed.length
+
+        const unboxed = (
+            - source.active
+            - and known
+            - and source.unboxed[parent_type]
+        )
+
         const name = match expression_kind {
             ExpressionKind.Field => source.types
                 .field_names[
@@ -51,6 +59,7 @@ export default function (in: Input): Output {
             value: type_id,
             name,
             buffered,
+            unboxed,
             fresh: 0
         }
     }
@@ -72,6 +81,7 @@ export default function (in: Input): Output {
             value: source.table.rhs[id],
             name: [],
             buffered,
+            unboxed: false,
             fresh: fresh_name_count
         }
     }
@@ -82,6 +92,7 @@ export default function (in: Input): Output {
         value: type_id,
         name: [],
         buffered,
+        unboxed: false,
         fresh: 0
     }
 }

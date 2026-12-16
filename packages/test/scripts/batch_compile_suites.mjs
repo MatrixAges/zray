@@ -84,9 +84,74 @@ const CONTROL_ERRORS = new Set([
 
 const FLOATING_COMPARISON_FIELDS = ['less', 'less_equal', 'greater', 'greater_equal', 'equal', 'not_equal'].sort()
 
-function emitControlCases(jsonlPath, outputPath) {
-    const declarations = ['const check = @import("support").check;\n']
+function writeSuite(entry, outputPath, types, rows, checkExpression) {
+    const name = quote(entry.name)
+    const source = `const std = @import("std");
+const support = @import(${quote(entry.support)});
+const check = support.check;
+const program = @import(${quote(entry.program)});
+
+${types}
+const cases = [_]Case{
+${rows.join('\n')}
+};
+
+test ${name} {
+    for (cases) |c| {
+        ${checkExpression} catch |err| {
+            std.debug.print("FAILED {s} / {s}: {s}\\n", .{ ${name}, c.id, @errorName(err) });
+            return err;
+        };
+    }
+}
+`
+    writeFileSync(outputPath, source)
+}
+
+function parseTupleShape(zxPath) {
+    const typeSection = readFileSync(zxPath, 'utf8').split(/export\s+default\s+function\b/)[0]
+    const tupleInput = /export\s+type\s+(?:Value|Input)\s*=\s*\[[^\]]*,[^\]]*\](?!\s*\[\])/.test(typeSection)
+    const tupleFields = new Set()
+    const tupleListFields = new Set()
+
+    for (const match of typeSection.matchAll(/\b(\w+)\??:\s*\[[^\]]*,[^\]]*\](\[\])?/g)) {
+        if (match[2]) {
+            tupleListFields.add(match[1])
+        } else {
+            tupleFields.add(match[1])
+        }
+    }
+
+    return { tupleInput, tupleFields, tupleListFields }
+}
+
+function valueLiteral(value, shape, isTuple = false, isTupleList = false) {
+    if (Array.isArray(value)) {
+        if (isTuple) return '.{' + value.map(item => valueLiteral(item, shape)).join(', ') + '}'
+        if (isTupleList) return '&.{' + value.map(item => valueLiteral(item, shape, true, false)).join(', ') + '}'
+        return '&.{' + value.map(item => valueLiteral(item, shape)).join(', ') + '}'
+    }
+    if (value !== null && typeof value === 'object') {
+        return (
+            '.{' +
+            Object.entries(value)
+                .map(
+                    ([key, item]) =>
+                        `.${key} = ${valueLiteral(item, shape, shape.tupleFields.has(key), shape.tupleListFields.has(key))}`
+                )
+                .join(', ') +
+            '}'
+        )
+    }
+
+    return literal(value)
+}
+
+function emitControlCases(entry, jsonlPath, outputPath) {
+    const rows = []
     const seen = new Set()
+    const inputPrefix = entry.kind === 'floating_optional' ? '&' : ''
+    const shape = parseTupleShape(resolve(packageDir, entry.zx))
 
     for (const row of readRows(jsonlPath)) {
         if (seen.has(row.id)) throw new Error(`duplicate case ID: ${row.id}`)
@@ -103,20 +168,45 @@ function emitControlCases(jsonlPath, outputPath) {
             }
             expected = `.{ .failure = error.${row.expected.error} }`
         } else {
-            expected = `.{ .value = ${literal(row.expected.value)} }`
+            expected = `.{ .value = ${valueLiteral(row.expected.value, shape)} }`
         }
 
-        declarations.push(
-            `test ${quote(row.id)} {\n    try check(@import("program"), ${literal(row.input)}, ${expected});\n}\n`
-        )
+        const inputLiteral = inputPrefix + valueLiteral(row.input, shape, shape.tupleInput)
+
+        rows.push(`    .{ .id = ${quote(row.id)}, .input = ${inputLiteral}, .expected = ${expected} },`)
     }
 
     if (!seen.size) throw new Error(`empty case catalog: ${jsonlPath}`)
-    writeFileSync(outputPath, declarations.join('\n'))
+
+    const input = entry.kind === 'floating_optional' ? '*const support.Input' : 'program.Input'
+    const types = `const Expected = union(enum) { value: program.Output, failure: anyerror };
+const Case = struct {
+    id: []const u8,
+    input: ${input},
+    expected: Expected,
+};`
+
+    writeSuite(
+        entry,
+        outputPath,
+        types,
+        rows,
+        `const result = switch (c.expected) {
+            .value => |v| check(program, c.input, .{ .value = v }),
+            .failure => |e| check(program, c.input, .{ .failure = e }),
+        };
+        result`
+    )
 }
 
-function emitFloatingCases(jsonlPath, outputPath) {
-    const declarations = ['const check = @import("support").check;\n']
+function emitFloatingCases(entry, jsonlPath, outputPath) {
+    const whitespace = entry.kind === 'state_update_whitespace'
+    const unary = entry.kind === 'floating_unary'
+    const ternary = entry.kind === 'floating_ternary' || whitespace
+    const operands = unary ? ['input'] : ternary ? ['left', 'right', 'third'] : ['left', 'right']
+    const expectedType = entry.kind === 'floating_comparison' ? 'program.Output' : whitespace ? 'u64' : '?u64'
+
+    const rows = []
     const seen = new Set()
 
     for (const row of readRows(jsonlPath)) {
@@ -124,6 +214,10 @@ function emitFloatingCases(jsonlPath, outputPath) {
         seen.add(row.id)
 
         const value = row.expected
+        if (whitespace && value === 'nan') {
+            throw new Error(`invalid NaN expectation for state_update_whitespace: ${row.id}`)
+        }
+
         let expected
         if (typeof value === 'object') {
             if (
@@ -133,7 +227,7 @@ function emitFloatingCases(jsonlPath, outputPath) {
                 throw new Error(`invalid comparison expectation: ${row.id}`)
             }
             expected =
-                '&.{' +
+                '.{' +
                 Object.entries(value)
                     .map(([name, item]) => `.${name} = ${item}`)
                     .join(', ') +
@@ -152,16 +246,21 @@ function emitFloatingCases(jsonlPath, outputPath) {
             throw new Error(`invalid third operand: ${row.id}`)
         }
 
-        const operands =
-            'input' in row
-                ? `0x${row.input}`
-                : `0x${row.left}, 0x${row.right}` + ('third' in row ? `, 0x${row.third}` : '')
+        if (unary !== 'input' in row || ternary !== 'third' in row) {
+            throw new Error(`invalid operand shape for ${entry.kind}: ${row.id}`)
+        }
 
-        declarations.push(`test ${quote(row.id)} {\n    try check(@import("program"), ${operands}, ${expected});\n}\n`)
+        const fields = operands.map(key => `.${key} = 0x${row[key]}`).join(', ')
+        rows.push(`    .{ .id = ${quote(row.id)}, ${fields}, .expected = ${expected} },`)
     }
 
     if (!seen.size) throw new Error(`empty case catalog: ${jsonlPath}`)
-    writeFileSync(outputPath, declarations.join('\n'))
+
+    const fields = operands.map(key => `${key}: u64`).join(', ')
+    const types = `const Case = struct { id: []const u8, ${fields}, expected: ${expectedType} };`
+    const args = operands.map(key => `c.${key}`).join(', ')
+
+    writeSuite(entry, outputPath, types, rows, `check(program, ${args}, c.expected)`)
 }
 
 function runZxc(zxPath, outPath) {
@@ -200,13 +299,16 @@ for (const entry of entries) {
     const jsonlPath = resolve(packageDir, entry.jsonl)
     const casesPath = resolve(suiteDir, 'cases.zig')
     if (entry.emitter === 'floating') {
-        emitFloatingCases(jsonlPath, casesPath)
+        emitFloatingCases(entry, jsonlPath, casesPath)
     } else if (entry.emitter === 'control') {
-        emitControlCases(jsonlPath, casesPath)
+        emitControlCases(entry, jsonlPath, casesPath)
     } else {
         throw new Error(`unknown emitter "${entry.emitter}" for ${entry.id}`)
     }
 }
+
+const imports = entries.map(entry => `    _ = @import(${quote(`${entry.id}/cases.zig`)});`)
+writeFileSync(resolve(outDir, 'group_root.zig'), `comptime {\n${imports.join('\n')}\n}\n`)
 
 // Step 2: Compile all .zx files via zxc with bounded concurrency
 const concurrency = Math.min(8, Math.max(2, availableParallelism()))

@@ -17,8 +17,11 @@ export type Input =
         "writer",
         "table",
         "members",
-        "length_type"
+        "length_type",
+        "active",
+        "raw"
     ) & {
+        unboxed: bool[],
         kind: ExpressionKind,
         payload: u64,
         value: u32,
@@ -84,6 +87,22 @@ export default function (in: Input): Output {
     const tuple = kind == ExpressionKind.TupleField
     const operand = table.lhs[payload]
     const type_id = table.types[operand]
+
+    const type_index: u64 = type_id
+    const known = type_index < in.unboxed.length
+
+    const unboxed = (
+        - !in.raw
+        - and in.active
+        - and known
+        - and in.unboxed[type_index]
+    )
+
+    if (unboxed) {
+        return {
+            value
+        }
+    }
 
     const name = memberName({
         names: members.field_names,

@@ -18,10 +18,18 @@ export default function (in: Input): Output {
         threshold: in.threshold
     }
 
-    return in.items.reduce((state, item) => state.result ? {
+    return in.items.reduce((state, item) => next(state, item), initial).part
+}
+
+function next(state: Output, item: i64[]): Output {
+    if (!state.result) {
+        return state
+    }
+
+    return {
         result: item[0] > state.threshold,
         calls: state.calls + 1,
-        visited: state.visited.push(item[0])[0],
+        visited: state.visited.push(item[0]).value,
         threshold: state.threshold
-    } : state, initial)[1]
+    }
 }

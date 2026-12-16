@@ -15,9 +15,17 @@ export default function (in: Input): Output {
         visited: []
     }
 
-    return in.items.reduce((state, item) => state.result ? {
+    return in.items.reduce((state, item) => next(state, item), initial).part
+}
+
+function next(state: Output, item: i64): Output {
+    if (!state.result) {
+        return state
+    }
+
+    return {
         result: true,
         calls: state.calls + 1,
-        visited: state.visited.push(item)[0]
-    } : state, initial)[1]
+        visited: state.visited.push(item).value
+    }
 }
