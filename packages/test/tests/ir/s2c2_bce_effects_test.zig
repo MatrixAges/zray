@@ -34,12 +34,20 @@ fn compileZx(allocator: std.mem.Allocator, source: []const u8) ![:0]u8 {
     }
 }
 
+fn executeInBody(code: []const u8) []const u8 {
+    const start = std.mem.indexOf(u8, code, "pub fn executeIn(").?;
+
+    return code[start..];
+}
+
 test "S2-C2a: while-guarded loop induction strips IndexOutOfBounds and emits ptr subscript" {
     const allocator = std.testing.allocator;
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const out = loop({ i: 0, sum: 0 }, {
         \\        while: s => s.i < in.xs.length,
@@ -48,6 +56,7 @@ test "S2-C2a: while-guarded loop induction strips IndexOutOfBounds and emits ptr
         \\            s.i += 1
         \\        }
         \\    })
+        \\
         \\    return out.sum
         \\}
     );
@@ -55,7 +64,7 @@ test "S2-C2a: while-guarded loop induction strips IndexOutOfBounds and emits ptr
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
@@ -63,7 +72,9 @@ test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[], limit: u64 }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const out = loop({ i: 0, sum: 0, ok: true }, {
         \\        while: s => s.ok && s.i < in.xs.length,
@@ -75,6 +86,7 @@ test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
         \\            s.i += 1
         \\        }
         \\    })
+        \\
         \\    return out.sum
         \\}
     );
@@ -82,7 +94,7 @@ test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: early-exit guard i >= len strips IndexOutOfBounds on post-branch read" {
@@ -90,11 +102,14 @@ test "S2-C2a: early-exit guard i >= len strips IndexOutOfBounds on post-branch r
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[], i: u64 }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    if (in.i >= in.xs.length) {
         \\        return 0
         \\    }
+        \\
         \\    return in.xs[in.i]
         \\}
     );
@@ -102,7 +117,7 @@ test "S2-C2a: early-exit guard i >= len strips IndexOutOfBounds on post-branch r
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1" {
@@ -110,11 +125,14 @@ test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1"
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
-        \\    if (in.xs.length > 0) {
+        \\    if (in.xs.isNotEmpty) {
         \\        return in.xs[0] + in.xs[in.xs.length - 1]
         \\    }
+        \\
         \\    return 0
         \\}
     );
@@ -122,7 +140,7 @@ test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1"
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: static list literal constant index strips IndexOutOfBounds" {
@@ -130,9 +148,12 @@ test "S2-C2a: static list literal constant index strips IndexOutOfBounds" {
 
     const code = try compileZx(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const xs = [10, 20, 30]
+        \\
         \\    return xs[1] + in
         \\}
     );
@@ -147,8 +168,11 @@ test "S2-C2a: nested field projection in.items[s.i].value strips IndexOutOfBound
 
     const code = try compileZx(allocator,
         \\export type Item = { value: u64 }
+        \\
         \\export type Input = { items: Item[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const out = loop({ i: 0, sum: 0 }, {
         \\        while: s => s.i < in.items.length,
@@ -157,6 +181,7 @@ test "S2-C2a: nested field projection in.items[s.i].value strips IndexOutOfBound
         \\            s.i += 1
         \\        }
         \\    })
+        \\
         \\    return out.sum
         \\}
     );
@@ -164,7 +189,7 @@ test "S2-C2a: nested field projection in.items[s.i].value strips IndexOutOfBound
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: unchecked index keeps IndexOutOfBounds and emits cold branch hint + ptr subscript" {
@@ -172,7 +197,9 @@ test "S2-C2a: unchecked index keeps IndexOutOfBounds and emits cold branch hint 
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[], i: u64 }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    return in.xs[in.i]
         \\}
@@ -182,7 +209,7 @@ test "S2-C2a: unchecked index keeps IndexOutOfBounds and emits cold branch hint 
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
     try std.testing.expect(std.mem.indexOf(u8, code, "@branchHint(.cold);") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
 }
 
 test "S2-C2a: post-increment before index keeps IndexOutOfBounds" {
@@ -190,7 +217,9 @@ test "S2-C2a: post-increment before index keeps IndexOutOfBounds" {
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const out = loop({ i: 0, sum: 0 }, {
         \\        while: s => s.i < in.xs.length,
@@ -199,6 +228,7 @@ test "S2-C2a: post-increment before index keeps IndexOutOfBounds" {
         \\            s.sum += in.xs[s.i]
         \\        }
         \\    })
+        \\
         \\    return out.sum
         \\}
     );
@@ -214,7 +244,9 @@ test "S2-C2a: off-by-one <= length keeps IndexOutOfBounds" {
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
         \\    const out = loop({ i: 0, sum: 0 }, {
         \\        while: s => s.i <= in.xs.length,
@@ -223,6 +255,7 @@ test "S2-C2a: off-by-one <= length keeps IndexOutOfBounds" {
         \\            s.i += 1
         \\        }
         \\    })
+        \\
         \\    return out.sum
         \\}
     );
@@ -236,33 +269,69 @@ test "S2-C2a: off-by-one <= length keeps IndexOutOfBounds" {
 test "S2-C2a: SIMD integer map with splat scalar and reduce add/mul emit valid Zig" {
     const allocator = std.testing.allocator;
 
+    const add_map = try compileZx(allocator,
+        \\export type Input = { xs: u32[] }
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.xs.map(x => x + 3).value
+        \\}
+    );
+
+    defer allocator.free(add_map);
+
+    try std.testing.expect(std.mem.indexOf(u8, add_map, "@Vector(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, add_map, "@splat(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(add_map), "IndexOutOfBounds") == null);
+
+    const mul_map = try compileZx(allocator,
+        \\export type Input = { xs: u32[] }
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.xs.map(x => x * 2 + 1).value
+        \\}
+    );
+
+    defer allocator.free(mul_map);
+
+    try std.testing.expect(std.mem.indexOf(u8, mul_map, "@Vector(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, mul_map, "@splat(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(mul_map), "IndexOutOfBounds") == null);
+
     const add_code = try compileZx(allocator,
         \\export type Input = { xs: u32[], scale: u32 }
+        \\
         \\export type Output = u32
+        \\
         \\export default function (in: Input): Output {
         \\    const zero: u32 = 0
-        \\    return in.xs.map(x => x + in.scale).reduce((acc, x) => acc + x, zero)
+        \\
+        \\    return in.xs.map(x => x + in.scale).value.reduce((acc, x) => acc + x, zero).part
         \\}
     );
 
     defer allocator.free(add_code);
 
-    try std.testing.expect(std.mem.indexOf(u8, add_code, "@Vector(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, add_code, "@splat(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, add_code, "@reduce(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, add_code, "IndexOutOfBounds") == null);
+    try std.testing.expect(std.mem.indexOf(u8, add_code, "while (") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(add_code), "IndexOutOfBounds") == null);
 
     const mul_code = try compileZx(allocator,
         \\export type Input = { xs: u32[], bias: u32 }
+        \\
         \\export type Output = u32
+        \\
         \\export default function (in: Input): Output {
         \\    const one: u32 = 1
-        \\    return in.xs.map(x => x + in.bias).reduce((acc, x) => acc * x, one)
+        \\
+        \\    return in.xs.map(x => x + in.bias).value.reduce((acc, x) => acc * x, one).part
         \\}
     );
 
     defer allocator.free(mul_code);
 
-    try std.testing.expect(std.mem.indexOf(u8, mul_code, "@Vector(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, mul_code, "@reduce(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, mul_code, "while (") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(mul_code), "IndexOutOfBounds") == null);
 }

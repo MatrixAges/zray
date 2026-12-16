@@ -40,11 +40,11 @@ export default function (in: Input): Output {
 
     const parent = sites.parent[in.consumer]
 
-    if (sites.role[in.observation] == Role.argument && other_parent != max_u32) {
-        if (other_parent == parent) {
-            return false
-        }
+    if (other_parent != max_u32 && other_parent == parent) {
+        return false
+    }
 
+    if (sites.role[in.observation] == Role.argument && other_parent != max_u32) {
         const other_idx: u64 = other_parent
         const consumer_time = nodes.time[consumer]
 

@@ -47,12 +47,20 @@ fn expectAnalyzeFailure(source: []const u8) !void {
     try std.testing.expect(result.value == .diagnostic);
 }
 
+fn executeInBody(code: []const u8) []const u8 {
+    const start = std.mem.indexOf(u8, code, "pub fn executeIn(").?;
+
+    return code[start..];
+}
+
 test "S4-A2a: zero-copy arr.slice(s, e) omits OutOfMemory and keeps IndexOutOfBounds" {
     const allocator = std.testing.allocator;
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[], s: u64, e: u64 }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
         \\    return in.xs.slice(in.s, in.e)
         \\}
@@ -60,9 +68,9 @@ test "S4-A2a: zero-copy arr.slice(s, e) omits OutOfMemory and keeps IndexOutOfBo
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "OutOfMemory") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "InvalidUtf8Boundary") == null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "OutOfMemory") == null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "InvalidUtf8Boundary") == null);
 }
 
 test "S4-A2a: zero-copy str.slice(s, e) omits OutOfMemory and emits IndexOutOfBounds + InvalidUtf8Boundary" {
@@ -70,7 +78,9 @@ test "S4-A2a: zero-copy str.slice(s, e) omits OutOfMemory and emits IndexOutOfBo
 
     const code = try compileZx(allocator,
         \\export type Input = { text: string, s: u64, e: u64 }
+        \\
         \\export type Output = string
+        \\
         \\export default function (in: Input): Output {
         \\    return in.text.slice(in.s, in.e)
         \\}
@@ -78,9 +88,9 @@ test "S4-A2a: zero-copy str.slice(s, e) omits OutOfMemory and emits IndexOutOfBo
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "InvalidUtf8Boundary") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "OutOfMemory") == null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "InvalidUtf8Boundary") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "OutOfMemory") == null);
 }
 
 test "S4-A2a: legacy 0-arg arr.slice() preserves allocating clone semantics" {
@@ -88,7 +98,9 @@ test "S4-A2a: legacy 0-arg arr.slice() preserves allocating clone semantics" {
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
         \\    return in.xs.slice()
         \\}
@@ -96,13 +108,15 @@ test "S4-A2a: legacy 0-arg arr.slice() preserves allocating clone semantics" {
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "OutOfMemory") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "OutOfMemory") != null);
 }
 
 test "S4-A2a: invalid slice arities are rejected with diagnostics" {
     try expectAnalyzeFailure(
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
         \\    return in.xs.slice(1)
         \\}
@@ -110,7 +124,9 @@ test "S4-A2a: invalid slice arities are rejected with diagnostics" {
 
     try expectAnalyzeFailure(
         \\export type Input = { text: string }
+        \\
         \\export type Output = string
+        \\
         \\export default function (in: Input): Output {
         \\    return in.text.slice()
         \\}
@@ -118,7 +134,9 @@ test "S4-A2a: invalid slice arities are rejected with diagnostics" {
 
     try expectAnalyzeFailure(
         \\export type Input = { text: string }
+        \\
         \\export type Output = string
+        \\
         \\export default function (in: Input): Output {
         \\    return in.text.slice(1)
         \\}

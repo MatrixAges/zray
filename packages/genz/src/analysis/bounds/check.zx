@@ -30,18 +30,18 @@ export default function (in: Input): Output {
     const target: u64 = target_id
     const idx: u64 = idx_id
 
-    if (
-        expressions.kinds[target] == ExpressionKind.List &&
-            expressions.kinds[idx] == ExpressionKind.Integer
-    ) {
-        const offset = decodeU64({
+    const has_const_idx = expressions.kinds[idx] == ExpressionKind.Integer
+
+    const const_idx: u64 = match {
+        has_const_idx => decodeU64({
             lo: expressions.lhs[idx],
             hi: expressions.rhs[idx]
-        })
+        }),
+        _ => 0
+    }
 
-        if (offset < expressions.rhs[target]) {
-            return true
-        }
+    if (expressions.kinds[target] == ExpressionKind.List) {
+        return has_const_idx && const_idx < expressions.rhs[target]
     }
 
     const target_key = resolveKey({
@@ -71,19 +71,15 @@ export default function (in: Input): Output {
         }
     }
 
-    const zero_index =
-        expressions.kinds[idx] == ExpressionKind.Integer &&
-        decodeU64({
-            lo: expressions.lhs[idx],
-            hi: expressions.rhs[idx]
-        }).isZero
-
+    const zero_index = has_const_idx && const_idx.isZero
     const len_minus_one = resolveLenMinusOne(expressions, aliases, idx)
 
     return loop({
         facts,
         target_key,
         idx_key,
+        has_const_idx,
+        const_idx,
         zero_index,
         len_minus_one,
         index: facts.length,
@@ -117,7 +113,22 @@ export default function (in: Input): Output {
             const hit_non_empty =
                 fact.kind == FactKind.NonEmpty && arr_match && tail_or_zero
 
-            if (hit_upper || hit_non_empty) {
+            const is_static = fact.kind == FactKind.StaticLength
+
+            const hit_static = (
+                - is_static
+                - and arr_match
+                - and s.has_const_idx
+                - and s.const_idx < fact.len
+            )
+
+            const hit = (
+                - hit_upper
+                - or hit_non_empty
+                - or hit_static
+            )
+
+            if (hit) {
                 s.proven = true
             }
         },

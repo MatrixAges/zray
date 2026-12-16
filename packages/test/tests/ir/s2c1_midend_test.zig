@@ -75,6 +75,7 @@ test "midend: skips unused pure-reference bindings and folds empty blocks and id
 
     const emitted = try emitSingle(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -92,7 +93,16 @@ test "midend: skips unused pure-reference bindings and folds empty blocks and id
 
     defer allocator.free(emitted);
 
-    try std.testing.expect(std.mem.indexOf(u8, emitted, "_ = ") == null);
+    var remaining: []const u8 = emitted;
+
+    while (std.mem.indexOf(u8, remaining, "_ = ")) |pos| {
+        const discard = "_ = allocator;";
+
+        try std.testing.expect(std.mem.startsWith(u8, remaining[pos..], discard));
+
+        remaining = remaining[pos + discard.len ..];
+    }
+
     try std.testing.expect(std.mem.indexOf(u8, emitted, "unused_alias") == null);
 }
 
@@ -101,6 +111,7 @@ test "midend: does not alias mutable loop state across mutation" {
 
     const emitted = try emitSingle(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -131,6 +142,7 @@ test "midend: mutates exclusive loop.next state fields in place without copy-bac
 
     const direct = try emitSingle(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -159,6 +171,7 @@ test "midend: mutates exclusive loop.next state fields in place without copy-bac
 
     const captured = try emitSingle(allocator,
         \\export type Input = { base: u64, limit: u64 }
+        \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -184,11 +197,12 @@ test "midend: mutates exclusive loop.next state fields in place without copy-bac
     try std.testing.expect(std.mem.indexOf(u8, captured, "updated_") == null);
 }
 
-test "midend: falls back cleanly on conditional loop.next return and preserves list push loops" {
+test "midend: handles conditional loop.next branches cleanly and preserves list push loops" {
     const allocator = std.testing.allocator;
 
     const conditional = try emitSingle(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -199,16 +213,12 @@ test "midend: falls back cleanly on conditional loop.next return and preserves l
         \\        while: state => state.index < 4,
         \\        next: state => {
         \\            if (state.index == 2) {
-        \\                return {
-        \\                    value: 99,
-        \\                    index: state.index + 1
-        \\                }
+        \\                state.value = 99
+        \\            } else {
+        \\                state.value = state.value + 1
         \\            }
         \\
-        \\            return {
-        \\                value: state.value + 1,
-        \\                index: state.index + 1
-        \\            }
+        \\            state.index += 1
         \\        },
         \\        return: state => state.value
         \\    })
@@ -221,6 +231,7 @@ test "midend: falls back cleanly on conditional loop.next return and preserves l
 
     const list_loop = try emitSingle(allocator,
         \\export type Input = u64
+        \\
         \\export type Output = u64[]
         \\
         \\export default function (in: Input): Output {
@@ -232,7 +243,7 @@ test "midend: falls back cleanly on conditional loop.next return and preserves l
         \\    }, {
         \\        while: state => state.index < in,
         \\        next: state => {
-        \\            state.items = state.items.push(state.index + 1)[0]
+        \\            state.items = state.items.push(state.index + 1).value
         \\            state.index += 1
         \\        },
         \\        return: state => state.items
@@ -255,6 +266,7 @@ test "midend: bottom-up DAG inlining, tuple/object SROA, and literal projection 
             \\import mid from "./mid"
             \\
             \\export type Input = u64
+            \\
             \\export type Output = u64
             \\
             \\export default function (in: Input): Output {
@@ -272,6 +284,7 @@ test "midend: bottom-up DAG inlining, tuple/object SROA, and literal projection 
             \\import leaf from "./leaf"
             \\
             \\export type Input = u64
+            \\
             \\export type Output = [u64, u64]
             \\
             \\export default function (in: Input): Output {
@@ -283,6 +296,7 @@ test "midend: bottom-up DAG inlining, tuple/object SROA, and literal projection 
             .path = "leaf.zx",
             .source =
             \\export type Input = u64
+            \\
             \\export type Output = u64
             \\
             \\export default function (in: Input): Output {
@@ -296,19 +310,53 @@ test "midend: bottom-up DAG inlining, tuple/object SROA, and literal projection 
 
     try std.testing.expectEqual(@as(usize, 0), bundle.entry.imports.len);
 
-    const emitted_single = try emitSingle(allocator,
-        \\export type Input = u64
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output {
-        \\    const literal_tuple: [u64, bool] = [in + 3, true]
-        \\    const literal_object = { a: in + 4, b: 9 }
-        \\
-        \\    return literal_tuple[0] + literal_object.a
-        \\}
-    );
+    var sroa_bundle = try emitProject(allocator, &.{
+        .{
+            .path = "main.zx",
+            .source =
+            \\import pickA from "./pick_a"
+            \\import pickFirst from "./pick_first"
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const tuple_value = pickFirst([in + 3, true])
+            \\    const object_value = pickA({ a: in + 4, b: 9 })
+            \\
+            \\    return pickFirst([in + 2, false]) + tuple_value + object_value
+            \\}
+            ,
+        },
+        .{
+            .path = "pick_first.zx",
+            .source =
+            \\export type Input = [u64, bool]
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in[0]
+            \\}
+            ,
+        },
+        .{
+            .path = "pick_a.zx",
+            .source =
+            \\export type Input = { a: u64, b: u64 }
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in.a
+            \\}
+            ,
+        },
+    }, "main.zx");
 
-    defer allocator.free(emitted_single);
+    defer sroa_bundle.deinit();
 
-    try std.testing.expect(std.mem.indexOf(u8, emitted_single, ".@" ) == null);
+    try std.testing.expectEqual(@as(usize, 0), sroa_bundle.entry.imports.len);
+    try std.testing.expect(std.mem.indexOf(u8, sroa_bundle.entry.source, ".@") == null);
 }

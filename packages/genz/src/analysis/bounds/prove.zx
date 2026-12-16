@@ -5,7 +5,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import child from "../../../core/error_effects/expression/child"
 import check from "./check"
 import resolveKey from "./key"
-import { FrameKind } from "./model"
+import { FactKind, FrameKind } from "./model"
 import pushFacts from "./push_facts"
 import simpleExpr from "./simple_expr"
 import simpleStmt from "./simple_stmt"
@@ -193,16 +193,36 @@ export default function (in: Input): Output {
                         }).value
                     }
                 } else if (top.kind == FrameKind.RecordAlias) {
+                    const val_id: u64 = top.b
                     const target = resolveKey({
                         expressions,
                         aliases: s.aliases,
-                        id: integers.narrow(top.b)
+                        id: integers.narrow(val_id)
                     })
 
                     if (target.valid) {
                         s.aliases = s.aliases.push({
                             symbol: integers.narrow(top.a),
                             target
+                        }).value
+                    } else if (expressions.kinds[val_id] == ExpressionKind.List) {
+                        s.facts = s.facts.push({
+                            kind: FactKind.StaticLength,
+                            idx: {
+                                valid: false,
+                                symbol: 0,
+                                field_depth: 0,
+                                field0: 0,
+                                field1: 0
+                            },
+                            arr: {
+                                valid: true,
+                                symbol: integers.narrow(top.a),
+                                field_depth: 0,
+                                field0: 0,
+                                field1: 0
+                            },
+                            len: expressions.rhs[val_id]
                         }).value
                     }
                 } else if (top.kind == FrameKind.AddCondFacts) {

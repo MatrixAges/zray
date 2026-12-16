@@ -1064,12 +1064,12 @@ pub fn build(b: *std.Build) void {
     expression_step.dependOn(consolidate.addTestRun(b, "expression-bindings", optimize, expression_mod));
     contracts_step.dependOn(consolidate.addTestRun(b, "contracts", optimize, contracts_mod));
 
-    midend_opt_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "midend-opt-tests", target, optimize, &.{
+    midend_opt_step.dependOn(consolidate.addMultiTestRun(b, "midend-opt-tests", optimize, &.{
         .{ .name = "midend-opt", .module = midend_opt_mod },
         .{ .name = "midend-opt-bce", .module = midend_opt_bce_mod },
         .{ .name = "midend-opt-inplace", .module = midend_opt_inplace_mod },
         .{ .name = "s4a2-slice", .module = s4a2_slice_mod },
-    })).step);
+    }));
 
     type_validation_step.dependOn(consolidate.addMultiTestRun(b, "type-validation-tests", optimize, &.{
         .{ .name = "type-validation", .module = type_validation_mod },

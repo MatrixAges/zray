@@ -5,7 +5,9 @@ import row from "core/type_table/row"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { decode } from "../../expressions/numbers"
-import { literal } from "../../source"
+import { Action } from "../../expressions/traversal"
+import { literal, name as readName } from "../../source"
+import { NameKind } from "../../source/state/model"
 import { payload } from "../../types"
 import { TransformOp } from "../model"
 
@@ -20,7 +22,8 @@ export type Input = {
 
 export type Output = {
     expected?: u32,
-    projection?: u64
+    projection?: u64,
+    from_field: bool
 }
 
 export default function (in: Input): Output {
@@ -37,7 +40,8 @@ export default function (in: Input): Output {
     if (!transformed) {
         return {
             expected: in.expected,
-            projection: null
+            projection: null,
+            from_field: false
         }
     }
 
@@ -69,7 +73,44 @@ export default function (in: Input): Output {
                             frame.output_hint,
                         _ => null
                     },
-                    projection: value.integer
+                    projection: value.integer,
+                    from_field: false
+                }
+            }
+        }
+    }
+
+    const actions = in.work.frames.actions
+    const singles = in.work.frames.singles
+
+    const is_field = actions.isNotEmpty && actions[actions.length - 1] == Action.Field
+
+    if (is_field && singles.isNotEmpty) {
+        const field_id = singles[singles.length - 1]
+
+        if (
+            field_id != max_u32 &&
+                in.work.source.tree.nodes[field_id].first == in.node
+        ) {
+            const field_name = readName({
+                source: in.work.source,
+                kind: NameKind.Expression,
+                index: field_id
+            })
+
+            if (field_name.text == "value") {
+                return {
+                    expected: null,
+                    projection: 0,
+                    from_field: true
+                }
+            }
+
+            if (field_name.text == "part") {
+                return {
+                    expected: null,
+                    projection: 1,
+                    from_field: true
                 }
             }
         }
@@ -83,7 +124,8 @@ export default function (in: Input): Output {
     if (hint.isNull) {
         return {
             expected: null,
-            projection: null
+            projection: null,
+            from_field: false
         }
     }
 
@@ -100,7 +142,8 @@ export default function (in: Input): Output {
     if (target.kind != Kind.Tuple || target.second != 2) {
         return {
             expected: null,
-            projection: null
+            projection: null,
+            from_field: false
         }
     }
 
@@ -108,6 +151,7 @@ export default function (in: Input): Output {
 
     return {
         expected: table.children[target.first + slot],
-        projection: null
+        projection: null,
+        from_field: false
     }
 }

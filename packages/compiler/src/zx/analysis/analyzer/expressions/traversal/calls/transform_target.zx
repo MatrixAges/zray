@@ -50,12 +50,18 @@ export default function (in: Input): Output {
     }
 
     const indices = match {
-        hint.projection.isNull => work.frames.indices,
+        hint.projection.isNull || hint.from_field => work.frames.indices,
         _ =>
             work.frames.indices.with(work.frames.indices.length - 1, {
                 ...work.frames.indices[work.frames.indices.length - 1],
                 target: max_u32
             })
+    }
+
+    const singles = match {
+        hint.projection.isNotNull && hint.from_field =>
+            work.frames.singles.with(work.frames.singles.length - 1, max_u32),
+        _ => work.frames.singles
     }
 
     return transform({
@@ -64,7 +70,8 @@ export default function (in: Input): Output {
         work: {
             ...work,
             frames.methods: work.frames.methods.pop().value,
-            frames.indices: indices
+            frames.indices: indices,
+            frames.singles: singles
         },
         node: frame.node,
         kind,

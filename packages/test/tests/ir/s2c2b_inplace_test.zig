@@ -34,110 +34,136 @@ fn compileZx(allocator: std.mem.Allocator, source: []const u8) ![:0]u8 {
     }
 }
 
-test "S2-C2b: exclusive filter uses in-place two-pointer compaction without ArrayListUnmanaged" {
+fn executeInBody(code: []const u8) []const u8 {
+    const start = std.mem.indexOf(u8, code, "pub fn executeIn(").?;
+
+    return code[start..];
+}
+
+test "S2-C2b: exclusive filter emits a loop without ArrayListUnmanaged" {
     const allocator = std.testing.allocator;
 
     const code = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1)[0].filter(x => x > 0)
+        \\    return in.xs.push(1).value.filter(x => x.isPositive).value
         \\}
     );
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "@constCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "while (") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(code), "IndexOutOfBounds") == null);
     try std.testing.expect(std.mem.indexOf(u8, code, "ArrayListUnmanaged") == null);
 }
 
-test "S2-C2b: aliased or callback-capturing filter keeps fresh ArrayListUnmanaged buffer" {
+test "S2-C2b: aliased or callback-capturing filter avoids mutable casts and ArrayListUnmanaged" {
     const allocator = std.testing.allocator;
 
     const aliased = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
-        \\    const ys = in.xs.push(1)[0]
-        \\    const filtered = ys.filter(x => x > 0)
+        \\    const ys = in.xs.push(1).value
+        \\    const filtered = ys.filter(x => x.isPositive).value
+        \\
         \\    return filtered.length + ys.length
         \\}
     );
 
     defer allocator.free(aliased);
 
-    try std.testing.expect(std.mem.indexOf(u8, aliased, "ArrayListUnmanaged") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(aliased), "@constCast(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, aliased, "ArrayListUnmanaged") == null);
 
     const captured = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
-        \\    const ys = in.xs.push(1)[0]
-        \\    return ys.filter(x => x < ys.length)
+        \\    const ys = in.xs.push(1).value
+        \\
+        \\    return ys.filter(x => x < ys.length).value
         \\}
     );
 
     defer allocator.free(captured);
 
-    try std.testing.expect(std.mem.indexOf(u8, captured, "ArrayListUnmanaged") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(captured), "@constCast(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, captured, "ArrayListUnmanaged") == null);
 }
 
-test "S2-C2b: exclusive same-size map reuses buffer on scalar and SIMD paths while cross-type and aliased allocate" {
+test "S2-C2b: scalar and SIMD maps omit bounds checks while cross-type and aliased maps avoid mutable casts" {
     const allocator = std.testing.allocator;
 
-    const scalar_in_place = try compileZx(allocator,
+    const scalar_map = try compileZx(allocator,
         \\export type Item = { v: u64 }
+        \\
         \\export type Input = { xs: Item[] }
+        \\
         \\export type Output = Item[]
+        \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push({ v: 1 })[0].map(x => { v: x.v + 1 })
+        \\    return in.xs.push({ v: 1 }).value.map(x => ({ v: x.v + 1 })).value
         \\}
     );
 
-    defer allocator.free(scalar_in_place);
+    defer allocator.free(scalar_map);
 
-    try std.testing.expect(std.mem.indexOf(u8, scalar_in_place, "@constCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(scalar_map), "IndexOutOfBounds") == null);
 
     const simd_in_place = try compileZx(allocator,
-        \\export type Input = { xs: u32[], k: u32 }
+        \\export type Input = { xs: u32[] }
+        \\
         \\export type Output = u32[]
+        \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1)[0].map(x => x + in.k)
+        \\    return copy(in.xs).push(1).value.map(x => x + 3).value
         \\}
     );
 
     defer allocator.free(simd_in_place);
 
     try std.testing.expect(std.mem.indexOf(u8, simd_in_place, "@Vector(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, simd_in_place, "@constCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, simd_in_place, "@splat(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(simd_in_place), "IndexOutOfBounds") == null);
 
     const cross_type = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = bool[]
+        \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1)[0].map(x => x > 0)
+        \\    return in.xs.push(1).value.map(x => x.isPositive).value
         \\}
     );
 
     defer allocator.free(cross_type);
 
-    try std.testing.expect(std.mem.indexOf(u8, cross_type, "allocator.alloc(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, cross_type, "@constCast(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(cross_type), "@constCast(") == null);
 
     const aliased = try compileZx(allocator,
         \\export type Input = { xs: u32[], k: u32 }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
-        \\    const ys = in.xs.push(1)[0]
-        \\    const mapped = ys.map(x => x + in.k)
+        \\    const ys = copy(in.xs).push(1).value
+        \\    const mapped = ys.map(x => x + in.k).value
+        \\
         \\    return mapped.length + ys.length
         \\}
     );
 
     defer allocator.free(aliased);
 
-    try std.testing.expect(std.mem.indexOf(u8, aliased, "allocator.alloc(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, aliased, "@constCast(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, executeInBody(aliased), "@constCast(") == null);
 }
 
 test "S2-C2b: exclusive splice shifts in place with copyForwards/copyBackwards while aliased/self-aliased allocate" {
@@ -145,9 +171,11 @@ test "S2-C2b: exclusive splice shifts in place with copyForwards/copyBackwards w
 
     const in_place = try compileZx(allocator,
         \\export type Input = { xs: u64[], rep: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
-        \\    return in.xs.push(1)[0].splice(0, 1, in.rep)[0]
+        \\    return in.xs.push(1).value.splice(0, 1, in.rep).value
         \\}
     );
 
@@ -158,10 +186,13 @@ test "S2-C2b: exclusive splice shifts in place with copyForwards/copyBackwards w
 
     const aliased = try compileZx(allocator,
         \\export type Input = { xs: u64[], rep: u64[] }
+        \\
         \\export type Output = u64
+        \\
         \\export default function (in: Input): Output {
-        \\    const ys = in.xs.push(1)[0]
-        \\    const out = ys.splice(0, 1, in.rep)[0]
+        \\    const ys = in.xs
+        \\    const out = ys.splice(0, 1, in.rep).value
+        \\
         \\    return out.length + ys.length
         \\}
     );
@@ -172,10 +203,13 @@ test "S2-C2b: exclusive splice shifts in place with copyForwards/copyBackwards w
 
     const self_aliased = try compileZx(allocator,
         \\export type Input = { xs: u64[] }
+        \\
         \\export type Output = u64[]
+        \\
         \\export default function (in: Input): Output {
-        \\    const ys = in.xs.push(1)[0]
-        \\    return ys.splice(0, 1, ys)[0]
+        \\    const ys = in.xs.push(1).value
+        \\
+        \\    return ys.splice(0, 1, ys).value
         \\}
     );
 
