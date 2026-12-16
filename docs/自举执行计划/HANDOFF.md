@@ -8,8 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-451.md](waves/wave-451.md)：完成 `[x] B4` 并收口 `CLI-brocli` 全专题（`B1`–`B4` 全部 `[x]`：`--commands-json` 导出 17 项命令元数据，同步 `packages/std/README.md`、`packages/cli/README.md` 与 `en/zh/ja/ko` 官网 CLI 文档，接入 `cli_help_test.ts` 一致性核查，对齐 `FS-1` `"kind": "source"` 契约；`smoke_stage1 9.33s / 334 MB`、`test-semantic-lint` / `test-standard-cli` / `test-package-manifest` / `test-rx-cli` / `test:rules 45/45` / `REPO_RULES=PASS` / `AUDIT=PASS`）。前序 `GW-6c` `fe3fe6b05` 仍待 GitHub Actions 恢复后补跑四端 CI 与 `--mode ceiling` Benchmark。
+- [wave-452.md](waves/wave-452.md)：完成 `[x] CB-1a`（实测 `N=4/8/12` 全冷基线：`113.04s/102.76s/98.15s` 与 `12.82/13.22/13.77 MB`，实证 `N=8` 触发 `13.00 MB` 上限；统一 5 个 `build.zig` `defaultGeneratedPartitions` 默认开启原生 4 分区消除单 TU 误编，免参数验证 `compiler` `test-rx`、`cli`、`test` `3` 套件、`test:rules 45/45`、`REPO_RULES=PASS`、`AUDIT=PASS`；`smoke_stage1 9.26s / 333 MB`）。前序 `CLI-brocli` `B1`–`B4` 全部 `[x]`。
 
 ## Next Queue
 
-1. **后续主线（进入性能专项或自举主线）**：按 [todos_self_hosted.md](../todos_self_hosted.md) 推进 `CB-1`（`zig -> bin` 并行度与自适应分区/链接器优化）或 `SH-Phase 0`（存量越界清零准入核验）→ `SH-6`（编译器全仓删 Zig 自举）→ `FS-1`..`FS-5`；开工前优先复检 GitHub Actions 状态以决定是否同步补跑 `GW-6` 四端测试。
+1. **`CB-1b`（`bootstrap-stage` 接入 Apple `ld` 系统链接器，[方案](../zx_cold_build_10s_simd_backend_plan.md#L140)）**：复用 `packages/cli/build/system_link.zig` 让 `packages/compiler/build.zig` 生成 `zxc-bootstrap` 时走平台链接器（预计链接耗时 `3s -> 0.3s`），验证三阶段 `stage2 == stage3` 确定性与回归测试；随后推进 `CB-1c`（拆 `16s` 主干 `exe` + 缩减每分区 `106 KB` ABI 膨胀以放开 `N=8/12`）。
+2. **后续主线**：`CB-1d` → `CB-2`（`packages/simd`）→ `SH-0`..`SH-6` → `FS-1`..`FS-5`。

@@ -1,5 +1,19 @@
 const std = @import("std");
 
+// CAP = 4 holds ReleaseSmall zxc-bootstrap <= 13.00 MB until per-partition ABI duplication shrinks.
+fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) u32 {
+    if (!target.query.isNative()) return 0;
+    if (optimize == .debug) return 64;
+
+    if (optimize == .safe or optimize == .small) {
+        const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
+
+        return @min(@max(cpus, 4), 4);
+    }
+
+    return 0;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -11,7 +25,7 @@ pub fn build(b: *std.Build) void {
 
     const generator = @import("build/bootstrap_tool.zig").create(b, optimize, stage0);
     const parser = @import("build/parser.zig");
-    const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (0 = one unit)") orelse 0;
+    const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const parser_source = parser.generate(b, target, optimize, stage0, generated_partitions, generator);
     const generated_debug = b.option(bool, "generated-debug", "Keep debug information in generated bootstrap modules (slower and heavier zxc compiles)") orelse false;
     const generated_strip: ?bool = if (generated_debug) null else true;

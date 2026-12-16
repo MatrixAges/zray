@@ -1,10 +1,24 @@
 const std = @import("std");
 
+// CAP = 4 holds ReleaseSmall zxc-bootstrap <= 13.00 MB until per-partition ABI duplication shrinks.
+fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) u32 {
+    if (!target.query.isNative()) return 0;
+    if (optimize == .debug) return 64;
+
+    if (optimize == .safe or optimize == .small) {
+        const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
+
+        return @min(@max(cpus, 4), 4);
+    }
+
+    return 0;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
-    const partitions = b.option(u32, "generated-partitions", "Generated compiler partitions") orelse 0;
+    const partitions = b.option(u32, "generated-partitions", "Generated compiler partitions (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const share_standard = b.option(bool, "share-compiler-standard", "Link with the compiler standard module when both are in the same executable") orelse false;
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const core = b.dependency("core", .{ .target = target, .optimize = optimize });
