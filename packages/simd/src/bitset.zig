@@ -124,6 +124,13 @@ pub fn Dense(comptime force_scalar: bool) type {
         pub fn isSet(self: *const Self, bit: usize) bool {
             return bit / 64 < self.words.len and self.words[bit / 64] & mask(bit) != 0;
         }
+
+        pub fn setAssumeCapacity(self: *Self, bit: usize) void {
+            std.debug.assert(bit < self.words.len * 64);
+
+            self.words[bit >> 6] |= @as(u64, 1) << @intCast(bit & 63);
+        }
+
         pub fn clear(self: *Self) void {
             @memset(self.words, 0);
         }

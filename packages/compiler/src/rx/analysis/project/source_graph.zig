@@ -221,20 +221,23 @@ const Construction = struct {
             const adjacency_allocator = if (opts.retain_source_dependencies) self.allocator else self.scratch;
             const starts = try adjacency_allocator.alloc(u64, self.modules.len + 1);
             const ends = try adjacency_allocator.alloc(u64, self.modules.len);
-            const seen = try self.scratch.alloc(bool, self.modules.len);
             const queue = try self.scratch.alloc(u64, self.modules.len);
 
             @memset(starts, 0);
             @memset(ends, 0);
-            @memset(seen, false);
+
+            var seen = try zx.simd.DenseBitSet.initZero(self.scratch, self.modules.len);
+
+            defer seen.deinit(self.scratch);
 
             var end: usize = 0;
 
             for (setup.roots) |item| {
                 const index: usize = @intCast(item);
 
-                if (!seen[index]) {
-                    seen[index] = true;
+                if (!seen.isSet(index)) {
+                    seen.setAssumeCapacity(index);
+
                     queue[end] = item;
                     end += 1;
                 }
@@ -272,8 +275,9 @@ const Construction = struct {
                     for (targets[edge_start..]) |target| {
                         const next: usize = @intCast(target);
 
-                        if (!seen[next]) {
-                            seen[next] = true;
+                        if (!seen.isSet(next)) {
+                            seen.setAssumeCapacity(next);
+
                             queue[end] = target;
                             end += 1;
                         }

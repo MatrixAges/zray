@@ -12,33 +12,34 @@ pub fn contains(allocator: std.mem.Allocator, types: ir.TypeTable, id: ir.TypeId
         if (value == .native_reference) break offset;
     } else return false;
 
-    const flags = try allocator.alloc(bool, index + 1);
+    var flags = try @import("simd").DenseBitSet.initZero(allocator, index + 1);
 
-    defer allocator.free(flags);
-    @memset(flags[0..first], false);
+    defer flags.deinit(allocator);
 
     for (first..index + 1) |offset| {
         const value = types.at(offset);
 
-        flags[offset] = switch (value) {
+        const has_reference = switch (value) {
             .native_reference => true,
-            .optional, .list => |child| flags[@backingInt(child)],
-            .task => |task| flags[@backingInt(task.result)],
+            .optional, .list => |child| flags.isSet(@backingInt(child)),
+            .task => |task| flags.isSet(@backingInt(task.result)),
             .tuple => |children| blk: {
-                for (0..children.len) |child_index| if (flags[@backingInt(children.at(child_index))]) break :blk true;
+                for (0..children.len) |child_index| if (flags.isSet(@backingInt(children.at(child_index)))) break :blk true;
 
                 break :blk false;
             },
             .object => |fields| blk: {
-                for (0..fields.len) |field_index| if (flags[@backingInt(fields.at(field_index).type_id)]) break :blk true;
+                for (0..fields.len) |field_index| if (flags.isSet(@backingInt(fields.at(field_index).type_id))) break :blk true;
 
                 break :blk false;
             },
             else => false,
         };
+
+        if (has_reference) flags.setAssumeCapacity(offset);
     }
 
-    return flags[index];
+    return flags.isSet(index);
 }
 
 pub fn owner(program: ir.Program, id: ir.TypeId) ?[]const u8 {

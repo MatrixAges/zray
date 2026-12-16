@@ -874,9 +874,9 @@ pub const Sources = struct {
         var roots: []const []const u8 = root_sources;
         var init_col = zx.columns.pointer(InitCol, &init_sources);
         var group_has_call = planned.group_has_call;
-        const upgrading = try temporary.alloc(bool, units.len);
+        var upgrading = try zx.simd.DenseBitSet.initZero(temporary, units.len);
 
-        @memset(upgrading, false);
+        defer upgrading.deinit(temporary);
 
         while (true) {
             const scanned = scan.executeCanonical(temporary, .{
@@ -905,14 +905,14 @@ pub const Sources = struct {
 
                 if (planned.unit_values[pos]) units[pos].regular = true;
 
-                upgrading[pos] = true;
+                upgrading.setAssumeCapacity(pos);
             }
 
             if (batch.cache) |cache| {
                 for (ready) |pos| {
                     if (cache.entries.getPtr(batch.names.functions[@backingInt(units[pos].id)])) |existing| {
                         for (sources, 0..) |*slot, idx| {
-                            if (!upgrading[idx] and slot.*.ptr == existing.source.ptr) slot.* = try owned.dupe(u8, existing.source);
+                            if (!upgrading.isSet(idx) and slot.*.ptr == existing.source.ptr) slot.* = try owned.dupe(u8, existing.source);
                         }
                     }
                 }
@@ -922,7 +922,8 @@ pub const Sources = struct {
 
             for (ready, regenerated) |pos, src| {
                 sources[pos] = src;
-                upgrading[pos] = false;
+
+                upgrading.unset(pos);
             }
 
             scan_sources = regenerated;

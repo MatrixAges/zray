@@ -111,6 +111,30 @@ test "multi-chunk set algebra agrees across vector and scalar paths" {
     }
 }
 
+test "dense setAssumeCapacity preserves independent bits across word boundaries" {
+    const bits = [_]usize{ 0, 63, 64, 127, 128, 255 };
+
+    inline for (.{ simd.DenseBitSet, simd.Dense(true) }) |Dense| {
+        var set = try Dense.initZero(allocator, 256);
+
+        defer set.deinit(allocator);
+
+        for (bits) |bit| {
+            try expect(!set.isSet(bit));
+
+            set.setAssumeCapacity(bit);
+        }
+
+        for (bits) |bit| {
+            try expect(set.isSet(bit));
+
+            set.unset(bit);
+
+            try expect(!set.isSet(bit));
+        }
+    }
+}
+
 fn denseOps(comptime Set: type) !Set {
     var a = try Set.initZero(allocator, 10000);
 

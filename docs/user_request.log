@@ -290,3 +290,4 @@ packages/cli/src/package/command/const.zx 中硬编码 cli_build_usage 等静态
 通用 CLI 框架不新建单独 package，直接做成标准库 std:cli（packages/std/src/cli/）供 zray 应用与 zxc 自身直接导入复用
 开启 Codex 执行者模式（CODEX_DELEGATION=on、CODEX_SPEED_TIER=default、停用 Swarm），常规 worker 统一使用 gpt-6.3-astra medium 思考强度，深度研究 --research 保持 gpt-6.3-astra xhigh
 入口与多模块清单统一方向定案：应用/可执行入口（含 pkg.yaml entry）统一只用 .rx；多模块库导出（pkg.yaml exports）按职责自然指向 .rx（有编排）或 .zx（纯计算/纯类型/纯常量），不造空 .rx 壳子；内部自举私有 JSON 多模块清单分步淘汰（先收敛 cli/build/source.json 150 个碎片入口，再迁至标准 pkg.yaml exports 并退役 --manifest JSON）；写入独立方案文档 docs/zx_entry_and_manifest_unification_plan.md 并安排到待办事项列表
+使用 codex 执行者模式时，恢复通过轻量 Antigravity 子代理（flash_lite 包装）派发每个 codex worker，使其直接显示在 AGY 原生子代理面板中

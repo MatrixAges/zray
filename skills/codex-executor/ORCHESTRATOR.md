@@ -20,15 +20,20 @@
 
 ---
 
-## 2. 按任务分个并发调用（`run_codex.sh`）
+## 2. 通过轻量子代理并发调用（在 AGY 子代理面板可见）
 
-派发 Codex worker 统一为每个独立任务单独调用 [run_codex.sh](scripts/run_codex.sh)（受 `AGENTS.md` 中的 `CODEX_CONCURRENT=6` 槽位与互斥 `--owns` 锁保护）：
+为使每个 Codex 执行者直接在 Antigravity 原生子代理（Subagents）面板中实时可见并保持极低上下文成本，**统一通过轻量 `flash_lite` 子代理转发执行 [run_codex.sh](scripts/run_codex.sh)**（仍受 `AGENTS.md` 中的 `CODEX_CONCURRENT=6` 槽位与互斥 `--owns` 锁保护，且严格使用 `Workspace="inherit"`，严禁 worktree）：
 
-1. **并行分个派单**：在单轮内分别为 1–`CODEX_CONCURRENT` 个互不重叠的任务各自发起一条后台 `run_command`（`WaitMsBeforeAsync: 5000`，`NotificationTimeoutSeconds: 600`–`900`）：
-    - `skills/codex-executor/scripts/run_codex.sh -C /path/to/repo -t <topic> --owns <path> -p /tmp/brief.md`
-    - 发起后直接结束本轮，等待系统在每个后台任务结束或到达检查点时自动唤醒；**严禁紧循环轮询**，也**严禁设置 10–15 分钟 `schedule` 定时空轮询**。
-2. **超时检查点与防卡死**：当某条 `run_codex.sh` 的 `NotificationTimeoutSeconds` 到点唤醒时，将其视为检查点而非失败证据——先结合 `manage_task(status)`、`run_codex.sh --list-active` 与 `run_codex.sh --inspect <slot>` 核查进程活性与事件流后再决定继续等待、终止或恢复；同一 `--owns` / `-t <topic>` 未退出前不得重复派发或盲杀。
-3. **上下文控制**：纯 Codex 编排期减少无意义的 `enter_plan_mode`/`exit_plan_mode` 频繁往返切换，且上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
+1. **定义复用型轻量壳子代理 `codex-worker`**（每会话首次调度前调用 `define_subagent` 一次）：
+    - `Name: "codex-worker"`，`EnableWriteTools: true`，`EnableSubagentTools: false`，`EnableMCPTools: false`；
+    - `SystemPrompt`：仅作为极简转发壳，收到命令后直接在前台通过 `run_command`（`WaitMsBeforeAsync: 10000`，`NotificationTimeoutSeconds: 900`，显式 `export ZXC_RESIDENT_GENERATOR=0`）运行给定 `skills/codex-executor/scripts/run_codex.sh ...` 命令，等待其完全结束；严禁自己修改代码、严禁运行 `zig build`、严禁扩展或重写任务；完成后用 `send_message` 仅回传 `STATUS / EXIT_CODE / RECEIPT_FILE / USAGE` 及 Codex `last_message.txt` 里的 `OUTCOME / SUMMARY / FILES_MODIFIED` 摘要，然后退出。
+2. **并行分个派单（单轮 1–`CODEX_CONCURRENT` 路）**：
+    - 在单轮内分别为 1–`CODEX_CONCURRENT`（`6`）个互斥 `--owns` 任务各自调用一次：
+      `invoke_subagent(TypeName="codex-worker", Role="Codex: <topic>", Model="flash_lite", Workspace="inherit", Prompt=...)`
+    - 子代理内部执行：`skills/codex-executor/scripts/run_codex.sh -C /path/to/repo -t <topic> --owns <path> -p /tmp/brief.md`
+    - 派发后直接结束本轮，等待系统在子代理回传时自动唤醒；**严禁紧循环轮询**，也**严禁设置 10–15 分钟 `schedule` 定时空轮询**。完成即用 `manage_subagents(kill)` 清理已结束的轻量壳子代理。
+3. **超时检查点与防卡死**：当子代理或 `run_codex.sh` 到达检查点唤醒时，结合 `manage_subagents(list)`、`run_codex.sh --list-active` 与 `run_codex.sh --inspect <slot>` 核查进程活性与事件流后再决定继续等待、终止或恢复；同一 `--owns` / `-t <topic>` 未退出前不得重复派发或盲杀。
+4. **上下文控制**：纯 Codex 编排期减少无意义的 `enter_plan_mode`/`exit_plan_mode` 频繁往返切换，且上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
 
 ---
 

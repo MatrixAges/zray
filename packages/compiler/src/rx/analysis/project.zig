@@ -609,7 +609,7 @@ pub const Derivation = struct {
     const AppStateResolver = struct {
         derivation: *Derivation,
         exports: []?[]const zx.ir.Export,
-        visiting: []bool,
+        visiting: zx.simd.DenseBitSet,
         fn resolve(ctx_ptr: *anyopaque, project_state: *frontend.project.Project, path: []const u8) zx.Error!?frontend.project.Imported {
             const resolver: *@This() = @ptrCast(@alignCast(ctx_ptr));
             const self = resolver.derivation;
@@ -622,11 +622,13 @@ pub const Derivation = struct {
             } else return null;
 
             if (resolver.exports[state_idx]) |cached| return .{ .exports = cached };
-            if (resolver.visiting[state_idx]) return project_state.dependencyCycle();
+            if (resolver.visiting.isSet(state_idx)) return project_state.dependencyCycle();
 
-            resolver.visiting[state_idx] = true;
-            defer resolver.visiting[state_idx] = false;
+            resolver.visiting.setAssumeCapacity(state_idx);
+            defer resolver.visiting.unset(state_idx);
+
             const saved_source = project_state.current_source;
+
             defer project_state.current_source = saved_source;
 
             const doc = self.app_states[state_idx];
@@ -754,31 +756,23 @@ pub const Derivation = struct {
         var options = self.project_options;
         options.scratch_allocator = self.backing;
 
-        var resolver: AppStateResolver = undefined;
-        var resolver_exports: []?[]const zx.ir.Export = &.{};
+        var resolver = AppStateResolver{
+            .derivation = self,
+            .exports = &.{},
+            .visiting = try zx.simd.DenseBitSet.initZero(self.backing, self.app_states.len),
+        };
 
-        defer if (resolver_exports.len != 0) self.backing.free(resolver_exports);
-
-        var resolver_visiting: []bool = &.{};
-
-        defer if (resolver_visiting.len != 0) self.backing.free(resolver_visiting);
+        defer resolver.visiting.deinit(self.backing);
+        defer self.backing.free(resolver.exports);
 
         var state_native_specs: std.ArrayList([]const u8) = .empty;
 
         defer state_native_specs.deinit(self.backing);
 
         if (self.app_states.len != 0) {
-            resolver_exports = try self.backing.alloc(?[]const zx.ir.Export, self.app_states.len);
-            resolver_visiting = try self.backing.alloc(bool, self.app_states.len);
-
-            resolver = .{
-                .derivation = self,
-                .exports = resolver_exports,
-                .visiting = resolver_visiting,
-            };
+            resolver.exports = try self.backing.alloc(?[]const zx.ir.Export, self.app_states.len);
 
             @memset(resolver.exports, null);
-            @memset(resolver.visiting, false);
 
             options.app_state_resolver = AppStateResolver.resolve;
             options.app_state_ctx = &resolver;
@@ -822,17 +816,16 @@ pub const Derivation = struct {
 
         if (self.entries.len >= zx_count) return;
 
-        const reachable = try self.backing.alloc(bool, zx_count);
+        var reachable = try zx.simd.DenseBitSet.initZero(self.backing, zx_count);
 
-        defer self.backing.free(reachable);
-        @memset(reachable, false);
+        defer reachable.deinit(self.backing);
 
-        for (self.entries) |row| reachable[row] = true;
+        for (self.entries) |row| reachable.setAssumeCapacity(@intCast(row));
 
         const paths = self.dependencies.?.modules.items(.path);
 
         for (0..zx_count) |row| {
-            if (!reachable[row]) self.cache.releaseEntrySyntax(paths[row]);
+            if (!reachable.isSet(row)) self.cache.releaseEntrySyntax(paths[row]);
         }
     }
 
