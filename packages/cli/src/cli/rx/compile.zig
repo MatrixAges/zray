@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx_exports = @import("cli_source").rx_exports;
 const compiler = @import("compiler");
 const Compile = @import("../compilation/state.zig");
 const project = @import("../project.zig");
@@ -43,7 +44,7 @@ pub const State = struct {
         if (self.parsing) |*parsing| parsing.deinit();
     }
     fn writeDiagnostic(self: *State, code: ?[]const u8, message: []const u8) !void {
-        try self.context.stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.context.allocator, .{
+        try self.context.stderr.writeAll(try rx_exports.cli_diagnostic(self.context.allocator, &.{
             .path = self.context.options.input, .code = code, .message = message, .position = null, .source = null,
         }));
     }
@@ -116,7 +117,7 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
     const cache_digest = @import("cache_identity").digest();
 
-    var input = try @import("cli_source").initial_rx_application.executeIn(allocator, .{
+    var input = try rx_exports.initial_rx_application(allocator, &.{
         .input_path = context.options.input,
         .cache_digest = &cache_digest,
         .options = context.options,

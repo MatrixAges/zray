@@ -9,8 +9,10 @@ const toolchain = @import("toolchain_cache");
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
+const compilation_exports = rules.compilation_exports;
 const Entry = rules.compile_command;
-pub const Options = std.meta.Child(@FieldType(rules.arguments.Output, "options"));
+const ArgumentsResult = @typeInfo(@TypeOf(rules.cli_exports.arguments)).@"fn".return_type.?;
+pub const Options = std.meta.Child(@FieldType(@typeInfo(ArgumentsResult).error_union.payload, "options"));
 const SemanticWalk = rules.walk_semantic_cache;
 pub const Status = std.meta.Child(@FieldType(Entry.Output, "completed"));
 
@@ -26,7 +28,7 @@ pub const Context = struct {
     stderr: *std.Io.Writer,
     watch: ?*@import("../watch/driver/storage.zig").Attempt = null,
     pub fn writeOperationFailure(self: Context, path: []const u8, operation: ?[]const u8, err: anyerror) !void {
-        const failure = try rules.compilation_operation_failure.executeIn(self.allocator, .{
+        const failure = try compilation_exports.compilation_operation_failure(self.allocator, &.{
             .path = path, .operation = operation, .reason = @errorName(err),
         });
 
@@ -138,7 +140,7 @@ pub fn run(context: Context) !Status {
 
     const allocator = arena.allocator();
 
-    var request = try rules.initial_compile_command.executeIn(allocator, .{
+    var request = try compilation_exports.initial_compile_command(allocator, &.{
         .options = context.options,
         .cache_digest = &cache_digest,
         .watching = context.watch != null,
@@ -308,7 +310,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
 
     const cache_digest = @import("cache_identity").digest();
 
-    var input = try rules.initial_library_build.executeIn(arena.allocator(), .{
+    var input = try compilation_exports.initial_library_build(arena.allocator(), &.{
         .has_exports = self.loaded.config.exports.len != 0,
         .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .watching = context.watch != null,
@@ -570,8 +572,8 @@ fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk
     const SemanticCache = compiler.project.SemanticCache;
     const allocator = arena.allocator();
     const cache = state.semanticCache();
-    const Initial = rules.initial_semantic_cache_walk;
-    const Column = @FieldType(Initial.Input, "source_dirty");
+    const Initial = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.initial_semantic_cache_walk)).@"fn".param_types[1].?);
+    const Column = @FieldType(Initial, "source_dirty");
     const saving = read_count == null;
     const source_dirty = borrowDirtyFlags(cache.entries.values.items, saving);
     const native_dirty = borrowDirtyFlags(cache.native.items.values.items, saving);
@@ -580,9 +582,9 @@ fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk
 
     defer buffer.deinit();
 
-    var input = try Initial.executeIn(allocator, .{
+    var input = try compilation_exports.initial_semantic_cache_walk(allocator, &.{
         .root = state.loaded.project.root_dir, .identity = identity, .maximum_file_size = SemanticCache.maximum_file_size,
-        .source_paths = zx.columns.columns(@FieldType(Initial.Input, "source_paths"), paths),
+        .source_paths = zx.columns.columns(@FieldType(Initial, "source_paths"), paths),
         .source_keys = cache.entries.keys.items, .native_keys = cache.native.items.keys.items,
         .read_count = read_count, .source_dirty = zx.columns.pointer(Column, &source_dirty), .native_dirty = zx.columns.pointer(Column, &native_dirty),
         .show_stats = state.context.options.cache_stats,

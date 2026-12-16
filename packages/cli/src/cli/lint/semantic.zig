@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint_exports = @import("cli_source").lint_exports;
 const compiler = @import("compiler");
 const collection = @import("../rx/collection.zig");
 const Compile = @import("../compilation/state.zig");
@@ -82,7 +83,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
     var checked_files: std.ArrayList(CheckedFile) = .empty;
     var seen_paths: std.StringHashMapUnmanaged(void) = .empty;
 
-    var input = try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), .{
+    var input = try lint_exports.initial_lint_semantics(arena.allocator(), &.{
         .options = context.options,
         .formatting_notice = @import("lint").source.formatting_required,
     });
@@ -291,17 +292,17 @@ fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?Exp
 
 fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const LintItem {
     const zx = @import("zx");
-    const items_rule = @import("cli_source").lint_reachable_items;
+    const ItemsInput = zx.facade.DerefOne(@typeInfo(@TypeOf(lint_exports.lint_reachable_items)).@"fn".param_types[1].?);
     const paths = zx.memory.borrowListColumn([]const u8, "sources", "path", modules);
     const contents = zx.memory.borrowListColumn([]const u8, "sources", "source", modules);
     const stores = zx.memory.borrowListColumn([]const u8, "store_definitions", "source_path", modules);
 
-    return items_rule.executeIn(allocator, .{
+    return lint_exports.lint_reachable_items(allocator, &.{
         .root = root,
         .modules = modules.len,
-        .paths = zx.columns.columns(@FieldType(items_rule.Input, "paths"), paths),
-        .contents = zx.columns.columns(@FieldType(items_rule.Input, "contents"), contents),
-        .stores = zx.columns.columns(@FieldType(items_rule.Input, "stores"), stores),
+        .paths = zx.columns.columns(@FieldType(ItemsInput, "paths"), paths),
+        .contents = zx.columns.columns(@FieldType(ItemsInput, "contents"), contents),
+        .stores = zx.columns.columns(@FieldType(ItemsInput, "stores"), stores),
     });
 }
 
@@ -365,7 +366,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     defer if (unref_collector) |*u| u.deinit();
 
     const unref_target: ?UnreferencedTarget = if (unref_collector) |*u| .{ .collector = u, .base_root = base_root } else null;
-    var input = try rules.initial_lint_workspace.executeIn(allocator, .{ .options = context.options, .plan = plan });
+    var input = try lint_exports.initial_lint_workspace(allocator, &.{ .options = context.options, .plan = plan });
 
     while (true) {
         const step = try rules.lint_workspace.executeIn(allocator, input, context.io);

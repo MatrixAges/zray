@@ -8,6 +8,7 @@ const TextEmission = layouts.TextEmission;
 const OutputIssue = layouts.OutputIssue;
 const GenerationStats = layouts.GenerationStats;
 const rules = @import("cli_source");
+const compilation_exports = rules.compilation_exports;
 const Cache = compiler.zig.GenerationCache;
 
 pub fn analyzeCompilation(self: *State, cache: bool) !?[]const u8 {
@@ -70,7 +71,7 @@ fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []con
 
     const source = if (issue.source_index) |index| self.sources[index] else compiler.project.Source{ .path = self.options().input, .source = original };
 
-    return rules.compilation_issue_record.executeIn(allocator, .{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message, .copy_message = true });
+    return compilation_exports.compilation_issue_record(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message, .copy_message = true });
 }
 
 pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original: []const u8) !TextEmission {
@@ -113,9 +114,10 @@ pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, s
 fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, show_stats: bool) std.mem.Allocator.Error!?GenerationStats {
     if (cache) |active| active.flush();
 
-    const Counts = std.meta.Child(@FieldType(rules.generation_cache_snapshot.Input, "active"));
+    const SnapshotInput = @import("zx").facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.generation_cache_snapshot)).@"fn".param_types[1].?);
+    const Counts = std.meta.Child(@FieldType(SnapshotInput, "active"));
 
-    return rules.generation_cache_snapshot.executeIn(allocator, .{
+    return compilation_exports.generation_cache_snapshot(allocator, &.{
         .active = if (cache) |active| try @import("zx").columns.bridge(Counts, allocator, active.*) else null,
         .error_name = if (cache) |active| if (active.last_io_error) |err| @errorName(err) else null else null,
         .enabled = enabled,
@@ -133,7 +135,7 @@ pub fn reportGeneration(cache: ?*Cache, context: *const Compilation.Context) !vo
 
     const allocator = arena.allocator();
     const stats = try generationStats(allocator, cache, context.options.cache, context.options.cache_stats) orelse return;
-    const notices = try rules.generation_cache_report.executeIn(allocator, stats);
+    const notices = try compilation_exports.generation_cache_report(allocator, &stats);
 
     if (notices.io_notice) |message| try context.stderr.writeAll(message);
     if (notices.stats) |message| try context.stderr.writeAll(message);
@@ -166,7 +168,7 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
     const rule = rules.run_fpga_program;
     const allocator = arena.allocator();
 
-    var input = try rules.initial_fpga.executeIn(allocator, .{
+    var input = try compilation_exports.initial_fpga(allocator, &.{
         .has_contracts = compiler.verification.hasContracts(program),
         .solver = context.options.solver,
         .output = context.options.output.?,

@@ -85,7 +85,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
         cwd.deleteTree(io, lease.path) catch {};
     };
 
-    const request = try source.initial_toolchain_locked_cache.executeIn(allocator, input);
+    const request = try source.cli_exports.initial_toolchain_locked_cache(allocator, &input);
     // Commit the staging lease before archive work can fail.
     const first = try locked.executeIn(allocator, request, &host, io);
     const status = try source.finish_locked_toolchain.executeIn(allocator, first, io);
@@ -109,9 +109,8 @@ fn cacheInput(comptime Input: type, environment: *const std.process.Environ.Map)
 }
 
 pub fn root(allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) ![]const u8 {
-    const rule = source.cache_root;
-    const input = cacheInput(rule.Input, environment);
-    const outcome = try rule.executeIn(allocator, input);
+    const Input = std.meta.Child(@typeInfo(@TypeOf(source.cli_exports.cache_root)).@"fn".param_types[1].?);
+    const outcome = try source.cli_exports.cache_root(allocator, &cacheInput(Input, environment));
 
     return outcome.path orelse return statusError(outcome.status);
 }

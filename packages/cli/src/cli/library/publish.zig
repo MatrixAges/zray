@@ -1,4 +1,5 @@
 const std = @import("std");
+const compilation_exports = @import("cli_source").compilation_exports;
 const compiler = @import("compiler");
 const rule = @import("cli_source").advance_library_stage;
 const project = @import("../project.zig");
@@ -61,25 +62,26 @@ pub fn write(request: Request) ![]const []const u8 {
     const public = ModuleColumns.init(&.{"name"}, &.{ "file", "name" }, &.{ "file", "imports" }, bundle.public_modules);
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
+    const StageInput = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.initial_library_stage)).@"fn".param_types[1].?);
 
-    const initial = try @import("cli_source").initial_library_stage.executeIn(request.allocator, .{
+    const initial = try compilation_exports.initial_library_stage(request.allocator, &.{
         .config = request.loaded.config,
         .root = request.loaded.project.root_dir,
         .settings = request.loaded.native_settings,
         .scope = request.loaded.abi_scope,
         .directory = request.directory,
-        .exports = zx.columns.columns(@FieldType(@import("cli_source").initial_library_stage.Input, "exports"), exported),
+        .exports = zx.columns.columns(@FieldType(StageInput, "exports"), exported),
         .generated = generated.input(),
         .public = public.input(),
         .abi_names = bundle.type_names,
         .abi_source = bundle.types,
         .bindings = .{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
         .files = .{
-            .generated = zx.columns.columns(@FieldType(@FieldType(@import("cli_source").initial_library_stage.Input, "files"), "generated"), generated_sources),
-            .public = zx.columns.columns(@FieldType(@FieldType(@import("cli_source").initial_library_stage.Input, "files"), "public"), public_sources),
+            .generated = zx.columns.columns(@FieldType(@FieldType(StageInput, "files"), "generated"), generated_sources),
+            .public = zx.columns.columns(@FieldType(@FieldType(StageInput, "files"), "public"), public_sources),
         },
         .ir_version = zx.ir_version,
-        .initializers = try zx.columns.bridge(@FieldType(@import("cli_source").initial_library_stage.Input, "initializers"), request.allocator, bundle.store_initializers),
+        .initializers = try zx.columns.bridge(@FieldType(StageInput, "initializers"), request.allocator, bundle.store_initializers),
     });
 
     var turn: Turn = .{ .stage = initial, .bundle = null };

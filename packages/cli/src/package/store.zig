@@ -73,7 +73,7 @@ pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8
     var redirect_buffer: [8192]u8 = undefined;
     var response = try request.receiveHead(&redirect_buffer);
 
-    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, .{
+    const decision = try @import("cli_source").cli_exports.package_archive_body_limit(allocator, .{
         .ok = response.head.status == .ok,
         .identity = response.head.content_encoding == .identity,
         .length = response.head.content_length,

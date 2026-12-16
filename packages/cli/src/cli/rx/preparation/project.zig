@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx_exports = @import("cli_source").rx_exports;
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const rx = @import("rx");
@@ -109,7 +110,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     var stores = try Inputs.StoreHost(rule, initialKnown).init(execution, options.inputs);
     const roots = zx.memory.borrowTextColumn("root", project.package_scopes);
 
-    var input = try @import("cli_source").initial_rx_preparation.executeIn(allocator, .{
+    var input = try rx_exports.initial_rx_preparation(allocator, &.{
         .root = project.root_dir,
         .entry = project.entry,
         .scope_roots = zx.columns.pointer(Paths, &roots),
@@ -209,7 +210,7 @@ fn inferPreparedProject(self: *State) !bool {
 
     const issue = value.diagnostic;
 
-    try options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.allocator, .{
+    try options.writer.writeAll(try rx_exports.cli_diagnostic(self.allocator, &.{
         .path = issue.path, .code = issue.code, .message = issue.message,
         .position = .{ .line = issue.location.line, .column = issue.location.column }, .source = null,
     }));

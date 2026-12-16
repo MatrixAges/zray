@@ -1,10 +1,14 @@
 const std = @import("std");
-const scan = @import("cli_source").native_zig_builtins;
+const compilation_exports = @import("cli_source").compilation_exports;
+const zx = @import("zx");
 const rule = @import("cli_source").native_bundle;
 const watch = @import("watch_inputs");
 const Inputs = watch.Inputs;
-const owned = @import("cli_source").native_bundle_output;
-pub const Options = @FieldType(@import("cli_source").initial_native_bundle.Input, "options");
+const ScanResult = @typeInfo(@TypeOf(compilation_exports.native_zig_builtins)).@"fn".return_type.?;
+const Builtins = @typeInfo(ScanResult).error_union.payload;
+const BundleResult = @typeInfo(@TypeOf(compilation_exports.native_bundle_output)).@"fn".return_type.?;
+const BundleInput = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.initial_native_bundle)).@"fn".param_types[1].?);
+pub const Options = @FieldType(BundleInput, "options");
 
 fn initEmptyStore(comptime T: type) T {
     if (comptime @hasField(T, "paths")) {
@@ -21,7 +25,7 @@ fn initEmptyStore(comptime T: type) T {
     };
 }
 
-pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*Inputs) !owned.Output {
+pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*Inputs) !@typeInfo(BundleResult).error_union.payload {
     const observation = if (inputs) |tracking| tracking.context() else undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -34,7 +38,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     const LoadedItem = std.meta.Child(@FieldType(Step, "loaded"));
     var continuation: Step = undefined;
     var loaded: LoadedItem = undefined;
-    var input = try @import("cli_source").initial_native_bundle.executeIn(arena.allocator(), .{ .registration = if (inputs != null) observation else null, .directory = directory, .project_root = project_root, .header_absolute = if (options.header) |header| std.fs.path.isAbsolute(header) else false, .options = options });
+    var input = try compilation_exports.initial_native_bundle(arena.allocator(), &.{ .registration = if (inputs != null) observation else null, .directory = directory, .project_root = project_root, .header_absolute = if (options.header) |header| std.fs.path.isAbsolute(header) else false, .options = options });
 
     const result = while (true) {
         const outcome = try rule.executeIn(execution, input, &host, io);
@@ -46,7 +50,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         const pending = continuation.request.?;
         const temporary = arena.allocator();
         const content = pending.cached orelse try std.Io.Dir.cwd().readFileAllocOptions(io, pending.item.path, temporary, .unlimited, .of(u8), 0);
-        const builtins: ?scan.Output = if (pending.action == .ReadAsset) &.{} else try readBuiltins(temporary, content);
+        const builtins: ?Builtins = if (pending.action == .ReadAsset) &.{} else try readBuiltins(temporary, content);
         loaded = .{ .request = pending, .content = content, .builtins = builtins orelse &.{}, .parse_failed = builtins == null };
         continuation.loaded = loaded;
         input.continuation = continuation;
@@ -58,10 +62,13 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 
-    return owned.executeIn(allocator, @import("zx").columns.pointer(owned.Input, result));
+    const Param = @typeInfo(@TypeOf(compilation_exports.native_bundle_output)).@"fn".param_types[1].?;
+    const bundle = zx.columns.pointer(zx.facade.DerefOne(Param), result);
+
+    return compilation_exports.native_bundle_output(allocator, &bundle);
 }
 
-fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?scan.Output {
+fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?Builtins {
     var tree = try std.zig.Ast.parse(allocator, bytes.ptr[0..bytes.len :0], .{});
 
     defer tree.deinit(allocator);
@@ -75,7 +82,7 @@ fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?scan.Output {
 
     const nodes = tree.nodes;
 
-    return try scan.executeIn(allocator, .{
+    return try compilation_exports.native_zig_builtins(allocator, &.{
         .source = bytes,
         .node_tags = std.mem.sliceAsBytes(nodes.items(.tag)),
         .main_tokens = nodes.items(.main_token),

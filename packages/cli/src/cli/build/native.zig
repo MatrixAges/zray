@@ -65,7 +65,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     else
         std.Target.Query{};
 
-    const configured_target = if (options.target == null and try source.native_build_host_target.executeValue(scratch, .{ .host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag), .bundled = @import("bundle").zig_host })) try builtin.target.zigTriple(scratch) else null;
+    const configured_target = if (options.target == null and try source.cli_exports.native_build_host_target(scratch, .{ .host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag), .bundled = @import("bundle").zig_host })) try builtin.target.zigTriple(scratch) else null;
     const configured_global = context.environment.get("ZIG_GLOBAL_CACHE_DIR");
     const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(scratch, context.environment) else null;
     const observation_context = if (tracking) |inputs| inputs.context() else undefined;
@@ -103,7 +103,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const Generated = if (@typeInfo(GeneratedField) == .optional) @typeInfo(GeneratedField).optional.child else GeneratedField;
     const zx_columns = zx.columns;
 
-    var invocation = try source.initial_native_application.executeIn(scratch, .{
+    var invocation = try source.rx_exports.initial_native_application(scratch, &.{
         .abi = null,
         .registration = if (tracking != null) observation_context else null,
         .output = options.output.?,

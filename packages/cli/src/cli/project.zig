@@ -3,6 +3,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const compiler = @import("compiler");
 const zx = @import("zx");
 const rules = @import("cli_source");
+const compilation_exports = rules.compilation_exports;
 const scope_loader = rules.native_scope_load;
 const Scope = scope_loader.Input;
 const Compiled = std.meta.Child(@FieldType(Scope, "library"));
@@ -57,9 +58,10 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
     const registration = if (inputs) |tracked| tracked.context() else undefined;
     var scopes = try Inputs.StoreHost(scope_loader, initialScopeRegistry).init(execution, inputs);
     const roots = zx.memory.borrowTextColumn("root", packages.scopes);
+    const ScopeInput = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.initial_native_scope)).@"fn".param_types[1].?);
 
-    var request = try rules.initial_native_scope.executeIn(allocator, .{
-        .roots = zx.columns.columns(@FieldType(rules.initial_native_scope.Input, "roots"), roots),
+    var request = try compilation_exports.initial_native_scope(allocator, &.{
+        .roots = zx.columns.columns(@FieldType(ScopeInput, "roots"), roots),
         .manifests = packages.manifests,
         .owner = owner,
         .entry_root = root_dir,

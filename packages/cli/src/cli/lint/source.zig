@@ -1,4 +1,5 @@
 const std = @import("std");
+const lint_exports = @import("cli_source").lint_exports;
 const compiler = @import("compiler");
 const lint = @import("lint");
 const rx = @import("rx");
@@ -85,7 +86,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 }
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!Issue {
-    return @import("cli_source").lint_owned_issue.executeIn(allocator, .{
+    return lint_exports.lint_owned_issue(allocator, .{
         .line = line,
         .column = column,
         .code = code,

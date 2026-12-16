@@ -2,10 +2,10 @@ const std = @import("std");
 const source = @import("cli_source");
 const testing = std.testing;
 
-fn parse(allocator: std.mem.Allocator, extra: []const []const u8) !source.arguments.Output {
+fn parse(allocator: std.mem.Allocator, extra: []const []const u8) @typeInfo(@TypeOf(source.cli_exports.arguments)).@"fn".return_type.? {
     const args = try std.mem.concat(allocator, []const u8, &.{ &.{ "build", "main.rx", "--out", "app" }, extra });
 
-    return source.arguments.executeIn(allocator, .{
+    return source.cli_exports.arguments(allocator, .{
         .args = args,
         .maximum = std.math.maxInt(usize),
     });

@@ -40,7 +40,7 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !a
 
     if (c.yaml_document_get_root_node(&next) == null) return decoded;
 
-    return rules.manifest_document_issue.executeIn(allocator, .{
+    return rules.cli_exports.manifest_document_issue(allocator, .{
         .line = next.start_mark.line,
         .column = next.start_mark.column,
         .trailing = true,
@@ -51,7 +51,7 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !a
 fn parserFailure(allocator: std.mem.Allocator, parser: *const c.yaml_parser_t) !abi.ParsedManifest {
     if (parser.@"error" == c.YAML_MEMORY_ERROR) return error.OutOfMemory;
 
-    return rules.manifest_document_issue.executeIn(allocator, .{
+    return rules.cli_exports.manifest_document_issue(allocator, .{
         .line = parser.problem_mark.line,
         .column = parser.problem_mark.column,
         .problem = if (parser.problem == null) null else std.mem.span(parser.problem),

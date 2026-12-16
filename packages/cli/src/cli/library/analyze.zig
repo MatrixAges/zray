@@ -10,6 +10,7 @@ const Libraries = @import("inputs.zig");
 const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
 const CompiledLoad = std.meta.Child(@FieldType(workflow.Output, "compiled"));
 const rules = @import("cli_source");
+const compilation_exports = rules.compilation_exports;
 const zx = @import("zx");
 
 pub const Module = struct {
@@ -70,8 +71,9 @@ pub const Result = struct {
 
         const temporary = scratch.allocator();
         const sources = memory.borrowListColumn([]const u8, "sources", "path", modules);
+        const SourcesInput = zx.facade.DerefOne(@typeInfo(@TypeOf(compilation_exports.library_sources)).@"fn".param_types[1].?);
 
-        const layout = rules.library_sources.executeIn(temporary, .{ .sources = zx.columns.columns(@FieldType(rules.library_sources.Input, "sources"), sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
+        const layout = compilation_exports.library_sources(temporary, &.{ .sources = zx.columns.columns(@FieldType(SourcesInput, "sources"), sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
             else => return err,
         };
@@ -106,7 +108,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input = try rules.initial_library_analysis.executeIn(invocation.allocator(), .{ .exports = exports, .root = options.loaded.project.root_dir, .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry });
+    var input = try compilation_exports.initial_library_analysis(invocation.allocator(), &.{ .exports = exports, .root = options.loaded.project.root_dir, .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry });
 
     while (true) {
         const step = try workflow.executeIn(invocation.allocator(), input);
@@ -267,7 +269,7 @@ fn append(self: *State, row: u64, value: Module) !abi.Inference {
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
 
-    return rules.library_inference_issue.executeIn(allocator, .{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
+    return compilation_exports.library_inference_issue(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
 }
 
 fn loadCompiled(allocator: std.mem.Allocator, options: Options, plan: CompiledLoad) !Result {

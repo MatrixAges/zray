@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx_exports = @import("cli_source").rx_exports;
 const rx = @import("rx");
 const compiler = @import("compiler");
 const project = @import("../project.zig");
@@ -86,7 +87,7 @@ pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem
 }
 
 fn execute(state: *State) !bool {
-    var input = try @import("cli_source").initial_rx_check.executeIn(state.allocator, {});
+    var input = try rx_exports.initial_rx_check(state.allocator, {});
 
     while (true) {
         const step = try rule.executeIn(state.allocator, input);
@@ -206,7 +207,7 @@ fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const 
     if (result.* == .diagnostic) {
         const issue = result.diagnostic;
 
-        const text = try @import("cli_source").cli_diagnostic.executeIn(self.allocator, .{
+        const text = try rx_exports.cli_diagnostic(self.allocator, &.{
             .path = issue.path, .code = issue.code, .message = issue.message, .source = null,
             .position = .{ .line = issue.location.line, .column = issue.location.column },
         });
@@ -358,15 +359,19 @@ const Function = struct {
 fn loadFunctionProject(state: *State, input: *Input) !void {
     const self = &state.function.?;
     const scope_roots = zx.memory.borrowTextColumn("root", state.project.package_scopes);
-    const reuse_root = @import("cli_source").rx_reuse_root;
+    const reuse_root = rx_exports.rx_reuse_root;
+    const Param = @typeInfo(@TypeOf(reuse_root)).@"fn".param_types[1].?;
+    const Request = zx.facade.DerefOne(Param);
 
-    if (try reuse_root.executeIn(self.allocator, .{
+    const request: Request = .{
         .loaded = state.loaded_project != null,
         .has_config = state.config_path != null,
         .root = state.root,
         .path = self.path,
-        .scope_roots = zx.columns.pointer(@FieldType(reuse_root.Input, "scope_roots"), &scope_roots),
-    })) {
+        .scope_roots = zx.columns.pointer(@FieldType(Request, "scope_roots"), &scope_roots),
+    };
+
+    if (try reuse_root(self.allocator, zx.facade.ref(Param, &request))) {
         self.loaded = state.loaded_project.?;
         self.loaded.project.entry = self.path;
         input.load_issue = self.loaded.diagnostic;
@@ -424,17 +429,21 @@ fn analyzeFunctionSignatures(state: *State) !?SignatureCheck {
     const modules = result.data.modules;
     const flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
     const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "signature", "deferred_source" }, modules);
-    const delegate = @import("cli_source").rx_signature_delegate;
-    const View = @FieldType(delegate.Input, "deferred");
+    const delegate = rx_exports.rx_signature_delegate;
+    const Param = @typeInfo(@TypeOf(delegate)).@"fn".param_types[1].?;
+    const Request = zx.facade.DerefOne(Param);
+    const View = @FieldType(Request, "deferred");
 
-    return try delegate.executeIn(self.allocator, .{
+    const request: Request = .{
         .default_call = checked.default_call,
         .rejected = checked.rejected,
         .deferred = .{
             .flags = zx.columns.pointer(@FieldType(View, "flags"), &flags),
             .paths = zx.columns.pointer(@FieldType(View, "paths"), &paths),
         },
-    });
+    };
+
+    return try delegate(self.allocator, zx.facade.ref(Param, &request));
 }
 
 fn analyzeCheckedFunction(state: *State) !bool {
@@ -448,7 +457,7 @@ fn analyzeCheckedFunction(state: *State) !bool {
     if (analyzed.value == .diagnostic) return report(self.allocator, state.writer, inputs, analyzed.value.diagnostic);
 
     const checked = named.inspect(self.calls, analyzed.modules, self.path);
-    const diagnostic = try @import("cli_source").rx_function_analysis_diagnostic.executeIn(self.allocator, .{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
+    const diagnostic = try rx_exports.rx_function_analysis_diagnostic(self.allocator, &.{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
 
     if (diagnostic) |message| try state.writer.writeAll(message);
 
@@ -458,7 +467,7 @@ fn analyzeCheckedFunction(state: *State) !bool {
 fn report(allocator: std.mem.Allocator, writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue: anytype) !bool {
     const input = inputs[issue.source_index orelse 0];
 
-    const text = try @import("cli_source").cli_diagnostic.executeIn(allocator, .{
+    const text = try rx_exports.cli_diagnostic(allocator, &.{
         .path = input.path, .code = @tagName(issue.code), .message = issue.message, .position = null,
         .source = .{ .bytes = input.original orelse input.source, .offset = issue.span.start },
     });
@@ -516,7 +525,7 @@ fn validate(allocator: std.mem.Allocator, documents: []const rx.TextSource, writ
 }
 
 fn reportRx(allocator: std.mem.Allocator, writer: *std.Io.Writer, path: []const u8, issue: rx.Diagnostic) !bool {
-    const message = try @import("cli_source").cli_diagnostic.executeIn(allocator, .{
+    const message = try rx_exports.cli_diagnostic(allocator, &.{
         .path = path, .code = @tagName(issue.code), .message = issue.message,
         .source = null, .position = .{ .line = issue.location.line, .column = issue.location.column },
     });

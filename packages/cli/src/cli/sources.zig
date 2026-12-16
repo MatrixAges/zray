@@ -68,7 +68,7 @@ pub fn readText(io: std.Io, allocator: std.mem.Allocator, path: []const u8, cach
 
     const limit = rules.cli_constants.@"zx.constants".source_maximum_bytes;
 
-    const source = rules.read_source_text.executeIn(allocator, path, io) catch |err| switch (err) {
+    const source = rules.cli_exports.read_source_text(allocator, path, io) catch |err| switch (err) {
         error.InvalidUtf8 => try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)),
         else => return err,
     };
@@ -126,11 +126,12 @@ pub const Traversal = struct {
         try traversal.sources.append(traversal.allocator, .{ .path = path, .source = source });
 
         var host = try Inputs.StoreHost(rule, emptyDiscovery).init(arena.allocator(), null);
+        const DiscoveryInput = std.meta.Child(@typeInfo(@TypeOf(rules.cli_exports.initial_source_discovery)).@"fn".param_types[1].?);
 
-        var exchange = try rules.initial_source_discovery.executeIn(arena.allocator(), .{
+        var exchange = try rules.cli_exports.initial_source_discovery(arena.allocator(), &.{
             .root = project.root_dir,
             .root_path = path,
-            .scope_roots = zx.columns.columns(@FieldType(rules.initial_source_discovery.Input, "scope_roots"), roots),
+            .scope_roots = zx.columns.columns(@FieldType(DiscoveryInput, "scope_roots"), roots),
             .windows = windows,
             .row = row,
             .known = known,

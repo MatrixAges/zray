@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx_exports = @import("cli_source").rx_exports;
 const rx = @import("rx");
 const compiler = @import("compiler");
 const rx_analysis = @import("rx_analysis");
@@ -40,12 +41,16 @@ pub const Result = struct {
 
 fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !GatewayRoutes {
     const zx = @import("zx");
-    const route_services = @import("cli_source").gateway_route_services;
+    const route_services = rx_exports.gateway_route_services;
+    const Param = @typeInfo(@TypeOf(route_services)).@"fn".param_types[1].?;
+    const Request = zx.facade.DerefOne(Param);
 
-    return route_services.executeIn(allocator, .{
-        .services = zx.columns.columns(@FieldType(route_services.Input, "services"), zx.memory.borrowTextColumn("service", definition.routes)),
+    const request: Request = .{
+        .services = zx.columns.columns(@FieldType(Request, "services"), zx.memory.borrowTextColumn("service", definition.routes)),
         .service_routes = definition.service_routes,
-    });
+    };
+
+    return route_services(allocator, zx.facade.ref(Param, &request));
 }
 
 pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
@@ -79,7 +84,6 @@ pub const State = struct {
     import_scope: compiler.project.ImportScope = undefined,
     documents: std.ArrayList(Document) = .empty,
     checked: ?rx.Result = null,
-    const Event = @import("cli_source").rx_reference_event;
     const Kind = abi.native.@"zig:rx_collection_host".ReferenceKind;
     const Role = rx_analysis.project.source_graph.Reference;
     const Location = rx.ast.Location;
@@ -112,7 +116,7 @@ pub const State = struct {
     fn recordReference(self: *State, kind: Kind, path: []const u8, at: Location, role: Role, member: ?[]const u8, known: ?compiler.project.PackageMatch) Error!void {
         const allocator = self.temporary.allocator();
 
-        const row = Event.executeIn(allocator, .{
+        const row = rx_exports.rx_reference_event(allocator, &.{
             .kind = kind,
             .path = path,
             .member = member,
@@ -165,7 +169,7 @@ pub const State = struct {
 
         try stores.initialize();
 
-        var input = try @import("cli_source").initial_rx_collection.executeIn(allocator, .{
+        var input = try rx_exports.initial_rx_collection(allocator, &.{
             .entry = options.entry,
             .root = root,
             .physical_root = physical_root,
@@ -501,7 +505,7 @@ fn prepareCollectionGateway(self: *State, row: u64) !?GatewayRoutes {
 }
 
 fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
-    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.temporary.allocator(), .{
+    try self.options.writer.writeAll(try rx_exports.cli_diagnostic(self.temporary.allocator(), &.{
         .path = path,
         .code = code,
         .message = message,

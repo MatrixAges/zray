@@ -6,7 +6,9 @@ const project_loader = @import("project.zig");
 const shortcuts = @import("shortcuts.zig");
 const sources = @import("sources.zig");
 const Libraries = @import("library/inputs.zig");
-const Options = std.meta.Child(@FieldType(@import("cli_source").arguments.Output, "options"));
+const cli_source = @import("cli_source");
+const Arguments = @typeInfo(@TypeOf(cli_source.cli_exports.arguments)).@"fn".return_type.?;
+const Options = std.meta.Child(@FieldType(@typeInfo(Arguments).error_union.payload, "options"));
 
 fn collectFiles(io: std.Io, allocator: std.mem.Allocator, options: Options, strict: bool, stderr: *std.Io.Writer) !?[]const []const u8 {
     const raw_inputs: []const []const u8 = if (options.inputs.len != 0) options.inputs else &.{options.input};
@@ -322,7 +324,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
             if (report_errors) {
                 const src = if (issue.source_index) |i| if (i < detected.sources.len) detected.sources[i] else null else null;
 
-                try stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(allocator, .{ .path = if (src) |s| s.path else path, .code = @tagName(issue.code), .message = issue.message, .position = null, .source = .{ .bytes = if (src) |s| s.original orelse s.source else entry_read.source, .offset = issue.span.start } }));
+                try stderr.writeAll(try cli_source.rx_exports.cli_diagnostic(allocator, &.{ .path = if (src) |s| s.path else path, .code = @tagName(issue.code), .message = issue.message, .position = null, .source = .{ .bytes = if (src) |s| s.original orelse s.source else entry_read.source, .offset = issue.span.start } }));
             }
 
             return false;

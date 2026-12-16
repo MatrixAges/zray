@@ -3,7 +3,8 @@ const Source = @import("cli_source");
 const Native = @import("cli_abi").layouts.@"zig:native_build_host";
 const Self = @This();
 pub const Inputs = @import("observed").Inputs;
-pub const Options = std.meta.Child(@FieldType(Source.arguments.Output, "options"));
+const ParseResult = @typeInfo(@TypeOf(Source.cli_exports.arguments)).@"fn".return_type.?;
+pub const Options = std.meta.Child(@FieldType(@typeInfo(ParseResult).error_union.payload, "options"));
 pub const Cache = Native.BackendCache;
 const Dependencies = Source.backend_inputs.Output;
 const io = std.testing.io;
@@ -46,7 +47,7 @@ pub fn init() !Self {
     const output = try std.fs.path.join(owned, &.{ root, "output" });
     const output_assembly = try std.fs.path.join(owned, &.{ root, "output.s" });
 
-    const parsed = try Source.arguments.executeIn(owned, .{
+    const parsed = try Source.cli_exports.arguments(owned, .{
         .args = &.{ "build", input, "--out", output, "--asm", output_assembly },
         .maximum = std.math.maxInt(usize),
     });

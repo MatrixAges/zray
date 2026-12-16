@@ -22,7 +22,7 @@ pub fn main(init: std.process.Init) !void {
     defer stdout.flush() catch {};
     defer stderr.flush() catch {};
 
-    const request = try rules.command_request.executeIn(allocator, args[1..]);
+    const request = try rules.cli_exports.command_request(allocator, args[1..]);
     const check = @import("cli/rx/load.zig");
 
     const success = switch (request.action) {
@@ -88,7 +88,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
 
     if (installing) init.io.random(&nonce);
 
-    const command = try rules.initial_package_command.executeIn(allocator, .{
+    const command = try rules.cli_exports.initial_package_command(allocator, &.{
         .request = request,
         .source = @import("bundle").index,
         .args = if (installing) args[1..] else args,
@@ -121,7 +121,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
     const report = entry.executeIn(allocator, command, &stores, init.io) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
-        const Failure = rules.package_command_failure.Input;
+        const Failure = std.meta.Child(@typeInfo(@TypeOf(rules.cli_exports.package_command_failure)).@"fn".param_types[1].?);
         var phase: @FieldType(Failure, "workspace_phase") = .Idle;
 
         inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |field| {
@@ -130,7 +130,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
             if (comptime @hasField(@import("zx").facade.DerefOne(@TypeOf(store)), "workspace_operation")) phase = store.workspace_operation;
         }
 
-        const message = try rules.package_command_failure.executeIn(allocator, .{ .command = command, .error_name = @errorName(err), .workspace_phase = phase });
+        const message = try rules.cli_exports.package_command_failure(allocator, &.{ .command = command, .error_name = @errorName(err), .workspace_phase = phase });
 
         try stderr.writeAll(message orelse return err);
 
@@ -147,7 +147,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
         defer rows.deinit();
 
         for (0..@as(usize, @intCast(graph.row_count))) |index| {
-            try stdout.writeAll(try rules.graph_presentation_row.executeIn(rows.allocator(), .{ .members = graph.members.?, .graph = graph.loaded, .index = index, .count = graph.row_count }));
+            try stdout.writeAll(try rules.cli_exports.graph_presentation_row(rows.allocator(), &.{ .members = graph.members.?, .graph = graph.loaded, .index = index, .count = graph.row_count }));
 
             _ = rows.reset(.retain_capacity);
         }
@@ -157,7 +157,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
 }
 
 fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
-    const parsed = try rules.arguments.executeIn(init.arena.allocator(), .{
+    const parsed = try rules.cli_exports.arguments(init.arena.allocator(), .{
         .args = args,
         .maximum = std.math.maxInt(usize),
     });
