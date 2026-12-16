@@ -30,9 +30,10 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
     prepare.addFileArg(compiler.namedLazyPath("generation_manifest"));
     prepare.addDirectoryArg(b.path("tests/bootstrap"));
 
-    const manifest = prepare.addOutputFileArg("parser_fixtures.json");
+    const manifest = prepare.addOutputFileArg("parser_fixtures.pkg.yaml");
     const generate = std.Build.Step.Run.create(b, "generate-parser-fixtures");
 
+    generate.setCwd(compiler.path("src"));
     generate.addFileArg(compiler.namedLazyPath("source_generator"));
     generate.addArg("--manifest");
     generate.addFileArg(manifest);

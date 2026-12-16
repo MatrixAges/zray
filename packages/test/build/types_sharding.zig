@@ -10,9 +10,10 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
     const generate = std.Build.Step.Run.create(b, "generate-types-sharding");
 
+    generate.setCwd(compiler.path("src"));
     generate.addFileArg(compiler.namedLazyPath("source_generator"));
     generate.addArg("--manifest");
-    generate.addFileArg(prepare.addOutputFileArg("shards_manifest.json"));
+    generate.addFileArg(prepare.addOutputFileArg("shards_manifest.pkg.yaml"));
 
     const output = generate.addOutputDirectoryArg("types_sharder");
 

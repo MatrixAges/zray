@@ -607,17 +607,13 @@ const Loader = struct {
 };
 
 pub fn load(io: std.Io, allocator: std.mem.Allocator, manifest_path: []const u8) !Loaded {
+    if (!std.mem.endsWith(u8, manifest_path, ".yaml") and !std.mem.endsWith(u8, manifest_path, ".yml"))
+        return error.UnsupportedManifestFormat;
+
     const source = try std.Io.Dir.cwd().readFileAlloc(io, manifest_path, allocator, .unlimited);
+    const loader = Loader{ .io = io, .allocator = allocator, .dir = path.dirname(manifest_path) orelse "." };
 
-    if (std.mem.endsWith(u8, manifest_path, ".yaml") or std.mem.endsWith(u8, manifest_path, ".yml")) {
-        const loader = Loader{ .io = io, .allocator = allocator, .dir = path.dirname(manifest_path) orelse "." };
-
-        return loader.project(source);
-    }
-
-    const project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, source, .{ .ignore_unknown_fields = true });
-
-    return .{ .source = source, .project = project, .extra_alias_roots = &.{} };
+    return loader.project(source);
 }
 
 test "block and flow package fields preserve quoted text and declaration order" {
@@ -699,7 +695,7 @@ test "reject private fields, conflicting entries and malformed interfaces" {
     try std.testing.expectError(error.EmptyEntrySet, (Package{}).entries(a));
 }
 
-test "load JSON without changing source bytes" {
+test "reject non-yaml manifest files" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();
@@ -711,19 +707,11 @@ test "load JSON without changing source bytes" {
     const io = std.testing.io;
     const allocator = arena.allocator();
 
-    const json =
-        \\{"roots":[{"path":"src"}],"entries":[{"path":"main.rx","name":"main"}],
-        \\"packages":[],"interfaces":[],"extra":true}
-    ;
-    try tmp.dir.writeFile(io, .{ .sub_path = "manifest.json", .data = json });
+    try tmp.dir.writeFile(io, .{ .sub_path = "manifest.json", .data = "{}" });
 
     const file = try tmp.dir.realPathFileAlloc(io, "manifest.json", allocator);
-    const loaded = try load(io, allocator, file);
 
-    try std.testing.expectEqualStrings(json, loaded.source);
-    try std.testing.expectEqualStrings("src", loaded.project.roots[0].path);
-    try std.testing.expectEqualStrings("main.rx", loaded.project.entries[0].path);
-    try std.testing.expectEqual(0, loaded.extra_alias_roots.len);
+    try std.testing.expectError(error.UnsupportedManifestFormat, load(io, allocator, file));
 }
 
 test "load nested, sibling and glob workspace packages in dependency order" {

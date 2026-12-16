@@ -1,0 +1,13 @@
+# Wave 471: EU-4 — 测试动态清单全迁标准 `pkg.yaml` 并退役 `--manifest <*.json>`，收口 `[x] EU-1..4`
+
+**结论**：将 [parser.zig](../../../packages/compiler/build/parser.zig) `generation_manifest` 直接绑定至标准 `main.pkg.yaml` 并删除 `compat_main.json`，将 `packages/test` 4 个动态测试清单生成器与 [report_unreferenced.zig](../../../packages/compiler/build/report_unreferenced.zig) 测试夹具全数迁为标准 `pkg.yaml`，彻底从 [manifest_loader.zig](../../../packages/compiler/build/manifest_loader.zig) / [bind_interfaces.zig](../../../packages/compiler/build/bind_interfaces.zig) / [smoke_stage1.py](../../../scripts/smoke_stage1.py) 退役 `--manifest <*.json>`（非 YAML 清单硬拒绝并返回 `error.UnsupportedManifestFormat`），三阶段不动点逐字节一致并晋升 `w471-stage3` 为新 `stage0`，正式勾选 `[x] EU-4` 与 `[x] EU-1..4`。
+
+- **Stage0**: `.zig-cache/verification-tmp/w471-stage3/bin/zxc-bootstrap`（`12.79 MB` / `13,414,912 B`，SHA-256 `a852d8a0f95433bcfe071ae4ed248f5c8dd4231dae10d66b095c843dae80b27c`，`stage2 == stage3` 逐字节一致）
+- **Smoke / Perf**: `STAGE1_SMOKE=PASS`（`wall=9.98s`、`max_rss=330MB`、`bin=12.79MB`）；Tier 1 内核烟测 `wall=10.00s`、`max_rss=334MB`；`cli` 产物体积 `18,990,192 B`（零膨胀）
+- **Verify**: `manifest_loader` 单元测试 `6/6`、`test_verify_scripts.py` `5/5`、`--manifest reject.json` 稳定返回 `UnsupportedManifestFormat`、`verify_tier1.py` `12/12`（`517.3s`）、`test-{function-effects,types-sharding,type-parser-resources,template-preparation-resources,expression-preparation-resources}` 全部通过、`test-loan-source-report` 清单生成/编译及 `Source reports identity loans from actual typed IR` 通过（`source_cost` 为既有 ReleaseSmall 基准项）、`npm run test:rules` `49/49`、`REPO_RULES=PASS`（`unref=0`）、`AUDIT=PASS`
+
+## 核心改动
+
+- **退役 `--manifest <*.json>` 与 `compat_main.json`（`packages/compiler/build/{parser,manifest_loader,bind_interfaces,entries,report_unreferenced}.zig`、`scripts/{smoke_stage1,test_verify_scripts}.py`）**：仅接受 `.yaml`/`.yml` 清单，重写 `buildTestEntriesManifest` 输出 `test_entries.pkg.yaml`，移除 `entries.zig` 废弃 `jsonStringify`（手写 Zig 净减 `61` 行）。
+- **测试动态清单迁为 `*.pkg.yaml` 与消除最后 2 条别名（`packages/test/build/{function_effects,types_sharding,parser_programs,loan_report}.zig`、`manifest.ts`/`parser_manifest.ts`/`source_manifest.ts`）**：4 组构建生成器改从 `compiler/src` 工作目录读取 `*.pkg.yaml`；将 `probe/collect.zx` 改名为 [linear.zx](../../../packages/test/tests/ownership/lifetimes/source/linear.zx) 消除 `$ctx.collect` 同名冲突，使 [build.rx](../../../packages/test/tests/ownership/lifetimes/source/build.rx) 与 [model.zx](../../../packages/test/tests/ownership/lifetimes/source/model.zx) 直连 `genz/analysis/scope/reads/{collect,model}`。
+- **Diff**: 19 changed/added/deleted 源码文件（含 1 删 1 增重命名 `.zx`、9 `.zig`、4 `.ts`、2 `.rx`/`.zx`、2 `.py`）+ 本波文档，零 `--serve` 或 worktree 残留。

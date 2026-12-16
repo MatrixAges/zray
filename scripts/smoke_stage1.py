@@ -19,7 +19,7 @@ DEFAULT_CACHE_O = ROOT / "packages" / "compiler" / ".zig-cache" / "o"
 
 
 def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
-    """Return the newest depth-1 */manifests/main.pkg.yaml / main.json inside cache_o_dir without recursive walking."""
+    """Return the newest depth-1 */manifests/main.pkg.yaml inside cache_o_dir without recursive walking."""
     if not cache_o_dir.is_dir():
         return None
     newest_path: Path | None = None
@@ -28,21 +28,20 @@ def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
         for entry in entries:
             if not entry.is_dir(follow_symlinks=False):
                 continue
-            for name in ("main.pkg.yaml", "main.json"):
-                candidate = Path(entry.path) / "manifests" / name
-                try:
-                    mtime = candidate.stat().st_mtime_ns
-                except OSError:
-                    continue
-                if mtime > newest_mtime:
-                    newest_mtime = mtime
-                    newest_path = candidate
+            candidate = Path(entry.path) / "manifests" / "main.pkg.yaml"
+            try:
+                mtime = candidate.stat().st_mtime_ns
+            except OSError:
+                continue
+            if mtime > newest_mtime:
+                newest_mtime = mtime
+                newest_path = candidate
     return newest_path
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run a bounded 30s single-manifest main.pkg.yaml / main.json smoke test against stage1 zxc-bootstrap."
+        description="Run a bounded 30s single-manifest main.pkg.yaml smoke test against stage1 zxc-bootstrap."
     )
     parser.add_argument(
         "--bin",
@@ -52,7 +51,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--manifest",
         default="",
-        help="Explicit path to rewritten manifests/main.pkg.yaml / main.json (default: newest depth-1 packages/compiler/.zig-cache/o/*/manifests/main.pkg.yaml / main.json).",
+        help="Explicit path to rewritten manifests/main.pkg.yaml (default: newest depth-1 packages/compiler/.zig-cache/o/*/manifests/main.pkg.yaml).",
     )
     parser.add_argument(
         "--timeout",
@@ -64,13 +63,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--max-rss-mb",
         type=float,
         default=1200.0,
-        help="Hard peak RSS ceiling in MB for main.pkg.yaml / main.json smoke (default: 1200; 0 disables).",
+        help="Hard peak RSS ceiling in MB for main.pkg.yaml smoke (default: 1200; 0 disables).",
     )
     parser.add_argument(
         "--max-wall-s",
         type=float,
         default=12.0,
-        help="Hard wall-clock ceiling in seconds for main.pkg.yaml / main.json smoke (default: 12; 0 disables).",
+        help="Hard wall-clock ceiling in seconds for main.pkg.yaml smoke (default: 12; 0 disables).",
     )
     parser.add_argument(
         "--max-bin-mb",
@@ -115,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_path = find_latest_main_manifest(DEFAULT_CACHE_O)
         if manifest_path is None:
             sys.stderr.write(
-                f"[smoke_stage1] ERROR: no depth-1 */manifests/main.pkg.yaml / main.json found under {DEFAULT_CACHE_O}\n"
+                f"[smoke_stage1] ERROR: no depth-1 */manifests/main.pkg.yaml found under {DEFAULT_CACHE_O}\n"
             )
             return 2
 

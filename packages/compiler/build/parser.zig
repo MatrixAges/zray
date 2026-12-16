@@ -140,21 +140,7 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
 
         _ = manifests.add(name, content);
 
-        // Keep the existing packages/test consumers working until they read package YAML.
-        if (set == .main) {
-            const project = manifest.Project{
-                .roots = &manifest_roots,
-                .entries = entries.of(.main),
-                .packages = &.{},
-                .interfaces = &main_interfaces,
-            };
-
-            const json = std.json.Stringify.valueAlloc(b.allocator, project, .{ .emit_null_optional_fields = false }) catch @panic("out of memory");
-
-            _ = manifests.add("compat_main.json", json);
-
-            b.addNamedLazyPath("generation_manifest", declarations.manifests.path(b, "compat_main.json"));
-        }
+        if (set == .main) b.addNamedLazyPath("generation_manifest", declarations.manifests.path(b, name));
 
         run.setCwd(b.path("src"));
         run.addArg("--manifest");

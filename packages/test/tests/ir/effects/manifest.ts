@@ -1,10 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const [base_path, output_path] = process.argv.slice(2)
-const manifest = JSON.parse(readFileSync(base_path, 'utf8')) as {
-    entries: Array<{ path: string; name: string }>
-}
+const base = readFileSync(base_path, 'utf8')
+const exports_block = /^exports:(?:\n  .*)*$/m
 
-manifest.entries = [{ path: 'zx/ir/canonical/functions/analyze.zx', name: 'analyze_effects' }]
+if (!exports_block.test(base)) throw new Error('Missing exports: section')
 
-writeFileSync(output_path, JSON.stringify(manifest))
+const manifest = base.replace(
+    exports_block,
+    `exports:
+  ./analyze_effects: zx/ir/canonical/functions/analyze.zx`
+)
+
+writeFileSync(output_path, manifest)

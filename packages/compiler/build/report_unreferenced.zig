@@ -1,7 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const manifest_loader = @import("manifest_loader.zig");
-const manifest_types = @import("generation_manifest.zig");
 
 const ManifestRun = struct {
     name: []const u8,
@@ -236,15 +235,13 @@ fn collectWorkspaceRuns(io: std.Io, allocator: std.mem.Allocator, repo_root: []c
             if (entry.kind != .directory) continue;
 
             for (names, 0..) |name, idx| {
-                for ([_][]const u8{ ".pkg.yaml", ".json" }) |suffix| {
-                    const rel = try std.fmt.allocPrint(allocator, "{s}/manifests/{s}{s}", .{ entry.name, name, suffix });
-                    const info = cache_dir.statFile(io, rel, .{ .follow_symlinks = true }) catch continue;
+                const rel = try std.fmt.allocPrint(allocator, "{s}/manifests/{s}.pkg.yaml", .{ entry.name, name });
+                const info = cache_dir.statFile(io, rel, .{ .follow_symlinks = true }) catch continue;
 
-                    if (found_paths[idx] != null and info.mtime.nanoseconds <= found_mtimes[idx]) continue;
+                if (found_paths[idx] != null and info.mtime.nanoseconds <= found_mtimes[idx]) continue;
 
-                    found_mtimes[idx] = info.mtime.nanoseconds;
-                    found_paths[idx] = try std.fs.path.join(allocator, &.{ compiler_cache_o, rel });
-                }
+                found_mtimes[idx] = info.mtime.nanoseconds;
+                found_paths[idx] = try std.fs.path.join(allocator, &.{ compiler_cache_o, rel });
             }
         }
     }
@@ -337,19 +334,18 @@ fn findLatestPackageManifest(io: std.Io, allocator: std.mem.Allocator, cache_o: 
 
         if (!ok) continue;
 
-        for ([_][]const u8{ "pkg.yaml", "manifest.json" }) |filename| {
-            const stat = sub.statFile(io, filename, .{ .follow_symlinks = true }) catch continue;
+        const stat = sub.statFile(io, "pkg.yaml", .{ .follow_symlinks = true }) catch continue;
 
-            if (best != null and stat.mtime.nanoseconds <= best_mtime) continue;
+        if (best != null and stat.mtime.nanoseconds <= best_mtime) continue;
 
-            best_mtime = stat.mtime.nanoseconds;
-            const dir_path = try std.fs.path.join(allocator, &.{ cache_o, entry.name });
+        best_mtime = stat.mtime.nanoseconds;
 
-            best = .{
-                .dir_path = dir_path,
-                .manifest_path = try std.fs.path.join(allocator, &.{ dir_path, filename }),
-            };
-        }
+        const dir_path = try std.fs.path.join(allocator, &.{ cache_o, entry.name });
+
+        best = .{
+            .dir_path = dir_path,
+            .manifest_path = try std.fs.path.join(allocator, &.{ dir_path, "pkg.yaml" }),
+        };
     }
 
     return best;
@@ -358,49 +354,6 @@ fn findLatestPackageManifest(io: std.Io, allocator: std.mem.Allocator, cache_o: 
 fn buildTestEntriesManifest(io: std.Io, allocator: std.mem.Allocator, repo_root: []const u8, base_main_manifest: []const u8, tmp_root: []const u8) ![]const u8 {
     const loaded = try manifest_loader.load(io, allocator, base_main_manifest);
     const parsed = loaded.project;
-    var roots: std.ArrayList(manifest_types.Root) = .empty;
-
-    try roots.appendSlice(allocator, parsed.roots);
-
-    try roots.appendSlice(allocator, &.{
-        .{
-            .path = try std.fs.path.join(allocator, &.{ repo_root, "packages", "test", "tests", "bootstrap", "expression_preparation" }),
-            .prefix = "fixtures/expression_preparation/",
-        },
-        .{
-            .path = try std.fs.path.join(allocator, &.{ repo_root, "packages", "test", "tests", "bootstrap", "type_parser" }),
-            .prefix = "fixtures/type_parser/",
-        },
-        .{
-            .path = try std.fs.path.join(allocator, &.{ repo_root, "packages", "test", "tests", "ownership", "lifetimes", "source" }),
-            .prefix = "probe/",
-        },
-    });
-
-    var packages: std.ArrayList(manifest_types.Package) = .empty;
-
-    try packages.appendSlice(allocator, parsed.packages);
-
-    const extra_pkgs = [_]manifest_types.Package{
-        .{ .specifier = "genz/scope_reads", .entry = "genz/analysis/scope/reads/collect.rx" },
-        .{ .specifier = "genz/scope_reads/model", .entry = "genz/analysis/scope/reads/model.zx" },
-        .{ .specifier = "core/bytes_index", .entry = "core/bytes_index/index.zx" },
-        .{ .specifier = "core/u64_map", .entry = "core/u64_map/index.zx" },
-    };
-
-    for (extra_pkgs) |candidate| {
-        var exists = false;
-
-        for (parsed.packages) |existing| {
-            if (std.mem.eql(u8, existing.specifier, candidate.specifier) and std.mem.eql(u8, existing.entry, candidate.entry)) {
-                exists = true;
-
-                break;
-            }
-        }
-
-        if (!exists) try packages.append(allocator, candidate);
-    }
 
     const test_entries = [_]@import("entries.zig").Entry{
         .{ .path = "zx/frontend/parser/templates/prepare.rx", .name = "test_template_direct" },
@@ -411,7 +364,7 @@ fn buildTestEntriesManifest(io: std.Io, allocator: std.mem.Allocator, repo_root:
         .{ .path = "zx/frontend/parser/type.rx", .name = "test_type_template" },
         .{ .path = "zx/ir/canonical/functions/analyze.zx", .name = "test_analyze_effects" },
         .{ .path = "probe/build.rx", .name = "test_loan_report" },
-        .{ .path = "probe/collect.zx", .name = "test_loan_collect" },
+        .{ .path = "probe/linear.zx", .name = "test_loan_collect" },
         .{ .path = "genz/analysis/scope/reads/collect.rx", .name = "test_loan_reads" },
         .{ .path = "probe/access.zx", .name = "test_loan_access" },
         .{ .path = "probe/plan.zx", .name = "test_loan_plan" },
@@ -420,19 +373,47 @@ fn buildTestEntriesManifest(io: std.Io, allocator: std.mem.Allocator, repo_root:
         .{ .path = "core/u64_map/index.zx", .name = "test_u64_map" },
     };
 
-    const updated = manifest_types.Project{
-        .roots = roots.items,
-        .entries = &test_entries,
-        .packages = packages.items,
-        .interfaces = parsed.interfaces,
-    };
+    var yaml: std.ArrayList(u8) = .empty;
 
-    const out_bytes = try std.json.Stringify.valueAlloc(allocator, updated, .{});
-    const out_path = try std.fs.path.join(allocator, &.{ tmp_root, "test_entries.json" });
+    try yaml.appendSlice(allocator, "name: zxc-test-entries\nversion: 0.1.0\nprivate: true\n\nexports:\n");
 
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = out_bytes });
+    for (test_entries) |entry| {
+        try yaml.print(allocator, "  ./{s}: {s}\n", .{ entry.name, entry.path });
+    }
+
+    try yaml.appendSlice(allocator, "\ndependencies:\n");
+
+    for (parsed.roots) |root| {
+        if (root.prefix.len == 0) continue;
+        try appendDependency(&yaml, allocator, std.mem.trimEnd(u8, root.prefix, "/"), root.path);
+    }
+
+    const fixtures = try std.fs.path.join(allocator, &.{ repo_root, "packages/test/tests/bootstrap" });
+    const probe = try std.fs.path.join(allocator, &.{ repo_root, "packages/test/tests/ownership/lifetimes/source" });
+
+    try appendDependency(&yaml, allocator, "fixtures", fixtures);
+    try appendDependency(&yaml, allocator, "probe", probe);
+    try yaml.appendSlice(allocator, "\nnative_interfaces:\n");
+
+    for (parsed.interfaces) |iface| {
+        const file = try std.json.Stringify.valueAlloc(allocator, iface.path, .{});
+
+        try yaml.print(allocator, "  - specifier: {s}\n    path: {s}\n    module: {s}\n", .{ iface.specifier orelse iface.module, file, iface.module });
+        if (iface.resolve_members) try yaml.appendSlice(allocator, "    namespace: [\"$zray\"]\n");
+    }
+
+    const out_path = try std.fs.path.join(allocator, &.{ tmp_root, "test_entries.pkg.yaml" });
+
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = yaml.items });
 
     return out_path;
+}
+
+fn appendDependency(yaml: *std.ArrayList(u8), allocator: std.mem.Allocator, name: []const u8, path: []const u8) !void {
+    const requirement = try std.mem.concat(allocator, u8, &.{ "workspace:", path });
+    const quoted = try std.json.Stringify.valueAlloc(allocator, requirement, .{});
+
+    try yaml.print(allocator, "  {s}: {s}\n", .{ name, quoted });
 }
 
 fn runGeneratorManifest(init: std.process.Init, allocator: std.mem.Allocator, exe_path: []const u8, tmp_root: []const u8, item: ManifestRun) ![]u8 {

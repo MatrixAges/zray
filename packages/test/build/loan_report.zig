@@ -9,10 +9,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     prepare.addFileArg(compiler.namedLazyPath("generation_manifest"));
     prepare.addDirectoryArg(b.path("tests/ownership/lifetimes/source"));
 
-    const manifest = prepare.addOutputFileArg("loan_manifest.json");
+    const manifest = prepare.addOutputFileArg("loan_manifest.pkg.yaml");
     const tool: std.Build.LazyPath = if (stage0.len == 0) compiler.namedLazyPath("bootstrap_generator") else .{ .cwd_relative = stage0 };
     const generate = std.Build.Step.Run.create(b, "generate-loan-report");
 
+    generate.setCwd(compiler.path("src"));
     generate.addFileArg(tool);
     generate.addArg("--manifest");
     generate.addFileArg(manifest);

@@ -8,9 +8,6 @@ pub const Entry = struct {
     pub fn importName(comptime self: Entry) []const u8 {
         return self.import_name orelse "generated_" ++ self.name;
     }
-    pub fn jsonStringify(self: Entry, writer: anytype) !void {
-        try writer.write(.{ .path = self.path, .name = self.name });
-    }
 };
 
 pub const Set = enum { main, execution, io, host };

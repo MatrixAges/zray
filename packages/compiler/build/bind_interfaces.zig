@@ -1,5 +1,4 @@
 const std = @import("std");
-const manifest = @import("generation_manifest.zig");
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
@@ -17,37 +16,22 @@ pub fn main(init: std.process.Init) !void {
     defer output.close(init.io);
 
     const bindings = args[2 .. args.len - 1];
-    const declarations = try allocator.alloc(manifest.Root, bindings.len / 2);
-
-    for (declarations, 0..) |*root, index| {
-        root.* = .{ .path = bindings[index * 2], .prefix = bindings[index * 2 + 1] };
-    }
-
     var entries = input.iterate();
 
     while (try entries.next(init.io)) |entry| {
         if (entry.kind != .file) continue;
 
-        const template = try input.readFileAlloc(init.io, entry.name, allocator, .unlimited);
+        if (!std.mem.endsWith(u8, entry.name, ".yaml") and !std.mem.endsWith(u8, entry.name, ".yml"))
+            return error.UnsupportedManifestFormat;
 
-        if (std.mem.endsWith(u8, entry.name, ".yaml")) {
-            var content: []const u8 = template;
+        var content = try input.readFileAlloc(init.io, entry.name, allocator, .unlimited);
 
-            for (declarations) |binding| {
-                const dir_slash = try std.fmt.allocPrint(allocator, "{s}/", .{std.mem.trimEnd(u8, binding.path, "/")});
-                const prefix = try quotedContents(allocator, binding.prefix);
-                const replacement = try quotedContents(allocator, dir_slash);
-                content = try std.mem.replaceOwned(u8, allocator, content, prefix, replacement);
-            }
-
-            try output.writeFile(init.io, .{ .sub_path = entry.name, .data = content });
-
-            continue;
+        for (0..bindings.len / 2) |index| {
+            const dir = std.mem.trimEnd(u8, bindings[index * 2], "/");
+            const prefix = try quotedContents(allocator, bindings[index * 2 + 1]);
+            const replacement = try quotedContents(allocator, try std.fmt.allocPrint(allocator, "{s}/", .{dir}));
+            content = try std.mem.replaceOwned(u8, allocator, content, prefix, replacement);
         }
-
-        var project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, template, .{});
-        project.roots = try std.mem.concat(allocator, manifest.Root, &.{ project.roots, declarations });
-        const content = try std.json.Stringify.valueAlloc(allocator, project, .{ .emit_null_optional_fields = false });
 
         try output.writeFile(init.io, .{ .sub_path = entry.name, .data = content });
     }

@@ -32,10 +32,10 @@ class SmokeStage1Tests(unittest.TestCase):
             raw_dir.mkdir(parents=True)
             nested_dir.mkdir(parents=True)
 
-            old_manifest = old_dir / "main.json"
-            new_manifest = new_dir / "main.json"
-            raw_manifest = raw_dir / "main.json"
-            nested_manifest = nested_dir / "main.json"
+            old_manifest = old_dir / "main.pkg.yaml"
+            new_manifest = new_dir / "main.pkg.yaml"
+            raw_manifest = raw_dir / "main.pkg.yaml"
+            nested_manifest = nested_dir / "main.pkg.yaml"
             old_manifest.write_text("{}", encoding="utf-8")
             new_manifest.write_text("{}", encoding="utf-8")
             raw_manifest.write_text("{}", encoding="utf-8")
@@ -49,13 +49,11 @@ class SmokeStage1Tests(unittest.TestCase):
             found = smoke_stage1.find_latest_main_manifest(cache_o)
             self.assertEqual(found, new_manifest)
 
-            yaml_manifest = old_dir / "main.pkg.yaml"
-            yaml_manifest.write_text("entry: main.rx", encoding="utf-8")
-            os.utime(yaml_manifest, (1500, 1500))
-            self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+            json_manifest = old_dir / "main.json"
+            json_manifest.write_text("{}", encoding="utf-8")
+            os.utime(json_manifest, (5000, 5000))
 
-            os.utime(yaml_manifest, (2500, 2500))
-            self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), yaml_manifest)
+            self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
 
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(
@@ -84,7 +82,7 @@ class SmokeStage1Tests(unittest.TestCase):
                     "--bin",
                     str(fake_bin),
                     "--manifest",
-                    "/nonexistent/main.json",
+                    "/nonexistent/main.pkg.yaml",
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

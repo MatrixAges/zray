@@ -3,20 +3,20 @@
 
     <Args in={Loans.Input} out={Loans.Output} />
 
-    <Call fn="collect" in={$in} />
+    <Call fn="linear" in={$in} />
 
-    <If on={!$ctx.collect.supported}>
+    <If on={!$ctx.linear.supported}>
         <Call fn="empty" in={{}} />
 
         <Return value={$ctx.empty} />
     </If>
 
     <Call
-        module="genz/scope_reads"
+        module="genz/analysis/scope/reads/collect"
         in={{
             expressions: $in.expressions,
-            bindings: $ctx.collect.bindings,
-            result: $ctx.collect.result
+            bindings: $ctx.linear.bindings,
+            result: $ctx.linear.result
         }}
     />
 
@@ -24,7 +24,7 @@
         fn="access"
         in={{
             source: $in,
-            linear: $ctx.collect
+            linear: $ctx.linear
         }}
     />
 
@@ -33,9 +33,9 @@
         in={{
             source: {
                 source: $in,
-                linear: $ctx.collect
+                linear: $ctx.linear
             },
-            last: $ctx.scope_reads,
+            last: $ctx.collect,
             access: $ctx.access
         }}
     />
