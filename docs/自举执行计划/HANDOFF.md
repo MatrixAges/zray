@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-486.md](waves/wave-486.md)：`G2-5` 完成——清洗 `prefer-cursor-step` 配置初始化对象误报并在常规 `zxc lint` 启用 `[prefer-cursor-step]` / `[prefer-cursor-machine]`，完成 [prepare_argv.zx](../../../packages/cli/src/arguments/prepare_argv.zx) `Cursor<string>` 试点迁移，同步 §10 全部五份文档并勾选 `[x] G2-1..5`；`STAGE1_SMOKE=PASS`（`wall=10.93s`、`max_rss=336MB`、`bin=12.89MB`）、`cli test` `35/35`、`test-generators` `29/29`、`test-generators-cursor` `41/41`、`test:rules` `49/49`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-487.md](waves/wave-487.md)：三轨并行推进自举删 Zig（`PROD_ZIG NET=-381`、`DEL_FILES=2`、`MAX_SINGLE=+16`、`zxc-bootstrap` 降至 `12.83 MB`）——清理编译器 `store/initializer.zig`（`-157L`）与 `.store.rx` 死外观并自举 `collectAppStateAliases`（`registry.zig` `-52L`），退役 CLI `rx/store_types.zig`（`-156L`），自举 `loop_copy` 路径过滤/源码收集与 `shortcuts` 诊断格式化（`-46L`）；`STAGE1_SMOKE=PASS`（`wall=11.86s`、`max_rss=337MB`、`bin=12.83MB`）、`compiler test` 与 `cli test` 全绿、`state-tests` `119/119`、定向 `test-rx-*`/`shortcut-lint`/`loop-string-copy` 全绿、`test:rules` `49/49`、`zxc lint` 0 错、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
 
 ## Next Queue
 
-1. **恢复自举主线（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
-    - 下一波立即推进 **`SH-0` / `SH-1`（`genz` 越界收口；`pkgs` + `lint` + `dsl` + `syntax_adapter` 并行清零 Zig，`~2,500L`）** → `SH-2` → `SH-3` → `SH-4` → `SH-5` → `SH-6`。
-2. **后续主线与能力**：`FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。
+1. **继续自举删 Zig 主线（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
+    - 下一波优先推进 **`SH-2.1`（`genz/src/zx/state_value/` 3 个 `.zig` 272L + `construction/publication.zig` 318L + `node/`）** 与 **`SH-1`/`SH-3`（`rx/syntax_adapter/root.zig`、`zx/ir/` 或 `cli/library/`）** 正交组合，保持整文件物理删除与 `<= 13.00 MB`。
+2. **后续主线与能力**：`SH-2`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。

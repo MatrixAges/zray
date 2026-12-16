@@ -1,0 +1,145 @@
+import encoding from "std:encoding"
+import readId from "core/named_rows/id"
+import readName from "core/named_rows/name"
+
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import { ModuleTypes } from "./model"
+
+import type { NamedRows } from "memory"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Import } from "@/zx/frontend/parser/imports"
+import type { ImportsModelOutput } from "../../app_state"
+import type { Alias, Input as Request, NativeModule } from "./model"
+
+export type Input = {
+    request: Request,
+    scanned: ImportsModelOutput
+}
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    const empty: Alias[] = []
+
+    return loop({
+        pos: 0,
+        aliases: empty
+    }, {
+        while: c => c.pos < in.scanned.imports.length,
+        next: c => {
+            const imp = in.scanned.imports[c.pos]
+            const types = importedTypes(in.request, imp)
+
+            if (types.isNotNull) {
+                c.aliases = loop({
+                    slot: imp.first,
+                    aliases: c.aliases
+                }, {
+                    while: it => it.slot < imp.first + imp.count,
+                    next: it => {
+                        const source = in.request.source
+                        const name = text(source, in.scanned.sources[it.slot])
+                        const type_id = lookup(types, name)
+
+                        if (type_id.isNotNull) {
+                            it.aliases = it.aliases.push({
+                                name: text(source, in.scanned.names[it.slot]),
+                                type_id
+                            }).value
+                        }
+
+                        it.slot += 1
+                    },
+                    return: it => it.aliases
+                })
+            }
+
+            c.pos += 1
+        },
+        return: c => c.aliases
+    })
+}
+
+function importedTypes(req: Request, imp: Import): ModuleTypes? {
+    if (imp.kind != ImportKind.TypeOnly && imp.kind != ImportKind.Enumeration) {
+        return null
+    }
+
+    const edge = req.edges.find(item => item.offset == imp.span.start)
+
+    if (edge.isNull) {
+        return null
+    }
+
+    const specifier = edge.native_specifier
+
+    if (specifier.isNotNull) {
+        const native = req.native_modules.find(item => item.specifier == specifier)
+
+        if (native.isNull) {
+            return null
+        }
+
+        return ModuleTypes.Native(native)
+    }
+
+    const row = edge.source_row
+
+    if (row.isNull) {
+        return null
+    }
+
+    const signature = req.signature_modules.find(item => item.source_row == row)
+
+    if (signature.isNull) {
+        return null
+    }
+
+    return ModuleTypes.Signature(signature.exports)
+}
+
+function lookup(types: ModuleTypes, name: string): u32? {
+    return match types {
+        ModuleTypes.Native(native) => nativeType(native, name),
+        ModuleTypes.Signature(rows) => signatureType(rows, name)
+    }
+}
+
+function nativeType(native: NativeModule, name: string): u32? {
+    const index = native.type_names.indexOf(name)
+
+    if (index.isNull) {
+        return null
+    }
+
+    return native.type_ids[index]
+}
+
+function signatureType(rows: NamedRows, name: string): u32? {
+    const none: u32? = null
+
+    return loop({
+        index: 0,
+        id: none
+    }, {
+        while: c => c.index < rows.count && c.id.isNull,
+        next: c => {
+            const selection = {
+                rows,
+                index: c.index
+            }
+
+            if (readName(selection) == name) {
+                c.id = readId(selection)
+            }
+
+            c.index += 1
+        },
+        return: c => c.id
+    })
+}
+
+function text(source: u8[], span: Span): string {
+    return encoding.decodeUtf8(source.slice(span.start, span.end))
+}

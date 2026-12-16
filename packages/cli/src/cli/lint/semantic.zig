@@ -140,7 +140,25 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
                     try target.collector.markReachable(norm);
                 };
             },
-            .CheckTypes => input.valid = try @import("../rx/store_types.zig").validate(context.io, context.allocator, resources.collection.?.data, resources.loaded.project, context.stderr),
+            .CheckTypes => {
+                const store_files = resources.collection.?.data.stores;
+
+                input.valid = store_files.len == 0;
+
+                if (!input.valid) {
+                    const location = store_files[0].node.location;
+
+                    const text = try @import("cli_source").rx_exports.cli_diagnostic(context.allocator, &.{
+                        .path = store_files[0].path,
+                        .code = "module",
+                        .message = ".store.rx has been removed; use .state.zx with createState and <State>",
+                        .position = .{ .line = location.line, .column = location.column },
+                        .source = null,
+                    });
+
+                    try context.stderr.writeAll(text);
+                }
+            },
             .GatewayStart => {},
             .GatewayCollect => {
                 const planned = step.gateway_analysis.?;

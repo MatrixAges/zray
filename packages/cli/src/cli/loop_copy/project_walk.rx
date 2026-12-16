@@ -1,0 +1,17 @@
+<Module>
+    <Args
+        in={{
+            root_dir: string,
+            resolve_root: bool,
+            dirs: string[],
+            files: string[]
+        }}
+        out={string[]}
+    />
+
+    <Loop on={$in.dirs.isNotEmpty}>
+        <Call fn="project_walk_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.project_walk_step.files} />
+</Module>

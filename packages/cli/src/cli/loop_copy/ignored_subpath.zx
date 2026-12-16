@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import { ascii_backslash, ascii_slash } from "core/ascii/const"
+
+import {
+    skip_git,
+    skip_node_modules,
+    skip_zig_cache,
+    skip_zig_out,
+    skip_zxc
+} from "./const"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const raw = in.bytes
+
+    return loop({
+        start: 0,
+        index: 0,
+        ignored: false
+    }, {
+        while: s => !s.ignored && s.index <= raw.length,
+        next: s => {
+            const boundary = s.index == raw.length ||
+                raw[s.index] == ascii_slash ||
+                raw[s.index] == ascii_backslash
+
+            if (boundary) {
+                const part = bytes.slice(raw, s.start, s.index)
+
+                s.ignored = match {
+                    bytes.equals(part, skip_git.bytes) => true,
+                    bytes.equals(part, skip_zig_cache.bytes) => true,
+                    bytes.equals(part, skip_zxc.bytes) => true,
+                    bytes.equals(part, skip_zig_out.bytes) => true,
+                    bytes.equals(part, skip_node_modules.bytes) => true,
+                    _ => false
+                }
+
+                s.start = s.index + 1
+            }
+
+            s.index += 1
+        },
+        return: s => s.ignored
+    })
+}

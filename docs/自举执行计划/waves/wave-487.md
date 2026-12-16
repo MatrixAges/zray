@@ -1,0 +1,13 @@
+# Wave 487: 编译器 `store/` 与 CLI `store_types` / `loop_copy` + `shortcuts` 自举收口
+
+**结论**：三条正交自举轨道全部收口验证通过——（A）物理删除编译器已废弃 `.store.rx` 目录 `store/{initializer,prepare,layout,type}` 与 `store/initializer.zig`（`-157L`），移除 `execution_facade`/`facade` 死外观分支并将 `collectAppStateAliases` 迁入纯 RX/ZX（`store/app_state_aliases/`，`registry.zig` 净减 `-52L`）；（B）物理删除 CLI `rx/store_types.zig`（`-156L`）与 `cli/rx/checking/store/` 并将 `CheckTypes` 收口为 `.store.rx` 拒绝直出；（C）将 `loop_copy.zig` 中 `isIgnoredProjectSubpath`、`collectProjectSourceFiles` 与 `shortcuts.zig` 诊断去重定位格式化迁入纯 RX/ZX（`cli/loop_copy/`，两文件净减 `-46L`）。`zxc-bootstrap` 从 `12.89 MB` 缩小至 **`12.83 MB`**，`AUDIT=PASS POW=PASS`。
+
+- **Self-Hosting / Perf**: `PROD_ZIG +124/-505`（`NET=-381`, `DEL_FILES=2`, `MAX_SINGLE=+16`, `SEED_NET=0`, `ptrCast=-1`, `EFF_RX_ZX +131`, `unref=0`）；`STAGE1_SMOKE=PASS`（`wall=11.86s`, `max_rss=337MB`, `bin=12.83MB` <= `13.00MB`）
+- **Verify**（基于 `w485-stage3` 编 `w487-stage1`）：`compiler test`（`ReleaseSmall`）全部通过；`packages/cli` 构建与单测（`ReleaseSmall`）全部通过；`packages/test` `state-tests` **119/119**、`test-rx-*` / `test-shortcut-lint` / `test-loop-string-copy`（Node `33/33` + disk `9/9` + native `8/8` + check `16/16` + watch `1/1` + Zig 套件）全部通过；`npm run test:rules` **49/49**；`zxc lint` 0 错；`REPO_RULES=PASS`；`AUDIT=PASS POW=PASS`
+
+## 核心改动
+
+- **编译器 `store/` 清理与 `collectAppStateAliases` 自举（`packages/compiler/src/rx/analysis/`）**：`git rm` 废弃 `store/initializer.zig` 及 `store/{initializer,prepare,layout,type}`（26 个死 RX/ZX 文件），清理 `execution_facade`/`facade` 死分支；新增 [app_state_aliases/run.rx](../../../packages/compiler/src/rx/analysis/store/app_state_aliases/run.rx) 等纯 RX/ZX 模块接管 `TypeOnly`/`Enumeration` 导入别名解析，精简 [registry.zig](../../../packages/compiler/src/rx/analysis/store/registry.zig)（`-52L`）。
+- **CLI `rx/store_types` 退役（`packages/cli/src/cli/`）**：`git rm` [store_types.zig](../../../packages/cli/src/cli/rx/store_types.zig)（`-156L`）与 `checking/store/`，移除 `rx_check_ops` 与 `rx_exports` 死入口，在 [load.zig](../../../packages/cli/src/cli/rx/load.zig) 与 [semantic.zig](../../../packages/cli/src/cli/lint/semantic.zig) 直接复用 `cli_diagnostic` 拒绝 `.store.rx`。
+- **CLI `loop_copy` 与 `shortcuts` 自举（`packages/cli/src/cli/loop_copy/`）**：以零分配纯 ZX `ignored_subpath.zx`、RX/ZX `project_sources.rx`/`project_walk.rx`/`project_walk_step.zx` 与纯 ZX `format_findings.zx` 分别接管忽略路径判断、源码目录遍历收集及三类诊断去重定位格式化，瘦身 [loop_copy.zig](../../../packages/cli/src/cli/loop_copy.zig)（`-37L`）与 [shortcuts.zig](../../../packages/cli/src/cli/shortcuts.zig)（`-9L`）。
+- **Diff**: 物理删除 2 份生产 `.zig`（`initializer.zig`、 `store_types.zig`）与 31 份死 RX/ZX，净删 Zig `381` 行，零 `--serve` 或 worktree 残留。

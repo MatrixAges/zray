@@ -270,7 +270,23 @@ fn readCheckCallModule(self: *State, index: u64) !ModuleCalls {
 fn checkStoreTypes(self: *State) !bool {
     self.closeGraph();
 
-    return @import("store_types.zig").validate(self.io, self.allocator, self.loaded.?.data, self.project, self.writer);
+    const stores = self.loaded.?.data.stores;
+
+    if (stores.len == 0) return true;
+
+    const location = stores[0].node.location;
+
+    const text = try rx_exports.cli_diagnostic(self.allocator, &.{
+        .path = stores[0].path,
+        .code = "module",
+        .message = ".store.rx has been removed; use .state.zx with createState and <State>",
+        .position = .{ .line = location.line, .column = location.column },
+        .source = null,
+    });
+
+    try self.writer.writeAll(text);
+
+    return false;
 }
 
 fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) ![]const u8 {

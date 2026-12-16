@@ -191,51 +191,14 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
 }
 
 pub fn isIgnoredProjectSubpath(subpath: []const u8) bool {
-    var iter = std.mem.splitAny(u8, subpath, "/\\");
-
-    while (iter.next()) |seg| {
-        if (std.mem.eql(u8, seg, ".git") or
-            std.mem.eql(u8, seg, ".zig-cache") or
-            std.mem.eql(u8, seg, ".zxc") or
-            std.mem.eql(u8, seg, "zig-out") or
-            std.mem.eql(u8, seg, "node_modules"))
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return cli_source.cli_exports.ignored_project_subpath(.failing, subpath) catch unreachable;
 }
 
 pub fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_dir: []const u8, resolve_root: bool) ![]const []const u8 {
-    var directory = try std.Io.Dir.cwd().openDir(io, root_dir, .{ .iterate = true });
-
-    defer directory.close(io);
-
-    var walker = try directory.walk(allocator);
-
-    defer walker.deinit();
-
-    var paths: std.ArrayList([]const u8) = .empty;
-
-    while (try walker.next(io)) |entry| {
-        if (entry.kind != .file) continue;
-        if (isIgnoredProjectSubpath(entry.path)) continue;
-        if (std.mem.endsWith(u8, entry.path, ".d.zx")) continue;
-        if (!std.mem.endsWith(u8, entry.path, ".zx") and !std.mem.endsWith(u8, entry.path, ".rx")) continue;
-
-        if (resolve_root) {
-            try paths.append(allocator, try std.fs.path.resolve(allocator, &.{ root_dir, entry.path }));
-        } else {
-            const copy = try allocator.dupe(u8, entry.path);
-
-            std.mem.replaceScalar(u8, copy, '\\', '/');
-
-            try paths.append(allocator, copy);
-        }
-    }
-
-    return paths.toOwnedSlice(allocator);
+    return cli_source.loop_copy_project_sources.executeIn(allocator, .{
+        .root_dir = root_dir,
+        .resolve_root = resolve_root,
+    }, io);
 }
 
 fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, fail_on_findings: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {

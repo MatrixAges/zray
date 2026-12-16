@@ -1,0 +1,85 @@
+import fs from "std:fs"
+import { Kind } from "std:fs"
+import strings from "std:string"
+
+import { resolve } from "@/standard/path"
+
+import ignoredSubpath from "./ignored_subpath"
+
+export type Input = {
+    root_dir: string,
+    resolve_root: bool,
+    dirs: string[],
+    files: string[]
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const { root_dir, resolve_root, dirs, files } = in
+
+    const parent = dirs[dirs.length - 1]
+
+    const directory = match {
+        parent.isEmpty => root_dir,
+        _ => resolve([
+            root_dir,
+            parent
+        ])
+    }
+
+    const [err, entries] = try fs.readdirMetadata(directory)
+
+    const rest_dirs = dirs.pop().value
+
+    if (err.isNotNull) {
+        return {
+            root_dir,
+            resolve_root,
+            dirs: rest_dirs,
+            files
+        }
+    }
+
+    return loop({
+        index: 0,
+        dirs: rest_dirs,
+        files
+    }, {
+        while: s => s.index < entries.length,
+        next: s => {
+            const entry = entries[s.index]
+            const name = entry.name
+            const path = match {
+                parent.isEmpty => name,
+                _ => `${parent}/${name}`
+            }
+            const source = (strings.endsWith(name, ".zx") ||
+                strings.endsWith(name, ".rx")) && !strings.endsWith(name, ".d.zx")
+
+            if (!ignoredSubpath(path)) {
+                if (entry.kind == Kind.Directory) {
+                    s.dirs = s.dirs.push(path).value
+                } else if (entry.kind == Kind.File && source) {
+                    const file = match {
+                        resolve_root => resolve([
+                            root_dir,
+                            path
+                        ]),
+                        _ => strings.replaceAll(path, "\\", "/")
+                    }
+
+                    s.files = s.files.push(file).value
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            root_dir,
+            resolve_root,
+            dirs: s.dirs,
+            files: s.files
+        })
+    })
+}

@@ -40,8 +40,6 @@ pub fn loadSignaturesWithStates(
 
     defer values.deinit();
 
-    var issue: ?target.Diagnostic = null;
-
     if (sources.len != 0) {
         return .{ .diagnostic = (try Store.failure(allocator, sources[0].path, sources[0].node.location, "module", ".store.rx has been removed; use .state.zx with createState and <State>")).diagnostic };
     }
@@ -49,9 +47,9 @@ pub fn loadSignaturesWithStates(
     for (app_states, 0..) |doc, offset| {
         const row = sources.len + offset;
 
-        const aliases = collectAppStateAliases(values.allocator(), doc, edges[row], signatures, data.context.native_modules, &issue) catch |err| switch (err) {
-            error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
-            error.InvalidFlow => return .{ .diagnostic = issue.? },
+        const aliases = switch (try collectAppStateAliases(values.allocator(), doc, edges[row], signatures, data.context.native_modules)) {
+            .aliases => |items| items,
+            .diagnostic => |diag| return .{ .diagnostic = diag },
         };
 
         const result = try AppState.analyzeIn(allocator, backing, .{
@@ -130,104 +128,54 @@ fn resolveRefs(alloc: std.mem.Allocator, tmp: std.mem.Allocator, path: []const u
     return null;
 }
 
-fn findSignatureExports(signatures: Signatures, source_row: usize) ?[]const zx.ir.Export {
-    for (signatures.modules) |mod| {
-        if (mod.source_row == source_row) return mod.signature.exports;
-    }
-
-    return null;
-}
-
 fn collectAppStateAliases(
     allocator: std.mem.Allocator,
     doc: frontend.project.Source,
     source_edges: []const Graph.Edge,
     signatures: Signatures,
     native_modules: zx.ir.NativeModuleTable,
-    issue: *?target.Diagnostic,
-) (rx.HostError || error{InvalidFlow})![]const zx.ir.Export {
-    const imports_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScanAppStateImports", "rx_scan_app_state_imports");
+) rx.HostError!union(enum) { aliases: []const zx.ir.Export, diagnostic: target.Diagnostic } {
+    const Rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxCollectAppStateAliases", "rx_collect_app_state_aliases");
+    const edges = try allocator.alloc(std.meta.Child(@FieldType(Rule.Input, "edges")), source_edges.len);
+    const natives = try allocator.alloc(std.meta.Child(@FieldType(Rule.Input, "native_modules")), native_modules.count());
+    const modules = try allocator.alloc(std.meta.Child(@FieldType(Rule.Input, "signature_modules")), signatures.modules.len);
 
-    const scanned = imports_rule.executeCanonical(allocator, doc.source) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Overflow, error.IntegerOverflow, error.TableFull => return error.InternalOverflow,
-        else => unreachable,
+    for (edges, source_edges) |*out, edge| out.* = .{
+        .offset = edge.location.offset,
+        .native_specifier = if (edge.target == .native) edge.target.native else null,
+        .source_row = if (edge.target == .source) edge.target.source else null,
     };
 
-    if (scanned.diagnostic) |diag| {
-        issue.* = .{
-            .path = doc.path,
-            .location = rx.sourceLocation(doc.source, @intCast(diag.start)),
-            .code = diag.code,
-            .message = diag.message,
-        };
-
-        return error.InvalidFlow;
+    for (natives, native_modules.specifiers, native_modules.type_names, native_modules.type_ids) |*out, spec, names, ids| {
+        out.* = .{ .specifier = spec, .type_names = names, .type_ids = ids };
     }
 
-    var aliases: std.ArrayList(zx.ir.Export) = .empty;
+    for (modules, signatures.modules) |*out, mod| out.* = .{
+        .source_row = mod.source_row,
+        .exports = zx.columns.view(@TypeOf(out.exports), zx.ir.Export.borrowNames(mod.signature.exports)),
+    };
 
-    for (scanned.imports) |imp| {
-        if (imp.kind != .TypeOnly and imp.kind != .Enumeration) continue;
+    const result = Rule.executeCanonical(allocator, .{
+        .source = doc.source,
+        .edges = edges,
+        .native_modules = natives,
+        .signature_modules = modules,
+    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InternalOverflow;
 
-        var target_edge: ?Graph.Edge = null;
+    if (result.diagnostic) |diag| return .{ .diagnostic = .{
+        .path = doc.path,
+        .location = rx.sourceLocation(doc.source, @intCast(diag.start)),
+        .code = diag.code,
+        .message = diag.message,
+    } };
 
-        for (source_edges) |edge| {
-            if (edge.location.offset == imp.span.start) {
-                target_edge = edge;
+    const aliases = try allocator.alloc(zx.ir.Export, result.aliases.len);
 
-                break;
-            }
-        }
-
-        const edge = target_edge orelse continue;
-
-        if (edge.target == .native) {
-            for (native_modules.specifiers, native_modules.type_names, native_modules.type_ids) |spec, t_names, t_ids| {
-                if (!std.mem.eql(u8, spec, edge.target.native)) continue;
-
-                for (0..@intCast(imp.count)) |i| {
-                    const slot: usize = @intCast(imp.first + i);
-                    const src_name = doc.source[@intCast(scanned.sources[slot].start)..@intCast(scanned.sources[slot].end)];
-                    const dst_name = doc.source[@intCast(scanned.names[slot].start)..@intCast(scanned.names[slot].end)];
-
-                    for (t_names, t_ids) |t_name, tid| {
-                        if (std.mem.eql(u8, t_name, src_name)) {
-                            try aliases.append(allocator, .{ .name = dst_name, .type_id = @fromBackingInt(tid) });
-
-                            break;
-                        }
-                    }
-                }
-
-                break;
-            }
-
-            continue;
-        }
-
-        if (edge.target != .source) continue;
-
-        const exports = findSignatureExports(signatures, edge.target.source) orelse continue;
-
-        for (0..@intCast(imp.count)) |i| {
-            const slot: usize = @intCast(imp.first + i);
-            const src_span = scanned.sources[slot];
-            const dst_span = scanned.names[slot];
-            const src_name = doc.source[@intCast(src_span.start)..@intCast(src_span.end)];
-            const dst_name = doc.source[@intCast(dst_span.start)..@intCast(dst_span.end)];
-
-            for (exports) |exp| {
-                if (std.mem.eql(u8, exp.name, src_name)) {
-                    try aliases.append(allocator, .{ .name = dst_name, .type_id = exp.type_id });
-
-                    break;
-                }
-            }
-        }
+    for (aliases, result.aliases) |*out, alias| {
+        out.* = .{ .name = alias.name, .type_id = @fromBackingInt(alias.type_id) };
     }
 
-    return aliases.items;
+    return .{ .aliases = aliases };
 }
 
 pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, contract: *const Contract, retained: bool) std.mem.Allocator.Error![]Store.Definition {

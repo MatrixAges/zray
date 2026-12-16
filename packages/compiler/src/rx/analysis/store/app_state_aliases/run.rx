@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.Input} out={Model.Output} />
+
+    <Call module="../../app_state/imports.rx" in={$in.source} />
+
+    <If on={$ctx.imports.diagnostic.isNotNull}>
+        <Return
+            value={{
+                aliases: [],
+                diagnostic: $ctx.imports.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="resolve"
+        in={{
+            request: $in,
+            scanned: $ctx.imports
+        }}
+    />
+
+    <Return
+        value={{
+            aliases: $ctx.resolve,
+            diagnostic: null
+        }}
+    />
+</Module>
