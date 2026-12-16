@@ -1,12 +1,7 @@
+import bytes from "std:bytes"
+
 import {xml_comment_end, xml_comment_start, xml_double_dash} from "./const"
 import { invalid_comment, unterminated_comment } from "./diagnostic/const"
-import starts from "./starts"
-
-export enum Issue {
-    None,
-    Unterminated,
-    DoubleDash
-}
 
 export type Input = {
     source: u8[],
@@ -19,52 +14,25 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const state = loop({
-        source: in.source,
-        offset: in.offset + xml_comment_start.length,
-        done: false,
-        issue: Issue.None
-    }, {
-        while: value => !value.done,
-        next: value => {
-            const finish = starts({
-                source: value.source,
-                offset: value.offset,
-                text: xml_comment_end
-            })
-            const double_dash = starts({
-                source: value.source,
-                offset: value.offset,
-                text: xml_double_dash
-            })
-            const eof = value.offset == value.source.length
-            const offset = match {
-                finish => value.offset + xml_comment_end.length,
-                eof || double_dash => value.offset,
-                _ => value.offset + 1
-            }
-            const issue = match {
-                finish => Issue.None,
-                eof => Issue.Unterminated,
-                double_dash => Issue.DoubleDash,
-                _ => Issue.None
-            }
+    const start = in.offset + xml_comment_start.length
+    const found = bytes.indexOfText(in.source, start, xml_double_dash)
 
-            value = {
-                ...value,
-                offset,
-                done: finish || eof || double_dash,
-                issue
-            }
+    if (found.isNull) {
+        return {
+            end: in.source.length,
+            message: unterminated_comment
         }
-    })
+    }
+
+    if (bytes.startsWithText(in.source, found, xml_comment_end)) {
+        return {
+            end: found + xml_comment_end.length,
+            message: ""
+        }
+    }
 
     return {
-        end: state.offset,
-        message: match state.issue {
-            Issue.None => "",
-            Issue.Unterminated => unterminated_comment,
-            _ => invalid_comment
-        }
+        end: found,
+        message: invalid_comment
     }
 }

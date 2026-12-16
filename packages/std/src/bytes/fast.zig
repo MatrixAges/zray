@@ -4,18 +4,35 @@
 //! loop over their bytes. The bootstrap generator builds for size so that it compiles quickly, so where it compares or
 //! hashes paths, source texts and outputs, or keys maps by them, it goes through these instead.
 const std = @import("std");
+const builtin = @import("builtin");
+const has_working_vector_reduce = builtin.cpu.arch != .aarch64 or builtin.zig_backend == .stage2_llvm;
 
 pub fn isValidUtf8(bytes: []const u8) bool {
-    const Chunk = @Vector(32, u8);
     var index: usize = 0;
 
-    while (bytes.len - index >= 32) : (index += 32) {
-        const chunk: Chunk = bytes[index..][0..32].*;
+    if (comptime has_working_vector_reduce) {
+        const width = if (builtin.cpu.arch == .x86_64 and builtin.cpu.has(.x86, .avx2)) 32 else 16;
 
-        if (@reduce(.Max, chunk) & 0x80 != 0) break;
+        while (bytes.len - index >= width) : (index += width) {
+            const chunk: @Vector(width, u8) = bytes[index..][0..width].*;
+
+            if (@reduce(.Max, chunk) & 0x80 != 0) break;
+        }
+
+        return std.unicode.utf8ValidateSlice(bytes[index..]);
     }
 
-    return std.unicode.utf8ValidateSlice(bytes[index..]);
+    // Zig's slice validator also uses @reduce on NEON targets.
+    while (index < bytes.len) {
+        const len = std.unicode.utf8ByteSequenceLength(bytes[index]) catch return false;
+
+        if (len > bytes.len - index) return false;
+
+        _ = std.unicode.utf8Decode(bytes[index..][0..len]) catch return false;
+        index += len;
+    }
+
+    return true;
 }
 
 pub fn isUtf8Boundary(bytes: []const u8, index: usize) bool {
@@ -26,14 +43,17 @@ pub fn equal(left: []const u8, right: []const u8) bool {
     if (left.len != right.len) return false;
     if (left.ptr == right.ptr) return true;
 
-    const Chunk = @Vector(16, u8);
     var index: usize = 0;
 
-    while (index + 16 <= left.len) : (index += 16) {
-        const a: Chunk = left[index..][0..16].*;
-        const b: Chunk = right[index..][0..16].*;
+    if (comptime has_working_vector_reduce) {
+        const Chunk = @Vector(16, u8);
 
-        if (@reduce(.Or, a != b)) return false;
+        while (left.len - index >= 16) : (index += 16) {
+            const a: Chunk = left[index..][0..16].*;
+            const b: Chunk = right[index..][0..16].*;
+
+            if (@reduce(.Or, a != b)) return false;
+        }
     }
 
     while (index < left.len) : (index += 1) {

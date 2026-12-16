@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-456.md](waves/wave-456.md)：完成 `[x] CB-2a`（新建 `packages/simd/` 底座与 `SimdMap`/`SimdScanner`/`SimdBitSet`/`DenseBitSet`/`SimdBlake3`，全带 `comptime` 标量回退；`Debug`/`ReleaseSafe` 单测零泄漏通过，`ReleaseFast` 实测 `SimdScanner 7.16–76.00 GB/s`、`SimdMap 14.45–14.68 ns/op (2.07x–2.52x)`、`DenseBitSet 1.98x`、`SimdBlake3 2.27 GB/s`；`test:rules 49/49`、`REPO_RULES=PASS`、`AUDIT=PASS`）。
+- [wave-457.md](waves/wave-457.md)：完成 `[x] CB-2b`（`SimdScanner.isAsciiOnly` 接入 `core/src/utf8.zig`；`std/src/bytes/{fast,find}.zig` 与 `bytes.zig` 升级为 16B ARM64 NEON `shrn` 扫描、`findScalar` 与非 LLVM 标量回退且保持 `packages/std` 零外部依赖；`compiler/src/rx/syntax/{until,starts,comment,whitespace}.zx` 迁至 `std:bytes` 消除 4 处逐字节循环；`smoke_stage1 wall=9.98s / infer=2715ms / 334MB / 12.79MB`，`test-standard-runtime`/`test-rx-text`/`test-standard-cli`/`test-rx-cli`/`test-bytes-index` 与 `test:rules 49/49` 全绿）。
 
 ## Next Queue
 
-1. **`CB-2b`（试点 1 — `SimdScanner` 接入 `std/src/bytes/{fast,find}.zig`、`core/src/utf8.zig` 及词法/XML 扫描热路径，[方案](../zx_cold_build_10s_simd_backend_plan.md#L195)）**：在 `packages/{std,core,compiler}` 局部试点接入 `SimdScanner`（严禁向用户态暴露 `mutable_opaque`），实测 `main.json` 前端 `01`/`02a` 耗时降耗及 `test-standard-runtime` / `test-rx-text` 全绿。
-2. **后续主线**：`CB-2c..2e`（`SimdMap` / `SimdBitSet` / `SimdBlake3` 热路径试点）→ `EU-1` / `GW` 优先接入 → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`CB-2c`（试点 2 — `SimdMap` 接入 `BytesIndex` / `U64Map` / `TypeTable` 去重与语义缓存查找，[方案](../zx_cold_build_10s_simd_backend_plan.md#L196)）**：实测 `main.json` `infer` 降耗、峰值 RSS 无退化且 6 清单输出与 `stage0` **逐字节完全一致（`PARITY_EXACT`）**。
+2. **后续主线**：`CB-2d`（`SimdBitSet` 接入 `genz` `05a`/`05c`）→ `CB-2e`（`SimdBlake3` 接入指纹与缓存 + `FS-2` 契约）→ `EU-1` / `GW` → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。

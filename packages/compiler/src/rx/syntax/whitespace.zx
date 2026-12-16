@@ -1,9 +1,4 @@
-import {
-    ascii_carriage_return,
-    ascii_line_feed,
-    ascii_space,
-    ascii_tab
-} from "core/ascii/const"
+import bytes from "std:bytes"
 
 export type Input = {
     source: u8[],
@@ -13,29 +8,28 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        source: in.source,
-        offset: in.offset,
-        done: false
-    }, {
-        while: value => !value.done && value.offset < value.source.length,
-        next: value => {
-            const byte = value.source[value.offset]
-            const accepted =
-                (
-                    - byte == ascii_space
-                    - or byte == ascii_tab
-                    - or byte == ascii_line_feed
-                    - or byte == ascii_carriage_return
-                )
-            const offset = value.offset + (accepted ? 1 : 0)
+    if (in.offset >= in.source.length) {
+        return in.offset
+    }
 
-            value = {
-                ...value,
-                offset,
-                done: !accepted
-            }
-        },
-        return: state => state.offset
-    })
+    const end = bytes.spanAsciiWhitespace(in.source, in.offset)
+
+    if (end == in.offset) {
+        return in.offset
+    }
+
+    const span = in.source.slice(in.offset, end)
+
+    const excluded: u8[] = [
+        11,
+        12
+    ]
+
+    const bad = bytes.indexOfAny(span, 0, excluded)
+
+    if (bad.isNotNull) {
+        return in.offset + bad
+    }
+
+    return end
 }

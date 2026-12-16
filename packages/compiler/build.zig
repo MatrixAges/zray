@@ -51,6 +51,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "sha256_backend", .module = base_core.import_table.get("sha256_backend").? },
             .{ .name = "bytes_backend", .module = base_core.import_table.get("bytes_backend").? },
+            .{ .name = "simd", .module = base_core.import_table.get("simd").? },
             .{ .name = "memory", .module = base_core.import_table.get("memory").? },
             .{ .name = "ir_abi", .module = natives.generated.import_table.get("zxc_abi").? },
         },

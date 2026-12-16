@@ -93,7 +93,7 @@ pub fn allEqual(source: []const u8, start: u64, end: u64, value: u8) error{Index
 pub fn indexOfScalar(haystack: []const u8, start: u64, needle: u8) ?u64 {
     if (start >= haystack.len) return null;
 
-    return if (std.mem.indexOfScalarPos(u8, haystack, @intCast(start), needle)) |index| @intCast(index) else null;
+    return if (@import("bytes/find.zig").findScalar(haystack, @intCast(start), needle)) |index| @intCast(index) else null;
 }
 
 pub fn indexOfAny(haystack: []const u8, start: u64, needles: []const u8) ?u64 {

@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 export type Input = {
     source: u8[],
     offset: u64,
@@ -7,22 +9,9 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    return loop({
-        source: in.source,
-        offset: in.offset,
-        byte: in.byte
-    }, {
-        while: value =>
-            value.offset < value.source.length &&
-            value.source[value.offset] != value.byte,
-        next: value => {
-            const offset = value.offset + 1
+    if (in.offset >= in.source.length) {
+        return in.offset
+    }
 
-            value = {
-                ...value,
-                offset
-            }
-        },
-        return: state => state.offset
-    })
+    return bytes.indexOfScalar(in.source, in.offset, in.byte) ?? in.source.length
 }
