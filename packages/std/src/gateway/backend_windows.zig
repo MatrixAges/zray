@@ -1,5 +1,4 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const windows = std.os.windows;
 const types = @import("types.zig");
 const pool = @import("pool.zig");
@@ -16,11 +15,9 @@ const IPPROTO_TCP: i32 = 6;
 const SOL_SOCKET: i32 = 0xffff;
 const SO_REUSEADDR: i32 = 0x0004;
 const TCP_NODELAY: i32 = 0x0001;
-const FIONBIO: i32 = @bitCast(@as(u32, 0x8004667E));
 const WSA_FLAG_OVERLAPPED: u32 = 0x01;
 const WSA_FLAG_REGISTERED_IO: u32 = 0x100;
 const SIO_GET_MULTIPLE_EXTENSION_FUNCTION_POINTER: u32 = 0xC8000024;
-const WSAEWOULDBLOCK: i32 = 10035;
 const WSA_IO_PENDING: i32 = 997;
 const LARGE_SLAB_COUNT: usize = 8;
 const LARGE_SLAB_SIZE: usize = 139264;
@@ -133,16 +130,6 @@ const RIO_EXTENSION_FUNCTION_TABLE = extern struct {
     RIOResizeRequestQueue: ?FnRIOResizeRequestQueue = null,
 };
 
-const TIMEVAL = extern struct {
-    tv_sec: i32,
-    tv_usec: i32,
-};
-
-const FD_SET = extern struct {
-    fd_count: u32,
-    fd_array: [64]SOCKET,
-};
-
 extern "ws2_32" fn WSAStartup(wVersionRequested: u16, lpWSAData: *anyopaque) callconv(.winapi) i32;
 extern "ws2_32" fn WSAGetLastError() callconv(.winapi) i32;
 extern "ws2_32" fn WSASocketW(af: i32, kind: i32, protocol: i32, lpProtocolInfo: ?*anyopaque, g: u32, dwFlags: u32) callconv(.winapi) SOCKET;
@@ -152,8 +139,6 @@ extern "ws2_32" fn accept(s: SOCKET, addr: ?*anyopaque, addrlen: ?*i32) callconv
 extern "ws2_32" fn getsockname(s: SOCKET, name: *anyopaque, namelen: *i32) callconv(.winapi) i32;
 extern "ws2_32" fn closesocket(s: SOCKET) callconv(.winapi) i32;
 extern "ws2_32" fn setsockopt(s: SOCKET, level: i32, optname: i32, optval: *const anyopaque, optlen: i32) callconv(.winapi) i32;
-extern "ws2_32" fn ioctlsocket(s: SOCKET, cmd: i32, argp: *u32) callconv(.winapi) i32;
-extern "ws2_32" fn select(nfds: i32, readfds: ?*FD_SET, writefds: ?*FD_SET, exceptfds: ?*FD_SET, timeout: ?*const TIMEVAL) callconv(.winapi) i32;
 
 extern "ws2_32" fn WSAIoctl(
     s: SOCKET,
@@ -209,6 +194,8 @@ extern "kernel32" fn PostQueuedCompletionStatus(
     dwCompletionKey: usize,
     lpOverlapped: usize,
 ) callconv(.winapi) BOOL;
+
+extern "kernel32" fn Sleep(dwMilliseconds: DWORD) callconv(.winapi) void;
 
 const WAKE_ACCEPT: usize = 0xFFFF_FFFE;
 const WAKE_RIO: usize = 0xFFFF_FFFD;
@@ -1011,6 +998,24 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 },
             }
         }
+        const StopWatcherCtx = struct {
+            control: *types.ServerControl,
+            listen_slot: *std.atomic.Value(SOCKET),
+            accept_done: *std.atomic.Value(bool),
+        };
+        fn runStopWatcher(ctx: StopWatcherCtx) void {
+            while (!ctx.accept_done.load(.acquire)) {
+                if (ctx.control.isStopped()) {
+                    const sock = ctx.listen_slot.swap(INVALID_SOCKET, .acq_rel);
+
+                    if (sock != INVALID_SOCKET) _ = closesocket(sock);
+
+                    break;
+                }
+
+                Sleep(15);
+            }
+        }
         pub fn serve(
             gpa: std.mem.Allocator,
             config: types.ListenConfig,
@@ -1025,9 +1030,13 @@ pub fn WindowsReactor(comptime Handler: type) type {
             const want_rio = (config.backend_mode == .auto or config.backend_mode == .primary);
             const bound = try openListenSocket(listen_addr, want_rio, backlog);
             const listen_sock = bound.fd;
-            defer _ = closesocket(listen_sock);
-            var nb: u32 = 1;
-            const is_nonblocking = (ioctlsocket(listen_sock, FIONBIO, &nb) == 0);
+            var listen_slot = std.atomic.Value(SOCKET).init(listen_sock);
+
+            defer {
+                const sock = listen_slot.swap(INVALID_SOCKET, .acq_rel);
+
+                if (sock != INVALID_SOCKET) _ = closesocket(sock);
+            }
 
             if (config.control) |ctrl| ctrl.setPort(bound.port);
 
@@ -1094,48 +1103,50 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 cb(config.ready_ctx, bound.port, if (rio_workers != null) "rio" else "iocp", worker_count);
             }
 
+            var accept_done = std.atomic.Value(bool).init(false);
+            var watcher_thread: ?std.Thread = null;
+
+            if (config.control) |ctrl| {
+                watcher_thread = try std.Thread.spawn(.{}, runStopWatcher, .{StopWatcherCtx{
+                    .control = ctrl,
+                    .listen_slot = &listen_slot,
+                    .accept_done = &accept_done,
+                }});
+            }
+
+            defer {
+                accept_done.store(true, .release);
+
+                if (watcher_thread) |wt| wt.join();
+            }
+
             var rr: usize = 0;
             const one: i32 = 1;
 
             while (config.control == null or !config.control.?.isStopped()) {
-                var rfds = FD_SET{
-                    .fd_count = 1,
-                    .fd_array = @splat(0),
-                };
+                const client_sock = accept(listen_sock, null, null);
 
-                rfds.fd_array[0] = listen_sock;
-                const tv = TIMEVAL{ .tv_sec = 0, .tv_usec = 50_000 };
-                const ready = select(0, &rfds, null, null, &tv);
+                if (client_sock == INVALID_SOCKET) {
+                    if (config.control != null and config.control.?.isStopped()) break;
+                    if (listen_slot.load(.acquire) == INVALID_SOCKET) break;
 
-                if (ready <= 0) continue;
+                    continue;
+                }
 
-                while (config.control == null or !config.control.?.isStopped()) {
-                    const client_sock = accept(listen_sock, null, null);
+                _ = setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, &one, @sizeOf(i32));
 
-                    if (client_sock == INVALID_SOCKET) break;
+                const target_iocp = iocps[rr];
+                rr = (rr + 1) % worker_count;
 
-                    _ = setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, &one, @sizeOf(i32));
-                    const target_iocp = iocps[rr];
-                    rr = (rr + 1) % worker_count;
-
-                    if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, client_sock) == .FALSE) {
-                        _ = closesocket(client_sock);
-                    }
-
-                    if (!is_nonblocking) break;
+                if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, client_sock) == .FALSE) {
+                    _ = closesocket(client_sock);
                 }
             }
 
-            if (comptime builtin.is_test) {
-                std.debug.print("[win_serve] accept_done nonblocking={} rio={}\n", .{ is_nonblocking, rio_workers != null });
-            }
+            accept_done.store(true, .release);
 
             for (iocps) |h| _ = PostQueuedCompletionStatus(h, 0, WAKE_STOP, 0);
             for (threads) |t| t.join();
-
-            if (comptime builtin.is_test) {
-                std.debug.print("[win_serve] threads_joined\n", .{});
-            }
 
             if (rio_workers) |ws| {
                 for (ws) |w| w.deinit();
@@ -1147,10 +1158,6 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 for (ws) |w| w.deinit();
 
                 gpa.free(ws);
-            }
-
-            if (comptime builtin.is_test) {
-                std.debug.print("[win_serve] deinit_done\n", .{});
             }
         }
     };
