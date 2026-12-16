@@ -832,3 +832,64 @@ test "Reactor(Http1Handler) handles primary/auto and fallback backends cleanly a
         try runLoopbackSuite(.fallback);
     }
 }
+
+test "Gateway PQC foundation works cross-platform (ML-KEM, ML-DSA, AEGIS-256, AES-256-GCM)" {
+    const pqc = gateway.pqc;
+    const io = std.testing.io;
+    const kems = .{ pqc.X25519MlKem768, pqc.X25519MlKem1024 };
+
+    inline for (kems) |Kem| {
+        var kp = try Kem.KeyPair.generate(io);
+
+        defer kp.zeroize();
+
+        const enc = try kp.public_key.encapsulate(io);
+        const ss = try kp.secret_key.decapsulate(&enc.ciphertext);
+
+        try std.testing.expectEqualSlices(u8, &enc.shared_secret, &ss);
+    }
+
+    var tls_c = pqc.TlsX25519MlKem768.ClientKeyPair.generate(io);
+
+    defer tls_c.zeroize();
+
+    const tls_s = try pqc.TlsX25519MlKem768.encapsulate(io, &tls_c.client_share);
+    const tls_ss = try tls_c.decapsulate(&tls_s.server_share);
+
+    try std.testing.expectEqualSlices(u8, &tls_s.shared_secret, &tls_ss);
+
+    const sig_kp = pqc.MlDsa65.KeyPair.generate(io);
+    const sig = try sig_kp.sign(io, "cross-platform-pqc", "zray");
+
+    try sig.verify("cross-platform-pqc", sig_kp.public_key, "zray");
+
+    var kp_s = try pqc.X25519MlKem768.KeyPair.generate(io);
+
+    defer kp_s.zeroize();
+
+    const enc_s = try kp_s.public_key.encapsulate(io);
+    const th: [32]u8 = @splat(0x7E);
+
+    inline for ([_]pqc.CipherSuite{ .aegis256, .aes256_gcm }) |suite| {
+        var c = pqc.SessionKeys.derive(.client, suite, &enc_s.shared_secret, &th);
+        var s = pqc.SessionKeys.derive(.server, suite, &enc_s.shared_secret, &th);
+
+        defer c.zeroize();
+        defer s.zeroize();
+
+        var buf = "pqc-cross-platform-in-place-payload".*;
+        const meta = try c.sealInPlace(&buf, "ad");
+
+        try s.openInPlace(&buf, "ad", meta.seq, meta.tag, true);
+        try std.testing.expectEqualStrings("pqc-cross-platform-in-place-payload", &buf);
+
+        c.rekey(.client, "next");
+        s.rekey(.server, "next");
+
+        var buf2 = "epoch-1".*;
+        const m2 = try c.sealInPlace(&buf2, "ad2");
+
+        try s.openInPlace(&buf2, "ad2", m2.seq, m2.tag, true);
+        try std.testing.expectEqualStrings("epoch-1", &buf2);
+    }
+}

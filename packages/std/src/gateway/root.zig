@@ -16,6 +16,7 @@ pub const udp_reactor = @import("udp_reactor.zig");
 pub const udp = @import("udp.zig");
 pub const kcp = @import("kcp.zig");
 pub const quic = @import("quic.zig");
+pub const pqc = @import("pqc.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -87,6 +88,11 @@ pub const QuicDispatchFn = quic.QuicDispatchFn;
 pub const QuicConfig = quic.QuicConfig;
 pub const QuicHandler = quic.QuicHandler;
 pub const serveQuic = quic.serveQuic;
+pub const PqcSecurityMode = pqc.SecurityMode;
+pub const PqcKemAlgorithm = pqc.KemAlgorithm;
+pub const PqcSignatureAlgorithm = pqc.SignatureAlgorithm;
+pub const PqcCipherSuite = pqc.CipherSuite;
+pub const PqcSessionKeys = pqc.SessionKeys;
 
 /// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", "grpc", "udp", "kcp", or "quic").
 pub fn serve(

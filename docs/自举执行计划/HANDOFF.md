@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-444.md](waves/wave-444.md)：完成 `[x] GW-5`——修正三端 `UdpReactor` 并扩展 `test_reactor.py` 至全 8 协议，GitHub Actions（run `49700342005`：`linux-x64`、`linux-arm64`、`windows-x64` RIO/IOCP、`macos-arm64`）**4/4 全协议 PASS**。
+- [wave-445.md](waves/wave-445.md)：完成 `[x] GW-6a`——落地纯 Zig 后量子密码底座 `packages/std/src/gateway/pqc.zig`（`X25519+ML-KEM-768/1024`、`ML-DSA-65/87`、`AEGIS-256`/`AES-256-GCM` 就地零拷贝 + `rekey` + 防重放窗），`test-gateway-reactor 23/23`、四目标交叉编译 4/4 通过，`AEGIS-256` 吞吐达 `10.95 GB/s`。
 
 ## Next Queue
 
-1. **`GW-6`（可选纯 Zig 后量子加密与混合 TLS 1.3 / QUIC）**：依次落地 `GW-6a`（Zig `std.crypto` `X25519 + ML-KEM-768/1024`、`ML-DSA`、`AEGIS-256`/`AES-256-GCM`）→ `GW-6b`（协议无关上层加密信封）→ `GW-6c`（`security="none|pqc_envelope|tls_pqc_hybrid"`），整段完成后统一跑跨平台测试与基准（含 `gateway-bench.yml --mode ceiling`）。
+1. **`GW-6` 后续（`GW-6b` → `GW-6c`）**：接下来实现 `GW-6b`（协议无关上层端到端量子加密信封 `ProtocolOverlay`，兼容全部 8 协议并支持自动 `REKEY`）→ `GW-6c`（声明式 `<Gateway security="none|pqc_envelope|tls_pqc_hybrid">` 与标准混合 `TLS 1.3 X25519MLKEM768` / PQC-QUIC），整段完成后一次性跑 4 端 CI 测试与 Benchmark。
 2. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）** → **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**。

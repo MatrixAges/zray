@@ -773,4 +773,5 @@ comptime {
     _ = @import("mqtt_test.zig");
     _ = @import("grpc_test.zig");
     _ = @import("udp_kcp_quic_test.zig");
+    _ = @import("pqc_test.zig");
 }
