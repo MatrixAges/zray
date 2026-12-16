@@ -7,6 +7,7 @@ import checkBody from './body.ts'
 import checkConcurrency from './concurrency.ts'
 import checkWebSocket from './websocket.ts'
 import checkTcp from './tcp.ts'
+import checkMqtt from './mqtt.ts'
 
 const application = createApplication({
     compiler: resolve(process.argv[2]),
@@ -95,6 +96,10 @@ try {
     await gateway.stop()
     gateway = await application.start('tcp.gateway.rx')
     await checkTcp({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('mqtt.gateway.rx')
+    await checkMqtt({ gateway, check })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {

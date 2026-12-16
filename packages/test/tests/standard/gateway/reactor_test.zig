@@ -770,4 +770,5 @@ test "LimitedAllocator enforces quota and restores usage on shrink and free" {
 comptime {
     _ = @import("websocket_test.zig");
     _ = @import("tcp_test.zig");
+    _ = @import("mqtt_test.zig");
 }

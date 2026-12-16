@@ -5,6 +5,7 @@ const pool = @import("pool.zig");
 const parse = @import("http1_parse.zig");
 const reactor = @import("reactor.zig");
 const ws_codec = @import("ws_codec.zig");
+const mqtt_codec = @import("mqtt_codec.zig");
 pub const Method = parse.Method;
 
 pub const WireMode = enum(u8) {
@@ -12,6 +13,7 @@ pub const WireMode = enum(u8) {
     ws_text,
     ws_binary,
     tcp_framed,
+    mqtt_publish,
 };
 
 pub const Header = struct {
@@ -43,6 +45,8 @@ pub const HttpResponse = struct {
     is_head: bool,
     sent: bool = false,
     wire_mode: WireMode = .http1,
+    mqtt_reply_topic: []const u8 = &.{},
+    mqtt_version: u8 = 4,
     pub fn send(
         self: *HttpResponse,
         status_code: u16,
@@ -61,6 +65,14 @@ pub const HttpResponse = struct {
             std.mem.writeInt(u32, &len_hdr, @intCast(wire_body.len), .big);
 
             return queueRawBytes(self.conn, self.gpa, &len_hdr, wire_body);
+        }
+
+        if (self.wire_mode == .mqtt_publish) {
+            const wire_body = if (self.is_head) &[_]u8{} else body;
+            const ver: mqtt_codec.ProtocolVersion = if (self.mqtt_version == 5) .v50 else .v311;
+            const topic = if (self.mqtt_reply_topic.len > 0) self.mqtt_reply_topic else "/";
+
+            return queueMqttPublish(self.conn, self.gpa, ver, 0, false, topic, 0, wire_body);
         }
 
         if (self.wire_mode != .http1) {
@@ -233,6 +245,39 @@ pub fn queueRawBytes(conn: *pool.Conn, gpa: std.mem.Allocator, hdr: []const u8, 
     conn.dyn_write = buf;
     conn.dyn_write_len = combined;
     conn.dyn_write_sent = 0;
+}
+
+/// Encodes and queues an MQTT PUBLISH packet onto `conn`'s write path.
+pub fn queueMqttPublish(
+    conn: *pool.Conn,
+    gpa: std.mem.Allocator,
+    version: mqtt_codec.ProtocolVersion,
+    qos: u2,
+    retain: bool,
+    topic: []const u8,
+    packet_id: u16,
+    payload: []const u8,
+) !void {
+    var prefix_buf: [7]u8 = undefined;
+    const prefix = try mqtt_codec.writePublishPrefix(&prefix_buf, version, qos, retain, topic.len, payload.len);
+    var meta_buf: [3]u8 = undefined;
+    const meta = mqtt_codec.writePublishMeta(&meta_buf, version, qos, packet_id);
+    const hdr_len = prefix.len + topic.len + meta.len;
+
+    if (hdr_len <= 512) {
+        var hdr_buf: [512]u8 = undefined;
+
+        @memcpy(hdr_buf[0..prefix.len], prefix);
+        @memcpy(hdr_buf[prefix.len..][0..topic.len], topic);
+
+        if (meta.len > 0) @memcpy(hdr_buf[prefix.len + topic.len ..][0..meta.len], meta);
+
+        return queueRawBytes(conn, gpa, hdr_buf[0..hdr_len], payload);
+    }
+
+    try queueRawBytes(conn, gpa, prefix, topic);
+
+    return queueRawBytes(conn, gpa, meta, payload);
 }
 
 pub const DispatchFn = *const fn (

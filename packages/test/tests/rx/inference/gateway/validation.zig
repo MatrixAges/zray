@@ -101,8 +101,14 @@ test "Gateway execution accepts tcp protocol" {
     try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
-test "Gateway execution rejects mqtt protocol" {
-    try f.reject("<Gateway name='api' protocol='mqtt'/>", "context");
+test "Gateway execution accepts mqtt protocol" {
+    var result = try f.analyze(f.allocator, "<Gateway name='api' protocol='mqtt'><Route path='/echo' service='a'/></Gateway>", "main.gateway.rx");
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .definition);
+    try std.testing.expect(result.value.definition.protocol.? == .mqtt);
+    try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
 test "Gateway rejects zero header limit" {
