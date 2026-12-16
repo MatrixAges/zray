@@ -65,6 +65,7 @@ jobs:
                   exe = os.environ["EXE_EXT"]
                   reactor_bin = reactor_dir / "zig-out" / "bin" / f"zray_reactor{exe}"
                   baseline_bin = reactor_dir / "zig-out" / "bin" / f"zig_std_baseline{exe}"
+                  test_bin = reactor_dir / "zig-out" / "bin" / f"gateway_test{exe}"
 
                   def emit_error(tag: str, out: str) -> None:
                       lines = out.splitlines()
@@ -116,7 +117,8 @@ jobs:
                           emit_error(name, out or f"Exited with code {rc}")
                           sys.exit(rc)
 
-                  run_step("zig-test", ["zig", "build", "test"], cwd=reactor_dir, timeout_s=120)
+                  run_step("zig-build-test-bin", ["zig", "build", "test-bin"], cwd=reactor_dir, timeout_s=180)
+                  run_step("gateway-test", [str(test_bin)], cwd=reactor_dir, timeout_s=60)
                   run_step("zig-build-releasefast", ["zig", "build", "-Doptimize=ReleaseFast"], cwd=reactor_dir, timeout_s=180)
                   run_step(
                       "protocol-parity-tests",

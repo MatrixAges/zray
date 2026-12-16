@@ -67,8 +67,14 @@ pub fn build(b: *std.Build) void {
     }
 
     const gateway_tests = b.addTest(.{
+        .name = "gateway_test",
         .root_module = test_mod,
     });
+
+    const install_tests = b.addInstallArtifact(gateway_tests, .{});
+    const test_bin_step = b.step("test-bin", "Build and install gateway_test executable");
+
+    test_bin_step.dependOn(&install_tests.step);
 
     const run_gateway_tests = b.addRunArtifact(gateway_tests);
     const test_step = b.step("test", "Run production std.gateway cross-platform unit & loopback tests");
