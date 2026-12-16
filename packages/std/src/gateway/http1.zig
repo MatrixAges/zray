@@ -39,6 +39,13 @@ pub const HttpRequest = struct {
     }
 };
 
+pub const DatagramSinkFn = *const fn (
+    ctx: ?*anyopaque,
+    status_code: u16,
+    status_text: []const u8,
+    body: []const u8,
+) anyerror!void;
+
 pub const HttpResponse = struct {
     conn: *pool.Conn,
     gpa: std.mem.Allocator,
@@ -51,6 +58,8 @@ pub const HttpResponse = struct {
     mqtt_version: u8 = 4,
     grpc_stream_id: u31 = 0,
     grpc_max_frame_size: usize = h2_hpack.DEFAULT_MAX_FRAME_SIZE,
+    datagram_sink: ?DatagramSinkFn = null,
+    datagram_ctx: ?*anyopaque = null,
     pub fn send(
         self: *HttpResponse,
         status_code: u16,
@@ -61,6 +70,12 @@ pub const HttpResponse = struct {
         if (self.sent) return;
 
         self.sent = true;
+
+        if (self.datagram_sink) |sink| {
+            const wire_body = if (self.is_head) &[_]u8{} else body;
+
+            return sink(self.datagram_ctx, status_code, status_text, wire_body);
+        }
 
         if (self.wire_mode == .tcp_framed) {
             const wire_body = if (self.is_head) &[_]u8{} else body;

@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx = @import("rx");
 const f = @import("fixture.zig");
 
 test "Gateway rejects duplicate method after Group expansion" {
@@ -85,6 +86,28 @@ test "Gateway execution accepts grpc protocol" {
     try std.testing.expect(result.value == .definition);
     try std.testing.expect(result.value.definition.protocol.? == .grpc);
     try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
+}
+
+test "Gateway execution accepts udp, kcp, and quic protocols" {
+    const cases = [_]struct { name: []const u8, tag: rx.gateway.Protocol }{
+        .{ .name = "udp", .tag = .udp },
+        .{ .name = "kcp", .tag = .kcp },
+        .{ .name = "quic", .tag = .quic },
+    };
+
+    for (cases) |c| {
+        const src = try std.fmt.allocPrint(f.allocator, "<Gateway name='api' protocol='{s}'><Route path='/echo' service='a'/></Gateway>", .{c.name});
+
+        defer f.allocator.free(src);
+
+        var result = try f.analyze(f.allocator, src, "main.gateway.rx");
+
+        defer result.deinit();
+
+        try std.testing.expect(result.value == .definition);
+        try std.testing.expect(result.value.definition.protocol.? == c.tag);
+        try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
+    }
 }
 
 test "Gateway execution accepts websocket protocol" {

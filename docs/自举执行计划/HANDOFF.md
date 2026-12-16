@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-442.md](waves/wave-442.md)：完成 `[x] GW-5d`——在同一 `Reactor` 上实现 HTTP/2 多路复用、RFC 7541 HPACK 与 gRPC 处理器及 `<Gateway protocol="grpc">`；`smoke`、`test-gateway-reactor 17/17`、`test-gateway 100/100`、四端交叉编译与门禁全绿。
+- [wave-443.md](waves/wave-443.md)：完成 `[x] GW-5e`——落地三端批量 UDP 反应器与原生 `udp`/实时 `kcp`/`quic` 协议簇及 `<Gateway>` 全 8 协议接入；`smoke`、`test-gateway-reactor 20/20`、`test-gateway 103/103`、四端交叉编译与门禁全绿。
 
 ## Next Queue
 
-1. **`GW-5e`（最后一项协议扩展）**：扩展 `rx.gateway.Protocol` 加入 `udp`/`kcp`/`quic`，并在统一反应器扩展三端批量 UDP 数据报通道与原生 `udp`/实时 `kcp`/`quic` 协议，随后一次性跑 `gateway-test.yml` 与 `gateway-bench.yml --mode ceiling`（并发/流水线/连接数爬坡寻顶）完成 `[x] GW-5`。
+1. **`GW-5` 收口（GitHub Actions 全协议跨平台测试与压测）**：补充 `gateway-test.yml` / `gateway-bench.yml` 跨协议覆盖，一次性在 Linux / Windows / macOS 跑通测试与 `gateway-bench.yml --mode ceiling`（并发/流水线/连接数爬坡寻顶）并勾选 `[x] GW-5`。
 2. **`GW-6`（可选后量子加密覆盖与混合 TLS 1.3 / QUIC PQC，全协议完成后统一跑测试与上限探测压测验收）**。
 3. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）** → **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**。

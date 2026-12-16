@@ -42,6 +42,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     run.addFileInput(b.path("tests/runtime/gateway/tcp.ts"));
     run.addFileInput(b.path("tests/runtime/gateway/mqtt.ts"));
     run.addFileInput(b.path("tests/runtime/gateway/grpc.ts"));
+    run.addFileInput(b.path("tests/runtime/gateway/datagram.ts"));
     run.addFileArg(cli.namedLazyPath("zxc"));
     run.addDirectoryArg(b.path("tests/runtime/gateway/fixtures"));
     run.addArg(@tagName(optimize));

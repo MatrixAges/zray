@@ -33,7 +33,7 @@ test "gateway rejects unknown adapters incomplete routes and flow children" {
 }
 
 test "gateway supports each declared adapter and rejects invalid HTTP methods" {
-    inline for (.{ "http", "grpc", "websocket", "tcp", "mqtt" }) |protocol| {
+    inline for (.{ "http", "grpc", "websocket", "tcp", "mqtt", "udp", "kcp", "quic" }) |protocol| {
         try h.expectValid("api.gateway.rx", h.node("Gateway", .{ .name = "api", .protocol = protocol }, &.{}));
     }
 

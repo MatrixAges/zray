@@ -188,7 +188,7 @@ const AttributePosition = struct {
 };
 
 pub const GatewaySchema = struct {
-    pub const Protocol = enum { http, grpc, websocket, tcp, mqtt };
+    pub const Protocol = enum { http, grpc, websocket, tcp, mqtt, udp, kcp, quic };
     pub const Method = enum(u8) { GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH };
 
     pub const Route = label("Route", struct {

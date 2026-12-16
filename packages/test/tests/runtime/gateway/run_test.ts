@@ -9,6 +9,7 @@ import checkWebSocket from './websocket.ts'
 import checkTcp from './tcp.ts'
 import checkMqtt from './mqtt.ts'
 import checkGrpc from './grpc.ts'
+import { buildKcpPacket, buildQuicInitial, checkKcp, checkQuic, checkUdp } from './datagram.ts'
 
 const application = createApplication({
     compiler: resolve(process.argv[2]),
@@ -105,6 +106,22 @@ try {
     await gateway.stop()
     gateway = await application.start('grpc.gateway.rx')
     await checkGrpc({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('udp.gateway.rx', { udpProbe: Buffer.from('/void\n') })
+    await checkUdp({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('kcp.gateway.rx', {
+        udpProbe: buildKcpPacket(0x7777, 83, 0, 128, 0, 0, 0, Buffer.alloc(0))
+    })
+    await checkKcp({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('quic.gateway.rx', {
+        udpProbe: buildQuicInitial(Buffer.from('initcid0'), Buffer.from('probeci0'), 1, Buffer.from([0x01]))
+    })
+    await checkQuic({ gateway, check })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {

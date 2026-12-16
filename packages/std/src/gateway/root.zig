@@ -12,6 +12,10 @@ pub const mqtt_codec = @import("mqtt_codec.zig");
 pub const mqtt = @import("mqtt.zig");
 pub const h2_hpack = @import("h2_hpack.zig");
 pub const grpc = @import("grpc.zig");
+pub const udp_reactor = @import("udp_reactor.zig");
+pub const udp = @import("udp.zig");
+pub const kcp = @import("kcp.zig");
+pub const quic = @import("quic.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -62,8 +66,29 @@ pub const GrpcDispatchFn = grpc.GrpcDispatchFn;
 pub const GrpcConfig = grpc.GrpcConfig;
 pub const GrpcHandler = grpc.GrpcHandler;
 pub const serveGrpc = grpc.serveGrpc;
+pub const PeerAddr = udp_reactor.PeerAddr;
+pub const UdpTx = udp_reactor.UdpTx;
+pub const UdpReactor = udp_reactor.UdpReactor;
+pub const UdpDatagram = udp.UdpDatagram;
+pub const UdpResponse = udp.UdpResponse;
+pub const UdpDispatchFn = udp.UdpDispatchFn;
+pub const UdpConfig = udp.UdpConfig;
+pub const UdpHandler = udp.UdpHandler;
+pub const serveUdp = udp.serveUdp;
+pub const KcpMessage = kcp.KcpMessage;
+pub const KcpResponse = kcp.KcpResponse;
+pub const KcpDispatchFn = kcp.KcpDispatchFn;
+pub const KcpConfig = kcp.KcpConfig;
+pub const KcpHandler = kcp.KcpHandler;
+pub const serveKcp = kcp.serveKcp;
+pub const QuicEvent = quic.QuicEvent;
+pub const QuicResponse = quic.QuicResponse;
+pub const QuicDispatchFn = quic.QuicDispatchFn;
+pub const QuicConfig = quic.QuicConfig;
+pub const QuicHandler = quic.QuicHandler;
+pub const serveQuic = quic.serveQuic;
 
-/// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", or "grpc").
+/// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", "grpc", "udp", "kcp", or "quic").
 pub fn serve(
     gpa: @import("std").mem.Allocator,
     listen_cfg: types_mod.ListenConfig,
@@ -84,6 +109,18 @@ pub fn serve(
 
     if (comptime @import("std").mem.eql(u8, protocol, "grpc")) {
         return grpc.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, protocol, "udp")) {
+        return udp.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, protocol, "kcp")) {
+        return kcp.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, protocol, "quic")) {
+        return quic.serveHttpAdapter(gpa, listen_cfg, http_cfg);
     }
 
     return http1_mod.serveHttp(gpa, listen_cfg, http_cfg);
