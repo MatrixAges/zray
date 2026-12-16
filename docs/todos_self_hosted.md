@@ -122,7 +122,7 @@ flowchart TD
     - [x] 落地 `GW-1` CI 实测定位的两项大包专项优化：Windows `RIO` 为 `> 8 KB` 报文配 `64–128 KB` 注册大槽或直连 `IOCP` 发送路径；Linux 消除 `dyn_write` 二次堆分配与复制，改为 worker 缓冲直接分段/`writev` 零拷贝写出
 - [x] **`GW-4`：HTTP 实现收口后一次性通过 GitHub Actions 跑通全量测试与三档 Benchmark**
     - [x] 在 `GW-2`–`GW-3` 全部代码合并完成后，一次性触发 `gateway-test.yml` 与 `gateway-bench.yml` 在 Linux（`io_uring`/`epoll`）、Windows（`RIO`/`IOCP`）和 macOS 上对正式 `zray` Gateway 编译产物跑通全套测试与微基准/一般业务/高压大包三档基准（确保持平或反超 `zig_std`、0 错误且低 RSS）
-- [ ] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举；全部协议完成后再一次性跑 Linux/Windows 测试与上限探测 Benchmark）**
+- [x] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举；全部协议完成后再一次性跑 Linux/Windows 测试与上限探测 Benchmark）**
     - [x] `GW-5a`（`websocket`）：在 `Conn` 状态机中支持 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`、`Sec-WebSocket-Accept` 握手）、全双工 RFC 6455 帧编解码（掩码、分片、`Ping`/`Pong`/`Close`）与 `<Gateway protocol="websocket">` 对接及万级长连接压测
     - [x] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
     - [x] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
