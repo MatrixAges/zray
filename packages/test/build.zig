@@ -770,7 +770,6 @@ pub fn build(b: *std.Build) void {
 
     const observed_root = b.addWriteFiles().add("root.zig",
         \\pub const Inputs = @import("watch_inputs").Inputs;
-        \\pub const Options = @import("std").meta.Child(@import("cli_source").arguments.Output);
     );
 
     const observed = b.createModule(.{
@@ -793,7 +792,7 @@ pub fn build(b: *std.Build) void {
     const publish_mod = consolidate.addDirectoryTestModule(
         b,
         "tests/incremental/backend_publish",
-        &.{ "publish", "resolve", "paths" },
+        &.{ "publish", "resolve", "paths", "command" },
         target,
         optimize,
         &.{

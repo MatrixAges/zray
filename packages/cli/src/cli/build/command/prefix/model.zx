@@ -1,3 +1,10 @@
+import type { Options } from "@/options"
+
+export type BackendSelection = Options.Pick("backend", "target") & {
+    host_arch: string,
+    host_linker: bool
+}
+
 export type Toolchain = {
     tool: string,
     library: string
@@ -20,6 +27,7 @@ export type Files = {
 }
 
 export type Spec = Toolchain & {
+    selection: BackendSelection,
     optimize: string,
     node: bool,
     wasm: bool,

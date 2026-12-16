@@ -1,3 +1,5 @@
+import { Backend } from "@/options"
+
 import {
     allow_undefined_flag,
     build_executable,
@@ -7,6 +9,7 @@ import {
     export_memory_flag,
     library_directory_flag,
     no_entry_flag,
+    no_llvm_flag,
     no_unwind_tables_flag,
     strip_flag
 } from "../const"
@@ -33,10 +36,20 @@ export default function (in: Input): Output {
         ).value
     }
 
+    const { backend, target, host_arch, host_linker } = spec.selection
+
+    const native_debug = spec.optimize == "debug" && target.isNull
+
+    const self_hosted = match {
+        backend.isNotNull => backend == Backend.self_hosted,
+        _ => native_debug && host_arch == "x86_64" && host_linker
+    }
+
     const with_mode: string[] = match {
         spec.wasm => base.push(no_entry_flag).value.push(export_memory_flag).value.push(
             dynamic_symbols_flag
         ).value,
+        self_hosted => base.push(no_llvm_flag).value,
         _ => base
     }
 

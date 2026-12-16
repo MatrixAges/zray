@@ -9,7 +9,14 @@ import strings from "std:string"
 
 import decodeOptions from "./decode_options"
 
-export { BuildMode, ConfigKind, Host, Optimize, ResultMode } from "./decode_options"
+export {
+    Backend,
+    BuildMode,
+    ConfigKind,
+    Host,
+    Optimize,
+    ResultMode
+} from "./decode_options"
 
 import limit from "./limit"
 import {
@@ -24,6 +31,7 @@ import validateOptions from "./validate_options"
 
 import type { BoundOption, CliSpec, ParseSuccess } from "std:cli"
 import type {
+    Backend,
     BuildMode,
     ConfigKind,
     Host,
@@ -57,6 +65,7 @@ export type Options = {
     assembly?: string,
     target?: string,
     cpu?: string,
+    backend?: Backend,
     optimize: Optimize,
     solver?: string,
     cache: bool,
@@ -199,6 +208,7 @@ export default function (in: Input): Output {
                 success: ok,
                 name: "cpu"
             }),
+            backend: decoded.backend,
             optimize: decoded.optimize,
             solver: getString({
                 success: ok,

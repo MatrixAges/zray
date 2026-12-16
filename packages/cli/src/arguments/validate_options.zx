@@ -101,12 +101,17 @@ function validateBuild(req: {
         return "'--' forwarding arguments require 'build --watch --run'"
     }
 
-    const lib_backend = has_asm || has_target
+    const has_backend = getString({
+        success: ok,
+        name: "backend"
+    }).isNotNull
+
+    const lib_backend = has_asm || has_target || has_backend
     const lib_flag = has_opt || explicit_result
     const lib_bad_opt = lib_backend || lib_flag
 
     if (library && lib_bad_opt) {
-        return "'--mode lib' cannot be combined with target, optimization, asm, or result options"
+        return "'--mode lib' cannot be combined with target, optimization, backend, asm, or result"
     }
 
     const node_bad_opt = library || explicit_result

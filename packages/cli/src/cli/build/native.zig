@@ -33,6 +33,14 @@ comptime {
 
 const application_entry = source.build_native_application;
 
+fn hostLinkerAvailable(io: std.Io) bool {
+    if (builtin.os.tag != .macos or builtin.cpu.arch != .x86_64) return true;
+
+    std.Io.Dir.cwd().access(io, "/usr/bin/xcrun", .{}) catch return false;
+
+    return true;
+}
+
 fn emptyHistory(comptime State: type) State {
     return .{ .responses = &.{}, .pending = null };
 }
@@ -120,7 +128,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .toolchain_root = toolchain_root,
         .bundled_runner = bundle.runner,
         .signature = if (bundle.signature != null) signature_edges else null,
-        .target = if (target_query) |query| .{ .arch = if (query.cpu_arch) |arch| @tagName(arch) else null, .os = if (query.os_tag) |os| @tagName(os) else null, .host_arch = @tagName(builtin.cpu.arch), .host_os = @tagName(builtin.os.tag) } else |_| null,
+        .target = if (target_query) |query| .{
+            .arch = if (query.cpu_arch) |arch| @tagName(arch) else null,
+            .os = if (query.os_tag) |os| @tagName(os) else null,
+            .host_arch = @tagName(builtin.cpu.arch),
+            .host_linker = hostLinkerAvailable(context.io),
+            .host_os = @tagName(builtin.os.tag),
+        } else |_| null,
         .command = .{
             .tool = toolchain.executable,
             .library = toolchain.library,

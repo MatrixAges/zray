@@ -67,32 +67,33 @@ flowchart TD
     FS5 --> CB3["CB-3: 双层原生后端(TPDE/Copy-and-Patch, 冷构建<10s)"]
 ```
 
-| 阶段        | 分组      | 涉及包/目录                                                                                        |              预计待消 Zig | 前置条件                                       | 可并行轨数     | 状态  |
-| :---------- | :-------- | :------------------------------------------------------------------------------------------------- | ------------------------: | :--------------------------------------------- | :------------- | :---- |
-| **SH-0**    | `SH-0`    | `genz` 越界清零                                                                                    |                  边界收口 | 无                                             | 1 轨           | `[ ]` |
-| **SH-1**    | `SH-1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                         |                   ~2,500L | `SH-0`（小包可提前试点）                       | **3 轨并行**   | `[ ]` |
-| **SH-2**    | `SH-2.1`  | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                                       |                   ~4,500L | `SH-0`                                         | **3 轨并行**   | `[ ]` |
-| **SH-2**    | `SH-2.2`  | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                             |                   ~6,700L | `SH-2.1`                                       | **3 轨并行**   | `[ ]` |
-| **SH-2**    | `SH-2.3`  | `genz/{gateway,host,zx/tasks/worker}`                                                              |                     ~530L | `SH-2.2`                                       | 1–2 轨         | `[ ]` |
-| **SH-3**    | `SH-3.1`  | `compiler/zx/{frontend,analysis,ir}` + `verification` + `hardware` + `library` + `inputs`          |                   ~8,300L | `SH-2.3`                                       | **3 轨并行**   | `[ ]` |
-| **SH-3**    | `SH-3.2`  | `compiler/zx/modules/{parse_cache,semantic_cache,project/load}`                                    |                   ~5,000L | `SH-3.1`                                       | **3 轨并行**   | `[ ]` |
-| **SH-3**    | `SH-3.3`  | `compiler/zx/modules/{project/execution,delivery,project.zig}`                                     |                   ~4,800L | `SH-3.2`                                       | 2 轨并行       | `[ ]` |
-| **SH-4**    | `SH-4.1`  | `compiler/rx` 顶层 + `flow_compile` + `project/{prepare,flow}`                                     |                   ~4,050L | `SH-1` (`dsl`) + `SH-2`                        | 2–3 轨并行     | `[ ]` |
-| **SH-4**    | `SH-4.2`  | `compiler/rx/analysis/inference`                                                                   |                   ~6,500L | `SH-4.1`                                       | 2–3 轨并行     | `[x]` |
-| **SH-4**    | `SH-4.3`  | `compiler/rx/analysis/project/{constraints,mixed}` 其余                                            |                   ~6,700L | `SH-4.2`                                       | 2 轨并行       | `[ ]` |
-| **SH-4**    | `SH-4.4`  | `compiler/backends/zig/{modules,library,cache,output}`                                             |                   ~2,916L | `SH-2.3` + `SH-3.3`                            | 2 轨并行       | `[ ]` |
-| **SH-5**    | `SH-5.1`  | `core` 10 张 IR 表 + 37 个 `memory/*.d.zx` 清零                                                    |                   ~5,500L | `SH-2 + SH-3 + SH-4`                           | **3 轨并行**   | `[ ]` |
-| **SH-5**    | `SH-5.2`  | `cli/{rx,watch,compilation,build/native}`                                                          |                   ~3,868L | `SH-3.1`（可并行 `SH-4`）                      | **3 轨并行**   | `[ ]` |
-| **SH-5**    | `SH-5.3`  | `cli/{library,lint,package,backend,publication,main}`                                              |                   ~2,800L | `SH-5.2`                                       | **3 轨并行**   | `[ ]` |
-| **SH-6**    | `SH-6`    | `build/` 精简 + 依赖闭包审计 + 终局三阶段不动点                                                    |             ~3,000L+ 归档 | `SH-5.1` + `SH-5.3`                            | 串行收口       | `[ ]` |
-| **FS-1**    | `FS-1`    | `packages/std` 纯值算法（`json`/`url`/`path`/`querystring`/`encoding`/`math`/`bytes`/`string` 等） |            `std` 纯值全清 | `SH-6`（排在最后）                             | **3 轨并行**   | `[ ]` |
-| **FS-2**    | `FS-2`    | 系统级内存/原子/SIMD 原语与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定                         |       语言特性 + `stage0` | `SH-6` + `State & Hooks (S2/S3)`               | 1–2 轨         | `[ ]` |
-| **FS-3**    | `FS-3`    | `packages/std` 系统/IO/密码学（`fs`/`http`/`process`/`child_process`/`time`/`os`/`crypto`/`zlib`） |            `std` 剩余全清 | `FS-1` + `FS-2`                                | **3 轨并行**   | `[ ]` |
-| **FS-4**    | `FS-4`    | `core/src/{utf8,memory/arena,parallel}.zig` + `packages/napi`                                      |         底座 + N-API 全清 | `FS-2`（建议 `FS-3` 后）                       | 2 轨并行       | `[ ]` |
-| **FS-5**    | `FS-5`    | 构建自举（`zxc` 编 `zxc`）+ 全栈依赖闭包终审 + 三阶段不动点                                        |              构建编排全清 | `FS-3` + `FS-4`                                | 串行收口       | `[ ]` |
-| **CB-1/2**  | `CB-1/2`  | 冷构建并行化、开发态 Zig `-fno-llvm` 借力与 `packages/simd`                                        |        性能专项（独立波） | 无（与功能/删 Zig 波分离）                     | **2–3 轨并行** | `[ ]` |
-| **GW-1..6** | `GW-1..6` | Gateway 统一跨平台原生反应器（HTTP 优先 + 全协议 + 可选 PQC 后量子加密）                           | **优先接入**（紧随 `S6`） | 无（`GW-1` `[x]`，优先于 `CLI-brocli`/`SH-0`） | **2–3 轨并行** | `[ ]` |
-| **CB-3**    | `CB-3`    | 双层原生后端（TPDE / Copy-and-Patch，快冷通道 `< 10s`）                                            |      原生后端（纯 RX/ZX） | `FS-5` `[x]`（排在完全自举之后）               | 2–3 轨并行     | `[ ]` |
+| 阶段        | 分组      | 涉及包/目录                                                                                         |              预计待消 Zig | 前置条件                                                              | 可并行轨数     | 状态  |
+| :---------- | :-------- | :-------------------------------------------------------------------------------------------------- | ------------------------: | :-------------------------------------------------------------------- | :------------- | :---- |
+| **SH-0**    | `SH-0`    | `genz` 越界清零                                                                                     |                  边界收口 | 无                                                                    | 1 轨           | `[ ]` |
+| **SH-1**    | `SH-1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                          |                   ~2,500L | `SH-0`（小包可提前试点）                                              | **3 轨并行**   | `[ ]` |
+| **SH-2**    | `SH-2.1`  | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                                        |                   ~4,500L | `SH-0`                                                                | **3 轨并行**   | `[ ]` |
+| **SH-2**    | `SH-2.2`  | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                              |                   ~6,700L | `SH-2.1`                                                              | **3 轨并行**   | `[ ]` |
+| **SH-2**    | `SH-2.3`  | `genz/{gateway,host,zx/tasks/worker}`                                                               |                     ~530L | `SH-2.2`                                                              | 1–2 轨         | `[ ]` |
+| **SH-3**    | `SH-3.1`  | `compiler/zx/{frontend,analysis,ir}` + `verification` + `hardware` + `library` + `inputs`           |                   ~8,300L | `SH-2.3`                                                              | **3 轨并行**   | `[ ]` |
+| **SH-3**    | `SH-3.2`  | `compiler/zx/modules/{parse_cache,semantic_cache,project/load}`                                     |                   ~5,000L | `SH-3.1`                                                              | **3 轨并行**   | `[ ]` |
+| **SH-3**    | `SH-3.3`  | `compiler/zx/modules/{project/execution,delivery,project.zig}`                                      |                   ~4,800L | `SH-3.2`                                                              | 2 轨并行       | `[ ]` |
+| **SH-4**    | `SH-4.1`  | `compiler/rx` 顶层 + `flow_compile` + `project/{prepare,flow}`                                      |                   ~4,050L | `SH-1` (`dsl`) + `SH-2`                                               | 2–3 轨并行     | `[ ]` |
+| **SH-4**    | `SH-4.2`  | `compiler/rx/analysis/inference`                                                                    |                   ~6,500L | `SH-4.1`                                                              | 2–3 轨并行     | `[x]` |
+| **SH-4**    | `SH-4.3`  | `compiler/rx/analysis/project/{constraints,mixed}` 其余                                             |                   ~6,700L | `SH-4.2`                                                              | 2 轨并行       | `[ ]` |
+| **SH-4**    | `SH-4.4`  | `compiler/backends/zig/{modules,library,cache,output}`                                              |                   ~2,916L | `SH-2.3` + `SH-3.3`                                                   | 2 轨并行       | `[ ]` |
+| **SH-5**    | `SH-5.1`  | `core` 10 张 IR 表 + 37 个 `memory/*.d.zx` 清零                                                     |                   ~5,500L | `SH-2 + SH-3 + SH-4`                                                  | **3 轨并行**   | `[ ]` |
+| **SH-5**    | `SH-5.2`  | `cli/{rx,watch,compilation,build/native}`                                                           |                   ~3,868L | `SH-3.1`（可并行 `SH-4`）                                             | **3 轨并行**   | `[ ]` |
+| **SH-5**    | `SH-5.3`  | `cli/{library,lint,package,backend,publication,main}`                                               |                   ~2,800L | `SH-5.2`                                                              | **3 轨并行**   | `[ ]` |
+| **SH-6**    | `SH-6`    | `build/` 精简 + 依赖闭包审计 + 终局三阶段不动点                                                     |             ~3,000L+ 归档 | `SH-5.1` + `SH-5.3`                                                   | 串行收口       | `[ ]` |
+| **FS-1**    | `FS-1`    | `packages/std` 纯值算法（`json`/`url`/`path`/`querystring`/`encoding`/`math`/`bytes`/`string` 等）  |            `std` 纯值全清 | `SH-6`（排在最后）                                                    | **3 轨并行**   | `[ ]` |
+| **FS-2**    | `FS-2`    | 系统级内存/原子/SIMD 原语与 C-ABI 导出正式语言特性 + 类型化 Zig 标准库绑定                          |       语言特性 + `stage0` | `SH-6` + `State & Hooks (S2/S3)`                                      | 1–2 轨         | `[ ]` |
+| **FS-3**    | `FS-3`    | `packages/std` 系统/IO/密码学（`fs`/`http`/`process`/`child_process`/`time`/`os`/`crypto`/`zlib`）  |            `std` 剩余全清 | `FS-1` + `FS-2`                                                       | **3 轨并行**   | `[ ]` |
+| **FS-4**    | `FS-4`    | `core/src/{utf8,memory/arena,parallel}.zig` + `packages/napi`                                       |         底座 + N-API 全清 | `FS-2`（建议 `FS-3` 后）                                              | 2 轨并行       | `[ ]` |
+| **FS-5**    | `FS-5`    | 构建自举（`zxc` 编 `zxc`）+ 全栈依赖闭包终审 + 三阶段不动点                                         |              构建编排全清 | `FS-3` + `FS-4`                                                       | 串行收口       | `[ ]` |
+| **CB-1/2**  | `CB-1/2`  | 冷构建并行化、开发态 Zig `-fno-llvm` 借力与 `packages/simd`                                         |        性能专项（独立波） | 无（与功能/删 Zig 波分离）                                            | **2–3 轨并行** | `[ ]` |
+| **GW-1..6** | `GW-1..6` | Gateway 统一跨平台原生反应器（HTTP 优先 + 全协议 + 可选 PQC 后量子加密）                            | **优先接入**（紧随 `S6`） | 无（`GW-1` `[x]`，优先于 `CLI-brocli`/`SH-0`）                        | **2–3 轨并行** | `[ ]` |
+| **CB-3**    | `CB-3`    | 双层原生后端（TPDE / Copy-and-Patch，快冷通道 `< 10s`）                                             |      原生后端（纯 RX/ZX） | `FS-5` `[x]`（排在完全自举之后）                                      | 2–3 轨并行     | `[ ]` |
+| **EU-1..4** | `EU-1..4` | 入口与多模块清单统一（应用入口统一 `.rx`、`cli` 碎片收敛、`pkg.yaml` `exports` 替代私有 JSON 清单） |        架构收口（独立波） | `EU-1` 独立可做；`EU-2` 衔接 `SH-5`；`EU-3`/`EU-4` 衔接 `SH-6`/`FS-5` | 1–2 轨         | `[ ]` |
 
 ---
 
@@ -105,6 +106,11 @@ flowchart TD
     - [x] S5：保留现有无锁快照读，`Parallel` 由“一律禁止 setter”改为按 effect 行判定冲突；flat combining 仅在基准有收益时启用；`createListener` / `useEffect`（提交后执行，编译期检测监听环）/ `Emit` 订阅调度；Gateway `useRequest` / `useSignal` / `useDeadline`；线程数超过 `MAX_READER_SLOTS = 128` 时报错；HTTP Gateway 多线程基准
     - [x] S6：一次性迁移存量 47 个 `.store.rx`（cli 29 / pkgs 1 / test 17）与全部 `$store` / `setter`，删除旧 Store 语法；同步修订 AGENTS.md 红线、`audit_wave.py` / `check_repo_rules.py` 门禁（`.state.zx` 计入原 `.store.rx` 防退化项）、`rx_design_doc.md`、`zx_design_doc.md`、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`，归档 `2026-10-05/Store设计.md`；Tier 2 全量验收一次
 - [ ] **测试聚合器修复**：修复 `packages/test/build/consolidate.zig` 的 `addConsolidatedTest`（Zig 0.17 跨命名模块 `comptime { _ = @import("sN"); }` 不自动触发子模块 `test` 块，需改用 `refAllDecls` 或单目录测试聚合），恢复其余聚合测试集实际执行；并修复 `test-rx-parallel-inference` 中存量 `owned_input` OOM 分配失败双释放（`allocations: 74 / deallocations: 75`）
+- [ ] **入口与多模块清单统一：应用入口统一 `.rx`、库与内部构建收口至 `pkg.yaml` `exports`（[方案](zx_entry_and_manifest_unification_plan.md)；与性能波及删 Zig 波分离，不造空 `.rx` 壳子）**
+    - [ ] `EU-1`：应用入口统一收口为 `.rx`（`pkg.yaml` `entry` 与 CLI 应用构建/运行仅接受 `.rx`/`.gateway.rx` 并给出清晰迁移诊断，收敛 `cli/compilation` `is_rx` 双轨分流与 `policy.zig` `main.zx` 特例，分类迁移 `packages/test` 应用类夹具并同步用户/内部文档；独立功能波，无需新 `stage0`）
+    - [ ] `EU-2`：收敛 `packages/cli/build/source.json` 150 个碎片入口（67 `.rx` + 83 `.zx`）至少量高内聚 `.rx` 子系统门面 + 极少量纯常量/聚合导出 `.zx`（对齐 `compiler/build/entries.zig` 粒度），精简 `cli/build/source.zig` 零散拷贝并验证耗时/RSS/体积无回退与 `unref == 0`（可独立清理波或与 `SH-5.2`/`SH-5.3` 衔接）
+    - [ ] `EU-3`：以标准 `pkg.yaml`（`exports` + 工作区依赖 + `native_interfaces`）按 `pkgs` 试点 → `cli` → `compiler` 顺序逐步替代内部自举私有 JSON 清单（保持分区构建与增量缓存等价、零私有字段污染公共 `pkg.yaml` 规范；前置：`EU-2` `[x]`，与 `SH-6` 协同）
+    - [ ] `EU-4`：迁移 `packages/test/build/{parser_programs,function_effects,loan_report,types_sharding}.zig` 临时 JSON 夹具并从 `compiler/build/` 退役 `zxc-bootstrap --manifest <*.json>` 私有路径（仅保留原生标准库注册表 `packages/std/modules.json`），跑通三阶段不动点与全量回归验收（前置：`EU-3` `[x]`，衔接 `SH-6`/`FS-5`）
 
 ---
 
@@ -142,11 +148,11 @@ flowchart TD
 
 ## 性能加速专项：冷构建并行化、开发态 Zig 自托管借力与 packages/simd（[方案](zx_cold_build_10s_simd_backend_plan.md)）
 
-- [ ] **`CB-1`：`zig -> bin` 并行度/长尾治理与开发态 Zig `-fno-llvm` 借力（独立性能波，可立即可做，严禁与功能波或删 Zig 波混编）**
+- [x] **`CB-1`：`zig -> bin` 并行度/长尾治理与开发态 Zig `-fno-llvm` 借力（独立性能波，可立即可做，严禁与功能波或删 Zig 波混编）**
     - [x] `CB-1a`：统一全仓 5 处 `build.zig` 的自适应分区默认值（`build.zig`、`packages/{compiler,cli,test,pkgs}/build.zig`；原生 `Safe/Small` 默认启用 `4` 分区消除 `2.42 GB` 单 TU 误编，实测 `N=8/12` 可降全冷至 `102.8s/98.2s`，但因每分区复制 ABI/封装 `zxc-bootstrap` 膨胀至 `13.22/13.77 MB` 触及 `13.00 MB` 上限且 `4x` LPT 溢流权重无效，现锁 `CAP=4` 待 `CB-1c` 缩减 ABI 体量后再上调）
     - [x] `CB-1b`：`bootstrap-stage` 接入平台系统链接器（复用 `cli/build/system_link.zig` Apple `ld` 替代 Zig Mach-O 链接器，验证三阶段确定性）
     - [x] `CB-1c`：解除 `zxc_bootstrap_host` / `zxc_host` 串行阻塞并将 `strip`/`unwind_tables`/`omit_frame_pointer` 下传 `standard`/`string`/`host-metadata`，配合 `packages/genz` 类型擦除 `zx.reserveExclusiveRaw` 缩减生成体积 `133 KB`（`N=4` 降至 `12.79 MB`、全冷 `94.98s / 1,118.8 MiB`，`N=8` 全冷从 `113.2s` 降至 `83.64s / 1,017.4 MiB / 13.19 MB`；因 Zig `OUTLINED_FUNCTION_*` 阻止 Apple `ld` 去重且 C-ABI 跨边界收窄反增体积，维持默认 `CAP=4` 以满足 `<= 13.00 MB` 红线）
-    - [ ] `CB-1d`：`zxc build --optimize debug` 在 `x86_64` 原生开放 `-fno-llvm` 快速路径 + 新增 `scripts/probe_zig_self_hosted.py` 3 项探针（空 `main()`、`@Vector/@reduce`、`std.hash`），待 Zig `0.18+` 修复 `aarch64-macos` 阻断后放开 `parser.zig`
+    - [x] `CB-1d`：`zxc build --optimize debug` 在 `x86_64` 原生（且宿主平台链接器可用时）开放 `-fno-llvm` 快速路径并提供 `--backend=llvm|self-hosted` 覆盖开关；新增 `scripts/probe_zig_self_hosted.py` 3 项探针（实测 Zig `0.17.1` `aarch64-macos`：`main()` 超 `2 GiB` RSS 被 `OOM_GUARD` 击杀 at `2634.2 MB`、`@Vector/@reduce` 报 `CallAbiIterator.param(@Vector(16, u8))` 错误、仅 `std.hash` 通过，`UNLOCK_AARCH64_FNO_LLVM=no`），待 Zig `0.18+` 修复 `aarch64-macos` 阻断后再放开 `parser.zig`
 - [ ] **`CB-2`：`packages/simd` 向量化数据结构包与编译器热路径加速（独立性能波，先小试点 A/B 实测无回退再扩面，须带 `comptime` 标量回退以兼容 `-fno-llvm`，严禁向用户态 `packages/std` 暴露 `mutable_opaque`）**
     - [ ] `CB-2a`：新建 `packages/simd/` 底座与 4 大核心原语（`SimdMap` SwissTable 16B 控制字节探测、`SimdScanner` 16B NEON LUT 扫描、`SimdBitSet` 向量化/Roaring 位集、`SimdBlake3`）及微基准/单测套件（较标量 ≥ 3x）
     - [ ] `CB-2b`：试点 1 — `SimdScanner` 接入 `std/src/bytes/{fast,find}.zig`、`core/src/utf8.zig` 及词法/XML 扫描热路径，实测 `main.json` 前端降耗且全绿
@@ -317,7 +323,7 @@ flowchart TD
         - 执行条件：全仓业务迁移全部落盘后，集中清理构建引导壳、执行传递依赖闭包审计并跑通三阶段不动点全量验收。
         - [ ] **轨道 `SH6-A`：构建引导层精简与历史过渡桥清理（OWNS: `packages/compiler/build`, `packages/cli/build`, `packages/compiler/src/{root.zig,verified_compile.zig}`）**
             - [ ] 精简 `compiler/build/`（`parser`/`generate_parser`/`shared_generation`/`resident`/`partition`）与 `cli/build/` 中历史双轨适配代码，仅留 Zig `std.Build` 构建图驱动与常驻套接字 I/O 外壳
-            - [ ] 审视并精简 `compiler/build/entries.zig` 入口清单至最小正交集
+            - [ ] 审视并精简 `compiler/build/entries.zig` 入口清单至最小正交集（并与 `EU-3`/`EU-4` 协同，由标准 `pkg.yaml` `exports` 替代内部 JSON 清单）
         - [ ] **轨道 `SH6-B`：正式编译器入口传递依赖闭包审计（`rules/自举完成标准.md`）**
             - [ ] 从编译器正式入口逐层遍历传递依赖闭包，验证全部编译器语义、词法/语法、类型、唯一性、优化、验证与代码生成 100% 源自 RX/ZX
             - [ ] 逐项登记剩余原生平台边界白名单文件、行号与平台用途；确认 `mutable_opaque == 0`、`zig:* == 0`、`*seed*.zig == 0`、越界写法 `== 0`

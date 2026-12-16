@@ -25,6 +25,11 @@ export enum ResultMode {
     discard
 }
 
+export enum Backend {
+    llvm,
+    self_hosted
+}
+
 export enum Optimize {
     debug,
     safe,
@@ -39,6 +44,7 @@ export type Output = {
     mode: BuildMode,
     host: Host,
     result: ResultMode,
+    backend?: Backend,
     optimize: Optimize
 }
 
@@ -64,6 +70,10 @@ export default function (in: Input): Output {
         result: decodeResult(getString({
             success: in,
             name: "result"
+        }).orEmpty),
+        backend: decodeBackend(getString({
+            success: in,
+            name: "backend"
         }).orEmpty),
         optimize: decodeOptimize(opt_str)
     }
@@ -96,6 +106,14 @@ function decodeResult(name: string): ResultMode {
     return match name {
         "discard" => ResultMode.discard,
         _ => ResultMode.json
+    }
+}
+
+function decodeBackend(name: string): Backend? {
+    return match name {
+        "llvm" => Backend.llvm,
+        "self-hosted" => Backend.self_hosted,
+        _ => null
     }
 }
 

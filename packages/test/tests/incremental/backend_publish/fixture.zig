@@ -1,10 +1,9 @@
 const std = @import("std");
-const api = @import("observed");
 const Source = @import("cli_source");
 const Native = @import("cli_abi").layouts.@"zig:native_build_host";
 const Self = @This();
 pub const Inputs = @import("observed").Inputs;
-pub const Options = api.Options;
+pub const Options = std.meta.Child(@FieldType(Source.arguments.Output, "options"));
 pub const Cache = Native.BackendCache;
 const Dependencies = Source.backend_inputs.Output;
 const io = std.testing.io;
@@ -47,10 +46,12 @@ pub fn init() !Self {
     const output = try std.fs.path.join(owned, &.{ root, "output" });
     const output_assembly = try std.fs.path.join(owned, &.{ root, "output.s" });
 
-    const options = try Source.arguments.executeIn(owned, .{
+    const parsed = try Source.arguments.executeIn(owned, .{
         .args = &.{ "build", input, "--out", output, "--asm", output_assembly },
         .maximum = std.math.maxInt(usize),
-    }) orelse return error.InvalidFixtureOptions;
+    });
+
+    const options = parsed.options orelse return error.InvalidFixtureOptions;
 
     return .{
         .temporary = temporary,
