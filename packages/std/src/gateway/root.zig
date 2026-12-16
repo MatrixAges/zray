@@ -7,6 +7,7 @@ pub const http1_parse = @import("http1_parse.zig");
 pub const http1 = http1_mod;
 pub const ws_codec = @import("ws_codec.zig");
 pub const websocket = @import("websocket.zig");
+pub const tcp = @import("tcp.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -36,8 +37,15 @@ pub const WsDispatchFn = websocket.WsDispatchFn;
 pub const WsConfig = websocket.WsConfig;
 pub const WebSocketHandler = websocket.WebSocketHandler;
 pub const serveWebSocket = websocket.serveWebSocket;
+pub const TcpFraming = tcp.Framing;
+pub const TcpChunk = tcp.TcpChunk;
+pub const TcpResponse = tcp.TcpResponse;
+pub const TcpDispatchFn = tcp.TcpDispatchFn;
+pub const TcpConfig = tcp.TcpConfig;
+pub const TcpHandler = tcp.TcpHandler;
+pub const serveTcp = tcp.serveTcp;
 
-/// Statically dispatches Gateway execution for comptime `protocol` ("http" or "websocket").
+/// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", or "tcp").
 pub fn serve(
     gpa: @import("std").mem.Allocator,
     listen_cfg: types_mod.ListenConfig,
@@ -46,6 +54,10 @@ pub fn serve(
 ) !void {
     if (comptime @import("std").mem.eql(u8, protocol, "websocket")) {
         return websocket.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, protocol, "tcp")) {
+        return tcp.serveHttpAdapter(gpa, listen_cfg, http_cfg);
     }
 
     return http1_mod.serveHttp(gpa, listen_cfg, http_cfg);

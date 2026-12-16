@@ -11,6 +11,7 @@ pub const WireMode = enum(u8) {
     http1,
     ws_text,
     ws_binary,
+    tcp_framed,
 };
 
 pub const Header = struct {
@@ -52,6 +53,15 @@ pub const HttpResponse = struct {
         if (self.sent) return;
 
         self.sent = true;
+
+        if (self.wire_mode == .tcp_framed) {
+            const wire_body = if (self.is_head) &[_]u8{} else body;
+            var len_hdr: [4]u8 = undefined;
+
+            std.mem.writeInt(u32, &len_hdr, @intCast(wire_body.len), .big);
+
+            return queueRawBytes(self.conn, self.gpa, &len_hdr, wire_body);
+        }
 
         if (self.wire_mode != .http1) {
             const wire_body = if (self.is_head) &[_]u8{} else body;

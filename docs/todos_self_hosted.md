@@ -124,7 +124,7 @@ flowchart TD
     - [x] 在 `GW-2`–`GW-3` 全部代码合并完成后，一次性触发 `gateway-test.yml` 与 `gateway-bench.yml` 在 Linux（`io_uring`/`epoll`）、Windows（`RIO`/`IOCP`）和 macOS 上对正式 `zray` Gateway 编译产物跑通全套测试与微基准/一般业务/高压大包三档基准（确保持平或反超 `zig_std`、0 错误且低 RSS）
 - [ ] **`GW-5`：基于同一原生事件反应器的全协议适配扩展（紧随 `GW-4` HTTP 全量验收后推进，对齐 RX `Protocol` 枚举；全部协议完成后再一次性跑 Linux/Windows 测试与 Benchmark）**
     - [x] `GW-5a`（`websocket`）：在 `Conn` 状态机中支持 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`、`Sec-WebSocket-Accept` 握手）、全双工 RFC 6455 帧编解码（掩码、分片、`Ping`/`Pong`/`Close`）与 `<Gateway protocol="websocket">` 对接及万级长连接压测
-    - [ ] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
+    - [x] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
     - [ ] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
     - [ ] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
     - [ ] `GW-5e`（`udp` / `kcp` / `quic` 游戏与超低延迟 UDP 协议簇）：扩展 RX `Protocol` 枚举加入 `udp`、`kcp`、`quic`；在统一反应器扩展三端批量 UDP 数据报通道（Linux `io_uring` `recvmsg`/`sendmsg` + `recvmmsg`/`sendmmsg` 兜底、`kqueue` UDP、Windows `RIO` `RIOReceiveEx`/`RIOSendEx` over `IOCP`），依次落地原生 `udp`、游戏实时 `kcp`（快速重传/非延迟 ACK ARQ）与 `quic`（多路复用流 + 不可靠 Datagram / HTTP/3 / WebTransport）

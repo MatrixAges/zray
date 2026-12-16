@@ -91,8 +91,14 @@ test "Gateway execution accepts websocket protocol" {
     try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
-test "Gateway execution rejects tcp protocol" {
-    try f.reject("<Gateway name='api' protocol='tcp'/>", "context");
+test "Gateway execution accepts tcp protocol" {
+    var result = try f.analyze(f.allocator, "<Gateway name='api' protocol='tcp'><Route path='/echo' service='a'/></Gateway>", "main.gateway.rx");
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .definition);
+    try std.testing.expect(result.value.definition.protocol.? == .tcp);
+    try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
 test "Gateway execution rejects mqtt protocol" {

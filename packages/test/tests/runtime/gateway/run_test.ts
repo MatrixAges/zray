@@ -6,6 +6,7 @@ import checkState from './state.ts'
 import checkBody from './body.ts'
 import checkConcurrency from './concurrency.ts'
 import checkWebSocket from './websocket.ts'
+import checkTcp from './tcp.ts'
 
 const application = createApplication({
     compiler: resolve(process.argv[2]),
@@ -90,6 +91,10 @@ try {
     await gateway.stop()
     gateway = await application.start('ws.gateway.rx')
     await checkWebSocket({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('tcp.gateway.rx')
+    await checkTcp({ gateway, check })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {
