@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const windows = std.os.windows;
 const types = @import("types.zig");
 const pool = @import("pool.zig");
@@ -1026,8 +1027,7 @@ pub fn WindowsReactor(comptime Handler: type) type {
             const listen_sock = bound.fd;
             defer _ = closesocket(listen_sock);
             var nb: u32 = 1;
-
-            _ = ioctlsocket(listen_sock, FIONBIO, &nb);
+            const is_nonblocking = (ioctlsocket(listen_sock, FIONBIO, &nb) == 0);
 
             if (config.control) |ctrl| ctrl.setPort(bound.port);
 
@@ -1098,35 +1098,44 @@ pub fn WindowsReactor(comptime Handler: type) type {
             const one: i32 = 1;
 
             while (config.control == null or !config.control.?.isStopped()) {
-                const client_sock = accept(listen_sock, null, null);
+                var rfds = FD_SET{
+                    .fd_count = 1,
+                    .fd_array = @splat(0),
+                };
 
-                if (client_sock == INVALID_SOCKET) {
-                    if (WSAGetLastError() == WSAEWOULDBLOCK) {
-                        var rfds = FD_SET{
-                            .fd_count = 1,
-                            .fd_array = @splat(0),
-                        };
+                rfds.fd_array[0] = listen_sock;
+                const tv = TIMEVAL{ .tv_sec = 0, .tv_usec = 50_000 };
+                const ready = select(0, &rfds, null, null, &tv);
 
-                        rfds.fd_array[0] = listen_sock;
-                        const tv = TIMEVAL{ .tv_sec = 0, .tv_usec = 50_000 };
-                        _ = select(0, &rfds, null, null, &tv);
+                if (ready <= 0) continue;
+
+                while (config.control == null or !config.control.?.isStopped()) {
+                    const client_sock = accept(listen_sock, null, null);
+
+                    if (client_sock == INVALID_SOCKET) break;
+
+                    _ = setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, &one, @sizeOf(i32));
+                    const target_iocp = iocps[rr];
+                    rr = (rr + 1) % worker_count;
+
+                    if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, client_sock) == .FALSE) {
+                        _ = closesocket(client_sock);
                     }
 
-                    continue;
+                    if (!is_nonblocking) break;
                 }
+            }
 
-                _ = setsockopt(client_sock, IPPROTO_TCP, TCP_NODELAY, &one, @sizeOf(i32));
-
-                const target_iocp = iocps[rr];
-                rr = (rr + 1) % worker_count;
-
-                if (PostQueuedCompletionStatus(target_iocp, 0, WAKE_ACCEPT, client_sock) == .FALSE) {
-                    _ = closesocket(client_sock);
-                }
+            if (comptime builtin.is_test) {
+                std.debug.print("[win_serve] accept_done nonblocking={} rio={}\n", .{ is_nonblocking, rio_workers != null });
             }
 
             for (iocps) |h| _ = PostQueuedCompletionStatus(h, 0, WAKE_STOP, 0);
             for (threads) |t| t.join();
+
+            if (comptime builtin.is_test) {
+                std.debug.print("[win_serve] threads_joined\n", .{});
+            }
 
             if (rio_workers) |ws| {
                 for (ws) |w| w.deinit();
@@ -1138,6 +1147,10 @@ pub fn WindowsReactor(comptime Handler: type) type {
                 for (ws) |w| w.deinit();
 
                 gpa.free(ws);
+            }
+
+            if (comptime builtin.is_test) {
+                std.debug.print("[win_serve] deinit_done\n", .{});
             }
         }
     };
