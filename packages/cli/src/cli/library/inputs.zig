@@ -4,7 +4,7 @@ const resolve = compiler.project.compiled.resolve;
 const Inputs = @import("watch_inputs").Inputs;
 const Self = @This();
 const codec = compiler.library.codec;
-const constants = @import("cli_source").compiled_artifact_constants.@"zx.constants";
+const constants = @import("cli_source").cli_constants.@"zx.constants";
 const raw = std.heap.smp_allocator;
 
 allocator: std.mem.Allocator,
@@ -85,7 +85,7 @@ fn readArtifact(request: ArtifactRequest) ![]u8 {
     if (request.inputs) |observed| try observed.add(request.io, path);
     try @import("../../package/project.zig").validateWithInputs(request.io, paths.allocator(), path, request.scopes, request.inputs);
 
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(request.io, path, raw, .limited(constants.artifact_limit));
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(request.io, path, raw, .limited(constants.library_artifact_limit));
 
     errdefer raw.free(bytes);
 

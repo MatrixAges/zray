@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Self = @This();
-const constants = @import("cli_source").watch_constants.@"zx.constants";
+const constants = @import("cli_source").cli_constants.@"zx.constants";
 
 const Wait = if (builtin.os.tag == .linux) std.os.linux.W else struct {
     const EXITED = 0x04;
@@ -32,9 +32,9 @@ pub fn finished(self: *Self) !bool {
 pub fn stop(self: *Self, io: std.Io) !std.process.Child.Term {
     try self.signal(.TERM);
 
-    for (0..constants.run_stop_polls) |_| {
+    for (0..constants.watch_run_stop_polls) |_| {
         if (try self.finished()) break;
-        try std.Io.sleep(io, .fromMilliseconds(constants.run_stop_delay_ms), .awake);
+        try std.Io.sleep(io, .fromMilliseconds(constants.watch_run_stop_delay_ms), .awake);
     }
 
     try self.signal(.KILL);

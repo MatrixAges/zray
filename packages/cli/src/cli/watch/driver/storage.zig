@@ -259,7 +259,7 @@ pub fn captureSnapshot(self: *State, slot: SnapshotSlot, published: bool) ![]con
 
     const snapshot = &self.last_success.?;
 
-    return source.watch_snapshot_paths.executeIn(snapshot.arena.allocator(), snapshot.entries);
+    return source.watch_exports.watch_snapshot_paths(snapshot.arena.allocator(), snapshot.entries);
 }
 
 pub fn releaseTurn(self: *State) void {

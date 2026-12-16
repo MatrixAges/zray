@@ -1,35 +1,33 @@
 const std = @import("std");
 const Message = std.zig.Server.Message;
 const source = @import("cli_source");
-const constants = source.process_constants.@"zx.constants";
-const frame_constants = source.frame_constants.@"zx.constants";
-const diagnostic_constants = source.diagnostic_constants.@"zx.constants";
+const constants = source.cli_constants.@"zx.constants";
 
 comptime {
-    checkLayout(std.zig.ErrorBundle.ErrorMessageList, &.{ "len", "start", "compile_log_text" }, diagnostic_constants.root_words);
-    checkLayout(std.zig.ErrorBundle.ErrorMessage, &.{ "msg", "count", "src_loc", "notes_len" }, diagnostic_constants.message_words);
-    checkLayout(std.zig.ErrorBundle.SourceLocation, &.{ "src_path", "line", "column", "span_start", "span_main", "span_end", "source_line", "reference_trace_len" }, diagnostic_constants.source_words);
-    checkLayout(std.zig.ErrorBundle.ReferenceTrace, &.{ "decl_name", "src_loc" }, diagnostic_constants.trace_words);
+    checkLayout(std.zig.ErrorBundle.ErrorMessageList, &.{ "len", "start", "compile_log_text" }, constants.diagnostic_root_words);
+    checkLayout(std.zig.ErrorBundle.ErrorMessage, &.{ "msg", "count", "src_loc", "notes_len" }, constants.diagnostic_message_words);
+    checkLayout(std.zig.ErrorBundle.SourceLocation, &.{ "src_path", "line", "column", "span_start", "span_main", "span_end", "source_line", "reference_trace_len" }, constants.diagnostic_source_words);
+    checkLayout(std.zig.ErrorBundle.ReferenceTrace, &.{ "decl_name", "src_loc" }, constants.diagnostic_trace_words);
 
-    if (@sizeOf(Message.Header) != frame_constants.frame_header_size or
-        @sizeOf(Message.Config) != frame_constants.config_size or
+    if (@sizeOf(Message.Header) != constants.frame_header_size or
+        @sizeOf(Message.Config) != constants.frame_config_size or
 
-        std.Build.Cache.bin_digest_len != frame_constants.digest_size or
+        std.Build.Cache.bin_digest_len != constants.frame_digest_size or
 
-        @sizeOf(Message.ErrorBundle) != frame_constants.error_bundle_header_size or
-        @sizeOf(u32) != frame_constants.word_size or
-        @backingInt(Message.Tag.zig_version) != frame_constants.version_tag or
-        @backingInt(Message.Tag.error_bundle) != frame_constants.error_bundle_tag or
-        @backingInt(Message.Tag.emit_digest) != frame_constants.emit_digest_tag or
-        @backingInt(Message.Tag.file_system_inputs) != frame_constants.inputs_tag or
-        @backingInt(Message.Tag.config) != frame_constants.config_tag)
+        @sizeOf(Message.ErrorBundle) != constants.frame_error_bundle_header_size or
+        @sizeOf(u32) != constants.frame_word_size or
+        @backingInt(Message.Tag.zig_version) != constants.frame_version_tag or
+        @backingInt(Message.Tag.error_bundle) != constants.frame_error_bundle_tag or
+        @backingInt(Message.Tag.emit_digest) != constants.frame_emit_digest_tag or
+        @backingInt(Message.Tag.file_system_inputs) != constants.frame_inputs_tag or
+        @backingInt(Message.Tag.config) != constants.frame_config_tag)
     {
         @compileError("Unexpected Zig backend frame layout");
     }
 
     const prefixes = @typeInfo(Message.PathPrefix).@"enum";
 
-    if (prefixes.field_names.len != frame_constants.path_prefix_limit) @compileError("Unexpected Zig backend path prefix count");
+    if (prefixes.field_names.len != constants.frame_path_prefix_limit) @compileError("Unexpected Zig backend path prefix count");
 
     for (prefixes.field_values, 0..) |value, index| {
         if (value != index) @compileError("Unexpected Zig backend path prefix order");
@@ -50,8 +48,8 @@ const ClientMessage = std.zig.Client.Message;
 
 comptime {
     if (@sizeOf(ClientMessage.Header) != 2 * @sizeOf(u32) or
-        @backingInt(ClientMessage.Tag.update) != constants.update_tag or
-        @backingInt(ClientMessage.Tag.exit) != constants.exit_tag)
+        @backingInt(ClientMessage.Tag.update) != constants.process_update_tag or
+        @backingInt(ClientMessage.Tag.exit) != constants.process_exit_tag)
     {
         @compileError("Unexpected Zig client frame layout");
     }
@@ -104,7 +102,7 @@ pub fn spawn(io: std.Io, allocator: std.mem.Allocator, arguments: []const []cons
 
     while (true) {
         const length: ?u64 = read: {
-            reader.fill(constants.reserve_bytes, .none) catch |err| switch (err) {
+            reader.fill(constants.process_reserve_bytes, .none) catch |err| switch (err) {
                 error.EndOfStream => break :read null,
                 else => return err,
             };
@@ -112,7 +110,7 @@ pub fn spawn(io: std.Io, allocator: std.mem.Allocator, arguments: []const []cons
             break :read @max(reader.reader(0).bufferedLen(), reader.reader(1).bufferedLen());
         };
 
-        switch (try source.backend_capture.executeValue(allocator, length)) {
+        switch (try source.watch_exports.backend_capture(allocator, length)) {
             .Done => break,
             .More => continue,
             .Limit => return error.BackendOutputTooLarge,

@@ -8,11 +8,11 @@ const layouts = @import("cli_abi").layouts.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
 const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
-pub const constants = source.toolchain_constants.@"zx.constants";
+pub const constants = source.cli_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
 
 pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) !Paths {
-    const zig = environment.get(constants.zig_override);
+    const zig = environment.get(constants.toolchain_zig_override);
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
@@ -101,10 +101,10 @@ pub fn clearToolchainStaging(io: std.Io, path: []const u8) std.Io.Dir.DeleteTree
 
 fn cacheInput(comptime Input: type, environment: *const std.process.Environ.Map) Input {
     return .{
-        .configured = environment.get(constants.cache_override),
-        .xdg = environment.get(constants.xdg_cache),
-        .home = environment.get(constants.user_home),
-        .local_app_data = environment.get(constants.windows_cache),
+        .configured = environment.get(constants.toolchain_cache_override),
+        .xdg = environment.get(constants.toolchain_xdg_cache),
+        .home = environment.get(constants.toolchain_user_home),
+        .local_app_data = environment.get(constants.toolchain_windows_cache),
     };
 }
 

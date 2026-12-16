@@ -66,7 +66,7 @@ pub fn readText(io: std.Io, allocator: std.mem.Allocator, path: []const u8, cach
         return result;
     }
 
-    const limit = rules.source_read_limits.@"zx.constants".maximum_source_bytes;
+    const limit = rules.cli_constants.@"zx.constants".source_maximum_bytes;
 
     const source = rules.read_source_text.executeIn(allocator, path, io) catch |err| switch (err) {
         error.InvalidUtf8 => try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)),

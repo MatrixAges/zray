@@ -18,7 +18,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
 
     try stores.initialize();
 
-    const initial = try @import("cli_source").initial_watch.executeIn(settings_memory.allocator(), .{
+    const initial = try @import("cli_source").watch_exports.initial_watch(settings_memory.allocator(), &.{
         .options = options,
         .output_basename = std.fs.path.basename(options.output.?),
         .output_directory = std.fs.path.dirname(options.output.?) orelse ".",

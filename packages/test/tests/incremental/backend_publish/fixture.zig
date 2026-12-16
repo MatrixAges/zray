@@ -96,7 +96,7 @@ pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
     const response: Native.ReceivedResponse = .{ .response = self.response, .stderr = "" };
     const executable = if (self.response.status != .BackendFailed) try artifactName(owned, self.options) else null;
 
-    const result = try Source.backend_observed_artifacts.executeIn(owned, .{
+    const result = try Source.watch_exports.backend_observed_artifacts(owned, &.{
         .observed = .{ .response = response, .dependencies = dependencies, .cache = cache, .executable = executable },
         .separator = &.{std.fs.path.sep},
         .assembly = self.options.assembly != null,

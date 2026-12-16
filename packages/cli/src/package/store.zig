@@ -2,7 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const pkgs = @import("pkgs");
 const abi = @import("cli_abi").layouts;
-pub const constants = @import("cli_source").store_constants.@"zx.constants";
+pub const constants = @import("cli_source").cli_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const prepare_cache = @import("cli_source").materialize_package_archive;
 const Staged = abi.@"zig:package_cache_host".Staged;
@@ -54,7 +54,7 @@ pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8
     defer client.deinit();
 
     var request = try client.request(.GET, uri, .{
-        .redirect_behavior = @fromBackingInt(constants.maximum_redirects),
+        .redirect_behavior = @fromBackingInt(constants.store_maximum_redirects),
         .headers = .{ .accept_encoding = .{ .override = "identity" } },
     });
 
@@ -139,9 +139,9 @@ pub fn extractToStage(io: std.Io, staged: Staged) !void {
 
     defer directory.close(io);
 
-    try directory.createDir(io, constants.package_directory, .default_dir);
+    try directory.createDir(io, constants.store_package_directory, .default_dir);
 
-    const package = try directory.openDir(io, constants.package_directory, .{});
+    const package = try directory.openDir(io, constants.store_package_directory, .{});
 
     defer package.close(io);
 
@@ -177,7 +177,7 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     defer allocator.free(window);
 
     var decoder = std.compress.flate.Decompress.init(&input, .gzip, window);
-    const unpacked = try decoder.reader.allocRemaining(allocator, .limited(constants.maximum_unpacked));
+    const unpacked = try decoder.reader.allocRemaining(allocator, .limited(constants.store_maximum_unpacked));
     const metadata = decoder.container_metadata.gzip;
 
     return .{
@@ -222,7 +222,7 @@ pub const archive = struct {
         }
     };
     pub fn extract(io: std.Io, allocator: std.mem.Allocator, source: []const u8, expected: [32]u8, directory: std.Io.Dir) !Result {
-        if (source.len > constants.maximum_archive) return error.PackageArchiveTooLarge;
+        if (source.len > constants.store_maximum_archive) return error.PackageArchiveTooLarge;
 
         var actual: [32]u8 = undefined;
 

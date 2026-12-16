@@ -91,7 +91,7 @@ pub fn record(self: *Self, io: std.Io, path: []const u8, bytes: []const u8) !voi
 }
 
 pub fn contains(self: *const Self, path: []const u8) bool {
-    return source.registered_observation_contains.executeIn(.failing, .{
+    return source.watch_exports.registered_observation_contains(.failing, &.{
         .observation_index = self.registry.observation_index,
         .entries = self.registry.entries,
         .path = path,
@@ -99,7 +99,7 @@ pub fn contains(self: *const Self, path: []const u8) bool {
 }
 
 pub fn paths(self: *const Self, allocator: std.mem.Allocator) ![]const []const u8 {
-    return source.registered_observation_paths.executeValue(allocator, self.registry.entries);
+    return source.watch_exports.registered_observation_paths(allocator, self.registry.entries);
 }
 
 pub fn StoreHost(comptime Entry: type, comptime initial: anytype) type {
@@ -163,7 +163,7 @@ pub fn observed(self: *const Self, allocator: std.mem.Allocator) !Snapshot {
 
     const owned = arena.allocator();
     const ordered = try source.observation_capture.executeValue(scratch.allocator(), self.registry.entries);
-    const rows = try source.retain_observation_capture.executeIn(owned, .{ .entries = ordered.entries, .order = ordered.order });
+    const rows = try source.watch_exports.retain_observation_capture(owned, .{ .entries = ordered.entries, .order = ordered.order });
     const count = rows.len;
     const values = try owned.dupe(Snapshot.Row, rows);
     const versions = if (self.retain_versions) try owned.alloc(observation_read.VersionFields, count) else null;
@@ -184,8 +184,8 @@ pub fn takePublished(self: *Self) ?Snapshot {
     return self.published;
 }
 
-pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Self) !source.observation_output_paths.Output {
-    return source.observation_output_paths.executeIn(allocator, inputs.registry.entries);
+pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Self) @typeInfo(@TypeOf(source.watch_exports.observation_output_paths)).@"fn".return_type.? {
+    return source.watch_exports.observation_output_paths(allocator, inputs.registry.entries);
 }
 
 pub const Snapshot = struct {

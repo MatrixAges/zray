@@ -313,7 +313,7 @@ fn linkGatewayBuild(self: *State) !bool {
 
     build.configuration = .{
         .routes = routes,
-        .listen = definition.listen orelse @import("cli_source").gateway_default_listen.@"zx.constants".default_listen,
+        .listen = definition.listen orelse @import("cli_source").cli_constants.@"zx.constants".gateway_default_listen,
         .protocol = if (definition.protocol) |p| @tagName(p) else "http",
         .security = if (definition.security) |s| @tagName(s) else "none",
         .max_header_bytes = definition.max_header_bytes,

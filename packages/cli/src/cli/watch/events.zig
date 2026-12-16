@@ -169,7 +169,7 @@ fn syncBackendWatches(backend: anytype, allocator: std.mem.Allocator, success: ?
 
     defer arena.deinit();
 
-    const watched = @import("cli_source").watch_event_paths.executeIn(arena.allocator(), .{
+    const watched = @import("cli_source").watch_exports.watch_event_paths(arena.allocator(), &.{
         .success = if (success) |snap| snap.entries else null,
         .failure = if (failure) |snap| snap.entries else null,
         .include_files = include_files,

@@ -23,11 +23,11 @@ const PublicationInput = std.meta.Child(@FieldType(Invocation, "publication_inpu
 
 comptime {
     const Prefix = std.zig.Server.Message.PathPrefix;
-    const constants = source.backend_cache_constants.@"zx.constants";
+    const constants = source.cli_constants.@"zx.constants";
 
     if (@typeInfo(Prefix).@"enum".tag_type != u8) @compileError("Unexpected Zig dependency prefix type");
 
-    for (.{ .{ Prefix.zig_lib, constants.prefix_zig_lib }, .{ Prefix.local_cache, constants.prefix_local_cache }, .{ Prefix.global_cache, constants.prefix_global_cache } }) |pair| {
+    for (.{ .{ Prefix.zig_lib, constants.cache_prefix_zig_lib }, .{ Prefix.local_cache, constants.cache_prefix_local_cache }, .{ Prefix.global_cache, constants.cache_prefix_global_cache } }) |pair| {
         if (@backingInt(pair[0]) != pair[1]) @compileError("Unexpected Zig dependency prefix value");
     }
 }
@@ -328,12 +328,12 @@ fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMem
 }
 
 fn fingerprintModules(allocator: std.mem.Allocator, modules: []const compiler.zig.ModuleFile) ![]const u8 {
-    const Spec = std.meta.Elem(source.build_modules_fingerprint.Input);
+    const Spec = std.meta.Elem(@typeInfo(@TypeOf(source.watch_exports.build_modules_fingerprint)).@"fn".param_types[1].?);
     const items = try allocator.alloc(Spec, modules.len);
 
     for (modules, items) |module, *slot| slot.* = .{ .name = module.name, .source = module.source, .imports = module.imports };
 
-    return source.build_modules_fingerprint.executeIn(allocator, items);
+    return source.watch_exports.build_modules_fingerprint(allocator, items);
 }
 
 fn fingerprintJson(allocator: std.mem.Allocator, value: anytype) ![]const u8 {

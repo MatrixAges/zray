@@ -76,7 +76,7 @@ pub fn main(init: std.process.Init) !void {
 
 fn packageCommand(init: std.process.Init, request: anytype, args: []const []const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
     const entry = rules.package_command;
-    const constants = rules.toolchain_constants.@"zx.constants";
+    const constants = rules.cli_constants.@"zx.constants";
     const environment = init.environ_map;
     var arena = std.heap.ArenaAllocator.init(init.gpa);
 
@@ -95,10 +95,10 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
         .nonce = if (installing) &nonce else &.{},
         .limit = std.math.maxInt(usize),
         .cache_environment = .{
-            .configured = environment.get(constants.cache_override),
-            .xdg = environment.get(constants.xdg_cache),
-            .home = environment.get(constants.user_home),
-            .local_app_data = environment.get(constants.windows_cache),
+            .configured = environment.get(constants.toolchain_cache_override),
+            .xdg = environment.get(constants.toolchain_xdg_cache),
+            .home = environment.get(constants.toolchain_user_home),
+            .local_app_data = environment.get(constants.toolchain_windows_cache),
         },
     });
 
