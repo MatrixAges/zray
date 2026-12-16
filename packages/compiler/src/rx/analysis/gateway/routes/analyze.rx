@@ -24,18 +24,20 @@
     <If on={$in.protocol.isNotNull}>
         <If on={$in.protocol != "http" && $in.protocol != "websocket"}>
             <If on={$in.protocol != "tcp" && $in.protocol != "mqtt"}>
-                <Call
-                    fn="reject"
-                    in={[
-                        $in.root,
-                        "Gateway execution analysis currently supports HTTP, WebSocket, TCP, and MQTT",
-                        "protocol",
-                        $ctx.owner,
-                        $in.layout
-                    ]}
-                />
+                <If on={$in.protocol != "grpc"}>
+                    <Call
+                        fn="reject"
+                        in={[
+                            $in.root,
+                            "Gateway execution analysis currently supports HTTP, WebSocket, TCP, MQTT, and gRPC",
+                            "protocol",
+                            $ctx.owner,
+                            $in.layout
+                        ]}
+                    />
 
-                <Return value={$ctx.reject} />
+                    <Return value={$ctx.reject} />
+                </If>
             </If>
         </If>
     </If>

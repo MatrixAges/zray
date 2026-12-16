@@ -77,8 +77,14 @@ test "Gateway rejects wildcard group prefix" {
     try f.reject("<Gateway name='api'><Group prefix='/*'><Route path='/a' service='a'/></Group></Gateway>", "context");
 }
 
-test "Gateway execution rejects grpc protocol" {
-    try f.reject("<Gateway name='api' protocol='grpc'/>", "context");
+test "Gateway execution accepts grpc protocol" {
+    var result = try f.analyze(f.allocator, "<Gateway name='api' protocol='grpc'><Route path='/echo' service='a'/></Gateway>", "main.gateway.rx");
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .definition);
+    try std.testing.expect(result.value.definition.protocol.? == .grpc);
+    try std.testing.expectEqual(@as(usize, 1), result.value.definition.routes.len);
 }
 
 test "Gateway execution accepts websocket protocol" {

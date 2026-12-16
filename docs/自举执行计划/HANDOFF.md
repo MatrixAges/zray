@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-441.md](waves/wave-441.md)：完成 `[x] GW-5c`——在同一 `Reactor` 上实现 MQTT 3.1.1/5.0 处理器与 `<Gateway protocol="mqtt">`；`smoke`、`test-gateway-reactor`、`test-gateway 98/98`、四端交叉编译、10k 长连接保活（`518 ms` / `166.70 MB` RSS）与门禁全绿。
+- [wave-442.md](waves/wave-442.md)：完成 `[x] GW-5d`——在同一 `Reactor` 上实现 HTTP/2 多路复用、RFC 7541 HPACK 与 gRPC 处理器及 `<Gateway protocol="grpc">`；`smoke`、`test-gateway-reactor 17/17`、`test-gateway 100/100`、四端交叉编译与门禁全绿。
 
 ## Next Queue
 
-1. **`GW-5` 后续协议扩展**：依次落地 `GW-5d`（`grpc`/HTTP2）→ `GW-5e`（`udp`/`kcp`/`quic` 三端批量数据报），整段完成后统一跑跨平台测试与基准。
+1. **`GW-5e`（最后一项协议扩展）**：扩展 `rx.gateway.Protocol` 加入 `udp`/`kcp`/`quic`，并在统一反应器扩展三端批量 UDP 数据报通道与原生 `udp`/实时 `kcp`/`quic` 协议，随后一次性跑 `gateway-test.yml` 与 `gateway-bench.yml` 完成 `[x] GW-5`。
 2. **`GW-6`（可选后量子加密覆盖与混合 TLS 1.3 / QUIC PQC，全协议完成后统一验收）**。
 3. **`CLI-brocli`（通用 CLI 标准库 `std:cli` 与 `zxc` 命令注册重构，[方案](../zx_cli_brocli_plan.md)）** → **后续全仓自举（`SH-0` → `SH-6` → `FS-1`..`FS-5`）**。

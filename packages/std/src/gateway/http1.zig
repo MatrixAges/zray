@@ -6,6 +6,7 @@ const parse = @import("http1_parse.zig");
 const reactor = @import("reactor.zig");
 const ws_codec = @import("ws_codec.zig");
 const mqtt_codec = @import("mqtt_codec.zig");
+const h2_hpack = @import("h2_hpack.zig");
 pub const Method = parse.Method;
 
 pub const WireMode = enum(u8) {
@@ -14,6 +15,7 @@ pub const WireMode = enum(u8) {
     ws_binary,
     tcp_framed,
     mqtt_publish,
+    grpc_unary,
 };
 
 pub const Header = struct {
@@ -47,6 +49,8 @@ pub const HttpResponse = struct {
     wire_mode: WireMode = .http1,
     mqtt_reply_topic: []const u8 = &.{},
     mqtt_version: u8 = 4,
+    grpc_stream_id: u31 = 0,
+    grpc_max_frame_size: usize = h2_hpack.DEFAULT_MAX_FRAME_SIZE,
     pub fn send(
         self: *HttpResponse,
         status_code: u16,
@@ -73,6 +77,37 @@ pub const HttpResponse = struct {
             const topic = if (self.mqtt_reply_topic.len > 0) self.mqtt_reply_topic else "/";
 
             return queueMqttPublish(self.conn, self.gpa, ver, 0, false, topic, 0, wire_body);
+        }
+
+        if (self.wire_mode == .grpc_unary) {
+            const wire_body = if (self.is_head) &[_]u8{} else body;
+
+            const grpc_status: u8 = switch (status_code) {
+                200 => 0,
+                400 => 3,
+                404, 405 => 12,
+                413 => 8,
+                else => 13,
+            };
+
+            var hdr_buf: [128]u8 = undefined;
+            const hdr_block = try h2_hpack.encodeResponseHeaders(&hdr_buf, 200, "application/grpc", &.{});
+
+            try queueH2Frame(self.conn, self.gpa, .headers, h2_hpack.FLAG_END_HEADERS, self.grpc_stream_id, hdr_block);
+            try queueGrpcData(self.conn, self.gpa, self.grpc_stream_id, self.grpc_max_frame_size, false, wire_body);
+
+            var tr_buf: [256]u8 = undefined;
+            const tr_msg = if (grpc_status == 0) "" else status_text;
+            const tr_block = try h2_hpack.encodeGrpcTrailers(&tr_buf, grpc_status, tr_msg);
+
+            return queueH2Frame(
+                self.conn,
+                self.gpa,
+                .headers,
+                h2_hpack.FLAG_END_STREAM | h2_hpack.FLAG_END_HEADERS,
+                self.grpc_stream_id,
+                tr_block,
+            );
         }
 
         if (self.wire_mode != .http1) {
@@ -278,6 +313,63 @@ pub fn queueMqttPublish(
     try queueRawBytes(conn, gpa, prefix, topic);
 
     return queueRawBytes(conn, gpa, meta, payload);
+}
+
+/// Encodes and queues a single HTTP/2 frame onto `conn`'s write path.
+pub fn queueH2Frame(
+    conn: *pool.Conn,
+    gpa: std.mem.Allocator,
+    frame_type: h2_hpack.FrameType,
+    flags: u8,
+    stream_id: u31,
+    payload: []const u8,
+) !void {
+    if (payload.len > h2_hpack.MAX_FRAME_SIZE_LIMIT) return error.FrameTooLarge;
+
+    var fh: [h2_hpack.FRAME_HEADER_LEN]u8 = undefined;
+
+    h2_hpack.writeFrameHeader(&fh, frame_type, flags, stream_id, @intCast(payload.len));
+
+    return queueRawBytes(conn, gpa, &fh, payload);
+}
+
+/// Frames `payload` with a 5-byte gRPC prefix and splits into peer-bounded HTTP/2 DATA frames.
+pub fn queueGrpcData(
+    conn: *pool.Conn,
+    gpa: std.mem.Allocator,
+    stream_id: u31,
+    max_frame_size: usize,
+    end_stream: bool,
+    payload: []const u8,
+) !void {
+    const cap = @max(max_frame_size, h2_hpack.DEFAULT_MAX_FRAME_SIZE);
+    const first_body_cap = cap - h2_hpack.GRPC_HEADER_LEN;
+    const first_chunk_len = @min(payload.len, first_body_cap);
+    const first_flags: u8 = if (end_stream and first_chunk_len == payload.len) h2_hpack.FLAG_END_STREAM else 0;
+    var prefix: [h2_hpack.FRAME_HEADER_LEN + h2_hpack.GRPC_HEADER_LEN]u8 = undefined;
+
+    h2_hpack.writeFrameHeader(
+        prefix[0..h2_hpack.FRAME_HEADER_LEN],
+        .data,
+        first_flags,
+        stream_id,
+        @intCast(h2_hpack.GRPC_HEADER_LEN + first_chunk_len),
+    );
+
+    try h2_hpack.writeGrpcFrameHeader(prefix[h2_hpack.FRAME_HEADER_LEN..], false, payload.len);
+    try queueRawBytes(conn, gpa, &prefix, payload[0..first_chunk_len]);
+
+    var offset = first_chunk_len;
+
+    while (offset < payload.len) {
+        const chunk_len = @min(payload.len - offset, cap);
+        const is_last = offset + chunk_len == payload.len;
+        const flags: u8 = if (end_stream and is_last) h2_hpack.FLAG_END_STREAM else 0;
+
+        try queueH2Frame(conn, gpa, .data, flags, stream_id, payload[offset .. offset + chunk_len]);
+
+        offset += chunk_len;
+    }
 }
 
 pub const DispatchFn = *const fn (

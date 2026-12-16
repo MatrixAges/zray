@@ -10,6 +10,8 @@ pub const websocket = @import("websocket.zig");
 pub const tcp = @import("tcp.zig");
 pub const mqtt_codec = @import("mqtt_codec.zig");
 pub const mqtt = @import("mqtt.zig");
+pub const h2_hpack = @import("h2_hpack.zig");
+pub const grpc = @import("grpc.zig");
 pub const ReadAction = types.ReadAction;
 pub const WriteAction = types.WriteAction;
 pub const BackendMode = types.BackendMode;
@@ -53,8 +55,15 @@ pub const MqttDispatchFn = mqtt.MqttDispatchFn;
 pub const MqttConfig = mqtt.MqttConfig;
 pub const MqttHandler = mqtt.MqttHandler;
 pub const serveMqtt = mqtt.serveMqtt;
+pub const GrpcStatus = grpc.GrpcStatus;
+pub const GrpcRequest = grpc.GrpcRequest;
+pub const GrpcResponse = grpc.GrpcResponse;
+pub const GrpcDispatchFn = grpc.GrpcDispatchFn;
+pub const GrpcConfig = grpc.GrpcConfig;
+pub const GrpcHandler = grpc.GrpcHandler;
+pub const serveGrpc = grpc.serveGrpc;
 
-/// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", or "mqtt").
+/// Statically dispatches Gateway execution for comptime `protocol` ("http", "websocket", "tcp", "mqtt", or "grpc").
 pub fn serve(
     gpa: @import("std").mem.Allocator,
     listen_cfg: types_mod.ListenConfig,
@@ -71,6 +80,10 @@ pub fn serve(
 
     if (comptime @import("std").mem.eql(u8, protocol, "mqtt")) {
         return mqtt.serveHttpAdapter(gpa, listen_cfg, http_cfg);
+    }
+
+    if (comptime @import("std").mem.eql(u8, protocol, "grpc")) {
+        return grpc.serveHttpAdapter(gpa, listen_cfg, http_cfg);
     }
 
     return http1_mod.serveHttp(gpa, listen_cfg, http_cfg);

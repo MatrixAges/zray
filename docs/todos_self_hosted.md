@@ -126,7 +126,7 @@ flowchart TD
     - [x] `GW-5a`（`websocket`）：在 `Conn` 状态机中支持 `HTTP/1.1 Upgrade: websocket`（`101 Switching Protocols`、`Sec-WebSocket-Accept` 握手）、全双工 RFC 6455 帧编解码（掩码、分片、`Ping`/`Pong`/`Close`）与 `<Gateway protocol="websocket">` 对接及万级长连接压测
     - [x] `GW-5b`（`tcp`）：直连 `Reactor` 提供零拷贝原始/定界二进制流字节适配器，支持 `<Gateway protocol="tcp">` 高吞吐自定义二进制协议与背压控制
     - [x] `GW-5c`（`mqtt`）：接入 MQTT 3.1.1/5.0 可变长报头/主题路由状态机与低内存海量 IoT 心跳长连接（复用 64 槽分块池每连接 ~16 KB 预算）
-    - [ ] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
+    - [x] `GW-5d`（`grpc`）：在共用传输层上接入 HTTP/2 多路复用帧状态机、HPACK 头部压缩与 gRPC 5B 前缀载荷帧，支持 `<Gateway protocol="grpc">` 流式与一元 RPC
     - [ ] `GW-5e`（`udp` / `kcp` / `quic` 游戏与超低延迟 UDP 协议簇）：扩展 RX `Protocol` 枚举加入 `udp`、`kcp`、`quic`；在统一反应器扩展三端批量 UDP 数据报通道（Linux `io_uring` `recvmsg`/`sendmsg` + `recvmmsg`/`sendmmsg` 兜底、`kqueue` UDP、Windows `RIO` `RIOReceiveEx`/`RIOSendEx` over `IOCP`），依次落地原生 `udp`、游戏实时 `kcp`（快速重传/非延迟 ACK ARQ）与 `quic`（多路复用流 + 不可靠 Datagram / HTTP/3 / WebTransport）
 - [ ] **`GW-6`：协议上层可选后量子安全加密与混合 PQC 传输（零外部 C 依赖，防“先截获后量子解密”；整段实现完成后一次性跑 Linux/Windows PQC 握手/帧测试与加解密开销 Benchmark）**
     - [ ] `GW-6a`（纯 Zig 后量子密码底座）：直接复用 Zig 0.17.1 内置 `std.crypto` 实现 `X25519 + ML-KEM-768/1024`（NIST FIPS 203）混合抗量子密钥协商、`ML-DSA`（NIST FIPS 204）抗量子身份签名与 `AEGIS-256` / `AES-256-GCM`（256-bit 抗 Grover 算法）就地零拷贝加解密，经 `comptime` 开关保证未开启时零体积、零运行时开销

@@ -771,4 +771,5 @@ comptime {
     _ = @import("websocket_test.zig");
     _ = @import("tcp_test.zig");
     _ = @import("mqtt_test.zig");
+    _ = @import("grpc_test.zig");
 }

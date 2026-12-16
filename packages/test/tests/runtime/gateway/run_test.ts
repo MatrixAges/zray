@@ -8,6 +8,7 @@ import checkConcurrency from './concurrency.ts'
 import checkWebSocket from './websocket.ts'
 import checkTcp from './tcp.ts'
 import checkMqtt from './mqtt.ts'
+import checkGrpc from './grpc.ts'
 
 const application = createApplication({
     compiler: resolve(process.argv[2]),
@@ -100,6 +101,10 @@ try {
     await gateway.stop()
     gateway = await application.start('mqtt.gateway.rx')
     await checkMqtt({ gateway, check })
+
+    await gateway.stop()
+    gateway = await application.start('grpc.gateway.rx')
+    await checkGrpc({ gateway, check })
 
     console.log(`Gateway applications: ${checks} checks passed`)
 } finally {
