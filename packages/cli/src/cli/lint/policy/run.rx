@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Policy" />
+
+    <Args in={Policy.PolicyRequest} out={Policy.PolicyOutput} />
+
+    <Call fn="paths" in={$in} />
+
+    <Call
+        fn="evaluate"
+        in={{
+            request: $in,
+            paths: $ctx.paths
+        }}
+    />
+
+    <Return value={$ctx.evaluate} />
+</Module>

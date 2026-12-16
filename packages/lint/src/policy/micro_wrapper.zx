@@ -1,0 +1,87 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { StatementKind } from "../../zx/frontend/parser/body"
+import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import finding from "./finding"
+
+import type { Finding, Parsed } from "./model"
+
+export type Input = Parsed & {
+    path: u8[]
+}
+
+export type Output = {
+    candidate?: Finding,
+    target?: u8[]
+}
+
+export default function (in: Input): Output {
+    const { path, source, header } = in
+
+    const body = header.body
+
+    if (body.isNull || exempt(path)) {
+        return {}
+    }
+
+    const declarations = header.private_functions.isNotEmpty ||
+        header.constants.isNotEmpty || header.contracts.isNotEmpty
+
+    const unsupported = declarations || header.has_store || header.generator
+
+    if (unsupported) {
+        return {}
+    }
+
+    const block = header.blocks.blocks[body]
+
+    if (block.count != 1) {
+        return {}
+    }
+
+    const row = header.blocks.extra_data[block.head]
+    const stmt = header.blocks.statements[row]
+
+    if (stmt.kind != StatementKind.Result || stmt.first.isZero) {
+        return {}
+    }
+
+    const tree = header.expressions
+    const call = tree.nodes[stmt.first - 1]
+
+    if (call.kind != ExprKind.Call || call.count != 1) {
+        return {}
+    }
+
+    const callee = tree.nodes[call.first]
+    const arg = tree.nodes[tree.extra_data[call.head]]
+
+    if (callee.kind != ExprKind.Identifier || arg.kind != ExprKind.Identifier) {
+        return {}
+    }
+
+    if (!bytes.equals(source.slice(arg.span.start, arg.span.end), "in")) {
+        return {}
+    }
+
+    const name = source.slice(callee.span.start, callee.span.end)
+
+    return {
+        candidate: finding({
+            source,
+            kind: 9,
+            span: stmt.span,
+            text: encoding.decodeUtf8(name),
+            extra: ""
+        }),
+        target: name
+    }
+}
+
+function exempt(base: u8[]): bool {
+    const model = bytes.equals(base, "index.zx") || bytes.equals(base, "model.zx")
+    const types = bytes.equals(base, "const.zx") || bytes.equals(base, "types.zx")
+
+    return model || types
+}

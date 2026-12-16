@@ -1,0 +1,85 @@
+import bytes from "std:bytes"
+
+import type { Finding } from "./model"
+
+export type Input = u8[]
+
+export type Output = {
+    base: u8[],
+    rx: bool,
+    declaration: bool,
+    regular: bool,
+    is_index: bool,
+    items: Finding[]
+}
+
+export default function (in: Input): Output {
+    const slash: u8 = '/'
+    const path = in.map(ch => ch == '\\' ? slash : ch).value
+    const last = bytes.lastIndexOfScalar(path, slash)
+    const base = last.isNull ? path : path.slice(last + 1, path.length)
+
+    const rx = ends(base, ".rx")
+    const zx = ends(base, ".zx")
+    const declaration = ends(base, ".d.zx")
+    const state_file = ends(base, ".state.zx")
+    const listener = ends(base, ".listener.zx")
+    const special = declaration || state_file || listener
+    const regular = zx && !special
+
+    const labels = bytes.startsWithText(path, 0, "labels/") ||
+        bytes.indexOfText(path, 0, "/labels/").isNotNull
+
+    const suffix = match {
+        declaration => 5,
+        state_file => 9,
+        listener => 12,
+        ends(base, ".gateway.rx") => 11,
+        ends(base, ".entry.rx") => 9,
+        _ => 3
+    }
+
+    const non_zray = !rx && !zx
+    const valid = labels || non_zray || validStem(base, suffix)
+    const empty: Finding[] = []
+
+    const items = match {
+        valid => empty,
+        _ => empty.push({
+            kind: 0,
+            line: 1,
+            column: 1,
+            start: 0,
+            end: 0,
+            text: "",
+            extra: ""
+        }).value
+    }
+
+    return {
+        base,
+        rx,
+        declaration,
+        regular,
+        is_index: bytes.equals(base, "index.zx"),
+        items
+    }
+}
+
+function ends(path: u8[], suffix: string): bool {
+    return path.length >= suffix.length &&
+        bytes.startsWithText(path, path.length - suffix.length, suffix)
+}
+
+function validStem(base: u8[], suffix: u64): bool {
+    if (base.length <= suffix) {
+        return false
+    }
+
+    return !base.slice(0, base.length - suffix).some(ch => {
+        const lower = ch >= 'a' && ch <= 'z'
+        const digit = ch >= '0' && ch <= '9'
+
+        return !lower && !digit && ch != '_'
+    })
+}

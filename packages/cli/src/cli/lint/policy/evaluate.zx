@@ -1,0 +1,145 @@
+import strings from "std:string"
+
+import { parent } from "@/standard/path"
+
+import {
+    explicit_message,
+    filename,
+    memory_escape,
+    micro_wrapper,
+    prefer_message,
+    rx_boundary,
+    rx_deep,
+    rx_explicit,
+    rx_self,
+    self_message,
+    std_boundary,
+    zig_import,
+    zx_deep,
+    zx_import,
+    zx_syntax
+} from "./const"
+import fsChecks from "./fs_checks"
+
+import type { Output as Check } from "./fs_checks"
+import type { Finding, Paths, PolicyOutput, PolicyRequest } from "./model"
+
+export type Input = {
+    request: PolicyRequest,
+    paths: Paths
+}
+
+export type Output = PolicyOutput
+
+export default function (in: Input): Output {
+    const { request, paths } = in
+
+    const empty: string[] = []
+    const counts: u64[] = []
+
+    return loop({
+        index: 0,
+        seen_targets: empty,
+        dir_keys: empty,
+        dir_counts: counts,
+        lines: empty,
+        has_errors: false
+    }, {
+        while: s => s.index < request.items.length,
+        next: s => {
+            const item = request.items[s.index]
+            const kind = item.kind
+            const check_import = kind == zx_import && request.parsed && !paths.is_index
+            const check_fs = check_import || kind == zx_syntax || kind == zig_import
+            const result: Check = match {
+                check_fs => fsChecks({
+                    item,
+                    paths,
+                    source: request.source
+                }),
+                _ => {
+                    message: messageFor(item, paths)
+                }
+            }
+            const target = result.target
+            const message = result.message
+
+            if (message.isNotNull) {
+                const warning = kind == rx_deep || kind == zx_deep
+                const line = render(request.path, item, message)
+
+                s.lines = s.lines.push(line).value
+                s.has_errors = s.has_errors || !warning
+            }
+
+            if (target.isNotNull && !s.seen_targets.includes(target)) {
+                const dir = parent(target) ?? "/"
+                const slot = s.dir_keys.findIndex(key => key == dir)
+
+                s.seen_targets = s.seen_targets.push(target).value
+
+                if (slot.isNull) {
+                    s.dir_keys = s.dir_keys.push(dir).value
+                    s.dir_counts = s.dir_counts.push(1).value
+                } else {
+                    const count = s.dir_counts[slot] + 1
+
+                    s.dir_counts = s.dir_counts.with(slot, count)
+
+                    if (count == 2) {
+                        const line = render(request.path, item, prefer_message)
+
+                        s.lines = s.lines.push(line).value
+                        s.has_errors = true
+                    }
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => ({
+            output: strings.join("", s.lines),
+            has_errors: s.has_errors
+        })
+    })
+}
+
+function messageFor(item: Finding, paths: Paths): string? {
+    const { kind, text, extra } = item
+
+    return match {
+        kind == filename =>
+            "source filename must use snake_case with a valid suffix (.zx, .d.zx, .state.zx, .listener.zx, .rx, .gateway.rx, .entry.rx)",
+        kind == rx_boundary => `forbidden RX <Call fn="memory.*"> escape '${text}'`,
+        kind == rx_deep =>
+            "prefer package-root @/ import instead of >=3-level relative path",
+        kind == rx_self => self_message,
+        kind == rx_explicit => explicit_message,
+        kind == std_boundary && paths.in_std =>
+            `packages/std must not expose low-level atomic or opaque primitive '${text}'`,
+        kind == zx_deep => text,
+        kind == micro_wrapper =>
+            `pure forwarding wrapper delegates directly to '${text}'; import or call the target directly instead`,
+        kind == memory_escape && !paths.atomic_allowed =>
+            `forbidden low-level memory/atomic escape '${text}.${extra}'`,
+        _ => null
+    }
+}
+
+function render(path: string, item: Finding, message: string): string {
+    const kind = item.kind
+
+    if (kind == filename) {
+        return `error[filename]: ${path}:1:1: ${message}\n`
+    }
+
+    const label = match {
+        kind == rx_deep || kind == zx_deep => "warning[deep-relative-import]",
+        kind == micro_wrapper => "error[micro-wrapper]",
+        kind == rx_self || kind == rx_explicit => "error[barrel]",
+        kind == zx_syntax || kind == zx_import => "error[barrel]",
+        _ => "error[boundary]"
+    }
+
+    return `${label}: ${path}:${item.line}:${item.column}: ${message}\n`
+}

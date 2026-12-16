@@ -1,0 +1,149 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import expression from "./expression"
+import finding from "./finding"
+import { Kind } from "./model"
+import statement from "./statement"
+
+import type { Body } from "@/syntax/model"
+import type { ExprNode, ExprTree } from "../../zx/frontend/parser/expressions/state"
+import type { Aliases, Finding, Visit } from "./model"
+
+export type Input = {
+    source: u8[],
+    aliases: Aliases,
+    tables: Body.Pick("blocks", "expressions"),
+    work: Visit[],
+    items: Finding[]
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { tables, source, aliases } = in
+
+    const tree = tables.expressions
+
+    return loop(in.pick("work", "items"), {
+        while: state => state.work.isNotEmpty,
+        next: state => {
+            const [work, visit] = state.work.pop()
+
+            state.work = work
+
+            if (visit.isNotNull) {
+                if (visit.kind == Kind.Expression) {
+                    const node = tree.nodes[visit.row]
+
+                    if (node.kind == ExprKind.Call) {
+                        const issue = escape({
+                            source,
+                            aliases,
+                            tree,
+                            node
+                        })
+
+                        if (issue.isNotNull) {
+                            state.items = state.items.push(issue).value
+                        }
+                    }
+
+                    state.work = expression({
+                        tree,
+                        node,
+                        work: state.work
+                    })
+                } else {
+                    state.work = statement({
+                        rows: tables.blocks,
+                        visit,
+                        work: state.work
+                    })
+                }
+            }
+        },
+        return: state => state.items
+    })
+}
+
+function escape(req: {
+    source: u8[],
+    aliases: Aliases,
+    tree: ExprTree,
+    node: ExprNode
+}): Finding? {
+    const { source, tree, node } = req
+
+    const callee = tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const target = tree.nodes[callee.first]
+
+    if (target.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const name = source.slice(target.span.start, target.span.end)
+    const member = source.slice(callee.name.start, callee.name.end)
+
+    if (!forbidden(req.aliases, name, member)) {
+        return null
+    }
+
+    return finding({
+        source,
+        kind: 11,
+        span: node.span,
+        text: encoding.decodeUtf8(name),
+        extra: encoding.decodeUtf8(member)
+    })
+}
+
+function forbidden(aliases: Aliases, name: u8[], member: u8[]): bool {
+    if (bytes.startsWithText(member, 0, "loadAtomic")) {
+        if (aliases.bytes.some(alias => bytes.equals(alias, name))) {
+            return true
+        }
+    }
+
+    if (!aliases.memory.some(alias => bytes.equals(alias, name))) {
+        return false
+    }
+
+    const prefixes: string[] = [
+        "write",
+        "copyBytes",
+        "fill",
+        "selectAllocator",
+        "resetArena",
+        "releaseArena",
+        "rewindScratch",
+        "loadAtomic",
+        "storeAtomic",
+        "fetchAdd",
+        "compareExchange",
+        "waitU32",
+        "wake"
+    ]
+
+    const suffixes: string[] = [
+        "Relaxed",
+        "Acquire",
+        "Release",
+        "Sequential"
+    ]
+
+    if (prefixes.some(prefix => bytes.startsWithText(member, 0, prefix))) {
+        return true
+    }
+
+    return suffixes.some(suffix =>
+        member.length >= suffix.length &&
+        bytes.startsWithText(member, member.length - suffix.length, suffix)
+    )
+}

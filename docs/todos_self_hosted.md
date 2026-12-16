@@ -310,7 +310,7 @@ flowchart TD
     - [ ] **`SH-5.3`：`cli` 外围子命令与包管理自举收口（并行组：3 轨并行，前置：`SH-5.2` `[x]`）**
         - 执行条件：清理 `cli` 剩余全部业务 `.zig` 并把 `cli` `.d.zx` 边界压缩至纯 OS/进程/终端原语。
         - [ ] **轨道 `SH5-G`：`cli/src/cli/library/`（538L）与 `cli/src/cli/lint/`（384L）自举清零（OWNS: `packages/cli/src/cli/{library,lint}`）**
-            - [ ] 将库发布分析打包与多路径 `fmt`/`lint` 调度器迁入 RX/ZX 并删除对应 `.zig`（已迁出 `cli/lint/batch/collect.rx` 至纯 `std:fs` 并清理 `batch.zig` 目录遍历）
+            - [ ] 将库发布分析打包与多路径 `fmt`/`lint` 调度器迁入 RX/ZX 并删除对应 `.zig`（已迁出 `cli/lint/batch/collect.rx` 至纯 `std:fs` 并清理 `batch.zig` 目录遍历；已将策略/Barrel/边界/微包装/文件名检查语法层迁入 `packages/lint/src/policy/`、`std:fs`+`@/standard/path` 文件系统与输出层迁入 `packages/cli/src/cli/lint/policy/` 并物理删除 `cli/lint/{policy,barrel}.zig` `-1,025L`）
         - [ ] **轨道 `SH5-H`：`cli/src/package/`（470L）包管理命令自举清零（OWNS: `packages/cli/src/package`）**
             - [ ] 迁出 `store.zig`/`manifest.zig`/`project.zig` 业务逻辑至 RX/ZX/`<Store>`，仅留 HTTP 下载与归档解压系统边界（已迁出 `store/cache/stamp/*` 校验戳计算与原子读写、清理 `store.zig` `-165L` 与 `.d.zx` 原生声明）
         - [ ] **轨道 `SH5-I`：`cli/src/cli/{backend,publication}`, `cli/src/host/`, `main.zig` 收口（OWNS: `packages/cli/src/{cli/backend,cli/publication,host,main.zig,arguments}`）**

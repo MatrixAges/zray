@@ -128,6 +128,18 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Op.LintPolicy}>
+            <If on={$in.lint_policy.isNotNull}>
+                <Call module="../policy/entry" in={$in.lint_policy} />
+
+                <Return
+                    value={{
+                        lint_policy: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

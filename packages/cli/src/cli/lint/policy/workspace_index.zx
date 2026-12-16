@@ -1,0 +1,50 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { parent } from "@/standard/path"
+
+import regular from "./regular"
+
+export type Input = [string, string]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [current, norm] = in
+
+    if (strings.startsWith(norm, "./") || strings.startsWith(norm, "@/")) {
+        return false
+    }
+
+    const stripped = loop(norm, {
+        while: path => strings.startsWith(path, "../"),
+        next: path => {
+            path = encoding.sliceBytes(path, 3, path.length)
+        }
+    })
+
+    const slash = strings.indexOf(stripped, "/")
+
+    if (slash.isNull) {
+        return false
+    }
+
+    if (slash.isZero || slash + 1 == stripped.length) {
+        return false
+    }
+
+    const pkg = encoding.sliceBytes(stripped, 0, slash)
+    const sub = encoding.sliceBytes(stripped, slash + 1, stripped.length)
+
+    return loop({
+        cursor: current,
+        found: false
+    }, {
+        while: s => s.cursor.isNotEmpty && !s.found,
+        next: s => {
+            s.found = regular(`${s.cursor}/packages/${pkg}/src/${sub}/index.zx`)
+            s.cursor = parent(s.cursor).orEmpty
+        },
+        return: s => s.found
+    })
+}

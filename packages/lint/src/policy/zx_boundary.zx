@@ -1,0 +1,176 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { ImportKind } from "../../zx/frontend/parser/imports"
+import finding from "./finding"
+import { Kind } from "./model"
+import traverse from "./traverse"
+
+import type { Aliases, Finding, Parsed, Visit } from "./model"
+
+export type WrapperCandidate = {
+    candidate?: Finding,
+    target?: u8[]
+}
+
+export type Input = Parsed & {
+    wrapper?: WrapperCandidate
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { source, header, wrapper } = in
+
+    const empty: Finding[] = []
+
+    const aliases: Aliases = {
+        memory: ["memory"],
+        bytes: ["bytes"]
+    }
+
+    const wrapper_target: u8[]? = match {
+        wrapper.isNotNull => wrapper.target,
+        _ => null
+    }
+
+    const wrapper_candidate: Finding? = match {
+        wrapper.isNotNull => wrapper.candidate,
+        _ => null
+    }
+
+    const imports = loop({
+        ...aliases,
+        row: 0,
+        matched_wrapper: false,
+        items: empty
+    }, {
+        while: state => state.row < header.imports.length,
+        next: state => {
+            const imp = header.imports[state.row]
+            const { start, end } = imp.path
+
+            if (end > start + 2) {
+                const raw = source.slice(start + 1, end - 1)
+
+                if (bytes.startsWithText(raw, 0, "zig:")) {
+                    const module_name = raw.slice(4, raw.length)
+
+                    state.items = state.items.push(finding({
+                        source,
+                        kind: 10,
+                        span: imp.span,
+                        text: encoding.decodeUtf8(raw),
+                        extra: encoding.decodeUtf8(module_name)
+                    })).value
+                }
+
+                const mem = bytes.equals(raw, "std:memory") || bytes.equals(raw, "memory")
+                const byte_lib = bytes.equals(raw, "std:bytes")
+                const wanted = mem || byte_lib
+
+                if (imp.kind != ImportKind.TypeOnly) {
+                    const end_name = imp.first + imp.count
+                    const spans = header.import_names.slice(imp.first, end_name)
+
+                    if (wanted) {
+                        const names = spans.map(s => source.slice(s.start, s.end)).value
+
+                        if (mem) {
+                            state.memory = state.memory.concat(names).value
+                        } else {
+                            state.bytes = state.bytes.concat(names).value
+                        }
+                    }
+
+                    if (!state.matched_wrapper && wrapper_target.isNotNull) {
+                        const target = wrapper_target
+                        const prefix_rel = bytes.startsWithText(raw, 0, "./") ||
+                            bytes.startsWithText(raw, 0, "../")
+                        const local_pref =
+                            prefix_rel || bytes.startsWithText(raw, 0, "@/")
+
+                        if (local_pref) {
+                            const matched = spans.some(s =>
+                                bytes.equals(source.slice(s.start, s.end), target)
+                            )
+
+                            if (matched) {
+                                state.matched_wrapper = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.omit("row")
+    })
+
+    const targets = imports.pick("memory", "bytes")
+
+    const with_wrapper = match {
+        imports.matched_wrapper && wrapper_candidate.isNotNull =>
+            [wrapper_candidate].concat(imports.items).value,
+        _ => imports.items
+    }
+
+    const constants = loop({
+        row: 0,
+        items: with_wrapper
+    }, {
+        while: state => state.row < header.constants.length,
+        next: state => {
+            const item = header.constants[state.row]
+
+            state.items = traverse({
+                source,
+                aliases: targets,
+                tables: item.pick("blocks", "expressions"),
+                items: state.items,
+                work: [{
+                    kind: Kind.Expression,
+                    row: item.value
+                }]
+            })
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+
+    const body = header.body
+
+    const initial: Visit[] = match {
+        body.isNotNull => [{
+            kind: Kind.Block,
+            row: body
+        }],
+        _ => []
+    }
+
+    const work = loop({
+        remaining: header.private_functions.length,
+        work: initial
+    }, {
+        while: state => state.remaining.isNotZero,
+        next: state => {
+            state.remaining -= 1
+
+            state.work = state.work.push({
+                kind: Kind.Block,
+                row: header.private_functions[state.remaining].body
+            }).value
+        },
+        return: state => state.work
+    })
+
+    return traverse({
+        source,
+        aliases: targets,
+        tables: header.pick("blocks", "expressions"),
+        items: constants,
+        work
+    })
+}

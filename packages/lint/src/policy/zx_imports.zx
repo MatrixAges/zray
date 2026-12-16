@@ -1,0 +1,64 @@
+import collect from "@/imports/barrel/collect"
+
+import finding from "./finding"
+
+import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
+import type { Finding, Parsed } from "./model"
+
+export type Input = Parsed & {
+    is_index: bool
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    const deep = collect({
+        source,
+        header,
+        mode: 0
+    })
+
+    const syntax = collect({
+        source,
+        header,
+        mode: in.is_index ? 3 : 1
+    })
+
+    const first = issues(source, deep, 6)
+    const second = issues(source, syntax, 7)
+
+    return loop({
+        row: 0,
+        items: first.concat(second).value
+    }, {
+        while: state => state.row < header.imports.length,
+        next: state => {
+            const span = header.imports[state.row].path
+
+            if (span.end > span.start + 2) {
+                state.items = state.items.push(finding({
+                    source,
+                    kind: 8,
+                    span,
+                    text: "",
+                    extra: ""
+                })).value
+            }
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}
+
+function issues(source: u8[], rows: ShortcutIssue[], kind: u8): Finding[] {
+    return rows.map(item => finding({
+        source,
+        kind,
+        span: item.span,
+        text: item.message,
+        extra: ""
+    })).value
+}

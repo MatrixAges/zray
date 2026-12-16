@@ -1,0 +1,127 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { locate } from "@/comments"
+
+import type { Finding } from "./model"
+
+export type Input = u8[]
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const empty: Finding[] = []
+
+    return loop({
+        pos: 0,
+        items: empty
+    }, {
+        while: state => state.pos < in.length,
+        next: state => {
+            const start = state.pos
+            const ch = in[start]
+
+            const quote = ch == '"' || ch == 39 || ch == 96
+
+            if (bytes.startsWithText(in, start, "//")) {
+                const end = bytes.indexOfScalar(in, start + 2, '\n')
+
+                state.pos = end.isNull ? in.length : end
+            } else if (bytes.startsWithText(in, start, "/*")) {
+                const end = bytes.indexOfText(in, start + 2, "*/")
+
+                state.pos = end.isNull ? in.length : end + 2
+            } else if (quote) {
+                state.pos = skipQuote(in, start)
+            } else if (initial(ch)) {
+                const end = identifierEnd(in, start + 1)
+                const ident = in.slice(start, end)
+
+                if (forbidden(ident)) {
+                    const position = locate({
+                        source: in,
+                        offset: start
+                    })
+
+                    state.items = state.items.push({
+                        ...position,
+                        kind: 5,
+                        start: 0,
+                        end: 0,
+                        text: encoding.decodeUtf8(ident),
+                        extra: ""
+                    }).value
+                }
+
+                state.pos = end
+            } else {
+                state.pos += 1
+            }
+        },
+        return: state => state.items
+    })
+}
+
+function skipQuote(source: u8[], start: u64): u64 {
+    return loop({
+        pos: start + 1,
+        done: false
+    }, {
+        while: state => !state.done && state.pos < source.length,
+        next: state => {
+            const ch = source[state.pos]
+
+            state.pos += 1
+
+            if (ch == '\\' && state.pos < source.length) {
+                state.pos += 1
+            } else if (ch == source[start]) {
+                state.done = true
+            }
+        },
+        return: state => state.pos
+    })
+}
+
+function initial(ch: u8): bool {
+    const upper = ch >= 'A' && ch <= 'Z'
+    const lower = ch >= 'a' && ch <= 'z'
+
+    return upper || lower || ch == '_'
+}
+
+function identifierEnd(source: u8[], start: u64): u64 {
+    return loop(start, {
+        while: pos => pos < source.length && continuation(source[pos]),
+        next: pos => {
+            pos += 1
+        }
+    })
+}
+
+function continuation(ch: u8): bool {
+    return initial(ch) || (ch >= '0' && ch <= '9')
+}
+
+function forbidden(ident: u8[]): bool {
+    const exact: string[] = [
+        "mutable_opaque",
+        "waitU32",
+        "wake",
+        "wakeAll",
+        "wakeOne"
+    ]
+
+    const prefixes: string[] = [
+        "loadAtomic",
+        "storeAtomic",
+        "fetchAdd",
+        "compareExchange"
+    ]
+
+    if (exact.some(name => bytes.equals(ident, name))) {
+        return true
+    }
+
+    return prefixes.some(prefix => bytes.startsWithText(ident, 0, prefix))
+}

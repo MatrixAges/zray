@@ -202,7 +202,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
                 var has_policy_errors = false;
 
                 for (checked_files.items) |item| {
-                    if (try @import("policy.zig").reportFileChecks(context.allocator, context.io, item.path, item.source, context.stderr)) {
+                    if (try lint_source.reportPolicyChecks(context.allocator, context.io, item.path, item.source, context.stderr)) {
                         has_policy_errors = true;
                     }
                 }
@@ -255,6 +255,7 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
         },
         .batch_collect = null,
         .workspace_run = null,
+        .policy_check = null,
     }, context.io)).resolve_config.?;
 
     return .{
@@ -382,6 +383,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
             .resolve_config = null,
             .batch_collect = null,
             .workspace_run = input,
+            .policy_check = null,
         }, context.io)).workspace_run.?;
 
         const status = switch (step.stage) {

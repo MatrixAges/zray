@@ -35,6 +35,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
             },
             .batch_collect = null,
             .workspace_run = null,
+            .policy_check = null,
         }, context.io)).resolve_config.?;
     };
 
@@ -48,6 +49,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
         .resolve_config = null,
         .batch_collect = null,
         .workspace_run = null,
+        .policy_check = null,
     }, context.io)).initial_source.?;
 
     if (input.fatal_read) |failure| return switch (failure) {
@@ -76,7 +78,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
                 if (context.options.linting) {
                     const is_state = std.mem.endsWith(u8, input.input_path, ".state.zx") or std.mem.endsWith(u8, input.input_path, ".listener.zx");
-                    const has_policy_errors = try @import("policy.zig").reportFileChecks(allocator, context.io, input.input_path, input.source, context.stderr);
+                    const has_policy_errors = try reportPolicyChecks(allocator, context.io, input.input_path, input.source, context.stderr);
                     var shortcut_count: usize = 0;
 
                     if (!is_state) {
@@ -96,6 +98,37 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
         try syntax.apply(allocator, &input, step.stage);
     }
+}
+
+pub fn reportPolicyChecks(allocator: std.mem.Allocator, io: std.Io, path: []const u8, source: []const u8, stderr: *std.Io.Writer) !bool {
+    var analysis = try lint.source.analyzePolicy(allocator, path, source);
+
+    defer analysis.deinit();
+
+    if (analysis.items.len == 0) return false;
+
+    const Request = std.meta.Child(@FieldType(lint_io_ops.Input, "policy_check"));
+    const Finding = std.meta.Child(@FieldType(Request, "items"));
+    const scratch = analysis.arena.allocator();
+    const items = try scratch.alloc(Finding, analysis.items.len);
+
+    for (items, analysis.items) |*row, item| row.* = .{
+        .kind = item.kind, .line = item.line, .column = item.column,
+        .start = item.start, .end = item.end, .text = item.text, .extra = item.extra,
+    };
+
+    const res = (try lint_io_ops.executeIn(scratch, .{
+        .op = .PolicyCheck,
+        .initial_source = null,
+        .resolve_config = null,
+        .batch_collect = null,
+        .workspace_run = null,
+        .policy_check = .{ .path = path, .source = source, .parsed = analysis.parsed, .items = items },
+    }, io)).policy_check.?;
+
+    if (res.output.len != 0) try stderr.writeAll(res.output);
+
+    return res.has_errors;
 }
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!Issue {

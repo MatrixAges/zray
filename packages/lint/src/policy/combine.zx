@@ -1,0 +1,21 @@
+import type { Finding } from "./model"
+
+export type Input = {
+    filename: Finding[],
+    findings: Finding[],
+    boundary?: Finding[]
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { filename, findings, boundary } = in
+
+    const first = filename.isEmpty ? findings : filename.concat(findings).value
+
+    if (boundary.isNull) {
+        return first
+    }
+
+    return first.concat(boundary).value
+}

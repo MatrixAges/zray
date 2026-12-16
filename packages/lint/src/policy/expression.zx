@@ -1,0 +1,126 @@
+import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import { Kind } from "./model"
+
+import type { ExprNode, ExprTree } from "../../zx/frontend/parser/expressions/state"
+import type { Visit } from "./model"
+
+export type Input = {
+    tree: ExprTree,
+    node: ExprNode,
+    work: Visit[]
+}
+
+export type Output = Visit[]
+
+export default function (in: Input): Output {
+    const { node, work } = in
+
+    const kind = node.kind
+
+    if (kind == ExprKind.StateBlock) {
+        return work.push({
+            kind: Kind.Block,
+            row: node.first
+        }).value
+    }
+
+    if (kind == ExprKind.Conditional) {
+        const rest = work.push(expr(node.third)).value.push(expr(node.second)).value
+
+        return rest.push(expr(node.first)).value
+    }
+
+    if (kind == ExprKind.Match) {
+        const initial = match {
+            node.flag => work.push(expr(node.second)).value,
+            _ => work
+        }
+
+        const arms = edges({
+            ...in,
+            work: initial
+        })
+
+        return match {
+            node.first.isZero => arms,
+            _ => arms.push(expr(node.first - 1)).value
+        }
+    }
+
+    const arity = match kind {
+        ExprKind.Field => 1,
+        ExprKind.Unary => 1,
+        ExprKind.Capture => 1,
+        ExprKind.Propagate => 1,
+        ExprKind.Async => 1,
+        ExprKind.Await => 1,
+        ExprKind.Cancel => 1,
+        ExprKind.Lambda => 1,
+        ExprKind.Index => 2,
+        ExprKind.Range => 2,
+        ExprKind.Binary => 2,
+        ExprKind.Pipeline => 2,
+        _ => 0
+    }
+
+    if (arity == 2) {
+        return work.push(expr(node.second)).value.push(expr(node.first)).value
+    }
+
+    if (arity == 1) {
+        return work.push(expr(node.first)).value
+    }
+
+    const children = edges(in)
+
+    return match {
+        kind == ExprKind.Call => children.push(expr(node.first)).value,
+        _ => children
+    }
+}
+
+function expr(row: u64): Visit {
+    return {
+        kind: Kind.Expression,
+        row
+    }
+}
+
+function edges(req: Input): Visit[] {
+    const { tree, node } = req
+    const { kind, count } = node
+
+    return loop({
+        work: req.work,
+        remaining: kind == ExprKind.Map ? count * 2 : count
+    }, {
+        while: state => state.remaining.isNotZero,
+        next: state => {
+            state.remaining -= 1
+
+            const edge: u64 = tree.extra_data[node.head + state.remaining]
+
+            if (kind == ExprKind.Match) {
+                const arm = tree.arms[edge]
+
+                state.work = state.work.push(expr(arm.result)).value
+                state.work = state.work.push(expr(arm.condition)).value
+            } else {
+                const row: u64? = match kind {
+                    ExprKind.Call => edge,
+                    ExprKind.List => edge,
+                    ExprKind.Map => edge,
+                    ExprKind.Object => tree.fields[edge].value,
+                    ExprKind.Template =>
+                        tree.parts[edge].expression ? tree.parts[edge].value : null,
+                    _ => null
+                }
+
+                if (row.isNotNull) {
+                    state.work = state.work.push(expr(row)).value
+                }
+            }
+        },
+        return: state => state.work
+    })
+}

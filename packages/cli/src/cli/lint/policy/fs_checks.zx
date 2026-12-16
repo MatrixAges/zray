@@ -1,0 +1,127 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { parent } from "@/standard/path"
+
+import ancestor from "./ancestor"
+import { bypass_message, self_message, zig_import, zx_syntax } from "./const"
+import hasLocalNativeInterface from "./native_interface"
+import regular from "./regular"
+import resolveImportTarget from "./resolve_target"
+import workspaceIndex from "./workspace_index"
+
+import type { Finding, Paths } from "./model"
+
+export type Input = {
+    item: Finding,
+    paths: Paths,
+    source: string
+}
+
+export type Output = {
+    message?: string,
+    target?: string
+}
+
+export default function (in: Input): Output {
+    const { item, paths, source } = in
+
+    const current = paths.directory
+
+    if (item.kind == zig_import) {
+        if (!paths.in_core && hasLocalNativeInterface([current, item.extra])) {
+            return {}
+        }
+
+        return {
+            message:
+                `forbidden 'zig:*' import '${item.text}'; use std:* or pure ZX instead`
+        }
+    }
+
+    const syntax = item.kind == zx_syntax
+
+    const issue: Output = {
+        message: item.text
+    }
+
+    if (item.end <= item.start + 2) {
+        if (syntax) {
+            return issue
+        }
+
+        return {}
+    }
+
+    const raw = encoding.sliceBytes(source, item.start + 1, item.end - 1)
+
+    const norm = match {
+        raw.length > 3 && strings.endsWith(raw, ".zx") =>
+            encoding.sliceBytes(raw, 0, raw.length - 3),
+        _ => raw
+    }
+
+    if (syntax) {
+        const self_import = strings.startsWith(item.text, "barrel-self-import:")
+        const explicit = strings.startsWith(item.text, "barrel-explicit-index:")
+
+        const report = (!self_import && !explicit) || self_import != (norm == "./index")
+
+        if (report) {
+            return issue
+        }
+
+        const base = resolveImportTarget([paths, norm])
+
+        if (base.isNotNull && regular(`${base}/index.zx`)) {
+            return {}
+        }
+
+        if (explicit && workspaceIndex([current, norm])) {
+            return {}
+        }
+
+        return issue
+    }
+
+    if (norm == "./" || strings.endsWith(norm, "/index")) {
+        return {}
+    }
+
+    const target = resolveImportTarget([paths, norm])
+
+    if (target.isNull) {
+        return {}
+    }
+
+    const direct = regular(`${target}.zx`)
+
+    if (target == current && !direct) {
+        return {
+            message: self_message
+        }
+    }
+
+    const parent_dir = parent(target)
+
+    if (parent_dir.isNull || ancestor([parent_dir, current])) {
+        return {}
+    }
+
+    const barrel =
+        !direct && (regular(`${target}/index.zx`) || workspaceIndex([current, norm]))
+
+    if (barrel) {
+        return {}
+    }
+
+    if (regular(`${parent_dir}/index.zx`)) {
+        return {
+            message: bypass_message
+        }
+    }
+
+    return {
+        target
+    }
+}

@@ -1,0 +1,31 @@
+export type Finding = {
+    kind: u8,
+    line: u64,
+    column: u64,
+    start: u64,
+    end: u64,
+    text: string,
+    extra: string
+}
+
+export type PolicyRequest = {
+    path: string,
+    source: string,
+    parsed: bool,
+    items: Finding[]
+}
+
+export type PolicyOutput = {
+    output: string,
+    has_errors: bool
+}
+
+export type Paths = {
+    directory: string,
+    primary: string,
+    secondary?: string,
+    is_index: bool,
+    in_core: bool,
+    in_std: bool,
+    atomic_allowed: bool
+}

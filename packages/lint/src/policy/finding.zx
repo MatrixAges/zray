@@ -1,0 +1,30 @@
+import { locate } from "@/comments"
+
+import type { Span } from "@/source"
+import type { Finding } from "./model"
+
+export type Input = {
+    source: u8[],
+    kind: u8,
+    span: Span,
+    text: string,
+    extra: string
+}
+
+export type Output = Finding
+
+export default function (in: Input): Output {
+    const position = locate({
+        source: in.source,
+        offset: in.span.start
+    })
+
+    return {
+        ...position,
+        kind: in.kind,
+        start: in.span.start,
+        end: in.span.end,
+        text: in.text,
+        extra: in.extra
+    }
+}

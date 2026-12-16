@@ -1,0 +1,42 @@
+import type { Header } from "@/syntax/style/model"
+
+export type Input = {
+    path: u8[],
+    source: u8[]
+}
+
+export type Finding = {
+    kind: u8,
+    line: u64,
+    column: u64,
+    start: u64,
+    end: u64,
+    text: string,
+    extra: string
+}
+
+export type Output = {
+    parsed: bool,
+    items: Finding[]
+}
+
+export type Parsed = {
+    source: u8[],
+    header: Header
+}
+
+export enum Kind {
+    Block,
+    Statement,
+    Expression
+}
+
+export type Visit = {
+    kind: Kind,
+    row: u64
+}
+
+export type Aliases = {
+    memory: u8[][],
+    bytes: u8[][]
+}

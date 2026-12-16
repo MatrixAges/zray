@@ -1,0 +1,81 @@
+<Module>
+    <Type from="model" as="Policy" />
+
+    <Args in={Policy.Input} out={Policy.Output} />
+
+    <Call fn="filename" in={$in.path} />
+
+    <If on={$ctx.filename.rx}>
+        <Call fn="rx_check" in={$in.source} />
+
+        <Call
+            fn="combine"
+            in={{
+                filename: $ctx.filename.items,
+                findings: $ctx.rx_check
+            }}
+        />
+
+        <Return value={{ parsed: false, items: $ctx.combine }} />
+    </If>
+
+    <If on={$ctx.filename.declaration}>
+        <Call fn="std_boundary" in={$in.source} />
+
+        <Call
+            fn="combine"
+            in={{
+                filename: $ctx.filename.items,
+                findings: $ctx.std_boundary
+            }}
+        />
+
+        <Return value={{ parsed: false, items: $ctx.combine }} />
+    </If>
+
+    <If on={$ctx.filename.regular}>
+        <Call module="../syntax/parsed_view" in={{ source: $in.source }} />
+
+        <If on={$ctx.parsed_view.header.isNotNull}>
+            <Call
+                fn="zx_imports"
+                in={{
+                    source: $in.source,
+                    header: $ctx.parsed_view.header,
+                    is_index: $ctx.filename.is_index
+                }}
+            />
+
+            <Call
+                fn="micro_wrapper"
+                in={{
+                    path: $ctx.filename.base,
+                    source: $in.source,
+                    header: $ctx.parsed_view.header
+                }}
+            />
+
+            <Call
+                fn="zx_boundary"
+                in={{
+                    source: $in.source,
+                    header: $ctx.parsed_view.header,
+                    wrapper: $ctx.micro_wrapper
+                }}
+            />
+
+            <Call
+                fn="combine"
+                in={{
+                    filename: $ctx.filename.items,
+                    findings: $ctx.zx_imports,
+                    boundary: $ctx.zx_boundary
+                }}
+            />
+
+            <Return value={{ parsed: true, items: $ctx.combine }} />
+        </If>
+    </If>
+
+    <Return value={{ parsed: false, items: $ctx.filename.items }} />
+</Module>

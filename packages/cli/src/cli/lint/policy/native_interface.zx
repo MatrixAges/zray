@@ -1,0 +1,35 @@
+import { parent } from "@/standard/path"
+
+import regular from "./regular"
+
+export type Input = [string, string]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [current, name] = in
+
+    if (name.isEmpty) {
+        return false
+    }
+
+    return loop({
+        cursor: current,
+        found: false
+    }, {
+        while: s => s.cursor.isNotEmpty && !s.found,
+        next: s => {
+            s.found = regular(`${s.cursor}/${name}.d.zx`) ||
+                regular(`${s.cursor}/src/${name}.d.zx`)
+
+            const stop = s.found || s.cursor == "/" || regular(`${s.cursor}/pkg.yaml`)
+
+            if (stop) {
+                s.cursor = ""
+            } else {
+                s.cursor = parent(s.cursor).orEmpty
+            }
+        },
+        return: s => s.found
+    })
+}

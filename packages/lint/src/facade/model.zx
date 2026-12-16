@@ -1,5 +1,9 @@
 import type { Request as LintBarrelInput } from "../imports/barrel/model"
 import type {
+    Input as LintPolicyInput,
+    Output as LintPolicyOutput
+} from "../policy/model"
+import type {
     Input as LintGeneratorsInput
 } from "../semantic/generator/model"
 import type {
@@ -28,6 +32,7 @@ export enum Op {
     LintGeneratorSource,
     LintRedundantWiden,
     LintBarrel,
+    LintPolicy,
 }
 
 export type Request = {
@@ -40,6 +45,7 @@ export type Request = {
     lint_generator_source?: LintSourceOnlyInput,
     lint_redundant_widen?: LintRedundantWidenInput,
     lint_barrel?: LintBarrelInput,
+    lint_policy?: LintPolicyInput,
 }
 
 export type Response = {
@@ -65,4 +71,5 @@ export type Response = {
     lint_barrel?: {
         items: ShortcutIssue[]
     },
+    lint_policy?: LintPolicyOutput,
 }

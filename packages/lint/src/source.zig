@@ -8,10 +8,60 @@ const generators_op = zx.facade.Operation(@import("lint_facade"), "LintGenerator
 const generator_source_op = zx.facade.Operation(@import("lint_facade"), "LintGeneratorSource", "lint_generator_source");
 const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
 const barrel_op = zx.facade.Operation(@import("lint_facade"), "LintBarrel", "lint_barrel");
+const policy_op = zx.facade.Operation(@import("lint_facade"), "LintPolicy", "lint_policy");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
 pub const ShortcutWarning = struct { span: zx.Span, message: []const u8 };
+
+pub const PolicyFinding = struct {
+    kind: u8,
+    line: u64,
+    column: u64,
+    start: u64,
+    end: u64,
+    text: []const u8,
+    extra: []const u8,
+};
+
+pub const PolicyAnalysis = struct {
+    arena: std.heap.ArenaAllocator,
+    parsed: bool,
+    items: []const PolicyFinding,
+    pub fn deinit(self: *PolicyAnalysis) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
+
+pub fn analyzePolicy(allocator: std.mem.Allocator, path: []const u8, source: []const u8) std.mem.Allocator.Error!PolicyAnalysis {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const res = policy_op.executeCanonical(arena.allocator(), .{
+        .path = path,
+        .source = source,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const items = try arena.allocator().alloc(PolicyFinding, res.items.len);
+
+    for (res.items, items) |item, *out| out.* = .{
+        .kind = item.kind,
+        .line = item.line,
+        .column = item.column,
+        .start = item.start,
+        .end = item.end,
+        .text = item.text,
+        .extra = item.extra,
+    };
+
+    return .{ .arena = arena, .parsed = res.parsed, .items = items };
+}
 
 pub const Input = struct {
     source: []const u8,

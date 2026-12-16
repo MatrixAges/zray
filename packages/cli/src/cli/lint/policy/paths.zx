@@ -1,0 +1,106 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import fs from "std:fs"
+import strings from "std:string"
+
+import { basename, parent, resolvePlatform } from "@/standard/path"
+
+import aliasRoots from "./alias_roots"
+import { memory_escape, std_boundary, zig_import, zx_import, zx_syntax } from "./const"
+
+import type { Output as Roots } from "./alias_roots"
+import type { Finding, Paths, PolicyRequest } from "./model"
+
+export type Input = PolicyRequest
+
+export type Output = Paths
+
+export default function (in: Input): Output {
+    const norm = strings.replaceAll(in.path, "\\", "/")
+    const is_index = basename(norm) == "index.zx"
+
+    const needs_paths = in.items.some(item => match item.kind {
+        std_boundary => true,
+        zig_import => true,
+        memory_escape => true,
+        zx_syntax => true,
+        zx_import => in.parsed && !is_index,
+        _ => false
+    })
+
+    if (!needs_paths) {
+        return {
+            directory: "",
+            primary: "",
+            is_index,
+            in_core: false,
+            in_std: false,
+            atomic_allowed: false
+        }
+    }
+
+    const resolved = resolvePlatform([
+        [
+            strings.replaceAll(fs.realpath("."), "\\", "/"),
+            norm
+        ],
+        false
+    ])
+
+    const absolute = strings.replaceAll(resolved, "\\", "/")
+    const directory = parent(absolute) ?? "/"
+    const source = in.source.bytes
+
+    const aliases = in.items.some(item =>
+        isImport(item, is_index) &&
+        item.end > item.start + 2 && bytes.startsWithText(source, item.start + 1, "@/")
+    )
+
+    const roots: Roots = match {
+        aliases => aliasRoots(directory),
+        _ => {
+            primary: directory
+        }
+    }
+
+    const prefixes = [
+        "/packages/cli/",
+        "/packages/compiler/",
+        "/packages/core/",
+        "/packages/genz/",
+        "/packages/lint/",
+        "/packages/pkgs/"
+    ]
+
+    const allowed = [
+        "/packages/genz/src/analysis/uniqueness/function/levels/read.zx",
+        "/packages/genz/src/analysis/uniqueness/function/updates/pending/load.zx"
+    ]
+
+    const in_std = containsPackagePrefix(norm, absolute, "/packages/std/")
+
+    return {
+        directory,
+        primary: roots.primary,
+        secondary: roots.secondary,
+        is_index,
+        in_core:
+            in_std ||
+            prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix)),
+        in_std,
+        atomic_allowed: allowed.some(path =>
+            strings.endsWith(absolute, path) ||
+            strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
+        )
+    }
+}
+
+function containsPackagePrefix(norm: string, absolute: string, prefix: string): bool {
+    return strings.indexOf(absolute, prefix).isNotNull ||
+        strings.indexOf(norm, prefix).isNotNull ||
+        strings.startsWith(norm, encoding.sliceBytes(prefix, 1, prefix.length))
+}
+
+function isImport(item: Finding, is_index: bool): bool {
+    return item.kind == zx_syntax || (item.kind == zx_import && !is_index)
+}

@@ -1,5 +1,6 @@
 import type { Input as BatchInput } from "@/lint/batch/classify_inputs"
 import type { Request as ConfigRequest } from "@/lint/config/model"
+import type { PolicyOutput, PolicyRequest } from "@/lint/policy/model"
 import type { LoadRequest, Output as SourceOutput } from "@/lint/source/initial"
 import type { Input as WorkspaceInput, Step } from "@/lint/workspace/model"
 
@@ -7,7 +8,8 @@ export enum Operation {
     InitialSource,
     ResolveConfig,
     BatchCollect,
-    WorkspaceRun
+    WorkspaceRun,
+    PolicyCheck
 }
 
 export type Request = {
@@ -15,12 +17,14 @@ export type Request = {
     initial_source?: LoadRequest,
     resolve_config?: ConfigRequest,
     batch_collect?: BatchInput,
-    workspace_run?: WorkspaceInput
+    workspace_run?: WorkspaceInput,
+    policy_check?: PolicyRequest
 }
 
 export type Response = {
     initial_source?: SourceOutput,
     resolve_config?: bool,
     batch_collect?: string[],
-    workspace_run?: Step
+    workspace_run?: Step,
+    policy_check?: PolicyOutput
 }

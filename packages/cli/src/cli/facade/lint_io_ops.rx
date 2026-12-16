@@ -35,6 +35,14 @@
                 <Return value={{ workspace_run: $ctx.run }} />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.PolicyCheck}>
+            <If on={$in.policy_check.isNotNull}>
+                <Call module="@/lint/policy/run" in={$in.policy_check} />
+
+                <Return value={{ policy_check: $ctx.run }} />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

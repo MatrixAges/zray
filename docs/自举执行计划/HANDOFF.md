@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-477.md](waves/wave-477.md)：完成 `测试聚合器修复` Part 6 并勾选 `[x]`——修复 `std/gateway/{backend_kqueue,backend_linux}` >8 KB 请求提前置 `peer_eof` 与 `ahead.zig` 并行分配器竞态，对齐 `manifest_resources`/`url_api`（`6,193+6,193`）/`process_entry`（46/46）/`iterate`/`iterate_calls`/`primitive_libraries`；`rx-parallel-inference` 106/106、`verify_tier1` 12/12（`367.8s`，烟测 `wall=9.96s` / `max_rss=335MB` / `bin=12.79MB`）、`test:rules` 49/49、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-478.md](waves/wave-478.md)：迁出 `cli/lint/{policy,barrel}.zig`（`1,025L`）至 `packages/lint/src/policy/` 与 `packages/cli/src/cli/lint/policy/` 纯 RX/ZX 并物理删除两文件——`PROD_ZIG_NET=-938`（`DEL_FILES=2`, `MAX_SINGLE=+50`, `SEED_NET=0`）；`test-semantic-lint` 10/10、`verify_tier1` 12/12（`345.4s`，烟测 `wall=10.21s` / `max_rss=334MB` / `bin=12.83MB`）、`test:rules` 49/49、`REPO_RULES=PASS`、`AUDIT=PASS POW=PASS`。
 
 ## Next Queue
 
-1. **`SH-Phase 0`（Zig → RX/ZX 自举盘点与 `genz`/`compiler` 首批可退役 `.zig` 目标确认）**：按 [todos_self_hosted.md](../../todos_self_hosted.md) 与 [自举执行计划总览](../README.md) 对照当前 ~30,000 L 存量 `.zig`，先小步试点端到端迁出并物理删除可独立退役的 `.zig` 业务文件，通过 `--wave-gate`（`PROD_ZIG_NET <= -150`、`DELETED_PROD_ZIG >= 2`、`POW=PASS`）。
-2. **后续主线**：`SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。
+1. **`SH-1`（轻型包自举清零：`packages/dsl` 残留清理 + `compiler/src/rx/syntax_adapter/root.zig` + `packages/pkgs/src/root.zig` + `packages/lint/src/source.zig`）**：按 [todos_self_hosted.md](../../todos_self_hosted.md) 推进纯逻辑 `.zig` 物理清零（兼及 `SH-2.1` `genz` / `SH-3.1` `compiler/zx/ir/compare`），保持 `--wave-gate`（`PROD_ZIG_NET <= -150`、`DELETED_PROD_ZIG >= 2`、`POW=PASS`）。
+2. **后续主线**：`SH-1`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。

@@ -1,0 +1,73 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { resolvePlatform } from "@/standard/path"
+
+import ancestor from "./ancestor"
+import regular from "./regular"
+
+import type { Paths } from "./model"
+
+export type Input = [Paths, string]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [paths, norm] = in
+
+    if (strings.startsWith(norm, "./") || strings.startsWith(norm, "../")) {
+        return resolvePlatform([
+            [
+                paths.directory,
+                norm
+            ],
+            false
+        ])
+    }
+
+    if (!strings.startsWith(norm, "@/")) {
+        return null
+    }
+
+    const tail = encoding.sliceBytes(norm, 2, norm.length)
+
+    const primary = resolvePlatform([
+        [
+            paths.primary,
+            tail
+        ],
+        false
+    ])
+
+    if (!ancestor([paths.primary, primary])) {
+        return null
+    }
+
+    const root = paths.secondary
+
+    if (root.isNull) {
+        return primary
+    }
+
+    if (regular(`${primary}.zx`) || regular(`${primary}/index.zx`)) {
+        return primary
+    }
+
+    const secondary = resolvePlatform([
+        [
+            root,
+            tail
+        ],
+        false
+    ])
+
+    if (!ancestor([root, secondary])) {
+        return primary
+    }
+
+    if (regular(`${secondary}.zx`) || regular(`${secondary}/index.zx`)) {
+        return secondary
+    }
+
+    return primary
+}

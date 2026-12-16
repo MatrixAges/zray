@@ -1,0 +1,71 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { basename, parent } from "@/standard/path"
+
+import regular from "./regular"
+
+export type Input = string
+
+export type Output = {
+    primary: string,
+    secondary?: string
+}
+
+export default function (in: Input): Output {
+    const directory = in
+
+    const scan = loop({
+        cursor: directory,
+        src: "",
+        manifest: ""
+    }, {
+        while: s => s.cursor.isNotEmpty && s.manifest.isEmpty,
+        next: s => {
+            if (regular(`${s.cursor}/pkg.yaml`)) {
+                s.manifest = s.cursor
+            }
+
+            if (s.src.isEmpty && basename(s.cursor) == "src") {
+                s.src = s.cursor
+            }
+
+            s.cursor = parent(s.cursor).orEmpty
+        }
+    })
+
+    if (scan.manifest.isNotEmpty) {
+        const root = scan.manifest
+
+        const src = match root {
+            "/" => "/src",
+            _ => `${root}/src`
+        }
+
+        if (directory == src || strings.startsWith(directory, `${src}/`)) {
+            return {
+                primary: src,
+                secondary: root
+            }
+        }
+
+        return {
+            primary: root
+        }
+    }
+
+    if (scan.src.isEmpty || scan.src == directory) {
+        return {
+            primary: directory
+        }
+    }
+
+    const start = scan.src.length + 1
+    const end = bytes.indexOfText(directory.bytes, start, "/") ?? directory.length
+
+    return {
+        primary: scan.src,
+        secondary: encoding.sliceBytes(directory, 0, end)
+    }
+}

@@ -1,0 +1,148 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import parse from "../../rx/syntax/document/parse"
+import decode from "../../rx/syntax/document/value/decode"
+
+import type { Attribute } from "../../rx/syntax/document"
+import type { Finding } from "./model"
+
+export type Input = u8[]
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const parsed = parse([
+        in,
+        "",
+        true
+    ])
+
+    const { control, tree } = parsed
+
+    if (control.message.isNotEmpty || tree.nodes.isEmpty) {
+        return []
+    }
+
+    const decoded = decode([
+        in,
+        tree.parts
+    ])
+
+    const empty: Finding[] = []
+
+    return loop({
+        remaining: control.result + 1,
+        items: empty
+    }, {
+        while: state => state.remaining.isNotZero,
+        next: state => {
+            state.remaining -= 1
+
+            const node = tree.nodes[state.remaining]
+            const call = bytes.equals(in.slice(node.name.start, node.name.end), "Call")
+            const end = node.attribute_start + node.attribute_count
+
+            state.items = loop({
+                row: node.attribute_start,
+                items: state.items
+            }, {
+                while: attrs => attrs.row < end,
+                next: attrs => {
+                    const attr = tree.attributes[attrs.row]
+                    const name = in.slice(attr.name.start, attr.name.end)
+                    const fn_attr = bytes.equals(name, "fn")
+                    const ref_attr = fn_attr || bytes.equals(name, "from") ||
+                        bytes.equals(name, "module")
+
+                    if (!attr.expression && ref_attr) {
+                        const val = value(in, decoded, attr)
+
+                        attrs.items = inspect({
+                            items: attrs.items,
+                            attr,
+                            val,
+                            target: call && fn_attr
+                        })
+                    }
+
+                    attrs.row += 1
+                },
+                return: attrs => attrs.items
+            })
+        },
+        return: state => state.items
+    })
+}
+
+function value(source: u8[], decoded: u8[], attr: Attribute): u8[] {
+    const { span, decoded_start, decoded_end } = attr.value
+
+    if (decoded_start == decoded_end) {
+        return source.slice(span.start, span.end)
+    }
+
+    return decoded.slice(decoded_start, decoded_end)
+}
+
+function inspect(req: {
+    items: Finding[],
+    attr: Attribute,
+    val: u8[],
+    target: bool
+}): Finding[] {
+    const { val, attr, items } = req
+
+    const base: Finding = {
+        kind: 1,
+        line: attr.value_location.line,
+        column: attr.value_location.column,
+        start: 0,
+        end: 0,
+        text: "",
+        extra: ""
+    }
+
+    const boundary = req.target && bytes.startsWithText(val, 0, "memory.")
+    const deep = val.length >= 9 && bytes.startsWithText(val, 0, "../../../")
+
+    const first = match {
+        boundary => items.push({
+            ...base,
+            text: encoding.decodeUtf8(val)
+        }).value,
+        deep => items.push({
+            ...base,
+            kind: 2
+        }).value,
+        _ => items
+    }
+
+    if (selfImport(val)) {
+        return first.push({
+            ...base,
+            kind: 3
+        }).value
+    }
+
+    const suffix = val.length >= 6 && bytes.startsWithText(val, val.length - 6, "/index")
+
+    if (suffix || bytes.indexOfText(val, 0, "/index.").isNotNull) {
+        return first.push({
+            ...base,
+            kind: 4
+        }).value
+    }
+
+    return first
+}
+
+function selfImport(val: u8[]): bool {
+    const dot = bytes.equals(val, ".") || bytes.equals(val, "./")
+    const index = bytes.equals(val, "index") || bytes.equals(val, "./index")
+
+    const prefixed = bytes.startsWithText(val, 0, "index.") ||
+        bytes.startsWithText(val, 0, "./index.")
+
+    return dot || index || prefixed
+}

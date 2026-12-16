@@ -129,6 +129,7 @@ pub fn run(
             .linting = options.linting,
         },
         .workspace_run = null,
+        .policy_check = null,
     }, io)).batch_collect.?;
 
     if (files.len == 0) return true;
