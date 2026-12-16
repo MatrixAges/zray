@@ -2,7 +2,7 @@
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
-> **状态**：**G0–G1 已完成；2026-12-16 用户推翻 2026-12-12 暂缓决定，将 G2 拉取式与双向生成器 `Cursor<Y, R?, N?>` 置顶优先排期（紧随当前在途自举波次，先于剩余 `SH-1`..`SH-6`）**。
+> **状态**：G0–G2 已完成，支持融合式序列、单向拉取与双向生成器。
 > **决策来源（用户 2026-12-10；2026-12-16 修订）**：2026-12-10 确立 ZX 生成器与 `yield` 路线（不引入 Go 式 `go f()` + channel）；2026-12-16 确认拉取式与双向生成器是 Effect-TS 风格高级特性的核心底座，决定完整实现并优先排期。
 > **性质**：语言能力补齐。G1 为零新运行时的融合式生成器（`Seq<T>`）；G2 为零新运行时的无栈状态机与双向协程生成器（`Cursor<Y, R?, N?>`）。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控按 §9 排期。
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
 }
 ```
 
-- 默认导出与文件内私有生成器一律使用普通 `function`，由返回类型 `Seq<T>`（含 `export type Output = Seq<T>` 时的 `: Output`；未来 G2 同步覆盖 `Cursor<T>`）判定；**明确拒绝** `function*` 与 `yield*`。`yield expr` 产出一个元素；`yield ...other(args)` 把另一个生成器的元素原样转发。
+- 默认导出与文件内私有生成器一律使用普通 `function`，由返回类型 `Seq<T>`（含 `export type Output = Seq<T>` 时的 `: Output`）判定；**明确拒绝** `function*` 与 `yield*`。`yield expr` 产出一个元素；`yield ...other(args)` 把另一个生成器的元素原样转发。
 - 生成器可以有 `in` 输入（遵守 ZX 单输入规则），可以从输入字段接收能力句柄（[State 与 Hooks 方案](zx_state_hooks_plan.md) §7.3），用于“逐块读取大文件”这类有副作用的生产者。生成器体内**不能调用 hook**，也不能访问 `$store` 或声明 `requires`/`ensures` 契约，且禁止使用 `async function`。
 - `Seq<T>` 终止操作（`reduce` / `every` / `some` / `find` / `findIndex` / `collect()`）直接返回结果值（`Acc` / `T?` / `bool` / `T?` / `u64?` / `T[]`），因为 `Seq<T>` 为不可存留、不可入元组的二等值，已在当前表达式处消耗完毕。
 
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
 1. **二等值**：生成器调用得到的 `Seq<T>` 必须在**同一表达式或紧随的单次使用**中被消费：
     - 中间操作：`map`、`filter`、`take`、`takeWhile`、`enumerate`；
     - 终止操作：`reduce`、`every`、`some`、`find`、`findIndex`、`collect()`（显式物化为数组）。
-2. `Seq<T>` 不能存入变量后多次使用、不能作为返回值（生成器自身除外）、不能作为实参传给普通函数、不能存进对象或 State。违反任一条都是编译错误，并提示改用 `collect()` 或等待 G2。
+2. `Seq<T>` 不能存入变量后多次使用、不能作为返回值（生成器自身除外）、不能作为实参传给普通函数、不能存进对象或 State。违反任一条都是编译错误，并提示改用 `collect()` 或按需改用 `Cursor`。
 3. **元素生命周期**：每个元素只在消费者的一轮中有效；要跨轮保留，必须显式 `copy(...)`（与 P0 机制 2 一致）。
 4. **提前终止**：`take`、`find`、`some`、`every` 满足条件时，直接跳出生成器体内的所有 `loop`，不再继续生产。
 5. **错误**：生成器体中的 `try` 错误沿消费者所在函数传播，与把生成器体内联到消费处的语义完全相同。
@@ -129,9 +129,9 @@ export default function (in: Input): Output {
 - 生成器递归（含经由 `yield ...expr` 的间接递归）：编译错误。
 - 内联体积超限：编译错误，并给出估算节点数。
 
-## 4. Part G2：拉取式与双向生成器（`Cursor<Y, R?, N?>` · 置顶优先实施）
+<a id="4-part-g2拉取式与双向生成器cursory-r-n-置顶优先实施"></a>
 
-> **排期修订（2026-12-16）**：2026-12-12 曾基于编译器源码抽样暂缓 G2；2026-12-16 用户明确指出拉取式与双向生成器是 Effect-TS 风格高级能力的核心底座，推翻暂缓结论，将其**置顶优先排期**（紧随当前在途波次之后、先于剩余 `SH-1`..`SH-6`）。
+## 4. Part G2：拉取式与双向生成器（`Cursor<Y, R?, N?>`）
 
 ### 4.1 定位与核心价值（对标 Effect-TS，保持零运行时）
 
@@ -146,11 +146,11 @@ export default function (in: Input): Output {
 ### 4.2 类型与语法契约
 
 - **1～3 个类型参数的统一 `Cursor` 内建类型**：
-    - `Cursor<T>`（等价于 `Cursor<T, void, void>`）：单向拉取流；`c.next()` 返回 `[Cursor<T>, T?]`（`null` 表示结束）。
-    - `Cursor<Y, R>`（等价于 `Cursor<Y, R, void>`）：带终值单向生成器；`c.next()` 返回 `[Cursor<Y, R>, $CursorStep]`，其中 `$CursorStep` 为编译器合成的结构化标签联合 `Yielded: Y | Done: R`。
+    - `Cursor<T>`：单向拉取流；`c.next()` 返回 `[Cursor<T>, T?]`（`null` 表示结束）。
+    - `Cursor<Y, R>`：带终值单向生成器；`c.next()` 返回 `[Cursor<Y, R>, CursorStep<Y, R>]`，其中 `CursorStep<Y, R>` 是标签联合，匹配 `Yielded(v)` 或 `Done(r)`。
     - `Cursor<Y, R, N>`：完整双向协程核心（`Y` = 每次 `yield` 产出的请求，`R` = `return` 终值，`N` = `next(reply)` 传回的恢复值）：
-        - `c.start()`（0 参）：从函数入口执行到第一个 `yield` 或 `return`，返回 `[Cursor<Y, R, N>, $CursorStep]`（避免 JS 首次 `next()` 传哑参的缺陷，且兼容 `N` 本身为 `T?` 可空类型）；
-        - `c.next(reply)`（`reply: N`）：将 `reply` 注入当前挂起的 `yield` 表达式并继续推进至下一个 `yield` 或 `return`，返回 `[Cursor<Y, R, N>, $CursorStep]`；
+        - `c.start()`（0 参）：从函数入口执行到第一个 `yield` 或 `return`，返回 `[Cursor<Y, R, N>, CursorStep<Y, R>]`（避免 JS 首次 `next()` 传哑参的缺陷，且兼容 `N` 本身为 `T?` 可空类型）；
+        - `c.next(reply)`（`reply: N`）：将 `reply` 注入当前挂起的 `yield` 表达式并继续推进至下一个 `yield` 或 `return`，返回 `[Cursor<Y, R, N>, CursorStep<Y, R>]`；
         - 已到达 `Done` 的状态再次调用 `start()`/`next()` 返回固定终值或编译期/运行期零分配终止哨兵。
 - **表达式级 `yield` 与带返回值 `yield ...expr`**：
     - 允许作为右值与表达式子项使用：`const reply = yield req`（要求 `req: Y` 且表达式结果为 `N`；当 `N == void` 时禁止把 `yield` 当值读取，与 `Seq<T>` 一致）。
@@ -292,29 +292,27 @@ const final_ok = loop(
 - 改写一律由语义 lint 识别 + span 级结构化改写，**严禁正则**。
 - 不为了使用生成器而改写本来就需要随机访问的数据结构（例如 parser 的 token 表）。
 
-## 9. 分阶段排期（G0–G1 已完成；G2-1..G2-5 置顶优先执行）
+## 9. 分阶段完成情况
 
-| 阶段    | 内容                                                                                           | 前置                        | 是否需要新 `stage0`    |
-| ------- | ---------------------------------------------------------------------------------------------- | --------------------------- | ---------------------- |
-| G0      | 语义统计报告（两类候选，已完成）                                                               | 无                          | 否                     |
-| G1      | 融合式生成器语言能力 + `packages/test` 套件（已完成）                                          | P0 收口、C3 落地            | 是（`w350-stage3`）    |
-| G1 迁移 | 接入常规 `zxc lint` + 试点扩面（已完成）                                                       | G1 晋升                     | —                      |
-| G2-1    | 单向 `Cursor<T>` 试点：表达式 `yield` 解析、单模块无栈状态机与仿射校验 + `test` 套件           | **置顶优先（先于剩余 SH）** | 否（自举源码零使用）   |
-| G2-2    | 双向 `Cursor<Y, R, N>`、`start()`/`next(reply)`、`$CursorStep`、存活打包与 Effect-TS Mock 测试 | `G2-1`                      | 否（自举源码零使用）   |
-| G2-3    | 跨模块导出 `Cursor`、带返回值 `yield ...sub` 静态展平与 RX `<Loop>`/`<Switch>` 驱动端到端测试  | `G2-2`                      | 否（自举源码零使用）   |
-| G2-4    | Tier 2 三阶段不动点晋升新 `stage0` + 端到端冷构建 `zray -> bin` 实测                           | `G2-3`                      | 是（单一 Tier 2 窗口） |
-| G2-5    | 清洗 `cursor-step` 误报、启用 G2 lint、1 处试点迁移并同步规范文档                              | `G2-4`                      | —                      |
+| 阶段    | 内容                                                                    | 前置    | 是否需要新 `stage0` | 状态   |
+| ------- | ----------------------------------------------------------------------- | ------- | ------------------- | ------ |
+| G0      | 两类候选的语义统计报告                                                  | 无      | 否                  | 已完成 |
+| G1      | 融合式生成器与测试套件                                                  | P0、C3  | 是（`w350-stage3`） | 已完成 |
+| G1 迁移 | 启用 5 条序列检查并迁移试点                                             | G1 晋升 | —                   | 已完成 |
+| G2-1    | 单向 `Cursor<T>`、无栈状态机与单所有权检查                              | G1      | 否                  | 已完成 |
+| G2-2    | 带终值与双向游标、`CursorStep<Y, R>`、表达式级 `yield` 与纯 ZX 模拟驱动 | G2-1    | 否                  | 已完成 |
+| G2-3    | 跨模块导出、子游标委托与 RX 驱动                                        | G2-2    | 否                  | 已完成 |
+| G2-4    | 三阶段自编译结果一致，更新引导器并实测端到端冷构建                      | G2-3    | 是                  | 已完成 |
+| G2-5    | 排除初始化对象误报，启用 2 条游标检查，迁移命令行参数展开逻辑并同步文档 | G2-4    | —                   | 已完成 |
 
-**优先排期说明**：自 2026-12-16 起，`G2-1` → `G2-5` 置顶为最高优先级队列，紧随当前在途自举波次完成后立即执行，优先于剩余 `SH-1`..`SH-6`。
+## 10. 文档同步范围
 
-## 10. 落地后必须同步的文档
-
-`zx_design_doc.md`（语法白名单与类型）、`rules/代码规范.md`（同步 4 类改造场景、不适用边界与已启用 lint 规则）、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`（集合工具、4 类适用场景与反例章节；未落地晋升 `stage0` 前不写入 `packages/skills/`，遵循 `rules/文档分工.md`）、本方案状态与 [todos_self_hosted.md](todos_self_hosted.md) 勾选。
+[ZX 语法与类型](zx_design_doc.md)、[代码规范](../rules/代码规范.md)、[RX 开发约定](../rules/RX开发约定.md) 和[应用编码约定](../packages/skills/rx/编码约定.md) 分别说明语法、选型与检查规则、驱动流程和应用示例。应用文档遵循[文档分工](../rules/文档分工.md)。整体进度见[任务清单](todos_self_hosted.md)。
 
 ## 11. 完成判据
 
 - G1：§7 套件全绿；新 `stage0` 晋升；至少一个目录完成试点迁移且指标无回退；文档同步（已完成）。
-- G2：`Cursor<T>` / `Cursor<Y, R>` / `Cursor<Y, R, N>` 与 `yield ...` 静态展平零运行时套件全绿（含 Effect-TS 风格纯 ZX Mock 与 RX 真实能力双驱动用例）；`smoke_stage1.py` 守住 `<= 13.00 MB`；`G2-4` 晋升新 `stage0` 并补测 `zray -> bin`；清洗并启用 G2 lint + 完成 1 处试点与 §10 文档同步。
+- G2（已完成）：`Cursor<T>` / `Cursor<Y, R>` / `Cursor<Y, R, N>` 与 `yield ...` 静态展平零运行时套件全绿（含 Effect-TS 风格纯 ZX Mock 与 RX 真实能力双驱动用例）；`smoke_stage1.py` 守住 `<= 13.00 MB`；`G2-4` 晋升新 `stage0` 并补测 `zray -> bin`；清洗并启用 G2 lint + 完成 1 处试点与 §10 文档同步。
 
 ## 12. 结论记录：不引入 Go 式 goroutine + channel
 

@@ -87,6 +87,10 @@ function hasYieldOptional(req: Req, ty: u64): bool {
     const first: u64 = req.type_first[ty]
     const count: u64 = req.type_second[ty]
 
+    if (count < 2 || count > 4) {
+        return false
+    }
+
     if (
         first + count > req.type_field_names.length ||
             first + count > req.type_field_types.length
@@ -96,9 +100,9 @@ function hasYieldOptional(req: Req, ty: u64): bool {
 
     return loop({
         idx: 0,
-        found: false
+        opt_count: 0
     }, {
-        while: state => !state.found && state.idx < count,
+        while: state => state.idx < count,
         next: state => {
             const name = req.type_field_names[first + state.idx]
             const field_ty: u64 = req.type_field_types[first + state.idx]
@@ -109,12 +113,12 @@ function hasYieldOptional(req: Req, ty: u64): bool {
                 !isIgnoredOptionalName(name)
 
             if (is_opt) {
-                state.found = true
+                state.opt_count += 1
             }
 
             state.idx += 1
         },
-        return: state => state.found
+        return: state => state.opt_count == 1
     })
 }
 

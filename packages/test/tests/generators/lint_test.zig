@@ -539,35 +539,218 @@ test "generator lint G1 rule 5: generator-trivial-passthrough positive and negat
     try expectNone("trivial-passthrough-neg-filter", h_neg);
 }
 
-test "generator lint G2 gate: cursor-step and incremental-machine remain off in regular lint" {
-    const allocator = std.testing.allocator;
-
-    const cursor_step_src =
-        \\export type Input = {
-        \\    items: u64[],
+pub const G2 = struct {
+    pub const tuple =
+        \\export type Cursor = {
+        \\    values: u64[],
         \\    pos: u64
         \\}
         \\
-        \\export type Output = u64?
+        \\export type Input = Cursor
+        \\
+        \\export type Output = [Cursor, u64?]
         \\
         \\export default function (in: Input): Output {
-        \\    if (in.pos >= in.items.length) {
-        \\        return null
+        \\    if (in.pos >= in.values.length) {
+        \\        return [in, null]
         \\    }
         \\
-        \\    return in.items[in.pos]
+        \\    return [{ ...in, pos: in.pos + 1 }, in.values[in.pos]]
+        \\}
+    ;
+
+    pub const object =
+        \\export type Input = {
+        \\    values: u64[],
+        \\    index: u64
         \\}
         \\
+        \\export type Output = {
+        \\    next_index: u64,
+        \\    item?: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.index >= in.values.length) {
+        \\        return { next_index: in.index, item: null }
+        \\    }
+        \\
+        \\    return { next_index: in.index + 1, item: in.values[in.index] }
+        \\}
     ;
-    const h_src = try collectSourceHintsChecked(allocator, cursor_step_src);
 
-    defer freeWarnings(allocator, h_src);
+    pub const diagnostic =
+        \\export type Input = {
+        \\    pos: u64,
+        \\    limit: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    next_pos: u64,
+        \\    diagnostic?: string
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.pos >= in.limit) {
+        \\        return { next_pos: in.pos, diagnostic: "oob" }
+        \\    }
+        \\
+        \\    return { next_pos: in.pos + 1, diagnostic: null }
+        \\}
+    ;
 
-    try expectNone("g2-source-off", h_src);
+    pub const machine =
+        \\export enum Phase {
+        \\    Start,
+        \\    Emit,
+        \\    Done
+        \\}
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out: u64[] = []
+        \\
+        \\    return loop({
+        \\        phase: Phase.Start,
+        \\        idx: 0,
+        \\        items: out
+        \\    }, {
+        \\        while: s => s.phase != Phase.Done,
+        \\        next: s => {
+        \\            if (s.phase == Phase.Start) {
+        \\                s.phase = Phase.Emit
+        \\            } else if (s.idx < in) {
+        \\                s.items = s.items.push(s.idx).value
+        \\                s.idx += 1
+        \\            } else {
+        \\                s.phase = Phase.Done
+        \\            }
+        \\        },
+        \\        return: s => s.items
+        \\    })
+        \\}
+    ;
 
-    const h_ir = try collectG1IrHints(allocator, cursor_step_src);
+    pub const walk_stack =
+        \\export enum Visit {
+        \\    Enter,
+        \\    Exit
+        \\}
+        \\
+        \\export type Frame = {
+        \\    visit: Visit,
+        \\    node: u64
+        \\}
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out: u64[] = []
+        \\
+        \\    return loop({
+        \\        stack: [{ visit: Visit.Enter, node: in }],
+        \\        items: out
+        \\    }, {
+        \\        while: s => s.stack.isNotEmpty,
+        \\        next: s => {
+        \\            const [rest, top] = s.stack.pop()
+        \\
+        \\            s.stack = rest
+        \\
+        \\            if (top.isNotNull) {
+        \\                s.items = s.items.push(top.node).value
+        \\            }
+        \\        },
+        \\        return: s => s.items
+        \\    })
+        \\}
+    ;
 
-    defer freeWarnings(allocator, h_ir);
+    pub const config =
+        \\export type Input = { index: u64, mode: u8 }
+        \\
+        \\export type Output = {
+        \\    index: u64,
+        \\    mode: u8,
+        \\    out?: string,
+        \\    target?: string,
+        \\    cpu?: string,
+        \\    solver?: string
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        index: in.index,
+        \\        mode: in.mode,
+        \\        out: null,
+        \\        target: null,
+        \\        cpu: null,
+        \\        solver: null
+        \\    }
+        \\}
+    ;
+};
 
-    try expectNone("g2-ir-off", h_ir);
+test "generator lint G2: cursor steps yield one optional item" {
+    const allocator = std.testing.allocator;
+    const tuple = try collectG1IrHints(allocator, G2.tuple);
+
+    defer freeWarnings(allocator, tuple);
+
+    try expectHasPrefix("tuple", tuple, "[prefer-cursor-step]");
+
+    const object = try collectG1IrHints(allocator, G2.object);
+
+    defer freeWarnings(allocator, object);
+
+    try expectHasPrefix("object", object, "[prefer-cursor-step]");
+}
+
+test "generator lint G2: skip diagnostics and configuration objects" {
+    const allocator = std.testing.allocator;
+    const diagnostic = try collectG1IrHints(allocator, G2.diagnostic);
+
+    defer freeWarnings(allocator, diagnostic);
+
+    try expectNone("diagnostic", diagnostic);
+
+    const config = try collectG1IrHints(allocator, G2.config);
+
+    defer freeWarnings(allocator, config);
+
+    try expectNone("config", config);
+
+    const compact = try collectG1IrHints(allocator,
+        \\export type Input = { index: u64 }
+        \\
+        \\export type Output = { index: u64, out?: string, target?: string }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { index: in.index, out: null, target: null }
+        \\}
+    );
+
+    defer freeWarnings(allocator, compact);
+
+    try expectNone("compact config", compact);
+}
+
+test "generator lint G2: detect enum push loops and skip walk frame stacks" {
+    const allocator = std.testing.allocator;
+    const machine = try collectG1IrHints(allocator, G2.machine);
+
+    defer freeWarnings(allocator, machine);
+
+    try expectHasPrefix("machine", machine, "[prefer-cursor-machine]");
+
+    const stack = try collectG1IrHints(allocator, G2.walk_stack);
+
+    defer freeWarnings(allocator, stack);
+
+    try expectNone("walk stack", stack);
 }

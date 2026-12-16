@@ -8,10 +8,10 @@
 
 ## Latest Completed Wave
 
-- [wave-485.md](waves/wave-485.md)：`G2-4`（Tier 2 三阶段不动点晋升新 `stage0` + 全冷实测）完成——修复 `demand/group.zx` 3 处自拼接后 `stage2 == stage3` 逐字节一致晋升 `w485-stage3`（`12.89 MB` <= `13.00 MB`），`boot_cold=99.80s / 1173.5 MiB`、`cold=11.94s / 310.5 MiB`、`STAGE1_SMOKE=PASS`（`wall=10.93s`、`max_rss=333MB`）、`verify_tier1.py` `12/12`、`test-generators-cursor` `41/41`、`test-generators` `27/27`、`test:rules` `49/49`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+- [wave-486.md](waves/wave-486.md)：`G2-5` 完成——清洗 `prefer-cursor-step` 配置初始化对象误报并在常规 `zxc lint` 启用 `[prefer-cursor-step]` / `[prefer-cursor-machine]`，完成 [prepare_argv.zx](../../../packages/cli/src/arguments/prepare_argv.zx) `Cursor<string>` 试点迁移，同步 §10 全部五份文档并勾选 `[x] G2-1..5`；`STAGE1_SMOKE=PASS`（`wall=10.93s`、`max_rss=336MB`、`bin=12.89MB`）、`cli test` `35/35`、`test-generators` `29/29`、`test-generators-cursor` `41/41`、`test:rules` `49/49`、`REPO_RULES=PASS`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **置顶最高优先级 — `G2` 收尾（剩余体积余量约 `114 KB`，先于剩余 `SH-1`..`SH-6`，见 [zx_generators_plan.md §4](../zx_generators_plan.md#4-part-g2拉取式与双向生成器cursory-r-n-置顶优先实施)）**：
-    - 下一波立即启动 **`G2-5`（Lint 启用、试点迁移与文档同步）**：清洗 `prefer-cursor-step` 配置初始化对象误报并在 `zxc lint` 启用 G2 组规则（`prefer-cursor-step` / `prefer-cursor-machine`），完成 1 处代表性试点迁移且指标无回退，同步更新语言规范与 `packages/skills/rx/编码约定.md`。
-2. **暂后置队列（待 `G2-5` 完成后恢复）**：`SH-1`..`SH-6` → `FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。
+1. **恢复自举主线（见 [todos_self_hosted.md](../../todos_self_hosted.md)）**：
+    - 下一波立即推进 **`SH-0` / `SH-1`（`genz` 越界收口；`pkgs` + `lint` + `dsl` + `syntax_adapter` 并行清零 Zig，`~2,500L`）** → `SH-2` → `SH-3` → `SH-4` → `SH-5` → `SH-6`。
+2. **后续主线与能力**：`FS-1`..`FS-5` → `CB-3`（与 `GW-6` CI 复测）。

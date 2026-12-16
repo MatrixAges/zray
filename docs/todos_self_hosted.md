@@ -69,7 +69,7 @@ flowchart TD
 
 | 阶段        | 分组      | 涉及包/目录                                                                                         |                        预计待消 Zig | 前置条件                                                              | 可并行轨数     | 状态  |
 | :---------- | :-------- | :-------------------------------------------------------------------------------------------------- | ----------------------------------: | :-------------------------------------------------------------------- | :------------- | :---- |
-| **G2-1..5** | `G2`      | ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（Effect-TS 核心能力底座，含 `yield ...` 委托返回值）      | **置顶优先**（语言能力 + `stage0`） | **紧随当前在途波次，先于剩余 `SH-1`..`SH-6`**                         | 1–2 轨         | `[ ]` |
+| **G2-1..5** | `G2`      | ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（Effect-TS 核心能力底座，含 `yield ...` 委托返回值）      | **置顶优先**（语言能力 + `stage0`） | **紧随当前在途波次，先于剩余 `SH-1`..`SH-6`**                         | 1–2 轨         | `[x]` |
 | **SH-0**    | `SH-0`    | `genz` 越界清零                                                                                     |                            边界收口 | 无                                                                    | 1 轨           | `[ ]` |
 | **SH-1**    | `SH-1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                          |                             ~2,500L | `SH-0`（小包可提前试点）                                              | **3 轨并行**   | `[ ]` |
 | **SH-2**    | `SH-2.1`  | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                                        |                             ~4,500L | `SH-0`                                                                | **3 轨并行**   | `[ ]` |
@@ -100,12 +100,12 @@ flowchart TD
 
 ## 语言能力补齐与工具链专项（待完成项；已完成专项已归档至 [archive/todos.md](archive/todos.md)）
 
-- [ ] **ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（[方案 §4](zx_generators_plan.md#4-part-g2拉取式与双向生成器cursory-r-n-置顶优先实施)；**置顶优先排期**：紧随当前在途波次之后、先于剩余 `SH-1`..`SH-6`；`G0`–`G1` 已归档至 [archive/todos.md](archive/todos.md)；`G2-4` 晋升 `stage0` 前自举源码严禁使用且全程守住 `zxc-bootstrap <= 13.00 MB` 红线）**
+- [x] **ZX 拉取式与双向生成器 `Cursor<Y, R?, N?>`（[方案 §4](zx_generators_plan.md#4-part-g2拉取式与双向生成器cursory-r-n-置顶优先实施)；**置顶优先排期**：紧随当前在途波次之后、先于剩余 `SH-1`..`SH-6`；`G0`–`G1` 已归档至 [archive/todos.md](archive/todos.md)；`G2-4` 晋升 `stage0` 前自举源码严禁使用且全程守住 `zxc-bootstrap <= 13.00 MB` 红线）**
     - [x] `G2-1`（单向 `Cursor<T>` 试点）：扩展 ZX 表达式级 `yield` 解析与 `Cursor<T>` 类型解析，在 `analyzer/expressions/traversal/cursor/` 落地单模块私有无栈标签联合状态机降级与单所有权仿射校验（零新 `TypeKind`/`ExpressionKind`），补齐 `packages/test/tests/generators/cursor/` 等价性 / `CountingAllocator` 零分配 / 反例套件
     - [x] `G2-2`（双向 `Cursor<Y, R, N>` 核心）：支持 `Cursor<Y, R>` 与 `Cursor<Y, R, N>`、合成 `$CursorStep`（`Yielded: Y | Done: R`）、`start()` / `next(reply)`、表达式级 `const v = yield req`、分支与嵌套 `loop` 跨 `yield` 存活变量打包、`try` 错误集透传，以及 Effect-TS 风格纯 ZX Mock 解释器端到端测试
     - [x] `G2-3`（跨模块、子流程委托与 RX 驱动）：打通跨模块导出 `Cursor`（含 RX 混合工程）、带返回值 `const r = yield ...sub(args)` 静态展平内联，以及 RX `<Loop>` + `<Switch>` 驱动 `Cursor` 对接真实能力/`State` 的端到端测试
     - [x] `G2-4`（`stage0` 晋升与冷态实测）：执行一次 Tier 2 三阶段不动点（`stage1 == stage2 == stage3`）晋升新 `stage0`，同步补测 `calc.zx` 与自举全冷 `zray -> bin` 耗时与峰值 RSS
-    - [ ] `G2-5`（Lint 启用、试点迁移与文档同步）：清洗 `prefer-cursor-step` 配置初始化对象误报并在 `zxc lint` 启用 G2 组规则（`prefer-cursor-step` / `prefer-cursor-machine`），完成 1 处代表性试点迁移且指标无回退，同步更新语言规范与 `packages/skills/rx/编码约定.md`
+    - [x] `G2-5`（Lint 启用、试点迁移与文档同步）：清洗 `prefer-cursor-step` 配置初始化对象误报并在 `zxc lint` 启用 G2 组规则（`prefer-cursor-step` / `prefer-cursor-machine`），完成 1 处代表性试点迁移且指标无回退，同步更新语言规范与 `packages/skills/rx/编码约定.md`
 - [x] **State 与 Hooks 重设计：Store → State（[方案](zx_state_hooks_plan.md)；前置：P0 生命周期模型收口；已完成阶段 `S0`–`S3` / `T-clean` / `H-clean` / `H-barrel` / `S2-rev` 已归档至 [archive/todos.md](archive/todos.md)；`S4`–`S6` 每阶段为独立功能波，与 P0 / ABI / 性能波及其它语言能力方案分离；对应阶段新 `stage0` 晋升前自举源码严禁使用新语法）**
     - [x] S4：在现有三纪元回收（`promote_T` / `evacuate_T`，Carbon S3-A1 已实现）基础上增强：按 slice 独立记账与疏散、可选暂存区整块收编；位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（身份 = RX `<Call>` 位置 + hook 序号，`{ key, capacity }` 基于内建 `Map` 的 LRU）；10⁶ 次更新 RSS 平台测试不高于现有 promote 路径
     - [x] S5：保留现有无锁快照读，`Parallel` 由“一律禁止 setter”改为按 effect 行判定冲突；flat combining 仅在基准有收益时启用；`createListener` / `useEffect`（提交后执行，编译期检测监听环）/ `Emit` 订阅调度；Gateway `useRequest` / `useSignal` / `useDeadline`；线程数超过 `MAX_READER_SLOTS = 128` 时报错；HTTP Gateway 多线程基准

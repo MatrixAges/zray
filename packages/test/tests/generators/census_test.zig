@@ -1,6 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const lint = @import("lint");
+const G2 = @import("lint_test.zig").G2;
 
 fn collectGeneratorCandidates(allocator: std.mem.Allocator, source: []const u8) ![]lint.source.ShortcutWarning {
     var result = try compiler.analyzeProject(
@@ -83,8 +84,7 @@ test "generator G0: G1 single-pass-list detects transform and sequential loop co
 
     const alloc = arena.allocator();
 
-    const pos_transform = try collectGeneratorCandidates(
-        alloc,
+    const pos_transform = try collectGeneratorCandidates(alloc,
         \\export type Input = u64
         \\
         \\export type Output = u64
@@ -114,8 +114,7 @@ test "generator G0: G1 single-pass-list detects transform and sequential loop co
     try expectHas(pos_transform, "[G1 single-pass-list]");
     try expectHas(pos_transform, "collection transform");
 
-    const pos_seq = try collectGeneratorCandidates(
-        alloc,
+    const pos_seq = try collectGeneratorCandidates(alloc,
         \\export type Input = u64
         \\
         \\export type Output = u64
@@ -153,8 +152,7 @@ test "generator G0: G1 single-pass-list detects transform and sequential loop co
     try expectHas(pos_seq, "[G1 single-pass-list]");
     try expectHas(pos_seq, "sequential loop");
 
-    const neg = try collectGeneratorCandidates(
-        alloc,
+    const neg = try collectGeneratorCandidates(alloc,
         \\export type Input = u64
         \\
         \\export type Output = u64[]
@@ -217,76 +215,23 @@ test "generator G0: G2 cursor-step detects tuple and object cursors and skips di
     defer arena.deinit();
 
     const alloc = arena.allocator();
-
-    const pos_tuple = try collectGeneratorCandidates(
-        alloc,
-        \\export type Cursor = {
-        \\    values: u64[],
-        \\    pos: u64
-        \\}
-        \\
-        \\export type Input = Cursor
-        \\
-        \\export type Output = [Cursor, u64?]
-        \\
-        \\export default function (in: Input): Output {
-        \\    if (in.pos >= in.values.length) {
-        \\        return [in, null]
-        \\    }
-        \\
-        \\    return [{ ...in, pos: in.pos + 1 }, in.values[in.pos]]
-        \\}
-    );
+    const pos_tuple = try collectGeneratorCandidates(alloc, G2.tuple);
 
     try expectCount("G2 pos_tuple", pos_tuple, 1);
     try expectHas(pos_tuple, "[G2 cursor-step]");
 
-    const pos_obj = try collectGeneratorCandidates(
-        alloc,
-        \\export type Input = {
-        \\    values: u64[],
-        \\    index: u64
-        \\}
-        \\
-        \\export type Output = {
-        \\    next_index: u64,
-        \\    item?: u64
-        \\}
-        \\
-        \\export default function (in: Input): Output {
-        \\    if (in.index >= in.values.length) {
-        \\        return { next_index: in.index, item: null }
-        \\    }
-        \\
-        \\    return { next_index: in.index + 1, item: in.values[in.index] }
-        \\}
-    );
+    const pos_obj = try collectGeneratorCandidates(alloc, G2.object);
 
     try expectCount("G2 pos_obj", pos_obj, 1);
     try expectHas(pos_obj, "[G2 cursor-step]");
 
-    const neg_diag = try collectGeneratorCandidates(
-        alloc,
-        \\export type Input = {
-        \\    pos: u64,
-        \\    limit: u64
-        \\}
-        \\
-        \\export type Output = {
-        \\    next_pos: u64,
-        \\    diagnostic?: string
-        \\}
-        \\
-        \\export default function (in: Input): Output {
-        \\    if (in.pos >= in.limit) {
-        \\        return { next_pos: in.pos, diagnostic: "oob" }
-        \\    }
-        \\
-        \\    return { next_pos: in.pos + 1, diagnostic: null }
-        \\}
-    );
+    const neg_diag = try collectGeneratorCandidates(alloc, G2.diagnostic);
 
     try expectCount("G2 neg_diag", neg_diag, 0);
+
+    const config = try collectGeneratorCandidates(alloc, G2.config);
+
+    try expectCount("G2 config", config, 0);
 }
 
 test "generator G0: G2 incremental-machine detects enum phase push loops and excludes frame stacks" {
@@ -295,83 +240,12 @@ test "generator G0: G2 incremental-machine detects enum phase push loops and exc
     defer arena.deinit();
 
     const alloc = arena.allocator();
-
-    const pos = try collectGeneratorCandidates(
-        alloc,
-        \\export enum Phase {
-        \\    Start,
-        \\    Emit,
-        \\    Done
-        \\}
-        \\
-        \\export type Input = u64
-        \\
-        \\export type Output = u64[]
-        \\
-        \\export default function (in: Input): Output {
-        \\    const out: u64[] = []
-        \\
-        \\    return loop({
-        \\        phase: Phase.Start,
-        \\        idx: 0,
-        \\        items: out
-        \\    }, {
-        \\        while: s => s.phase != Phase.Done,
-        \\        next: s => {
-        \\            if (s.phase == Phase.Start) {
-        \\                s.phase = Phase.Emit
-        \\            } else if (s.idx < in) {
-        \\                s.items = s.items.push(s.idx).value
-        \\                s.idx += 1
-        \\            } else {
-        \\                s.phase = Phase.Done
-        \\            }
-        \\        },
-        \\        return: s => s.items
-        \\    })
-        \\}
-    );
+    const pos = try collectGeneratorCandidates(alloc, G2.machine);
 
     try expectCount("G2 machine pos", pos, 1);
     try expectHas(pos, "[G2 incremental-machine]");
 
-    const neg_walk_stack = try collectGeneratorCandidates(
-        alloc,
-        \\export enum Visit {
-        \\    Enter,
-        \\    Exit
-        \\}
-        \\
-        \\export type Frame = {
-        \\    visit: Visit,
-        \\    node: u64
-        \\}
-        \\
-        \\export type Input = u64
-        \\
-        \\export type Output = u64[]
-        \\
-        \\export default function (in: Input): Output {
-        \\    const out: u64[] = []
-        \\
-        \\    return loop({
-        \\        stack: [{ visit: Visit.Enter, node: in }],
-        \\        items: out
-        \\    }, {
-        \\        while: s => s.stack.isNotEmpty,
-        \\        next: s => {
-        \\            const [rest, top] = s.stack.pop()
-        \\
-        \\            s.stack = rest
-        \\
-        \\            if (top.isNotNull) {
-        \\                s.items = s.items.push(top.node).value
-        \\            }
-        \\        },
-        \\        return: s => s.items
-        \\    })
-        \\}
-    );
+    const neg_walk_stack = try collectGeneratorCandidates(alloc, G2.walk_stack);
 
     try expectCount("G2 machine neg_walk_stack", neg_walk_stack, 0);
 }

@@ -5,18 +5,14 @@
 ## 修改前阅读
 
 - [RX 模块文档](../packages/compiler/src/rx/README.md)：当前语法、公开接口和边界。
-- [公共标签](../packages/compiler/src/rx/labels)：普通 RX Schema。
-- [Gateway 标签](../packages/compiler/src/rx/features/gateway/labels)与 [Store 标签](../packages/compiler/src/rx/features/store/labels)：专用 Schema。
-- [模块注册](../packages/compiler/src/rx/modules.zig)与 [依赖图校验](../packages/compiler/src/rx/module_graph.zig)：路径身份和无环约束。
+- [标签与属性](../packages/compiler/src/rx/schema)和[文件根标签](../packages/compiler/src/rx/schema/file/root.zx)。
+- [模块注册](../packages/compiler/src/rx/modules.zig)与[依赖图](../packages/compiler/src/rx/dependency_graph)：路径身份和无环约束。
 
 旧设计文档可能保留历史语法，以用户最新要求及当前实现为准。legacy 中的 MVP 不代表正式版本已经实现的全部能力。
 
 ## 文件职责
 
-- 公共标签在 `packages/compiler/src/rx/labels/`，一个标签一个同名 PascalCase.zig 文件。
-- 专用标签在 `src/features/gateway/labels/`、`src/features/store/labels/`。
-- 标签专属 refine 与 Schema 放在同一个文件；跨标签适配器保留独立职责。
-- `flow.zig` 和 feature 的 `root.zig` 聚合导出，重构时保留现有公共契约。
+- 标签与属性规则按职责放在 `packages/compiler/src/rx/schema/`，由 `schema.zig` 对接，重构时保留现有公共契约。
 - 按任务授权新增的测试全部在对应子包 `tests/`，与 `src/` 同级；生产实现不写内嵌 test。
 - 遵循职责建立目录层级，不把全部实现堆在一个目录，也不为短 helper 机械拆文件。
 
@@ -29,6 +25,12 @@ RX 负责编排，可以调用其他 RX 和 ZX。ZX 依赖中禁止出现 RX，�
 - 顺着 RX 标签应能读出阶段顺序、数据来源和效果边界。审查分支或循环时，看它是否改变后续调用、停止时机、执行顺序或效果。单个阶段内部的筛选、遍历、字段转换和状态推进归该阶段的 ZX 函数。
 - 如果复用已有 RX 要求增加模式开关、叠加分支或反复组装中间状态，就重审 ZX 函数的职责和输入输出。由 ZX 提供调用方真正共享的计算和规则，返回决定下一步所需的结果。各自的 RX 直接调用共享函数。整段流程、顺序和效果都相同，才复用整段 RX。
 - 同一阶段的复杂逻辑应收进职责明确的 ZX 函数。在多个 RX 文件之间移动标签只会增加阅读跳转。比如，RX 用 `Loop` 和 `on` 表达何时再次调用目标模块，ZX 计算下一轮的输入和决定是否继续所需的结果。
+
+### 驱动 ZX 导出的双向游标
+
+1. 用 `<Call fn="./workflow" in={$in} />` 创建游标，调用 `./workflow.start` 一次。由 ZX 函数匹配返回的 `CursorStep<Y, R>`，将 `Yielded(cmd)` 解为待处理命令，将 `Done(r)` 解为停止条件和终值。
+2. `<Loop>` 只包一个调用，传入新游标和解出的步骤。被调用模块用 `<Switch>` 分派命令，ZX 处理函数按需在 `<State>` 授权下访问状态或调用外部能力。
+3. 用 `<Call fn="./workflow.next" in={[$in.cursor, $ctx.reply]} />` 回传答复，解出新步骤并返回同型循环状态。遇到 `Done` 直接结束。循环只通过状态推进，模块依赖保持无环，游标不得存入 State 或交给并行分支。
 
 ### 标签与依赖
 

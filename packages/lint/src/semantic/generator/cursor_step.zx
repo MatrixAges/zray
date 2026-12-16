@@ -27,11 +27,17 @@ export default function (in: Input): Output {
         return []
     }
 
+    const msg = match in.include_g2 {
+        true =>
+            "generator candidate [G2 cursor-step]: function advances cursor state and yields an optional item",
+        _ =>
+            "[prefer-cursor-step] function advances cursor state and yields an optional item; consider rewriting with Cursor<T> and yield"
+    }
+
     return [
         {
             span: sp,
-            message:
-                "generator candidate [G2 cursor-step]: function advances cursor state and yields an optional item"
+            message: msg
         }
     ]
 }

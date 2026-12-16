@@ -28,7 +28,7 @@ Call Input + optional { store setter } → computation → Output
 
 `.zx` 是类 TypeScript 语法，不是 TypeScript 的完整实现。任何未列入本文白名单的语法默认不支持。
 
-这里的“无状态”是指函数不能拥有自己的常驻变量、缓存或隐藏状态。Store 为 zray 提供显式、受控的全局共享内存状态，由 Module 声明访问范围、编译器生成具体状态代码。它跨调用和请求存活到应用结束，不属于函数自身，也不自动落盘或重启恢复。详见 [Store 设计](2026-10-05/Store设计.md)。
+这里的“无状态”是指函数不能拥有自己的常驻变量、缓存或隐藏状态。Store 为 zray 提供显式、受控的全局共享内存状态，由 Module 声明访问范围、编译器生成具体状态代码。它跨调用和请求存活到应用结束，不属于函数自身，也不自动落盘或重启恢复。详见 [Store 设计](archive/Store设计.md)。
 
 > **待实现（2026-12-10 定案；2026-12-13 修订方案 A）**：[State 与 Hooks 重设计](zx_state_hooks_plan.md) 将取代本节的 Store 句柄注入：ZX 处理函数和自定义 `use*` hook 通过 `useState` / `setState` / `useSelector` / `useDispatch` 使用 State，通过 `useContext` 读取 RX `<Provider>` 注入的值，通过 `ref` / `useRef` 对接外部句柄，通过 `useRequest` / `useSignal` / `useDeadline` 获取请求上下文；位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）以 RX `<Call>` 位置为身份，由编译器纳入 State 树管理。无状态环境能力（`std:fs` / `std:http` / `std:process` / `std:child_process` / `std:time` / `std:random` / `std:log` / `std:crypto/blake3` `blake3UpdateFile`）以 `export declare capability` Effect Module 直接导入调用（`import fs from "std:fs"` 等），由编译器自动推导 effect 行并支持 RX `<Provider>` 静态单态化替换（不再对无状态能力使用 `useFs` 等无参 hook；所有 hooks、State API 与能力模块一律 `import … from` 导入）。effect 行由编译器推断，不调用 hook 且 effect 行为空的函数由编译器担保为纯函数。在方案 S6 完成前，上述第 2、7 条与本节规则继续有效。
 
@@ -292,6 +292,19 @@ DbEffect<Order?>
 
 `Db` 是只能由 `<Call in="...">` 传入的受限 Runtime capability；`DbEffect<T>` 是它产生的命令描述。用户不能声明泛型。这些类型由编译器内置，不需要从任何模块导入，也不能被保存到 Store 或作为普通业务数据返回。
 
+### 4.7 内建生成器类型
+
+普通 `function` 以返回类型（可用 `Output` 别名）声明生成器。生成器不授予 State、hooks 或外部能力。需要效果时，产出命令，由调用方执行并回传结果。
+
+| 返回类型          | 推进方式                                              | 返回的二元组                          |
+| ----------------- | ----------------------------------------------------- | ------------------------------------- |
+| `Seq<T>`          | 立即接入消费链，按需推送并融合                        | 无                                    |
+| `Cursor<T>`       | 每次调用 `.next()`                                    | `[Cursor<T>, T?]`，以 `null` 结束     |
+| `Cursor<Y, R>`    | 每次调用 `.next()`                                    | `[Cursor<Y, R>, CursorStep<Y, R>]`    |
+| `Cursor<Y, R, N>` | 首次 `.start()`，此后 `.next(reply)`，其中 `reply: N` | `[Cursor<Y, R, N>, CursorStep<Y, R>]` |
+
+`CursorStep<Y, R>` 是标签联合，`Yielded(v)` 携带产出值 `Y`，`Done(r)` 携带终值 `R`（`R` 为 `void` 时写 `Done`）。游标是单所有权的仿射值，每次推进消耗旧游标，只能继续使用返回的新游标。禁止复制、重复消费、存入 State 或 Ref、跨 `<Parallel>` 分支共享。
+
 ---
 
 ## 5. 导入与复用
@@ -435,13 +448,14 @@ const normalized_price = normalizePrice({
 
 ## 7. 语句与局部控制流
 
-最小语句集合只有五类：
+最小语句集合包括：
 
 1. `const` 声明；
 2. `if / else`；
 3. `switch / case / default`；
 4. `return`；
-5. `loop` / State hooks 更新调用。
+5. `loop` / State hooks 更新调用；
+6. 生成器内的 `yield` 与 `yield ...`。
 
 ### 7.1 const
 
@@ -504,8 +518,8 @@ const label = match status {
 
 ### 7.4 return
 
-- 非 `void` Output 的每条可达路径都必须返回值；
-- 返回值必须与 `Output` 完全匹配；
+- 普通函数中非 `void` Output 的每条可达路径都必须返回值；
+- 普通函数返回值必须与 `Output` 完全匹配；
 - `void` 函数可以使用 `return;`，也可以在函数末尾隐式结束；
 - 每次 return 返回一个值；多个业务结果可以组成对象或显式元组。
 
@@ -521,6 +535,12 @@ set_state({
 ```
 
 新状态或动作载荷必须与对应 slice 契约一致。更新先暂存于当前请求/事务视图，在单次 Call 或 `<Transaction>` 成功返回时原子发布新 epoch，失败自动丢弃，不保留已释放调用 arena 指针。
+
+### 7.6 生成器控制流
+
+- `Seq<T>` 和 `Cursor<T>` 用 `yield v` 产出元素，函数结束即停止。带终值的游标用 `return r` 完成，返回值类型为 `R`。
+- 双向游标支持表达式 `const reply = yield request`。执行暂停，调用方用 `.next(reply)` 恢复，表达式取值为传入的答复。
+- `yield ...sub(args)` 转发子生成器的产出。游标委托还转发答复，`const r = yield ...sub(args)` 接收子游标的终值（`R` 非 `void`）。委托链必须无环。
 
 ---
 
@@ -804,7 +824,7 @@ Runtime 负责：
 - 递归；
 - 闭包捕获和可逃逸 lambda；
 - 嵌套函数、具名函数导出以及导出多个函数（文件内私有纯函数允许，禁止导出与递归）；
-- `yield` 和 generator；
+- `function*`、`yield*` 及生成器外的 `yield`；
 - `async`、`await`、`Promise`。
 
 ### 14.5 隐式能力
@@ -855,7 +875,7 @@ TypeOnlyFile   := ImportType* ExportedType+
 
 InputDecl      := "export type Input =" Type ";"
 OutputDecl     := "export type Output =" Type ";"
-DefaultFunction:= "export default function" FunctionParams ": Output" Block
+DefaultFunction:= "export default function" FunctionParams ":" ("Output" | GeneratorType) Block
 FunctionParams := "(in: Input)"
 
 Type           := Scalar
@@ -866,17 +886,27 @@ Type           := Scalar
                 | ObjectType
                 | EnumType
                 | "[" Type ("," Type)* "]"
+                | GeneratorType
+                | "CursorStep<" Type "," Type ">"
                 | BuiltinCapabilityType
                 | BuiltinEffectType
+
+GeneratorType  := "Seq<" Type ">"
+                | "Cursor<" Type ("," Type ("," Type)?)? ">"
 
 Statement      := ConstDecl
                 | IfStatement
                 | SwitchStatement
                 | ReturnStatement
                 | LoopStatement
+                | YieldStatement
                 | ExpressionStatement
 
+YieldStatement := "yield" Expression | "yield" "..." FunctionCall
+
 Expression     := Literal
+                | "yield" Expression              // 双向游标接收答复
+                | "yield" "..." FunctionCall     // 接收子游标终值
                 | Identifier
                 | FieldAccess
                 | IndexAccess
@@ -896,7 +926,8 @@ Expression     := Literal
 
 ```text
 Input / Output / export default function
-const / tuple destructuring / if / switch / match / loop / walk / return / yield (Seq<T>)
+const / tuple destructuring / if / switch / match / loop / walk / return / yield / yield ...
+Seq<T> / Cursor<T> / Cursor<Y, R> / Cursor<Y, R, N> / CursorStep<Y, R>
 std:state hooks (useState / useSelector / useDispatch) & useContext / useRef / useEffect / useEmit
 Direct Effect Modules (std:fs / std:time / std:http / ...)
 scalar / string / optional / object / enum / immutable list / tuple / Map / Set

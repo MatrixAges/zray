@@ -25,48 +25,78 @@ export default function (in: Input): Output {
         return in
     }
 
-    const empty_args: string[] = []
-    const init_out = empty_args.push(head).value
+    const c = expandStyleArgs(in)
+    const out: string[] = []
 
     return loop({
+        c,
+        out,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const [next_c, item] = s.c.next()
+            s.c = next_c
+
+            if (item.isNull) {
+                s.done = true
+            } else {
+                s.out = s.out.push(item).value
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function expandStyleArgs(args: string[]): Cursor<string> {
+    yield args[0]
+
+    loop({
         index: 1,
         seen_positional: false,
-        tail_mode: false,
-        out: init_out
+        tail_mode: false
     }, {
-        while: s => s.index < in.length,
+        while: s => !s.tail_mode && s.index < args.length,
         next: s => {
-            const token = in[s.index]
+            const token = args[s.index]
 
-            if (s.tail_mode) {
-                s.out = s.out.push(token).value
-                s.index += 1
-            } else if (token == flag_tail) {
+            if (token == flag_tail) {
+                yield token
                 s.tail_mode = true
-                s.out = s.out.push(token).value
                 s.index += 1
+
+                loop(s.index, {
+                    while: i => i < args.length,
+                    next: i => {
+                        yield args[i]
+                        i += 1
+                    }
+                })
             } else if (isStyleValueFlag(token)) {
-                s.out = s.out.push(token).value
-                if (s.index + 1 < in.length) {
-                    s.out = s.out.push(in[s.index + 1]).value
+                yield token
+                if (s.index + 1 < args.length) {
+                    const next_val = args[s.index + 1]
+                    yield next_val
                     s.index += 2
                 } else {
                     s.index += 1
                 }
             } else if (strings.startsWith(token, "-")) {
-                s.out = s.out.push(token).value
+                yield token
                 s.index += 1
             } else if (!s.seen_positional) {
                 s.seen_positional = true
-                s.out = s.out.push(token).value
+                yield token
                 s.index += 1
             } else {
-                s.out = s.out.push("--extra-paths").value.push(token).value
+                yield "--extra-paths"
+                yield token
                 s.index += 1
             }
-        },
-        return: s => s.out
+        }
     })
+
+    return
 }
 
 function isStyleValueFlag(token: string): bool {

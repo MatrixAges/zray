@@ -72,10 +72,16 @@ function checkIteration(req: Input, row: u64): ShortcutIssue? {
         return null
     }
 
+    const msg = match req.include_g2 {
+        true =>
+            "generator candidate [G2 incremental-machine]: loop drives an explicit enum state machine that incrementally pushes outputs",
+        _ =>
+            "[prefer-cursor-machine] loop drives an explicit enum state machine that incrementally pushes outputs; consider rewriting with Cursor<T> and yield"
+    }
+
     return {
         span: iter_span,
-        message:
-            "generator candidate [G2 incremental-machine]: loop drives an explicit enum state machine that incrementally pushes outputs"
+        message: msg
     }
 }
 
