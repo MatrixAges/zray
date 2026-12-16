@@ -8,9 +8,9 @@
 
 ## Latest Completed Wave
 
-- [wave-455.md](waves/wave-455.md)：完成 `[x] CB-1d` 并收口 `[x] CB-1`（`zxc build` 新增 `--backend=llvm|self-hosted` 覆盖开关并在原生 `x86_64` `debug` 下开放 `-fno-llvm`；新增 `scripts/probe_zig_self_hosted.py` 3 项探针，实证 `aarch64-macos` Zig `0.17.1` `main_exe` 触发 `OOM_GUARD` `2634.2 MB`、`vector_reduce` 报 `CallAbiIterator` 错误、`UNLOCK_AARCH64_FNO_LLVM=no`；`packages/cli` 构建、`test-backend-publish`、`test-standard-cli`/`test-rx-cli`/`test-semantic-lint` `194/194`、`test:rules 49/49` 全绿，并同步纳入 `EU-1..4` 方案更新）。
+- [wave-456.md](waves/wave-456.md)：完成 `[x] CB-2a`（新建 `packages/simd/` 底座与 `SimdMap`/`SimdScanner`/`SimdBitSet`/`DenseBitSet`/`SimdBlake3`，全带 `comptime` 标量回退；`Debug`/`ReleaseSafe` 单测零泄漏通过，`ReleaseFast` 实测 `SimdScanner 7.16–76.00 GB/s`、`SimdMap 14.45–14.68 ns/op (2.07x–2.52x)`、`DenseBitSet 1.98x`、`SimdBlake3 2.27 GB/s`；`test:rules 49/49`、`REPO_RULES=PASS`、`AUDIT=PASS`）。
 
 ## Next Queue
 
-1. **`CB-2a`（新建 `packages/simd/` 底座与 4 大向量化核心原语 + 微基准/单测，[方案](../zx_cold_build_10s_simd_backend_plan.md#L163)）**：搭建 `packages/simd/`（`SimdMap` SwissTable 16-way 探测、`SimdScanner` 16B NEON LUT 扫描、`SimdBitSet` 向量化/Roaring 混合位集、`SimdBlake3`，全部带 `comptime` 标量回退以兼容 `-fno-llvm` 且零污染用户态 `packages/std`），校验 `SimdMap >= 3x` 与 `SimdScanner >= 2 GB/s`。
-2. **后续主线**：`CB-2b..2e`（`packages/simd` 热路径试点）→ `EU-1` / `GW` 优先接入 → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
+1. **`CB-2b`（试点 1 — `SimdScanner` 接入 `std/src/bytes/{fast,find}.zig`、`core/src/utf8.zig` 及词法/XML 扫描热路径，[方案](../zx_cold_build_10s_simd_backend_plan.md#L195)）**：在 `packages/{std,core,compiler}` 局部试点接入 `SimdScanner`（严禁向用户态暴露 `mutable_opaque`），实测 `main.json` 前端 `01`/`02a` 耗时降耗及 `test-standard-runtime` / `test-rx-text` 全绿。
+2. **后续主线**：`CB-2c..2e`（`SimdMap` / `SimdBitSet` / `SimdBlake3` 热路径试点）→ `EU-1` / `GW` 优先接入 → `SH-0`..`SH-6` → `FS-1`..`FS-5` → `CB-3`。
